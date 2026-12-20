@@ -11,6 +11,7 @@ import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.PlexCustomAddressMode
 import com.edde746.plezy.settings.export.InvalidExportFileException
 import com.edde746.plezy.settings.export.NoActiveProfileException
 import com.edde746.plezy.settings.export.SettingsBackup
@@ -55,6 +56,7 @@ internal class HubPage(
     private var update: ReleaseUpdate? = null
     private var accountsRead: Job? = null
     private var castSenders: List<CastPeerInfo> = emptyList()
+    private var serverEndpoints: List<ServerEndpointSummary> = emptyList()
 
     init {
         follow(facts) {}
@@ -69,6 +71,7 @@ internal class HubPage(
         follow(session.profileBinding) { if (!it) readAccounts() }
         follow(servicesSummary) { services = it }
         follow(session.castSenders) { castSenders = it }
+        follow(session.serverEndpoints) { serverEndpoints = it }
         start(
             listOf(
                 AppSettings.themeMode, AppSettings.customThemePalette, AppSettings.libraryDensity, AppSettings.downloadOnWifiOnly,
@@ -138,6 +141,20 @@ internal class HubPage(
         }
         return listOfNotNull(
             rows.link(ADD_CONNECTION, T.connections.addConnection, addSubtitle, SettingIcon.ADD_LINK) { emit(SettingsEvent.OpenExternal(ExternalTarget.ADD_CONNECTION)) },
+            if (facts.value.composeUi) {
+                serverEndpoints.takeIf { it.isNotEmpty() }?.let { list ->
+                    val customCount = list.count { it.mode != PlexCustomAddressMode.AUTOMATIC && it.configuredUrls.isNotEmpty() }
+                    rows.page(
+                        PLEX_SERVER_ADDRESSES,
+                        T.settings.plexServerAddresses,
+                        plexServerAddressesSubtitle(customCount),
+                        SettingIcon.DNS,
+                        SettingsPageId.PLEX_SERVER_ADDRESSES,
+                    )
+                }
+            } else {
+                null
+            },
             rows.link(PROFILES, T.profiles.manageProfiles, profilesSubtitle, SettingIcon.GROUP) { emit(SettingsEvent.OpenExternal(ExternalTarget.PROFILES)) },
             accounts.takeIf { it.isNotEmpty() }?.let { list ->
                 val subtitle = list.singleOrNull()?.let { T.accountPreferences.hubSubtitleSingle(it.target.label) }
@@ -426,6 +443,7 @@ internal class HubPage(
         const val ADD_CONNECTION = "add_connection"
         const val PROFILES = "profiles"
         const val ACCOUNT_PREFERENCES = "account_preferences"
+        const val PLEX_SERVER_ADDRESSES = "plex_server_addresses"
         const val LOGOUT = "logout"
         const val DOWNLOAD_LOCATION = "download_location"
         const val DOWNLOAD_ON_WIFI_ONLY = "download_on_wifi_only"

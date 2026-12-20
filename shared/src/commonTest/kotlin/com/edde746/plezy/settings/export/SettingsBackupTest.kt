@@ -753,4 +753,30 @@ class SettingsBackupTest {
         assertTrue("watch_party_relay_url" in backup.resetAll())
         assertNull(stored("watch_party_relay_url"))
     }
+
+    @Test
+    fun customPlexServerAddressesAreResetButNeverExportedOrImported() = runTest {
+        val canary = "198.51.100.42"
+        seed(
+            "plex_server_address_configs" to """{"srv-1":{"urls":["http://$canary:32400"]}}""",
+            "plex_custom_address_mode" to str("prefer_custom"),
+            "enable_hdr" to "true",
+        )
+
+        assertEquals(setOf("enable_hdr"), exported().keys)
+        assertFalse(exportFile().toString().contains(canary))
+
+        import(
+            "plex_server_address_configs" to entry("string", """{"srv-2":{"urls":["http://203.0.113.9:32400"]}}"""),
+            "plex_custom_address_mode" to entry("string", "custom_only"),
+        )
+        assertTrue(stored("plex_server_address_configs")!!.contains(canary))
+        assertEquals(str("prefer_custom"), stored("plex_custom_address_mode"))
+
+        val removed = backup.resetAll().toSet()
+        assertTrue("plex_server_address_configs" in removed)
+        assertTrue("plex_custom_address_mode" in removed)
+        assertNull(stored("plex_server_address_configs"))
+        assertNull(stored("plex_custom_address_mode"))
+    }
 }

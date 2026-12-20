@@ -1,5 +1,6 @@
 package com.edde746.plezy.log
 
+import com.edde746.plezy.plex.parseIpLiteral
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -45,6 +46,10 @@ object LogRedaction {
 
     private val IPV4 = Regex("""\b(\d{1,3})([.-])(\d{1,3})\2(\d{1,3})\2(\d{1,3})\b""")
     private val IPV4_HOST = Regex("""^\d{1,3}([.-]\d{1,3}){3}$""")
+    private val IPV6_BRACKETED = Regex("""\[([0-9a-fA-F:]*:[0-9a-fA-F:.]*)]""")
+    private val IPV6_UNBRACKETED = Regex(
+        """(?<![0-9A-Za-z_:])(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6}::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,5})?|::[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6}|(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){6}\d{1,3}(?:\.\d{1,3}){3})(?:\.\d{1,3}){0,3}(?![0-9A-Za-z_:])""",
+    )
     private val PLEX_DIRECT_HASH = Regex("""\.[0-9a-fA-F]{32}\.plex\.direct""", RegexOption.IGNORE_CASE)
     private val MEDIA_BROWSER_TOKEN = Regex("""Token="[^"]+"""", RegexOption.IGNORE_CASE)
     private val SENSITIVE_FIELD = Regex(
@@ -78,7 +83,16 @@ object LogRedaction {
                 add("$stripped/")
             }
             originOf(value)?.let(::add)
-            host?.takeIf { '.' in it }?.let(::add)
+            if (host != null) {
+                when {
+                    host.startsWith('[') && host.endsWith(']') && ':' in host -> {
+                        add(host)
+                        val bare = host.substring(1, host.length - 1)
+                        if (bare.length >= MIN_CUSTOM_LENGTH) add(bare)
+                    }
+                    '.' in host -> add(host)
+                }
+            }
         }
         update { current ->
             var urls = current.urls
@@ -113,7 +127,13 @@ object LogRedaction {
 
     /** [message] with the media-server shapes replaced; runs after [redactLiterals] and [Redactor]'s own shapes. */
     internal fun redactShapes(message: String): String {
-        var out = IPV4.replace(message) { m ->
+        var out = IPV6_BRACKETED.replace(message) { m ->
+            if (parseIpLiteral(m.groupValues[1])?.size == 16) "[$MARK]" else m.value
+        }
+        out = IPV6_UNBRACKETED.replace(out) { m ->
+            if (parseIpLiteral(m.value)?.size == 16) MARK else m.value
+        }
+        out = IPV4.replace(out) { m ->
             val separator = m.groupValues[2]
             "${m.groupValues[1]}${separator}x${separator}x$separator${m.groupValues[5]}"
         }
@@ -142,7 +162,15 @@ object LogRedaction {
         url.substringAfter("://", missingDelimiterValue = "").substringBefore('/').substringBefore('?').substringBefore('#')
             .substringAfterLast('@').ifEmpty { null }
 
-    private fun hostOf(url: String): String? = authorityOf(url)?.substringBeforeLast(':')
+    private fun hostOf(url: String): String? {
+        val auth = authorityOf(url) ?: return null
+        return if (auth.startsWith('[')) {
+            val close = auth.indexOf(']')
+            if (close > 1) auth.substring(0, close + 1) else null
+        } else {
+            auth.substringBeforeLast(':')
+        }
+    }
 
     /** `scheme://host[:port]`, or null when [url] has no host. */
     private fun originOf(url: String): String? = authorityOf(url)?.let { "${url.substringBefore("://")}://$it" }

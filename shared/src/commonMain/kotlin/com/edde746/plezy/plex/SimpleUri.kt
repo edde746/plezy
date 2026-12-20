@@ -30,12 +30,18 @@ internal data class SimpleUri(
             val portText: String?
             if (hostPort.startsWith('[')) {
                 val close = hostPort.indexOf(']')
-                if (close < 0) return null
+                if (close <= 1) return null
                 host = hostPort.substring(1, close)
-                portText = hostPort.substring(close + 1).removePrefix(":").ifEmpty { null }
+                val trailing = hostPort.substring(close + 1)
+                portText = when {
+                    trailing.isEmpty() -> null
+                    trailing.startsWith(':') && trailing.length > 1 -> trailing.substring(1)
+                    else -> return null
+                }
             } else {
                 val colon = hostPort.lastIndexOf(':')
                 host = if (colon >= 0) hostPort.substring(0, colon) else hostPort
+                if (':' in host || '[' in host || ']' in host) return null
                 portText = if (colon >= 0) hostPort.substring(colon + 1).ifEmpty { null } else null
             }
             val port = when {

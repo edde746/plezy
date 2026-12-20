@@ -6,11 +6,14 @@ import com.edde746.plezy.backend.net.EndpointRacePhase
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.busyRetryAfter
 import com.edde746.plezy.backend.net.raceEndpointCandidates
+import com.edde746.plezy.log.LogRedaction
 import io.ktor.client.HttpClient
+import io.ktor.http.URLParserException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -38,6 +41,7 @@ fun PlexServer.findBestWorkingConnection(
     val all = prioritizedCandidates()
     val candidates = all.filter { !it.isInsecureFallback }
     if (candidates.isEmpty()) return@flow
+    candidates.forEach { if (it.isCustom) LogRedaction.registerServerUrl(it.url) }
     val insecureFallbacks = all.filter { it.isInsecureFallback }.associateBy { it.connection }
     val machineIdentifier = serverId.value
     var firstConnection: PlexConnection? = null
@@ -45,6 +49,7 @@ fun PlexServer.findBestWorkingConnection(
         while (true) {
             when (val identity = probePlexIdentity(httpClient, url, machineIdentifier, connectTimeout)) {
                 is PlexIdentityProbe.Busy -> delay(identity.retryAfter)
+                is PlexIdentityProbe.WrongServer -> return ConnectionTestResult(false, identity.latencyMs, "Another server")
                 is PlexIdentityProbe.Failed -> return ConnectionTestResult(false, identity.latencyMs, identity.error)
                 is PlexIdentityProbe.Match ->
                     return PlexClient.testConnectionWithLatency(httpClient, url, accessToken, connectTimeout, clientIdentifier, deviceName)
@@ -52,6 +57,14 @@ fun PlexServer.findBestWorkingConnection(
         }
     }
 
+    val hasCustom = candidates.any { it.isCustom }
+    val effectivePreferredUrl = if (hasCustom) {
+        preferredUri?.let { uri -> candidates.firstOrNull { it.isCustom && sameEndpointUrl(it.url, uri) }?.url }
+            ?: candidates.firstOrNull { it.isCustom }?.url
+    } else {
+        preferredUri
+    }
+    val customOrder = candidates.filter { it.isCustom }.mapIndexed { idx, c -> canonicalEndpointUrl(c.url) to idx }.toMap()
     raceEndpointCandidates(
         label = "Plex server connection",
         candidates = candidates,
@@ -59,14 +72,24 @@ fun PlexServer.findBestWorkingConnection(
         probe = { candidate, connectTimeout -> probe(candidate.url, connectTimeout) },
         measure = { measureIdentityLatency(httpClient, it.url, machineIdentifier) },
         isSuccess = { it.success },
-        selectBestCandidate = ::selectBestCandidate,
-        preferredUrl = preferredUri,
+        selectBestCandidate = { results -> selectBestCandidate(results, customOrder) },
+        preferredUrl = effectivePreferredUrl,
         fallbackOf = { insecureFallbacks[it.connection] },
-        tierOf = { PlexServer.raceTier(it.connection) },
-        displayTypeOf = { it.connection.displayType },
-        // A connection URL carries no path or credentials: its scheme and host:port are the whole endpoint.
+        tierOf = { candidate ->
+            if (!hasCustom) {
+                PlexServer.raceTier(candidate.connection)
+            } else if (candidate.isCustom) {
+                0
+            } else {
+                PlexServer.raceTier(candidate.connection) + 1
+            }
+        },
+        displayTypeOf = { if (it.isCustom) "Custom ${it.connection.displayType}" else it.connection.displayType },
+        // Keep custom URLs with `://` so LogRedaction and Redactor.URL scrub custom domains, subpaths, and IPs;
+        // standard candidates keep upstream's scheme-space format for diagnostics.
         describeFailure = { candidate, result ->
-            "${candidate.url.substringBefore("://")} ${candidate.url.substringAfter("://")}, ${result.latencyMs}ms, ${result.error}"
+            val rendered = if (candidate.isCustom) candidate.url else candidate.url.replace("://", " ")
+            "$rendered, ${result.latencyMs}ms, ${result.error}"
         },
         onFirstSuccess = { _, result -> onFirstSuccess?.invoke(result) },
     ).collect { selection ->
@@ -97,6 +120,7 @@ private fun PlexConnectionCandidate.toConnection(): PlexConnection = if (url == 
  * :32400) and [answers]; null otherwise.
  */
 private suspend fun upgradeToHttps(candidate: PlexConnectionCandidate, answers: suspend (String) -> Boolean): PlexConnectionCandidate? {
+    if (candidate.isCustom) return null
     val current = candidate.url
     if (current.startsWith("https://")) return null
     var plexDirect = candidate.isPlexDirectUri
@@ -131,7 +155,10 @@ internal sealed interface PlexIdentityProbe {
     /** A server that is there but busy ([busyRetryAfter]): ask again after [retryAfter]. */
     data class Busy(val retryAfter: Duration) : PlexIdentityProbe
 
-    /** Unreachable, another server, or an answer that names no server. */
+    /** Another Plex server (or non-matching HTTP 200 responder) answered at this URL. */
+    data class WrongServer(val latencyMs: Long) : PlexIdentityProbe
+
+    /** Unreachable or an answer that names no server. */
     data class Failed(val latencyMs: Long, val error: String) : PlexIdentityProbe
 }
 
@@ -149,14 +176,28 @@ internal suspend fun probePlexIdentity(
     timeout: Duration? = null,
 ): PlexIdentityProbe {
     val started = TimeSource.Monotonic.markNow()
-    val client = MediaServerHttpClient(httpClient, baseUrl = baseUrl, connectTimeout = connectTimeout)
+    val authority = baseUrl.substringAfter("://", missingDelimiterValue = "")
+        .substringBefore('/')
+        .substringBefore('?')
+        .substringBefore('#')
+    val parsed = SimpleUri.parse(baseUrl)
+    if (parsed == null ||
+        (parsed.scheme != "http" && parsed.scheme != "https") ||
+        parsed.host.isEmpty() ||
+        parsed.port !in 1..65535 ||
+        (authority.startsWith('[') && !authority.contains(']'))
+    ) {
+        return PlexIdentityProbe.Failed(started.elapsedNow().inWholeMilliseconds, "Invalid URL")
+    }
+    var client: MediaServerHttpClient? = null
     return try {
-        val response = client.get("/identity", headers = mapOf("Accept" to "application/json"), timeout = timeout)
+        val http = MediaServerHttpClient(httpClient, baseUrl = baseUrl, connectTimeout = connectTimeout).also { client = it }
+        val response = http.get("/identity", headers = mapOf("Accept" to "application/json"), timeout = timeout)
         val latency = started.elapsedNow().inWholeMilliseconds
         val answered = response.data.mediaContainer()?.get("machineIdentifier").scalarString()
         when {
             response.statusCode == 200 && answered == machineIdentifier -> PlexIdentityProbe.Match(latency)
-            response.statusCode == 200 -> PlexIdentityProbe.Failed(latency, "Another server")
+            response.statusCode == 200 -> PlexIdentityProbe.WrongServer(latency)
             else -> response.busyRetryAfter()?.let { PlexIdentityProbe.Busy(it) } ?: PlexIdentityProbe.Failed(latency, "HTTP ${response.statusCode}")
         }
     } catch (e: CancellationException) {
@@ -164,8 +205,14 @@ internal suspend fun probePlexIdentity(
     } catch (e: MediaServerHttpException) {
         if (e.isCancellation) throw e
         PlexIdentityProbe.Failed(started.elapsedNow().inWholeMilliseconds, e.connectionTestError())
+    } catch (_: URLParserException) {
+        PlexIdentityProbe.Failed(started.elapsedNow().inWholeMilliseconds, "Invalid URL")
+    } catch (_: IllegalArgumentException) {
+        PlexIdentityProbe.Failed(started.elapsedNow().inWholeMilliseconds, "Invalid URL")
+    } catch (_: IOException) {
+        PlexIdentityProbe.Failed(started.elapsedNow().inWholeMilliseconds, "Connection error")
     } finally {
-        client.close()
+        client?.close()
     }
 }
 
@@ -182,7 +229,10 @@ private suspend fun measureIdentityLatency(httpClient: HttpClient, baseUrl: Stri
 
 private const val MEASURE_ATTEMPTS = 2
 
-private fun selectBestCandidate(results: Map<PlexConnectionCandidate, ConnectionTestResult>): PlexConnectionCandidate? {
+private fun selectBestCandidate(
+    results: Map<PlexConnectionCandidate, ConnectionTestResult>,
+    customOrder: Map<String, Int> = emptyMap(),
+): PlexConnectionCandidate? {
     fun best(entries: List<Map.Entry<PlexConnectionCandidate, ConnectionTestResult>>) = entries.sortedWith(
         compareBy<Map.Entry<PlexConnectionCandidate, ConnectionTestResult>> { it.key.connection.isIPv6 }
             .thenBy { !it.key.isHttps }
@@ -190,6 +240,13 @@ private fun selectBestCandidate(results: Map<PlexConnectionCandidate, Connection
             .thenBy { !it.key.isPlexDirectUri },
     ).firstOrNull()?.key
     val entries = results.entries.toList()
+    val customEntries = entries.filter { it.key.isCustom }
+    if (customEntries.isNotEmpty()) {
+        return customEntries.sortedWith(
+            compareBy<Map.Entry<PlexConnectionCandidate, ConnectionTestResult>> { customOrder[canonicalEndpointUrl(it.key.url)] ?: Int.MAX_VALUE }
+                .thenBy { it.value.latencyMs },
+        ).firstOrNull()?.key
+    }
     return best(entries.filter { it.key.connection.local && !it.key.connection.relay })
         ?: best(entries.filter { !it.key.connection.local && !it.key.connection.relay })
         ?: best(entries.filter { it.key.connection.relay })

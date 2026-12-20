@@ -100,6 +100,7 @@ data class PlexConnectionCandidate(
     val url: String,
     val isPlexDirectUri: Boolean,
     val isHttps: Boolean,
+    val isCustom: Boolean = false,
 ) {
     /** The cleartext twin of an https LAN connection: tried only once that connection failed. */
     val isInsecureFallback: Boolean get() = !isHttps && connection.protocol == "https"
@@ -169,8 +170,22 @@ data class PlexServer(
     fun prioritizedCandidates(
         excludeUrls: Set<String> = emptySet(),
         restrictTo: PlexNetworkClass? = null,
+    ): List<PlexConnectionCandidate> =
+        prioritizedCandidates(PlexCustomAddresses.candidatesFor(this), excludeUrls, restrictTo)
+
+    private fun prioritizedCandidates(
+        customPair: Pair<List<PlexConnectionCandidate>, Boolean>,
+        excludeUrls: Set<String> = emptySet(),
+        restrictTo: PlexNetworkClass? = null,
     ): List<PlexConnectionCandidate> {
-        val seen = excludeUrls.toMutableSet()
+        val (customCandidates, exclusive) = customPair
+        val seen = excludeUrls.mapTo(HashSet(), ::canonicalEndpointUrl)
+        val custom = mutableListOf<PlexConnectionCandidate>()
+        for (c in customCandidates) {
+            if (c.url.isNotEmpty() && seen.add(canonicalEndpointUrl(c.url))) custom += c
+        }
+        if (exclusive) return custom
+
         val buckets = List(6) { mutableListOf<PlexConnectionCandidate>() }
         fun bucket(c: PlexConnection, https: Boolean): Int = (if (https) 0 else 3) + when {
             c.relay -> 2
@@ -178,7 +193,7 @@ data class PlexServer(
             else -> 1
         }
         fun add(c: PlexConnection, url: String, plexDirect: Boolean, https: Boolean) {
-            if (url.isEmpty() || !seen.add(url)) return
+            if (url.isEmpty() || !seen.add(canonicalEndpointUrl(url))) return
             buckets[bucket(c, https)] += PlexConnectionCandidate(c, url, plexDirect, https)
         }
         for (c in connections) {
@@ -187,11 +202,12 @@ data class PlexServer(
             if (allowsInsecureFallback && allowsHttpFallback(c)) add(c, httpFallbackUrl(c), plexDirect = false, https = false)
         }
         val all = buckets.flatMap { b -> b.filter { !it.connection.isIPv6 } + b.filter { it.connection.isIPv6 } }
-        if (restrictTo == PlexNetworkClass.REMOTE || restrictTo == PlexNetworkClass.RELAY) {
-            val filtered = all.filter { it.connection.networkClass != PlexNetworkClass.LOCAL }
-            if (filtered.isNotEmpty()) return filtered
+        val published = if (restrictTo == PlexNetworkClass.REMOTE || restrictTo == PlexNetworkClass.RELAY) {
+            all.filter { it.connection.networkClass != PlexNetworkClass.LOCAL }.ifEmpty { all }
+        } else {
+            all
         }
-        return all
+        return custom + published
     }
 
     /** The failover list with no preferred endpoint. */
@@ -203,40 +219,63 @@ data class PlexServer(
      * ([prioritizedCandidates]).
      */
     override fun prioritizedEndpointUrls(preferredFirst: String): List<String> {
+        val customPair = PlexCustomAddresses.candidatesFor(this)
+        val (customCandidates, exclusive) = customPair
         val urls = mutableListOf<String>()
         val exclude = mutableSetOf<String>()
         var restrictTo: PlexNetworkClass? = null
-        if (preferredFirst.isNotEmpty() && !isUnpublishedPublicCleartextUrl(preferredFirst)) {
+        val preferredCanonical = if (preferredFirst.isNotEmpty()) canonicalEndpointUrl(preferredFirst) else ""
+        val preferredAllowed = preferredFirst.isNotEmpty() &&
+            !isUnpublishedPublicCleartextUrl(preferredFirst, customCandidates) &&
+            (!exclusive || customCandidates.any { canonicalEndpointUrl(it.url) == preferredCanonical })
+        if (preferredAllowed) {
             urls += preferredFirst
             exclude += preferredFirst
-            restrictTo = plexNetworkClass(preferredFirst)
+            // Custom domains are classified REMOTE even on a home LAN; keep LAN failover candidates available in PREFER_CUSTOM.
+            if (customCandidates.none { canonicalEndpointUrl(it.url) == preferredCanonical }) {
+                restrictTo = plexNetworkClass(preferredFirst, customCandidates)
+            }
         }
-        prioritizedCandidates(exclude, restrictTo).mapTo(urls) { it.url }
+        prioritizedCandidates(customPair, exclude, restrictTo).mapTo(urls) { it.url }
         return urls
     }
 
+    override fun isCustomEndpointUrl(url: String): Boolean =
+        PlexCustomAddresses.isCustomUrl(name, clientIdentifier, url)
+
+    override fun isCustomExclusive(): Boolean =
+        PlexCustomAddresses.candidatesFor(this).second
+
     /** The published connection's class; an unpublished `https` URL on a public host is remote; else unknown. */
     fun plexNetworkClass(url: String): PlexNetworkClass =
-        candidateForUrl(url)?.connection?.networkClass ?: classifyCustomUrl(url)
+        plexNetworkClass(url, PlexCustomAddresses.candidatesFor(this).first)
 
-    /** The candidate [url] names: a published URI or an allowed LAN cleartext twin. A stale cleartext URL maps to none. */
-    fun candidateForUrl(url: String): PlexConnectionCandidate? {
+    private fun plexNetworkClass(url: String, customCandidates: List<PlexConnectionCandidate>): PlexNetworkClass =
+        candidateForUrl(url, customCandidates)?.connection?.networkClass ?: classifyCustomUrl(url)
+
+    /** The candidate [url] names: a custom override, published URI, or allowed LAN cleartext twin. */
+    fun candidateForUrl(url: String): PlexConnectionCandidate? =
+        candidateForUrl(url, PlexCustomAddresses.candidatesFor(this).first)
+
+    private fun candidateForUrl(url: String, customCandidates: List<PlexConnectionCandidate>): PlexConnectionCandidate? {
+        val target = canonicalEndpointUrl(url)
+        customCandidates.firstOrNull { canonicalEndpointUrl(it.url) == target }?.let { return it }
         for (c in connections) {
-            if (c.uri == url) {
+            if (canonicalEndpointUrl(c.uri) == target) {
                 val host = SimpleUri.parse(url)?.host?.lowercase().orEmpty()
-                return PlexConnectionCandidate(c, url, "plex.direct" in host, url.startsWith("https://"))
+                return PlexConnectionCandidate(c, url, "plex.direct" in host, url.startsWith("https://", ignoreCase = true))
             }
-            if (allowsInsecureFallback && allowsHttpFallback(c) && httpFallbackUrl(c) == url) {
+            if (allowsInsecureFallback && allowsHttpFallback(c) && canonicalEndpointUrl(httpFallbackUrl(c)) == target) {
                 return PlexConnectionCandidate(c, url, isPlexDirectUri = false, isHttps = false)
             }
         }
         return null
     }
 
-    private fun isUnpublishedPublicCleartextUrl(url: String): Boolean {
+    private fun isUnpublishedPublicCleartextUrl(url: String, customCandidates: List<PlexConnectionCandidate>): Boolean {
         val uri = SimpleUri.parse(url) ?: return false
         if (!uri.scheme.equals("http", ignoreCase = true)) return false
-        return candidateForUrl(url) == null && !isLocalOrPrivateHost(normalizedHost(uri.host))
+        return candidateForUrl(url, customCandidates) == null && !isLocalOrPrivateHost(normalizedHost(uri.host))
     }
 
     private fun classifyCustomUrl(url: String): PlexNetworkClass {

@@ -13,6 +13,15 @@ import kotlinx.coroutines.flow.Flow
 /** Where a URL sits among a Plex server's published connections. */
 enum class EndpointNetworkClass { LOCAL, REMOTE, RELAY }
 
+/** Live active connection snapshot for a registered Plex server, for Settings diagnostics & direct URL editing. */
+data class PlexEndpointSnapshot(
+    val serverId: ServerId,
+    val name: String,
+    val activeUrl: String?,
+    val online: Boolean,
+    val networkClass: EndpointNetworkClass?,
+)
+
 /**
  * A working endpoint an endpoint race found, with what its probe read from the server root (null: not reported): the
  * transcoder capability and Plex's Allow media deletion switch.
@@ -39,6 +48,12 @@ interface PlexServerEntry {
 
     /** Every published endpoint in failover order, [preferredFirst] first. */
     fun prioritizedEndpointUrls(preferredFirst: String): List<String>
+
+    /** Whether [url] is an active custom direct address configured for this server. */
+    fun isCustomEndpointUrl(url: String): Boolean = false
+
+    /** Whether this server is currently locked to custom addresses only (`CUSTOM_ONLY`). */
+    fun isCustomExclusive(): Boolean = false
 }
 
 /** A signed-in Plex account and the servers it reaches. */
@@ -66,8 +81,8 @@ interface PlexServerClient : MediaBackend {
     /** The server token requests carry. */
     val token: String?
 
-    /** Replaces the failover order; [switchToFirst] moves requests to its first endpoint now. */
-    suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean)
+    /** Replaces the failover order; [switchToFirst] moves requests to its first endpoint now (persisting when [persist]). */
+    suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean, persist: Boolean = true)
 
     /**
      * Moves the client to [token] and [profileScopeId] once a probe under [token] confirms the same server. True when

@@ -17,6 +17,8 @@ import com.edde746.plezy.playback.players.PendingExternalLaunch
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.OfflineWatchActionType
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.PlexCustomAddressMode
+import com.edde746.plezy.settings.PlexServerAddressConfig
 import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ServerSettings
 import com.edde746.plezy.settings.store
@@ -472,5 +474,51 @@ class ProfileTeardownTest {
         // Music sessions are left as the earlier releases left them.
         for (profileId in listOf(home, "local-1")) assertEquals(rows(false) + ("music session" to true), rowsOf(profileId), profileId)
         assertEquals(30, data.deviceSettings.value(AppSettings.seekTimeSmall), "the device's settings stay")
+    }
+
+    @Test
+    fun signingOutPrunesOrphanedCustomPlexAddressConfigsAndKeepsReferencedOnes() = runTest {
+        val first = plex("plex-account-1", "plex-machine-1")
+        val second = plex("plex-account-2", "plex-machine-2")
+        val shared = plex("plex-account-3", "plex-machine-1")
+        connections.upsert(first)
+        connections.upsert(second)
+        data.deviceSettings.set(
+            AppSettings.plexServerAddressConfigs,
+            mapOf(
+                "PLEX-MACHINE-1" to PlexServerAddressConfig(listOf("http://10.0.0.1:32400")),
+                "plex-machine-2" to PlexServerAddressConfig(listOf("http://10.0.0.2:32400")),
+            ),
+        )
+
+        // When another account still references plex-machine-1, signing out first keeps its config.
+        connections.upsert(shared)
+        teardown.signOutPlexAccount(first)
+        assertEquals(
+            setOf("PLEX-MACHINE-1", "plex-machine-2"),
+            data.deviceSettings.value(AppSettings.plexServerAddressConfigs).keys,
+        )
+
+        // Once the last account referencing plex-machine-1 signs out, only plex-machine-1 is pruned.
+        teardown.signOutPlexAccount(shared)
+        assertEquals(
+            mapOf("plex-machine-2" to PlexServerAddressConfig(listOf("http://10.0.0.2:32400"))),
+            data.deviceSettings.value(AppSettings.plexServerAddressConfigs),
+        )
+    }
+
+    @Test
+    fun loggingOutAllClearsCustomPlexAddressConfigsAndMode() = runTest {
+        connections.upsert(plex())
+        data.deviceSettings.set(
+            AppSettings.plexServerAddressConfigs,
+            mapOf("plex-machine" to PlexServerAddressConfig(listOf("http://10.0.0.5:32400"))),
+        )
+        data.deviceSettings.set(AppSettings.plexCustomAddressMode, PlexCustomAddressMode.CUSTOM_ONLY)
+
+        teardown.logOutAll()
+
+        assertEquals(emptyMap(), data.deviceSettings.value(AppSettings.plexServerAddressConfigs))
+        assertNull(data.deviceSettings.value(AppSettings.plexCustomAddressMode))
     }
 }

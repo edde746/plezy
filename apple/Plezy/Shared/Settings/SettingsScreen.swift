@@ -43,6 +43,8 @@ struct SettingsScreen: View {
             #endif
         case .manageLibraries:
             ManageLibrariesScreen(app: app)
+        case .plexServerAddresses:
+            EmptyView() // Compose settings page; gated via SettingsFacts.composeUi
         case .logs:
             LogsScreen(app: app, route: route)
         case .licenses:
@@ -69,6 +71,7 @@ extension SettingsPageId {
         case .keyboardShortcuts: "settings.page.keyboard_shortcuts"
         case .logs: "settings.page.logs"
         case .manageLibraries: "settings.page.manage_libraries"
+        case .plexServerAddresses: "settings.page.plex_server_addresses"
         case .licenses: "settings.page.licenses"
         case .accountPreferences: "settings.page.account_preferences"
         }

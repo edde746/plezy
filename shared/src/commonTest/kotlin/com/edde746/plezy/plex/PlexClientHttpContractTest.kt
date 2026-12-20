@@ -459,6 +459,42 @@ class PlexClientHttpContractTest {
         unreachable.close()
     }
 
+    @Test
+    fun `health returns offline when another server answers or body has no MediaContainer`() = runTest {
+        val wrongServer = testPlexClient({ jsonResponse(identity("other-server")) }, store)
+        assertEquals(HealthStatus.OFFLINE, wrongServer.checkHealth())
+        wrongServer.close()
+
+        val nonPlex = testPlexClient({ jsonResponse("""{"status":"ok"}""") }, store)
+        assertEquals(HealthStatus.OFFLINE, nonPlex.checkHealth())
+        nonPlex.close()
+
+        val missingMachineId = testPlexClient({ jsonResponse("""{"MediaContainer":{"size":0}}""") }, store)
+        assertEquals(HealthStatus.ONLINE, missingMachineId.checkHealth())
+        missingMachineId.close()
+    }
+
+    @Test
+    fun `updateEndpointPreferences with persist false switches endpoint without firing persistence event`() = runTest {
+        val events = RecordingPlexClientEvents()
+        val client = testPlexClient(
+            handler = { jsonResponse(identity(TEST_SERVER_ID)) },
+            store = store,
+            baseUrl = "https://primary.test:32400",
+            prioritizedEndpoints = listOf("https://primary.test:32400"),
+            events = events,
+        )
+
+        client.updateEndpointPreferences(listOf("https://custom.test:32400"), switchToFirst = true, persist = false)
+        assertEquals("https://custom.test:32400", client.baseUrl)
+        assertEquals(emptyList(), events.endpointChanges)
+
+        client.updateEndpointPreferences(listOf("https://persisted.test:32400"), switchToFirst = true, persist = true)
+        assertEquals("https://persisted.test:32400", client.baseUrl)
+        assertEquals(listOf("https://persisted.test:32400"), events.endpointChanges)
+        client.close()
+    }
+
     // Timeline termination.
 
     private val terminated =

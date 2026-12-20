@@ -40,6 +40,9 @@ enum class SettingsPageId(val rows: Boolean) {
     /** Manage libraries: the Libraries destination's store ([com.edde746.plezy.app.AppSession.libraries]). */
     MANAGE_LIBRARIES(false),
 
+    /** Per-server custom Plex server addresses list & editor: [PlexServerAddressesPage]; `arg` is serverId or null. */
+    PLEX_SERVER_ADDRESSES(false),
+
     /** Open source licenses ([ThirdPartyNotices]); `arg` the package for its detail. */
     LICENSES(false),
 

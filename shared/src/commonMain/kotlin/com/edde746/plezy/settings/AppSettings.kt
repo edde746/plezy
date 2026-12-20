@@ -20,6 +20,7 @@ import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.watch.WatchPartyRelays
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonArray
@@ -475,6 +476,19 @@ object AppSettings {
     /** The Plex servers the account had. */
     val serversList = AppSetting<JsonArray?>("servers_list", null, JsonArray.serializer().nullable)
 
+    /** Structured per-server custom Plex server addresses (keyed by serverId or lowercase name). */
+    val plexServerAddressConfigs: AppSetting<Map<String, PlexServerAddressConfig>> =
+        setting(
+            "plex_server_address_configs",
+            emptyMap(),
+            MapSerializer(String.serializer(), PlexServerAddressConfig.serializer()),
+            R,
+        )
+
+    /** Global connection mode for custom Plex server addresses; null defaults to [PlexCustomAddressMode.PREFER_CUSTOM]. */
+    val plexCustomAddressMode: AppSetting<PlexCustomAddressMode?> =
+        AppSetting("plex_custom_address_mode", null, PlexCustomAddressMode.serializer().nullable, policy = R)
+
     /** A server order no release reads any more; only cleared. */
     val serverOrder = AppSetting<JsonElement?>("server_order", null, JsonElement.serializer().nullable)
 
@@ -546,7 +560,7 @@ object AppSettings {
             downloadIncludeSpecials, downloadPathsNormalizedVersion, enableTraktWatchedSync, animeMappingsEtag,
             animeMappingsLastCheck, cleanedOldImageCache, supporterEntitlementCached, updateSkippedVersion,
             updateLastCheckTime, clientIdentifier, activeAppProfileId, profileMigrationDone, currentUserUuid,
-            homeUsersCache, homeUsersCacheExpiry, serversList, serverOrder,
+            homeUsersCache, homeUsersCacheExpiry, serversList, plexServerAddressConfigs, plexCustomAddressMode, serverOrder,
         ) + TrackerService.entries.flatMap { listOf(scrobble(it), trackerFilterMode(it), trackerFilterIds(it)) }
     }
 

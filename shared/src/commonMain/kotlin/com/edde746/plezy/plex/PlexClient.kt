@@ -363,12 +363,13 @@ class PlexClient internal constructor(
         probePlexIdentity(httpClient, candidateBaseUrl, serverId.value, MediaServerTimeouts.CONNECTION_RACE, MediaServerTimeouts.CONNECTION_RACE) is
             PlexIdentityProbe.Match
 
-    /** Replaces the failover list; with [switchToFirst], moves (and persists) to its first endpoint. */
-    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) = onRequests {
+    /** Replaces the failover list; with [switchToFirst], moves to its first endpoint (persisting when [persist]). */
+    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean, persist: Boolean) = onRequests {
         if (http.endpoints.isEmpty() || endpoints.isEmpty()) return@onRequests
+        endpoints.forEach(LogRedaction::registerServerUrl)
         val target = if (switchToFirst) endpoints.first() else config.baseUrl
         http.resetEndpoints(endpoints, currentBaseUrl = target)
-        if (switchToFirst && target != config.baseUrl) handleEndpointSwitch(target, persist = true)
+        if (switchToFirst && target != config.baseUrl) handleEndpointSwitch(target, persist = persist)
     }
 
     /** The app language changed: hub titles and generic names come back localized. No-op when unchanged. */
@@ -440,7 +441,13 @@ class PlexClient internal constructor(
             // A dead pooled socket after a device sleep times out silently: the in-place retry keeps a reachable server online.
             val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true)
             throwIfHttpError(response)
-            if (response.statusCode == 200) HealthStatus.ONLINE else HealthStatus.OFFLINE
+            val container = response.data.mediaContainer()
+            val answered = container?.get("machineIdentifier").scalarString()
+            if (response.statusCode == 200 && container != null && (answered == null || answered == serverId.value)) {
+                HealthStatus.ONLINE
+            } else {
+                HealthStatus.OFFLINE
+            }
         }
     } catch (e: CancellationException) {
         throw e

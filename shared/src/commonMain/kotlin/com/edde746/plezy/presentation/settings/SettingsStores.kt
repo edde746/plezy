@@ -13,6 +13,7 @@ import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.AccountPreferencesController
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.PlexCustomAddressMode
 import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesState
 import com.edde746.plezy.strings.T
@@ -60,6 +61,9 @@ data class SettingsFacts(
     /** iPhone, iPad, Apple TV. */
     val ios: Boolean get() = os == DevicePlatform.IOS || os == DevicePlatform.IPADOS || os == DevicePlatform.TVOS
 
+    /** Compose UI targets (Android, Windows, Linux); Apple SwiftUI screens gate Compose-only settings off. */
+    val composeUi: Boolean get() = android || windows || linux
+
     /** Windows, macOS or Linux, whatever the layout. */
     val desktopOs: Boolean get() = os == DevicePlatform.WINDOWS || os == DevicePlatform.MACOS || os == DevicePlatform.LINUX
 
@@ -100,6 +104,45 @@ data class ThemePerks(val available: Boolean, val unlocked: Boolean)
 
 /** An account whose preferences the active profile edits, and how to reach them (null: not reachable now). */
 data class AccountPreferenceAccount(val target: AccountPreferenceTarget, val source: AccountPreferencesSource?)
+
+/** Live Plex server endpoint status shown in Settings → Connections → Plex Server Addresses. */
+data class ServerEndpointSummary(
+    val serverId: String,
+    val name: String,
+    val activeUrl: String?,
+    val online: Boolean,
+    val isCustom: Boolean,
+    val networkLabel: String,
+    val configuredUrls: List<String> = emptyList(),
+    val mode: PlexCustomAddressMode = if (configuredUrls.isNotEmpty()) PlexCustomAddressMode.PREFER_CUSTOM else PlexCustomAddressMode.AUTOMATIC,
+)
+
+/** Shared subtitle summarizing how many Plex servers currently use custom direct addresses. */
+fun plexServerAddressesSubtitle(customCount: Int): String = when (customCount) {
+    0 -> T.settings.plexServerAddressesSubtitle
+    1 -> T.settings.plexServerAddressesActiveOne
+    else -> T.settings.plexServerAddressesActiveMany(customCount.toString())
+}
+
+/** Reachability outcome of probing one custom Plex server address candidate. */
+enum class PlexAddressProbeStatus { REACHABLE, WRONG_SERVER, UNREACHABLE }
+
+/** Result of probing a single custom candidate URL against a registered Plex server. */
+data class PlexAddressProbeResult(
+    val url: String,
+    val status: PlexAddressProbeStatus,
+    val latencyMs: Long? = null,
+    val error: String? = null,
+)
+
+/** Aggregate probe outcome for a list of custom candidate URLs. */
+data class PlexAddressTestSummary(
+    val results: List<PlexAddressProbeResult>,
+) {
+    val reachableCount: Int get() = results.count { it.status == PlexAddressProbeStatus.REACHABLE }
+    val fastestReachable: PlexAddressProbeResult?
+        get() = results.filter { it.status == PlexAddressProbeStatus.REACHABLE }.minByOrNull { it.latencyMs ?: Long.MAX_VALUE }
+}
 
 /**
  * Whether Settings offers Manage Libraries: any library is loaded, or the active profile's libraries are still on their
@@ -146,6 +189,22 @@ internal interface SettingsSession {
 
     /** Forgets the sender [id]: it asks again before it casts here. */
     suspend fun forgetCastSender(id: String) = Unit
+
+    /** Live connected Plex server endpoints for Plex Server Addresses diagnostics and editing. */
+    val serverEndpoints: Flow<List<ServerEndpointSummary>> get() = flowOf(emptyList())
+
+    /** Clears preferred endpoint cache and re-races direct URLs for all registered Plex servers. */
+    suspend fun reconnectServers() = Unit
+
+    /** Clears preferred endpoint cache and re-races direct URLs for a single registered Plex server [serverId]. */
+    suspend fun reconnectServer(serverId: String) = reconnectServers()
+
+    /**
+     * Probes one or more custom candidate [urls] against the registered Plex server [serverId], verifying both
+     * unauthenticated `/identity` machine match and authenticated `/` reachability.
+     */
+    suspend fun testPlexServerAddresses(serverId: String, urls: List<String>): PlexAddressTestSummary =
+        PlexAddressTestSummary(emptyList())
 
     /** Shows [text] over the app as an error ([com.edde746.plezy.app.AppSession.notify]): a page's write that failed. */
     fun notifyError(text: String)
@@ -199,6 +258,10 @@ class SettingsStores internal constructor(
     }
 
     fun themePicker(): ThemePickerPage = ThemePickerPage(graph.data.deviceSettings, session.perks, factsFlow, session::notifyError, scope)
+
+    /** Per-server custom Plex server addresses list (`serverId == null`) or editor (`serverId != null`). */
+    fun plexServerAddresses(serverId: String? = null): PlexServerAddressesPage =
+        PlexServerAddressesPage(graph.data.deviceSettings, session, serverId, scope)
 
     /** The editor of the Custom theme; [systemDark] picks System's palette when it is what the editor starts from. */
     fun customThemeEditor(systemDark: Boolean = true): CustomThemeEditorPage =

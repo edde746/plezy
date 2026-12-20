@@ -1782,4 +1782,152 @@ class MultiServerManagerTest {
 
         assertTrue(collector.isCompleted)
     }
+
+    @Test
+    fun customOnlyReconnectDetachesDisallowedClientWithoutProbingUnverifiedHost() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("srv-custom")
+        val plexDirect = localEndpoint("plex-direct")
+        val unverifiedCustom = "http://198.51.100.77:32400"
+        var failRace = false
+
+        val server = FakePlexServer(
+            "srv-custom",
+            mapOf(plexDirect to EndpointNetworkClass.LOCAL),
+            races = listOf(
+                { if (failRace) emptyFlow() else raceOf(plexDirect)() },
+            ),
+        )
+        m.refreshTokensForProfile(FakePlexAccount("acct", listOf(server)), "profile-a")
+        runCurrent()
+        assertTrue(m.isServerOnline(id))
+        val initialClient = h.plex.clients.getValue(id)
+        assertEquals(plexDirect, initialClient.baseUrl)
+
+        // Switch server to CUSTOM_ONLY with an unreachable/wrong custom URL and reconnect.
+        server.allowedEndpointUrls = listOf(unverifiedCustom)
+        server.customExclusive = true
+        failRace = true
+
+        m.reconnectPlexServer(id)
+        advanceTimeBy(10.seconds)
+        runCurrent()
+
+        // Disallowed client must be detached & closed, server offline, and checkHealth must NOT hit unverifiedCustom.
+        assertFalse(m.isServerOnline(id))
+        assertNull(m.client(id))
+        assertEquals(1, initialClient.closed)
+        assertEquals(plexDirect, initialClient.baseUrl)
+        assertEquals(0, initialClient.calls.count { it == "checkHealth" })
+        assertTrue(h.plex.serverListRefreshes.isEmpty(), "CUSTOM_ONLY failed reconnect must not hit plex.tv refresh")
+    }
+
+    @Test
+    fun preferCustomReconnectKeepsActiveWorkingEndpointFirstForFailover() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("srv-prefer")
+        val deadCustom = "http://198.51.100.10:32400"
+        val workingRemote = remoteEndpoint("working")
+
+        val server = FakePlexServer(
+            "srv-prefer",
+            mapOf(workingRemote to EndpointNetworkClass.REMOTE),
+            races = listOf(raceOf(workingRemote)),
+        ).apply {
+            allowedEndpointUrls = listOf(deadCustom, workingRemote)
+        }
+        m.refreshTokensForProfile(FakePlexAccount("acct", listOf(server)), "profile-a")
+        runCurrent()
+
+        m.reconnectPlexServer(id)
+        runCurrent()
+
+        val client = h.plex.clients.getValue(id)
+        assertTrue(m.isServerOnline(id))
+        assertEquals(workingRemote, client.baseUrl)
+        assertEquals(listOf(workingRemote, deadCustom), client.endpoints)
+    }
+
+    @Test
+    fun reconnectPlexServerJoinsCancelledPriorTaskBeforeStartingNewReconnect() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("srv-race")
+        val initialUrl = localEndpoint("initial")
+        val secondUrl = "http://198.51.100.20:32400"
+        val finalUrl = "http://198.51.100.30:32400"
+        val events = mutableListOf<String>()
+        val firstRaceStarted = CompletableDeferred<Unit>()
+
+        val server = FakePlexServer(
+            "srv-race",
+            mapOf(initialUrl to EndpointNetworkClass.LOCAL),
+            races = listOf(
+                raceOf(initialUrl),
+                {
+                    flow {
+                        events += "race1:start"
+                        firstRaceStarted.complete(Unit)
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            events += "race1:cancelled"
+                        }
+                    }
+                },
+                {
+                    flow {
+                        events += "race2:start"
+                        emit(RacedEndpoint(finalUrl))
+                    }
+                },
+            ),
+        )
+        m.refreshTokensForProfile(FakePlexAccount("acct", listOf(server)), "profile-a")
+        runCurrent()
+
+        server.allowedEndpointUrls = listOf(secondUrl, initialUrl)
+        val firstReconnect = launch { m.reconnectPlexServer(id) }
+        firstRaceStarted.await()
+
+        server.allowedEndpointUrls = listOf(finalUrl, initialUrl)
+        m.reconnectPlexServer(id)
+        firstReconnect.join()
+
+        assertEquals(listOf("race1:start", "race1:cancelled", "race2:start"), events)
+        assertEquals(finalUrl, h.plex.clients.getValue(id).baseUrl)
+        assertTrue(m.isServerOnline(id))
+    }
+
+    @Test
+    fun enforceAllowedEndpointMatchesUrlsCanonicallyAcrossCaseAndTrailingSlash() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("srv-canon")
+        val activeVariant = "HTTPS://Plex.Example.Test:443/"
+        val canonicalCustom = "https://plex.example.test"
+
+        val server = FakePlexServer(
+            "srv-canon",
+            mapOf(activeVariant to EndpointNetworkClass.REMOTE),
+            races = listOf(raceOf(activeVariant), raceOf(canonicalCustom)),
+        )
+        m.refreshTokensForProfile(FakePlexAccount("acct", listOf(server)), "profile-a")
+        runCurrent()
+        val initialClient = h.plex.clients.getValue(id)
+        assertEquals(activeVariant, initialClient.baseUrl)
+
+        server.allowedEndpointUrls = listOf(canonicalCustom)
+        server.customExclusive = true
+
+        m.reconnectPlexServer(id)
+        runCurrent()
+
+        assertTrue(m.isServerOnline(id))
+        assertEquals(0, initialClient.closed, "canonically matching client must not be detached")
+        assertSame(initialClient, m.client(id))
+        assertEquals(canonicalCustom, initialClient.baseUrl)
+    }
 }

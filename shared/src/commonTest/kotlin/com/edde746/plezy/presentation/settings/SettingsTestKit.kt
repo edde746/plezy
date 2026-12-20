@@ -70,6 +70,26 @@ internal class FakeSettingsSession : SettingsSession {
     override val activeProfile = MutableStateFlow<Profile?>(null)
     override val profileBinding = MutableStateFlow(false)
     override val castSenders = MutableStateFlow<List<CastPeerInfo>>(emptyList())
+    override val serverEndpoints = MutableStateFlow<List<ServerEndpointSummary>>(emptyList())
+
+    val reconnectedServerIds = mutableListOf<String?>()
+    var onReconnectServers: suspend (String?) -> Unit = {}
+    var onTestPlexAddresses: suspend (String, List<String>) -> PlexAddressTestSummary = { _, _ ->
+        PlexAddressTestSummary(emptyList())
+    }
+
+    override suspend fun reconnectServers() {
+        onReconnectServers(null)
+        reconnectedServerIds += null
+    }
+
+    override suspend fun reconnectServer(serverId: String) {
+        onReconnectServers(serverId)
+        reconnectedServerIds += serverId
+    }
+
+    override suspend fun testPlexServerAddresses(serverId: String, urls: List<String>): PlexAddressTestSummary =
+        onTestPlexAddresses(serverId, urls)
 
     override suspend fun forgetCastSender(id: String) {
         castSenders.value = castSenders.value.filter { it.id != id }

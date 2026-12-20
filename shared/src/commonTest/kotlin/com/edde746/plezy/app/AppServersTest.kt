@@ -23,6 +23,7 @@ import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.plex.PlexCustomAddresses
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.browse.MenuMessage
 import com.edde746.plezy.presentation.browse.UNWATCH
@@ -38,6 +39,8 @@ import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.seerr.session
 import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.PlexCustomAddressMode
+import com.edde746.plezy.settings.PlexServerAddressConfig
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.T
 import io.ktor.client.HttpClient
@@ -597,5 +600,39 @@ class AppServersTest {
         assertEquals("zh-TW", plexLanguageCode("zh-Hant"))
         assertEquals("zh-TW", plexLanguageCode("zh-HK"))
         assertEquals("en", plexLanguageCode("fi-FI"))
+    }
+
+    @Test
+    fun appServersSyncsInitialAndUpdatedCustomPlexAddressesIntoSingleRegistry() = runTest {
+        try {
+            val data = testData()
+            data.deviceSettings.set(
+                AppSettings.plexServerAddressConfigs,
+                mapOf("srv-1" to PlexServerAddressConfig(listOf("http://10.0.0.5:32400"))),
+            )
+            data.deviceSettings.set(AppSettings.plexCustomAddressMode, PlexCustomAddressMode.CUSTOM_ONLY)
+
+            val app = AppSession(testGraph(data), FakeAppPlatform())
+            runCurrent()
+            val initial = PlexCustomAddresses.resolveFor("MediaBox", "srv-1")
+            assertEquals(listOf("http://10.0.0.5:32400"), initial.urls)
+            assertEquals(PlexCustomAddressMode.CUSTOM_ONLY, initial.mode)
+            val revAfterInit = app.servers.customAddressRevision.value
+            assertTrue(revAfterInit >= 1L)
+
+            data.deviceSettings.set(
+                AppSettings.plexServerAddressConfigs,
+                mapOf("srv-1" to PlexServerAddressConfig(listOf("https://plex.example.test"))),
+            )
+            runCurrent()
+            val updated = PlexCustomAddresses.resolveFor("MediaBox", "srv-1")
+            assertEquals(listOf("https://plex.example.test"), updated.urls)
+            assertEquals(PlexCustomAddressMode.CUSTOM_ONLY, updated.mode)
+            assertTrue(app.servers.customAddressRevision.value > revAfterInit)
+
+            app.close()
+        } finally {
+            PlexCustomAddresses.applySettings(emptyMap(), null)
+        }
     }
 }

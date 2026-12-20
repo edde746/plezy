@@ -160,6 +160,19 @@ class ProfileTeardown(
             identity.clearProfileLastUsed(profileId)
             localData.profileSettings.removeScope(profileUserScope(profileId))
         }
+        val remainingServerIds = connections.list()
+            .flatMap { it.serverIds() }
+            .map { it.trim().lowercase() }
+            .toSet()
+        val orphanedIds = account.serverIds()
+            .map { it.trim().lowercase() }
+            .filterNot { it in remainingServerIds }
+            .toSet()
+        if (orphanedIds.isNotEmpty()) {
+            localData.deviceSettings.update(AppSettings.plexServerAddressConfigs) { currentConfigs ->
+                currentConfigs.filterKeys { it.trim().lowercase() !in orphanedIds }
+            }
+        }
         return removal
     }
 
@@ -190,6 +203,12 @@ class ProfileTeardown(
         localData.apiCache.clearVolatile()
         localData.serverSettings.resetEverywhere(ServerSettings.serverEndpoint)
         localData.deviceSettings.reset(AppSettings.serverOrder)
+        localData.deviceSettings.set(
+            AppSettings.plexServerAddressConfigs,
+            emptyMap(),
+            AppSettings.plexCustomAddressMode,
+            null,
+        )
     }
 
     /**

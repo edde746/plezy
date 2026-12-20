@@ -2,6 +2,8 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.settings.PlexCustomAddressMode
+import com.edde746.plezy.settings.PlexServerAddressConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
@@ -28,8 +30,10 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 class PlexServerDiscoveryTest {
     private val logs = mutableListOf<String>()
@@ -43,6 +47,7 @@ class PlexServerDiscoveryTest {
     @AfterTest
     fun restoreLogs() {
         Log.sink = originalSink
+        PlexCustomAddresses.applySettings(emptyMap(), null)
     }
 
     /** An owned server, on this device's network and accepting cleartext unless [httpsRequired]. */
@@ -216,5 +221,76 @@ class PlexServerDiscoveryTest {
         assertTrue(failures.any { ":2, " in it && "Connection timeout: ConnectTimeoutException: Connect timeout has expired" in it }, "$failures")
         assertTrue(failures.all { "(Local, http " in it }, "$failures")
         assertTrue(logs.none { "token-1" in it }, "$logs")
+    }
+
+    @Test
+    fun `custom endpoint gets tier 0 priority over a faster published IPv4 sibling`() = runTest {
+        PlexCustomAddresses.applySettings(
+            configs = mapOf("srv-1" to PlexServerAddressConfig(listOf("http://127.0.0.1:10"))),
+            globalMode = PlexCustomAddressMode.PREFER_CUSTOM,
+        )
+        val s = server(http(1))
+        // Per-request 400ms (800ms for /identity + /) outlasts the 300ms head start so both race,
+        // while staying under the 2s tier-hold window so tier 0 holds and beats tier 1.
+        val emitted = s.findBestWorkingConnection(client(mapOf(1 to 0L, 10 to 400L))).toList().map { it.uri }
+        assertEquals(listOf("http://127.0.0.1:10"), emitted)
+    }
+
+    @Test
+    fun `customOrder picks the earlier configured custom URL over a faster later one`() = runTest {
+        PlexCustomAddresses.applySettings(
+            configs = mapOf(
+                "srv-1" to PlexServerAddressConfig(listOf("http://127.0.0.1:10", "http://127.0.0.1:20")),
+            ),
+            globalMode = PlexCustomAddressMode.CUSTOM_ONLY,
+        )
+        val s = server(http(1))
+        // Canonical preferredUri matches the second custom URL so Phase 1 emits :20 quickly,
+        // then Phase 2 switches to :10 because customOrder outranks latency.
+        val emitted = s.findBestWorkingConnection(
+            httpClient = client(mapOf(10 to 80L, 20 to 10L)),
+            preferredUri = "HTTP://127.0.0.1:20/",
+        ).toList().map { it.uri }
+        assertEquals(listOf("http://127.0.0.1:20", "http://127.0.0.1:10"), emitted)
+    }
+
+    @Test
+    fun `upgradeToHttps is skipped for an HTTP custom candidate`() = runTest {
+        val customHttp = "http://127-0-0-1.abc.plex.direct:32400"
+        PlexCustomAddresses.applySettings(
+            configs = mapOf("srv-1" to PlexServerAddressConfig(listOf(customHttp))),
+            globalMode = PlexCustomAddressMode.CUSTOM_ONLY,
+        )
+        val f = fake { answer() }
+        val emitted = server(http(1)).findBestWorkingConnection(f.http).toList().map { it.uri }
+        assertEquals(listOf(customHttp), emitted)
+        assertTrue(f.seen.none { it.url.startsWith("https://") }, "custom HTTP URL must not probe HTTPS: ${f.seen}")
+    }
+
+    @Test
+    fun `probePlexIdentity reports WrongServer Busy Failed and sanitized invalid URL`() = runTest {
+        val f = fake { request ->
+            when (request.url.port) {
+                1 -> answer("other-server")
+                2 -> respond(
+                    """{"Response":{"code":503,"title":"Maintenance","state":"databaseMigration"}}""",
+                    HttpStatusCode.ServiceUnavailable,
+                    headersOf(HttpHeaders.ContentType to listOf("application/json"), HttpHeaders.RetryAfter to listOf("5")),
+                )
+                else -> respondError(HttpStatusCode.InternalServerError)
+            }
+        }
+        assertIs<PlexIdentityProbe.WrongServer>(probePlexIdentity(f.http, "http://127.0.0.1:1", "srv-1"))
+
+        val busy = assertIs<PlexIdentityProbe.Busy>(probePlexIdentity(f.http, "http://127.0.0.1:2", "srv-1"))
+        assertEquals(5.seconds, busy.retryAfter)
+
+        val failed = assertIs<PlexIdentityProbe.Failed>(probePlexIdentity(f.http, "http://127.0.0.1:3", "srv-1"))
+        assertEquals("HTTP 500", failed.error)
+
+        for (badUrl in listOf("http://[::1", "http://127.0.0.1:notaport")) {
+            val invalid = assertIs<PlexIdentityProbe.Failed>(probePlexIdentity(f.http, badUrl, "srv-1"))
+            assertEquals("Invalid URL", invalid.error, badUrl)
+        }
     }
 }

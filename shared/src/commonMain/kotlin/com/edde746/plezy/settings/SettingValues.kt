@@ -67,3 +67,25 @@ enum class CustomPlayerType {
     @SerialName("urlScheme") URL_SCHEME,
     @SerialName("command") COMMAND,
 }
+
+/** How custom direct addresses are applied to a Plex server. */
+@Serializable
+enum class PlexCustomAddressMode {
+    /** Use automatic plex.tv discovery and ignore custom addresses. */
+    @SerialName("automatic") AUTOMATIC,
+
+    /** Try custom addresses first, then fall back to plex.tv discovery if unreachable. */
+    @SerialName("prefer_custom") PREFER_CUSTOM,
+
+    /** Only connect using custom addresses; skip plex.tv discovery and relay. */
+    @SerialName("custom_only") CUSTOM_ONLY,
+}
+
+/**
+ * Per-server custom Plex address configuration ([AppSettings.plexServerAddressConfigs]), keyed by normalized server
+ * ID (preferred) or lowercase server name.
+ */
+@Serializable
+data class PlexServerAddressConfig(
+    val urls: List<String> = emptyList(),
+)

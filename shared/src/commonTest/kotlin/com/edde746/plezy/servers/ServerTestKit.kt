@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.plex.canonicalEndpointUrl
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,12 +39,24 @@ class FakePlexServer(
     override val name = id
     var raceCalls = 0
         private set
+    var customExclusive: Boolean = false
+    var allowedEndpointUrls: List<String>? = null
 
     override val publishesLocalDirectConnection: Boolean get() = EndpointNetworkClass.LOCAL in connections.values
 
     override fun networkClassForUrl(url: String): EndpointNetworkClass = connections[url] ?: EndpointNetworkClass.REMOTE
 
-    override fun prioritizedEndpointUrls(preferredFirst: String): List<String> = listOf(preferredFirst) + (connections.keys - preferredFirst)
+    override fun prioritizedEndpointUrls(preferredFirst: String): List<String> {
+        val pool = allowedEndpointUrls ?: connections.keys.toList()
+        val preferredCanonical = if (preferredFirst.isNotEmpty()) canonicalEndpointUrl(preferredFirst) else ""
+        return if (preferredFirst.isNotEmpty() && pool.any { canonicalEndpointUrl(it) == preferredCanonical }) {
+            listOf(preferredFirst) + pool.filterNot { canonicalEndpointUrl(it) == preferredCanonical }
+        } else {
+            pool
+        }
+    }
+
+    override fun isCustomExclusive(): Boolean = customExclusive
 
     fun race(): Flow<RacedEndpoint> {
         val index = raceCalls++
@@ -90,7 +103,7 @@ class FakePlexClient(
         return profileUpdate(token, profileScopeId)
     }
 
-    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) {
+    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean, persist: Boolean) {
         this.endpoints = endpoints
         if (switchToFirst) baseUrl = endpoints.first()
     }

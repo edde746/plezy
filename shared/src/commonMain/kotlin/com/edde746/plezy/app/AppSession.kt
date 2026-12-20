@@ -22,6 +22,7 @@ import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.livetv.LiveTvLaunch
 import com.edde746.plezy.livetv.LiveTvLaunchResult
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.links.AppLinks
 import com.edde746.plezy.links.DeepLink
 import com.edde746.plezy.links.PlayLinkResolution
@@ -50,6 +51,7 @@ import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.source.PlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.cast.CastReceiver
 import com.edde746.plezy.cast.CastSender
 import com.edde746.plezy.cast.CastPeerInfo
@@ -58,6 +60,10 @@ import com.edde746.plezy.cast.CastPlayback
 import com.edde746.plezy.playback.source.fileUrl
 import com.edde746.plezy.playback.source.playbackServers
 import com.edde746.plezy.format.localToday
+import com.edde746.plezy.plex.PlexClient
+import com.edde746.plezy.plex.PlexCustomAddresses
+import com.edde746.plezy.plex.PlexIdentityProbe
+import com.edde746.plezy.plex.probePlexIdentity
 import com.edde746.plezy.plex.tv.PlexDiscoverClient
 import com.edde746.plezy.plex.tv.PlexDiscoverSession
 import com.edde746.plezy.plex.tv.PlexAccountConnection
@@ -68,6 +74,9 @@ import com.edde746.plezy.presentation.detail.DetailDeps
 import com.edde746.plezy.presentation.detail.MediaDetailStore
 import com.edde746.plezy.presentation.detail.SectionLoad
 import com.edde746.plezy.servers.childScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.emptyFlow
 import com.edde746.plezy.settings.json.MediaVersionPreferences
 import com.edde746.plezy.presentation.ratings.RatingSheetStore
@@ -159,6 +168,10 @@ import com.edde746.plezy.presentation.supporter.AppIconPickerStore
 import com.edde746.plezy.presentation.supporter.SupporterSheetStore
 import com.edde746.plezy.presentation.settings.AccountPreferenceAccount
 import com.edde746.plezy.presentation.settings.JellyfinAccountPreferencesSource
+import com.edde746.plezy.presentation.settings.PlexAddressProbeResult
+import com.edde746.plezy.presentation.settings.PlexAddressProbeStatus
+import com.edde746.plezy.presentation.settings.PlexAddressTestSummary
+import com.edde746.plezy.presentation.settings.ServerEndpointSummary
 import com.edde746.plezy.presentation.settings.SettingsSession
 import com.edde746.plezy.presentation.settings.SettingsStores
 import com.edde746.plezy.presentation.settings.ThemePerks
@@ -182,6 +195,7 @@ import com.edde746.plezy.profiles.resolveActivePlexToken
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.servers.DownloadedWatchItem
+import com.edde746.plezy.servers.EndpointNetworkClass
 import com.edde746.plezy.servers.MediaBrowserServerClient
 import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.settings.AppLocale
@@ -225,6 +239,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1918,6 +1933,37 @@ class AppSession(
         return navigator.retain(route, SEARCH, { SearchStore(deps, scope) }, SearchStore::close)
     }
 
+    private fun buildEndpointSummaries(): List<ServerEndpointSummary> =
+        servers.manager.plexEndpointSnapshots().map { snap ->
+            val rawId = snap.serverId.value
+            val resolved = PlexCustomAddresses.resolveFor(snap.name, rawId)
+            val isCustom = resolved.isCustomUrl(snap.activeUrl)
+            val networkLabel = when {
+                !snap.online -> T.settings.plexServerNetworkOffline
+                isCustom -> T.settings.plexServerNetworkDirect
+                snap.networkClass == EndpointNetworkClass.LOCAL -> T.settings.plexServerNetworkLocal
+                snap.networkClass == EndpointNetworkClass.REMOTE -> T.settings.plexServerNetworkRemote
+                snap.networkClass == EndpointNetworkClass.RELAY -> T.settings.plexServerNetworkRelay
+                else -> T.settings.plexServerNetworkConnected
+            }
+            ServerEndpointSummary(
+                serverId = rawId,
+                name = snap.name,
+                activeUrl = snap.activeUrl,
+                online = snap.online,
+                isCustom = isCustom,
+                networkLabel = networkLabel,
+                configuredUrls = resolved.urls,
+                mode = resolved.mode,
+            )
+        }
+
+    private val serverEndpointSummaries: StateFlow<List<ServerEndpointSummary>> = combine(
+        servers.manager.endpointChanges.onStart { emit(Unit) },
+        servers.customAddressRevision,
+    ) { _, _ -> buildEndpointSummaries() }
+        .stateIn(scope, SharingStarted.Eagerly, buildEndpointSummaries())
+
     /** What the settings pages read of this session: the libraries, the profiles and their accounts. */
     private inner class SessionSettings : SettingsSession {
         override val perks: StateFlow<ThemePerks> = supporter.unlocked
@@ -1959,6 +2005,67 @@ class AppSession(
         override val castSenders: Flow<List<CastPeerInfo>> get() = cast.senders.peers.map { peers -> peers.map { it.device } }
 
         override suspend fun forgetCastSender(id: String) = cast.senders.forget(id)
+
+        override val serverEndpoints: StateFlow<List<ServerEndpointSummary>> get() = serverEndpointSummaries
+
+        override suspend fun reconnectServers() {
+            servers.manager.reconnectAllPlexServers()
+        }
+
+        override suspend fun reconnectServer(serverId: String) {
+            servers.manager.reconnectPlexServer(ServerId(serverId))
+        }
+
+        override suspend fun testPlexServerAddresses(serverId: String, urls: List<String>): PlexAddressTestSummary {
+            val server = servers.manager.plexServerEntry(ServerId(serverId))
+                ?: return PlexAddressTestSummary(
+                    urls.map {
+                        PlexAddressProbeResult(it, PlexAddressProbeStatus.UNREACHABLE, error = T.settings.plexServerProbeNotLoaded)
+                    },
+                )
+            val clientId = servers.identity.getOrCreateClientIdentifier()
+            val probeTimeout = MediaServerTimeouts.CONNECTION_RACE
+            LogRedaction.registerToken(server.accessToken)
+            urls.forEach(LogRedaction::registerServerUrl)
+            val results = coroutineScope {
+                urls.map { url ->
+                    async {
+                        when (
+                            val identity = probePlexIdentity(
+                                httpClient = graph.http,
+                                baseUrl = url,
+                                machineIdentifier = server.serverId.value,
+                                connectTimeout = probeTimeout,
+                                timeout = probeTimeout,
+                            )
+                        ) {
+                            is PlexIdentityProbe.Match -> {
+                                val auth = PlexClient.testConnectionWithLatency(
+                                    httpClient = graph.http,
+                                    baseUrl = url,
+                                    token = server.accessToken,
+                                    connectTimeout = probeTimeout,
+                                    clientIdentifier = clientId,
+                                    deviceName = platform.device.plexDeviceName,
+                                )
+                                if (auth.success) {
+                                    PlexAddressProbeResult(url, PlexAddressProbeStatus.REACHABLE, latencyMs = auth.latencyMs)
+                                } else {
+                                    PlexAddressProbeResult(url, PlexAddressProbeStatus.UNREACHABLE, latencyMs = auth.latencyMs, error = auth.error)
+                                }
+                            }
+                            is PlexIdentityProbe.Busy ->
+                                PlexAddressProbeResult(url, PlexAddressProbeStatus.UNREACHABLE, error = T.settings.plexServerProbeBusy)
+                            is PlexIdentityProbe.WrongServer ->
+                                PlexAddressProbeResult(url, PlexAddressProbeStatus.WRONG_SERVER, latencyMs = identity.latencyMs)
+                            is PlexIdentityProbe.Failed ->
+                                PlexAddressProbeResult(url, PlexAddressProbeStatus.UNREACHABLE, latencyMs = identity.latencyMs, error = identity.error)
+                        }
+                    }
+                }.awaitAll()
+            }
+            return PlexAddressTestSummary(results)
+        }
 
         override fun notifyError(text: String) = notify(text, isError = true)
     }

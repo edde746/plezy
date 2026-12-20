@@ -13,6 +13,7 @@ import com.edde746.plezy.jellyfin.JellyfinConnector
 import com.edde746.plezy.jellyfin.JellyfinDeviceIdentity
 import com.edde746.plezy.jellyfin.JellyfinProfileBinding
 import com.edde746.plezy.jellyfin.VideoCodecSupport
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaBrowserDialect
@@ -22,6 +23,7 @@ import com.edde746.plezy.playback.source.CachedPlaybackMetadata
 import com.edde746.plezy.playback.output.VideoCodec
 import com.edde746.plezy.plex.PlexApiCache
 import com.edde746.plezy.plex.PlexClientEnvironment
+import com.edde746.plezy.plex.PlexCustomAddresses
 import com.edde746.plezy.plex.PlexPlatformConnector
 import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
@@ -61,15 +63,21 @@ import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.PlexCustomAddressMode
+import com.edde746.plezy.settings.PlexServerAddressConfig
 import com.edde746.plezy.settings.ServerWatchedThresholds
 import com.edde746.plezy.settings.json.SettingsLocalPlaybackHistoryStore
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.Locales
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -281,9 +289,65 @@ class AppServers internal constructor(
         start()
     }
 
+    /** Increments whenever custom Plex address settings finish syncing into [PlexCustomAddresses]. */
+    private val _customAddressRevision = MutableStateFlow(0L)
+    val customAddressRevision: StateFlow<Long> = _customAddressRevision.asStateFlow()
+
     private fun start() {
+        val customAddressKeys = listOf(
+            AppSettings.plexServerAddressConfigs,
+            AppSettings.plexCustomAddressMode,
+        )
+        @Suppress("UNCHECKED_CAST")
+        fun decodeCustomSettings(values: List<Any?>) = CustomAddressSettings(
+            configs = values[0] as Map<String, PlexServerAddressConfig>,
+            mode = values[1] as PlexCustomAddressMode?,
+        )
+        val initialCustomApplied = CompletableDeferred<Unit>()
+        scope.launch {
+            var previous: CustomAddressSettings? = null
+            try {
+                data.deviceSettings.observe(customAddressKeys)
+                    .map(::decodeCustomSettings)
+                    .distinctUntilChanged()
+                    .collect { next ->
+                        val prev = previous
+                        previous = next
+                        PlexCustomAddresses.applySettings(next.configs, next.mode)
+                        _customAddressRevision.value++
+                        if (prev == null) {
+                            initialCustomApplied.complete(Unit)
+                            return@collect
+                        }
+                        if (prev.mode != next.mode) {
+                            scope.launch { manager.reconnectAllPlexServers() }
+                        } else {
+                            val changedKeys = (prev.configs.keys + next.configs.keys)
+                                .filter { prev.configs[it] != next.configs[it] }
+                                .map { it.trim().lowercase() }
+                                .toSet()
+                            val affected = manager.plexEndpointSnapshots()
+                                .filter { snap ->
+                                    snap.serverId.value.trim().lowercase() in changedKeys ||
+                                        snap.name.trim().lowercase() in changedKeys
+                                }
+                                .map { it.serverId }
+                            if (affected.isNotEmpty()) {
+                                scope.launch { manager.reconnectPlexServers(affected) }
+                            }
+                        }
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Failed to observe custom Plex server address settings" }
+            } finally {
+                initialCustomApplied.complete(Unit)
+            }
+        }
         scope.launch {
             try {
+                initialCustomApplied.await()
                 clientIdentifier = identity.getOrCreateClientIdentifier()
                 thresholds.load()
                 offlineMode.initialize()
@@ -450,6 +514,15 @@ class AppServers internal constructor(
                 scope.cancel()
             }
         }
+    }
+
+    private data class CustomAddressSettings(
+        val configs: Map<String, PlexServerAddressConfig>,
+        val mode: PlexCustomAddressMode?,
+    )
+
+    private companion object {
+        const val TAG = "AppServers"
     }
 }
 

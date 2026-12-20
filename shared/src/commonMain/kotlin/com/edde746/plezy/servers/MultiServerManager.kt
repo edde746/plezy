@@ -9,6 +9,7 @@ import com.edde746.plezy.crash.CrashCapture
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.net.Backoff
+import com.edde746.plezy.plex.canonicalEndpointUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -98,6 +100,8 @@ class MultiServerManager(
 
     // The one optimize or reconnect task running per server.
     private val activeTasks = HashMap<ServerId, Job>()
+    // Background Phase-2 endpoint optimization drain per server; cancelled before any new reconnect.
+    private val optimizationTasks = HashMap<ServerId, Job>()
 
     private var profileRefreshEpoch = 0
     private val profileRefreshGenerations = HashMap<String, Int>()
@@ -117,6 +121,7 @@ class MultiServerManager(
 
     private val statusEvents = ClosableEvents<Map<ServerId, Boolean>>()
     private val visibilityEvents = ClosableEvents<Unit>()
+    private val endpointEvents = ClosableEvents<Unit>()
 
     /**
      * A copy of the online map each time a server's online state or refusal changes, after each profile bind, after a
@@ -126,6 +131,9 @@ class MultiServerManager(
 
     /** Emits when [visibleServerIds] changes. */
     val visibilityChanges: Flow<Unit> = visibilityEvents.flow
+
+    /** Emits when any server's active endpoint URL changes or its status refreshes. */
+    val endpointChanges: Flow<Unit> = endpointEvents.flow
 
     override val changes: Flow<Unit> = merge(statusUpdates.map { }, visibilityChanges)
 
@@ -252,6 +260,26 @@ class MultiServerManager(
 
     fun serverDisplayName(serverId: ServerId): String =
         clients[serverId]?.serverName ?: plexServers[serverId]?.name ?: serverId.value
+
+    /** Registered Plex server entry for [serverId], if present (for Settings endpoint probes). */
+    fun plexServerEntry(serverId: ServerId): PlexServerEntry? = plexServers[serverId]
+
+    /** Current active endpoint and connectivity snapshot for every registered Plex server. */
+    fun plexEndpointSnapshots(): List<PlexEndpointSnapshot> {
+        val orderedIds = plexServers.keys.sortedByServerOrder(serverOrder) { it.value }
+        return orderedIds.map { serverId ->
+            val server = plexServers[serverId]
+            val client = clients[serverId] as? PlexServerClient
+            val url = client?.baseUrl
+            PlexEndpointSnapshot(
+                serverId = serverId,
+                name = server?.name ?: serverDisplayName(serverId),
+                activeUrl = url,
+                online = isServerOnline(serverId),
+                networkClass = url?.let { server?.networkClassForUrl(it) },
+            )
+        }
+    }
 
     /** Plex: the account owns the server. Jellyfin and Emby: the user is an administrator. Otherwise false. */
     fun isOwnerOrAdmin(serverId: ServerId): Boolean = when (val client = clients[serverId]) {
@@ -421,6 +449,7 @@ class MultiServerManager(
                         Log.i(TAG) { "Endpoint changed for ${server.name} after failover: $newUrl" }
                         savePreferredEndpoint(serverId, newUrl, server)
                         syncRelayEscape(serverId)
+                        endpointEvents.emit(Unit)
                     }
                 }
             }
@@ -443,7 +472,7 @@ class MultiServerManager(
                 "Connected ${server.name} via ${first.url} (cached endpoint: ${race.cachedEndpoint != null}, ${started.elapsedNow().inWholeMilliseconds} ms)"
             }
             handedOver = true
-            work.launch { drainOptimizations(race, client, server) }
+            startOptimizationDrain(serverId, race, client, server)
             return client
         } finally {
             if (!handedOver) race.job.cancel()
@@ -472,7 +501,7 @@ class MultiServerManager(
                 !promoteEndpoint(client, server, first.url)
             if (stale) return false
             handedOver = true
-            work.launch { drainOptimizations(race, client, server) }
+            startOptimizationDrain(serverId, race, client, server)
             return true
         } finally {
             if (!handedOver) race.job.cancel()
@@ -502,6 +531,16 @@ class MultiServerManager(
             }
         }
         return EndpointRace(endpoints, job, cachedEndpoint)
+    }
+
+    private fun startOptimizationDrain(serverId: ServerId, race: EndpointRace, client: PlexServerClient, server: PlexServerEntry) {
+        optimizationTasks.remove(serverId)?.cancel()
+        val job = work.launch(start = CoroutineStart.LAZY) {
+            drainOptimizations(race, client, server)
+        }
+        optimizationTasks[serverId] = job
+        job.invokeOnCompletion { if (optimizationTasks[serverId] === job) optimizationTasks.remove(serverId) }
+        job.start()
     }
 
     private suspend fun drainOptimizations(race: EndpointRace, client: PlexServerClient, server: PlexServerEntry) {
@@ -537,7 +576,10 @@ class MultiServerManager(
         if (!isCurrentPlex(server, client)) return false
         client.updateEndpointPreferences(server.prioritizedEndpointUrls(newUrl), switchToFirst = true)
         val current = isCurrentPlex(server, client)
-        if (current) syncRelayEscape(server.serverId)
+        if (current) {
+            syncRelayEscape(server.serverId)
+            endpointEvents.emit(Unit)
+        }
         return current
     }
 
@@ -850,6 +892,7 @@ class MultiServerManager(
         for ((serverId, server) in plexServers.toList()) {
             val client = clients[serverId] as? PlexServerClient ?: continue
             if (!isServerOnline(serverId) || serverId in activeTasks) continue
+            if (server.isCustomEndpointUrl(client.baseUrl)) continue
             val activeClass = server.networkClassForUrl(client.baseUrl)
             if (activeClass == EndpointNetworkClass.LOCAL || !server.publishesLocalDirectConnection) continue
             Log.i(TAG) { "Re-optimizing ${server.name}: on a ${activeClass.name.lowercase()} endpoint while a local one is published ($reason)" }
@@ -940,10 +983,11 @@ class MultiServerManager(
         } catch (e: Exception) {
             Log.d(TAG, e) { "Reconnecting ${server.name} failed" }
             // The endpoints tried come from the last bind; a restarted server may be on a new address or port.
-            if (plexServers[serverId] === server) refreshPlexServerList(serverId)
+            // Skip plex.tv refresh when locked to CUSTOM_ONLY so failed custom URLs never hit or rebind plex.tv.
+            if (plexServers[serverId] === server && !server.isCustomExclusive()) refreshPlexServerList(serverId)
             // Checked again after the debounce, as a MediaBrowser server's failed reconnect probe is (its endpoints'
             // exhaustion): an offline server with a client is re-checked until it answers.
-            onServerEndpointsExhausted(serverId)
+            if (!server.isCustomExclusive() || clients[serverId] != null) onServerEndpointsExhausted(serverId)
         }
     }
 
@@ -1022,6 +1066,71 @@ class MultiServerManager(
             }
         }
         jobs.joinAll()
+    }
+
+    /**
+     * Re-races endpoints and reconnects every registered Plex server (online and offline alike), clearing cached
+     * preferred endpoints first so updated custom direct URLs take effect immediately without restarting the app.
+     */
+    suspend fun reconnectAllPlexServers() = reconnectPlexServers(plexServers.keys.toList())
+
+    /**
+     * Clears cached preferred endpoint and re-races direct URLs for a single registered Plex server [serverId].
+     */
+    suspend fun reconnectPlexServer(serverId: ServerId) = reconnectPlexServers(listOf(serverId))
+
+    /**
+     * Re-races endpoints and reconnects the given registered Plex [serverIds], cancelling any stale background
+     * optimization drain and enforcing allowed custom-only endpoints before and after reconnection inside each task.
+     */
+    suspend fun reconnectPlexServers(serverIds: Collection<ServerId>) {
+        val targets = serverIds.distinct().mapNotNull { id -> plexServers[id]?.let { id to it } }
+        if (targets.isEmpty()) return
+        Log.i(TAG) { "Reconnecting ${targets.size} Plex server(s) with fresh endpoint discovery" }
+        val launched = mutableListOf<Job>()
+        for ((serverId, _) in targets) {
+            val previousActive = activeTasks.remove(serverId)
+            val previousOptimization = optimizationTasks.remove(serverId)
+            previousActive?.cancel()
+            previousOptimization?.cancel()
+            val job = runServerTask(serverId, RECONNECT_TIMEOUT, "Direct URL reconnect") {
+                previousActive?.cancelAndJoin()
+                previousOptimization?.cancelAndJoin()
+                preferredEndpoints.clear(serverId)
+                val currentServer = plexServers[serverId] ?: return@runServerTask
+                // Immediately drop any disallowed active client (e.g. plex.tv/relay under CUSTOM_ONLY) BEFORE racing
+                // so in-flight traffic and failed reconnects never send tokens to disallowed or unverified hosts.
+                enforceAllowedEndpoint(serverId, currentServer)
+                reconnectServer(serverId, currentServer)
+                val afterServer = plexServers[serverId]
+                if (afterServer != null) enforceAllowedEndpoint(serverId, afterServer)
+                endpointEvents.emit(Unit)
+            }
+            if (job != null) launched += job
+        }
+        launched.joinAll()
+    }
+
+    private suspend fun enforceAllowedEndpoint(serverId: ServerId, server: PlexServerEntry) {
+        val existing = clients[serverId] as? PlexServerClient ?: return
+        val allowed = server.prioritizedEndpointUrls("")
+        val activeCanonical = canonicalEndpointUrl(existing.baseUrl)
+        val disallowedActive = allowed.isEmpty() || allowed.none { canonicalEndpointUrl(it) == activeCanonical }
+        if (disallowedActive) {
+            // Never point a live PlexClient at an unverified URL (would leak X-Plex-Token on health/API probes).
+            // Detach and close the disallowed client while keeping plexServers[serverId] registered for future reconnects.
+            exhaustionDebounce.remove(serverId)?.cancel()
+            stopRelayEscape(serverId)
+            clients.remove(serverId)?.let(::closeLater)
+            updateServerStatus(serverId, online = false)
+        } else {
+            // Keep the active working endpoint at index 0 so EndpointFailoverManager preserves forward fallback,
+            // while stripping any disallowed plex.tv/relay fallbacks when in CUSTOM_ONLY mode.
+            val updated = server.prioritizedEndpointUrls(existing.baseUrl)
+            if (updated.isNotEmpty()) {
+                existing.updateEndpointPreferences(updated, switchToFirst = false, persist = false)
+            }
+        }
     }
 
     /**
@@ -1188,8 +1297,12 @@ class MultiServerManager(
         plexAccountByServer.clear()
         plexScopeByServer.clear()
         plexServerListRefreshStartedAt.clear()
+        activeTasks.values.forEach { it.cancel() }
         activeTasks.clear()
+        optimizationTasks.values.forEach { it.cancel() }
+        optimizationTasks.clear()
         statusEvents.emit(emptyMap())
+        endpointEvents.emit(Unit)
         return detached
     }
 
@@ -1214,10 +1327,12 @@ class MultiServerManager(
     private fun closeFlows() {
         statusEvents.close()
         visibilityEvents.close()
+        endpointEvents.close()
     }
 
     private fun emitStatus() {
         statusEvents.emit(LinkedHashMap(serverStatus))
+        endpointEvents.emit(Unit)
     }
 
     private fun closeLater(client: MediaBackend) {
