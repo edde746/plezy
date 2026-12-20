@@ -8,13 +8,19 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyPress
 import androidx.compose.ui.test.v2.runComposeUiTest
+import com.edde746.plezy.input.Hotkeys
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
+import com.edde746.plezy.input.KeyModifiers
+import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.settings.Hotkey
+import com.edde746.plezy.settings.Hotkeys as StoredHotkeys
+import com.edde746.plezy.ui.settings.hidUsage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** The keys a desktop keyboard gives the player's store, on layouts where they sit on other keys. */
+/** The keys a desktop keyboard gives the player's store: on layouts where they sit on other keys, and on the keypad. */
 @OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class PlayerKeysTest {
     /**
@@ -32,5 +38,22 @@ class PlayerKeysTest {
         onRoot().performKeyPress(KeyEvent(Key.Eight, KeyEventType.KeyDown, codePoint = '['.code, isCtrlPressed = true, isAltPressed = true))
         onRoot().performKeyPress(KeyEvent(Key.Eight, KeyEventType.KeyUp))
         runOnIdle { assertEquals(listOf(InputEvent.KeyDown(InputKey.BRACKET_LEFT), InputEvent.KeyUp(InputKey.BRACKET_LEFT)), keys) }
+    }
+
+    /**
+     * A shortcut recorded on the numeric keypad (the keypad's own key, as Settings stores it) acts when that key is
+     * pressed in the player, which reads the keypad's digits, plus and minus as the main keyboard's.
+     */
+    @Test
+    fun aShortcutRecordedOnTheNumericKeypadActsOnThatKey() {
+        val keypad = listOf(
+            Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6, Key.NumPad7, Key.NumPad8,
+            Key.NumPad9, Key.NumPadAdd, Key.NumPadSubtract,
+        )
+        for (key in keypad) {
+            val hotkeys = Hotkeys.decode(StoredHotkeys.encode(mapOf(ShortcutAction.CHAPTER_NEXT.id to Hotkey(hidUsage(key)!!))))
+            val pressed = KeyEvent(key, KeyEventType.KeyDown).toInputKey()!!
+            assertEquals(ShortcutAction.CHAPTER_NEXT, hotkeys.actionFor(pressed, KeyModifiers.NONE), "$key")
+        }
     }
 }

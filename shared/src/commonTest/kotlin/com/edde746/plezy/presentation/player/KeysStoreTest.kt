@@ -477,6 +477,25 @@ class KeysStoreTest {
         assertTrue(engine.paused.isEmpty())
     }
 
+    /** Chapter shortcuts moved onto the keypad's 1 and 7 (as Settings stores those keys) jump chapters with them. */
+    @Test
+    fun chapterShortcutsOnTheNumericKeypadJumpChapters() = playerTest(
+        preferences = PlayerChoices(
+            hotkeys = Hotkeys.decode(
+                Json.parseToJsonElement("""{"chapter_next":{"key":"00070059","modifiers":[]},"chapter_previous":{"key":"0007005f","modifiers":[]}}""").jsonObject,
+            ),
+        ),
+    ) {
+        playing(position = 100.0, duration = 600.0)
+        engineState { it.copy(chapters = listOf(Chapter("Intro", 0.0), Chapter(null, 90.0), Chapter("Credits", 540.0))) }
+        assertTrue(press(InputKey.DIGIT_1))
+        assertEquals(540.0 to true, engine.seeks.last())
+        position(541.0)
+        assertTrue(press(InputKey.DIGIT_7))
+        assertEquals(90.0 to true, engine.seeks.last())
+        assertFalse(press(InputKey.N), "N is no longer Next Chapter")
+    }
+
     @Test
     fun zoomRepeatsWhileHeldAndOtherShortcutsActOnce() = playerTest {
         playing()
