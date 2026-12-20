@@ -161,6 +161,34 @@ class ManageLibrariesPaneTest {
         onNodeWithText(T.libraries.noLibrariesFound).assertIsDisplayed()
     }
 
+    @Test
+    fun pinActionAndIconShowOnlyWithSideNavigation() = runComposeUiTest {
+        state = LibrariesUiState(load = LibrariesLoad.CONTENT, libraries = listOf(OWNED, SHARED), pinnedKeys = listOf(OWNED.globalKey))
+        phone { pane() }
+        onAllNodes(hasContentDescription(T.libraries.pinnedLibrary), useUnmergedTree = true).assertCountEquals(0)
+        more("Movies").performClick()
+        waitForIdle()
+        onAllNodesWithText(T.libraries.unpinLibrary).assertCountEquals(0)
+        onAllNodesWithText(T.libraries.pinLibrary).assertCountEquals(0)
+    }
+
+    @Test
+    fun onDesktopTheMenuPinsAndUnpinsALibrary() = runComposeUiTest {
+        desktop { pane() }
+        onAllNodes(hasContentDescription(T.libraries.pinnedLibrary), useUnmergedTree = true).assertCountEquals(0)
+        more("Movies").performClick()
+        onNodeWithText(T.libraries.pinLibrary).performClick()
+        waitForIdle()
+        assertEquals(listOf(OWNED.globalKey), state.pinnedKeys)
+        onAllNodes(hasContentDescription(T.libraries.pinnedLibrary), useUnmergedTree = true).assertCountEquals(1)
+
+        more("Movies").performClick()
+        onNodeWithText(T.libraries.unpinLibrary).performClick()
+        waitForIdle()
+        assertEquals(emptyList(), state.pinnedKeys)
+        onAllNodes(hasContentDescription(T.libraries.pinnedLibrary), useUnmergedTree = true).assertCountEquals(0)
+    }
+
     @Composable
     private fun pane() = ManageLibrariesPane(
         state,
@@ -173,6 +201,10 @@ class ManageLibrariesPaneTest {
         },
         onHidden = { key, hide -> state = state.copy(hiddenKeys = if (hide) state.hiddenKeys + key else state.hiddenKeys - key) },
         onRetry = {},
+        onPinned = { key, pin ->
+            val next = if (pin) state.pinnedKeys + key else state.pinnedKeys.filterNot { it == key }
+            state = state.copy(pinnedKeys = next)
+        },
     )
 
     private fun ComposeUiTest.phone(content: @Composable () -> Unit) = setContent {

@@ -259,9 +259,9 @@ class SettingsBackup internal constructor(private val db: Db) {
         private val DEVICE_LOCAL_KEYS = setOf("custom_download_path", "custom_download_path_type")
         private const val TVOS_RECOVERY_PREFIX = "tvos_db_recovery_"
 
-        private val PROFILE_LIBRARY_KEYS = setOf("hidden_libraries", "library_filters", "library_order")
+        private val PROFILE_LIBRARY_KEYS = setOf("hidden_libraries", "library_filters", "library_order", "pinned_libraries")
         private val PROFILE_LIBRARY_PATTERN = Regex("^library_(?:filters|sort|grouping|tab)_.+$")
-        private val JSON_LIST_PROFILE_KEYS = setOf("hidden_libraries", "library_order")
+        private val JSON_LIST_PROFILE_KEYS = setOf("hidden_libraries", "library_order", "pinned_libraries")
 
         @OptIn(ExperimentalSerializationApi::class)
         private val fileJson = Json {

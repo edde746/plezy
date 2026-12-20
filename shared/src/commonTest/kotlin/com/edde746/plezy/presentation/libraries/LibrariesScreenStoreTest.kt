@@ -39,6 +39,7 @@ import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesStore
+import com.edde746.plezy.servers.LibraryPreferences
 import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
@@ -94,11 +95,12 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
 
     /** The libraries whose server is connected. */
     var connected: (MediaLibrary) -> Boolean = { true }
+    var profileId: String? = "p1"
     val notices = mutableListOf<Pair<String, Boolean>>()
 
-    fun screen(playback: LibraryPlayback? = null) = LibrariesScreenStore(
+    fun screen(hiddenStore: HiddenLibrariesStore = hidden, playback: LibraryPlayback? = null) = LibrariesScreenStore(
         libraries = libraries,
-        hidden = hidden,
+        hidden = hiddenStore,
         prefs = prefs,
         settings = data.deviceSettings,
         clientFor = { if (connected(it)) backend else null },
@@ -123,6 +125,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         canAdminister = { it.serverId in admins },
         notify = { text, isError -> notices += text to isError },
         parentScope = test.backgroundScope,
+        activeProfileId = { profileId },
     )
 
     val watchStates = MutableSharedFlow<WatchStateEvent>(extraBufferCapacity = 16)
@@ -357,6 +360,36 @@ class LibrariesScreenStoreTest {
         screen.moveLibrary("missing", 0)
         settle()
         assertEquals(listOf(shows, movies), screen.state.value.libraries)
+    }
+
+    @Test
+    fun setPinnedNotifiesOnStorageFailureAndAbortsOnProfileSwitch() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        var failWrite = true
+        var onWrite: (() -> Unit)? = null
+        val customPrefs = object : LibraryPreferences by h.prefs {
+            override suspend fun setPinnedLibraries(keys: List<String>, profileId: String?) {
+                onWrite?.invoke()
+                if (failWrite) throw IllegalStateException("disk full")
+                h.prefs.setPinnedLibraries(keys, profileId)
+            }
+        }
+        val customHidden = HiddenLibrariesStore(customPrefs, scope = backgroundScope)
+        val screen = h.screen(hiddenStore = customHidden)
+        settle()
+
+        screen.setPinned(movies.globalKey, true)
+        settle()
+        assertEquals(listOf(T.settings.saveFailed to true), h.notices)
+        assertTrue(screen.state.value.pinnedKeys.isEmpty())
+
+        h.notices.clear()
+        failWrite = false
+        onWrite = { h.profileId = "p2" }
+        screen.setPinned(movies.globalKey, true)
+        settle()
+        assertTrue(h.notices.isEmpty(), "profile change aborts without showing an error toast")
+        assertTrue(screen.state.value.pinnedKeys.isEmpty(), "profile change does not publish stale state")
     }
 
     @Test

@@ -12,6 +12,7 @@ class FakeLibraryPreferences : LibraryPreferences {
     var activeProfileId: String? = null
     val orders = mutableMapOf<String, List<String>>()
     val hidden = mutableMapOf<String, Set<String>>()
+    val pinned = mutableMapOf<String, List<String>>()
 
     private fun prefix(profileId: String?) = (profileId ?: activeProfileId)?.let { "user_${it}_" } ?: ""
 
@@ -25,6 +26,12 @@ class FakeLibraryPreferences : LibraryPreferences {
 
     override suspend fun setHiddenLibraries(keys: Set<String>, profileId: String?) {
         hidden["${prefix(profileId)}hidden_libraries"] = keys
+    }
+
+    override suspend fun pinnedLibraries(profileId: String?) = pinned["${prefix(profileId)}pinned_libraries"].orEmpty()
+
+    override suspend fun setPinnedLibraries(keys: List<String>, profileId: String?) {
+        pinned["${prefix(profileId)}pinned_libraries"] = keys
     }
 }
 

@@ -92,4 +92,25 @@ class AppearancePageTest {
         assertFalse(appleTv.has(AppSettings.focusGlow.key))
         assertTrue(appleTv.has(Appearance.GRID_SPACING))
     }
+
+    @Test
+    fun showSearchAtTopShowsOnlyOnComposeSideNavigationAndDefaultsOff() = runTest {
+        fun TestScope.hasSearchAtTop(platform: SettingsPlatform): Boolean {
+            val page = settingsFixture(platform).page(SettingsPageId.APPEARANCE)
+            runCurrent()
+            return page.has(Appearance.SHOW_SEARCH_AT_TOP)
+        }
+        val tv = settingsFixture(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV)).page(SettingsPageId.APPEARANCE)
+        runCurrent()
+        assertTrue(tv.has(Appearance.SHOW_SEARCH_AT_TOP))
+        assertFalse(tv.rowOf<SettingToggleRow>(Appearance.SHOW_SEARCH_AT_TOP).checked)
+
+        assertTrue(hasSearchAtTop(SettingsPlatform(os = "Windows")))
+        assertTrue(hasSearchAtTop(SettingsPlatform(os = "Linux")))
+        assertFalse(hasSearchAtTop(SettingsPlatform(os = "Android", formFactor = FormFactor.HANDHELD)))
+        assertFalse(hasSearchAtTop(SettingsPlatform(os = "iOS", deviceModel = "iPhone", formFactor = FormFactor.HANDHELD)))
+        assertFalse(hasSearchAtTop(SettingsPlatform(os = "iOS", deviceModel = "iPad", formFactor = FormFactor.HANDHELD)))
+        assertFalse(hasSearchAtTop(SettingsPlatform(os = "tvOS", isTv = true, formFactor = FormFactor.TV, appleTv = true)))
+        assertFalse(hasSearchAtTop(SettingsPlatform(os = "macOS")))
+    }
 }

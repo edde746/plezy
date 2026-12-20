@@ -87,6 +87,8 @@ data class LibrariesUiState(
     /** Every library, in the profile's order. */
     val libraries: List<MediaLibrary> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
+    /** Libraries pinned directly under Home in the sidebar, in pinned order. */
+    val pinnedKeys: List<String> = emptyList(),
     /** The visible libraries as the dropdown and the quick picker list them. */
     val entries: List<LibraryListEntry> = emptyList(),
     val selected: MediaLibrary? = null,
@@ -142,6 +144,7 @@ class LibrariesScreenStore(
     private val canAdminister: (MediaLibrary) -> Boolean,
     private val notify: (text: String, isError: Boolean) -> Unit,
     parentScope: CoroutineScope,
+    private val activeProfileId: () -> String? = { null },
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(LibrariesUiState())
@@ -165,7 +168,15 @@ class LibrariesScreenStore(
     init {
         scope.launch {
             combine(libraries.state, hidden.state, settings.observe(AppSettings.groupLibrariesByServer)) { list, hiddenState, group ->
-                Snapshot(list.libraries, list.loadState, list.errorMessage, hiddenState.hiddenLibraryKeys, hiddenState.isInitialized, group)
+                Snapshot(
+                    list.libraries,
+                    list.loadState,
+                    list.errorMessage,
+                    hiddenState.hiddenLibraryKeys,
+                    hiddenState.pinnedLibraryKeys,
+                    hiddenState.isInitialized,
+                    group,
+                )
             }.collect(::onLibraries)
         }
         scope.launch {
@@ -185,6 +196,7 @@ class LibrariesScreenStore(
         val load: LibrariesLoadState,
         val error: String?,
         val hidden: Set<String>,
+        val pinned: List<String>,
         val hiddenReady: Boolean,
         val groupByServer: Boolean,
     )
@@ -206,6 +218,7 @@ class LibrariesScreenStore(
             error = snapshot.error,
             libraries = snapshot.libraries,
             hiddenKeys = snapshot.hidden,
+            pinnedKeys = snapshot.pinned,
             entries = libraryListEntries(visible, snapshot.groupByServer),
             selected = selected,
             groupByServer = snapshot.groupByServer,
@@ -398,6 +411,25 @@ class LibrariesScreenStore(
                 canShuffle = false,
                 filtersActive = false,
             )
+        }
+    }
+
+    /** Pins or unpins a library directly under Home in the sidebar. */
+    fun setPinned(globalKey: String, pin: Boolean) {
+        val startedProfile = activeProfileId()
+        scope.launch {
+            try {
+                hidden.setLibraryPinned(globalKey, pin) {
+                    if (activeProfileId() != startedProfile) throw CancellationException()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "saving pinned state of $globalKey failed" }
+                if (activeProfileId() == startedProfile) {
+                    notify(T.settings.saveFailed, true)
+                }
+            }
         }
     }
 

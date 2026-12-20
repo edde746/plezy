@@ -352,4 +352,64 @@ class LibraryPrefsTest {
         assertEquals(listOf("srv-b:legacy"), prefs.libraryOrder())
         assertEquals(setOf("srv-b:legacy"), prefs.hiddenLibraries())
     }
+
+    // ---- Pinned libraries -------------------------------------------------------------------------------------------
+
+    @Test
+    fun pinnedLibrariesRoundTripDeduplicateAndIsolateProfiles() = runTest {
+        assertTrue(prefs.pinnedLibraries().isEmpty())
+        activate("owner")
+        prefs.setPinnedLibraries(listOf("srv:movies", "srv:shows", "srv:movies"), profileId = "owner")
+        activate("kids")
+        prefs.setPinnedLibraries(listOf("srv:kids"), profileId = "kids")
+
+        assertEquals(listOf("srv:movies", "srv:shows"), prefs.pinnedLibraries("owner"))
+        assertEquals(listOf("srv:kids"), prefs.pinnedLibraries("kids"))
+        assertEquals(listOf("srv:kids"), prefs.pinnedLibraries())
+    }
+
+    @Test
+    fun clearAllRemovesActiveProfileAndUnscopedPinnedLibrariesOnly() = runTest {
+        data.store("pinned_libraries", """["srv:legacy"]""")
+        activate("local-user-1")
+        prefs.setPinnedLibraries(listOf("srv-a:movies", "srv-b:shows"))
+
+        activate("local-user-2")
+        prefs.setPinnedLibraries(listOf("srv-a:anime"))
+
+        prefs.clearAll()
+        assertTrue(prefs.pinnedLibraries().isEmpty())
+        assertNull(data.storedJson("pinned_libraries"))
+
+        activate("local-user-1")
+        assertEquals(listOf("srv-a:movies", "srv-b:shows"), prefs.pinnedLibraries())
+
+        prefs.clearAll()
+        assertTrue(prefs.pinnedLibraries().isEmpty())
+    }
+
+    @Test
+    fun clearForServerRemovesOnlyThatServersPinnedLibraries() = runTest {
+        data.store("pinned_libraries", """["srv-a:legacy","srv-b:legacy"]""")
+        activate("local-user-1")
+        prefs.setPinnedLibraries(listOf("srv-a:movies", "srv-b:shows"))
+
+        activate("local-user-2")
+        prefs.setPinnedLibraries(listOf("srv-a:movies"))
+
+        prefs.clearForServer("srv-a", profileId = "local-user-1")
+
+        activate("local-user-1")
+        assertEquals(listOf("srv-b:shows"), prefs.pinnedLibraries())
+
+        activate("local-user-2")
+        assertEquals(listOf("srv-a:movies"), prefs.pinnedLibraries())
+
+        prefs.clearForServer("srv-b", profileId = "local-user-1")
+        assertNull(data.storedProfileJson("local-user-1", "pinned_libraries"))
+
+        prefs.clearForServerEverywhere("srv-a")
+        assertEquals("""["srv-b:legacy"]""", data.storedJson("pinned_libraries"))
+        assertNull(data.storedProfileJson("local-user-2", "pinned_libraries"))
+    }
 }

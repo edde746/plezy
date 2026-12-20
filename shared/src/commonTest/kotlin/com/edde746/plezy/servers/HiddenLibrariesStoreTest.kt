@@ -133,4 +133,43 @@ class HiddenLibrariesStoreTest {
         val keys = listOf("A:1", "B:1", "A:2", "AB:3", "bare")
         assertEquals(listOf("B:1", "AB:3", "bare"), keys.withoutServer(ServerId("A")))
     }
+
+    @Test
+    fun `pinning unhides a hidden library and hiding unpins a pinned library`() = runTest {
+        val prefs = FakeLibraryPreferences()
+        val store = HiddenLibrariesStore(prefs, scope = backgroundScope)
+        store.ensureInitialized()
+
+        store.hideLibrary("srv:movies")
+        assertTrue("srv:movies" in store.hiddenLibraryKeys)
+
+        store.setLibraryPinned("srv:movies", true)
+        assertEquals(listOf("srv:movies"), store.pinnedLibraryKeys)
+        assertFalse("srv:movies" in store.hiddenLibraryKeys)
+        assertEquals(listOf("srv:movies"), prefs.pinnedLibraries())
+        assertTrue(prefs.hiddenLibraries().isEmpty())
+
+        assertFalse(store.toggleLibraryPinned("srv:movies"))
+        assertTrue(store.pinnedLibraryKeys.isEmpty())
+
+        assertTrue(store.toggleLibraryPinned("srv:shows"))
+        assertEquals(listOf("srv:shows"), store.pinnedLibraryKeys)
+
+        store.hideLibrary("srv:shows")
+        assertTrue(store.pinnedLibraryKeys.isEmpty())
+        assertTrue("srv:shows" in store.hiddenLibraryKeys)
+    }
+
+    @Test
+    fun `refresh drops hidden libraries from pinnedLibraryKeys`() = runTest {
+        val prefs = FakeLibraryPreferences()
+        prefs.setHiddenLibraries(setOf("srv:movies"))
+        prefs.setPinnedLibraries(listOf("srv:movies", "srv:shows"))
+
+        val store = HiddenLibrariesStore(prefs, scope = backgroundScope)
+        store.refresh()
+
+        assertEquals(setOf("srv:movies"), store.hiddenLibraryKeys)
+        assertEquals(listOf("srv:shows"), store.pinnedLibraryKeys)
+    }
 }

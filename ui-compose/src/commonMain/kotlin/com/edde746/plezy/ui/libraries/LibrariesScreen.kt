@@ -109,6 +109,7 @@ import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
+import com.edde746.plezy.ui.adaptive.NavigationKind
 import com.edde746.plezy.ui.components.BlankCard
 import com.edde746.plezy.ui.components.BusyOverlay
 import com.edde746.plezy.ui.components.EmptyState
@@ -281,7 +282,19 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         options = browseOptions(state, store, chrome, chrome.phone) { sheet = it }.takeIf { optionsShown },
         name = state.selected?.title ?: T.libraries.title,
         onShuffle = if (state.canShuffle && optionsShown) store::shuffle else null,
-        more = { shuffle -> LibrariesMore(state.libraries.isNotEmpty(), onShuffle = shuffle, onManage = manage, onRefresh = store::refresh) },
+        more = { shuffle ->
+            val canPin = LocalWindowLayout.current.navigation != NavigationKind.BAR
+            val selectedLib = state.selected.takeIf { canPin }
+            val isPinned = selectedLib != null && selectedLib.globalKey in state.pinnedKeys
+            LibrariesMore(
+                manage = state.libraries.isNotEmpty(),
+                onShuffle = shuffle,
+                pinned = if (selectedLib != null) isPinned else null,
+                onTogglePin = selectedLib?.let { lib -> { app.togglePinLibrary(lib.globalKey) } },
+                onManage = manage,
+                onRefresh = store::refresh,
+            )
+        },
         modifier = modifier.layoutProbe("libraries", reportsFocus = false),
         optionsRoom = browse?.let { browseOptionsRoom(it, compact = chrome.phone) } ?: OptionsRoom(),
     ) {
@@ -592,7 +605,14 @@ internal fun LibrariesBar(
 
 /** The ⋮ at the row's end: Shuffle where the row has no room for it ([onShuffle]), Manage libraries ([manage]: where there are libraries) and Refresh. */
 @Composable
-private fun LibrariesMore(manage: Boolean, onShuffle: (() -> Unit)?, onManage: () -> Unit, onRefresh: () -> Unit) {
+private fun LibrariesMore(
+    manage: Boolean,
+    onShuffle: (() -> Unit)?,
+    pinned: Boolean?,
+    onTogglePin: (() -> Unit)?,
+    onManage: () -> Unit,
+    onRefresh: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     var mounted by remember { mutableStateOf(false) }
     if (open) mounted = true
@@ -604,6 +624,16 @@ private fun LibrariesMore(manage: Boolean, onShuffle: (() -> Unit)?, onManage: (
                 onDismiss = { open = false },
                 entries = listOfNotNull(
                     onShuffle?.let { ItemMenuEntry(T.libraries.shuffleLibrary, "shuffle", icon = PlezyIcons.Shuffle, onClick = it) },
+                    if (pinned != null && onTogglePin != null) {
+                        ItemMenuEntry(
+                            if (pinned) T.libraries.unpinLibrary else T.libraries.pinLibrary,
+                            if (pinned) "unpin" else "pin",
+                            icon = if (pinned) PlezyIcons.PushPin else PlezyIcons.PushPinOutlined,
+                            onClick = onTogglePin,
+                        )
+                    } else {
+                        null
+                    },
                     ItemMenuEntry(T.libraries.manageLibraries, "manage", icon = PlezyIcons.Edit, onClick = onManage).takeIf { manage },
                     ItemMenuEntry(T.common.refresh, "refresh", icon = PlezyIcons.Refresh, onClick = onRefresh),
                 ),

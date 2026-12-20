@@ -60,6 +60,9 @@ data class SettingsFacts(
     /** iPhone, iPad, Apple TV. */
     val ios: Boolean get() = os == DevicePlatform.IOS || os == DevicePlatform.IPADOS || os == DevicePlatform.TVOS
 
+    /** Compose UI targets (Android, Windows, Linux); Apple SwiftUI screens gate Compose-only settings off. */
+    val composeUi: Boolean get() = android || windows || linux
+
     /** Windows, macOS or Linux, whatever the layout. */
     val desktopOs: Boolean get() = os == DevicePlatform.WINDOWS || os == DevicePlatform.MACOS || os == DevicePlatform.LINUX
 

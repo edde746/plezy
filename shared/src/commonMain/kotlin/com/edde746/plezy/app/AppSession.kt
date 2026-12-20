@@ -207,6 +207,7 @@ import com.edde746.plezy.supporter.SupporterPlatform
 import com.edde746.plezy.supporter.SupporterStore
 import com.edde746.plezy.supporter.entitlementCache
 import com.edde746.plezy.data.settings.DeviceSetting
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -773,6 +774,7 @@ class AppSession(
             },
             notify = mediaActions.menu::show,
             parentScope = scope,
+            activeProfileId = { profiles.active.value?.id },
         )
     }, LibrariesScreenStore::close)
 
@@ -789,6 +791,29 @@ class AppSession(
         }
         store?.selectLibrary(globalKey)
         shell.selectLibrary(globalKey, standsFor?.globalKey)
+    }
+
+    /** Toggles whether [globalKey] is pinned directly under Home in the sidebar, with confirmation toast. */
+    fun togglePinLibrary(globalKey: String) {
+        val title = servers.libraries.state.value.libraries.firstOrNull { it.globalKey == globalKey }?.title ?: return
+        val startedProfile = profiles.active.value?.id
+        scope.launch {
+            try {
+                val nowPinned = servers.hiddenLibraries.toggleLibraryPinned(globalKey) {
+                    if (profiles.active.value?.id != startedProfile) throw CancellationException()
+                }
+                if (profiles.active.value?.id == startedProfile) {
+                    notify(if (nowPinned) T.libraries.libraryPinned(title) else T.libraries.libraryUnpinned(title))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "toggling pinned state of $globalKey failed" }
+                if (profiles.active.value?.id == startedProfile) {
+                    notify(T.settings.saveFailed, isError = true)
+                }
+            }
+        }
     }
 
     /**

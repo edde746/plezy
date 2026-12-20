@@ -59,6 +59,7 @@ import com.edde746.plezy.image.ImageMemoryBudget
 import com.edde746.plezy.image.describeDisplay
 import com.edde746.plezy.image.describeEffects
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.navigation.BackStackLayout
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
@@ -78,6 +79,9 @@ import com.edde746.plezy.ui.explore.CatalogSearchScreen
 import com.edde746.plezy.ui.explore.ExploreRowScreen
 import com.edde746.plezy.ui.explore.ExploreScreen
 import com.edde746.plezy.ui.seerr.SeerrConnectScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import com.edde746.plezy.ui.seerr.SeerrPersonScreen
 import com.edde746.plezy.ui.seerr.SeerrRequestSheet
 import com.edde746.plezy.ui.seerr.SeerrSettingsScreen
@@ -130,10 +134,12 @@ import com.edde746.plezy.ui.music.nowPlayingRailItem
 import com.edde746.plezy.ui.livetv.LiveTvScreen
 import com.edde746.plezy.ui.livetv.ShowScheduleScreen
 import com.edde746.plezy.ui.libraries.LibrariesDestination
+import com.edde746.plezy.ui.libraries.libraryIcon
 import com.edde746.plezy.ui.navigation.LocalStatusBarOverlap
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.BarProfile
 import com.edde746.plezy.ui.navigation.NavigationScaffold
+import com.edde746.plezy.ui.navigation.PinnedLibraryNavItem
 import com.edde746.plezy.ui.navigation.statusBarOverlap
 import androidx.compose.foundation.layout.Column
 import com.edde746.plezy.ui.onboarding.OnboardingRoute
@@ -347,8 +353,10 @@ private fun ChromeContent(app: AppSession) {
     // The screen focus may enter (focusGate): the top one with no sheet or required profile picker over it, read as
     // focus moves.
     val focusScreen by rememberUpdatedState(screen.takeIf { layout.sheet == null && layout.overPlayer == null })
-    val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
-    val compact = LocalWindowLayout.current.navigation == NavigationKind.BAR
+    val windowLayout = LocalWindowLayout.current
+    val tv = windowLayout.formFactor == FormFactor.TV
+    val navigationKind = windowLayout.navigation
+    val compact = navigationKind == NavigationKind.BAR
     val banner by app.authErrorBanner.collectAsState()
     val still = reducedEffects
     // The start's work that waits for the app's first frame.
@@ -371,7 +379,66 @@ private fun ChromeContent(app: AppSession) {
     // The navigation highlights the destination whose stack shows, whatever the screen on top: a movie opened from
     // Search keeps Search highlighted.
     val highlighted = shell.selected
-    val profile = app.userMenu.state.collectAsState().value.active
+    val userMenuState by app.userMenu.state.collectAsState()
+    val profile = userMenuState.active
+    val allLibraries by remember(app, compact) {
+        if (compact) {
+            flowOf(emptyList<MediaLibrary>())
+        } else {
+            app.servers.libraries.state.map { it.libraries }.distinctUntilChanged()
+        }
+    }.collectAsState(initial = emptyList())
+    val libraryPrefs by remember(app, compact) {
+        if (compact) {
+            flowOf(emptySet<String>() to emptyList<String>())
+        } else {
+            app.servers.hiddenLibraries.state.map { it.hiddenLibraryKeys to it.pinnedLibraryKeys }.distinctUntilChanged()
+        }
+    }.collectAsState(initial = emptySet<String>() to emptyList<String>())
+    val librariesStore = if (!compact && highlighted == TopLevelDestination.LIBRARIES) app.libraries() else null
+    val selectedLibrary by remember(librariesStore) {
+        librariesStore?.state?.map { it.selected }?.distinctUntilChanged() ?: flowOf<MediaLibrary?>(null)
+    }.collectAsState(initial = null)
+    val highlightedLibraryKey = remember(compact, highlighted, layout.screens, shell.destinations, allLibraries, stacks.libraries, selectedLibrary) {
+        if (compact || highlighted != TopLevelDestination.LIBRARIES) {
+            null
+        } else {
+            TopLevelDestination.highlightedLibrary(
+                screens = layout.screens,
+                shown = shell.destinations,
+                libraries = allLibraries,
+                placed = stacks.libraries,
+                selected = selectedLibrary,
+            )?.globalKey
+        }
+    }
+    val (pinnedLibraries, unpinnedLibraries) = remember(app, navigationKind, allLibraries, libraryPrefs, highlightedLibraryKey) {
+        if (navigationKind == NavigationKind.BAR) {
+            emptyList<PinnedLibraryNavItem>() to emptyList<PinnedLibraryNavItem>()
+        } else {
+            val (hiddenKeys, pinnedKeys) = libraryPrefs
+            val visible = allLibraries.filter { it.globalKey !in hiddenKeys }
+            val visibleByKey = visible.associateBy { it.globalKey }
+            val multipleServers = visible.mapNotNullTo(HashSet()) { it.serverId }.size > 1
+            fun toItem(lib: MediaLibrary) = PinnedLibraryNavItem(
+                globalKey = lib.globalKey,
+                title = lib.title,
+                subtitle = lib.serverName.takeIf { multipleServers },
+                icon = libraryIcon(lib.kind),
+                selected = highlightedLibraryKey == lib.globalKey,
+                onClick = { app.pickLibrary(lib.globalKey) },
+                onLongClick = { app.togglePinLibrary(lib.globalKey) },
+            )
+            val pinned = pinnedKeys.mapNotNull(visibleByKey::get).map(::toItem)
+            val unpinned = if (navigationKind == NavigationKind.TV_SIDE) {
+                val pinnedSet = pinnedKeys.toHashSet()
+                visible.filterNot { it.globalKey in pinnedSet }.map(::toItem)
+            } else {
+                emptyList()
+            }
+            pinned to unpinned
+        }
+    }
     Box(Modifier.fillMaxSize().trackMenuAnchor(menuAnchor).then(backKeys).desktopShortcuts(app)) {
         // The navigation container hands Back on only at a stack's root.
         SystemBackHandler(enabled = backStack.size == 1) {
@@ -386,6 +453,9 @@ private fun ChromeContent(app: AppSession) {
                 (!compact || TopLevelDestination.of(screen) != null),
             barLabels = appearance.showNavBarLabels,
             railExtra = musicRailItem,
+            searchAtTop = appearance.showSearchAtTopOfSidebar,
+            pinnedLibraries = pinnedLibraries,
+            unpinnedLibraries = unpinnedLibraries,
             // While casting, the cast bar over the music mini-player on every screen but the players (never on TV).
             bottomAccessory = {
                 Column {

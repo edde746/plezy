@@ -1,10 +1,14 @@
 package com.edde746.plezy.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -12,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -27,6 +32,7 @@ import com.edde746.plezy.presentation.libraries.LibraryAdminAction
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
+import com.edde746.plezy.ui.adaptive.NavigationKind
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
@@ -47,6 +53,7 @@ import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.PlezyColors
 
 /** Manage libraries ([com.edde746.plezy.presentation.settings.SettingsPageId.MANAGE_LIBRARIES]) over the Libraries destination's store. */
 @Composable
@@ -56,7 +63,7 @@ internal fun ManageLibrariesPage(app: AppSession) {
     val toasts = remember { SettingsToasts() }
     val list = rememberLazyListState()
     SettingsPageFrame(T.libraries.manageLibraries, app, hub = false, toasts, scrolled = { list.canScrollBackward }) {
-        ManageLibrariesPane(state, store::adminActions, store::runAdminAction, store::moveLibrary, store::setHidden, store::refresh, list)
+        ManageLibrariesPane(state, store::adminActions, store::runAdminAction, store::moveLibrary, store::setHidden, store::refresh, list, store::setPinned)
     }
 }
 
@@ -82,6 +89,7 @@ internal fun ManageLibrariesPane(
     onHidden: (globalKey: String, hide: Boolean) -> Unit,
     onRetry: () -> Unit,
     list: LazyListState = rememberLazyListState(),
+    onPinned: (globalKey: String, pin: Boolean) -> Unit = { _, _ -> },
 ) {
     val libraries = state.libraries
     val memory = rememberFocusMemory()
@@ -93,7 +101,9 @@ internal fun ManageLibrariesPane(
             else -> EmptyState(T.libraries.noLibrariesFound, icon = PlezyIcons.VideoLibrary)
         }
     }
-    val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
+    val layout = LocalWindowLayout.current
+    val tv = layout.formFactor == FormFactor.TV
+    val canPin = layout.navigation != NavigationKind.BAR
     val reorder = rememberReorderState(GroupGap)
     val multiple = libraries.mapNotNullTo(HashSet()) { it.serverId }.size > 1
     var asking by remember { mutableStateOf<Pair<MediaLibrary, LibraryAdminAction>?>(null) }
@@ -109,6 +119,8 @@ internal fun ManageLibrariesPane(
                         index = index,
                         count = libraries.size,
                         shown = library.globalKey !in state.hiddenKeys,
+                        canPin = canPin,
+                        pinned = library.globalKey in state.pinnedKeys,
                         server = library.serverName.takeIf { multiple },
                         admin = actionsFor(library),
                         shape = shape,
@@ -117,6 +129,7 @@ internal fun ManageLibrariesPane(
                         draggable = !tv && libraries.size > 1,
                         onMove = onMove,
                         onHidden = onHidden,
+                        onPinned = onPinned,
                         onAsk = { action -> asking = library to action },
                     )
                 }
@@ -146,6 +159,8 @@ private fun LibraryRow(
     index: Int,
     count: Int,
     shown: Boolean,
+    canPin: Boolean,
+    pinned: Boolean,
     server: String?,
     admin: List<LibraryAdminAction>,
     shape: Shape,
@@ -154,11 +169,21 @@ private fun LibraryRow(
     draggable: Boolean,
     onMove: (String, Int) -> Unit,
     onHidden: (String, Boolean) -> Unit,
+    onPinned: (String, Boolean) -> Unit,
     onAsk: (LibraryAdminAction) -> Unit,
 ) {
     val probe = "settings.libraries.row.$index"
     val key = library.globalKey
     val name = isolate(library.title)
+    val pinAction = if (canPin) {
+        ItemMenuEntry(
+            if (pinned) T.libraries.unpinLibrary else T.libraries.pinLibrary,
+            if (pinned) "unpin" else "pin",
+            icon = if (pinned) PlezyIcons.PushPin else PlezyIcons.PushPinOutlined,
+        ) { onPinned(key, !pinned) }
+    } else {
+        null
+    }
     val actions = OrderedRowActions(
         moveUp = ItemMenuEntry(T.libraries.moveUp, "up", icon = PlezyIcons.ArrowUpward) { onMove(key, index - 1) },
         moveDown = ItemMenuEntry(T.libraries.moveDown, "down", icon = PlezyIcons.ArrowDownward) { onMove(key, index + 1) },
@@ -166,7 +191,7 @@ private fun LibraryRow(
         moveDownName = T.libraries.moveDownNamed(name),
         canMoveUp = index > 0,
         canMoveDown = index < count - 1,
-        more = admin.map { action ->
+        more = listOfNotNull(pinAction) + admin.map { action ->
             ItemMenuEntry(action.label, action.name.lowercase(), destructive = action.destructive, icon = adminIcon(action)) { onAsk(action) }
         },
     )
@@ -177,7 +202,7 @@ private fun LibraryRow(
         probe = probe,
         index = index,
         shape = shape,
-        // Enter, like a click, opens the row's menu (Move up, Move down): only the switch shows or hides the library.
+        // Enter, like a click, opens the row's menu (Pin under Home where a sidebar shows, Move up, Move down): only the switch shows or hides the library.
         onClick = null,
         modifier = Modifier.reorderItem(reorder, key, index),
         surfaceModifier = Modifier.rememberFocus(memory, key).layoutProbe(probe),
@@ -186,7 +211,9 @@ private fun LibraryRow(
             PlezyToggleSurface(
                 shown,
                 { show -> onHidden(key, !show) },
-                Modifier.layoutProbe("$probe.switch").semantics { contentDescription = library.title },
+                Modifier
+                    .layoutProbe("$probe.switch")
+                    .semantics { contentDescription = library.title },
                 shape = CircleShape,
                 color = Color.Transparent,
                 contentColor = LocalContentColor.current,
@@ -199,7 +226,21 @@ private fun LibraryRow(
             DragHandleIcon(T.libraries.dragToReorderNamed(name), Modifier.layoutProbe("$probe.handle").reorderHandle(reorder, key, index, count, onMove))
         }
         // Without a handle the text starts where a toggle row's does.
-        RowText(library.title, server, Modifier.weight(1f).padding(start = if (draggable) 0.dp else 4.dp), contentTitle = true, contentSubtitle = true)
+        Row(
+            Modifier.weight(1f).padding(start = if (draggable) 0.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RowText(library.title, server, Modifier.weight(1f, fill = false), contentTitle = true, contentSubtitle = true)
+            if (canPin && pinned) {
+                Icon(
+                    PlezyIcons.PushPin,
+                    contentDescription = T.libraries.pinnedLibrary,
+                    Modifier.size(16.dp),
+                    tint = PlezyColors.Primary,
+                )
+            }
+        }
     }
 }
 

@@ -100,6 +100,14 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
     override suspend fun setHiddenLibraries(keys: Set<String>, profileId: String?) =
         db.write { put(scopeFor(profileId), HIDDEN_LIBRARIES, stringArray(keys)) }
 
+    /** The pinned libraries shown under Home in the sidebar, in pinned order. */
+    override suspend fun pinnedLibraries(profileId: String?): List<String> = db.write {
+        readAdopting(PINNED_LIBRARIES, scopeFor(profileId), { it }, allowAdoption = adopts(profileId))
+    }?.let(::stringListOf).orEmpty().distinct()
+
+    override suspend fun setPinnedLibraries(keys: List<String>, profileId: String?) =
+        db.write { put(scopeFor(profileId), PINNED_LIBRARIES, stringArray(keys.distinct())) }
+
     /** The libraries' order, or null for the servers' own. */
     override suspend fun libraryOrder(profileId: String?): List<String>? = db.write {
         readAdopting(LIBRARY_ORDER, scopeFor(profileId), ::stringListOf, ::stringArray, allowAdoption = adopts(profileId))
@@ -111,7 +119,7 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
     /** Clears the active profile's library choices and the unscoped ones (signing out). */
     suspend fun clearAll() = db.write {
         for (scope in setOf(activeScope(), null)) {
-            for (key in listOf(LIBRARY_FILTERS, LIBRARY_ORDER, HIDDEN_LIBRARIES, SELECTED_LIBRARY_KEY)) delete(scope, key)
+            for (key in listOf(LIBRARY_FILTERS, LIBRARY_ORDER, HIDDEN_LIBRARIES, PINNED_LIBRARIES, SELECTED_LIBRARY_KEY)) delete(scope, key)
             for (key in keys(scope)) if (LibraryPreference.entries.any { key.startsWith(it.prefix) }) delete(scope, key)
         }
     }
@@ -192,7 +200,7 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
 
     private fun Tx.clearServer(scope: String?, serverId: String) {
         val serverPrefix = "$serverId:"
-        for (key in listOf(LIBRARY_ORDER, HIDDEN_LIBRARIES)) {
+        for (key in listOf(LIBRARY_ORDER, HIDDEN_LIBRARIES, PINNED_LIBRARIES)) {
             val values = read(scope, key)?.let(::stringListOf) ?: continue
             val kept = values.withoutServer(ServerId(serverId))
             when {
@@ -213,6 +221,7 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
         const val LIBRARY_FILTERS = "library_filters"
         const val LIBRARY_ORDER = "library_order"
         const val HIDDEN_LIBRARIES = "hidden_libraries"
+        const val PINNED_LIBRARIES = "pinned_libraries"
         private const val LIBRARY_PREFIX = "library_"
         private const val TAG = "settings"
 
@@ -223,7 +232,7 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
          * always reads, an unreadable one as no filters).
          */
         fun readsAs(key: String, value: JsonElement): Boolean = when {
-            key == LIBRARY_ORDER || key == HIDDEN_LIBRARIES -> stringListOf(value) != null
+            key == LIBRARY_ORDER || key == HIDDEN_LIBRARIES || key == PINNED_LIBRARIES -> stringListOf(value) != null
             key.startsWith(LibraryPreference.SORT.prefix) -> sortOf(value) != null
             key == LIBRARY_FILTERS || key.startsWith(LibraryPreference.FILTERS.prefix) -> true
             else -> stringOf(value) != null

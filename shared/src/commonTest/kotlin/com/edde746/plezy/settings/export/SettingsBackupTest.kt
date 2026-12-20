@@ -753,4 +753,20 @@ class SettingsBackupTest {
         assertTrue("watch_party_relay_url" in backup.resetAll())
         assertNull(stored("watch_party_relay_url"))
     }
+
+    @Test
+    fun pinnedLibrariesExportAndImportWithinTheActiveProfileScope() = runTest {
+        seedProfile("alice", "pinned_libraries" to """["srv-a:1","srv-a:2"]""")
+        seedProfile("bob", "pinned_libraries" to """["bob-only:9"]""")
+
+        val file = exportFile(scope = "alice")
+        val prefs = file["prefs"]!!.jsonObject
+        assertEquals(entry("string", """["srv-a:1","srv-a:2"]"""), prefs["pinned_libraries"])
+        assertFalse(file.toString().contains("bob-only:9"))
+
+        clear()
+        assertEquals(ImportResult(keysImported = 1, keysSkipped = 0), import(file, scope = "carol"))
+        assertEquals("""["srv-a:1","srv-a:2"]""", storedProfile("carol", "pinned_libraries"))
+        assertNull(storedProfile("alice", "pinned_libraries"))
+    }
 }

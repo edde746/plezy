@@ -147,6 +147,7 @@ object AppSettings {
     val useGlobalHubs = bool("use_global_hubs", true, E)
     val showServerNameOnHubs = bool("show_server_name_on_hubs", false, E)
     val groupLibrariesByServer = bool("group_libraries_by_server", true, E)
+    val showSearchAtTopOfSidebar = bool("show_search_at_top_of_sidebar", false, R_E)
     val showExploreTab = bool("show_explore_tab", true, R_E)
     val alwaysKeepSidebarOpen = bool("always_keep_sidebar_open", false, R_E)
     val showUnwatchedCount = bool("show_unwatched_count", true, R_E)
@@ -519,7 +520,7 @@ object AppSettings {
             visualEffects, autoCheckUpdatesOnStartup, startInFullscreen, enableDiscordRpc, allowCasting,
             watchPartyRelayUrl, themeMode, customThemePalette, viewMode, libraryDensity,
             gridSpacing, automotiveUiScale, showHeroSection, tvFullCardLayout, focusGlow, useGlobalHubs,
-            showServerNameOnHubs, groupLibrariesByServer, showExploreTab, alwaysKeepSidebarOpen,
+            showServerNameOnHubs, groupLibrariesByServer, showSearchAtTopOfSidebar, showExploreTab, alwaysKeepSidebarOpen,
             showUnwatchedCount, showWatchedIndicators, showEpisodeNumberOnCards,
             showSeasonPostersOnTabs, hideSpoilers, showNavBarLabels, tvCornerSpotlightBackdrop, liveTvDefaultFavorites,
             episodePosterMode, continueWatchingAction, episodeAction, videoPlayerNavigationEnabled, keyboardHotkeys,

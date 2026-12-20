@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -60,6 +62,7 @@ import com.edde746.plezy.ui.components.InteractionFocused
 import com.edde746.plezy.ui.components.InteractionHovered
 import com.edde746.plezy.ui.components.InteractionPressed
 import com.edde746.plezy.ui.components.LocalCardText
+import com.edde746.plezy.ui.components.menuGestures
 import com.edde746.plezy.ui.components.rememberAnimatedColor
 import com.edde746.plezy.ui.components.rememberInteractionBits
 import androidx.compose.ui.layout.positionInWindow
@@ -70,7 +73,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -105,6 +107,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -140,6 +143,7 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.TvSafeVertical
+import kotlinx.coroutines.delay
 
 /** The width of the rail on tablets, phones held sideways and desktop. */
 private val RailWidth = 80.dp
@@ -214,6 +218,9 @@ fun NavigationScaffold(
     modifier: Modifier = Modifier,
     barLabels: Boolean = true,
     railExtra: RailExtra? = null,
+    searchAtTop: Boolean = false,
+    pinnedLibraries: List<PinnedLibraryNavItem> = emptyList(),
+    unpinnedLibraries: List<PinnedLibraryNavItem> = emptyList(),
     bottomAccessory: @Composable () -> Unit = {},
     atRoot: Boolean = true,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)? = null,
@@ -269,7 +276,7 @@ fun NavigationScaffold(
             if (nav.refocus == 0) return@LaunchedEffect
             // A frame for the first destination's item to take the entry.
             withFrameNanos { }
-            entry.requestFocus()
+            entry.requestFocusSafely()
         }
         // The first destination's screen places its focus as its content arrives: until the next key or press, focus
         // stays on its item, where Back put it.
@@ -277,7 +284,7 @@ fun NavigationScaffold(
             snapshotFlow { nav.held && !nav.focused }.collect { taken ->
                 if (!taken) return@collect
                 withFrameNanos { }
-                if (nav.held && !nav.focused) entry.requestFocus()
+                if (nav.held && !nav.focused) entry.requestFocusSafely()
             }
         }
     }
@@ -307,11 +314,16 @@ fun NavigationScaffold(
             if (show && kind == NavigationKind.BAR && LocalKeyboardHeight.current() == 0) BottomBar(destinations, selected, onSelect, barLabels, barProfile, Modifier)
         }
         if (side != null) {
+            val hasLibraries = TopLevelDestination.LIBRARIES in destinations
+            val visiblePinned = if (hasLibraries) pinnedLibraries else emptyList()
+            val visibleUnpinned = if (hasLibraries) unpinnedLibraries else emptyList()
+            val pinnedKeySet = remember(visiblePinned) { visiblePinned.mapTo(HashSet()) { it.globalKey } }
+            LaunchedEffect(nav, pinnedKeySet) { nav.syncPinnedKeys(pinnedKeySet) }
             // Focus that sat on the navigation as an overlay opened goes to the screen as it closes.
             CompositionLocalProvider(LocalOverlayOpeners provides false) {
                 when (kind) {
-                    NavigationKind.RAIL -> Rail(destinations, selected, onSelect, railExtra, footer, nav, barLabels)
-                    NavigationKind.TV_SIDE -> TvSideNavigation(destinations, selected, onSelect, railExtra, footer, nav)
+                    NavigationKind.RAIL -> Rail(destinations, selected, onSelect, railExtra, searchAtTop, visiblePinned, footer, nav, barLabels)
+                    NavigationKind.TV_SIDE -> TvSideNavigation(destinations, selected, onSelect, railExtra, searchAtTop, visiblePinned, visibleUnpinned, footer, nav)
                     NavigationKind.BAR -> Unit
                 }
             }
@@ -344,7 +356,7 @@ private class SideFocus {
     fun back(host: FocusHost?): Boolean {
         val opener = left
         left = null
-        if (host == null || opener == null) return screen.restoreFocusedChild() || screen.requestFocus(FocusDirection.Enter)
+        if (host == null || opener == null) return screen.enterFocusSafely()
         host.closed(opener, held = true)
         return true
     }
@@ -356,18 +368,49 @@ private class SideFocus {
 
     /** Each destination's item, and the one focused last (a remote walks the column without selecting). */
     private val items = HashMap<TopLevelDestination, FocusRequester>()
+    private val pinnedItems = HashMap<String, FocusRequester>()
+    private var activePinnedKeys: Set<String> = emptySet()
     var last: TopLevelDestination? = null
+    var lastPinnedKey: String? = null
 
     fun item(destination: TopLevelDestination): FocusRequester = items.getOrPut(destination) { FocusRequester() }
 
+    fun pinnedItem(globalKey: String): FocusRequester = pinnedItems.getOrPut(globalKey) { FocusRequester() }
+
+    /** Drops detached focus requesters when libraries are unpinned or hidden so [enter] never touches an unattached node. */
+    fun syncPinnedKeys(keys: Set<String>) {
+        activePinnedKeys = keys
+        pinnedItems.keys.retainAll(keys)
+        if (lastPinnedKey != null && lastPinnedKey !in keys) lastPinnedKey = null
+    }
+
     /** Focus into the navigation: the item focused there last while it is still shown, else [entry] (the selected one). */
-    fun enter(): Boolean = last?.let { items[it]?.requestFocus() } == true || entry.requestFocus()
+    fun enter(): Boolean =
+        lastPinnedKey?.takeIf { it in activePinnedKeys }?.let { pinnedItems[it]?.requestFocusSafely() } == true ||
+            last?.let { items[it]?.requestFocusSafely() } == true ||
+            entry.requestFocusSafely()
 
     /** [destination]'s item: its requester, the last focused as it takes focus, and [entry] when it is [entered]. */
-    fun itemModifier(destination: TopLevelDestination, entered: TopLevelDestination): Modifier = Modifier
+    fun itemModifier(destination: TopLevelDestination, entered: TopLevelDestination?): Modifier = Modifier
         .focusRequester(item(destination))
-        .onFocusChanged { if (it.hasFocus) last = destination }
+        .onFocusChanged {
+            if (it.hasFocus) {
+                last = destination
+                lastPinnedKey = null
+            }
+        }
         .then(if (destination == entered) Modifier.focusRequester(entry) else Modifier)
+
+    /** A pinned library item's requester, focus memory, and [entry] when it is [selected]. */
+    fun pinnedModifier(globalKey: String, entered: Boolean): Modifier = Modifier
+        .focusRequester(pinnedItem(globalKey))
+        .onFocusChanged {
+            if (it.hasFocus) {
+                lastPinnedKey = globalKey
+                last = null
+            }
+        }
+        .then(if (entered) Modifier.focusRequester(entry) else Modifier)
 }
 
 /**
@@ -375,6 +418,40 @@ private class SideFocus {
  * harness name [probe], its [icon] drawn in the tint it is given, and what a pick does.
  */
 class RailExtra(val label: String, val probe: String, val icon: @Composable (tint: Color) -> Unit, val onClick: () -> Unit, val subtitle: String? = null)
+
+/** A library entry in the rail and TV sidebar (pinned under Home, or expandable under Libraries on TV). */
+class PinnedLibraryNavItem(
+    val globalKey: String,
+    val title: String,
+    val subtitle: String? = null,
+    val icon: ImageVector,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+    val onLongClick: (() -> Unit)? = null,
+)
+
+private data class PinFocusHandoff(val globalKey: String, val targetPinned: Boolean)
+
+/** Requests focus, returning false instead of throwing when this requester is not attached to a focus node. */
+private fun FocusRequester.requestFocusSafely(): Boolean = try {
+    requestFocus()
+} catch (_: IllegalStateException) {
+    false
+}
+
+/** Restores a previously focused child or enters this focus group, returning false if detached. */
+private fun FocusRequester.enterFocusSafely(): Boolean = try {
+    restoreFocusedChild() || requestFocus(FocusDirection.Enter)
+} catch (_: IllegalStateException) {
+    false
+}
+
+private fun orderDestinations(destinations: List<TopLevelDestination>, searchAtTop: Boolean): List<TopLevelDestination> =
+    if (searchAtTop && TopLevelDestination.SEARCH in destinations) {
+        listOf(TopLevelDestination.SEARCH) + destinations.filter { it != TopLevelDestination.SEARCH }
+    } else {
+        destinations
+    }
 
 /** How far the top of a phone's top-level screen lies under the status bar. */
 class StatusBarOverlap internal constructor(val height: Dp)
@@ -689,17 +766,23 @@ private fun Rail(
     selected: TopLevelDestination?,
     onSelect: (TopLevelDestination) -> Unit,
     extra: RailExtra?,
+    searchAtTop: Boolean,
+    pinnedLibraries: List<PinnedLibraryNavItem>,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)?,
     nav: SideFocus,
     labels: Boolean,
 ) {
-    val destinations = if (footer != null) all.filter { it != TopLevelDestination.SETTINGS } else all
+    val destinations = remember(all, footer != null, searchAtTop) {
+        val base = if (footer != null) all.filter { it != TopLevelDestination.SETTINGS } else all
+        orderDestinations(base, searchAtTop)
+    }
+    val selectedPinned = pinnedLibraries.firstOrNull { it.selected }
     // While the keyboard is up the window is short (a fold's inner screen in landscape): the rail drops its footer and
     // packs its items, so the destinations stay in view rather than the footer taking the room.
     val keyboard = LocalKeyboardHeight.current() > 0
     val footerHeight = if (footer != null && !keyboard) FooterHeight else 0.dp
     val label = with(LocalDensity.current) { MaterialTheme.typography.labelMedium.lineHeight.toDp() }
-    val count = destinations.size + if (extra != null) 1 else 0
+    val count = destinations.size + pinnedLibraries.size + if (extra != null) 1 else 0
     val window = LocalWindowSize.current
     val phone = LocalWindowLayout.current.formFactor == FormFactor.HANDHELD
     val labelled by remember(window, phone, labels, count, footerHeight) {
@@ -725,21 +808,52 @@ private fun Rail(
             verticalArrangement = Arrangement.spacedBy(spacing.itemGap, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val entered = selected?.takeIf { it in destinations } ?: destinations.first()
-            val labelStyle = rememberLabelStyle(listOfNotNull(extra?.label) + destinations.map { it.label }, RailWidth, tightenAtFloor = true)
-            for ((index, destination) in destinations.withIndex()) {
-                if (index == 1 && extra != null) RailItem(extra.label, labelStyle, extra.probe, extra.icon, selected = false, spacing, labelled, Modifier, extra.onClick)
+            val entered = if (selectedPinned != null) null else selected?.takeIf { it in destinations } ?: destinations.first()
+            val labelStyle = rememberLabelStyle(
+                listOfNotNull(extra?.label) + destinations.map { it.label } + pinnedLibraries.map { it.title },
+                RailWidth,
+                tightenAtFloor = true,
+            )
+            @Composable
+            fun renderPinnedAndExtra() {
+                if (extra != null) RailItem(extra.label, labelStyle, extra.probe, extra.icon, selected = false, spacing, labelled, Modifier, onClick = extra.onClick)
+                for ((pIndex, pinned) in pinnedLibraries.withIndex()) {
+                    key(pinned.globalKey) {
+                        RailItem(
+                            pinned.title,
+                            labelStyle,
+                            "nav.pinned.$pIndex",
+                            { tint -> Icon(pinned.icon, contentDescription = null, Modifier.size(22.dp), tint = tint) },
+                            pinned.selected,
+                            spacing,
+                            labelled,
+                            nav.pinnedModifier(pinned.globalKey, entered = pinned.selected),
+                            onLongClick = pinned.onLongClick,
+                            onLongClickLabel = T.libraries.unpinLibrary,
+                            onClick = pinned.onClick,
+                        )
+                    }
+                }
+            }
+            var renderedPinned = false
+            for (destination in destinations) {
+                val isSelected = destination == selected && !(destination == TopLevelDestination.LIBRARIES && selectedPinned != null)
                 RailItem(
                     destination.label,
                     labelStyle,
                     "nav.${destination.probeName}",
                     { tint -> Icon(destination.icon(), contentDescription = null, Modifier.size(22.dp), tint = tint) },
-                    destination == selected,
+                    isSelected,
                     spacing,
                     labelled,
                     nav.itemModifier(destination, entered),
                 ) { onSelect(destination) }
+                if (destination == TopLevelDestination.HOME && !renderedPinned) {
+                    renderedPinned = true
+                    renderPinnedAndExtra()
+                }
             }
+            if (!renderedPinned) renderPinnedAndExtra()
         }
         if (!keyboard) footer?.invoke(false, selected == TopLevelDestination.SETTINGS)
     }
@@ -761,6 +875,8 @@ private fun RailItem(
     spacing: RailSpacing,
     labelled: Boolean,
     modifier: Modifier,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     onClick: () -> Unit,
 ) {
     val interactions = remember { MutableInteractionSource() }
@@ -783,7 +899,23 @@ private fun RailItem(
         modifier
             .width(RailWidth)
             .layoutProbe(probe)
-            .selectable(selected = selected, interactionSource = interactions, indication = null, role = Role.Tab, onClick = onClick)
+            .then(
+                if (onLongClick != null) {
+                    Modifier
+                        .menuGestures(onLongClick)
+                        .semantics { this.selected = selected }
+                        .combinedClickable(
+                            interactionSource = interactions,
+                            indication = null,
+                            role = Role.Tab,
+                            onLongClickLabel = onLongClickLabel,
+                            onLongClick = onLongClick,
+                            onClick = onClick,
+                        )
+                } else {
+                    Modifier.selectable(selected = selected, interactionSource = interactions, indication = null, role = Role.Tab, onClick = onClick)
+                },
+            )
             .then(if (labelled) Modifier else Modifier.semantics { contentDescription = label })
             .padding(vertical = spacing.itemPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -851,22 +983,108 @@ internal val NavigationLabelMin = 10.sp
  */
 @Composable
 private fun TvSideNavigation(
-    destinations: List<TopLevelDestination>,
+    allDestinations: List<TopLevelDestination>,
     selected: TopLevelDestination?,
     onSelect: (TopLevelDestination) -> Unit,
     extra: RailExtra?,
+    searchAtTop: Boolean,
+    pinnedLibraries: List<PinnedLibraryNavItem>,
+    unpinnedLibraries: List<PinnedLibraryNavItem>,
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)?,
     nav: SideFocus,
 ) {
+    val destinations = remember(allDestinations, searchAtTop) { orderDestinations(allDestinations, searchAtTop) }
+    val selectedPinned = pinnedLibraries.firstOrNull { it.selected }
+    val selectedUnpinned = unpinnedLibraries.firstOrNull { it.selected }
     var open by remember { mutableStateOf(false) }
+    var pendingPinFocus by remember { mutableStateOf<PinFocusHandoff?>(null) }
+    val expanded = open || pendingPinFocus != null
+    val unpinnedRequesters = remember { HashMap<String, FocusRequester>() }
+    val pinnedKeySet = remember(pinnedLibraries) { pinnedLibraries.mapTo(HashSet()) { it.globalKey } }
+    val unpinnedKeySet = remember(unpinnedLibraries) { unpinnedLibraries.mapTo(HashSet()) { it.globalKey } }
+    val activeUnpinnedKeys = remember(expanded, unpinnedKeySet) { if (expanded) unpinnedKeySet else emptySet() }
+    LaunchedEffect(activeUnpinnedKeys) { unpinnedRequesters.keys.retainAll(activeUnpinnedKeys) }
+    LaunchedEffect(pendingPinFocus, pinnedKeySet, unpinnedKeySet) {
+        val handoff = pendingPinFocus ?: return@LaunchedEffect
+        val moved = if (handoff.targetPinned) {
+            handoff.globalKey in pinnedKeySet || handoff.globalKey !in unpinnedKeySet
+        } else {
+            handoff.globalKey in unpinnedKeySet || handoff.globalKey !in pinnedKeySet
+        }
+        if (!moved) {
+            // If the storage write fails or is cancelled, don't hold the sidebar open indefinitely.
+            delay(500)
+            pendingPinFocus = null
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        val target = if (handoff.targetPinned) {
+            if (handoff.globalKey in pinnedKeySet) nav.pinnedItem(handoff.globalKey) else null
+        } else {
+            unpinnedRequesters[handoff.globalKey]
+        }
+        val focused = target?.requestFocusSafely() == true ||
+            nav.item(TopLevelDestination.LIBRARIES).requestFocusSafely()
+        if (!focused) nav.entry.requestFocusSafely()
+        pendingPinFocus = null
+    }
+    val host = LocalFocusHost.current
+    var enterContent by remember { mutableIntStateOf(0) }
+    var restoreOpenerOnEnter by remember { mutableStateOf(false) }
+    LaunchedEffect(enterContent) {
+        if (enterContent == 0) return@LaunchedEffect
+        val restore = restoreOpenerOnEnter
+        restoreOpenerOnEnter = false
+        withFrameNanos { }
+        if (restore) {
+            nav.back(host)
+        } else {
+            nav.screen.enterFocusSafely()
+        }
+    }
+    fun activateDestination(destination: TopLevelDestination) {
+        pendingPinFocus = null
+        val reselected = destination == selected
+        onSelect(destination)
+        if (reselected) {
+            restoreOpenerOnEnter = true
+        } else {
+            nav.left = null
+            restoreOpenerOnEnter = false
+        }
+        enterContent++
+    }
+    fun activateLibrary(item: PinnedLibraryNavItem) {
+        pendingPinFocus = null
+        val reselected = item.selected
+        item.onClick()
+        if (reselected) {
+            restoreOpenerOnEnter = true
+        } else {
+            nav.left = null
+            restoreOpenerOnEnter = false
+        }
+        enterContent++
+    }
+    fun togglePin(globalKey: String, targetPinned: Boolean, action: () -> Unit) {
+        pendingPinFocus = PinFocusHandoff(globalKey, targetPinned)
+        action()
+    }
     // Read while measuring: the widening re-lays the column out on each frame without composing it again.
-    val width = animateDpAsState(if (open) TvExpandedWidth else TvCollapsedWidth, tween(effectMillis(180)), label = "tvNav")
+    val width = animateDpAsState(if (expanded) TvExpandedWidth else TvCollapsedWidth, tween(effectMillis(180)), label = "tvNav")
     // Read while drawing: the fade redraws the column without composing it again.
-    val opacity = animateFloatAsState(if (open) 1f else 0f, tween(effectMillis(180)), label = "tvNavBackground")
+    val opacity = animateFloatAsState(if (expanded) 1f else 0f, tween(effectMillis(180)), label = "tvNavBackground")
     val background = PlezyColors.Background
-    // In a texture of its own (the avatar's focus growth stays inside its padding): Android redraws the whole window on
-    // each frame the screen beside it scrolls, and the column is then one cached draw.
-    Row(Modifier.fillMaxHeight().zIndex(1f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    val surfaceModifier = Modifier
+        .fillMaxHeight()
+        .drawBehind { drawRect(background, alpha = opacity.value) }
+        .padding(horizontal = 12.dp, vertical = TvSafeVertical)
+    Row(
+        Modifier
+            .fillMaxHeight()
+            .zIndex(1f)
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+    ) {
         Column(
             Modifier
                 .layout { measurable, constraints ->
@@ -874,39 +1092,107 @@ private fun TvSideNavigation(
                     val placeable = measurable.measure(constraints.copy(minWidth = px, maxWidth = px))
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }
-                .fillMaxHeight()
-                .drawBehind { drawRect(background, alpha = opacity.value) }
-                .padding(horizontal = 12.dp, vertical = TvSafeVertical)
+                .then(surfaceModifier)
                 .onFocusChanged {
                     open = it.hasFocus
                     nav.focused = it.hasFocus
                 }
                 .focusEntry(nav.entry.takeIf { selected != null })
-                .backToScreen(nav),
+                .backToScreen(nav) { pendingPinFocus = null },
         ) {
             Spacer(Modifier.height(if (footer != null) FooterHeight else 0.dp))
             Column(
-                Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
             ) {
-                val entered = selected ?: destinations.first()
-                for ((index, destination) in destinations.withIndex()) {
-                    if (index == 1 && extra != null) TvItem(extra.label, extra.probe, extra.icon, selected = false, open, Modifier, extra.subtitle, extra.onClick)
+                val entered = if (selectedPinned != null) null else selected?.takeIf { it in destinations } ?: destinations.first()
+                @Composable
+                fun renderPinnedAndExtra() {
+                    if (extra != null) {
+                        TvItem(extra.label, extra.probe, extra.icon, selected = false, expanded, Modifier, extra.subtitle, onClick = {
+                            pendingPinFocus = null
+                            extra.onClick()
+                            nav.left = null
+                            restoreOpenerOnEnter = false
+                            enterContent++
+                        })
+                    }
+                    for ((pIndex, pinned) in pinnedLibraries.withIndex()) {
+                        key(pinned.globalKey) {
+                            TvItem(
+                                pinned.title,
+                                "nav.pinned.$pIndex",
+                                { tint -> Icon(pinned.icon, contentDescription = null, Modifier.size(24.dp), tint = tint) },
+                                pinned.selected,
+                                expanded,
+                                nav.pinnedModifier(pinned.globalKey, entered = pinned.selected),
+                                subtitle = pinned.subtitle,
+                                onLongClick = pinned.onLongClick?.let { cb -> { togglePin(pinned.globalKey, targetPinned = false, cb) } },
+                                onLongClickLabel = T.libraries.unpinLibrary,
+                                onClick = { activateLibrary(pinned) },
+                            )
+                        }
+                    }
+                }
+                var renderedPinned = false
+                for (destination in destinations) {
+                    val libraryChildSelected = selectedPinned != null || (expanded && selectedUnpinned != null)
+                    val isSelected = destination == selected && !(destination == TopLevelDestination.LIBRARIES && libraryChildSelected)
                     TvItem(
                         destination.label,
                         "nav.${destination.probeName}",
                         { tint -> Icon(destination.icon(), contentDescription = null, Modifier.size(24.dp), tint = tint) },
-                        destination == selected,
-                        open,
+                        isSelected,
+                        expanded,
                         nav.itemModifier(destination, entered),
-                    ) { onSelect(destination) }
+                    ) { activateDestination(destination) }
+                    if (destination == TopLevelDestination.HOME && !renderedPinned) {
+                        renderedPinned = true
+                        renderPinnedAndExtra()
+                    }
+                    if (destination == TopLevelDestination.LIBRARIES && expanded && unpinnedLibraries.isNotEmpty()) {
+                        for ((uIndex, lib) in unpinnedLibraries.withIndex()) {
+                            key(lib.globalKey) {
+                                val requester = remember(lib.globalKey) { unpinnedRequesters.getOrPut(lib.globalKey) { FocusRequester() } }
+                                TvItem(
+                                    lib.title,
+                                    "nav.library.$uIndex",
+                                    { tint -> Icon(lib.icon, contentDescription = null, Modifier.size(20.dp), tint = tint) },
+                                    lib.selected,
+                                    expanded,
+                                    Modifier
+                                        .focusRequester(requester)
+                                        .onFocusChanged {
+                                            if (it.hasFocus) {
+                                                nav.last = TopLevelDestination.LIBRARIES
+                                                nav.lastPinnedKey = null
+                                            }
+                                        },
+                                    subtitle = lib.subtitle,
+                                    indented = true,
+                                    onLongClick = lib.onLongClick?.let { cb -> { togglePin(lib.globalKey, targetPinned = true, cb) } },
+                                    onLongClickLabel = T.libraries.pinLibrary,
+                                    onClick = {
+                                        nav.last = TopLevelDestination.LIBRARIES
+                                        nav.lastPinnedKey = null
+                                        activateLibrary(lib)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
+                if (!renderedPinned) renderPinnedAndExtra()
             }
-            footer?.invoke(open, false)
+            footer?.invoke(expanded, false)
         }
-        // The screen under the open column dims towards it, eased so the dim shows no edge.
-        AnimatedVisibility(open, enter = fadeIn(tween(effectMillis(180))), exit = fadeOut(tween(effectMillis(180)))) {
-            Box(Modifier.width(96.dp).fillMaxHeight().background(Brush.horizontalGradient(*fadeStops(background, 0f, 1f, from = 1f))))
+        // The screen under the open column dims towards it, eased so the dim shows no edge (mirrored in RTL).
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val dimBrush = remember(background, rtl) {
+            Brush.horizontalGradient(*if (rtl) fadeStops(background, 1f, 0f, from = 1f) else fadeStops(background, 0f, 1f, from = 1f))
+        }
+        AnimatedVisibility(expanded, enter = fadeIn(tween(effectMillis(180))), exit = fadeOut(tween(effectMillis(180)))) {
+            Box(Modifier.width(96.dp).fillMaxHeight().background(dimBrush))
         }
     }
 }
@@ -931,11 +1217,13 @@ private fun Modifier.screenGroup(nav: SideFocus): Modifier {
  * from: the open column covers the screen's start, so a move by geometry finds nothing there.
  */
 @Composable
-private fun Modifier.backToScreen(nav: SideFocus): Modifier {
+private fun Modifier.backToScreen(nav: SideFocus, onLeave: () -> Unit = {}): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val host = LocalFocusHost.current
     return onPreviewKeyEvent { event ->
-        event.type == KeyEventType.KeyDown && event.key == (if (rtl) Key.DirectionLeft else Key.DirectionRight) && nav.back(host)
+        event.type == KeyEventType.KeyDown &&
+            event.key == (if (rtl) Key.DirectionLeft else Key.DirectionRight) &&
+            nav.back(host).also { if (it) onLeave() }
     }
 }
 
@@ -964,12 +1252,24 @@ private fun TvItem(
     open: Boolean,
     modifier: Modifier,
     subtitle: String? = null,
+    indented: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     onClick: () -> Unit,
 ) {
+    val height = if (indented) 40.dp else 48.dp
+    val indentPad = if (indented && open) 14.dp else 0.dp
     PlezySurface(
         onClick = onClick,
-        // Collapsed, the column shows no label: the destination's name is its description.
-        modifier = modifier.fillMaxWidth().height(48.dp).layoutProbe(probe).then(if (open) Modifier else Modifier.semantics { contentDescription = label }),
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = indentPad)
+            .height(height)
+            .then(if (onLongClick != null) Modifier.menuGestures(onLongClick) else Modifier)
+            .layoutProbe(probe)
+            .then(if (open) Modifier else Modifier.semantics { contentDescription = label }),
         shape = CircleShape,
         color = if (selected) PlezyColors.SurfaceHigh else Color.Transparent,
         contentColor = if (selected) PlezyColors.Text else PlezyColors.TextMuted,
@@ -979,11 +1279,10 @@ private fun TvItem(
         grows = false,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // The icon keeps its place (the middle of the collapsed column) as the column widens.
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { icon(LocalContentColor.current) }
+            Box(Modifier.size(height), contentAlignment = Alignment.Center) { icon(LocalContentColor.current) }
             if (open) {
                 Column(Modifier.padding(start = 8.dp, end = 16.dp)) {
-                    Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Clip)
+                    Text(label, style = if (indented) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Clip)
                     if (subtitle != null) {
                         Text(subtitle, style = MaterialTheme.typography.labelSmall, color = PlezyColors.MutedContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

@@ -38,8 +38,8 @@ internal class AppearancePage(
                 AppSettings.showSeasonPostersOnTabs, AppSettings.hideSpoilers, AppSettings.showWatchedIndicators, AppSettings.tvFullCardLayout,
                 AppSettings.focusGlow, AppSettings.continueWatchingAction,
                 AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showServerNameOnHubs, AppSettings.showExploreTab,
-                AppSettings.alwaysKeepSidebarOpen, AppSettings.groupLibrariesByServer, AppSettings.showNavBarLabels,
-                AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites,
+                AppSettings.alwaysKeepSidebarOpen, AppSettings.groupLibrariesByServer, AppSettings.showSearchAtTopOfSidebar,
+                AppSettings.showNavBarLabels, AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites,
             ),
         )
     }
@@ -124,6 +124,7 @@ internal class AppearancePage(
             if (hasCatalog) rows.toggle(SHOW_EXPLORE_TAB, AppSettings.showExploreTab, T.settings.showExploreTab, T.settings.showExploreTabDescription, SettingIcon.EXPLORE) else null,
             if (facts.keepSidebarOpenSupported) rows.toggle(ALWAYS_KEEP_SIDEBAR_OPEN, AppSettings.alwaysKeepSidebarOpen, T.settings.alwaysKeepSidebarOpen, T.settings.alwaysKeepSidebarOpenDescription, SettingIcon.NAVIGATION) else null,
             if (sideNavigation) rows.toggle(GROUP_LIBRARIES_BY_SERVER, AppSettings.groupLibrariesByServer, T.settings.groupLibrariesByServer, T.settings.groupLibrariesByServerDescription, SettingIcon.LAYERS) else null,
+            if (sideNavigation && facts.composeUi) rows.toggle(SHOW_SEARCH_AT_TOP, AppSettings.showSearchAtTopOfSidebar, T.settings.showSearchAtTopOfSidebar, T.settings.showSearchAtTopOfSidebarDescription, SettingIcon.NAVIGATION) else null,
             if (facts.navBarLabelsSupported) rows.toggle(SHOW_NAV_BAR_LABELS, AppSettings.showNavBarLabels, T.settings.showNavBarLabels, T.settings.showNavBarLabelsDescription, SettingIcon.LABEL) else null,
             rows.toggle(SHOW_UNWATCHED_COUNT, AppSettings.showUnwatchedCount, T.settings.showUnwatchedCount, T.settings.showUnwatchedCountDescription, SettingIcon.NUMBERS),
         )
@@ -159,6 +160,7 @@ internal class AppearancePage(
         const val SHOW_EXPLORE_TAB = "show_explore_tab"
         const val ALWAYS_KEEP_SIDEBAR_OPEN = "always_keep_sidebar_open"
         const val GROUP_LIBRARIES_BY_SERVER = "group_libraries_by_server"
+        const val SHOW_SEARCH_AT_TOP = "show_search_at_top_of_sidebar"
         const val SHOW_NAV_BAR_LABELS = "show_nav_bar_labels"
         const val SHOW_UNWATCHED_COUNT = "show_unwatched_count"
         const val LIVE_TV_DEFAULT_FAVORITES = "live_tv_default_favorites"
