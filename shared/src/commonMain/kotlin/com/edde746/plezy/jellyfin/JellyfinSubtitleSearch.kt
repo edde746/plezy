@@ -86,26 +86,29 @@ internal class JellyfinSubtitleSearch(
      * The server saves the provider's file, answers 204 even when the provider failed, then rescans the item, which
      * lists external files first and renumbers every stream. So the download is the one new file, by path against the
      * listing read before it, in its language, format and forced flag: two decline it at once, none after 15 polls 2 s
-     * apart time out.
+     * apart time out. The files already there move too: [switchToSource] gets their new indexes, by path.
      */
     suspend fun download(
         video: SubtitleSearchVideo,
         found: FoundSubtitle,
         isCurrent: () -> Boolean,
-        switchToSource: suspend (Int) -> SourceSwitchOutcome,
+        switchToSource: suspend (Int, Map<Int, Int>) -> SourceSwitchOutcome,
     ): SubtitleDownloadOutcome {
         val result = found as? JellyfinFoundSubtitle ?: error("not a Jellyfin search result")
         val id = itemIdOf(video)
-        val before = externalSubtitles(fetchItemRow(id), id).keys
+        val before = externalSubtitles(fetchItemRow(id), id)
         core.onRequests { core.post("/Items/${JellyfinCore.segment(id)}/RemoteSearch/Subtitles/${JellyfinCore.segment(result.id)}").throwIfError() }
         repeat(POLLS) {
             delay(POLL_INTERVAL)
             if (!isCurrent()) return SubtitleDownloadOutcome.NOT_APPLIED
+            var listing = emptyMap<String, JsonObject>()
             val added = try {
-                val new = externalSubtitles(fetchItemRow(id), id).filter { (path, stream) -> path !in before && result.matches(path, stream) }
-                // Playback reads the playing item's row, which lists a merged version's streams too: the file's index is
-                // taken there, by its path. A failed refresh retries.
-                (if (new.size == 1 && video.item.id != id) externalSubtitles(fetchItemRow(video.item.id), id).filterKeys { it in new } else new).values
+                listing = externalSubtitles(fetchItemRow(id), id)
+                val new = listing.filter { (path, stream) -> path !in before && result.matches(path, stream) }
+                // Playback reads the playing item's row, which lists a merged version's streams too: the file's index
+                // is taken there, by its path. A failed refresh retries.
+                if (new.size == 1 && video.item.id != id) listing = externalSubtitles(fetchItemRow(video.item.id), id)
+                listing.filterKeys { it in new }.values
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -113,9 +116,18 @@ internal class JellyfinSubtitleSearch(
                 emptyList()
             }
             if (!isCurrent() || added.size > 1) return SubtitleDownloadOutcome.NOT_APPLIED
-            added.singleOrNull()?.int("Index")?.let { return subtitleDownloadOutcomeFor(switchToSource(it)) }
+            added.singleOrNull()?.int("Index")?.let { return subtitleDownloadOutcomeFor(switchToSource(it, renumbered(before, listing))) }
         }
         return SubtitleDownloadOutcome.TIMED_OUT
+    }
+
+    /** The index each file listed [before] the download has [after] it: the rescan renumbered them all. */
+    private fun renumbered(before: Map<String, JsonObject>, after: Map<String, JsonObject>): Map<Int, Int> = buildMap {
+        for ((path, old) in before) {
+            val from = old.int("Index") ?: continue
+            val to = after[path]?.int("Index") ?: continue
+            put(from, to)
+        }
     }
 
     /**

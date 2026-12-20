@@ -165,6 +165,8 @@ class TrackManager(
             return !awaitingAdvertisedAudio(tracks)
         }
         if (tracks.audio.isEmpty() && tracks.subtitle.isEmpty()) return false
+        // Sidecars land one by one: a second subtitle's file can come after the primary's.
+        if (secondaryIsSidecarRow() && !secondaryPreferenceResolves(selector, realSubtitles)) return false
         val audio = selector.selectAudioTrack(tracks.realAudio, preferredAudioTrack)?.track
         // A null subtitle decision is the only state in which a wanted source track can still arrive.
         return selector.selectSubtitleTrack(realSubtitles, preferredSubtitle, audio) != null
@@ -176,6 +178,13 @@ class TrackManager(
         if (preference == null || preference == PreferredSubtitle.Off) return true
         if (!player.supportsSecondarySubtitles) return true
         return selector.secondarySubtitleMatch(realSubtitles, preference) != null
+    }
+
+    /** The carried second subtitle is an external row of this source: its file is on its way, unless it failed. */
+    private fun secondaryIsSidecarRow(): Boolean {
+        val track = (preferredSecondarySubtitle as? PreferredSubtitle.Native)?.track ?: return false
+        val id = sourceStreamIdOf(track.id) ?: return false
+        return mediaInfo?.subtitleTracks?.any { it.id == id && it.isExternal } == true
     }
 
     /** The source advertises audio the player has not listed yet; a silent source is never waited for. */

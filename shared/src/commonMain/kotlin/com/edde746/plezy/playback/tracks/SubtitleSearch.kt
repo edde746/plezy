@@ -36,14 +36,15 @@ interface SubtitleSearchBackend {
     suspend fun findSubtitles(video: SubtitleSearchVideo, language: String, title: String?): List<FoundSubtitle>
 
     /**
-     * Downloads [found] onto [video], waits for its row and has [switchToSource] select it; [isCurrent] false (another
-     * item or file) ends the wait as [SubtitleDownloadOutcome.NOT_APPLIED]. A refused request throws.
+     * Downloads [found] onto [video], waits for its row and has [switchToSource] select it, with the new id of each
+     * external row a renumbering rescan moved (empty where ids are kept); [isCurrent] false (another item or file) ends
+     * the wait as [SubtitleDownloadOutcome.NOT_APPLIED]. A refused request throws.
      */
     suspend fun downloadFoundSubtitle(
         video: SubtitleSearchVideo,
         found: FoundSubtitle,
         isCurrent: () -> Boolean,
-        switchToSource: suspend (sourceStreamId: Int) -> SourceSwitchOutcome,
+        switchToSource: suspend (sourceStreamId: Int, renumbered: Map<Int, Int>) -> SourceSwitchOutcome,
     ): SubtitleDownloadOutcome
 }
 

@@ -29,6 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class JellyfinSubtitleSearchTest {
     private val data = testData()
     private val switched = mutableListOf<Int>()
+    private val renumbered = mutableListOf<Map<Int, Int>>()
 
     @AfterTest
     fun closeData() = data.close()
@@ -196,7 +197,7 @@ class JellyfinSubtitleSearchTest {
         JellyfinFoundSubtitle(SubtitleSearchHit("os-1", "Film.$language.srt", "Open Subtitles"), "os-1", language, "srt", false)
 
     private suspend fun JellyfinClient.download(found: JellyfinFoundSubtitle = found(), video: SubtitleSearchVideo = video(), isCurrent: () -> Boolean = { true }) =
-        downloadFoundSubtitle(video, found, isCurrent) { id -> switched += id; SourceSwitchOutcome.APPLIED }
+        downloadFoundSubtitle(video, found, isCurrent) { id, moved -> switched += id; renumbered += moved; SourceSwitchOutcome.APPLIED }
 
     private fun JellyfinTestServer.calls() = requests.map { "${it.method} ${it.path}" }
 
@@ -205,6 +206,7 @@ class JellyfinSubtitleSearchTest {
         val server = downloadServer(listOf(english), listOf(english), null, listOf(stream(0, "/m/Film.fr.sdh.srt", "fre"), stream(1, "/m/Film.en.srt", "eng")))
         assertEquals(SubtitleDownloadOutcome.APPLIED, client(server).download())
         assertEquals(listOf(0), switched, "the new file's index, not the old English row's")
+        assertEquals(listOf(mapOf(0 to 1)), renumbered, "the English file already there, by its path")
         assertEquals(6_000L, testScheduler.currentTime, "polled every 2 s, past a failed read")
         val read = "GET /Items/film-1"
         assertEquals(listOf(read, "POST /Items/film-1/RemoteSearch/Subtitles/os-1", read, read, read), server.calls())
@@ -283,7 +285,7 @@ class JellyfinSubtitleSearchTest {
         val playingRow = """{"Id":"film-1","Type":"Movie","MediaSources":[{"Id":"film-1","MediaStreams":[]},{"Id":"alt-2","MediaStreams":[$english,${stream(2, "/m/Film.alt.fr.srt", "fre")}]}]}"""
         server.handler = { request -> if (request.path == "/Items/film-1") (if (playingReads++ == 0) FakeResponse(500) else FakeResponse(body = playingRow)) else alt(request) }
         val atSwitch = mutableListOf<List<String>>()
-        val outcome = client(server).downloadFoundSubtitle(video(mediaSourceId = "alt-2"), found(), { true }) { id -> switched += id; atSwitch += server.calls(); SourceSwitchOutcome.APPLIED }
+        val outcome = client(server).downloadFoundSubtitle(video(mediaSourceId = "alt-2"), found(), { true }) { id, _ -> switched += id; atSwitch += server.calls(); SourceSwitchOutcome.APPLIED }
         assertEquals(SubtitleDownloadOutcome.APPLIED, outcome)
         assertEquals(listOf(2), switched, "the file's index in that row, found by its path, should a rescan have renumbered it")
         val (alt2, playing) = "GET /Items/alt-2" to "GET /Items/film-1"

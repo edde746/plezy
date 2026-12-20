@@ -1225,7 +1225,7 @@ class PlaybackSession(
             subtitleSearchVideo(playing),
             found,
             isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed && (keepsIds || current?.result?.let(::playingFile) == playingFile(playing.result)) },
-            switchToSource = { id -> switchSubtitleSource(id, keepsIds) },
+            switchToSource = { id, renumbered -> switchSubtitleSource(id, keepsIds, renumbered) },
         )
     }
 
@@ -1247,9 +1247,10 @@ class PlaybackSession(
     /**
      * A reload under way to another item leaves the download unapplied: the next item has none of this one's streams.
      * [keepsIds] false: the server renumbered the file's streams, so no reload under way (or another file) can take the
-     * new number, and the audio playing and a second subtitle go by what they are, as on another file.
+     * new number, and the audio playing goes by what it is and its place among the audio rows. A second subtitle goes by
+     * what it is too, unless it is a file the server moved ([renumbered]): then it is that file, whatever looks like it.
      */
-    private suspend fun switchSubtitleSource(id: Int, keepsIds: Boolean): SourceSwitchOutcome {
+    private suspend fun switchSubtitleSource(id: Int, keepsIds: Boolean, renumbered: Map<Int, Int>): SourceSwitchOutcome {
         val playing = current ?: return SourceSwitchOutcome.UNAVAILABLE
         val running = reloading
         if (running != null && (!keepsIds || running.target.item.globalKey != playing.item.globalKey)) return SourceSwitchOutcome.SUPERSEDED
@@ -1259,7 +1260,17 @@ class PlaybackSession(
         val playingAudio = audioRows.indexOfFirst { it.selected }.takeIf { it >= 0 }
         // Rows alike tie on what they are; the rescan keeps the audio rows' order, so the playing one's place settles it.
         audioPreference = (audioPreference ?: playingAudio?.let { PlaybackSubtitleResolver.audioTrackForSource(audioRows[it]) })?.copy(sourcePosition = playingAudio)
-        secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
+        // One carried from the item before is only what it is: the engine's pick tells which file it is.
+        val tracks = trackPlayer.tracks.value
+        val secondaryTrack = when (val second = secondarySubtitlePreference) {
+            is PreferredSubtitle.Native -> second.track
+            is PreferredSubtitle.Intent -> tracks.selectedSecondarySubtitle
+            else -> null
+        }
+        val secondaryRow = secondaryTrack?.let { findSourceTrackForNativeSubtitle(it, playing.result.mediaInfo?.subtitleTracks.orEmpty(), tracks.subtitle) }
+        // The file under its new number, still described by its row, so it carries on to the next item.
+        val movedSecondary = secondaryRow?.let { row -> renumbered[row.id]?.let { PlaybackSubtitleResolver.subtitleTrackForSource(row).copy(id = sourceTrackId(it)) } }
+        secondarySubtitlePreference = movedSecondary?.let { PreferredSubtitle.Native(it) } ?: PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
         // The play may have named no version: the reload names the one playing and opens nothing else, nor a download of
         // it, which lacks the server's new file.
         val playingNow = playingFile(playing.result)

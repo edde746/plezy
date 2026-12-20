@@ -235,7 +235,7 @@ class JellyfinClient(
         video: SubtitleSearchVideo,
         found: FoundSubtitle,
         isCurrent: () -> Boolean,
-        switchToSource: suspend (sourceStreamId: Int) -> SourceSwitchOutcome,
+        switchToSource: suspend (sourceStreamId: Int, renumbered: Map<Int, Int>) -> SourceSwitchOutcome,
     ): SubtitleDownloadOutcome = subtitleSearch.download(video, found, isCurrent, switchToSource)
 
     // Libraries and browse.

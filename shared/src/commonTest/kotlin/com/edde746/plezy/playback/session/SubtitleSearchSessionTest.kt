@@ -32,6 +32,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private val english = MediaSubtitleTrack(id = 11, codec = "subrip", languageCode = "en", selected = false, forced = false)
 private val french = MediaSubtitleTrack(id = 12, codec = "srt", languageCode = "fr", selected = false, forced = false, external = true)
@@ -42,14 +43,16 @@ private fun sidecarRow(id: Int, language: String) =
 
 /**
  * A server whose providers search movies: each call lands in [searches]; a download, once [answer] completes, makes
- * the file list [rows] (true) and switches to [foundId]. [keepsIds] false: its rescan renumbers every stream. [timeline]:
- * a stacked item's. A row with a key is served as a sidecar there. [audio]: the file's audio rows.
+ * the file list [rows] (true) and switches to [foundId]. [keepsIds] false: its rescan renumbers every stream, the files
+ * already there as [renumbered] says. [timeline]: a stacked item's. A row with a key is served as a sidecar there.
+ * [audio]: the file's audio rows.
  */
 private class SearchingBackend(
     private val keepsIds: Boolean = true,
     private val answer: CompletableDeferred<Unit>? = null,
     var timeline: MediaPartTimeline? = null,
     private val foundId: Int = 12,
+    private val renumbered: Map<Int, Int> = emptyMap(),
     private val rows: (downloaded: Boolean) -> List<MediaSubtitleTrack> = { listOfNotNull(english, french.takeIf { _ -> it }) },
     private val audio: List<MediaAudioTrack> = listOf(MediaAudioTrack(id = 1, codec = "aac", languageCode = "en", selected = false), MediaAudioTrack(id = 2, codec = "aac", languageCode = "ja", selected = true)),
 ) : SessionBackend(), SubtitleSearchBackend {
@@ -80,13 +83,13 @@ private class SearchingBackend(
         video: SubtitleSearchVideo,
         found: FoundSubtitle,
         isCurrent: () -> Boolean,
-        switchToSource: suspend (sourceStreamId: Int) -> SourceSwitchOutcome,
+        switchToSource: suspend (sourceStreamId: Int, renumbered: Map<Int, Int>) -> SourceSwitchOutcome,
     ): SubtitleDownloadOutcome {
         answer?.await()
         searches += "download ${found.hit.key} ${isCurrent()}"
         if (!isCurrent()) return SubtitleDownloadOutcome.NOT_APPLIED
         downloaded = true
-        return subtitleDownloadOutcomeFor(switchToSource(foundId))
+        return subtitleDownloadOutcomeFor(switchToSource(foundId, renumbered))
     }
 }
 
@@ -291,6 +294,110 @@ class SubtitleSearchSessionTest {
                 idle()
                 open(600.0)
                 assertNull(backend.initializations.last().preferredAudioTrack?.position)
+            }
+        }
+    }
+
+    @Test
+    fun aSecondSubtitleStaysItsFileThroughTheRenumberingBesideALookalikeDownloadThatArrivesFirst() = runTest {
+        for (late in listOf(false, true)) {
+            // The new French file looks like the old one to every matcher: only the server's paths tell them apart.
+            val rows = { downloaded: Boolean ->
+                if (downloaded) listOf(sidecarRow(11, "fr").copy(title = "fr new"), sidecarRow(12, "en"), sidecarRow(13, "fr")) else listOf(sidecarRow(11, "en"), sidecarRow(12, "fr"))
+            }
+            val backend = SearchingBackend(keepsIds = false, foundId = 11, renumbered = mapOf(11 to 12, 12 to 13), rows = rows)
+            with(SessionRig(this, backend)) {
+                val oldFrench = CompletableDeferred<Unit>()
+                subtitleServer = { request ->
+                    if (late && request.url.encodedPath == "/sub/13") oldFrench.await()
+                    respond("1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+                }
+                play(movie())
+                open(600.0)
+                val sidecars = engine.addedSubtitles.mapIndexed { i, (local, title, language) ->
+                    track(100L + i, TrackKind.SUBTITLE, language, title, external = true, codec = "subrip").copy(externalFilename = local)
+                }
+                engine.report { s -> s.copy(tracks = s.tracks + sidecars) }
+                runCurrent()
+                session.onSecondSubtitleSelected(sidecars.single { it.title == "fr" }.id)
+                session.searchSubtitles("fr", null)
+                val outcome = backgroundScope.async { session.downloadSubtitle("k1") }
+                idle()
+                oldFrench.complete(Unit)
+                idle()
+                val second = engine.secondSelections.lastOrNull()?.let { id -> engine.state.tracks.singleOrNull { it.id == id }?.title }
+                assertEquals("fr", second, if (late) "the old file, fetched after the new one" else "the old file, not the new one")
+                open(600.0)
+                idle()
+                assertEquals(SubtitleDownloadOutcome.APPLIED, outcome.await())
+            }
+        }
+    }
+
+    @Test
+    fun aSecondSubtitleCarriedFromTheItemBeforeStaysItsFileThroughTheRenumbering() = runTest {
+        // Carried over, the second subtitle is only "a French file", and the download is one too: the rescan moves both.
+        val rows = { downloaded: Boolean ->
+            if (downloaded) listOf(sidecarRow(11, "fr").copy(title = "fr new"), sidecarRow(12, "en"), sidecarRow(13, "fr")) else listOf(sidecarRow(11, "en"), sidecarRow(12, "fr"))
+        }
+        val backend = SearchingBackend(keepsIds = false, foundId = 11, renumbered = mapOf(11 to 12, 12 to 13), rows = rows)
+        with(SessionRig(this, backend)) {
+            subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nHi\n") }
+            play(movie()) { it.copy(secondarySubtitleTrack = SubtitlePreference.Track(language = "fr", isExternal = true)) }
+            open(600.0)
+            // The file opens with the tracks its sidecars were added as, and the second subtitle picked among them.
+            val sidecars = engine.addedSubtitles.mapIndexed { i, (local, title, language) ->
+                track(1L + i, TrackKind.SUBTITLE, language, title, external = true, codec = "subrip").copy(externalFilename = local, secondary = 1L + i == engine.secondSelections.lastOrNull())
+            }
+            engine.report { s -> s.copy(tracks = s.tracks + sidecars) }
+            idle()
+            fun second() = engine.state.tracks.singleOrNull { it.secondary }?.title
+            assertEquals("fr", second(), "carried onto the French file")
+            session.searchSubtitles("fr", null)
+            val outcome = backgroundScope.async { session.downloadSubtitle("k1") }
+            idle()
+            elapse(6.seconds)
+            assertEquals("fr", second(), "the old file, not the new one")
+            open(600.0)
+            idle()
+            assertEquals(SubtitleDownloadOutcome.APPLIED, outcome.await())
+        }
+    }
+
+    @Test
+    fun aSecondSubtitleKeptThroughADownloadStillCarriesToTheNextEpisode() = runTest {
+        for (pickedHere in listOf(false, true)) {
+            var nextEpisode = false
+            val rows = { downloaded: Boolean ->
+                when {
+                    nextEpisode -> listOf(sidecarRow(21, "en"), sidecarRow(22, "fr"))
+                    downloaded -> listOf(sidecarRow(11, "fr").copy(title = "fr new"), sidecarRow(12, "en"), sidecarRow(13, "fr"))
+                    else -> listOf(sidecarRow(11, "en"), sidecarRow(12, "fr"))
+                }
+            }
+            val backend = SearchingBackend(keepsIds = false, foundId = 11, renumbered = mapOf(11 to 12, 12 to 13), rows = rows)
+            with(SessionRig(this, backend)) {
+                subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nHi\n") }
+                backend.episodes = listOf(episode("e1", 1, BackendKind.PLEX), episode("e2", 2, BackendKind.PLEX))
+                play(backend.episodes!!.first()) { if (pickedHere) it else it.copy(secondarySubtitleTrack = SubtitlePreference.Track(language = "fr", isExternal = true)) }
+                open(600.0)
+                // The file opens with the tracks its sidecars were added as, and the second subtitle picked among them.
+                val sidecars = engine.addedSubtitles.mapIndexed { i, (local, title, language) ->
+                    track(1L + i, TrackKind.SUBTITLE, language, title, external = true, codec = "subrip").copy(externalFilename = local, secondary = 1L + i == engine.secondSelections.lastOrNull())
+                }
+                engine.report { s -> s.copy(tracks = s.tracks + sidecars) }
+                idle()
+                if (pickedHere) {
+                    val french = sidecars.single { it.title == "fr" }.id
+                    session.onSecondSubtitleSelected(french)
+                    engine.selectSecondSubtitle(french)
+                }
+                val case = if (pickedHere) "picked here" else "carried"
+                assertEquals(SubtitleDownloadOutcome.APPLIED, download(this), case)
+                nextEpisode = true
+                session.playNextEpisode()
+                elapse(6.seconds)
+                assertEquals("fr", engine.state.tracks.singleOrNull { it.secondary }?.title, "$case: on the next episode too")
             }
         }
     }
