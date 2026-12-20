@@ -277,6 +277,7 @@ class MediaDetailStore(
     private var downloadJob: Job? = null
     private var launching: PlayQueueLaunch? = null
     private var focusedEpisodeId: String? = null
+    private var previewedEpisodeId: String? = null
     private var episodeDownloadsJob: Job? = null
     private var reloadJob: Job? = null
 
@@ -891,6 +892,18 @@ class MediaDetailStore(
         render(sameRows = true)
     }
 
+    /**
+     * Previews [episodeId] (null: none) in the TV hero and track status without changing the show's Play target or its
+     * `showPlay` series-queue contract: pressing Play on the show still plays the show's next episode as a show play,
+     * while activating an episode card calls [playEpisode].
+     */
+    fun previewEpisode(episodeId: String?) {
+        val id = episodeId?.takeIf { id -> allEpisodes().any { it.id == id } }
+        if (id == previewedEpisodeId) return
+        previewedEpisodeId = id
+        render(sameRows = true)
+    }
+
     // Downloads.
 
     /** The download button's press: queue, resume, retry or delete, per its state. */
@@ -961,8 +974,12 @@ class MediaDetailStore(
         showPlay = showPlay,
     )
 
-    private fun focusedEpisode(): MediaItem? =
-        focusedEpisodeId?.let { id -> allEpisodes().firstOrNull { it.id == id } }?.let(deps.watchState::apply)
+    private fun episodeById(id: String?): MediaItem? =
+        id?.let { key -> allEpisodes().firstOrNull { it.id == key } }?.let(deps.watchState::apply)
+
+    private fun focusedEpisode(): MediaItem? = episodeById(focusedEpisodeId)
+
+    private fun previewedEpisode(): MediaItem? = episodeById(previewedEpisodeId)
 
     // Watch state.
 
@@ -1327,7 +1344,9 @@ class MediaDetailStore(
         if (hasEpisodes && episodesSettled) episodesArrived = true
         // Play's target known: a show without an on-deck episode from the server takes one from its episodes.
         if (fullyLoaded && !downloadPending && extrasLoaded && (target != null || episodesSettled)) actionsArrived = true
-        scheduleTrackProbe(target)
+        val heroEpisode = focusedEpisode() ?: previewedEpisode()
+        val trackTarget = heroEpisode ?: target
+        scheduleTrackProbe(trackTarget)
         val rows = mutableState.value.episodes?.rows?.takeIf { sameRows } ?: episodes.map { episodeRow(it, options, onDeck?.id) }
         val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(deps.watchState.apply(it), options) } else emptyList()
         val playable = shown.kind == MediaKind.MOVIE || shown.kind == MediaKind.EPISODE
@@ -1338,18 +1357,17 @@ class MediaDetailStore(
         val source = shown.mediaVersions?.getOrNull(version)
         val qualities = PlayerStates.offeredQualities(source?.bitrate, currentQuality, source?.sizeBytes, shown.durationMs)
         shownQualities = qualities.map { it.preset }
-        val focused = focusedEpisode()
-        val tracks = target?.let { trackCache[it.globalKey] }
+        val tracks = trackTarget?.let { trackCache[it.globalKey] }
         // Until Play's target is known and probed (a show's waits for its episodes), the line keeps its room.
         val tracksLoading = tracks == null && (offline || (deps.previewTracks != null && client != null)) &&
-            (target?.let { it.globalKey !in trackCache } ?: !(fullyLoaded && episodesSettled))
-        val hero = focused?.let { focusedHero(shown, it, options) } ?: hero(shown)
+            (trackTarget?.let { it.globalKey !in trackCache } ?: !(fullyLoaded && episodesSettled))
+        val hero = heroEpisode?.let { focusedHero(shown, it, options) } ?: hero(shown)
         mutableState.value = MediaDetailUiState(
             load = SectionLoad.CONTENT,
             kind = shown.kind,
             // The track status names the picture and the audio of what Play starts: the facts don't say them again, nor
             // while it is probed (they would show only to go).
-            hero = if ((tracks != null || tracksLoading) && (focused ?: shown).globalKey == target?.globalKey) hero.copy(qualityLabels = emptyList()) else hero,
+            hero = if ((tracks != null || tracksLoading) && (heroEpisode ?: shown).globalKey == trackTarget?.globalKey) hero.copy(qualityLabels = emptyList()) else hero,
             actions = DetailActionsUi(
                 playLabel = playLabel(shown, target),
                 resume = (target?.viewOffsetMs ?: 0) > 0,
@@ -1447,7 +1465,7 @@ class MediaDetailStore(
         }
         val preview = deps.previewTracks ?: return
         val client = client ?: return
-        val rest = target.id == focusedEpisodeId
+        val rest = target.id == focusedEpisodeId || target.id == previewedEpisodeId
         // The fetched item is the server's whole record; a seed shown after a failed fetch is not.
         val fetched = own && loadError == null
         trackProbe = scope.launch {
@@ -1542,6 +1560,7 @@ class MediaDetailStore(
             },
             onDeck = episode.id == onDeckId,
             download = if (offline || episode.serverId == null) null else deps.downloads?.episodeStatus(episode),
+            code = formatEpisodeCode(episode.parentIndex, episode.index),
         )
     }
 

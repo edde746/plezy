@@ -282,6 +282,65 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `previewing an episode updates hero and tracks while preserving show play contract`() = runTest {
+        scriptShow(watched = 1)
+        val probed = mutableListOf<String>()
+        previewTracks = { item, _, _ ->
+            probed += item.id
+            TrackStatusUi(listOf("1080p"), item.id, null, "Off", null)
+        }
+        val store = store("show", tv = true)
+        runCurrent()
+        val rows = store.state.value.episodes!!.rows
+        assertEquals("S1 E2", store.state.value.actions.playLabel)
+        assertEquals("s1e2", store.state.value.tracks?.audio)
+
+        store.previewEpisode("s1e3")
+        assertEquals("s1e3", store.state.value.hero!!.episodeTitle)
+        assertEquals("S1 E2", store.state.value.actions.playLabel, "show Play label stays on the next episode")
+        assertSame(rows, store.state.value.episodes!!.rows)
+        assertTrue(store.state.value.tracksLoading)
+        advanceTimeBy(349)
+        assertNull(store.state.value.tracks)
+        advanceTimeBy(2)
+        assertEquals("s1e3", store.state.value.tracks?.audio)
+
+        store.play()
+        store.playFromStart()
+        store.playEpisode("s1e3")
+        assertEquals(
+            listOf("s1e2" to true, "s1e2" to true, "s1e3" to false),
+            plays.map { (it as PlayRequest.Item).let { r -> r.itemId to r.showPlay } },
+        )
+        assertEquals(listOf("s1e2", "s1e3"), probed)
+
+        val rowsBeforeClear = store.state.value.episodes!!.rows
+        store.previewEpisode(null)
+        assertNull(store.state.value.hero!!.episodeTitle)
+        assertEquals("s1e2", store.state.value.tracks?.audio)
+        assertSame(rowsBeforeClear, store.state.value.episodes!!.rows)
+    }
+
+    @Test
+    fun `episode rows expose localized episode codes`() = runTest {
+        val previous = T.locale
+        try {
+            T.locale = "en"
+            scriptShow()
+            val enStore = store("show", tv = true)
+            runCurrent()
+            assertEquals(listOf("S1 E1", "S1 E2", "S1 E3"), enStore.state.value.episodes!!.rows.map { it.code })
+
+            T.locale = "de"
+            val deStore = store("show", tv = true)
+            runCurrent()
+            assertEquals(listOf("S1 F1", "S1 F2", "S1 F3"), deStore.state.value.episodes!!.rows.map { it.code })
+        } finally {
+            T.locale = previous
+        }
+    }
+
+    @Test
     fun `movie with several versions offers the split and plays the picked one`() = runTest {
         val movie = item("m", MediaKind.MOVIE) {
             copy(mediaVersions = listOf(MediaVersion("a", videoResolution = "1080"), MediaVersion("b", videoResolution = "4k")))

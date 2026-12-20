@@ -126,10 +126,17 @@ import com.edde746.plezy.ui.trackers.DetailWatchlistButton
  * The item's clear logo (else its name) at the bottom of [box], centred or from the start ([centred]): the logo
  * aspect-fit in the box, the name in the page's headline size on as many lines as it takes, growing the box downwards
  * when taller. A logo that fails to load gives its place to the name. An episode's own title follows on a line of its
- * own. [titleModifier] goes to the logo's or the name's box. Harness names `detail.title`, `detail.logo`.
+ * own when [showEpisodeTitle] is true. [titleModifier] goes to the logo's or the name's box. Harness names
+ * `detail.title`, `detail.logo`.
  */
 @Composable
-internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleModifier: Modifier = Modifier) {
+internal fun TitleArt(
+    hero: DetailHeroUi,
+    centred: Boolean,
+    box: DpSize,
+    titleModifier: Modifier = Modifier,
+    showEpisodeTitle: Boolean = true,
+) {
     val layout = LocalWindowLayout.current
     val style = when {
         LocalAppearance.current.tv -> MaterialTheme.typography.headlineLarge
@@ -158,14 +165,16 @@ internal fun TitleArt(hero: DetailHeroUi, centred: Boolean, box: DpSize, titleMo
                 )
             }
         }
-        hero.episodeTitle?.let {
-            Text(
-                it,
-                Modifier.padding(top = 6.dp),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, textAlign = if (centred) TextAlign.Center else TextAlign.Start),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        if (showEpisodeTitle) {
+            hero.episodeTitle?.let {
+                Text(
+                    it,
+                    Modifier.padding(top = 6.dp),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, textAlign = if (centred) TextAlign.Center else TextAlign.Start),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

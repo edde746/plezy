@@ -1,7 +1,11 @@
 package com.edde746.plezy.ui.detail
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -15,10 +19,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -38,16 +40,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
+import com.edde746.plezy.ui.image.effectMillis
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.detail.DetailHeroUi
 import com.edde746.plezy.presentation.detail.EpisodeRowUi
@@ -69,12 +72,13 @@ import com.edde746.plezy.presentation.detail.MediaDetailUiState
 import com.edde746.plezy.presentation.detail.SectionLoad
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.ActionRow
-import com.edde746.plezy.ui.components.CyclingBackdrop
+import com.edde746.plezy.ui.components.CornerSpotlightBackdrop
 import com.edde746.plezy.ui.components.SectionTitle
 import com.edde746.plezy.ui.components.menuGestures
 import dev.edde746.focus.FocusMemory
 import com.edde746.plezy.ui.focus.focusReach
 import dev.edde746.focus.focusRing
+import dev.edde746.focus.isFocusVisible
 import dev.edde746.focus.rememberFocus
 import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
@@ -90,30 +94,58 @@ import com.edde746.plezy.ui.components.ShelfRow
 import com.edde746.plezy.ui.theme.contentDirection
 
 /**
- * The TV detail: one page of sections over the item's backdrop, top to bottom: the
- * title block (the logo, the metadata line, the ratings with the user's rating at their end, three lines of overview
- * ending in More), the action row ([TvActionRow]: Play, the versions, every offered button and ⋮; nothing shed), the
- * track status, a show's season chips ([SeasonChips]: focus selects the season, each chip's menu is the season's media
- * menu: watched, download, delete), the focused episode's details over the selected season's episode row
- * ([TvEpisodeRow]), then Cast, Extras, the related hubs (each with View all where it has more) and the information.
- * Focusing an episode puts it in the hero ([MediaDetailStore.focusEpisode]); focusing anything above the episodes gives
- * the hero back to the item. The page moves a section at a time: on the title block while it or the action row has
- * focus; else the focused section (the seasons for the seasons and the episodes) rests at the top under the title's
- * name ([SmallTitle]), the title block fading out and the backdrop dimming. The title block shows as soon as the item
- * does (the card's while the server's loads); the action row and the sections below are composed as their data lands,
- * the row shown whole once its buttons are known ([MediaDetailUiState.actionsReady]), the sections once the page is
- * [MediaDetailUiState.ready] ([Held]), in the room they were laid out in under it; focus starts on [tvFocusStart]. The
- * page opens at the stop that focus starts in: a show's on its episodes from its first frame (its title block never
- * shows only to scroll away), its sections coming in there.
+ * The TV detail: one page of sections over the item's corner spotlight backdrop ([TvBackdrop]), top to bottom:
+ * for movies and standalone episodes, the title block (the logo, the metadata line, the ratings with the user's rating
+ * at their end, two lines of overview ending in More); for shows and seasons, the persistent episodic hero
+ * ([TvEpisodicHero]: the show logo over the highlighted episode's localized code, title, metadata, and 3-line summary,
+ * with show metadata/ratings/summary fallbacks when no episode is shown); then the action row ([TvActionRow]: Play, the
+ * versions, every offered button and ⋮; nothing shed), the track status, a show's season chips ([SeasonChips]: focus
+ * selects the season, each chip's menu is the season's media menu: watched, download, delete), the selected season's
+ * episode row ([TvEpisodes]), then Extras, the related hubs (each with View all where it has more), Cast, and the
+ * information. Highlighting an episode previews it in the hero and track status
+ * ([MediaDetailStore.previewEpisode][com.edde746.plezy.presentation.detail.MediaDetailStore.previewEpisode])
+ * without changing the show's Play target or `showPlay` contract, while activating an episode card plays that episode
+ * directly. Hero, actions, seasons, and episodes remain together at [HERO_STOP]; scrolling into Extras, related hubs,
+ * Cast, or Info moves the focused section under [SmallTitle], fading out the hero band and dimming the backdrop. The
+ * title block shows as soon as the item does (the card's while the server's loads); the action row and sections below
+ * are composed as their data lands, the row shown whole once its buttons are known ([tvActionsShown]), the sections
+ * once the page is [MediaDetailUiState.ready] ([Held]); focus starts on [tvFocusStart].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: FocusMemory, intents: DetailIntents) {
     val dimens = LocalPlezyDimens.current
     val store = intents.store
-    // The section the page rests on: the title block (HERO_STOP), else the section with focus, at the top under the
-    // title's line. A show's focus starts on its episodes, so its page starts there.
-    var stop by rememberSaveable { mutableStateOf(if (state.kind == MediaKind.SHOW || state.kind == MediaKind.SEASON) EPISODES_STOP else HERO_STOP) }
+    val isEpisodic = state.kind == MediaKind.SHOW || state.kind == MediaKind.SEASON
+    val textMuted = PlezyColors.TextMuted
+    val trackStyle = remember(isEpisodic, textMuted) {
+        TextStyle(
+            fontSize = if (isEpisodic) 14.sp else 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.1.sp,
+            lineHeight = 1.2.em,
+            color = textMuted,
+        )
+    }
+
+    // Track the active episode synchronously for TV shows and seasons so the top hero banner stays visible,
+    // immediately reflects the active season's episode, and clears stale state when switching to an empty/loading season.
+    val episodeRows = state.episodes?.rows.orEmpty()
+    val startEpisodeId = episodeRows.firstOrNull { it.id == state.initialEpisodeId }?.id ?: episodeRows.firstOrNull()?.id
+    var shownEpisodeId by rememberSaveable(state.selectedSeason) { mutableStateOf(startEpisodeId) }
+    val shownEpisode = episodeRows.firstOrNull { it.id == shownEpisodeId }
+        ?: episodeRows.firstOrNull { it.id == state.initialEpisodeId }
+        ?: episodeRows.firstOrNull()
+    LaunchedEffect(isEpisodic, shownEpisode?.id) {
+        if (isEpisodic) {
+            store.previewEpisode(shownEpisode?.id)
+        }
+    }
+
+    // For shows/seasons, Hero + Actions + Seasons + Episodes live together at HERO_STOP so the hero
+    // banner never disappears and episodes stay comfortably visible without getting pushed off-screen.
+    // Scrolling down into Extras / Related / Cast / Info transitions to those lower stops.
+    var stop by rememberSaveable { mutableStateOf(HERO_STOP) }
     val dim by animateFloatAsState(if (stop == HERO_STOP) 0f else 1f, tween(PAGE_MOVE_MS))
     // The section below the screen (half a screen ahead) is composed and measured while the page rests, not in the frame
     // its move starts: composing a hub of cards there held that frame back most of a second on a TV box, the move then
@@ -130,8 +162,7 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
         if (state.cast.isNotEmpty()) add("cast")
         if (state.info.isNotEmpty()) add("info")
     }
-    // A seasons' or episodes' focus rests on the seasons, the first of them.
-    fun indexOfStop(key: String) = if (key == EPISODES_STOP) sections.indexOfFirst { it == "seasons" || it == "episodes" } else sections.indexOf(key)
+    fun indexOfStop(key: String) = sections.indexOf(key)
     // Focus moving into a section moves the page there.
     fun Modifier.stopAt(key: String) = onFocusChanged { if (it.hasFocus) stop = key }
     // Focus doesn't scroll the page itself (the stops do); the rows inside its sections scroll as the platform's do.
@@ -145,27 +176,13 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
         withFrameNanos { }
         laidOut = true
     }
-    // The page has shown its sections, at the stop focus starts in.
-    var opened by rememberSaveable { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = dimens.screenPadding
-        val top = maxHeight * TOP_SHARE
-        // A section rests with its content at the title's line, the list's top padding scrolled past and the spacing
-        // above the section inside the title's band: the section before it ends under the band, out of view.
-        val restsAt = with(LocalDensity.current) { (top - (SmallTitleSpace - dimens.sectionSpacing)).roundToPx() }
-        if (state.ready && !opened) {
-            // Decided as the sections show, and applied before the frame that shows them is laid out: they come in at
-            // their place, nothing scrolls to it.
-            val first = if (tvFocusStart(state) == PLAY_KEY) HERO_STOP else EPISODES_STOP
-            val index = indexOfStop(first)
-            SideEffect {
-                opened = true
-                stop = first
-                if (index > 0) list.requestScrollToItem(index, restsAt)
-            }
-        }
-        LaunchedEffect(stop) {
-            if (!opened) return@LaunchedEffect
+        val top = if (isEpisodic) EpisodicTopPadding else maxHeight * TOP_SHARE
+        val belowTop = maxOf(dimens.sectionSpacing, SmallTitleSpace - top)
+        val restsAt = with(LocalDensity.current) { (top - (SmallTitleSpace - belowTop)).roundToPx() }.coerceAtLeast(0)
+        LaunchedEffect(stop, state.ready) {
+            if (!state.ready) return@LaunchedEffect
             val index = indexOfStop(stop)
             if (index <= 0) list.animateScrollToItem(0) else list.animateScrollToItem(index, restsAt)
         }
@@ -180,20 +197,32 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
             ) {
                 item(key = "hero") {
                     section {
-                        Column(
-                            Modifier
-                                .padding(horizontal = side)
-                                .widthIn(max = TextColumnWidth)
-                                .graphicsLayer { alpha = 1f - dim }
-                                .stopAt(HERO_STOP)
-                                .heroBack(intents)
-                                .layoutProbe("detail.info", reportsFocus = false),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            TitleArt(hero, centred = false, LogoBox)
-                            MetaLine(hero, centred = false, maxLines = 1)
-                            RatingsRow(hero, centred = false, tv = true)
-                            hero.summary?.let { Overview(it, hero.title, focus, up = null) }
+                        if (isEpisodic) {
+                            TvEpisodicHero(
+                                state = state,
+                                hero = hero,
+                                episode = shownEpisode,
+                                modifier = Modifier
+                                    .padding(horizontal = side)
+                                    .widthIn(max = EpisodicHeroWidth)
+                                    .graphicsLayer { alpha = 1f - dim }
+                                    .layoutProbe("detail.info", reportsFocus = false),
+                            )
+                        } else {
+                            Column(
+                                Modifier
+                                    .padding(horizontal = side)
+                                    .widthIn(max = TextColumnWidth)
+                                    .graphicsLayer { alpha = 1f - dim }
+                                    .stopAt(HERO_STOP)
+                                    .layoutProbe("detail.info", reportsFocus = false),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                TitleArt(hero, centred = false, LogoBox)
+                                MetaLine(hero, centred = false, maxLines = 1)
+                                RatingsRow(hero, centred = false, tv = true)
+                                hero.summary?.let { Overview(it, hero.title, focus, up = null, lines = 2) }
+                            }
                         }
                     }
                 }
@@ -205,20 +234,36 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                             Column(
                                 Modifier
                                     .padding(horizontal = side)
-                                    .padding(top = 20.dp)
+                                    .padding(top = if (isEpisodic) 10.dp else 12.dp)
                                     .graphicsLayer { alpha = 1f - dim }
-                                    .stopAt(HERO_STOP)
-                                    .heroBack(intents),
+                                    .stopAt(HERO_STOP),
                             ) {
-                                TvActionRow(state, focus, intents)
-                                if (state.tracks != null || state.tracksLoading) {
-                                    TrackStatus(
-                                        state.tracks,
-                                        TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.1.sp, lineHeight = 1.2.em, color = PlezyColors.TextMuted),
-                                        Modifier.padding(top = 12.dp).widthIn(max = TextColumnWidth),
-                                    )
+                                if (isEpisodic) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TvActionRow(state, focus, intents)
+                                        if (state.tracks != null || state.tracksLoading) {
+                                            TrackStatus(
+                                                state.tracks,
+                                                trackStyle,
+                                                Modifier.weight(1f, fill = false),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    TvActionRow(state, focus, intents)
+                                    if (state.tracks != null || state.tracksLoading) {
+                                        TrackStatus(
+                                            state.tracks,
+                                            trackStyle,
+                                            Modifier.padding(top = 6.dp).widthIn(max = TextColumnWidth),
+                                        )
+                                    }
                                 }
-                                state.loadError?.let { DetailsFailed(it, store::retry, centred = false, Modifier.padding(top = 20.dp).widthIn(max = TextColumnWidth)) }
+                                state.loadError?.let { DetailsFailed(it, store::retry, centred = false, Modifier.padding(top = 14.dp).widthIn(max = TextColumnWidth)) }
                             }
                         }
                     }
@@ -232,16 +277,36 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
                                 store::selectSeason,
                                 intents.openSeasonMenu,
                                 inset = side,
-                                modifier = Modifier.padding(top = dimens.sectionSpacing).stopAt(EPISODES_STOP).heroBack(intents),
+                                modifier = Modifier
+                                    .padding(top = 10.dp)
+                                    .graphicsLayer { alpha = 1f - dim }
+                                    .stopAt(HERO_STOP),
                                 up = { focus.focus(PLAY_KEY) },
                             )
                         }
                     }
                 }
                 if (state.episodes != null) {
-                    item(key = "episodes") { held { TvEpisodes(state, focus, intents, Modifier.padding(top = 12.dp).stopAt(EPISODES_STOP)) } }
+                    item(key = "episodes") {
+                        held {
+                            TvEpisodes(
+                                state = state,
+                                focus = focus,
+                                intents = intents,
+                                shownId = shownEpisode?.id,
+                                onEpisodeFocused = { id ->
+                                    shownEpisodeId = id
+                                    intents.store.previewEpisode(id)
+                                },
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .graphicsLayer { alpha = 1f - dim }
+                                    .stopAt(HERO_STOP),
+                            )
+                        }
+                    }
                 }
-                val below = Modifier.padding(top = dimens.sectionSpacing).heroBack(intents)
+                val below = Modifier.padding(top = belowTop)
                 if (state.extras.isNotEmpty()) item(key = "extras") { held { ExtrasShelf(state.extras, focus, intents, below.stopAt("extras")) } }
                 items(state.related, key = { "hub:${it.id}" }) { hub -> held { RelatedHub(hub, state.actions.more, focus, intents, below.stopAt("hub:${hub.id}")) } }
                 // The viewing choices first; the cast after them, as names.
@@ -252,6 +317,141 @@ internal fun TvDetailPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: 
             }
         }
         SmallTitle(hero.title, side) { dim }
+    }
+}
+
+/**
+ * Persistent episode hero for TV shows and seasons: show ClearLogo (or title) on top, followed by the
+ * currently highlighted episode's localized code, title, technical and air metadata, and a fixed-height
+ * 3-line episode description (falling back to show metadata, ratings, and spoiler-safe summary when no
+ * episode is loaded or an episode lacks its own synopsis).
+ */
+@Composable
+private fun TvEpisodicHero(
+    state: MediaDetailUiState,
+    hero: DetailHeroUi,
+    episode: EpisodeRowUi?,
+    modifier: Modifier = Modifier,
+) {
+    val accent = PlezyColors.Primary
+    val textColor = PlezyColors.Text
+    val mutedText = PlezyColors.TextMuted
+    val metadataColor = remember(textColor) { textColor.copy(alpha = 0.82f) }
+    val summaryColor = remember(textColor) { textColor.copy(alpha = 0.80f) }
+    val typography = MaterialTheme.typography
+    val direction = LocalLayoutDirection.current
+    val codeStyle = remember(typography, direction) {
+        typography.titleMedium.copy(fontWeight = FontWeight.Bold).contentDirection(direction)
+    }
+    val episodeTitleStyle = remember(typography, direction) {
+        typography.titleMedium.copy(fontWeight = FontWeight.SemiBold).contentDirection(direction)
+    }
+    val metadataStyle = remember(typography, direction) {
+        typography.bodyMedium.contentDirection(direction)
+    }
+    val summaryStyle = remember(typography, direction) {
+        typography.bodyMedium.copy(fontSize = 14.5.sp, lineHeight = 20.sp).contentDirection(direction)
+    }
+    val fadeInMs = effectMillis(150)
+    val fadeOutMs = effectMillis(110)
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TitleArt(hero, centred = false, EpisodicLogoBox, showEpisodeTitle = false)
+        AnimatedContent(
+            targetState = episode,
+            transitionSpec = { fadeIn(tween(fadeInMs)) togetherWith fadeOut(tween(fadeOutMs)) },
+            contentKey = { it?.id },
+            label = "tvEpisodeHero",
+        ) { ep ->
+            if (ep == null) {
+                val episodesLoad = state.episodes?.load
+                Column(
+                    Modifier.heightIn(min = EpisodicInfoHeight).layoutProbe("detail.episodeDetails", reportsFocus = false),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    MetaLine(hero, centred = false, maxLines = 1)
+                    RatingsRow(hero, centred = false, tv = true)
+                    if (episodesLoad == null || episodesLoad == SectionLoad.EMPTY || episodesLoad == SectionLoad.ERROR) {
+                        hero.summary?.let { summary ->
+                            Text(
+                                summary,
+                                style = summaryStyle,
+                                color = summaryColor,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                return@AnimatedContent
+            }
+            val cleanTitle = remember(ep.title, ep.number) {
+                ep.number?.let { num ->
+                    ep.title.removePrefix("$num. ").ifBlank { ep.title }
+                } ?: ep.title
+            }
+            val metadataText = remember(ep.metadata) { ep.metadata.joinToString("  •  ") }
+            val summaryText = ep.summary ?: hero.summary?.takeIf { !ep.blurThumb }
+            Column(
+                Modifier.heightIn(min = EpisodicInfoHeight).layoutProbe("detail.episodeDetails", reportsFocus = false),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ep.code?.let { code ->
+                        Text(
+                            code,
+                            style = codeStyle,
+                            color = accent,
+                            maxLines = 1,
+                        )
+                        Text(
+                            "·",
+                            style = typography.titleMedium,
+                            color = mutedText,
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        cleanTitle,
+                        style = episodeTitleStyle,
+                        color = textColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                if (metadataText.isNotEmpty() || ep.download != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ep.download?.let { EpisodeDownloadMark(it) }
+                        if (metadataText.isNotEmpty()) {
+                            Text(
+                                metadataText,
+                                style = metadataStyle,
+                                color = metadataColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    summaryText.orEmpty(),
+                    style = summaryStyle,
+                    color = summaryColor,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -277,10 +477,12 @@ private fun Held(shown: Boolean, content: @Composable () -> Unit) {
 @Composable
 private fun SmallTitle(title: String, side: Dp, shown: () -> Float) {
     val page = PlezyColors.Background
+    val typography = MaterialTheme.typography
+    val titleStyle = remember(typography) { typography.titleMedium.copy(fontWeight = FontWeight.SemiBold) }
     Box(
         Modifier
             .fillMaxWidth()
-            .height(SmallTitleSpace)
+            .heightIn(min = SmallTitleSpace)
             .graphicsLayer { alpha = shown() }
             .background(Brush.verticalGradient(0.6f to page, 1f to page.copy(alpha = 0f)))
             .layoutProbe("detail.smallTitle", reportsFocus = false),
@@ -288,37 +490,43 @@ private fun SmallTitle(title: String, side: Dp, shown: () -> Float) {
         Text(
             title,
             Modifier.padding(start = side, end = side, top = SmallTitleTop).widthIn(max = TextColumnWidth),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = titleStyle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-/** The page's stop on the title block (and the action row under it). */
+/** The page's stop on the hero, action row, seasons, and episodes. */
 private const val HERO_STOP = "hero"
 
-/** The page's stop on a show's seasons and episodes, resting on the first of them. */
-private const val EPISODES_STOP = "episodes"
-
-/** Room at the top for the title's name once the page has moved off the title block, and where its line starts. */
+/** Room at the top for the title's name once the page has moved off the title block, clear of TV overscan. */
 private val SmallTitleSpace = 56.dp
 private val SmallTitleTop = 20.dp
-
-/** Gives the hero back to the item once focus is in this section. */
-private fun Modifier.heroBack(intents: DetailIntents): Modifier = onFocusChanged { if (it.hasFocus) intents.store.focusEpisode(null) }
 
 /** How long the backdrop takes to dim. */
 private const val PAGE_MOVE_MS = 240
 
-/** The title block starts this far down the screen. */
-private const val TOP_SHARE = 0.12f
+/** The title block starts this far down the screen on movies/standalone items. */
+private const val TOP_SHARE = 0.05f
+
+/** Compact top margin for the unified TV show episode hero layout. */
+private val EpisodicTopPadding = 20.dp
+
+/** Fixed height of the highlighted episode's title + metadata + 3-line summary so rows below stay steady. */
+private val EpisodicInfoHeight = 112.dp
+
+/** Maximum text column width for the TV show episode hero (keeps trailing corner fanart uncluttered). */
+private val EpisodicHeroWidth = 540.dp
 
 /** The title block's text column is at most this wide. */
 private val TextColumnWidth = 720.dp
 
-/** The logo's largest size. */
-private val LogoBox = DpSize(360.dp, 105.dp)
+/** The logo's largest size on movies. */
+private val LogoBox = DpSize(300.dp, 72.dp)
+
+/** The show ClearLogo size in the persistent TV episode hero layout. */
+private val EpisodicLogoBox = DpSize(280.dp, 64.dp)
 
 /**
  * The action row across the page ([ActionRow]): Play (with its label), the versions, then every offered round button
@@ -340,18 +548,23 @@ private fun TvActionRow(state: MediaDetailUiState, focus: FocusMemory, intents: 
 }
 
 /**
- * The selected season's episodes: the focused episode's details (its title, metadata and three lines of summary; as tall
- * as three lines always, so the row holds still) over a row of 16:9 cards ([TvEpisodeCard]), paged as its end comes
- * into view, its scrolled-away cards ending at the TV column's edge as a shelf's do. The row opens on the episode
- * [tvFocusStart] names (the route's, else the on-deck one); a move into it lands on the card that had focus last, else
- * that one. While the episodes load or failed, their state.
+ * The selected season's episodes as a horizontal row of 16:9 cards ([TvEpisodeCard]), paged as its end
+ * comes into view. Episode details live persistently in the top hero banner ([TvEpisodicHero]), so the
+ * episode strip sits right below the season bar without extra text pushing it toward the bottom.
  */
 @Composable
-private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: DetailIntents, modifier: Modifier) {
+private fun TvEpisodes(
+    state: MediaDetailUiState,
+    focus: FocusMemory,
+    intents: DetailIntents,
+    shownId: String?,
+    onEpisodeFocused: (String) -> Unit,
+    modifier: Modifier,
+) {
     val episodes = state.episodes ?: return
     val side = LocalPlezyDimens.current.screenPadding
     if (episodes.load != SectionLoad.CONTENT) {
-        Column(modifier.fillMaxWidth()) {
+        Column(modifier.fillMaxWidth().heightIn(min = 136.dp)) {
             if (state.seasons.isEmpty()) SectionTitle(T.libraries.groupings.episodes, Modifier.padding(horizontal = side))
             EpisodesState(state, intents)
         }
@@ -359,29 +572,27 @@ private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: D
     }
     val rows = episodes.rows
     val startId = rows.firstOrNull { it.id == state.initialEpisodeId }?.id ?: rows.firstOrNull()?.id
-    var shownId by rememberSaveable(state.selectedSeason) { mutableStateOf(startId) }
-    val shown = rows.firstOrNull { it.id == shownId } ?: rows.firstOrNull()
     val row = rememberSaveable(state.selectedSeason, saver = androidx.compose.foundation.lazy.LazyListState.Saver) {
         androidx.compose.foundation.lazy.LazyListState((rows.indexOfFirst { it.id == startId } - 1).coerceAtLeast(0))
     }
     Column(modifier.fillMaxWidth()) {
         if (state.seasons.isEmpty()) SectionTitle(T.libraries.groupings.episodes, Modifier.padding(horizontal = side).padding(bottom = LocalPlezyDimens.current.shelfHeaderGap))
-        shown?.let { TvEpisodeDetails(it, Modifier.padding(horizontal = side).widthIn(max = TextColumnWidth)) }
         ScrollRow(
             Modifier
                 .fillMaxWidth()
                 .clipToNavigation()
-                .tvRow { shownId?.let { focus.focus(episodeFocusKey(it)) } }
+                .tvRow(
+                    up = {
+                        focus.focus(state.seasons.getOrNull(state.selectedSeason)?.let { seasonFocusKey(it.id) } ?: PLAY_KEY)
+                    },
+                ) { (shownId ?: startId)?.let { focus.focus(episodeFocusKey(it)) } }
                 .layoutProbe("detail.episodes", reportsFocus = false),
             state = row,
             contentPadding = PaddingValues(horizontal = side, vertical = LocalPlezyDimens.current.focusReach),
             horizontalArrangement = Arrangement.spacedBy(EpisodeGap),
         ) {
             itemsIndexed(rows, key = { _, it -> it.id }) { _, episode ->
-                TvEpisodeCard(episode, focus, intents) {
-                    shownId = episode.id
-                    intents.store.focusEpisode(episode.id)
-                }
+                TvEpisodeCard(episode, focus, intents) { onEpisodeFocused(episode.id) }
             }
             if (episodes.moreFailed || episodes.hasMore) {
                 item(key = "tail") { EpisodesTail(state, intents, Modifier.width(rowCardWidth(CardShape.WIDE))) }
@@ -390,34 +601,31 @@ private fun TvEpisodes(state: MediaDetailUiState, focus: FocusMemory, intents: D
     }
 }
 
-private val EpisodeGap = 16.dp
-
-/** The focused episode large above the row: its numbered title, its metadata, three lines of summary. Harness name `detail.episodeDetails`. */
-@Composable
-private fun TvEpisodeDetails(episode: EpisodeRowUi, modifier: Modifier) {
-    Column(modifier.heightIn(min = 120.dp).layoutProbe("detail.episodeDetails", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(episode.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            episode.download?.let { EpisodeDownloadMark(it) }
-            Text(episode.metadata.joinToString("  •  "), style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(episode.summary.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    }
-}
+private val EpisodeGap = 10.dp
 
 /**
- * An episode's 16:9 card ([EpisodeThumbnail]: progress, a check once watched, blurred while a spoiler). Select plays it
- * (directly, whatever the card preference); a held Select, a right click or the Menu key opens its media menu, offline
- * too. One semantics node named by its numbered title. Harness name `detail.episode.<id>`.
+ * An episode's 16:9 card ([EpisodeThumbnail]: progress, a check once watched, blurred while a spoiler)
+ * with a clean 1-line title caption underneath. Select plays it (directly, whatever the card preference);
+ * a held Select, a right click or the Menu key opens its media menu, offline too.
+ * Harness name `detail.episode.<id>`.
  */
 @Composable
 private fun TvEpisodeCard(episode: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, onFocused: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    val showFocus = focused && isFocusVisible()
     val openMenu = { intents.openEpisodeMenu(episode.id) }
-    Box(
+    val typography = MaterialTheme.typography
+    val direction = LocalLayoutDirection.current
+    val titleStyle = remember(typography, direction, showFocus) {
+        typography.labelMedium.copy(
+            fontWeight = if (showFocus) FontWeight.SemiBold else FontWeight.Normal,
+        ).contentDirection(direction)
+    }
+    Column(
         Modifier
             .width(rowCardWidth(CardShape.WIDE))
+            .zIndex(if (showFocus) 1f else 0f)
             .rememberFocus(focus, episodeFocusKey(episode.id))
             .onFocusChanged { if (it.isFocused) onFocused() }
             .menuGestures(openMenu)
@@ -428,25 +636,26 @@ private fun TvEpisodeCard(episode: EpisodeRowUi, focus: FocusMemory, intents: De
         EpisodeThumbnail(
             episode.thumb,
             episode.blurThumb,
-            Modifier.fillMaxWidth().focusRing(ThumbnailShape, focused),
+            Modifier.fillMaxWidth().focusRing(ThumbnailShape, showFocus),
             watched = episode.watched,
             progress = episode.progress?.toFloat(),
         )
-        episode.number?.let {
-            Text(
-                "$it",
-                Modifier.align(Alignment.BottomStart).padding(8.dp).alpha(if (focused) 1f else 0.7f),
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-            )
-        }
+        Text(
+            episode.title,
+            Modifier.padding(top = 8.dp),
+            style = titleStyle,
+            color = if (showFocus) PlezyColors.Text else PlezyColors.TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 /**
  * The TV page's action row shows (and focus starts): a movie's or an episode's as soon as its buttons are known
- * ([MediaDetailUiState.actionsReady]); a show's, whose page opens on its episodes with the row faded out above them,
- * with its sections ([MediaDetailUiState.ready]), so focus never lands on the row before the episodes it starts in.
+ * ([MediaDetailUiState.actionsReady]); a show's, whose focus starts in the episode strip right below the action row
+ * and season chips, waits for [MediaDetailUiState.ready] so focus lands directly on the initial episode rather than
+ * flashing on Play first.
  */
 internal fun tvActionsShown(state: MediaDetailUiState): Boolean = if (state.episodes == null) state.actionsReady else state.ready
 
@@ -464,18 +673,24 @@ internal fun tvFocusStart(state: MediaDetailUiState): String {
 }
 
 /**
- * The backdrop behind the page, turning through the hero's backgrounds ([CyclingBackdrop]; the poster where there is
- * none), with its scrims: dark from the start edge and toward the foot; [dim] (0-1) darkens it as focus leaves the
- * title block. Harness name `detail.backdrop`.
+ * Corner-feathered top-trailing spotlight backdrop behind the TV detail page ([CornerSpotlightBackdrop];
+ * the poster where there is none), keeping the leading title and episode summary on a calm surface while
+ * preserving top-trailing fanart. [dim] (0 to 1) gently dims it once focus scrolls below episodes into
+ * Extras, Related, Cast, or Info. Harness name `detail.backdrop`.
  */
 @Composable
 private fun TvBackdrop(hero: DetailHeroUi, dim: () -> Float) {
     val background = PlezyColors.Background
+    val backdropKey = hero.backdrops.firstOrNull()?.key ?: hero.poster?.key ?: hero.title
     Box(Modifier.fillMaxSize().layoutProbe("detail.backdrop", reportsFocus = false)) {
-        CyclingBackdrop(hero.title, hero.backdrops, Modifier.fillMaxSize(), fallback = hero.poster)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to background.copy(alpha = 0.95f), 0.55f to background.copy(alpha = 0.8f), 1f to background.copy(alpha = 0.1f))))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 1f to background)))
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim() }.background(background.copy(alpha = 0.7f)))
+        CornerSpotlightBackdrop(
+            key = backdropKey,
+            backdrops = hero.backdrops,
+            fallback = hero.poster,
+            modifier = Modifier.fillMaxSize(),
+            background = background,
+        )
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim() }.background(background.copy(alpha = 0.62f)))
     }
 }
 
@@ -487,7 +702,8 @@ private fun TvBackdrop(hero: DetailHeroUi, dim: () -> Float) {
  */
 @Composable
 private fun TvCastRow(cast: List<CastUi>, focus: FocusMemory, intents: DetailIntents, modifier: Modifier) {
-    ShelfRow(T.discover.cast, cast.indices.toList(), key = { it }, modifier = modifier.layoutProbe("detail.cast", reportsFocus = false)) { _, index ->
+    val indices = remember(cast.size) { cast.indices.toList() }
+    ShelfRow(T.discover.cast, indices, key = { it }, modifier = modifier.layoutProbe("detail.cast", reportsFocus = false)) { _, index ->
         val member = cast[index]
         val target = intents.store.castRoute(index)
         PlezySurface(

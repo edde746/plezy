@@ -133,11 +133,41 @@ class DetailTvFocusTest {
         assertEquals(listOf("s1e2"), fixture.plays.map { (it as PlayRequest.Item).itemId })
     }
 
+    /**
+     * Highlighting an episode in the strip previews it in the hero without overriding the show's Play contract:
+     * pressing Play in the top action row still plays the show's next episode with `showPlay = true`, while
+     * activating an episode card plays that specific episode with `showPlay = false`.
+     */
+    @Test
+    fun pressingShowPlayAfterFocusingAnEpisodePreservesShowPlayWhileActivatingAnEpisodePlaysItAlone() = runComposeUiTest {
+        val fixture = DetailFixture.show(tv = true)
+        detail(fixture)
+        press(Key.DirectionRight)
+        onNode(episode("2. Episode 2")).assertIsFocused()
+
+        press(Key.DirectionUp)
+        assertEquals("detail.season.0", probe.focused)
+        press(Key.DirectionUp)
+        assertEquals("detail.play", probe.focused)
+        press(Key.DirectionCenter)
+
+        press(Key.DirectionDown)
+        assertEquals("detail.season.0", probe.focused)
+        press(Key.DirectionDown)
+        onNode(episode("2. Episode 2")).assertIsFocused()
+        press(Key.DirectionCenter)
+
+        assertEquals(
+            listOf("s1e1" to true, "s1e2" to false),
+            fixture.plays.map { (it as PlayRequest.Item).let { r -> r.itemId to r.showPlay } },
+        )
+    }
+
     @Test
     fun anEpisodeCardShowsTheEpisodesOwnNumberWhenEarlierEpisodesAreMissing() = runComposeUiTest {
         detail(DetailFixture.show(tv = true, firstEpisode = 2))
-        onNode(episode("2. Episode 2")).assert(hasText("2"))
-        onNode(episode("3. Episode 3")).assert(hasText("3"))
+        onNode(episode("2. Episode 2")).assert(hasText("2. Episode 2"))
+        onNode(episode("3. Episode 3")).assert(hasText("3. Episode 3"))
     }
 
     @Test
@@ -342,7 +372,7 @@ class DetailTvFocusTest {
 
     /**
      * A show's focus starts on its episodes, so its page opens resting there: once ready, its season chips come in at
-     * their resting place under the title's line, its first episode focused, and the page doesn't move after.
+     * their resting place in the episodic hero band, its first episode focused, and the page doesn't move after.
      */
     @Test
     fun aShowsSeasonsComeInAtTheirRestingPlaceAndThePageHoldsStill() = runComposeUiTest {
@@ -366,7 +396,7 @@ class DetailTvFocusTest {
         mainClock.advanceTimeBy(1_000)
         val settled = onNode(hasText("Season 1") and hasClickAction()).getBoundsInRoot().top
         assertEquals(settled, first, "the season chips came in at $first and moved to $settled")
-        assertTrue(settled >= TitleBand && settled <= TitleBand * 2, "the season chips rest at $settled, not under the title's line ($TitleBand)")
+        assertTrue(settled > TitleBand && settled < 420.dp, "the season chips rest at $settled, outside the episodic hero band")
         onNode(episode("1. Episode 1")).assertIsFocused()
     }
 

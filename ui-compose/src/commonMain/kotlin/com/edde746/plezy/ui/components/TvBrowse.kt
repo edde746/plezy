@@ -3,16 +3,25 @@ package com.edde746.plezy.ui.components
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.edde746.plezy.ui.theme.LocalPlezyColors
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Animatable
@@ -72,6 +81,7 @@ fun CyclingBackdrop(
     // when nothing comes in.
     var settled by remember { mutableStateOf<Artwork?>(null) }
     val fade = BackdropRotation.fadeMillis(reducedTier, reducedMotion)
+    val latestIncoming by rememberUpdatedState(incoming)
     val scope = rememberCoroutineScope()
     Box(modifier.background(fill)) {
         for (layer in listOfNotNull(settled, incoming.takeIf { it != settled })) {
@@ -86,7 +96,7 @@ fun CyclingBackdrop(
                 if (layer == settled && goal != null) {
                     LaunchedEffect(goal) {
                         alpha.animateTo(goal, tween(fade))
-                        if (goal == 0f) settled = null
+                        if (goal == 0f && latestIncoming == null) settled = null
                     }
                 }
                 image(layer, Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value }) { tried, loaded ->
@@ -94,7 +104,7 @@ fun CyclingBackdrop(
                         if (loaded) {
                             scope.launch {
                                 alpha.animateTo(1f, tween(fade))
-                                settled = tried
+                                if (latestIncoming == tried) settled = tried
                             }
                         } else {
                             target?.let { rotation = rotation.fail(it) }
@@ -105,3 +115,83 @@ fun CyclingBackdrop(
         }
     }
 }
+
+/**
+ * Top-trailing corner spotlight backdrop for TV Media Detail ([com.edde746.plezy.ui.detail.TvDetailPage]):
+ * draws [CyclingBackdrop] in the top-trailing corner, then paints the vertical top-scrim and bottom-fade first
+ * and the horizontal leading-edge feather second inside one [drawWithCache] pass so there is no top-leading seam
+ * and no per-frame brush allocation.
+ */
+@Composable
+fun CornerSpotlightBackdrop(
+    key: Any?,
+    backdrops: List<Artwork>,
+    fallback: Artwork?,
+    modifier: Modifier = Modifier,
+    background: Color = PlezyColors.Background,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isDark = LocalPlezyColors.current.isDark
+    val effectiveTopScrim = if (isDark) Color.Black.copy(alpha = SpotlightTopScrimAlpha) else Color.Transparent
+    Box(modifier) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxWidth(SpotlightWidthFraction)
+                .fillMaxHeight(SpotlightHeightFraction),
+        ) {
+            CyclingBackdrop(
+                key = key,
+                backdrops = backdrops,
+                modifier = Modifier.fillMaxSize(),
+                fallback = fallback,
+                fill = background,
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val verticalBrush = Brush.verticalGradient(
+                            0.00f to effectiveTopScrim,
+                            0.18f to Color.Transparent,
+                            0.54f to Color.Transparent,
+                            0.82f to background.copy(alpha = SpotlightBottomFadeAlpha),
+                            1.00f to background,
+                        )
+                        val midStop = SpotlightLeadingSoftStop * 0.30f
+                        val tailStop = SpotlightLeadingSoftStop * 0.68f
+                        val horizontalBrush = if (rtl) {
+                            Brush.horizontalGradient(
+                                0.00f to Color.Transparent,
+                                (1f - SpotlightLeadingSoftStop) to Color.Transparent,
+                                (1f - tailStop) to background.copy(alpha = 0.16f),
+                                (1f - midStop) to background.copy(alpha = SpotlightLeadingMidAlpha),
+                                1.00f to background,
+                            )
+                        } else {
+                            Brush.horizontalGradient(
+                                0.00f to background,
+                                midStop to background.copy(alpha = SpotlightLeadingMidAlpha),
+                                tailStop to background.copy(alpha = 0.16f),
+                                SpotlightLeadingSoftStop to Color.Transparent,
+                                1.00f to Color.Transparent,
+                            )
+                        }
+                        onDrawBehind {
+                            // Vertical scrim first, horizontal solid-background feather second: prevents a visible
+                            // darkening seam along the top-leading corner of the spotlight box.
+                            drawRect(verticalBrush)
+                            drawRect(horizontalBrush)
+                        }
+                    },
+            )
+        }
+    }
+}
+
+private const val SpotlightWidthFraction = 0.74f
+private const val SpotlightHeightFraction = 0.76f
+private const val SpotlightTopScrimAlpha = 0.18f
+private const val SpotlightLeadingMidAlpha = 0.70f
+private const val SpotlightLeadingSoftStop = 0.58f
+private const val SpotlightBottomFadeAlpha = 0.80f

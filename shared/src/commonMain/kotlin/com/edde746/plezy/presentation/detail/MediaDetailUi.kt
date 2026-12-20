@@ -216,6 +216,8 @@ data class EpisodeRowUi(
     val onDeck: Boolean,
     /** The row's leading download icon (online only); null when the episode isn't downloaded. */
     val download: EpisodeDownloadUi? = null,
+    /** Localized episode code ("S1 E4" in English, "S1 F4" in German, "E4" without a season); null without an episode number. */
+    val code: String? = null,
 )
 
 /**

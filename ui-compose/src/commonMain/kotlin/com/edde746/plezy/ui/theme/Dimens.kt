@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.sp
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.layout.densityFactor
+import com.edde746.plezy.settings.GridSpacing
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.adaptive.WindowLayout
 import kotlin.math.ceil
@@ -108,19 +109,33 @@ data class PlezyDimens(
          * The tokens for [layout] on [device], the form factor the device itself has. A TV layout on a handheld or a
          * desktop (Force TV mode) sizes its grids from the device's own ([PlezyDimens.device]).
          */
-        fun of(layout: WindowLayout, device: FormFactor = layout.formFactor): PlezyDimens {
-            if (layout.formFactor != FormFactor.TV || device == FormFactor.TV) return own(layout)
-            return own(layout).copy(device = own(WindowLayout(device, layout.widthClass)))
+        fun of(
+            layout: WindowLayout,
+            device: FormFactor = layout.formFactor,
+            gridSpacing: GridSpacing = GridSpacing.NORMAL,
+        ): PlezyDimens {
+            if (layout.formFactor != FormFactor.TV) return own(layout)
+            val tv = own(layout, gridSpacing)
+            return if (device == FormFactor.TV) tv else tv.copy(device = own(WindowLayout(device, layout.widthClass)))
         }
 
         /** The tokens of [layout]'s own form factor. */
-        private fun own(layout: WindowLayout): PlezyDimens = when {
-            layout.formFactor == FormFactor.TV -> PlezyDimens(
-                screenPadding = 48.dp, gutter = 16.dp, sectionSpacing = 24.dp, shelfHeaderGap = 6.dp, posterWidth = 105.dp,
-                sectionTitleSize = 22.sp, chipHeight = 40.dp, controlHeight = 48.dp, iconButtonSize = 48.dp,
-                controlFocusScale = 1.05f, posterFocusScale = 1.06f, focusRing = 2.dp, contentMaxWidth = 1100.dp,
-                gridRoundsUp = true,
-            )
+        private fun own(layout: WindowLayout, gridSpacing: GridSpacing = GridSpacing.NORMAL): PlezyDimens = when {
+            layout.formFactor == FormFactor.TV -> {
+                val tvGutter = when (gridSpacing) {
+                    GridSpacing.TIGHT -> 8.dp
+                    GridSpacing.NORMAL -> 16.dp
+                    GridSpacing.SPACIOUS -> 22.dp
+                }
+                PlezyDimens(
+                    // Keep Android TV 5% overscan-safe horizontal margin (48dp) and 48dp focusable controls while
+                    // preserving tighter vertical section/header density.
+                    screenPadding = 48.dp, gutter = tvGutter, sectionSpacing = 16.dp, shelfHeaderGap = 4.dp, posterWidth = 105.dp,
+                    sectionTitleSize = 20.sp, chipHeight = 40.dp, controlHeight = 48.dp, iconButtonSize = 48.dp,
+                    controlFocusScale = 1.05f, posterFocusScale = 1.06f, focusRing = 2.dp, contentMaxWidth = 1100.dp,
+                    gridRoundsUp = true,
+                )
+            }
             layout.widthClass == WidthClass.COMPACT -> PlezyDimens(
                 screenPadding = 16.dp, gutter = 10.dp, sectionSpacing = 16.dp, shelfHeaderGap = 4.dp, posterWidth = 104.dp,
                 sectionTitleSize = 18.sp, chipHeight = 32.dp, controlHeight = 40.dp, iconButtonSize = 40.dp,

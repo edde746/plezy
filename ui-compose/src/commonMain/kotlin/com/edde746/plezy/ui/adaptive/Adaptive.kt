@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.settings.GridSpacing
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyDimens
 import com.edde746.plezy.ui.focus.plezyFocusLook
@@ -87,14 +88,20 @@ val LocalWindowSize = compositionLocalOf<State<DpSize>> { mutableStateOf(DpSize(
  * it opens an item's menu, a shorter press activates the item.
  */
 @Composable
-fun AdaptiveLayout(formFactor: FormFactor, modifier: Modifier = Modifier, device: FormFactor = formFactor, content: @Composable () -> Unit) {
+fun AdaptiveLayout(
+    formFactor: FormFactor,
+    modifier: Modifier = Modifier,
+    device: FormFactor = formFactor,
+    gridSpacing: GridSpacing = GridSpacing.NORMAL,
+    content: @Composable () -> Unit,
+) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // The space in the composition's density, not the measure's: a new density (the car's scale changed) over the
         // same pixels recomposes this before it measures again.
         val (width, height) = with(LocalDensity.current) { constraints.maxWidth.toDp() to constraints.maxHeight.toDp() }
         val widthClass = WidthClass.of(width)
         val layout = remember(formFactor, widthClass) { WindowLayout(formFactor, widthClass) }
-        val dimens = remember(layout, device) { PlezyDimens.of(layout, device) }
+        val dimens = remember(layout, device, gridSpacing) { PlezyDimens.of(layout, device, gridSpacing) }
         val measured = DpSize(width, height)
         val size = remember { mutableStateOf(measured) }
         SideEffect { size.value = measured }
