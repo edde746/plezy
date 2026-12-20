@@ -12,6 +12,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPart
 import com.edde746.plezy.model.MediaPartTimeline
 import com.edde746.plezy.model.MediaSubtitleTrack
+import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.playback.source.FakeDownloads
 import com.edde746.plezy.playback.tracks.FoundSubtitle
 import com.edde746.plezy.playback.tracks.SourceSwitchOutcome
@@ -29,6 +30,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 private val english = MediaSubtitleTrack(id = 11, codec = "subrip", languageCode = "en", selected = false, forced = false)
@@ -41,7 +43,7 @@ private fun sidecarRow(id: Int, language: String) =
 /**
  * A server whose providers search movies: each call lands in [searches]; a download, once [answer] completes, makes
  * the file list [rows] (true) and switches to [foundId]. [keepsIds] false: its rescan renumbers every stream. [timeline]:
- * a stacked item's. A row with a key is served as a sidecar there.
+ * a stacked item's. A row with a key is served as a sidecar there. [audio]: the file's audio rows.
  */
 private class SearchingBackend(
     private val keepsIds: Boolean = true,
@@ -49,10 +51,10 @@ private class SearchingBackend(
     var timeline: MediaPartTimeline? = null,
     private val foundId: Int = 12,
     private val rows: (downloaded: Boolean) -> List<MediaSubtitleTrack> = { listOfNotNull(english, french.takeIf { _ -> it }) },
+    private val audio: List<MediaAudioTrack> = listOf(MediaAudioTrack(id = 1, codec = "aac", languageCode = "en", selected = false), MediaAudioTrack(id = 2, codec = "aac", languageCode = "ja", selected = true)),
 ) : SessionBackend(), SubtitleSearchBackend {
     val searches = mutableListOf<String>()
     private var downloaded = false
-    private val audio = listOf(MediaAudioTrack(id = 1, codec = "aac", languageCode = "en", selected = false), MediaAudioTrack(id = 2, codec = "aac", languageCode = "ja", selected = true))
 
     init {
         initialize = { options ->
@@ -267,6 +269,28 @@ class SubtitleSearchSessionTest {
                 assertEquals(if (keepsIds) 2 else null, reload.selectedAudioStreamId, case)
                 assertEquals(if (keepsIds) null else "ja", reload.preferredAudioTrack?.language, case)
                 assertEquals(if (keepsIds) "en" else "fr", second, "$case (a server that keeps them never moves French)")
+            }
+        }
+    }
+
+    @Test
+    fun afterADownloadThatRenumberedEveryStreamTheAudioPlayingKeepsItsPlaceAmongIdenticalRows() = runTest {
+        val dub = MediaAudioTrack(id = 1, codec = "aac", languageCode = "en", channels = 2, selected = false, isDefault = true)
+        val backend = SearchingBackend(keepsIds = false, audio = listOf(dub, dub.copy(id = 2, selected = true, isDefault = false)))
+        with(SessionRig(this, backend)) {
+            backend.episodes = listOf(episode("e1", 1, BackendKind.PLEX), episode("e2", 2, BackendKind.PLEX))
+            play(backend.episodes!!.first())
+            open(600.0)
+            assertEquals(SubtitleDownloadOutcome.APPLIED, download(this))
+            // The downloaded subtitle took index 0: every row moved up one, in the same order.
+            val renumbered = listOf(dub.copy(id = 2), dub.copy(id = 3, isDefault = false))
+            assertEquals(3, findSourceAudioTrackForIntent(backend.initializations.last().preferredAudioTrack!!, renumbered)?.id, "the second, not the default")
+            // Another file lists its own rows: the place stays behind.
+            for (other in listOf({ session.selectVersion(1) }, { session.playNextEpisode() })) {
+                other()
+                idle()
+                open(600.0)
+                assertNull(backend.initializations.last().preferredAudioTrack?.position)
             }
         }
     }

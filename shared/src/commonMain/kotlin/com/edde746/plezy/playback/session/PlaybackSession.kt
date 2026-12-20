@@ -963,6 +963,8 @@ class PlaybackSession(
             subtitlePreference = null
             secondarySubtitlePreference = null
         } else {
+            // A place among the audio rows only holds within its file.
+            audioPreference = audioPreference?.copy(sourcePosition = null)
             subtitlePreference = PreferredSubtitle.demoteToIntent(subtitlePreference)
             secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
         }
@@ -1102,6 +1104,7 @@ class PlaybackSession(
         if (closed || reloading == null && index == playing.source.mediaIndex) return
         scope.launch { versionPreferences.save(playing.item, MediaVersionPreference.forVersion(version, index, env.clock.now())) }
         val base = switchBase(playing)
+        audioPreference = audioPreference?.copy(sourcePosition = null)
         if (base.item.globalKey == playing.item.globalKey) {
             reload(base.copy(mediaIndex = index, mediaSourceId = version.id, versionSignature = null, audioStreamId = null), "version switch") { it.copy(versionIndex = index) }
         } else {
@@ -1252,7 +1255,10 @@ class PlaybackSession(
         if (running != null && (!keepsIds || running.target.item.globalKey != playing.item.globalKey)) return SourceSwitchOutcome.SUPERSEDED
         subtitlePreference = PreferredSubtitle.Native(NativeSubtitleTrack(id = sourceTrackId(id)))
         if (keepsIds) return reloadForSubtitle(playing, "downloaded subtitle")
-        audioPreference = audioPreference ?: playing.result.mediaInfo?.audioTracks?.firstOrNull { it.selected }?.let(PlaybackSubtitleResolver::audioTrackForSource)
+        val audioRows = playing.result.mediaInfo?.audioTracks.orEmpty()
+        val playingAudio = audioRows.indexOfFirst { it.selected }.takeIf { it >= 0 }
+        // Rows alike tie on what they are; the rescan keeps the audio rows' order, so the playing one's place settles it.
+        audioPreference = (audioPreference ?: playingAudio?.let { PlaybackSubtitleResolver.audioTrackForSource(audioRows[it]) })?.copy(sourcePosition = playingAudio)
         secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
         // The play may have named no version: the reload names the one playing and opens nothing else, nor a download of
         // it, which lacks the server's new file.

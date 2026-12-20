@@ -20,12 +20,14 @@ data class NativeAudioTrack(
     val channels: Int? = null,
     val isDefault: Boolean = false,
     val isForced: Boolean = false,
+    /** Its server row's place among the file's audio rows, kept for a reload whose streams were renumbered. */
+    val sourcePosition: Int? = null,
 ) {
     /** Not a sentinel: a track the file has. */
     val isReal: Boolean get() = id != AUTO.id && id != OFF.id
 
     /** What a server's playback negotiation needs of this track to pick the same one on another item. */
-    fun toPreference(): AudioTrackPreference = AudioTrackPreference(language = language, title = title, codec = codec, channels = channels)
+    fun toPreference(): AudioTrackPreference = AudioTrackPreference(language = language, title = title, codec = codec, channels = channels, position = sourcePosition)
 
     companion object {
         val AUTO = NativeAudioTrack(id = "auto", title = "Auto")

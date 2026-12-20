@@ -229,4 +229,11 @@ class TrackSelectionTest {
         val rows = listOf(audio(1, "eng", codec = "aac", channels = 2), audio(2, "eng", codec = "aac", channels = 2))
         assertNull(findSourceAudioTrackForIntent(AudioTrackPreference(language = "eng", codec = "aac"), rows))
     }
+
+    @Test
+    fun aRowsPlaceSettlesOnlyATieTheAudioMetadataLeaves() {
+        val rows = listOf(audio(1, "eng", codec = "aac", channels = 2), audio(2, "eng", codec = "aac", channels = 2), audio(3, "eng", codec = "aac", channels = 6))
+        assertEquals(2, findSourceAudioTrackForIntent(AudioTrackPreference(language = "eng", codec = "aac", channels = 2, position = 1), rows)?.id)
+        assertEquals(3, findSourceAudioTrackForIntent(AudioTrackPreference(language = "eng", codec = "aac", channels = 6, position = 0), rows)?.id, "channel parity outranks the place")
+    }
 }
