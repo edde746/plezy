@@ -2083,6 +2083,15 @@
     "unknownSeason": "Onbekend seizoen",
     "unknownAlbum": "Onbekend album",
     "completedOfTotal": "${completed}/${total} voltooid",
+    "seasonCount": {
+      "one": "${n} seizoen",
+      "other": "${n} seizoenen"
+    },
+    "episodesOfTotal": {
+      "one": "${completed}/${n} aflevering",
+      "other": "${completed}/${n} afleveringen"
+    },
+    "timeLeft": "nog ${time}",
     "errorFileNotFound": "Bestand niet gevonden (404)",
     "errorDownloadNotAllowed": "Downloaden niet toegestaan door de server (403)",
     "errorDownloadFailed": "Download mislukt",

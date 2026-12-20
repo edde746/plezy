@@ -2009,6 +2009,15 @@ class _Translations$downloads$de extends Translations$downloads$en {
 	@override String get unknownSeason => 'Unbekannte Staffel';
 	@override String get unknownAlbum => 'Unbekanntes Album';
 	@override String completedOfTotal({required Object completed, required Object total}) => '${completed}/${total} abgeschlossen';
+	@override String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('de'))(n,
+		one: '${n} Staffel',
+		other: '${n} Staffeln',
+	);
+	@override String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('de'))(n,
+		one: '${completed}/${n} Folge',
+		other: '${completed}/${n} Folgen',
+	);
+	@override String timeLeft({required Object time}) => 'Noch ${time}';
 	@override String get errorFileNotFound => 'Datei nicht gefunden (404)';
 	@override String get errorDownloadNotAllowed => 'Download vom Server nicht erlaubt (403)';
 	@override String get errorDownloadFailed => 'Download fehlgeschlagen';
@@ -5285,6 +5294,9 @@ extension on TranslationsDe {
 			'downloads.unknownSeason' => 'Unbekannte Staffel',
 			'downloads.unknownAlbum' => 'Unbekanntes Album',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => '${completed}/${total} abgeschlossen',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('de'))(n, one: '${n} Staffel', other: '${n} Staffeln', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('de'))(n, one: '${completed}/${n} Folge', other: '${completed}/${n} Folgen', ), 
+			'downloads.timeLeft' => ({required Object time}) => 'Noch ${time}',
 			'downloads.errorFileNotFound' => 'Datei nicht gefunden (404)',
 			'downloads.errorDownloadNotAllowed' => 'Download vom Server nicht erlaubt (403)',
 			'downloads.errorDownloadFailed' => 'Download fehlgeschlagen',
@@ -5449,11 +5461,11 @@ extension on TranslationsDe {
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Software',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Hardware',
 			'performanceOverlay.tunnelingActive' => 'Aktiv',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} fehlgeschlagen)',

@@ -5002,6 +5002,21 @@ class Translations$downloads$en {
 	/// en: '${completed}/${total} completed'
 	String completedOfTotal({required Object completed, required Object total}) => '${completed}/${total} completed';
 
+	/// en: '(one) {${n} season} (other) {${n} seasons}'
+	String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} season',
+		other: '${n} seasons',
+	);
+
+	/// en: '(one) {${completed}/${n} episode} (other) {${completed}/${n} episodes}'
+	String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${completed}/${n} episode',
+		other: '${completed}/${n} episodes',
+	);
+
+	/// en: '${time} left'
+	String timeLeft({required Object time}) => '${time} left';
+
 	/// en: 'File not found (404)'
 	String get errorFileNotFound => 'File not found (404)';
 
@@ -10018,6 +10033,9 @@ extension on Translations {
 			'downloads.unknownSeason' => 'Unknown Season',
 			'downloads.unknownAlbum' => 'Unknown Album',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => '${completed}/${total} completed',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${n} season', other: '${n} seasons', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n, one: '${completed}/${n} episode', other: '${completed}/${n} episodes', ), 
+			'downloads.timeLeft' => ({required Object time}) => '${time} left',
 			'downloads.errorFileNotFound' => 'File not found (404)',
 			'downloads.errorDownloadNotAllowed' => 'Download not allowed by the server (403)',
 			'downloads.errorDownloadFailed' => 'Download failed',
@@ -10173,11 +10191,11 @@ extension on Translations {
 			'performanceOverlay.maxCll' => 'MaxCLL',
 			'performanceOverlay.maxFall' => 'MaxFALL',
 			'performanceOverlay.cacheUsed' => 'Cache Used',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.cacheLimit' => 'Cache Limit',
 			'performanceOverlay.speed' => 'Speed',
 			'performanceOverlay.player' => 'Player',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.playMethod' => 'Play Method',
 			'performanceOverlay.memory' => 'Memory',
 			'performanceOverlay.uiFps' => 'UI FPS',

@@ -2009,6 +2009,15 @@ class Translations$downloads$pt extends Translations$downloads$en {
 	@override String get unknownSeason => 'Temporada desconhecida';
 	@override String get unknownAlbum => 'Álbum desconhecido';
 	@override String completedOfTotal({required Object completed, required Object total}) => '${completed}/${total} concluídos';
+	@override String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
+		one: '${n} temporada',
+		other: '${n} temporadas',
+	);
+	@override String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
+		one: '${completed}/${n} episódio',
+		other: '${completed}/${n} episódios',
+	);
+	@override String timeLeft({required Object time}) => '${time} restantes';
 	@override String get errorFileNotFound => 'Arquivo não encontrado (404)';
 	@override String get errorDownloadNotAllowed => 'Download não permitido pelo servidor (403)';
 	@override String get errorDownloadFailed => 'Falha no download';
@@ -5285,6 +5294,9 @@ extension on TranslationsPt {
 			'downloads.unknownSeason' => 'Temporada desconhecida',
 			'downloads.unknownAlbum' => 'Álbum desconhecido',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => '${completed}/${total} concluídos',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '${n} temporada', other: '${n} temporadas', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '${completed}/${n} episódio', other: '${completed}/${n} episódios', ), 
+			'downloads.timeLeft' => ({required Object time}) => '${time} restantes',
 			'downloads.errorFileNotFound' => 'Arquivo não encontrado (404)',
 			'downloads.errorDownloadNotAllowed' => 'Download não permitido pelo servidor (403)',
 			'downloads.errorDownloadFailed' => 'Falha no download',
@@ -5449,11 +5461,11 @@ extension on TranslationsPt {
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Software',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Hardware',
 			'performanceOverlay.tunnelingActive' => 'Ativo',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} com falha)',

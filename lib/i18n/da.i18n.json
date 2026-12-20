@@ -2083,6 +2083,15 @@
     "unknownSeason": "Ukendt sæson",
     "unknownAlbum": "Ukendt album",
     "completedOfTotal": "${completed}/${total} fuldført",
+    "seasonCount": {
+      "one": "${n} sæson",
+      "other": "${n} sæsoner"
+    },
+    "episodesOfTotal": {
+      "one": "${completed}/${n} afsnit",
+      "other": "${completed}/${n} afsnit"
+    },
+    "timeLeft": "${time} tilbage",
     "errorFileNotFound": "Filen blev ikke fundet (404)",
     "errorDownloadNotAllowed": "Serveren tillader ikke download (403)",
     "errorDownloadFailed": "Download mislykkedes",

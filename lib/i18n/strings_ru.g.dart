@@ -2029,6 +2029,19 @@ class _Translations$downloads$ru extends Translations$downloads$en {
 	@override String get unknownSeason => 'Неизвестный сезон';
 	@override String get unknownAlbum => 'Неизвестный альбом';
 	@override String completedOfTotal({required Object completed, required Object total}) => 'Завершено: ${completed}/${total}';
+	@override String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ru'))(n,
+		one: '${n} сезон',
+		few: '${n} сезона',
+		many: '${n} сезонов',
+		other: '${n} сезона',
+	);
+	@override String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ru'))(n,
+		one: '${completed}/${n} эпизод',
+		few: '${completed}/${n} эпизода',
+		many: '${completed}/${n} эпизодов',
+		other: '${completed}/${n} эпизода',
+	);
+	@override String timeLeft({required Object time}) => 'Осталось ${time}';
 	@override String get errorFileNotFound => 'Файл не найден (404)';
 	@override String get errorDownloadNotAllowed => 'Сервер не разрешает загрузку (403)';
 	@override String get errorDownloadFailed => 'Не удалось выполнить загрузку';
@@ -5309,6 +5322,9 @@ extension on TranslationsRu {
 			'downloads.unknownSeason' => 'Неизвестный сезон',
 			'downloads.unknownAlbum' => 'Неизвестный альбом',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => 'Завершено: ${completed}/${total}',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ru'))(n, one: '${n} сезон', few: '${n} сезона', many: '${n} сезонов', other: '${n} сезона', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('ru'))(n, one: '${completed}/${n} эпизод', few: '${completed}/${n} эпизода', many: '${completed}/${n} эпизодов', other: '${completed}/${n} эпизода', ), 
+			'downloads.timeLeft' => ({required Object time}) => 'Осталось ${time}',
 			'downloads.errorFileNotFound' => 'Файл не найден (404)',
 			'downloads.errorDownloadNotAllowed' => 'Сервер не разрешает загрузку (403)',
 			'downloads.errorDownloadFailed' => 'Не удалось выполнить загрузку',
@@ -5473,11 +5489,11 @@ extension on TranslationsRu {
 			'performanceOverlay.decoderAndroidHw' => 'Android, аппаратный',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA, аппаратный',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm, аппаратный',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek, аппаратный',
 			'performanceOverlay.decoderExynosHw' => 'Exynos, аппаратный',
 			'performanceOverlay.decoderSoftware' => 'Программный',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Аппаратный',
 			'performanceOverlay.tunnelingActive' => 'Активно',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (ошибок: ${failures})',

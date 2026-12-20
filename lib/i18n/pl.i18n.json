@@ -2107,6 +2107,19 @@
     "unknownSeason": "Nieznany sezon",
     "unknownAlbum": "Nieznany album",
     "completedOfTotal": "Ukończono ${completed}/${total}",
+    "seasonCount": {
+      "one": "${n} sezon",
+      "few": "${n} sezony",
+      "many": "${n} sezonów",
+      "other": "${n} sezonu"
+    },
+    "episodesOfTotal": {
+      "one": "${completed}/${n} odcinek",
+      "few": "${completed}/${n} odcinki",
+      "many": "${completed}/${n} odcinków",
+      "other": "${completed}/${n} odcinka"
+    },
+    "timeLeft": "Pozostało ${time}",
     "errorFileNotFound": "Nie znaleziono pliku (404)",
     "errorDownloadNotAllowed": "Serwer nie zezwala na pobieranie (403)",
     "errorDownloadFailed": "Pobieranie nie powiodło się",

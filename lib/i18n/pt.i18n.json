@@ -2083,6 +2083,15 @@
     "unknownSeason": "Temporada desconhecida",
     "unknownAlbum": "Álbum desconhecido",
     "completedOfTotal": "${completed}/${total} concluídos",
+    "seasonCount": {
+      "one": "${n} temporada",
+      "other": "${n} temporadas"
+    },
+    "episodesOfTotal": {
+      "one": "${completed}/${n} episódio",
+      "other": "${completed}/${n} episódios"
+    },
+    "timeLeft": "${time} restantes",
     "errorFileNotFound": "Arquivo não encontrado (404)",
     "errorDownloadNotAllowed": "Download não permitido pelo servidor (403)",
     "errorDownloadFailed": "Falha no download",

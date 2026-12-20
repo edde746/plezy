@@ -261,6 +261,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Retry all'), findsOneWidget);
     });
+
+    testWidgets('show row counts seasons and completed episodes across them', (tester) async {
+      await pumpTree(tester, {
+        'srv:s2e1': DownloadStatus.completed,
+        'srv:s1e2': DownloadStatus.downloading,
+        'srv:s1e1': DownloadStatus.completed,
+      });
+      expect(find.text('2 seasons · 2/3 episodes'), findsOneWidget);
+    });
+
+    testWidgets('container rows name the episode in flight and every progress line shows time left', (tester) async {
+      final downloads = await pumpTree(tester, {
+        'srv:s2e1': DownloadStatus.completed,
+        'srv:s1e2': DownloadStatus.queued,
+        'srv:s1e1': DownloadStatus.completed,
+      });
+      downloads.value = {
+        ...downloads.value,
+        'srv:s1e2': const DownloadProgress(
+          globalKey: 'srv:s1e2',
+          status: DownloadStatus.downloading,
+          progress: 50,
+          downloadedBytes: 500,
+          totalBytes: 1000,
+          speed: 10,
+        ),
+      };
+      await tester.pumpAndSettle();
+
+      // Collapsed show row: names the episode in flight and its time left (500 B at 10 B/s).
+      expect(find.textContaining('Episode s1e2'), findsOneWidget);
+      expect(find.textContaining('50s left'), findsOneWidget);
+    });
   });
 }
 

@@ -2083,6 +2083,15 @@
     "unknownSeason": "Ismeretlen évad",
     "unknownAlbum": "Ismeretlen album",
     "completedOfTotal": "${completed}/${total} kész",
+    "seasonCount": {
+      "one": "${n} évad",
+      "other": "${n} évad"
+    },
+    "episodesOfTotal": {
+      "one": "${completed}/${n} epizód",
+      "other": "${completed}/${n} epizód"
+    },
+    "timeLeft": "${time} van hátra",
     "errorFileNotFound": "A fájl nem található (404)",
     "errorDownloadNotAllowed": "A szerver nem engedélyezi a letöltést (403)",
     "errorDownloadFailed": "A letöltés nem sikerült",

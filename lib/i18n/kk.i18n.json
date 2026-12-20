@@ -2083,6 +2083,15 @@
     "unknownSeason": "Белгісіз маусым",
     "unknownAlbum": "Белгісіз альбом",
     "completedOfTotal": "${completed}/${total} аяқталды",
+    "seasonCount": {
+      "one": "${n} маусым",
+      "other": "${n} маусым"
+    },
+    "episodesOfTotal": {
+      "one": "${completed}/${n} бөлім",
+      "other": "${completed}/${n} бөлім"
+    },
+    "timeLeft": "${time} қалды",
     "errorFileNotFound": "Файл табылмады (404)",
     "errorDownloadNotAllowed": "Сервер жүктеп алуға рұқсат бермейді (403)",
     "errorDownloadFailed": "Жүктеу сәтсіз аяқталды",

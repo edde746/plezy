@@ -2071,6 +2071,13 @@
     "unknownSeason": "未知季",
     "unknownAlbum": "未知专辑",
     "completedOfTotal": "已完成 ${completed}/${total}",
+    "seasonCount": {
+      "other": "${n} 季"
+    },
+    "episodesOfTotal": {
+      "other": "${completed}/${n} 集"
+    },
+    "timeLeft": "剩余 ${time}",
     "errorFileNotFound": "未找到文件（404）",
     "errorDownloadNotAllowed": "服务器不允许下载（403）",
     "errorDownloadFailed": "下载失败",

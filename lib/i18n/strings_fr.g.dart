@@ -2009,6 +2009,15 @@ class _Translations$downloads$fr extends Translations$downloads$en {
 	@override String get unknownSeason => 'Saison inconnue';
 	@override String get unknownAlbum => 'Album inconnu';
 	@override String completedOfTotal({required Object completed, required Object total}) => '${completed}/${total} terminés';
+	@override String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('fr'))(n,
+		one: '${n} saison',
+		other: '${n} saisons',
+	);
+	@override String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('fr'))(n,
+		one: '${completed}/${n} épisode',
+		other: '${completed}/${n} épisodes',
+	);
+	@override String timeLeft({required Object time}) => '${time} restantes';
 	@override String get errorFileNotFound => 'Fichier introuvable (404)';
 	@override String get errorDownloadNotAllowed => 'Téléchargement non autorisé par le serveur (403)';
 	@override String get errorDownloadFailed => 'Échec du téléchargement';
@@ -5285,6 +5294,9 @@ extension on TranslationsFr {
 			'downloads.unknownSeason' => 'Saison inconnue',
 			'downloads.unknownAlbum' => 'Album inconnu',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => '${completed}/${total} terminés',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('fr'))(n, one: '${n} saison', other: '${n} saisons', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('fr'))(n, one: '${completed}/${n} épisode', other: '${completed}/${n} épisodes', ), 
+			'downloads.timeLeft' => ({required Object time}) => '${time} restantes',
 			'downloads.errorFileNotFound' => 'Fichier introuvable (404)',
 			'downloads.errorDownloadNotAllowed' => 'Téléchargement non autorisé par le serveur (403)',
 			'downloads.errorDownloadFailed' => 'Échec du téléchargement',
@@ -5449,11 +5461,11 @@ extension on TranslationsFr {
 			'performanceOverlay.decoderAndroidHw' => 'Matériel Android',
 			'performanceOverlay.decoderNvidiaHw' => 'Matériel NVIDIA',
 			'performanceOverlay.decoderQualcommHw' => 'Matériel Qualcomm',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderMediatekHw' => 'Matériel MediaTek',
 			'performanceOverlay.decoderExynosHw' => 'Matériel Exynos',
 			'performanceOverlay.decoderSoftware' => 'Logiciel',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Matériel',
 			'performanceOverlay.tunnelingActive' => 'Actif',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} échecs)',

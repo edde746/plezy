@@ -9,6 +9,7 @@ import '../media/media_item_types.dart';
 import '../media/media_kind.dart';
 import '../models/download_models.dart';
 import '../utils/dialogs.dart';
+import '../utils/formatters.dart';
 import '../utils/global_key_utils.dart';
 import '../mixins/unsuppress_focus_mixin.dart';
 import 'download_status_icon.dart';
@@ -236,9 +237,11 @@ class _DownloadTreeViewState extends State<DownloadTreeView> with UnsuppressFocu
         return aSeasonNum.compareTo(bSeasonNum);
       });
 
-      final showProgress = seasons.isEmpty
+      // Weighted by episode so a finished small season doesn't inflate the bar.
+      final showEpisodes = seasons.expand((s) => s.children).toList();
+      final showProgress = showEpisodes.isEmpty
           ? 0.0
-          : seasons.map((s) => s.progress).reduce((a, b) => a + b) / seasons.length;
+          : showEpisodes.map((e) => e.progress).reduce((a, b) => a + b) / showEpisodes.length;
       final showStatus = determineDownloadAggregateStatus(seasons.map((s) => s.status).toList());
 
       shows.add(
@@ -721,10 +724,15 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
                   value: widget.node.progress,
                   backgroundColor: theme.colorScheme.surfaceContainerHighest,
                 ),
-                if (widget.node.downloadProgress != null) ...[
+                if (_activeLeaf(widget.node) case final active?) ...[
+                  // Containers name the file in flight so it shows without expanding.
+                  if (active != widget.node) ...[
+                    const SizedBox(height: 4),
+                    Text(active.title, style: theme.textTheme.bodySmall, maxLines: 1, overflow: .ellipsis),
+                  ],
                   const SizedBox(height: 4),
                   Text(
-                    '${(widget.node.progress * 100).toStringAsFixed(1)}% - ${widget.node.downloadProgress!.speedFormatted}',
+                    _progressLine(active),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
                     ),
@@ -758,10 +766,42 @@ class _DownloadTreeItemState extends State<_DownloadTreeItem> {
     );
   }
 
+  /// First downloading leaf under [node] (or [node] itself) that reports progress.
+  static DownloadTreeNode? _activeLeaf(DownloadTreeNode node) {
+    if (!node.hasChildren) {
+      return node.status == DownloadStatus.downloading && node.downloadProgress != null ? node : null;
+    }
+    for (final child in node.children) {
+      final active = _activeLeaf(child);
+      if (active != null) return active;
+    }
+    return null;
+  }
+
+  static String _progressLine(DownloadTreeNode leaf) {
+    final p = leaf.downloadProgress!;
+    final parts = ['${(leaf.progress * 100).toStringAsFixed(1)}%', p.speedFormatted];
+    final remaining = p.totalBytes - p.downloadedBytes;
+    if (p.totalBytes > 0 && p.speed > 0 && remaining > 0) {
+      final ms = (remaining / p.speed * 1000).round();
+      parts.add(t.downloads.timeLeft(time: formatDurationTextual(ms)));
+    }
+    return parts.join(' - ');
+  }
+
   String _getNodeSummary() {
-    final total = widget.node.children.length;
-    final completed = widget.node.completedChildrenCount;
-    return t.downloads.completedOfTotal(completed: completed, total: total);
+    final node = widget.node;
+    switch (node.type) {
+      case DownloadNodeType.show:
+        final episodes = node.children.expand((s) => s.children);
+        final completed = episodes.where((e) => e.status == DownloadStatus.completed).length;
+        return '${t.downloads.seasonCount(n: node.children.length)} · '
+            '${t.downloads.episodesOfTotal(n: episodes.length, completed: completed)}';
+      case DownloadNodeType.season:
+        return t.downloads.episodesOfTotal(n: node.children.length, completed: node.completedChildrenCount);
+      default:
+        return t.downloads.completedOfTotal(completed: node.completedChildrenCount, total: node.children.length);
+    }
   }
 
   /// The actions this row offers, in render order. Single source of truth:

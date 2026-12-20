@@ -2009,6 +2009,15 @@ class _Translations$downloads$uz extends Translations$downloads$en {
 	@override String get unknownSeason => 'Nomaʼlum mavsum';
 	@override String get unknownAlbum => 'Nomaʼlum albom';
 	@override String completedOfTotal({required Object completed, required Object total}) => '${completed}/${total} ta yakunlandi';
+	@override String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('uz'))(n,
+		one: '${n} mavsum',
+		other: '${n} mavsum',
+	);
+	@override String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('uz'))(n,
+		one: '${completed}/${n} qism',
+		other: '${completed}/${n} qism',
+	);
+	@override String timeLeft({required Object time}) => '${time} qoldi';
 	@override String get errorFileNotFound => 'Fayl topilmadi (404)';
 	@override String get errorDownloadNotAllowed => 'Server yuklab olishga ruxsat bermaydi (403)';
 	@override String get errorDownloadFailed => 'Yuklab boʻlmadi';
@@ -5285,6 +5294,9 @@ extension on TranslationsUz {
 			'downloads.unknownSeason' => 'Nomaʼlum mavsum',
 			'downloads.unknownAlbum' => 'Nomaʼlum albom',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => '${completed}/${total} ta yakunlandi',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('uz'))(n, one: '${n} mavsum', other: '${n} mavsum', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('uz'))(n, one: '${completed}/${n} qism', other: '${completed}/${n} qism', ), 
+			'downloads.timeLeft' => ({required Object time}) => '${time} qoldi',
 			'downloads.errorFileNotFound' => 'Fayl topilmadi (404)',
 			'downloads.errorDownloadNotAllowed' => 'Server yuklab olishga ruxsat bermaydi (403)',
 			'downloads.errorDownloadFailed' => 'Yuklab boʻlmadi',
@@ -5449,11 +5461,11 @@ extension on TranslationsUz {
 			'performanceOverlay.decoderAndroidHw' => 'Android HW',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA HW',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm HW',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek HW',
 			'performanceOverlay.decoderExynosHw' => 'Exynos HW',
 			'performanceOverlay.decoderSoftware' => 'Dasturiy',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Apparat',
 			'performanceOverlay.tunnelingActive' => 'Faol',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (${failures} ta muvaffaqiyatsiz)',

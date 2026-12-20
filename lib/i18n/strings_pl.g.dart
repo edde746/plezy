@@ -2029,6 +2029,19 @@ class _Translations$downloads$pl extends Translations$downloads$en {
 	@override String get unknownSeason => 'Nieznany sezon';
 	@override String get unknownAlbum => 'Nieznany album';
 	@override String completedOfTotal({required Object completed, required Object total}) => 'Ukończono ${completed}/${total}';
+	@override String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pl'))(n,
+		one: '${n} sezon',
+		few: '${n} sezony',
+		many: '${n} sezonów',
+		other: '${n} sezonu',
+	);
+	@override String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pl'))(n,
+		one: '${completed}/${n} odcinek',
+		few: '${completed}/${n} odcinki',
+		many: '${completed}/${n} odcinków',
+		other: '${completed}/${n} odcinka',
+	);
+	@override String timeLeft({required Object time}) => 'Pozostało ${time}';
 	@override String get errorFileNotFound => 'Nie znaleziono pliku (404)';
 	@override String get errorDownloadNotAllowed => 'Serwer nie zezwala na pobieranie (403)';
 	@override String get errorDownloadFailed => 'Pobieranie nie powiodło się';
@@ -5309,6 +5322,9 @@ extension on TranslationsPl {
 			'downloads.unknownSeason' => 'Nieznany sezon',
 			'downloads.unknownAlbum' => 'Nieznany album',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => 'Ukończono ${completed}/${total}',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pl'))(n, one: '${n} sezon', few: '${n} sezony', many: '${n} sezonów', other: '${n} sezonu', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pl'))(n, one: '${completed}/${n} odcinek', few: '${completed}/${n} odcinki', many: '${completed}/${n} odcinków', other: '${completed}/${n} odcinka', ), 
+			'downloads.timeLeft' => ({required Object time}) => 'Pozostało ${time}',
 			'downloads.errorFileNotFound' => 'Nie znaleziono pliku (404)',
 			'downloads.errorDownloadNotAllowed' => 'Serwer nie zezwala na pobieranie (403)',
 			'downloads.errorDownloadFailed' => 'Pobieranie nie powiodło się',
@@ -5473,11 +5489,11 @@ extension on TranslationsPl {
 			'performanceOverlay.decoderAndroidHw' => 'Android (sprzętowy)',
 			'performanceOverlay.decoderNvidiaHw' => 'NVIDIA (sprzętowy)',
 			'performanceOverlay.decoderQualcommHw' => 'Qualcomm (sprzętowy)',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.decoderMediatekHw' => 'MediaTek (sprzętowy)',
 			'performanceOverlay.decoderExynosHw' => 'Exynos (sprzętowy)',
 			'performanceOverlay.decoderSoftware' => 'Programowy',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.decoderHardware' => 'Sprzętowy',
 			'performanceOverlay.tunnelingActive' => 'Aktywne',
 			'performanceOverlay.dvRpuFailed' => ({required Object converted, required Object failures}) => '${converted} (niepowodzenia: ${failures})',

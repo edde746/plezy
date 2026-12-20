@@ -2071,6 +2071,13 @@
     "unknownSeason": "不明なシーズン",
     "unknownAlbum": "不明なアルバム",
     "completedOfTotal": "${completed}/${total}完了",
+    "seasonCount": {
+      "other": "${n}シーズン"
+    },
+    "episodesOfTotal": {
+      "other": "${completed}/${n}話"
+    },
+    "timeLeft": "残り${time}",
     "errorFileNotFound": "ファイルが見つかりません（404）",
     "errorDownloadNotAllowed": "サーバーがダウンロードを許可していません（403）",
     "errorDownloadFailed": "ダウンロードに失敗しました",

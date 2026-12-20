@@ -2083,6 +2083,15 @@
     "unknownSeason": "Bilinmeyen Sezon",
     "unknownAlbum": "Bilinmeyen Albüm",
     "completedOfTotal": "${completed}/${total} tamamlandı",
+    "seasonCount": {
+      "one": "${n} sezon",
+      "other": "${n} sezon"
+    },
+    "episodesOfTotal": {
+      "one": "${completed}/${n} bölüm",
+      "other": "${completed}/${n} bölüm"
+    },
+    "timeLeft": "${time} kaldı",
     "errorFileNotFound": "Dosya bulunamadı (404)",
     "errorDownloadNotAllowed": "Sunucu indirmeye izin vermiyor (403)",
     "errorDownloadFailed": "İndirme başarısız oldu",

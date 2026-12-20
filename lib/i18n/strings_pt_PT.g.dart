@@ -2018,6 +2018,15 @@ class _Translations$downloads$pt_PT extends Translations$downloads$pt {
 	@override String get unknownSeason => 'Temporada desconhecida';
 	@override String get unknownAlbum => 'Álbum desconhecido';
 	@override String completedOfTotal({required Object completed, required Object total}) => '${completed}/${total} concluídas';
+	@override String seasonCount({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
+		one: '${n} temporada',
+		other: '${n} temporadas',
+	);
+	@override String episodesOfTotal({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n,
+		one: '${completed}/${n} episódio',
+		other: '${completed}/${n} episódios',
+	);
+	@override String timeLeft({required Object time}) => '${time} restantes';
 	@override String get errorFileNotFound => 'Ficheiro não encontrado (404)';
 	@override String get errorDownloadNotAllowed => 'Transferência não permitida pelo servidor (403)';
 	@override String get errorDownloadFailed => 'Falha na transferência';
@@ -5330,6 +5339,9 @@ extension on TranslationsPtPt {
 			'downloads.unknownSeason' => 'Temporada desconhecida',
 			'downloads.unknownAlbum' => 'Álbum desconhecido',
 			'downloads.completedOfTotal' => ({required Object completed, required Object total}) => '${completed}/${total} concluídas',
+			'downloads.seasonCount' => ({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '${n} temporada', other: '${n} temporadas', ), 
+			'downloads.episodesOfTotal' => ({required num n, required Object completed}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('pt'))(n, one: '${completed}/${n} episódio', other: '${completed}/${n} episódios', ), 
+			'downloads.timeLeft' => ({required Object time}) => '${time} restantes',
 			'downloads.errorFileNotFound' => 'Ficheiro não encontrado (404)',
 			'downloads.errorDownloadNotAllowed' => 'Transferência não permitida pelo servidor (403)',
 			'downloads.errorDownloadFailed' => 'Falha na transferência',
@@ -5486,11 +5498,11 @@ extension on TranslationsPtPt {
 			'performanceOverlay.maxFall' => 'MaxFALL',
 			'performanceOverlay.cacheUsed' => 'Cache usada',
 			'performanceOverlay.cacheLimit' => 'Limite da cache',
+			_ => null,
+		} ?? switch (path) {
 			'performanceOverlay.speed' => 'Velocidade',
 			'performanceOverlay.player' => 'Reprodutor',
 			'performanceOverlay.playMethod' => 'Método de reprodução',
-			_ => null,
-		} ?? switch (path) {
 			'performanceOverlay.memory' => 'Memória',
 			'performanceOverlay.uiFps' => 'UI FPS',
 			'performanceOverlay.fps' => 'FPS',
