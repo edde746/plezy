@@ -14,6 +14,7 @@ import com.edde746.plezy.playback.tracks.subtitleDownloadOutcomeFor
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -25,6 +26,7 @@ import kotlinx.serialization.json.JsonObject
  */
 internal class JellyfinSubtitleSearch(
     private val core: JellyfinCore,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
     /** [id]'s detail row straight from the server, written where playback reads it; any failure throws. */
     private val fetchItemRow: suspend (id: String) -> JsonObject,
 ) {
@@ -85,8 +87,8 @@ internal class JellyfinSubtitleSearch(
     /**
      * The server saves the provider's file, answers 204 even when the provider failed, then rescans the item, which
      * lists external files first and renumbers every stream. So the download is the one new file, by path against the
-     * listing read before it, in its language, format and forced flag: two decline it at once, none after 15 polls 2 s
-     * apart time out. The files already there move too: [switchToSource] gets their new indexes, by path.
+     * listing read before it, in its language, format and forced flag: two decline it at once, none within 30 s of it
+     * (polled every 2 s) times out. The files already there move too: [switchToSource] gets their new indexes, by path.
      */
     suspend fun download(
         video: SubtitleSearchVideo,
@@ -98,7 +100,8 @@ internal class JellyfinSubtitleSearch(
         val id = itemIdOf(video)
         val before = externalSubtitles(fetchItemRow(id), id)
         core.onRequests { core.post("/Items/${JellyfinCore.segment(id)}/RemoteSearch/Subtitles/${JellyfinCore.segment(result.id)}").throwIfError() }
-        repeat(POLLS) {
+        val deadline = timeSource.markNow() + POLL_TIMEOUT
+        while (deadline.hasNotPassedNow()) {
             delay(POLL_INTERVAL)
             if (!isCurrent()) return SubtitleDownloadOutcome.NOT_APPLIED
             var listing = emptyMap<String, JsonObject>()
@@ -143,8 +146,8 @@ internal class JellyfinSubtitleSearch(
 
     private companion object {
         const val TAG = "JellyfinSubtitleSearch"
-        const val POLLS = 15
         val POLL_INTERVAL = 2.seconds
+        val POLL_TIMEOUT = 30.seconds
 
         /** A merged alternate version's source is an item of its own: its id is that item's. */
         fun itemIdOf(video: SubtitleSearchVideo): String = video.mediaSourceId ?: video.item.id

@@ -176,6 +176,26 @@ class SubtitleSearchSessionTest {
     }
 
     @Test
+    fun aDownloadDroppedDuringItsWaitStillBringsBackTheSubtitleShownBefore() = runTest {
+        with(SessionRig(this, SearchingBackend())) {
+            subtitleServer = { respond("", HttpStatusCode.NotFound) }
+            engine.fileTracks = listOf(track(1, TrackKind.SUBTITLE, "en", codec = "subrip"))
+            play(movie())
+            open(600.0)
+            session.selectSourceTrack(TrackKind.SUBTITLE, 11)
+            idle()
+            session.searchSubtitles("fr", null)
+            val outcome = backgroundScope.async { session.downloadSubtitle("k1") }
+            idle()
+            open(600.0)
+            idle()
+            outcome.cancel()
+            elapse(40.seconds)
+            assertEquals(1L, engine.state.tracks.singleOrNull { it.selected }?.id, "the sheet closed while the file failed to show")
+        }
+    }
+
+    @Test
     fun aTranscodeTakesADownloadedFileOnlyOnceItsSidecarLoads() = runTest {
         with(SessionRig(this, SearchingBackend())) {
             subtitleServer = { respond("", HttpStatusCode.NotFound) }

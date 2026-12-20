@@ -64,6 +64,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -97,6 +98,8 @@ class JellyfinClient(
     onRequestRefused: (() -> Unit)? = null,
     requests: CoroutineContext = EmptyCoroutineContext,
     mapping: CoroutineContext = EmptyCoroutineContext,
+    /** The clock a subtitle download's wait runs on. */
+    timeSource: TimeSource = TimeSource.Monotonic,
 ) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding, SubtitleSearchBackend {
     internal val core =
         JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, onRequestRefused, requests, mapping)
@@ -124,7 +127,7 @@ class JellyfinClient(
     private val music = JellyfinMusic(core)
     private val accountPreferences = JellyfinAccountPreferences(core)
     private val metadataEdit = JellyfinMetadataEdit(core) { id -> cache.deleteForItem(core.cacheServerId, id) }
-    private val subtitleSearch = JellyfinSubtitleSearch(core) { id -> core.onRequests { browse.fetchItemRow(id) } }
+    private val subtitleSearch = JellyfinSubtitleSearch(core, timeSource) { id -> core.onRequests { browse.fetchItemRow(id) } }
 
     init {
         core.loadRewatchingInNextUp = accountPreferences::loadRewatchingInNextUp

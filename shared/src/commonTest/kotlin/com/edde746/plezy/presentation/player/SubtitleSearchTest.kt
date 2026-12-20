@@ -143,6 +143,40 @@ class SubtitleSearchTest {
     }
 
     @Test
+    fun closingTheSheetGivesUpItsDownloadSoItCannotReloadOverALaterPick() = playerTest {
+        searchable()
+        session.searchHits = listOf(SubtitleSearchHit("k1", "a.srt", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        session.holdDownloads = true
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        dispatch(PlayerCommand.CloseMenu)
+        assertTrue(session.heldDownloads.single().isCancelled, "the session's wait for the file is cancelled")
+
+        session.holdDownloads = false
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        assertEquals(T.videoControls.subtitleDownloaded, state.osd, "and the sheet downloads again")
+    }
+
+    @Test
+    fun aDownloadGivenUpAsItsSheetClosedLeavesTheNextDownloadAlone() = playerTest {
+        searchable()
+        session.searchHits = listOf(SubtitleSearchHit("k1", "a.srt", null), SubtitleSearchHit("k2", "b.srt", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        session.holdDownloads = true
+        session.downloadsRunToTheirEnd = true
+        dispatch(PlayerCommand.DownloadSubtitle("k1"))
+        dispatch(PlayerCommand.CloseMenu)
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        dispatch(PlayerCommand.DownloadSubtitle("k2"))
+        session.heldDownloads.first().complete(SubtitleDownloadOutcome.APPLIED)
+        advance(1.milliseconds)
+        assertEquals(PlayerMenu.SUBTITLE_SEARCH, state.menu, "the sheet opened since stays open")
+        assertEquals("k2", state.subtitleSearch?.downloading, "on the download it runs")
+        assertNull(state.osd, "and the download given up is not reported")
+    }
+
+    @Test
     fun `a slow earlier search cannot break downloading a result of the later one`() = playerTest {
         searchable()
         session.hold = true

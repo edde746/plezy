@@ -95,6 +95,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -1228,7 +1229,9 @@ class PlaybackSession(
             subtitleSearchVideo(playing),
             found,
             isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed && (keepsIds || current?.result?.let(::playingFile) == playingFile(playing.result)) },
-            switchToSource = { id, renumbered -> switchToDownloadedSubtitle(id, keepsIds, renumbered) },
+            // Once the file is found, the switch runs to its end, the restore of a file that never shows included,
+            // even if the download is given up meanwhile.
+            switchToSource = { id, renumbered -> withContext(NonCancellable) { switchToDownloadedSubtitle(id, keepsIds, renumbered) } },
         )
     }
 

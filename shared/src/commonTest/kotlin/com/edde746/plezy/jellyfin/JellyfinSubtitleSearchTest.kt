@@ -19,12 +19,15 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 class JellyfinSubtitleSearchTest {
     private val data = testData()
@@ -44,6 +47,7 @@ class JellyfinSubtitleSearchTest {
             scope = CoroutineScope(coroutineContext),
             favorites = data.liveTvFavorites,
             onRequestRefused = onRequestRefused,
+            timeSource = testScheduler.timeSource,
         )
     }
 
@@ -224,6 +228,14 @@ class JellyfinSubtitleSearchTest {
         assertEquals(emptyList(), switched)
         val greek = downloadServer(listOf(english), listOf(stream(0, "/m/Film.el.srt", "Greek, Modern (1453-)"), english))
         assertEquals(SubtitleDownloadOutcome.APPLIED, client(greek).download(found("el")), "a language Jellyfin keeps as its name, by the code in the file name")
+    }
+
+    @Test
+    fun theWaitEndsThirtySecondsAfterTheDownloadHoweverLongEachReadTakes() = runTest {
+        val row = Json.parseToJsonElement(item("film-1", listOf(english)).body).jsonObject
+        val search = JellyfinSubtitleSearch(client(JellyfinTestServer { FakeResponse(204, body = "") }).core, testScheduler.timeSource) { delay(9.seconds); row }
+        assertEquals(SubtitleDownloadOutcome.TIMED_OUT, search.download(video(), found(), { true }) { _, _ -> error("no new file") })
+        assertEquals(42_000L, testScheduler.currentTime, "no read starts once 30 s have passed since the download, 9 s after the first")
     }
 
     @Test
