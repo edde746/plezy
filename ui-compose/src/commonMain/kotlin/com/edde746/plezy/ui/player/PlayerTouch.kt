@@ -15,6 +15,7 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.TouchPhase
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The fingers on the video of a touch screen, forwarded to the store as they are ([InputEvent.Touch]: in dp from the
@@ -125,7 +126,8 @@ internal fun Modifier.videoClicks(onInput: (InputEvent) -> Boolean): Modifier = 
             false -> Unit
             true -> {
                 val x = if (size.width > 0) (last.position.x / size.width).coerceIn(0f, 1f) else 0.5f
-                if (onInput(InputEvent.Click(x))) last.consume()
+                val held = (last.uptimeMillis - down.uptimeMillis).milliseconds
+                if (onInput(InputEvent.Click(x, held))) last.consume()
             }
             null -> {
                 onInput(InputEvent.Hold(held = true))

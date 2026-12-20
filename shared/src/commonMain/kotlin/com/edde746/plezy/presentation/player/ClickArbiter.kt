@@ -9,8 +9,8 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
- * Tells double clicks from single ones. A click acts at once ([Keymap.click]); a second click within [interval] of
- * the last one where the keymap gives double clicks a meaning runs the double-click command alone
+ * Tells double clicks from single ones. A click acts at once ([Keymap.click]); a second click pressed within [interval]
+ * of the last one's press where the keymap gives double clicks a meaning runs the double-click command alone
  * ([Keymap.doubleClick]) and ends the pair: the click after it starts a new one. So a desktop double click pauses once
  * and toggles fullscreen, and a single click never waits.
  */
@@ -19,18 +19,18 @@ internal class ClickArbiter(
     private val interval: Duration,
     private val run: (PlayerCommand) -> Unit,
 ) {
-    /** When the click that may start a double click came; null once a double click ended the pair. */
+    /** When the click that may start a double click was pressed; null once a double click ended the pair. */
     private var last: TimeMark? = null
 
     fun onClick(event: InputEvent.Click, keymap: Keymap, context: InputContext): Boolean {
         val double = keymap.doubleClick(event.x, context)
-        val second = last?.let { it.elapsedNow() < interval } == true
+        val second = last?.let { it.elapsedNow() - event.held < interval } == true
         if (double != null && second) {
             last = null
             run(double)
             return true
         }
-        last = timeSource.markNow()
+        last = timeSource.markNow() - event.held
         val single = keymap.click(event.x, context) ?: return false
         run(single)
         return true

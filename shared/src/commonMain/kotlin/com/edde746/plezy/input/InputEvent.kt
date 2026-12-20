@@ -1,5 +1,7 @@
 package com.edde746.plezy.input
 
+import kotlin.time.Duration
+
 /** Modifier keys held with a key press. */
 data class KeyModifiers(
     val shift: Boolean = false,
@@ -40,10 +42,11 @@ sealed interface InputEvent {
     /**
      * A mouse or pen click on the video (touch screens send [Touch]).
      * The store pairs clicks into double clicks within [PlayerConfig][com.edde746.plezy.presentation.player.PlayerConfig]'s
-     * double-click interval, the platform's.
+     * double-click interval, the platform's, timed from press to press.
      * @param x where, across the player: 0 at the left edge, 1 at the right.
+     * @param held how long the button was down before this click's release.
      */
-    data class Click(val x: Float) : InputEvent
+    data class Click(val x: Float, val held: Duration = Duration.ZERO) : InputEvent
 
     /**
      * A mouse's or pen's press on the video held still past the platform's long-press time ([held]), then lifted or
