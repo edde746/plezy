@@ -344,9 +344,20 @@ abstract class CheckLicenseTexts : DefaultTask() {
     }
 }
 
-val mpvAar = configurations.dependencyScope("mpvAar")
-val mpvAarFile = configurations.resolvable("mpvAarFile") { extendsFrom(mpvAar.get()) }
-dependencies { add(mpvAar.name, "dev.edde746:mpv-android:${libs.versions.edde746.mpv.get()}@aar") }
+// mpv-android's AAR at the version mpv-engine-android depends on, the one the app ships.
+val mpvEngine = configurations.dependencyScope("mpvEngine")
+val mpvEngineRuntime = configurations.resolvable("mpvEngineRuntime") {
+    extendsFrom(mpvEngine.get())
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.ANDROID))
+    }
+}
+dependencies { add(mpvEngine.name, libs.edde746.mpv.engine.android) }
+val mpvAar = mpvEngineRuntime.map { runtime ->
+    runtime.incoming.artifactView { componentFilter { it is ModuleComponentIdentifier && it.module == "mpv-android" } }.files
+}
 
 // A per-ABI APK's versionCode thousands (onVariants, below; the scheme at the top).
 val abiThousands = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 4)
@@ -366,7 +377,7 @@ androidComponents {
         for ((kind, artifact) in packages) {
             val check = tasks.register<CheckLicenseTexts>("check$name${kind}LicenseTexts") {
                 groups.from(licenseGroups)
-                aar.from(mpvAarFile)
+                aar.from(mpvAar)
                 this.packages.from(artifact)
             }
             val packaging = if (kind == "Apk") "assemble$name" else "bundle$name"
