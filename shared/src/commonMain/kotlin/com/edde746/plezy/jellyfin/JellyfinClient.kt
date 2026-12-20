@@ -181,7 +181,7 @@ class JellyfinClient(
             val response = core.transport.get(core.paths.currentUser, timeout = MediaServerTimeouts.JELLYFIN_PROBE, retryTimeoutInPlace = true)
             if (response.statusCode !in 200..299) return@onRequests refusalHealth(response.statusCode) ?: HealthStatus.OFFLINE
             (response.data as? JsonObject)?.let { refreshUser(it) }
-            (response.data as? JsonObject)?.obj("Policy")?.let { policy -> scope.launch { subtitleSearch.probe(policy) } }
+            (response.data as? JsonObject)?.obj("Policy")?.let { policy -> scope.launch { core.onRequests { subtitleSearch.probe(policy) } } }
             return@onRequests HealthStatus.ONLINE
         } catch (e: CancellationException) {
             throw e

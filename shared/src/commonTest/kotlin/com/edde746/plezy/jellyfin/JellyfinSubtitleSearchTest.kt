@@ -16,8 +16,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -31,7 +33,7 @@ class JellyfinSubtitleSearchTest {
     @AfterTest
     fun closeData() = data.close()
 
-    private fun TestScope.client(server: JellyfinTestServer, dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN): JellyfinClient {
+    private fun TestScope.client(server: JellyfinTestServer, dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN, onRequestRefused: (() -> Unit)? = null): JellyfinClient {
         val connection = server.connection(dialect)
         return JellyfinClient(
             connection = connection,
@@ -40,6 +42,7 @@ class JellyfinSubtitleSearchTest {
             cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { listOf(connection) }, { emptyList() })),
             scope = CoroutineScope(coroutineContext),
             favorites = data.liveTvFavorites,
+            onRequestRefused = onRequestRefused,
         )
     }
 
@@ -91,6 +94,42 @@ class JellyfinSubtitleSearchTest {
         runCurrent()
         assertTrue(probeCut, "the probe's request is given up within its 8 s")
         assertFalse(c.capabilities.externalSubtitleSearch)
+    }
+
+    @Test
+    fun aRefusedFetcherProbeStartsNoRefusalCheckSoTheProbesStop() = runTest {
+        val server = JellyfinTestServer { request ->
+            if (request.path == "/Users/Me") FakeResponse(body = """{"Policy":{"IsAdministrator":true}}""") else FakeResponse(403)
+        }
+        var checks = 0
+        lateinit var c: JellyfinClient
+        // As the server manager verifies a refusal, capped so that a loop ends.
+        c = client(server) { if (++checks < 5) launch { c.checkHealth() } }
+        searchAfterHealthCheck(c)
+        assertEquals(0, checks, "the probe's 403 is not taken for a refused account")
+        assertEquals(1, server.requests.count { it.path == "/Libraries/AvailableOptions" })
+    }
+
+    @Test
+    fun aSlowerOlderProbeDoesNotOverwriteANewerDenial() = runTest {
+        var policy = """{"IsAdministrator":true}"""
+        val olderAnswer = CompletableDeferred<Unit>()
+        val server = JellyfinTestServer { request ->
+            if (request.path == "/Users/Me") {
+                FakeResponse(body = """{"Policy":$policy}""")
+            } else {
+                olderAnswer.await()
+                FakeResponse(body = """{"SubtitleFetchers":[{"Name":"Podnapisi"}]}""")
+            }
+        }
+        val c = client(server)
+        c.checkHealth()
+        runCurrent()
+        policy = """{"EnableSubtitleManagement":false}"""
+        assertFalse(searchAfterHealthCheck(c))
+        olderAnswer.complete(Unit)
+        runCurrent()
+        assertFalse(c.capabilities.externalSubtitleSearch, "the older probe's answer is dropped")
     }
 
     private val film = MediaItem(id = "film-1", backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, title = "Le Film", serverId = "machine-1")

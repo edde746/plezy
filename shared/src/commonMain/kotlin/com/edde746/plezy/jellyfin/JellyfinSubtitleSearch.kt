@@ -33,21 +33,26 @@ internal class JellyfinSubtitleSearch(
     var available = false
         private set
 
+    /** Counts [probe]s, which run on [JellyfinCore.onRequests]: only the latest one answers. */
+    private var probes = 0
+
     /**
      * Follows the user's [policy], read at each health check: subtitle management (always an admin's) and a subtitle
      * fetcher in `/Libraries/AvailableOptions`, readable by any user. Capped like the user probe; a failure keeps the
-     * last answer.
+     * last answer. A refusal isn't reported: the health check verifying it would probe again.
      */
     suspend fun probe(policy: JsonObject) {
         if (core.dialect != MediaBrowserDialect.JELLYFIN) return
+        val probe = ++probes
         if (policy.bool("IsAdministrator") != true && policy.bool("EnableSubtitleManagement") != true) {
             available = false
             return
         }
         try {
             val timeout = MediaServerTimeouts.JELLYFIN_PROBE
-            val options = withTimeoutOrNull(timeout) { core.get("/Libraries/AvailableOptions", timeoutMillis = timeout.inWholeMilliseconds, allowEndpointFailover = false) } ?: return
-            available = options.throwIfError().obj?.objects("SubtitleFetchers").orEmpty().isNotEmpty()
+            val options = withTimeoutOrNull(timeout) { core.transport.get("/Libraries/AvailableOptions", timeout = timeout, allowEndpointFailover = false, reportRefusal = false) } ?: return
+            if (probe != probes || options.statusCode !in 200..299) return
+            available = (options.data as? JsonObject)?.objects("SubtitleFetchers").orEmpty().isNotEmpty()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
