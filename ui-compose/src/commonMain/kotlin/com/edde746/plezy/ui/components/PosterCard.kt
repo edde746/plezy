@@ -83,10 +83,16 @@ import com.edde746.plezy.ui.adaptive.largeFontScale
 import dev.edde746.focus.focusRing
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
+import com.edde746.plezy.ui.image.reducedEffects
+import com.edde746.plezy.ui.theme.LocalAppSkin
+import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import com.edde746.plezy.ui.theme.SkinnedFocusScope
 import com.edde746.plezy.ui.theme.contentDirection
 import com.edde746.plezy.ui.theme.hyphenated
+import com.edde746.plezy.ui.theme.posterGlassOverlay
+import com.edde746.plezy.ui.theme.skinnedArtworkFocus
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.layout.Measurable
@@ -139,9 +145,20 @@ fun PosterCard(
     titleLines: Int = 1,
 ) {
     val dimens = LocalPlezyDimens.current
-    val corner = if (item.placeholder.circular) CircleShape else MaterialTheme.shapes.medium
+    val skin = LocalAppSkin.current
+    val appearance = LocalAppearance.current
+    val reduced = reducedEffects
     val tv = dimens.focusGrows
+    val cardRadius = if (!skin.isClassic) skin.cardRadius else 12.dp
+    val corner = when {
+        item.placeholder.circular -> CircleShape
+        !skin.isClassic -> skin.cardShape
+        else -> MaterialTheme.shapes.medium
+    }
     val focus = remember { mutableStateOf(false) }
+    val focusVisible = isFocusVisible()
+    val showFocus: () -> Boolean = remember(focus, focusVisible) { { focus.value && focusVisible } }
+    val useSkinBorder = !skin.isClassic && !item.placeholder.circular
     val state = remember(item, position) {
         val cardState = item.cardState()
         when {
@@ -151,35 +168,45 @@ fun PosterCard(
         }
     }
     Column(modifier.width(width).then(InViewOnFocusElement(focus))) {
-        CardArtwork(
-            item,
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(shape.aspectRatio)
-                .focusRing(corner)
-                .clip(corner)
-                .semantics {
-                    contentDescription = item.title
-                    if (state != null) stateDescription = state
-                }
-                .then(if (onLongClick != null) Modifier.menuGestures(onLongClick) else Modifier)
-                .overlayOpener()
-                .then(
-                    if (onClick != null) {
-                        Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick)
-                    } else {
-                        Modifier.focusable()
-                    },
-                )
-                // The card's own semantics alone, without a node for the image or the labels inside (they add nothing
-                // to it): an accessibility service walks every node again on each frame a grid scrolls.
-                .clearAndSetSemantics {},
-            corner,
-            // The card's clip above (around its click, so the press ripple is rounded) already clips the artwork.
-            clip = false,
-        )
+        SkinnedFocusScope(useSkinBorder) {
+            CardArtwork(
+                item,
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(shape.aspectRatio)
+                    .skinnedArtworkFocus(
+                        corner = corner,
+                        cornerRadius = cardRadius,
+                        skin = skin,
+                        useSkinBorder = useSkinBorder,
+                        focused = showFocus,
+                        glowEnabled = appearance.focusGlow && !reduced,
+                    )
+                    .semantics {
+                        contentDescription = item.title
+                        if (state != null) stateDescription = state
+                    }
+                    .then(if (onLongClick != null) Modifier.menuGestures(onLongClick) else Modifier)
+                    .overlayOpener()
+                    .then(
+                        if (onClick != null) {
+                            Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onClick = onClick)
+                        } else {
+                            Modifier.focusable()
+                        },
+                    )
+                    // The card's own semantics alone, without a node for the image or the labels inside (they add nothing
+                    // to it): an accessibility service walks every node again on each frame a grid scrolls.
+                    .clearAndSetSemantics {},
+                corner,
+                // The card's clip above (around its click, so the press ripple is rounded) already clips the artwork.
+                clip = false,
+                focused = showFocus,
+                cornerRadius = cardRadius,
+            )
+        }
         if (!caption && !tv) return@Column
-        // On TV the focused artwork grows over the gap: the caption stays clear of it.
+        // On TV the focused artwork grows: keep room so its border/glow clears the title below it.
         Spacer(Modifier.height(if (tv) 10.dp else 6.dp))
         val lines = if (largeFontScale()) 2 else 1
         // A TV card without its caption keeps the room, shown while focused.
@@ -225,8 +252,18 @@ fun PosterCard(
  * ([ArtworkProgress]); an artist has neither check, count nor progress.
  */
 @Composable
-fun CardArtwork(item: MediaCardUi, modifier: Modifier, shape: Shape = MaterialTheme.shapes.medium, clip: Boolean = true) {
+fun CardArtwork(
+    item: MediaCardUi,
+    modifier: Modifier,
+    shape: Shape = MaterialTheme.shapes.medium,
+    clip: Boolean = true,
+    focused: () -> Boolean = { false },
+    cornerRadius: Dp = 12.dp,
+) {
     val fill = PlezyColors.SurfaceHigh
+    val appearance = LocalAppearance.current
+    val skin = LocalAppSkin.current
+    val reduced = reducedEffects
     // The fill is the image's blank: under an opaque poster it would be drawn for nothing on every frame.
     Box(if (clip) modifier.clip(shape) else modifier) {
         val primary = item.primaryArtwork
@@ -234,7 +271,18 @@ fun CardArtwork(item: MediaCardUi, modifier: Modifier, shape: Shape = MaterialTh
         RemoteImage(
             artwork = primary,
             contentDescription = null,
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier
+                .matchParentSize()
+                .posterGlassOverlay(
+                    enabled = appearance.posterGlassEffect,
+                    opacityPercent = appearance.posterGlassOpacity,
+                    cornerRadius = cornerRadius,
+                    skin = skin,
+                    lightDirection = appearance.posterGlassLightDirection,
+                    focused = focused,
+                    circular = item.placeholder.circular,
+                    reducedEffects = reduced,
+                ),
             blank = fill,
             blankUnderAlpha = true,
             fallbackArtwork = retry,
@@ -279,11 +327,20 @@ private data class InViewOnFocusElement(val focused: MutableState<Boolean>) : Mo
 
 private class InViewOnFocusNode(var focused: MutableState<Boolean>) :
     Modifier.Node(),
-    FocusEventModifierNode {
+    FocusEventModifierNode,
+    LayoutModifierNode {
     override fun onFocusEvent(focusState: FocusState) {
         if (focusState.hasFocus == focused.value) return
         if (focusState.hasFocus) coroutineScope.launch { bringIntoView() }
         focused.value = focusState.hasFocus
+    }
+
+    // Lift the focused card above sibling cards in placement only (zero recomposition/remeasure) so its outer glow isn't covered.
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.place(0, 0, zIndex = if (focused.value) 1f else 0f)
+        }
     }
 }
 
@@ -510,14 +567,14 @@ private val ArtworkScrimColors = listOf(Color.Transparent, PlezyColors.ArtworkSc
 
 /**
  * How much of an item is watched, over its artwork (a poster, a thumbnail; place it with `matchParentSize()`): a
- * rounded bar 4 dp high (TV 6) inset 8 dp from the left, right and bottom edges (TV 10), white on a 30 % white
- * track, filled from its leading edge (right to left in Arabic), over a scrim darkening the lowest 30 % of the artwork
- * from 60 % black at the bottom edge to none, so the bar reads on light artwork too.
+ * rounded bar 4 dp high (TV 6) inset 8 dp from the left, right and bottom edges (TV 10), gradient on modern skins or
+ * white on Classic themes, over a 30 % white track and bottom scrim.
  */
 @Composable
 fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
     val watched = progress.coerceIn(0f, 1f)
     val tv = LocalPlezyDimens.current.focusGrows
+    val skin = LocalAppSkin.current
     val barHeight = if (tv) 6.dp else 4.dp
     val inset = if (tv) 10.dp else 8.dp
     Spacer(
@@ -531,18 +588,34 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
             val track = Size((size.width - insetPx * 2).coerceAtLeast(0f), bar)
             val origin = Offset(insetPx, size.height - insetPx - bar)
             val radius = CornerRadius(bar / 2)
+            val rtl = layoutDirection == LayoutDirection.Rtl
             val fillWidth = if (watched > 0f) minOf(maxOf(track.width * watched, bar), track.width) else 0f
             val fillOrigin = if (fillWidth > 0f) {
-                Offset(if (layoutDirection == LayoutDirection.Rtl) origin.x + track.width - fillWidth else origin.x, origin.y)
+                Offset(if (rtl) origin.x + track.width - fillWidth else origin.x, origin.y)
             } else {
                 Offset.Zero
             }
             val fillSize = Size(fillWidth, bar)
+            val gradientBrush = if (!skin.isClassic && fillWidth > 0f) {
+                Brush.horizontalGradient(
+                    colors = skin.timelineGradientColors,
+                    startX = if (rtl) fillOrigin.x + fillSize.width else fillOrigin.x,
+                    endX = if (rtl) fillOrigin.x else fillOrigin.x + fillSize.width,
+                )
+            } else {
+                null
+            }
             onDrawBehind {
                 drawRect(scrimBrush, topLeft = scrimOrigin, size = scrimSize)
                 drawRoundRect(PlezyColors.ArtworkProgressTrack, origin, track, radius)
                 // A started item shows at least a round dot.
-                if (fillWidth > 0f) drawRoundRect(PlezyColors.ArtworkProgressFill, fillOrigin, fillSize, radius)
+                if (fillWidth > 0f) {
+                    if (gradientBrush != null) {
+                        drawRoundRect(gradientBrush, fillOrigin, fillSize, radius)
+                    } else {
+                        drawRoundRect(PlezyColors.ArtworkProgressFill, fillOrigin, fillSize, radius)
+                    }
+                }
             }
         },
     )
@@ -557,9 +630,11 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
 fun BlankCard(shape: CardShape, modifier: Modifier = Modifier, width: Dp = rowCardWidth(shape)) {
     val fill = PlezyColors.SurfaceHigh
     val tv = LocalPlezyDimens.current.focusGrows
+    val skin = LocalAppSkin.current
     val lines = if (largeFontScale()) 2 else 1
+    val corner = if (!skin.isClassic) skin.cardShape else MaterialTheme.shapes.medium
     Column(modifier.width(width)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(shape.aspectRatio).background(fill, MaterialTheme.shapes.medium))
+        Box(Modifier.fillMaxWidth().aspectRatio(shape.aspectRatio).background(fill, corner))
         Spacer(Modifier.height(if (tv) 10.dp else 6.dp))
         BlankLine(MaterialTheme.typography.titleSmall, lines, 0.7f, 12.dp)
         BlankLine(MaterialTheme.typography.bodySmall, lines, 0.4f, 10.dp)

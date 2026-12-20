@@ -104,9 +104,12 @@ import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.beyond
 import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.image.reducedEffects
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
+import com.edde746.plezy.ui.theme.skinOsdPanel
 import kotlin.math.min
 
 /**
@@ -503,6 +506,25 @@ private fun ErrorButtons(stacked: Dp, modifier: Modifier = Modifier, content: @C
  */
 @Composable
 internal fun OsdMessage(text: String, icon: ImageVector?, hdr: Boolean, modifier: Modifier = Modifier, probe: String = "player.osd") {
+    val skin = LocalAppSkin.current
+    if (!skin.isClassic) {
+        val reduced = reducedEffects
+        CompositionLocalProvider(LocalContentColor provides PlezyColors.OnVideo) {
+            Row(
+                modifier
+                    .layoutProbe(probe)
+                    .skinOsdPanel(skin, shapeOverride = CircleShape, elevated = false, hdrDarken = hdr, reducedEffects = reduced)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                icon?.let { Icon(it, contentDescription = null, Modifier.size(20.dp), tint = skin.osdAccentColor) }
+                Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
     Surface(modifier.layoutProbe(probe), shape = CircleShape, color = Color.Black.copy(alpha = ControlsScrim.alpha(0.6f, hdr)), contentColor = PlezyColors.OnVideo) {
         Row(
             Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 18.dp, vertical = 8.dp),
@@ -582,16 +604,7 @@ private fun LevelContent(icon: ImageVector, percent: String, color: Color, modif
 /** The speed a finger held on the video plays at ("2×"), as [OsdMessage] looks, while it is held. Harness name: `player.heldSpeed`. */
 @Composable
 internal fun HeldSpeedMessage(speed: String, hdr: Boolean, modifier: Modifier = Modifier) {
-    Surface(modifier.layoutProbe("player.heldSpeed"), shape = CircleShape, color = Color.Black.copy(alpha = ControlsScrim.alpha(0.6f, hdr)), contentColor = PlezyColors.OnVideo) {
-        Row(
-            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 18.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(PlezyIcons.FastForward, contentDescription = null, Modifier.size(20.dp))
-            Text(speed, style = MaterialTheme.typography.titleMedium)
-        }
-    }
+    OsdMessage(speed, PlezyIcons.FastForward, hdr, modifier, probe = "player.heldSpeed")
 }
 
 /**

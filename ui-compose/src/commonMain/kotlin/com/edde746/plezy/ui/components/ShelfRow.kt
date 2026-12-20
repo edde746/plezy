@@ -72,6 +72,7 @@ import com.edde746.plezy.ui.navigation.clipToNavigation
 import com.edde746.plezy.ui.navigation.rememberNavigationClearance
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.PlezyDimens
@@ -320,7 +321,7 @@ val HeaderHeight = 32.dp
 fun ShelfHeadingAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, trailingIcon: ImageVector? = null) {
     PlezySurface(
         onClick = onClick,
-        modifier = modifier.height(HeaderHeight),
+        modifier = modifier.heightIn(min = HeaderHeight),
         shape = CircleShape,
         color = Color.Transparent,
         contentColor = PlezyColors.TextMuted,
@@ -349,7 +350,7 @@ fun sectionTitleStyle(): TextStyle {
 val PlezyDimens.shelfBottom get() = if (focusGrows) focusReach else 0.dp
 
 /** The gap to leave between shelves in a list: `sectionSpacing`, less the room each shelf already keeps under its cards. */
-val PlezyDimens.shelfSpacing get() = sectionSpacing - shelfBottom
+val PlezyDimens.shelfSpacing get() = (sectionSpacing - shelfBottom).coerceAtLeast(4.dp)
 
 /** The room above a grid's first row for a focused poster's growth (TV); a hair elsewhere. */
 val PlezyDimens.gridTop get() = if (focusGrows) focusReach else 4.dp
@@ -381,7 +382,8 @@ private val BLANK_CARDS = List(8) { it }
  */
 @Composable
 fun SeeAllCard(shape: CardShape, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = rowCardWidth(shape)) {
-    val corner = MaterialTheme.shapes.medium
+    val skin = LocalAppSkin.current
+    val corner = if (!skin.isClassic) skin.cardShape else MaterialTheme.shapes.medium
     Box(
         modifier
             .width(width)

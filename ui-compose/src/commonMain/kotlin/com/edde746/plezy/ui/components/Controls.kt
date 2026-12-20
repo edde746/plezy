@@ -336,18 +336,20 @@ private fun onFocusFill(): Boolean = (LocalContentColor.current.luminance() < 0.
 
 /**
  * The switch at the end of a toggle row ([PlezyToggleSurface]): it shows the state, the row is the control. At rest
- * the theme's standard colours; on a focus fill (the focused row: its content colour turns to the fill's) the track
- * takes an outline in the fill's content colour, so it never vanishes into the fill, and an on switch keeps its rest
- * colours (the primary track, its thumb at the end), so it still reads as on.
+ * the theme's standard colours; on a focus fill (the focused row: its content colour turns to the fill's) the thumb,
+ * border and checked track use [LocalContentColor], so it never vanishes into the fill on any theme or skin.
  */
 @Composable
 fun RowSwitch(checked: Boolean, enabled: Boolean = true) {
     val colors = if (onFocusFill()) {
+        val content = LocalContentColor.current
         SwitchDefaults.colors(
-            checkedBorderColor = PlezyColors.OnPrimary,
-            uncheckedThumbColor = PlezyColors.OnPrimary,
+            checkedThumbColor = content,
+            checkedTrackColor = content.copy(alpha = 0.28f),
+            checkedBorderColor = content,
+            uncheckedThumbColor = content,
             uncheckedTrackColor = Color.Transparent,
-            uncheckedBorderColor = PlezyColors.OnPrimary,
+            uncheckedBorderColor = content,
         )
     } else {
         SwitchDefaults.colors()

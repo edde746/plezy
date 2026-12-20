@@ -350,7 +350,12 @@ private fun PlaylistRowItem(
                 keepsArtworkBeside = row.square,
                 onLongClick = if (editing) null else ({ store.openMenu(index) }),
             ) {
-                CardArtwork(row.card, Modifier.width(rowArtworkWidth(shape)).aspectRatio(shape.aspectRatio), MaterialTheme.shapes.small)
+                CardArtwork(
+                    row.card,
+                    Modifier.width(rowArtworkWidth(shape)).aspectRatio(shape.aspectRatio),
+                    MaterialTheme.shapes.small,
+                    cornerRadius = 10.dp,
+                )
             }
             // Beside the row rather than inside it, so Right from the row reaches it.
             if (editing) {

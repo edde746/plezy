@@ -52,7 +52,11 @@ import dev.edde746.focus.overlayOpener
 import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
+import com.edde746.plezy.ui.image.reducedEffects
+import com.edde746.plezy.ui.theme.LocalAppSkin
+import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyColors
+import com.edde746.plezy.ui.theme.posterGlassOverlay
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
 
@@ -192,11 +196,25 @@ internal fun EpisodeThumbnail(
     progress: Float? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
-    Box(modifier.aspectRatio(16f / 9f).clip(ThumbnailShape)) {
+    val appearance = LocalAppearance.current
+    val skin = LocalAppSkin.current
+    val reduced = reducedEffects
+    val clipShape = if (skin.isClassic) ThumbnailShape else skin.cardShape
+    val cornerRadius = if (skin.isClassic) ThumbnailRadius else skin.cardRadius
+    Box(modifier.aspectRatio(16f / 9f).clip(clipShape)) {
         RemoteImage(
             artwork,
             contentDescription = null,
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier
+                .matchParentSize()
+                .posterGlassOverlay(
+                    enabled = appearance.posterGlassEffect,
+                    opacityPercent = appearance.posterGlassOpacity,
+                    cornerRadius = cornerRadius,
+                    skin = skin,
+                    lightDirection = appearance.posterGlassLightDirection,
+                    reducedEffects = reduced,
+                ),
             blank = PlezyColors.SurfaceHigh,
             blankUnderAlpha = true,
             fallbackArtwork = fallbackArtwork,

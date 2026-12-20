@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -69,9 +71,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -136,9 +139,12 @@ import dev.edde746.focus.isFocusVisible
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.image.effectMillis
+import com.edde746.plezy.ui.image.reducedEffects
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import com.edde746.plezy.ui.theme.SidebarActiveStyle
 import com.edde746.plezy.ui.theme.TvSafeVertical
 
 /** The width of the rail on tablets, phones held sideways and desktop. */
@@ -858,15 +864,52 @@ private fun TvSideNavigation(
     footer: (@Composable (expanded: Boolean, selected: Boolean) -> Unit)?,
     nav: SideFocus,
 ) {
+    val skin = LocalAppSkin.current
+    val reduced = reducedEffects
     var open by remember { mutableStateOf(false) }
     // Read while measuring: the widening re-lays the column out on each frame without composing it again.
     val width = animateDpAsState(if (open) TvExpandedWidth else TvCollapsedWidth, tween(effectMillis(180)), label = "tvNav")
     // Read while drawing: the fade redraws the column without composing it again.
     val opacity = animateFloatAsState(if (open) 1f else 0f, tween(effectMillis(180)), label = "tvNavBackground")
     val background = PlezyColors.Background
-    // In a texture of its own (the avatar's focus growth stays inside its padding): Android redraws the whole window on
-    // each frame the screen beside it scrolls, and the column is then one cached draw.
-    Row(Modifier.fillMaxHeight().zIndex(1f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+    val floating = !skin.isClassic && skin.floatingSidebar
+    val capsuleRadius = if (floating) skin.sidebarCollapsedRadius else 0.dp
+    val railShape = remember(capsuleRadius) { RoundedCornerShape(capsuleRadius) }
+    val floatingBrush = if (floating) {
+        remember(skin, background, open, reduced) { skin.floatingSidebarBrush(background, open, reduced) }
+    } else {
+        null
+    }
+    val surfaceModifier = when {
+        skin.isClassic -> Modifier
+            .fillMaxHeight()
+            .drawBehind { drawRect(background, alpha = opacity.value) }
+            .padding(horizontal = 12.dp, vertical = TvSafeVertical)
+        floating -> Modifier
+            .fillMaxHeight()
+            .padding(start = skin.sidebarStartMargin, top = skin.sidebarVerticalMargin, bottom = skin.sidebarVerticalMargin)
+            .then(if (!reduced) Modifier.shadow(14.dp, railShape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+            .clip(railShape)
+            .background(checkNotNull(floatingBrush), railShape)
+            .then(skin.sidebarBorderColor?.let { Modifier.border(1.dp, it, railShape) } ?: Modifier)
+            // 10dp start margin + 9dp*2 horizontal padding + 44dp icon slot = 72dp collapsed width (dead center).
+            .padding(horizontal = 9.dp, vertical = 14.dp)
+        else -> Modifier
+            .fillMaxHeight()
+            .background(skin.sidebarSurfaceBrush)
+            .drawBehind {
+                val edgeColor = skin.sidebarBorderColor ?: return@drawBehind
+                val x = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width - 1.dp.toPx()
+                drawLine(edgeColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+            }
+            .padding(horizontal = 12.dp, vertical = TvSafeVertical)
+    }
+    Row(
+        Modifier
+            .fillMaxHeight()
+            .zIndex(1f)
+            .then(if (!floating) Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else Modifier),
+    ) {
         Column(
             Modifier
                 .layout { measurable, constraints ->
@@ -874,9 +917,7 @@ private fun TvSideNavigation(
                     val placeable = measurable.measure(constraints.copy(minWidth = px, maxWidth = px))
                     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                 }
-                .fillMaxHeight()
-                .drawBehind { drawRect(background, alpha = opacity.value) }
-                .padding(horizontal = 12.dp, vertical = TvSafeVertical)
+                .then(surfaceModifier)
                 .onFocusChanged {
                     open = it.hasFocus
                     nav.focused = it.hasFocus
@@ -905,8 +946,14 @@ private fun TvSideNavigation(
             footer?.invoke(open, false)
         }
         // The screen under the open column dims towards it, eased so the dim shows no edge.
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val dimBrush = remember(background, rtl) {
+            val stops = fadeStops(background, 0f, 1f, from = 1f)
+            if (rtl) Brush.horizontalGradient(*stops, startX = Float.POSITIVE_INFINITY, endX = 0f)
+            else Brush.horizontalGradient(*stops)
+        }
         AnimatedVisibility(open, enter = fadeIn(tween(effectMillis(180))), exit = fadeOut(tween(effectMillis(180)))) {
-            Box(Modifier.width(96.dp).fillMaxHeight().background(Brush.horizontalGradient(*fadeStops(background, 0f, 1f, from = 1f))))
+            Box(Modifier.width(96.dp).fillMaxHeight().background(dimBrush))
         }
     }
 }
@@ -966,32 +1013,127 @@ private fun TvItem(
     subtitle: String? = null,
     onClick: () -> Unit,
 ) {
-    PlezySurface(
-        onClick = onClick,
-        // Collapsed, the column shows no label: the destination's name is its description.
-        modifier = modifier.fillMaxWidth().height(48.dp).layoutProbe(probe).then(if (open) Modifier else Modifier.semantics { contentDescription = label }),
-        shape = CircleShape,
-        color = if (selected) PlezyColors.SurfaceHigh else Color.Transparent,
-        contentColor = if (selected) PlezyColors.Text else PlezyColors.TextMuted,
-        role = Role.Tab,
-        selected = selected,
+    val skin = LocalAppSkin.current
+    if (skin.isClassic) {
+        PlezySurface(
+            onClick = onClick,
+            // Collapsed, the column shows no label: the destination's name is its description.
+            modifier = modifier.fillMaxWidth().height(48.dp).layoutProbe(probe).then(if (open) Modifier else Modifier.semantics { contentDescription = label }),
+            shape = CircleShape,
+            color = if (selected) PlezyColors.SurfaceHigh else Color.Transparent,
+            contentColor = if (selected) PlezyColors.Text else PlezyColors.TextMuted,
+            role = Role.Tab,
+            selected = selected,
+            contentAlignment = Alignment.CenterStart,
+            grows = false,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The icon keeps its place (the middle of the collapsed column) as the column widens.
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { icon(LocalContentColor.current) }
+                if (open) {
+                    Column(Modifier.padding(start = 8.dp, end = 16.dp)) {
+                        Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Clip)
+                        if (subtitle != null) {
+                            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = PlezyColors.MutedContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val interactions = remember { MutableInteractionSource() }
+    val bits = rememberInteractionBits(interactions)
+    val focused = (bits and InteractionFocused) != 0
+    val hovered = (bits and InteractionHovered) != 0
+    val pressed = (bits and InteractionPressed) != 0
+    val showFocus = focused && isFocusVisible()
+    val active = showFocus || (selected && !open)
+    val reduced = reducedEffects
+    val pillShape = when (skin.sidebarActiveStyle) {
+        SidebarActiveStyle.GOLD_LEFT_BAR -> GoldBarPillShape
+        SidebarActiveStyle.AMBER_PILL, SidebarActiveStyle.NEON_GRADIENT_PILL -> if (!open) CollapsedSkinPillShape else CircleShape
+        else -> CircleShape
+    }
+    val shadowAmbient = skin.sidebarActiveShadowAmbient
+    val shadowSpot = skin.sidebarActiveShadowSpot
+    val itemShadowModifier = if (active && !reduced && shadowAmbient != null && shadowSpot != null) {
+        Modifier.shadow(if (showFocus) 10.dp else 5.dp, pillShape, ambientColor = shadowAmbient, spotColor = shadowSpot)
+    } else {
+        Modifier
+    }
+    val fgColor = when {
+        active -> skin.sidebarActiveForegroundColor
+        selected -> PlezyColors.Primary
+        hovered || pressed -> PlezyColors.Text
+        else -> if (open) PlezyColors.Text.copy(alpha = 0.88f) else PlezyColors.TextMuted
+    }
+    val itemBgModifier = when {
+        !active && (hovered || pressed) -> Modifier.background(
+            PlezyColors.Text.copy(alpha = if (selected) 0.16f else if (pressed) 0.14f else 0.08f),
+            pillShape,
+        )
+        !active && selected -> Modifier.background(PlezyColors.Text.copy(alpha = 0.09f), pillShape)
+        !active -> Modifier
+        skin.sidebarActivePillBrush != null -> Modifier.background(skin.sidebarActivePillBrush, pillShape)
+        skin.sidebarActiveStyle == SidebarActiveStyle.AMBER_PILL ->
+            Modifier.background(skin.osdAccentColor.copy(alpha = if (showFocus) 1f else 0.94f), pillShape)
+        skin.sidebarActiveStyle == SidebarActiveStyle.GLASS_ORB ->
+            Modifier.background(Color.White.copy(alpha = if (showFocus) 0.96f else 0.90f), pillShape)
+        skin.sidebarActiveStyle == SidebarActiveStyle.GOLD_LEFT_BAR -> Modifier
+            .background(skin.osdAccentColor.copy(alpha = if (showFocus) 0.24f else 0.14f), pillShape)
+            .drawBehind {
+                val barW = 3.dp.toPx()
+                val padY = 8.dp.toPx()
+                val x = if (layoutDirection == LayoutDirection.Rtl) size.width - barW else 0f
+                drawRect(skin.osdAccentColor, Offset(x, padY), Size(barW, (size.height - padY * 2).coerceAtLeast(0f)))
+            }
+        else -> Modifier.background(PlezyColors.Primary, pillShape)
+    }
+    val activePointerModifier = if (active && !showFocus && (hovered || pressed)) {
+        Modifier.background(fgColor.copy(alpha = if (pressed) 0.16f else 0.08f), pillShape)
+    } else {
+        Modifier
+    }
+    val iconSlotSize = if (skin.floatingSidebar) 44.dp else 48.dp
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(iconSlotSize)
+            .layoutProbe(probe)
+            .then(if (open) Modifier else Modifier.semantics { contentDescription = label })
+            .then(itemShadowModifier)
+            .clip(pillShape)
+            .then(itemBgModifier)
+            .then(activePointerModifier)
+            .selectable(
+                selected = selected,
+                interactionSource = interactions,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.CenterStart,
-        grows = false,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // The icon keeps its place (the middle of the collapsed column) as the column widens.
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { icon(LocalContentColor.current) }
-            if (open) {
-                Column(Modifier.padding(start = 8.dp, end = 16.dp)) {
-                    Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Clip)
-                    if (subtitle != null) {
-                        Text(subtitle, style = MaterialTheme.typography.labelSmall, color = PlezyColors.MutedContent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        CompositionLocalProvider(LocalContentColor provides fgColor) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(iconSlotSize), contentAlignment = Alignment.Center) { icon(fgColor) }
+                if (open) {
+                    Column(Modifier.padding(start = 6.dp, end = 14.dp)) {
+                        Text(label, color = fgColor, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (subtitle != null) {
+                            Text(subtitle, color = fgColor.copy(alpha = if (active) 0.85f else 0.72f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private val GoldBarPillShape = RoundedCornerShape(10.dp)
+private val CollapsedSkinPillShape = RoundedCornerShape(14.dp)
 
 /** [this] destination's icon in the bar, the rail and the TV column. */
 internal fun TopLevelDestination.icon(): ImageVector = when (this) {

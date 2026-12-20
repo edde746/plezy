@@ -46,20 +46,50 @@ class ThemePickerPageTest {
     }
 
     @Test
-    fun aBuildWithoutThePerksListsOnlyTheBuiltIns() = runTest {
+    fun aBuildWithoutThePerksListsBuiltInsThenModernSkinsOnCompose() = runTest {
         val picker = picker(available = false, unlocked = false)
         val groups = picker.store.state.value.groups
-        assertEquals(listOf("built_in"), groups.map { it.id })
-        assertNull(groups.single().header)
-        assertEquals(listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED), picker.rows.map { it.mode })
+        assertEquals(listOf("built_in", "skins"), groups.map { it.id })
+        assertEquals(T.themeEditor.builtIn, groups[0].header)
+        assertEquals(T.themeEditor.skins, groups[1].header)
+        assertEquals(
+            listOf(
+                ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED,
+                ThemeMode.SOLARIS, ThemeMode.AMBIENT_CHROMA, ThemeMode.CINEMA_NOIR, ThemeMode.NEON_HORIZON, ThemeMode.LIQUID_GLASS,
+            ),
+            picker.rows.map { it.mode },
+        )
         assertTrue(picker.rows.none { it.locked })
+    }
+
+    @Test
+    fun appleTargetsHideComposeModernSkins() = runTest {
+        val appleTv = SettingsPlatform(os = "tvOS", isTv = true, formFactor = FormFactor.TV, appleTv = true, hasFileDialogs = false)
+        val withoutPerks = picker(available = false, unlocked = false, platform = appleTv)
+        assertEquals(listOf("built_in"), withoutPerks.store.state.value.groups.map { it.id })
+        assertNull(withoutPerks.store.state.value.groups.single().header)
+        assertEquals(listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED), withoutPerks.rows.map { it.mode })
+
+        val withPerks = picker(available = true, unlocked = true, platform = appleTv)
+        assertEquals(listOf("built_in", "presets", "custom"), withPerks.store.state.value.groups.map { it.id })
+        assertEquals(T.themeEditor.builtIn, withPerks.store.state.value.groups[0].header)
+        val skins = setOf(ThemeMode.SOLARIS, ThemeMode.AMBIENT_CHROMA, ThemeMode.CINEMA_NOIR, ThemeMode.NEON_HORIZON, ThemeMode.LIQUID_GLASS)
+        assertTrue(withPerks.rows.none { it.mode in skins })
+
+        for (appleOs in listOf("iOS", "macOS")) {
+            val apple = picker(platform = SettingsPlatform(os = appleOs))
+            assertFalse("skins" in apple.store.state.value.groups.map { it.id }, appleOs)
+        }
     }
 
     @Test
     fun aLockedBuildLocksEveryPerkAndTheSheetDecides() = runTest {
         val picker = picker(unlocked = false)
         for (mode in perks) assertTrue(picker.row(mode).locked, mode.name)
-        for (mode in listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED)) assertFalse(picker.row(mode).locked, mode.name)
+        for (mode in listOf(
+            ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED,
+            ThemeMode.SOLARIS, ThemeMode.AMBIENT_CHROMA, ThemeMode.CINEMA_NOIR, ThemeMode.NEON_HORIZON, ThemeMode.LIQUID_GLASS,
+        )) assertFalse(picker.row(mode).locked, mode.name)
         assertTrue(picker.row(ThemeMode.CUSTOM).locked)
 
         picker.store.choose(ThemeMode.EMBER)

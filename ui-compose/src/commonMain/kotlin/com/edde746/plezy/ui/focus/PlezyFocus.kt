@@ -10,11 +10,13 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.LocalPlezyColors
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyDimens
 import dev.edde746.focus.FocusLook
 import dev.edde746.focus.KeyboardOnSelect
+import dev.edde746.focus.LocalFocusRingColor
 import dev.edde746.focus.PrimaryInput
 
 /*
@@ -34,11 +36,12 @@ import dev.edde746.focus.PrimaryInput
 @ReadOnlyComposable
 internal fun plezyFocusLook(): FocusLook {
     val dimens = LocalPlezyDimens.current
+    val modernSkin = !LocalAppSkin.current.isClassic
     return FocusLook(
         ring = dimens.focusRing,
         artworkScale = dimens.posterFocusScale,
         controlScale = dimens.controlFocusScale,
-        ringColor = LocalContentColor,
+        ringColor = if (modernSkin) LocalFocusRingColor else LocalContentColor,
         insetRingColor = LocalPlezyColors.current.onFocusFill(dimens.focusGrows),
         animate = !LocalArtworkDisplay.current.reduced,
     )

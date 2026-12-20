@@ -104,6 +104,11 @@ class AppSettingsTest {
         assertEquals(30, settings.value(AppSettings.playNextCountdown))
         settings.set(AppSettings.defaultPlaybackSpeed, 12.0)
         assertEquals(8.0, settings.value(AppSettings.defaultPlaybackSpeed))
+        settings.set(AppSettings.posterGlassOpacity, 0)
+        assertEquals("5", data.storedJson("poster_glass_opacity"))
+        assertEquals(5, settings.value(AppSettings.posterGlassOpacity))
+        data.store("poster_glass_opacity", "99")
+        assertEquals(60, settings.value(AppSettings.posterGlassOpacity))
     }
 
     // ---- Tolerant reads -------------------------------------------------------------------------------------------

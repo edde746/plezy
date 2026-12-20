@@ -2,6 +2,8 @@ package com.edde746.plezy.ui.player
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -72,7 +74,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -102,6 +106,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
@@ -141,14 +146,24 @@ import com.edde746.plezy.presentation.watch.PlayerWatchUi
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
+import com.edde746.plezy.ui.components.InteractionFocused
+import com.edde746.plezy.ui.components.InteractionHovered
+import com.edde746.plezy.ui.components.InteractionPressed
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.beyond
+import com.edde746.plezy.ui.components.rememberInteractionBits
+import dev.edde746.focus.focusGrowth
 import dev.edde746.focus.isFocusVisible
+import dev.edde746.focus.overlayOpener
+import dev.edde746.focus.rememberHitTarget
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.image.reducedEffects
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
+import com.edde746.plezy.ui.theme.skinOsdPanel
 import com.edde746.plezy.ui.cast.CastingFromLine
 import com.edde746.plezy.ui.cast.LocalCastSender
 import com.edde746.plezy.ui.cast.castIcon
@@ -326,6 +341,12 @@ internal fun PlayerTopBar(
         }
     }
     SideEffect { movedHolder.buttons = moved }
+    val skin = LocalAppSkin.current
+    val reduced = reducedEffects
+    val floatingTopBar = !skin.isClassic && skin.floatingOsd && !menus
+    val compactTopPill = floatingTopBar && skin.compactTopPill
+    val fullTopPanel = floatingTopBar && !skin.compactTopPill
+    val panelBottomExtraPx = with(LocalDensity.current) { if (fullTopPanel) 9.dp.toPx() else 0f }
     fun report() {
         if (!state.controlsVisible) return
         val close = parts.bounds(CLOSE) ?: return
@@ -335,7 +356,7 @@ internal fun PlayerTopBar(
         val leading = if (ltr) title.right else width - title.left
         val trailingPart = parts.bounds(TRAILING)?.takeIf { it.width > 0f }
         val trailing = trailingPart?.let { if (ltr) width - it.left else it.right } ?: 0f
-        val bottom = maxOf(close.bottom, title.bottom, trailingPart?.bottom ?: 0f)
+        val bottom = maxOf(close.bottom, title.bottom, trailingPart?.bottom ?: 0f) + panelBottomExtraPx
         onReach(TopBarReach(leading.roundToInt(), trailing.roundToInt(), close.center.y.roundToInt(), bottom.roundToInt()))
     }
     // A part that goes (the room pill, as the room ends) lays nothing out: it's left out from the next frame.
@@ -345,19 +366,24 @@ internal fun PlayerTopBar(
             .fillMaxWidth()
             .onSizeChanged { barWidth = it.width }
             .then(parts.bar(::report))
-            .padding(start = metrics.edge - metrics.inset, end = metrics.edge - if (menus) metrics.inset else 0.dp, top = metrics.vertical, bottom = metrics.vertical * 2),
+            .padding(
+                start = metrics.edge - metrics.inset,
+                end = metrics.edge - if (menus || fullTopPanel) metrics.inset else 0.dp,
+                top = metrics.vertical,
+                bottom = metrics.vertical * 2,
+            )
+            .then(
+                if (fullTopPanel) {
+                    Modifier.skinOsdPanel(skin, reducedEffects = reduced).padding(horizontal = 14.dp, vertical = 8.dp)
+                } else {
+                    Modifier
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        PlayerButton(
-            PlezyIcons.ArrowBack,
-            T.nav.player.close,
-            onClick = { onCommand(PlayerCommand.Close) },
-            modifier = parts.part(CLOSE, ::report),
-            probe = "player.back",
-        )
-        Box(Modifier.weight(1f).onSizeChanged { titleWidth = it.width }) {
-            Column(parts.part(TITLE, ::report).layoutProbe("player.title", reportsFocus = false)) {
+        val leadingTitle: @Composable (Modifier) -> Unit = { titleModifier ->
+            Column(titleModifier.layoutProbe("player.title", reportsFocus = false)) {
                 Text(
                     state.title,
                     style = titleStyle,
@@ -374,6 +400,35 @@ internal fun PlayerTopBar(
                     )
                 }
                 castingFrom?.let { CastingFromLine(it, "player.castingFrom", Modifier.padding(top = 2.dp), color = PlezyColors.OnVideo) }
+            }
+        }
+        val backButton: @Composable () -> Unit = {
+            PlayerButton(
+                PlezyIcons.ArrowBack,
+                T.nav.player.close,
+                onClick = { onCommand(PlayerCommand.Close) },
+                modifier = parts.part(CLOSE, ::report),
+                probe = "player.back",
+            )
+        }
+        if (compactTopPill) {
+            Box(Modifier.weight(1f).onSizeChanged { titleWidth = it.width }) {
+                Row(
+                    Modifier
+                        .then(parts.part(TITLE, ::report))
+                        .skinOsdPanel(skin, shapeOverride = CircleShape, reducedEffects = reduced)
+                        .padding(start = 6.dp, end = 20.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    backButton()
+                    leadingTitle(Modifier)
+                }
+            }
+        } else {
+            backButton()
+            Box(Modifier.weight(1f).onSizeChanged { titleWidth = it.width }) {
+                leadingTitle(parts.part(TITLE, ::report))
             }
         }
         Row(parts.part(TRAILING, ::report), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -482,10 +537,13 @@ internal fun PlayerBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val metrics = rememberPlayerMetrics()
+    val skin = LocalAppSkin.current
+    val reduced = reducedEffects
     val formFactor = LocalWindowLayout.current.formFactor
     val desktop = formFactor == FormFactor.DESKTOP
     val handheld = formFactor == FormFactor.HANDHELD
     val strip = metrics.tv && state.hasStripContent
+    val skinnedBottomPanel = !handheld && !skin.isClassic
     val parts = remember { BarParts() }
     fun report() {
         val topRow = parts.bounds(TOP_ROW) ?: return
@@ -512,66 +570,93 @@ internal fun PlayerBottomBar(
                 probe = "player.strip",
             )
         }
-        if (state.showsTimeline) {
-            TimelineRow(
-                timeline,
-                liveWindow = state.mode == PlaybackMode.LIVE_WINDOW,
-                seekable = state.canSeek,
-                endsAt = state.mode == PlaybackMode.VIDEO,
-                stacked = handheld,
-                onCommand = onCommand,
-                onTimelineFocusChanged = onTimelineFocusChanged,
-                modifier = parts.part(TOP_ROW, ::report).padding(horizontal = metrics.inset),
-                onVertical = { up ->
-                    when {
-                        !up -> focus.playPause.requestFocus()
-                        state.prompt != null && focus.prompt.requestFocus() -> true
-                        else -> {
-                            onCommand(PlayerCommand.HideControls)
+        val onTimelineVertical: (Boolean) -> Boolean = { up ->
+            when {
+                !up -> focus.playPause.requestFocus()
+                state.prompt != null && focus.prompt.requestFocus() -> true
+                else -> {
+                    onCommand(PlayerCommand.HideControls)
+                    true
+                }
+            }
+        }
+        if (handheld) {
+            if (state.showsTimeline) {
+                TimelineRow(
+                    timeline,
+                    liveWindow = state.mode == PlaybackMode.LIVE_WINDOW,
+                    seekable = state.canSeek,
+                    endsAt = state.mode == PlaybackMode.VIDEO,
+                    stacked = true,
+                    onCommand = onCommand,
+                    onTimelineFocusChanged = onTimelineFocusChanged,
+                    modifier = parts.part(TOP_ROW, ::report).padding(horizontal = metrics.inset),
+                    onVertical = onTimelineVertical,
+                )
+            }
+            if (state.mode == PlaybackMode.LIVE_WINDOW) LiveLabel(timeline, onGoToLive = { onCommand(PlayerCommand.GoToLive) })
+            return@Column
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (skinnedBottomPanel) {
+                        parts.part(TOP_ROW, ::report)
+                            .skinOsdPanel(skin, reducedEffects = reduced)
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
+            verticalArrangement = Arrangement.spacedBy(if (skinnedBottomPanel) 8.dp else 0.dp),
+        ) {
+            if (state.showsTimeline) {
+                TimelineRow(
+                    timeline,
+                    liveWindow = state.mode == PlaybackMode.LIVE_WINDOW,
+                    seekable = state.canSeek,
+                    endsAt = state.mode == PlaybackMode.VIDEO,
+                    stacked = false,
+                    onCommand = onCommand,
+                    onTimelineFocusChanged = onTimelineFocusChanged,
+                    modifier = (if (skinnedBottomPanel) Modifier else parts.part(TOP_ROW, ::report)).padding(horizontal = metrics.inset),
+                    onVertical = onTimelineVertical,
+                )
+            }
+            ButtonRow(
+                gap = metrics.gap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (state.showsTimeline || skinnedBottomPanel) Modifier else parts.part(TOP_ROW, ::report))
+                    .onKeyEvent {
+                        // Down from the row: the chapters and the queue, where there are any.
+                        if (strip && it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown) {
+                            onCommand(PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP))
                             true
+                        } else {
+                            false
                         }
+                    },
+                transport = {
+                    // Time runs left to right on the timeline in every language, and so does the transport under it.
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
+                            Transport(state, timeline, focus, onCommand, tooltips = desktop)
+                        }
+                    }
+                },
+                menus = {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(metrics.gap),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MenuRow(state, focus.menuButtons, onCommand, hideStripItems = strip)
                     }
                 },
             )
         }
-        if (handheld) {
-            // The transport is centred over the video ([CentreTransport]) and the menus are in the top bar; with a live
-            // window, the go-to-live label stays here (live without one, the top bar's LIVE says it).
-            if (state.mode == PlaybackMode.LIVE_WINDOW) LiveLabel(timeline, onGoToLive = { onCommand(PlayerCommand.GoToLive) })
-            return@Column
-        }
-        ButtonRow(
-            gap = metrics.gap,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (state.showsTimeline) Modifier else parts.part(TOP_ROW, ::report))
-                .onKeyEvent {
-                    // Down from the row: the chapters and the queue, where there are any.
-                    if (strip && it.type == KeyEventType.KeyDown && it.key == Key.DirectionDown) {
-                        onCommand(PlayerCommand.OpenMenu(PlayerMenu.CONTENT_STRIP))
-                        true
-                    } else {
-                        false
-                    }
-                },
-            transport = {
-                // Time runs left to right on the timeline in every language, and so does the transport under it.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(metrics.gap)) {
-                        Transport(state, timeline, focus, onCommand, tooltips = desktop)
-                    }
-                }
-            },
-            menus = {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(metrics.gap, Alignment.End),
-                    verticalArrangement = Arrangement.spacedBy(metrics.gap),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MenuRow(state, focus.menuButtons, onCommand, hideStripItems = strip)
-                }
-            },
-        )
     }
 }
 
@@ -1381,17 +1466,43 @@ private fun ScrubBar(
             .padding(horizontal = reach),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val barHeight = when {
-            focused -> 8.dp
-            active -> 6.dp
-            else -> 4.dp
+        val skin = LocalAppSkin.current
+        val reduced = reducedEffects
+        val barHeight = if (skin.isClassic) {
+            when {
+                focused -> 8.dp
+                active -> 6.dp
+                else -> 4.dp
+            }
+        } else {
+            when {
+                focused -> maxOf(skin.timelineTrackHeight + 2.dp, 10.dp)
+                active -> maxOf(skin.timelineTrackHeight, 8.dp)
+                else -> skin.timelineTrackHeight
+            }
         }
         val chapters = timeline.chapters
+        val timelineBrush = skin.timelineBrush
         Canvas(Modifier.fillMaxWidth().height(barHeight)) {
             val radius = CornerRadius(size.height / 2)
             drawRoundRect(PlezyColors.ProgressTrack, cornerRadius = radius)
             drawRoundRect(PlezyColors.ProgressTrack, size = Size(size.width * timeline.buffered.coerceIn(0f, 1f), size.height), cornerRadius = radius)
-            drawRoundRect(PlezyColors.OnVideo, size = Size(size.width * played(), size.height), cornerRadius = radius)
+            val playedWidth = size.width * played()
+            if (playedWidth > 0f) {
+                if (timelineBrush != null) {
+                    drawRoundRect(
+                        brush = timelineBrush,
+                        size = Size(playedWidth, size.height),
+                        cornerRadius = radius,
+                    )
+                } else {
+                    drawRoundRect(
+                        color = PlezyColors.OnVideo,
+                        size = Size(playedWidth, size.height),
+                        cornerRadius = radius,
+                    )
+                }
+            }
             // Chapter starts as gaps in the bar.
             val gap = 2.dp.toPx()
             for (mark in chapters) {
@@ -1404,12 +1515,14 @@ private fun ScrubBar(
             active -> ScrubThumbActive
             else -> ScrubThumb
         }
-        // Focus (scrubbing with the keys) haloes the thumb, hugging it.
-        if (focused) {
-            val halo = thumb + 12.dp
-            Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * played() - (halo / 2).toPx() }.size(halo).background(PlezyColors.OnVideo.copy(alpha = 0.24f), CircleShape))
+        // Focus (or active modern skin when visual effects are not reduced) haloes the thumb with a skin-tinted glow.
+        if (focused || (!skin.isClassic && !reduced)) {
+            val halo = thumb + if (focused) 14.dp else 8.dp
+            val haloColor = if (skin.isClassic) PlezyColors.OnVideo.copy(alpha = 0.24f) else skin.timelineThumbGlowColor.copy(alpha = if (focused) 0.36f else 0.18f)
+            Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * played() - (halo / 2).toPx() }.size(halo).background(haloColor, CircleShape))
         }
-        Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * played() - (thumb / 2).toPx() }.size(thumb).background(PlezyColors.OnVideo, CircleShape))
+        val thumbColor = if (skin.isClassic) PlezyColors.OnVideo else skin.timelineThumbColor
+        Box(Modifier.graphicsLayer { translationX = maxWidth.toPx() * played() - (thumb / 2).toPx() }.size(thumb).background(thumbColor, CircleShape))
         (scrub ?: timeline.hover)?.let { tip -> ScrubBubble(tip, anchorX = maxWidth * tip.progress.coerceIn(0f, 1f), maxWidth = maxWidth) }
     }
     // A bar that goes (the controls hiding) takes its hover with it.
@@ -1541,10 +1654,107 @@ internal fun PlayerButton(
         return
     }
     val metrics = rememberPlayerMetrics()
+    val skin = LocalAppSkin.current
+    val buttonSize = if (size.isSpecified) size else if (large) metrics.playButton else metrics.button
+    val glyph = if (iconSize.isSpecified) iconSize else if (large) metrics.playIcon else metrics.icon
+    val handheld = LocalWindowLayout.current.formFactor == FormFactor.HANDHELD
+    if (!skin.isClassic && !handheld && background == Color.Transparent) {
+        val interactions = remember { MutableInteractionSource() }
+        val bits = rememberInteractionBits(interactions)
+        val focused = (bits and InteractionFocused) != 0 && isFocusVisible()
+        val hovered = (bits and InteractionHovered) != 0
+        val pressed = (bits and InteractionPressed) != 0
+        val target = rememberHitTarget()
+        val colors = skin.osdButtons
+        val shape: Shape = if (large) colors.largeShape else colors.regularShape
+        val usable = enabled && available
+        val pointerActive = usable && !focused && (hovered || pressed)
+        val activeGlow = usable && (focused || hovered || pressed)
+        val fillBrush: Brush? = when {
+            !usable -> null
+            focused -> colors.focusedBrush
+            large -> colors.largeBrush
+            else -> null
+        }
+        val fillColor: Color = when {
+            !usable && focused -> colors.activeFill
+            !usable -> colors.restFill.copy(alpha = colors.restFill.alpha * 0.55f)
+            focused && colors.focusedFill != Color.Transparent -> colors.focusedFill
+            large && colors.largeFill != Color.Transparent -> colors.largeFill
+            selected -> colors.selectedFill
+            activeGlow -> colors.activeFill
+            filled -> colors.filledFill
+            else -> colors.restFill
+        }
+        val borderColor: Color = when {
+            !usable && focused -> colors.focusedBorder.copy(alpha = 0.85f)
+            !usable -> colors.restBorder.copy(alpha = colors.restBorder.alpha * 0.5f)
+            focused -> colors.focusedBorder
+            pointerActive && large -> colors.focusedBorder.copy(alpha = if (pressed) 0.90f else 0.72f)
+            large -> colors.largeBorder
+            pointerActive -> colors.focusedBorder.copy(alpha = if (pressed) 0.70f else 0.45f)
+            else -> colors.restBorder
+        }
+        val iconTint: Color = when {
+            !usable -> colors.restIcon
+            focused -> colors.focusedIcon
+            large -> colors.largeIcon
+            else -> colors.restIcon
+        }
+        val pointerOverlay = if (pointerActive && (large || selected)) {
+            Modifier.background(iconTint.copy(alpha = if (pressed) 0.18f else 0.10f), shape)
+        } else {
+            Modifier
+        }
+        Box(
+            modifier = modifier
+                .size(buttonSize)
+                .focusGrowth(shape, ring = false, grows = true)
+                .then(if (probe != null) Modifier.layoutProbe(probe) else Modifier)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .semantics {
+                    if (selected) this.selected = true
+                    (value ?: checked?.let { if (it) T.player.options.on else T.player.options.off })?.let { stateDescription = it }
+                    if (!available) disabled()
+                }
+                .overlayOpener()
+                .then(target?.bounds ?: Modifier)
+                .combinedClickable(
+                    interactionSource = interactions,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = { if (available) onClick() },
+                )
+                .then(target?.square ?: Modifier)
+                .clip(shape)
+                .then(if (fillBrush != null) Modifier.background(fillBrush, shape) else Modifier.background(fillColor, shape))
+                .then(pointerOverlay)
+                .border(if (focused) 2.dp else if (large) 1.5.dp else 1.dp, borderColor, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayerButtonContent(
+                icon = icon,
+                label = label,
+                glyph = glyph,
+                tint = when {
+                    usable -> iconTint
+                    focused -> iconTint.copy(alpha = 0.55f)
+                    else -> iconTint.copy(alpha = UnavailableAlpha)
+                },
+                dotColor = if (focused && usable) iconTint else skin.osdAccentColor,
+                dotPadding = metrics.inset / 2,
+                busy = busy,
+                adjusted = adjusted,
+                probe = probe,
+            )
+        }
+        return
+    }
     PlezySurface(
         onClick = { if (available) onClick() },
         modifier = modifier
-            .size(if (size.isSpecified) size else if (large) metrics.playButton else metrics.button)
+            .size(buttonSize)
             .then(if (probe != null) Modifier.layoutProbe(probe) else Modifier)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .semantics {
@@ -1565,24 +1775,48 @@ internal fun PlayerButton(
         hitTarget = true,
     ) {
         val content = LocalContentColor.current
-        val glyph = if (iconSize.isSpecified) iconSize else if (large) metrics.playIcon else metrics.icon
-        Icon(
-            icon,
-            contentDescription = label,
-            Modifier.size(glyph).alpha(if (busy) 0f else 1f),
-            tint = if (available) content else content.copy(alpha = UnavailableAlpha),
+        PlayerButtonContent(
+            icon = icon,
+            label = label,
+            glyph = glyph,
+            tint = if (enabled && available) content else content.copy(alpha = UnavailableAlpha),
+            dotColor = content,
+            dotPadding = metrics.inset / 2,
+            busy = busy,
+            adjusted = adjusted,
+            probe = probe,
         )
-        if (busy) PlayerLoadingIndicator(glyph, Modifier.then(if (probe != null) Modifier.layoutProbe("$probe.busy", reportsFocus = false) else Modifier))
-        if (adjusted) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(metrics.inset / 2)
-                    .size(6.dp)
-                    .background(content, CircleShape)
-                    .then(if (probe != null) Modifier.layoutProbe("$probe.adjusted", reportsFocus = false) else Modifier),
-            )
-        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.PlayerButtonContent(
+    icon: ImageVector,
+    label: String,
+    glyph: Dp,
+    tint: Color,
+    dotColor: Color,
+    dotPadding: Dp,
+    busy: Boolean,
+    adjusted: Boolean,
+    probe: String?,
+) {
+    Icon(
+        icon,
+        contentDescription = label,
+        Modifier.size(glyph).alpha(if (busy) 0f else 1f),
+        tint = tint,
+    )
+    if (busy) PlayerLoadingIndicator(glyph, Modifier.then(if (probe != null) Modifier.layoutProbe("$probe.busy", reportsFocus = false) else Modifier))
+    if (adjusted) {
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(dotPadding)
+                .size(6.dp)
+                .background(dotColor, CircleShape)
+                .then(if (probe != null) Modifier.layoutProbe("$probe.adjusted", reportsFocus = false) else Modifier),
+        )
     }
 }
 

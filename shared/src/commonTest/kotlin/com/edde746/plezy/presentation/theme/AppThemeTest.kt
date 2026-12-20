@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.theme
 
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.CustomThemePalette
 import com.edde746.plezy.settings.GridSpacing
 import com.edde746.plezy.settings.ThemeMode
@@ -138,5 +139,37 @@ class AppearanceTest {
             assertFalse(appearance.automotive)
             assertEquals(1.0, appearance.uiScale)
         }
+    }
+
+    @Test
+    fun posterGlassDefaultsOnOnlyForLiquidGlassAndHonoursOverridesAndClampsOpacity() {
+        assertTrue(AppSettings.posterGlassEnabled(null, ThemeMode.LIQUID_GLASS))
+        assertTrue(AppSettings.posterGlassEnabled(true, ThemeMode.LIQUID_GLASS))
+        assertFalse(AppSettings.posterGlassEnabled(false, ThemeMode.LIQUID_GLASS))
+
+        assertFalse(AppSettings.posterGlassEnabled(null, ThemeMode.OLED))
+        assertTrue(AppSettings.posterGlassEnabled(true, ThemeMode.OLED))
+        assertFalse(AppSettings.posterGlassEnabled(false, ThemeMode.OLED))
+        assertFalse(AppSettings.posterGlassEnabled(null, ThemeMode.SOLARIS))
+
+        val liquidDefault = Appearance.of(AppearanceSettings(themeMode = ThemeMode.LIQUID_GLASS), FormFactor.TV, supporterUnlocked = false)
+        assertTrue(liquidDefault.posterGlassEffect)
+        assertEquals(25, liquidDefault.posterGlassOpacity)
+
+        val liquidOff = Appearance.of(
+            AppearanceSettings(themeMode = ThemeMode.LIQUID_GLASS, posterGlassEffect = false, posterGlassOpacity = 0),
+            FormFactor.TV,
+            supporterUnlocked = false,
+        )
+        assertFalse(liquidOff.posterGlassEffect)
+        assertEquals(AppSettings.POSTER_GLASS_OPACITY_RANGE.first, liquidOff.posterGlassOpacity)
+
+        val oledOn = Appearance.of(
+            AppearanceSettings(themeMode = ThemeMode.OLED, posterGlassEffect = true, posterGlassOpacity = 100),
+            FormFactor.TV,
+            supporterUnlocked = false,
+        )
+        assertTrue(oledOn.posterGlassEffect)
+        assertEquals(AppSettings.POSTER_GLASS_OPACITY_RANGE.last, oledOn.posterGlassOpacity)
     }
 }

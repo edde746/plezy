@@ -80,6 +80,7 @@ import com.edde746.plezy.ui.focus.tvRow
 import com.edde746.plezy.ui.navigation.NavigationBackdrop
 import com.edde746.plezy.ui.navigation.clipToNavigation
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import androidx.compose.foundation.shape.CircleShape
@@ -414,6 +415,8 @@ private fun TvEpisodeDetails(episode: EpisodeRowUi, modifier: Modifier) {
 private fun TvEpisodeCard(episode: EpisodeRowUi, focus: FocusMemory, intents: DetailIntents, onFocused: () -> Unit) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
+    val skin = LocalAppSkin.current
+    val thumbnailShape = if (skin.isClassic) ThumbnailShape else skin.cardShape
     val openMenu = { intents.openEpisodeMenu(episode.id) }
     Box(
         Modifier
@@ -428,7 +431,7 @@ private fun TvEpisodeCard(episode: EpisodeRowUi, focus: FocusMemory, intents: De
         EpisodeThumbnail(
             episode.thumb,
             episode.blurThumb,
-            Modifier.fillMaxWidth().focusRing(ThumbnailShape, focused),
+            Modifier.fillMaxWidth().focusRing(thumbnailShape, focused),
             watched = episode.watched,
             progress = episode.progress?.toFloat(),
         )

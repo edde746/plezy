@@ -61,6 +61,7 @@ import com.edde746.plezy.ui.components.reorderHandle
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
@@ -156,12 +157,18 @@ internal fun SettingToggleItem(
     contentTitle: Boolean = false,
     tickBox: Boolean = false,
 ) {
+    val compactTv = LocalPlezyDimens.current.focusGrows && !LocalAppSkin.current.isClassic
     PlezyToggleSurface(
         row.checked, onChange, modifier.fillMaxWidth(), shape = shape, enabled = row.enabled,
         role = if (tickBox) Role.Checkbox else Role.Switch,
     ) {
         Row(
-            Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.heightIn(min = if (compactTv) 48.dp else 56.dp).padding(
+                start = 16.dp,
+                end = 12.dp,
+                top = if (compactTv) 8.dp else 10.dp,
+                bottom = if (compactTv) 8.dp else 10.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {

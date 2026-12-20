@@ -753,4 +753,22 @@ class SettingsBackupTest {
         assertTrue("watch_party_relay_url" in backup.resetAll())
         assertNull(stored("watch_party_relay_url"))
     }
+
+    @Test
+    fun modernSkinsAndPosterGlassSettingsRoundTripInBackup() = runTest {
+        seed(
+            "theme_mode" to str("solaris"),
+            "poster_glass_effect" to "true",
+            "poster_glass_opacity" to "35",
+            "poster_glass_light_direction" to str("topRight"),
+        )
+
+        val file = exportFile()
+        clear()
+        assertEquals(ImportResult(keysImported = 4, keysSkipped = 0), import(file))
+        assertEquals(str("solaris"), stored("theme_mode"))
+        assertEquals("true", stored("poster_glass_effect"))
+        assertEquals("35", stored("poster_glass_opacity"))
+        assertEquals(str("topRight"), stored("poster_glass_light_direction"))
+    }
 }

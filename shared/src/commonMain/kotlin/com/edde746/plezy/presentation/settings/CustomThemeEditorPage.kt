@@ -263,6 +263,7 @@ class CustomThemeEditorPage internal constructor(
     companion object {
         /** The themes Start from and the quick swatches take colours from. */
         private val SOURCES = listOf(
+            ThemeMode.SOLARIS, ThemeMode.AMBIENT_CHROMA, ThemeMode.CINEMA_NOIR, ThemeMode.NEON_HORIZON, ThemeMode.LIQUID_GLASS,
             ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED, ThemeMode.EMBER, ThemeMode.GLACIER, ThemeMode.FOREST, ThemeMode.PLUM, ThemeMode.PAPER,
         )
 

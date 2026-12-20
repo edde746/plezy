@@ -22,12 +22,12 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
 /**
- * Appearance → Theme: the free built-ins, then, where the Supporter perks are offered, the presets and
- * Custom. The radio follows what paints ([AppTheme.resolve]); a stored perk that is locked says it is still saved. A
- * pick applies at once; one that fails to store keeps the theme before it and says "Could not save changes. Try
- * again." over the app ([notifyError]). A locked perk asks for the Supporter sheet first and applies only if it
- * unlocked the perks. Custom is one row: it selects the custom theme (once one is saved) and opens its editor, which
- * stores the theme on Save.
+ * Appearance → Theme: the free built-ins, on Compose targets the free modern skins, then, where the Supporter perks
+ * are offered, the presets and Custom. The radio follows what paints ([AppTheme.resolve]); a stored perk that is
+ * locked says it is still saved. A pick applies at once; one that fails to store keeps the theme before it and says
+ * "Could not save changes. Try again." over the app ([notifyError]). A locked perk asks for the Supporter sheet first
+ * and applies only if it unlocked the perks. Custom is one row: it selects the custom theme (once one is saved) and
+ * opens its editor, which stores the theme on Save.
  */
 class ThemePickerPage internal constructor(
     private val settings: DeviceSettingsRepository,
@@ -118,8 +118,13 @@ class ThemePickerPage internal constructor(
             },
             value = if (mode == ThemeMode.CUSTOM && customPalette == null) T.themeEditor.customEmpty else null,
         )
+        val composeUi = facts.value.composeUi
+        val showBuiltInHeader = composeUi || perks.available
         val groups = buildList {
-            add(ThemeGroup("built_in", if (perks.available) T.themeEditor.builtIn else null, BUILT_IN.map(::row)))
+            add(ThemeGroup("built_in", if (showBuiltInHeader) T.themeEditor.builtIn else null, BUILT_IN.map(::row)))
+            if (composeUi) {
+                add(ThemeGroup("skins", T.themeEditor.skins, SKINS.map(::row)))
+            }
             if (perks.available) {
                 add(ThemeGroup("presets", T.themeEditor.presets, PRESETS.map(::row)))
                 // Its one row is named Custom: a heading would say it twice.
@@ -130,20 +135,18 @@ class ThemePickerPage internal constructor(
     }
 
     companion object {
+        private val SKINS = listOf(
+            ThemeMode.SOLARIS,
+            ThemeMode.AMBIENT_CHROMA,
+            ThemeMode.CINEMA_NOIR,
+            ThemeMode.NEON_HORIZON,
+            ThemeMode.LIQUID_GLASS,
+        )
         private val BUILT_IN = listOf(ThemeMode.SYSTEM, ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.OLED)
         private val PRESETS = listOf(ThemeMode.EMBER, ThemeMode.GLACIER, ThemeMode.FOREST, ThemeMode.PLUM, ThemeMode.PAPER)
 
-        /** A built-in or preset theme's palette; System's is its light half ([ThemeRowUi.splitPalette] the dark). */
-        internal fun paletteOf(mode: ThemeMode): Palette? = when (mode) {
-            ThemeMode.SYSTEM, ThemeMode.LIGHT -> Palette.LIGHT
-            ThemeMode.DARK -> Palette.DARK
-            ThemeMode.OLED -> Palette.OLED
-            ThemeMode.EMBER -> Palette.EMBER
-            ThemeMode.GLACIER -> Palette.GLACIER
-            ThemeMode.FOREST -> Palette.FOREST
-            ThemeMode.PLUM -> Palette.PLUM
-            ThemeMode.PAPER -> Palette.PAPER
-            ThemeMode.CUSTOM -> null
-        }
+        /** A built-in, modern skin, or preset theme's palette; System's is its light half ([ThemeRowUi.splitPalette] the dark). */
+        internal fun paletteOf(mode: ThemeMode): Palette? =
+            if (mode == ThemeMode.SYSTEM) Palette.LIGHT else AppTheme.paletteOf(mode)
     }
 }

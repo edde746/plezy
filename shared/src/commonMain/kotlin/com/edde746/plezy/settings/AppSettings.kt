@@ -65,6 +65,7 @@ object AppSettings {
     val PLAYBACK_SPEED_RANGE: ClosedFloatingPointRange<Double> = 0.25..8.0
     val VIDEO_ZOOM_RANGE: ClosedFloatingPointRange<Double> = 0.5..2.0
     val LIBRARY_DENSITY_RANGE: IntRange = 1..5
+    val POSTER_GLASS_OPACITY_RANGE: IntRange = 5..60
     val AUTOMOTIVE_UI_SCALE_RANGE: ClosedFloatingPointRange<Double> = 1.0..2.0
     val SUBTITLE_BACKGROUND_RANGE = SettingRange(0, 100)
     val CACHE_SIZE_RANGE = SettingRange(16, 4096)
@@ -146,6 +147,12 @@ object AppSettings {
     /** "Use Home Layout": Discover shows the servers' own hubs. */
     val useGlobalHubs = bool("use_global_hubs", true, E)
     val showServerNameOnHubs = bool("show_server_name_on_hubs", false, E)
+    /** Translucent glass sheen on posters; null means theme default (enabled for Liquid Glass, off for others). */
+    val posterGlassEffect = AppSetting<Boolean?>("poster_glass_effect", null, Boolean.serializer().nullable, policy = R_E)
+    /** Poster glass sheen strength percentage (5-60%, default 25%). */
+    val posterGlassOpacity = int("poster_glass_opacity", 25, R_E, range = POSTER_GLASS_OPACITY_RANGE)
+    /** Direction of specular highlight on the poster glass overlay. */
+    val posterGlassLightDirection = setting("poster_glass_light_direction", GlassLightDirection.TOP_LEFT, GlassLightDirection.serializer(), R_E)
     val groupLibrariesByServer = bool("group_libraries_by_server", true, E)
     val showExploreTab = bool("show_explore_tab", true, R_E)
     val alwaysKeepSidebarOpen = bool("always_keep_sidebar_open", false, R_E)
@@ -483,6 +490,9 @@ object AppSettings {
     /** OLED on a TV, else the system's. */
     fun defaultThemeMode(isTv: Boolean): ThemeMode = if (isTv) ThemeMode.OLED else ThemeMode.SYSTEM
 
+    /** Whether the poster glass overlay is active for [theme] (defaults to ON for Liquid Glass, OFF elsewhere). */
+    fun posterGlassEnabled(stored: Boolean?, theme: ThemeMode): Boolean = stored ?: (theme == ThemeMode.LIQUID_GLASS)
+
     /** Gaps between cards on a TV, where gapless cards read as one slab across the room; none elsewhere. */
     fun defaultGridSpacing(isTv: Boolean): GridSpacing = if (isTv) GridSpacing.NORMAL else GridSpacing.TIGHT
 
@@ -519,7 +529,7 @@ object AppSettings {
             visualEffects, autoCheckUpdatesOnStartup, startInFullscreen, enableDiscordRpc, allowCasting,
             watchPartyRelayUrl, themeMode, customThemePalette, viewMode, libraryDensity,
             gridSpacing, automotiveUiScale, showHeroSection, tvFullCardLayout, focusGlow, useGlobalHubs,
-            showServerNameOnHubs, groupLibrariesByServer, showExploreTab, alwaysKeepSidebarOpen,
+            showServerNameOnHubs, posterGlassEffect, posterGlassOpacity, posterGlassLightDirection, groupLibrariesByServer, showExploreTab, alwaysKeepSidebarOpen,
             showUnwatchedCount, showWatchedIndicators, showEpisodeNumberOnCards,
             showSeasonPostersOnTabs, hideSpoilers, showNavBarLabels, tvCornerSpotlightBackdrop, liveTvDefaultFavorites,
             episodePosterMode, continueWatchingAction, episodeAction, videoPlayerNavigationEnabled, keyboardHotkeys,
@@ -585,6 +595,7 @@ object AppSettings {
         "default_box_fit_mode" -> 0.0..2.0
         "default_video_zoom" -> VIDEO_ZOOM_RANGE
         "library_density" -> LIBRARY_DENSITY_RANGE.first.toDouble()..LIBRARY_DENSITY_RANGE.last.toDouble()
+        "poster_glass_opacity" -> POSTER_GLASS_OPACITY_RANGE.first.toDouble()..POSTER_GLASS_OPACITY_RANGE.last.toDouble()
         "automotive_ui_scale" -> AUTOMOTIVE_UI_SCALE_RANGE
         "remembered_brightness_level" -> -1.0..1.0
         else -> null

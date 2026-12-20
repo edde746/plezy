@@ -92,4 +92,73 @@ class AppearancePageTest {
         assertFalse(appleTv.has(AppSettings.focusGlow.key))
         assertTrue(appleTv.has(Appearance.GRID_SPACING))
     }
+
+    @Test
+    fun posterGlassRowsShowOnlyOnComposeAndGateSubRowsOnEffectiveState() = runTest {
+        for (apple in listOf(
+            SettingsPlatform(os = "iOS", deviceModel = "iPhone", formFactor = FormFactor.HANDHELD),
+            SettingsPlatform(os = "tvOS", isTv = true, formFactor = FormFactor.TV, appleTv = true),
+            SettingsPlatform(os = "macOS"),
+        )) {
+            val fixture = settingsFixture(apple)
+            fixture.data.deviceSettings.set(AppSettings.themeMode, ThemeMode.LIQUID_GLASS)
+            fixture.data.deviceSettings.set(AppSettings.posterGlassEffect, true)
+            val page = fixture.page(SettingsPageId.APPEARANCE)
+            runCurrent()
+            assertFalse(page.has(Appearance.POSTER_GLASS_EFFECT), apple.device.platform)
+            assertFalse(page.has(Appearance.POSTER_GLASS_OPACITY), apple.device.platform)
+            assertFalse(page.has(Appearance.POSTER_GLASS_LIGHT_DIRECTION), apple.device.platform)
+        }
+
+        val fixture = settingsFixture(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV))
+        val page = fixture.page(SettingsPageId.APPEARANCE)
+        runCurrent()
+        assertTrue(page.has(Appearance.POSTER_GLASS_EFFECT))
+        assertFalse(page.rowOf<SettingToggleRow>(Appearance.POSTER_GLASS_EFFECT).checked)
+        assertFalse(page.has(Appearance.POSTER_GLASS_OPACITY))
+        assertFalse(page.has(Appearance.POSTER_GLASS_LIGHT_DIRECTION))
+
+        // Liquid Glass defaults Poster Glass on and reveals intensity and light direction rows.
+        fixture.data.deviceSettings.set(AppSettings.themeMode, ThemeMode.LIQUID_GLASS)
+        runCurrent()
+        assertTrue(page.rowOf<SettingToggleRow>(Appearance.POSTER_GLASS_EFFECT).checked)
+        assertTrue(page.has(Appearance.POSTER_GLASS_OPACITY))
+        assertTrue(page.has(Appearance.POSTER_GLASS_LIGHT_DIRECTION))
+    }
+
+    @Test
+    fun posterGlassTogglePersistsExplicitOverridesAcrossThemeSwitches() = runTest {
+        val fixture = settingsFixture(SettingsPlatform(os = "Windows"))
+        fixture.data.deviceSettings.set(AppSettings.themeMode, ThemeMode.LIQUID_GLASS)
+        val page = fixture.page(SettingsPageId.APPEARANCE)
+        runCurrent()
+        assertTrue(page.rowOf<SettingToggleRow>(Appearance.POSTER_GLASS_EFFECT).checked)
+
+        // Turning off on Liquid Glass stores an explicit false and hides sub-rows.
+        page.store.toggle(Appearance.POSTER_GLASS_EFFECT, false)
+        runCurrent()
+        assertEquals(false, fixture.data.deviceSettings.value(AppSettings.posterGlassEffect))
+        assertFalse(page.rowOf<SettingToggleRow>(Appearance.POSTER_GLASS_EFFECT).checked)
+        assertFalse(page.has(Appearance.POSTER_GLASS_OPACITY))
+        assertFalse(page.has(Appearance.POSTER_GLASS_LIGHT_DIRECTION))
+
+        // Turning back on on Liquid Glass stores an explicit true (never wiped to null), so switching away keeps it on.
+        page.store.toggle(Appearance.POSTER_GLASS_EFFECT, true)
+        runCurrent()
+        assertEquals(true, fixture.data.deviceSettings.value(AppSettings.posterGlassEffect))
+        fixture.data.deviceSettings.set(AppSettings.themeMode, ThemeMode.DARK)
+        runCurrent()
+        assertTrue(page.rowOf<SettingToggleRow>(Appearance.POSTER_GLASS_EFFECT).checked)
+        assertTrue(page.has(Appearance.POSTER_GLASS_OPACITY))
+        assertTrue(page.has(Appearance.POSTER_GLASS_LIGHT_DIRECTION))
+
+        // Turning off on Dark stores an explicit false, so switching back to Liquid Glass keeps it off.
+        page.store.toggle(Appearance.POSTER_GLASS_EFFECT, false)
+        runCurrent()
+        assertEquals(false, fixture.data.deviceSettings.value(AppSettings.posterGlassEffect))
+        fixture.data.deviceSettings.set(AppSettings.themeMode, ThemeMode.LIQUID_GLASS)
+        runCurrent()
+        assertFalse(page.rowOf<SettingToggleRow>(Appearance.POSTER_GLASS_EFFECT).checked)
+        assertFalse(page.has(Appearance.POSTER_GLASS_OPACITY))
+    }
 }

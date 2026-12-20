@@ -7,6 +7,7 @@ import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
+import com.edde746.plezy.settings.GlassLightDirection
 import com.edde746.plezy.settings.GridSpacing
 import com.edde746.plezy.settings.ViewMode
 import com.edde746.plezy.settings.VisualEffects
@@ -40,6 +41,7 @@ internal class AppearancePage(
                 AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showServerNameOnHubs, AppSettings.showExploreTab,
                 AppSettings.alwaysKeepSidebarOpen, AppSettings.groupLibrariesByServer, AppSettings.showNavBarLabels,
                 AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites,
+                AppSettings.posterGlassEffect, AppSettings.posterGlassOpacity, AppSettings.posterGlassLightDirection,
             ),
         )
     }
@@ -47,13 +49,58 @@ internal class AppearancePage(
     override fun build(rows: Rows): List<SettingsGroup> {
         val facts = facts.value
         val tv = facts.tv
-        // Android, Windows and Linux draw poster cards, which space grids by their width and focus with a ring: no
-        // glow, and grid spacing only for the TV rails. The stored values stay.
-        val posterCards = facts.android || facts.windows || facts.linux
+        val composeUi = facts.composeUi
+        val posterCards = composeUi
         val custom = value(AppSettings.customThemePalette)?.let(Palette::of)
         val theme = AppTheme.resolve(value(AppSettings.themeMode), custom, unlocked, tv).mode
+        val glassEnabled = AppSettings.posterGlassEnabled(value(AppSettings.posterGlassEffect), theme)
+        val glassOpacity = value(AppSettings.posterGlassOpacity)
         val display = listOfNotNull(
             rows.page(THEME, T.settings.theme, null, SettingIcon.PALETTE, SettingsPageId.THEME, valueLabel = themeLabel(theme)),
+            if (composeUi) {
+                rows.toggle(
+                    POSTER_GLASS_EFFECT,
+                    glassEnabled,
+                    T.settings.posterGlassEffect,
+                    T.settings.posterGlassEffectDescription,
+                    SettingIcon.BLUR,
+                ) { enabled ->
+                    write(AppSettings.posterGlassEffect, enabled)
+                }
+            } else {
+                null
+            },
+            if (composeUi && glassEnabled) {
+                rows.slider(
+                    POSTER_GLASS_OPACITY,
+                    T.settings.posterGlassOpacity,
+                    glassOpacity.toDouble(),
+                    AppSettings.POSTER_GLASS_OPACITY_RANGE.first.toDouble(),
+                    AppSettings.POSTER_GLASS_OPACITY_RANGE.last.toDouble(),
+                    steps = 11,
+                    valueLabel = "${glassOpacity}%",
+                    startLabel = "${AppSettings.POSTER_GLASS_OPACITY_RANGE.first}%",
+                    endLabel = "${AppSettings.POSTER_GLASS_OPACITY_RANGE.last}%",
+                    icon = SettingIcon.BLUR,
+                ) { raw ->
+                    val snapped = ((kotlin.math.round(raw / 5.0) * 5).toInt())
+                        .coerceIn(AppSettings.POSTER_GLASS_OPACITY_RANGE)
+                    write(AppSettings.posterGlassOpacity, snapped)
+                }
+            } else {
+                null
+            },
+            if (composeUi && glassEnabled) {
+                rows.choice(
+                    POSTER_GLASS_LIGHT_DIRECTION,
+                    AppSettings.posterGlassLightDirection,
+                    T.settings.posterGlassLightDirection,
+                    choices(GlassLightDirection.entries, ::glassLightDirectionLabel),
+                    SettingIcon.BLUR,
+                )
+            } else {
+                null
+            },
             if (facts.appIconsSupported) rows.slot(APP_ICON, SettingSlot.APP_ICON) else null,
             if (facts.android) {
                 rows.choice(
@@ -162,6 +209,16 @@ internal class AppearancePage(
         const val SHOW_NAV_BAR_LABELS = "show_nav_bar_labels"
         const val SHOW_UNWATCHED_COUNT = "show_unwatched_count"
         const val LIVE_TV_DEFAULT_FAVORITES = "live_tv_default_favorites"
+        const val POSTER_GLASS_EFFECT = "poster_glass_effect"
+        const val POSTER_GLASS_OPACITY = "poster_glass_opacity"
+        const val POSTER_GLASS_LIGHT_DIRECTION = "poster_glass_light_direction"
+
+        private fun glassLightDirectionLabel(direction: GlassLightDirection) = when (direction) {
+            GlassLightDirection.TOP_LEFT -> T.settings.posterGlassLightTopLeft
+            GlassLightDirection.TOP_RIGHT -> T.settings.posterGlassLightTopRight
+            GlassLightDirection.BOTTOM_LEFT -> T.settings.posterGlassLightBottomLeft
+            GlassLightDirection.BOTTOM_RIGHT -> T.settings.posterGlassLightBottomRight
+        }
 
         private fun visualEffectsLabel(effects: VisualEffects) = when (effects) {
             VisualEffects.AUTO -> T.settings.visualEffectsAuto

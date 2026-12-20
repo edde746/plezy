@@ -16,6 +16,11 @@ internal fun themeLabel(mode: ThemeMode): String = when (mode) {
     ThemeMode.LIGHT -> T.settings.lightTheme
     ThemeMode.DARK -> T.settings.darkTheme
     ThemeMode.OLED -> T.settings.oledTheme
+    ThemeMode.SOLARIS -> T.settings.solarisTheme
+    ThemeMode.AMBIENT_CHROMA -> T.settings.ambientChromaTheme
+    ThemeMode.CINEMA_NOIR -> T.settings.cinemaNoirTheme
+    ThemeMode.NEON_HORIZON -> T.settings.neonHorizonTheme
+    ThemeMode.LIQUID_GLASS -> T.settings.liquidGlassTheme
     ThemeMode.EMBER -> T.settings.emberTheme
     ThemeMode.GLACIER -> T.settings.glacierTheme
     ThemeMode.FOREST -> T.settings.forestTheme

@@ -127,6 +127,7 @@ fun MediaRow(
                     item,
                     Modifier.width(width).aspectRatio(shape.aspectRatio),
                     if (item.placeholder.circular) CircleShape else MaterialTheme.shapes.small,
+                    cornerRadius = 10.dp,
                 )
             },
             modifier = Modifier.padding(RowInset),

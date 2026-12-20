@@ -1,7 +1,8 @@
 import SwiftUI
 import PlezyKit
 
-/// The theme picker: the themes in their groups (Built-in; Presets and Custom where the Supporter perks are offered),
+/// The theme picker: the themes in their groups (Built-in; Presets and Custom where the Supporter perks are offered;
+/// Compose-only modern skins are omitted here, though synced or imported skin palettes still paint via `ThemeColors`),
 /// each with its swatch, a lock on a locked perk, its note and a check on the one that paints. Custom also opens the
 /// editor (a chevron says so): a sheet on iOS and macOS, a pushed page on Apple TV. A pick applies at once. On Apple TV
 /// the theme that paints is focused first. Harness names: `settings.theme.<mode>`.
@@ -126,6 +127,11 @@ extension ThemeMode {
         case .forest: "forest"
         case .plum: "plum"
         case .paper: "paper"
+        case .solaris: "solaris"
+        case .ambientChroma: "ambient_chroma"
+        case .cinemaNoir: "cinema_noir"
+        case .neonHorizon: "neon_horizon"
+        case .liquidGlass: "liquid_glass"
         case .custom: "custom"
         }
     }

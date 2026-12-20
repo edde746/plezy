@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -75,15 +77,19 @@ import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.theme.AppSkinSpec
+import com.edde746.plezy.ui.theme.LocalAppSkin
+import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyTheme
 
 /**
- * The theme picker: the themes in their groups (Built-in; Presets and Custom where the Supporter perks are offered),
- * each a row with its swatch where a row's icon sits, its note, a lock on a locked perk and a check on the theme that
- * paints; Custom, which opens its editor, ends in a chevron. A pick applies at once; a locked one opens the Supporter
- * sheet. The theme that paints is focused in keyboard mode. Harness names: `settings.theme.<mode>`.
+ * The theme picker: the themes in their groups (Built-in, Modern Skins, and Presets and Custom where the Supporter
+ * perks are offered), each a row with its swatch where a row's icon sits, its note, a lock on a locked perk and a
+ * check on the theme that paints; Custom, which opens its editor, ends in a chevron. A pick applies at once; a locked
+ * one opens the Supporter sheet. The theme that paints is focused in keyboard mode. Harness names:
+ * `settings.theme.<mode>`.
  */
 @Composable
 internal fun ThemePickerScreen(app: AppSession, route: Route) {
@@ -313,40 +319,46 @@ private fun SlotEditor(state: CustomThemeEditorUiState, store: CustomThemeEditor
  */
 @Composable
 private fun ThemePreview(palette: Palette) {
-    PlezyTheme(palette) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp)
-                .clip(MaterialTheme.shapes.large)
-                .background(MaterialTheme.colorScheme.background)
-                .border(1.dp, PlezyColors.Hairline, MaterialTheme.shapes.large)
-                .padding(16.dp)
-                .layoutProbe("settings.custom.preview", reportsFocus = false),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(T.themeEditor.preview, style = MaterialTheme.typography.titleSmall, color = PlezyColors.TextMuted)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (number in 1..2) {
-                    val card = MediaCardUi(
-                        id = "preview.$number",
-                        title = T.themeEditor.previewCardTitle("$number"),
-                        caption = T.themeEditor.previewCardSubtitle("${number * 12}"),
-                        shape = CardShape.WIDE,
-                        placeholder = PlaceholderKind.EPISODE,
-                        artwork = null,
-                        progress = if (number == 1) 0.6 else 0.25,
-                    )
-                    PosterCard(card, onClick = null, width = 150.dp)
+    val previewAppearance = LocalAppearance.current.copy(posterGlassEffect = false)
+    CompositionLocalProvider(
+        LocalAppSkin provides AppSkinSpec.Classic,
+        LocalAppearance provides previewAppearance,
+    ) {
+        PlezyTheme(palette) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(1.dp, PlezyColors.Hairline, MaterialTheme.shapes.large)
+                    .padding(16.dp)
+                    .layoutProbe("settings.custom.preview", reportsFocus = false),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(T.themeEditor.preview, style = MaterialTheme.typography.titleSmall, color = PlezyColors.TextMuted)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (number in 1..2) {
+                        val card = MediaCardUi(
+                            id = "preview.$number",
+                            title = T.themeEditor.previewCardTitle("$number"),
+                            caption = T.themeEditor.previewCardSubtitle("${number * 12}"),
+                            shape = CardShape.WIDE,
+                            placeholder = PlaceholderKind.EPISODE,
+                            artwork = null,
+                            progress = if (number == 1) 0.6 else 0.25,
+                        )
+                        PosterCard(card, onClick = null, modifier = Modifier.focusProperties { canFocus = false }, width = 150.dp)
+                    }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PlezyButton(T.common.play, {}, style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow, grows = false)
+                    Spacer(Modifier.weight(1f))
+                    Text(T.themeEditor.previewSwitch, style = MaterialTheme.typography.bodyMedium)
+                    RowSwitch(checked = true)
+                }
+                Text(T.themeEditor.previewMutedText, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PlezyButton(T.common.play, {}, style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow, grows = false)
-                Spacer(Modifier.weight(1f))
-                Text(T.themeEditor.previewSwitch, style = MaterialTheme.typography.bodyMedium)
-                RowSwitch(checked = true)
-            }
-            Text(T.themeEditor.previewMutedText, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted)
         }
     }
 }

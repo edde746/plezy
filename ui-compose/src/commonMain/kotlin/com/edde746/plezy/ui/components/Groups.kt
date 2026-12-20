@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.ui.icons.PlezyIcons
+import com.edde746.plezy.ui.theme.LocalAppSkin
+import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 
 /** The gap between the rows of a connected group. */
@@ -76,11 +78,12 @@ fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 @Composable
 fun GroupHeader(text: String, modifier: Modifier = Modifier) {
     val typography = MaterialTheme.typography
+    val skin = LocalAppSkin.current
     val style = remember(typography) { typography.titleSmall.copy(fontWeight = FontWeight.SemiBold) }
     Text(
         text,
         style = style,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (skin.isClassic) MaterialTheme.colorScheme.onSurfaceVariant else PlezyColors.Primary.copy(alpha = 0.90f),
         modifier = modifier.padding(start = 16.dp, top = GroupSpacing, bottom = 6.dp).semantics { heading() },
     )
 }
@@ -117,9 +120,15 @@ fun GroupRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
+    val compactTv = LocalPlezyDimens.current.focusGrows && !LocalAppSkin.current.isClassic
     val body: @Composable () -> Unit = {
         Row(
-            Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = if (trailing != null) 12.dp else 16.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.heightIn(min = if (compactTv) 48.dp else 56.dp).padding(
+                start = 16.dp,
+                end = if (trailing != null) 12.dp else 16.dp,
+                top = if (compactTv) 8.dp else 10.dp,
+                bottom = if (compactTv) 8.dp else 10.dp,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {

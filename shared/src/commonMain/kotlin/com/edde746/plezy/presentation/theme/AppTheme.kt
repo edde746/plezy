@@ -37,11 +37,16 @@ data class AppTheme(val mode: ThemeMode, val palette: Palette?, val lockedStored
             return AppTheme(mode, paletteOf(mode, custom), lockedStored)
         }
 
-        private fun paletteOf(mode: ThemeMode, custom: Palette?): Palette? = when (mode) {
+        internal fun paletteOf(mode: ThemeMode, custom: Palette? = null): Palette? = when (mode) {
             ThemeMode.SYSTEM -> null
             ThemeMode.LIGHT -> Palette.LIGHT
             ThemeMode.DARK -> Palette.DARK
             ThemeMode.OLED -> Palette.OLED
+            ThemeMode.SOLARIS -> Palette.SOLARIS
+            ThemeMode.AMBIENT_CHROMA -> Palette.AMBIENT_CHROMA
+            ThemeMode.CINEMA_NOIR -> Palette.CINEMA_NOIR
+            ThemeMode.NEON_HORIZON -> Palette.NEON_HORIZON
+            ThemeMode.LIQUID_GLASS -> Palette.LIQUID_GLASS
             ThemeMode.EMBER -> Palette.EMBER
             ThemeMode.GLACIER -> Palette.GLACIER
             ThemeMode.FOREST -> Palette.FOREST

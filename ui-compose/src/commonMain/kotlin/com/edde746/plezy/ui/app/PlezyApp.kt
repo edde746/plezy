@@ -148,6 +148,8 @@ import com.edde746.plezy.ui.trackers.TrackerSettingsScreen
 import com.edde746.plezy.ui.metadata.MetadataEditScreen
 import com.edde746.plezy.ui.metadata.PlexMatchScreen
 import com.edde746.plezy.ui.metadata.QuickTagHost
+import com.edde746.plezy.ui.theme.AppSkinSpec
+import com.edde746.plezy.ui.theme.LocalAppSkin
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import com.edde746.plezy.ui.watch.WatchNotices
@@ -237,12 +239,17 @@ internal fun PlezyFrame(
             display = describeDisplay(window.width, window.height, density.toDouble(), device, artworkDisplay),
         )
     }
+    val skin = AppSkinSpec.of(appearance?.theme?.mode)
+    val effectiveAppearance = appearance ?: remember(formFactor) {
+        Appearance.of(com.edde746.plezy.presentation.theme.AppearanceSettings(), formFactor, supporterUnlocked = false)
+    }
     CompositionLocalProvider(
         LocalPlezyPlatform provides platform,
         LocalFocusVisibility provides focusVisibility,
         LocalLayoutDirection provides direction,
         LocalArtworkDisplay provides artworkDisplay,
         LocalDensity provides scaledDensity(LocalDensity.current, appearance?.uiScale ?: 1.0),
+        LocalAppSkin provides skin,
     ) {
         key(language) {
             PlezyTheme(palette) {
@@ -254,7 +261,7 @@ internal fun PlezyFrame(
                 AdaptiveLayout(formFactor, tracked.arrowKeyFocus(), device = platform.formFactor) {
                     val cardText = rememberCardText()
                     CompositionLocalProvider(
-                        LocalAppearance provides (appearance ?: LocalAppearance.current),
+                        LocalAppearance provides effectiveAppearance,
                         LocalCardText provides cardText,
                     ) {
                         OverlayHostBox(Modifier.fillMaxSize().layoutProbe("app", reportsFocus = false)) { content() }

@@ -17,6 +17,11 @@ enum class ThemeMode {
     @SerialName("light") LIGHT,
     @SerialName("dark") DARK,
     @SerialName("oled") OLED,
+    @SerialName("solaris") SOLARIS,
+    @SerialName("ambientChroma") AMBIENT_CHROMA,
+    @SerialName("cinemaNoir") CINEMA_NOIR,
+    @SerialName("neonHorizon") NEON_HORIZON,
+    @SerialName("liquidGlass") LIQUID_GLASS,
     @SerialName("ember") EMBER,
     @SerialName("glacier") GLACIER,
     @SerialName("forest") FOREST,
@@ -25,9 +30,10 @@ enum class ThemeMode {
     @SerialName("custom") CUSTOM,
     ;
 
-    /** The presets and Custom are Supporter perks; the built-in four are free in every build. */
+    /** The presets and Custom are Supporter perks; the built-in four and modern skins are free in every build. */
     val isSupporterPerk: Boolean get() = when (this) {
-        SYSTEM, LIGHT, DARK, OLED -> false
+        SYSTEM, LIGHT, DARK, OLED,
+        SOLARIS, AMBIENT_CHROMA, CINEMA_NOIR, NEON_HORIZON, LIQUID_GLASS -> false
         else -> true
     }
 }
@@ -69,6 +75,15 @@ enum class ContinueWatchingAction {
 enum class EpisodeAction {
     @SerialName("play") PLAY,
     @SerialName("details") DETAILS,
+}
+
+/** Corner light direction for the poster glass reflection ([AppSettings.posterGlassLightDirection]). */
+@Serializable
+enum class GlassLightDirection {
+    @SerialName("topLeft") TOP_LEFT,
+    @SerialName("topRight") TOP_RIGHT,
+    @SerialName("bottomLeft") BOTTOM_LEFT,
+    @SerialName("bottomRight") BOTTOM_RIGHT,
 }
 
 /** mpv's `sub-ass-override` ([AppSettings.subAssOverride]). */

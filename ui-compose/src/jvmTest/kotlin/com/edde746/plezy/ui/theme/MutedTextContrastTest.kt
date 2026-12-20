@@ -20,8 +20,12 @@ class MutedTextContrastTest {
     @Test
     fun secondaryTextReadsOnEveryFillInEveryBuiltInTheme() {
         for (mode in ThemeMode.entries.filter { it != ThemeMode.SYSTEM && it != ThemeMode.CUSTOM }) {
+            val isModernSkin = !AppSkinSpec.of(mode).isClassic
             for (tv in listOf(false, true)) {
-                val colors = PlezyColorSet(assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = tv).palette, "$mode"))
+                val colors = PlezyColorSet(
+                    assertNotNull(AppTheme.resolve(mode, null, unlocked = true, tv = tv).palette, "$mode"),
+                    isModernSkin = isModernSkin,
+                )
                 val fills = mapOf(
                     "background" to colors.background,
                     "surface" to colors.surface,
@@ -33,7 +37,7 @@ class MutedTextContrastTest {
                     assertReads(colors.muted(colors.text), fill, "$mode: muted content on the $name")
                 }
                 val focused = colors.focusFill(tv)
-                assertReads(colors.muted(colors.onFocusFill(tv)), focused, "$mode: muted content on a focused control (tv $tv)")
+                assertReads(colors.muted(colors.onFocusFill(tv)), focused, "$mode: muted content on a focused control (tv $tv, modernSkin $isModernSkin)")
             }
         }
     }

@@ -38,13 +38,14 @@ import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.ui.focus.plezyFocusLook
 import dev.edde746.focus.FocusVisibleIndication
 import dev.edde746.focus.LocalFocusLook
+import dev.edde746.focus.LocalFocusRingColor
 
 /**
  * The colours the UI draws with, derived from a theme's [palette]: its six colours, and the tones built from them (a
  * raised fill a step from the background, faint and hover tints of the text). [PlezyColors] reads the current set.
  */
 @Immutable
-class PlezyColorSet(val palette: Palette) {
+class PlezyColorSet(val palette: Palette, val isModernSkin: Boolean = false) {
     val background = Color(palette.bg)
     val surface = Color(palette.surface)
     val outline = Color(palette.outline)
@@ -72,12 +73,12 @@ class PlezyColorSet(val palette: Palette) {
     val isDark: Boolean = palette.isDark
 
     /**
-     * A focused control's fill: the accent, where a keyboard moves focus; on TV ([tv]) the text colour, as a remote's
-     * focus never takes the accent. [onFocusFill] is the content on it.
+     * A focused control's fill: on modern skins uses the skin accent (matching Settings, sidebars, and buttons to the
+     * active skin on TV), while Classic themes preserve upstream monochrome/text focus fills on TV.
      */
-    fun focusFill(tv: Boolean): Color = if (tv) text else accent
+    fun focusFill(tv: Boolean): Color = if (tv && !isModernSkin) text else accent
 
-    fun onFocusFill(tv: Boolean): Color = if (tv) background else onAccent
+    fun onFocusFill(tv: Boolean): Color = if (tv && !isModernSkin) background else onAccent
 
     /**
      * Secondary text in [content]: it at 70 % (the monochrome themes' [textMuted]), at 85 % where [content] is the
@@ -104,9 +105,10 @@ class PlezyColorSet(val palette: Palette) {
     /** Errors: Apple's dark red on a dark theme; on a light one a deeper red that keeps 4.5:1 on its background. */
     val error = if (isDark) Color(0xFFFF453A) else Color(0xFFD70015)
 
-    override fun equals(other: Any?): Boolean = other is PlezyColorSet && other.palette == palette
+    override fun equals(other: Any?): Boolean =
+        other is PlezyColorSet && other.palette == palette && other.isModernSkin == isModernSkin
 
-    override fun hashCode(): Int = palette.hashCode()
+    override fun hashCode(): Int = 31 * palette.hashCode() + isModernSkin.hashCode()
 }
 
 /** The colours of where the composition draws: the app's theme, or the player's white over the video. */
@@ -324,7 +326,8 @@ private val shapes = Shapes(
 /** The app's theme in [palette] (the OLED one where none is given: tests, the desktop's splash). */
 @Composable
 fun PlezyTheme(palette: Palette = Palette.OLED, content: @Composable () -> Unit) {
-    val colors = remember(palette) { PlezyColorSet(palette) }
+    val isModernSkin = !LocalAppSkin.current.isClassic
+    val colors = remember(palette, isModernSkin) { PlezyColorSet(palette, isModernSkin) }
     ColorsTheme(colors, content)
 }
 
@@ -355,6 +358,7 @@ fun ColorsTheme(colors: PlezyColorSet, content: @Composable () -> Unit) {
     MaterialExpressiveTheme(colorScheme = scheme, motionScheme = MotionScheme.expressive(), typography = localized, shapes = shapes) {
         CompositionLocalProvider(
             LocalPlezyColors provides colors,
+            LocalFocusRingColor provides if (colors.isModernSkin) colors.accent else colors.text,
             LocalContentColor provides colors.text,
             LocalIndication provides FocusVisibleRipple,
         ) {
