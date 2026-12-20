@@ -505,6 +505,13 @@ class PlayerStore(
         SubtitleSearch.languages(code, locale, variants) { PlayerCommand.SearchSubtitles(it, title, now = true) }
     }
 
+    /** [shownHits]' narrowing of the rows by the words typed, kept while the rows, the words and the title stay. */
+    private val narrowedHits = Memo<Triple<List<SubtitleSearchHit>, String, String>, List<SubtitleSearchHit>> { (hits, typed, title) ->
+        fun words(text: String) = text.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter(String::isNotEmpty)
+        val wanted = words(typed) - words(title).toSet()
+        hits.filter { hit -> words(hit.label).joinToString("").let { name -> wanted.all { it in name } } }
+    }
+
     private val mutableState = MutableStateFlow(buildState())
     val state: StateFlow<PlayerUiState> = mutableState.asStateFlow()
 
@@ -1669,10 +1676,9 @@ class PlayerStore(
      * (letters and digits only); the video title's own words, which the field starts with, narrow nothing.
      */
     private fun shownHits(): List<SubtitleSearchHit> {
-        if (!info.subtitleTitleFiltersByReleaseName) return searchHits
-        fun words(text: String) = text.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter(String::isNotEmpty)
-        val wanted = words(searchTitle.orEmpty()) - words(info.title).toSet()
-        return searchHits.filter { hit -> words(hit.label).joinToString("").let { name -> wanted.all { it in name } } }
+        val typed = searchTitle
+        if (!info.subtitleTitleFiltersByReleaseName || typed.isNullOrBlank()) return searchHits
+        return narrowedHits(Triple(searchHits, typed, info.title))
     }
 
     /** The search sheet's state, where the server has subtitle search. */
