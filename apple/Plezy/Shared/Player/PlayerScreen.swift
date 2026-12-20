@@ -424,6 +424,8 @@ private struct PlayerInputLayer: View {
     @State private var pointerOnVideo = false
     /// A press on the video outlasted the long-press time: the video plays at 2× until it lifts (`InputEventHold`).
     @State private var holding = false
+    /// When the press on the video went down (its event's timestamp): a click's hold time runs from it.
+    @State private var pressedAt: TimeInterval?
     #endif
 
     var body: some View {
@@ -486,14 +488,19 @@ private struct PlayerInputLayer: View {
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { location in
                 let x = Float(location.x / max(width, 1))
-                _ = store.onInput(event: InputEventClick(x: x, clickCount: Int32(NSApp.currentEvent?.clickCount ?? 1)))
+                let held = pressedAt.flatMap { down in NSApp.currentEvent.map { max($0.timestamp - down, 0) } } ?? 0
+                _ = store.onInput(event: InputEventClick(x: x, heldMillis: Int64(held * 1000)))
             }
             // A press held still: 2× from the long-press time until it lifts, as under a finger; no click.
             .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 10) {
                 holding = true
                 _ = store.onInput(event: InputEventHold(held: true))
             } onPressingChanged: { pressing in
-                guard !pressing, holding else { return }
+                if pressing {
+                    pressedAt = NSApp.currentEvent?.timestamp
+                    return
+                }
+                guard holding else { return }
                 holding = false
                 _ = store.onInput(event: InputEventHold(held: false))
             }

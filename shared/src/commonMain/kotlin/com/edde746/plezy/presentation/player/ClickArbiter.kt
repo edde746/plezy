@@ -5,6 +5,7 @@ import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.Keymap
 import com.edde746.plezy.input.PlayerCommand
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
@@ -24,13 +25,14 @@ internal class ClickArbiter(
 
     fun onClick(event: InputEvent.Click, keymap: Keymap, context: InputContext): Boolean {
         val double = keymap.doubleClick(event.x, context)
-        val second = last?.let { it.elapsedNow() - event.held < interval } == true
+        val held = event.heldMillis.milliseconds
+        val second = last?.let { it.elapsedNow() - held < interval } == true
         if (double != null && second) {
             last = null
             run(double)
             return true
         }
-        last = timeSource.markNow() - event.held
+        last = timeSource.markNow() - held
         val single = keymap.click(event.x, context) ?: return false
         run(single)
         return true

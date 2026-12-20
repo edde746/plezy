@@ -48,7 +48,7 @@ class ClickTest {
         input(InputEvent.Click(x = 0.5f))
         // Pressed 100 ms after the first click, released 450 ms later: 550 ms between the releases.
         advance(550.milliseconds)
-        input(InputEvent.Click(x = 0.5f, held = 450.milliseconds))
+        input(InputEvent.Click(x = 0.5f, heldMillis = 450))
         advance(2.seconds)
         assertEquals(listOf(true), host.fullscreenRequests)
         assertEquals(listOf(true), engine.paused)

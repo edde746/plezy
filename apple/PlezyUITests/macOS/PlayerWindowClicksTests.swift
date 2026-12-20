@@ -6,8 +6,8 @@ import XCTest
 /// the device picker, Picture in Picture takes the video into the system's window and back, Back closes the player.
 /// In a window the green button puts the window in full screen. In full screen (entered at Home, before the player
 /// opens) the title bar the pointer brings down at the screen's top edge takes the click on its green button, and so
-/// does the title row's copy of it; each leaves full screen. Each control is hovered a moment before the click, as the
-/// pointer reaches it.
+/// does the title row's copy of it; each leaves full screen. A double click on the video enters full screen and a
+/// second leaves it. Each control is hovered a moment before the click, as the pointer reaches it.
 final class PlayerWindowClicksTests: PlezyUITestCase {
     private func server() throws -> String {
         try XCTUnwrap(
@@ -62,6 +62,21 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         if !waitUntil(10, { !self.fullScreen }) { return fail("the title row's green button left the window in full screen") }
         enterFullScreenAgain()
         closePlayer("in full screen")
+    }
+
+    func testADoubleClickOnTheVideoTogglesFullScreen() throws {
+        launchDev(arguments: ["--dev-server", try server()])
+        require("home.screen", timeout: 60, "Home")
+        openEpisode()
+        // Above the middle, clear of the controls.
+        element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).doubleClick()
+        if !waitUntil(10, { self.fullScreen }) { return fail("a double click on the video left the window as it was") }
+        sleep(2)
+        shot("double click to full screen")
+        element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).doubleClick()
+        if !waitUntil(10, { !self.fullScreen }) { return fail("a double click on the video left the window in full screen") }
+        sleep(2)
+        closePlayer("after the double clicks")
     }
 
     private func enterFullScreenAgain() {
