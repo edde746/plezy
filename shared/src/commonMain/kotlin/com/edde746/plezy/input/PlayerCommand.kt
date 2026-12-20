@@ -17,7 +17,7 @@ import dev.edde746.mpv.engine.VideoFit
  * returns to [OPTIONS] when it opened from there, else closes it, and it closes when the room goes.
  *
  * [TRACKS] is the tracks sheet: audio (or the server's audio while it transcodes) and subtitles side by side, titled
- * "Tracks", or "Audio" / "Subtitles" when it has one column. [SUBTITLE_SEARCH] (Plex) opens from [SUBTITLES] and Back
+ * "Tracks", or "Audio" / "Subtitles" when it has one column. [SUBTITLE_SEARCH] opens from [SUBTITLES] and Back
  * returns there. [VERSIONS] is the version and quality sheet, [FILE_INFO] the file's info, both option pages.
  * [CHAPTERS] and [QUEUE] are their sheets; [CONTENT_STRIP] is the chapters and the queue together (D-pad Down from the
  * button row, a swipe up on a phone), which holds the controls up while it shows. [CUSTOM_SPEED] is the custom speed's

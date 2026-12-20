@@ -232,7 +232,7 @@ private struct FileInfoPage: View {
     }
 }
 
-/// The subtitle search (Plex) as a form: the language (a picker of the languages) and the title searched, then the
+/// The subtitle search as a form: the language (a picker of the languages) and the title searched, then the
 /// results, a pick of which downloads it (one at a time), the outcome under them. Opening it searches; each edit of the
 /// title searches again once the typing stops (the store waits), submitting it and a language pick at once.
 private struct SubtitleSearchForm: View {
