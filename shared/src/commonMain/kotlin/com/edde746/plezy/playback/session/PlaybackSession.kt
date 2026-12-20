@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
+import com.edde746.plezy.backend.PlaybackSubtitleSidecar
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.SubtitleSidecar
@@ -445,6 +446,7 @@ class PlaybackSession(
         file?.cancelSidecarFetches()
         endStall()
         file = newFile
+        trackPlayer.reset()
         fatal = false
         firstFrame.resetUiForOpen()
         firstFrame.resetRenderedForAttempt()
@@ -485,6 +487,9 @@ class PlaybackSession(
             getProfileSettings = env.profile,
             waitForProfileSettings = { if (context.usesLocalMedia) env.awaitProfile() },
             showMessage = ::showNotice,
+            wantedSubtitleSidecar = {
+                playing.subtitleSourceId?.let { id -> result.subtitleSidecars.firstOrNull { it.sourceStreamId == id } }?.let { newFile.sidecarFetches[it] }
+            },
             preferredAudioTrack = audioPreference,
             preferredSubtitle = if (selection.isOff) selection.declinedPreference ?: PreferredSubtitle.Off else PreferredSubtitle.Native(selection.primaryTrack),
             preferredSecondarySubtitle = selection.secondaryTrack?.let { PreferredSubtitle.Native(it) } ?: secondarySubtitlePreference,
@@ -1068,23 +1073,30 @@ class PlaybackSession(
     }
 
     override fun addSubtitle(url: String) {
-        addSidecars(file ?: return, listOf(SubtitleSidecar(url)))
+        addSidecars(file ?: return, listOf(PlaybackSubtitleSidecar(null, SubtitleSidecar(url), preload = true)))
     }
 
     /**
-     * Adds [sidecars] to [file] as each one's local file comes ([SidecarFetcher], with the stream's headers), in the
-     * order they come; the file opens and plays meanwhile. One that fails or times out is left out, and none is added
-     * once the file is left.
+     * Fetches [sidecars] alongside the open ([SidecarFetcher], with the stream's headers; one not preloaded, which the
+     * server may extract from the file first, within [SidecarFetcher.EXTRACTION_TIMEOUT]) and adds each one's local
+     * file to the engine once [file] is loaded (its first frame), in the order they come: `sub-add` before then lists
+     * nothing. One on its way or added already isn't asked for again; one that fails or times out is left out, and none
+     * is added to a file that failed or was left.
      */
-    private fun addSidecars(file: EngineFile, sidecars: List<SubtitleSidecar>) {
+    private fun addSidecars(file: EngineFile, sidecars: List<PlaybackSubtitleSidecar>) {
         val stream = file.playing.result.videoUrl ?: return
         val headers = file.playing.context.streamHeaders.orEmpty()
         for (sidecar in sidecars) {
-            file.sidecarFetches += scope.launch {
-                val local = env.sidecars.fetch(sidecar.url, stream, headers) ?: return@launch
-                if (closed || this@PlaybackSession.file !== file) return@launch
-                file.sidecarUrls[local] = sidecar.url
-                output.addSubtitle(local, sidecar.title, sidecar.language)
+            val track = sidecar.track
+            val asked = file.sidecarFetches[sidecar]
+            if (asked != null && (asked.isActive || track.url in file.sidecarUrls.values)) continue
+            val timeout = if (sidecar.preload) SidecarFetcher.TIMEOUT else SidecarFetcher.EXTRACTION_TIMEOUT
+            file.sidecarFetches[sidecar] = scope.async {
+                val local = env.sidecars.fetch(track.url, stream, headers, timeout) ?: return@async false
+                if (!file.outcome.firstFrame.await() || closed || this@PlaybackSession.file !== file) return@async false
+                file.sidecarUrls[local] = track.url
+                output.addSubtitle(local, track.title, track.language)
+                true
             }
         }
     }
@@ -1239,9 +1251,9 @@ class PlaybackSession(
     /**
      * The server subtitle [choice] picked: the engine's own track for that stream when it has one (a sidecar added at
      * open, or the file's own track while the server burns nothing in), else a reload with it. A transcode reloads when
-     * the change needs a new burn-in: something is burned in now, or the target is embedded. A sidecar the engine
-     * hasn't listed yet is selected once it shows up. Picking the current choice again reloads nothing. Another subtitle
-     * switch under way finishes first; a reload under way is replaced by one with [choice].
+     * the change needs a new burn-in: something is burned in now, or the target has no sidecar. A sidecar the engine
+     * hasn't listed yet is fetched if need be and selected once it shows up. Picking the current choice again reloads
+     * nothing. Another subtitle switch under way finishes first; a reload under way is replaced by one with [choice].
      */
     private suspend fun switchSourceSubtitle(choice: SourceSubtitleChoice, persist: Boolean = true): SourceSwitchOutcome {
         while (reloading == null) {
@@ -1286,8 +1298,7 @@ class PlaybackSession(
             currentSourceStreamId = shownId,
             currentSelectionHasSidecar = shownId != null && sidecarOf(shownId) != null,
             targetIsOff = targetId == null,
-            // A file the client fetches itself: Jellyfin marks the row external, Plex gives a real external file a key.
-            targetIsExternalFile = target != null && (target.isExternalFile || playing.item.backend == BackendKind.PLEX && !target.key.isNullOrEmpty()),
+            targetHasSidecar = target != null && sidecarOf(target.id) != null,
         )
         if (renegotiate) return false
 
@@ -1313,7 +1324,13 @@ class PlaybackSession(
         )
         if (native == null) {
             if (!result.isTranscoding || sidecar == null) return false
-            // Added at open but not listed yet: the manager selects it once the engine lists it.
+            // Not listed yet (preloaded still loading, or a lazy server-extracted track): hide any previous subtitle,
+            // fetch on demand if needed, and let the manager select it once the engine lists it.
+            if (tracks.selectedSubtitle != null && tracks.selectedSubtitle != NativeSubtitleTrack.OFF) {
+                trackPlayer.selectSubtitleTrack(NativeSubtitleTrack.OFF)
+                if (!isCurrent()) return false
+            }
+            file?.let { addSidecars(it, listOf(sidecar)) }
             val deferred = PlaybackSubtitleResolver.subtitleTrackForSource(target, sidecar)
             manager.preferredSubtitle = PreferredSubtitle.Native(deferred)
             commitSourceSubtitle(playing, manager, deferred, targetId, persist)
@@ -1578,7 +1595,7 @@ class PlaybackSession(
             val stoppedAt = if (finished) leftDuration else leftAt
             fileBefore?.let { trackStop(trackedNow(it)) }
             tracker?.sendStoppedProgressOnce(stoppedAt.seconds)
-            trackManager?.invalidatePendingSelection()?.await()
+            trackManager?.retirePendingSelection()?.await()
             val context = try {
                 resolve(target, request?.offline == true, quality?.downloadOutranksQuality ?: false)
             } catch (e: CancellationException) {
@@ -1621,7 +1638,10 @@ class PlaybackSession(
      */
     private fun rollBack(back: Rollback, message: String) {
         val failed = file
-        if (failed !== back.file) failed?.outcome?.abort("rolled back")
+        if (failed !== back.file) {
+            failed?.cancelSidecarFetches()
+            failed?.outcome?.abort("rolled back")
+        }
         if (tracker !== back.tracker) tracker?.dispose()
         if (trackManager !== back.trackManager) trackManager?.dispose()
         current = back.playing
@@ -1638,6 +1658,9 @@ class PlaybackSession(
         mutableInfo.value = back.info.copy(failure = back.restoreFailure ?: back.info.failure, resolving = false)
         tracker?.resumeAfterStoppedReport()
         val fileBefore = back.file
+        // The open cancelled what this file was still fetching, and the reload retired the selection waiting on it.
+        fileBefore?.let { addSidecars(it, it.sidecarFetches.filterValues { fetch -> fetch.isCancelled }.keys.toList()) }
+        trackManager?.resumeRetiredSelection()
         if (fileBefore != null && fileBefore.rendered && !fatal) {
             back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = back.wasPlaying) }
             if (pausedDuringReload?.not() ?: back.wasPlaying) output.setPaused(false)
@@ -1868,6 +1891,7 @@ class PlaybackSession(
         file.rollback = null
         this.file = null
         current = null
+        trackPlayer.reset()
     }
 
     private suspend fun plexSelect(plex: PlexClient, partId: Int, type: TrackType, streamId: Int): Boolean = when (type) {
@@ -1999,6 +2023,10 @@ class PlaybackSession(
             return local?.let { file.sidecarUrls[it] }
         }
 
+        fun reset() {
+            mutableTracks.value = NativeTracks()
+        }
+
         fun publish(state: EngineState) {
             val audio = state.tracks.filter { it.kind == TrackKind.AUDIO }.map { it.toNativeAudioTrack() }
             val subtitles = state.tracks.filter { it.kind == TrackKind.SUBTITLE }.map { it.toNativeSubtitleTrack(if (it.external) uriOf(it.id) else null) }
@@ -2056,9 +2084,11 @@ class PlaybackSession(
      */
     private class EngineFile(val playing: Playing, val partStart: Double, val startAt: Double) {
         val sidecarUrls = mutableMapOf<String, String>()
-        val sidecarFetches = mutableListOf<Job>()
 
-        fun cancelSidecarFetches() = sidecarFetches.forEach(Job::cancel)
+        /** Each sidecar asked for, and its last fetch: true once the engine has its file, false if it never will. */
+        val sidecarFetches = mutableMapOf<PlaybackSubtitleSidecar, Deferred<Boolean>>()
+
+        fun cancelSidecarFetches() = sidecarFetches.values.forEach(Job::cancel)
 
         var loadId = 0L
         lateinit var outcome: OpenOutcome
