@@ -15,9 +15,10 @@ internal object SubtitleSearch {
     /**
      * The language a search starts in: the one kept ([PlayerChoices.subtitleSearchLanguage]), else the viewer's
      * language ([locale]) with its variant (`pt-BR` stays `pt-BR`; the interface's plain `pt` is Brazilian, its `zh`
-     * Simplified), else English; each read as [code], skipped when it names none.
+     * Simplified), else English; each read as [code], skipped when it names none. Without [variants], its language.
      */
-    fun language(stored: String?, locale: String): String = code(stored) ?: interfaceCode(locale) ?: ENGLISH
+    fun language(stored: String?, locale: String, variants: Boolean = true): String =
+        (code(stored) ?: interfaceCode(locale) ?: ENGLISH).let { if (variants) it else LanguageTags.primary(it) }
 
     /**
      * [value] as a search language: the variant of [VARIANTS] it names (`pt_BR` and `pob` → `pt-BR`, `pt-AO` → `pt-PT`,
@@ -47,10 +48,10 @@ internal object SubtitleSearch {
     /** [code]'s name in [locale] ("French", "Français", "Portuguese (Brazil)"). */
     fun name(code: String, locale: String): String = LanguageNames.displayName(code, locale) ?: code.uppercase()
 
-    /** The language picker: every search language by name, [selected] ticked, each searching in it. */
-    fun languages(selected: String, locale: String, command: (String) -> PlayerCommand): List<OptionChoice> {
+    /** The language picker: every search language, [selected] ticked, each searching in it; [variants] or not. */
+    fun languages(selected: String, locale: String, variants: Boolean = true, command: (String) -> PlayerCommand): List<OptionChoice> {
         val order = localeOrder(locale)
-        return codes
+        return (if (variants) codes else codes - VARIANTS)
             .map { it to name(it, locale) }
             .sortedWith { a, b -> order.compare(a.second, b.second) }
             .map { (code, name) -> OptionChoice(name, detail = null, selected = code == selected, command(code)) }

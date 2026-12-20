@@ -29,6 +29,9 @@ interface SubtitleSearchBackend {
     /** The search takes no title: the player narrows the rows found by release name instead of searching again. */
     val subtitleTitleFiltersByReleaseName: Boolean get() = false
 
+    /** The search tells regional variants apart (`pt-BR`, `zh-Hant`), not only their language. */
+    val subtitleSearchVariants: Boolean get() = true
+
     /**
      * The providers' subtitles for [video] in [language] (ISO 639-1, or a regional variant: `pt-BR`), narrowed to
      * [title] (null: the video's) where it takes one.

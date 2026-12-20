@@ -301,6 +301,8 @@ data class SessionInfo(
     val subtitleSearch: Boolean = false,
     /** The search takes no title: the sheet's title narrows the rows found by release name. */
     val subtitleTitleFiltersByReleaseName: Boolean = false,
+    /** The search tells regional variants apart (`pt-BR`, `zh-Hant`), not only their language. */
+    val subtitleSearchVariants: Boolean = true,
     val fileInfo: Boolean = false,
     val rewindOnResumeSeconds: Int = 0,
     val audioOffsetSeconds: Double = 0.0,

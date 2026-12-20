@@ -232,6 +232,7 @@ class JellyfinClient(
     override fun searchesSubtitlesFor(video: SubtitleSearchVideo): Boolean = subtitleSearch.searchesFor(video)
     override val subtitleDownloadKeepsStreamIds: Boolean = false
     override val subtitleTitleFiltersByReleaseName: Boolean = true
+    override val subtitleSearchVariants: Boolean = false
     override suspend fun findSubtitles(video: SubtitleSearchVideo, language: String, title: String?): List<FoundSubtitle> =
         core.onRequests { subtitleSearch.find(video, language) }
     override suspend fun downloadFoundSubtitle(

@@ -535,6 +535,7 @@ class PlaybackSession(
                 sourceSubtitles = sourceSubtitles(playing),
                 subtitleSearch = subtitleSearchOf(playing)?.searchesSubtitlesFor(subtitleSearchVideo(playing)) == true && !context.usesLocalMedia,
                 subtitleTitleFiltersByReleaseName = subtitleSearchOf(playing)?.subtitleTitleFiltersByReleaseName == true,
+                subtitleSearchVariants = subtitleSearchOf(playing)?.subtitleSearchVariants != false,
                 // A transcoded download's file info is known without the server.
                 fileInfo = playing.backend != null || !result.downloadedQuality.isOriginal,
                 chapters = if (sameItem) it.chapters else null,

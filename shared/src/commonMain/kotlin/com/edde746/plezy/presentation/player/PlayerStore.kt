@@ -501,8 +501,8 @@ class PlayerStore(
 
     private val chapterItems = Memo<ChapterKey, List<ChapterItem>> { PlayerStates.chapters(it.chapters, it.images, it.current, it.canSeek) }
 
-    private val searchLanguages = Memo<Triple<String, String, String?>, List<OptionChoice>> { (code, locale, title) ->
-        SubtitleSearch.languages(code, locale) { PlayerCommand.SearchSubtitles(it, title, now = true) }
+    private val searchLanguages = Memo<LanguagesKey, List<OptionChoice>> { (code, locale, title, variants) ->
+        SubtitleSearch.languages(code, locale, variants) { PlayerCommand.SearchSubtitles(it, title, now = true) }
     }
 
     private val mutableState = MutableStateFlow(buildState())
@@ -1539,7 +1539,7 @@ class PlayerStore(
     /** The search sheet opened: it searches at once, for the video's title, in the language kept or the viewer's own. */
     private fun openSubtitleSearch() {
         searchDebounce?.cancel()
-        searchLanguage = SubtitleSearch.language(storedSearchLanguage, T.locale)
+        searchLanguage = SubtitleSearch.language(storedSearchLanguage, T.locale, info.subtitleSearchVariants)
         searchTitle = null
         searchHits = emptyList()
         runSearch()
@@ -1678,12 +1678,12 @@ class PlayerStore(
     /** The search sheet's state, where the server has subtitle search. */
     private fun subtitleSearchState(locale: String): SubtitleSearchState? {
         if (!info.subtitleSearch || info.live) return null
-        val code = searchLanguage ?: SubtitleSearch.language(storedSearchLanguage, locale)
+        val code = searchLanguage ?: SubtitleSearch.language(storedSearchLanguage, locale, info.subtitleSearchVariants)
         val shown = shownHits()
         return SubtitleSearchState(
             language = SubtitleSearch.name(code, locale),
             languageCode = code,
-            languages = searchLanguages(Triple(code, locale, searchTitle)),
+            languages = searchLanguages(LanguagesKey(code, locale, searchTitle, info.subtitleSearchVariants)),
             title = searchTitle ?: info.title,
             searching = searching,
             results = shown.map { SubtitleResult(it.key, it.label, it.detail, PlayerCommand.DownloadSubtitle(it.key)) },
@@ -3308,6 +3308,8 @@ class PlayerStore(
     private data class TrackKey(val tracks: List<Track>, val selected: Long?, val second: Long?, val locale: String)
 
     private data class MoreKey(val subtitles: List<ExternalSubtitle>, val tracks: List<Track>, val locale: String)
+
+    private data class LanguagesKey(val code: String, val locale: String, val title: String?, val variants: Boolean)
 
     private data class ChapterKey(val chapters: List<Chapter>, val images: List<String?>, val current: Int, val canSeek: Boolean, val locale: String)
 

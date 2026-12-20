@@ -56,6 +56,17 @@ class SubtitleSearchTest {
         assertEquals("pt-BR", preferences.choices.value.subtitleSearchLanguage)
     }
 
+    @Test
+    fun whereTheServerTellsNoVariantApartTheSheetOffersTheirLanguage() = playerTest(preferences = PlayerChoices(subtitleSearchLanguage = "pt-BR")) {
+        searchable()
+        sessionInfo { it.copy(subtitleSearchVariants = false) }
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        val search = assertNotNull(state.subtitleSearch)
+        assertEquals("pt", search.languageCode)
+        val codes = search.languages.map { (it.command as PlayerCommand.SearchSubtitles).language }
+        assertTrue("pt" in codes && codes.none { "-" in it }, "$codes")
+    }
+
     private fun PlayerHarness.searchable() {
         playing()
         sessionInfo { it.copy(subtitleSearch = true) }
