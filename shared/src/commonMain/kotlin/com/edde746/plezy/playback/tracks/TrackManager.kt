@@ -178,7 +178,8 @@ class TrackManager(
             delay(FINAL_DEADLINE - FIRST_FALLBACK)
             if (!current()) return@launch
             // A server extracting the wanted subtitle can take minutes: the track list update that lists it decides.
-            if (!tracksReadyForSelection(player.tracks.value) && wantedSubtitleSidecar()?.await() == true) {
+            val sidecar = if (tracksReadyForSelection(player.tracks.value)) null else wantedSubtitleSidecar()
+            if (sidecar?.await() == true) {
                 fallbackJob = null
                 return@launch
             }
@@ -189,7 +190,8 @@ class TrackManager(
             if (!tracksReadyForSelection(player.tracks.value)) {
                 Log.w(TAG) { "Advertised subtitle selection did not resolve before the 30 s deadline" }
             }
-            pass(waitForPendingSource = false)
+            // One whose sidecar failed leaves the subtitle as it is: any other track would show as the wanted one.
+            pass(waitForPendingSource = sidecar != null)
         }
     }
 

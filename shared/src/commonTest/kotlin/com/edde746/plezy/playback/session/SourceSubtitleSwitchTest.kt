@@ -8,6 +8,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaSubtitleTrack
 import dev.edde746.mpv.engine.TrackKind
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -243,14 +244,19 @@ class SourceSubtitleSwitchTest {
     }
 
     @Test
-    fun aJellyfinSubtitleTheServerExtractsIsFetchedAndSelectedInPlaceHoweverLongItTakes() = runTest {
+    fun aJellyfinSubtitleTheServerFailsToExtractStaysOffUntilAnotherPickFetchesIt() = runTest {
         val extractedEnglish = english.copy(index = 11, key = "/Videos/m1/src/Subtitles/11/0/Stream.srt", usesExternalDelivery = true)
         val externalFrench = french.copy(index = 12, selected = true, key = "/Videos/m1/src/Subtitles/12/0/Stream.srt", usesExternalDelivery = true)
         with(SessionRig(this, SessionBackend(backend = BackendKind.JELLYFIN))) {
-            val extractedGate = CompletableDeferred<Unit>()
+            val extractionFails = CompletableDeferred<Unit>()
+            var extractions = 0
             subtitleServer = { req ->
-                if (req.url.encodedPath.contains("/Subtitles/11/")) extractedGate.await()
-                respond("1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+                if (req.url.encodedPath.contains("/Subtitles/11/") && extractions++ == 0) {
+                    extractionFails.await()
+                    respond("", HttpStatusCode.InternalServerError)
+                } else {
+                    respond("1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+                }
             }
             backend.initialize = { options ->
                 val stream = SessionBackend.streamOf(options)
@@ -294,8 +300,15 @@ class SourceSubtitleSwitchTest {
                 "the French one stays hidden while the server extracts",
             )
 
-            extractedGate.complete(Unit)
+            extractionFails.complete(Unit)
             idle()
+            assertEquals(TrackKind.SUBTITLE to null, engine.selections.last { it.first == TrackKind.SUBTITLE }, "no French posing as English")
+            assertEquals(11, shownSourceSubtitle())
+            assertEquals(emptyList(), engine.addedSubtitles.drop(1))
+
+            session.selectSourceTrack(TrackKind.SUBTITLE, 11)
+            idle()
+            assertEquals(3, subtitleRequests.size, "picking English again fetches it again")
             assertEquals(TrackKind.SUBTITLE to 2L, engine.selections.last())
             assertEquals(1, backend.initializations.size)
         }

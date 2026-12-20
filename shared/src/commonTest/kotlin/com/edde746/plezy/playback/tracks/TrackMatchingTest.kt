@@ -180,6 +180,24 @@ class TrackMatchingTest {
         assertNull(findSourceTrackForNativeSubtitle(probe, listOf(sourceSub(40, index = 0, languageCode = "eng")), others))
     }
 
+    @Test
+    fun `the selected sidecar track stands for the current row only when its file is that rows sidecar`() {
+        val english = sourceSub(11, index = 11, languageCode = "eng", codec = "subrip")
+        val french = sub("1", lang = "fre", isExternal = true, uri = "https://srv/Subtitles/12/0/Stream.srt")
+        val unknown = sub("2", lang = "fre", isExternal = true)
+        fun match(selected: NativeSubtitleTrack) = PlaybackSubtitleResolver.nativeTrackForSource(
+            source = english,
+            nativeTracks = listOf(selected),
+            allSourceTracks = listOf(english),
+            sidecarUrl = "https://srv/Subtitles/11/0/Stream.srt",
+            isContainerSidecar = false,
+            currentSourceStreamId = 11,
+            selectedNativeTrack = selected,
+        )
+        assertNull(match(french), "another sidecar's file")
+        assertEquals(unknown, match(unknown), "a file not known to be another's")
+    }
+
     // Same-language audio
 
     private val frenchRows = listOf(
