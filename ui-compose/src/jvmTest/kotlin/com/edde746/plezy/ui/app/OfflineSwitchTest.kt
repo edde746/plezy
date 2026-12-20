@@ -33,12 +33,10 @@ import com.edde746.plezy.ui.TestDesktop
 import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
-import kotlinx.coroutines.MainCoroutineDispatcher
-import kotlinx.coroutines.Runnable
-import java.awt.EventQueue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.swing.Swing
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.CoroutineContext
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,7 +48,7 @@ import kotlin.test.fail
  * rail alike; the profile item carries the offline mark meanwhile, and its menu offers Reconnect first. A screen that
  * stays (Downloads) doesn't move by a pixel as the device goes offline or comes back. The screens left on Home's stack
  * keep their state through it. As on the desktop, the app's session runs on the UI's thread (Main is Swing's event
- * thread, [EventThreadMain]), where the navigation display's screens make their lifecycles.
+ * thread, [Dispatchers.Swing]), where the navigation display's screens make their lifecycles.
  */
 @OptIn(ExperimentalTestApi::class)
 class OfflineSwitchTest {
@@ -97,7 +95,7 @@ class OfflineSwitchTest {
 
     /** An app session started on Home in a [width] by [height] window, then [test] with the probes placed and where. */
     private fun ComposeUiTest.session(width: Dp, height: Dp, test: ComposeUiTest.(AppSession, Map<String, Rect>) -> Unit) {
-        TestMain.install(EventThreadMain())
+        TestMain.install(Dispatchers.Swing)
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val platform = TestDesktop(Files.createTempDirectory("offline").toString())
             val app = runOnUiThread { AppSession(boot.graph, platform, TopLevelDestination.HOME) }
@@ -205,11 +203,3 @@ class OfflineSwitchTest {
     }
 }
 
-/** Main as the desktop app has it: Swing's event thread, whose immediate form runs in place there. */
-internal class EventThreadMain(private val inPlace: Boolean = false) : MainCoroutineDispatcher() {
-    override val immediate: MainCoroutineDispatcher get() = if (inPlace) this else EventThreadMain(inPlace = true)
-
-    override fun isDispatchNeeded(context: CoroutineContext) = !inPlace || !EventQueue.isDispatchThread()
-
-    override fun dispatch(context: CoroutineContext, block: Runnable) = EventQueue.invokeLater(block)
-}

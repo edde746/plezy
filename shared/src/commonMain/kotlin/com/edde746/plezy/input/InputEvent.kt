@@ -39,12 +39,11 @@ sealed interface InputEvent {
 
     /**
      * A mouse or pen click on the video (touch screens send [Touch]).
+     * The store pairs clicks into double clicks within [PlayerConfig][com.edde746.plezy.presentation.player.PlayerConfig]'s
+     * double-click interval, the platform's.
      * @param x where, across the player: 0 at the left edge, 1 at the right.
-     * @param clickCount the platform's click count (2 for the second click of a double click). Platforms that don't
-     *   count send 1 each time; the store then pairs clicks itself within [PlayerConfig][com.edde746.plezy.presentation.player.PlayerConfig]'s
-     *   double-click interval.
      */
-    data class Click(val x: Float, val clickCount: Int = 1) : InputEvent
+    data class Click(val x: Float) : InputEvent
 
     /**
      * A mouse's or pen's press on the video held still past the platform's long-press time ([held]), then lifted or

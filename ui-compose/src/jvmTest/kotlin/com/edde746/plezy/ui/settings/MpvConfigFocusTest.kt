@@ -33,12 +33,13 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TestDesktop
 import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.app.AppContent
-import com.edde746.plezy.ui.app.EventThreadMain
 import com.edde746.plezy.ui.app.PlezyFrame
 import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.ui.focus.LocalKeyboardWaitsForSelect
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.swing.Swing
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.BeforeTest
@@ -99,7 +100,7 @@ class MpvConfigFocusTest {
      * Android TV's do, then [test] with the probe that has focus now.
      */
     private fun ComposeUiTest.session(test: ComposeUiTest.(AppSession, focused: () -> String?) -> Unit) {
-        TestMain.install(EventThreadMain())
+        TestMain.install(Dispatchers.Swing)
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val desktop = TestDesktop(Files.createTempDirectory("mpv").toString())
             val platform = object : PlezyPlatform by desktop {

@@ -33,7 +33,9 @@ import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.swing.Swing
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Files
@@ -123,7 +125,7 @@ class BusyFeedbackTest {
 
     /** An app session started on Home in a [width] by [height] window, then [test] with the probes placed and where. */
     private fun ComposeUiTest.session(width: Dp, height: Dp, picker: FolderPicker? = null, test: ComposeUiTest.(AppSession, Map<String, Rect>) -> Unit) {
-        TestMain.install(EventThreadMain())
+        TestMain.install(Dispatchers.Swing)
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val directory = Files.createTempDirectory("busy").toString()
             val platform = if (picker != null) TestDesktop(directory, picker) else TestDesktop(directory)

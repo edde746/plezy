@@ -15,6 +15,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.WindowExceptionHandler
@@ -73,6 +74,7 @@ import com.edde746.plezy.ui.app.framePalette
 import com.edde746.plezy.ui.app.shownAppearance
 import com.edde746.plezy.ui.crash.SentryReports
 import com.edde746.plezy.ui.image.ImageMemory
+import com.edde746.plezy.ui.player.LocalHiddenPointerIcon
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
 import dev.edde746.desktop.DesktopWindow
@@ -103,10 +105,12 @@ import java.awt.Color
 import java.awt.Dimension
 import java.awt.Frame
 import java.awt.GraphicsEnvironment
+import java.awt.Point
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+import java.awt.image.BufferedImage
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -830,6 +834,7 @@ private class DesktopApp(
                 // The OS's text size over the desktop's scale.
                 LocalDensity provides Density(base.density * scale, base.fontScale * accessibility.textScale),
                 LocalLayoutProbe provides test?.layoutProbe,
+                LocalHiddenPointerIcon provides HIDDEN_POINTER,
             ) {
                 content()
             }
@@ -961,6 +966,11 @@ private class DesktopApp(
         /** The exit's share of [EXIT_DEADLINE] for the playback's last reports, then for mpv's termination. */
         private val REPORTS_BUDGET = 6.seconds
         private val TERMINATE_BUDGET = 6.seconds
+
+        /** A blank cursor: the player hides the pointer over the video with it while the controls are hidden. */
+        private val HIDDEN_POINTER by lazy {
+            PointerIcon(Toolkit.getDefaultToolkit().createCustomCursor(BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB), Point(0, 0), "hidden"))
+        }
 
         /** The OS double-click interval (Windows `GetDoubleClickTime`, the desktop's setting on Linux). */
         private fun doubleClickIntervalMillis(): Long =
