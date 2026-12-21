@@ -52,6 +52,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -650,6 +651,37 @@ class LibraryTabStoreTest {
         store.onSurfaceVisible()
         settle()
         assertEquals(2, h.backend.hubCalls, "the push dropped while hidden replays once visible")
+    }
+
+    /** Back from a playlist, a collection or a title finds the card it opened from, whatever the server pushed meanwhile. */
+    @Test
+    fun aPushWhileAScreenCoversATabKeepsWhatTheTabShowsAsItComesBack() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.hubs = listOf(hub("a"))
+        h.backend.pageItems = listOf(mediaItem("m1"))
+        h.backend.collections = listOf(mediaItem("c1"))
+        h.backend.playlists = listOf(playlist("p1"))
+        val screen = h.screen()
+        settle()
+        val loads = mapOf(
+            LibraryTab.RECOMMENDED to screen.recommended()!!.state.map { it.load },
+            LibraryTab.BROWSE to screen.browse()!!.state.map { it.load },
+            LibraryTab.COLLECTIONS to screen.collections()!!.state.map { it.load },
+            LibraryTab.PLAYLISTS to screen.playlists()!!.state.map { it.load },
+        )
+        for ((tab, load) in loads) {
+            screen.selectTab(tab)
+            settle()
+            h.visible.value = false
+            h.events.emit(LibraryChangeEvent(ServerId("s1"), emptySet(), itemsUpdated = true))
+            settle()
+            val seen = mutableListOf<LoadState>()
+            val watch = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { load.collect { seen += it } }
+            h.visible.value = true
+            settle()
+            watch.cancel()
+            assertEquals(setOf(LoadState.CONTENT), seen.toSet(), tab.name)
+        }
     }
 
     @Test

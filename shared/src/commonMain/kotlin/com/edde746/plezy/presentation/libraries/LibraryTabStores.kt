@@ -81,9 +81,10 @@ data class LivePacing(val debounce: Duration = 3.seconds, val cooldown: Duration
 
 /**
  * One tab of one library. Its loads credit the library's content epoch they started under, on success only, so a
- * server push marks it stale ([refreshIfStale] reloads it when the tab shows again); while the tab is visible a push
- * refreshes it in place, paced. A load superseded by a newer one is discarded. Nothing loads until the first [reload].
- * Main thread only; [close] it when the library or the screen goes.
+ * server push marks it stale (selected again, it reloads: [setActive]); while the tab is visible a push refreshes it in
+ * place, paced, and so does one that came while the screen was out of view once it is back ([onSurfaceVisible]). A load
+ * superseded by a newer one is discarded. Nothing loads until the first [reload]. Main thread only; [close] it when the
+ * library or the screen goes.
  */
 abstract class LibraryTabStore internal constructor(protected val context: LibraryTabContext, parentScope: CoroutineScope) {
     protected val scope = parentScope.childScope()
@@ -153,7 +154,7 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
     fun setActive(value: Boolean) {
         if (active == value) return
         active = value
-        if (value) refreshIfStale()
+        if (value && isStale) reload()
     }
 
     /** The screen came back into view: a push dropped meanwhile is replayed in place, paced. */
@@ -161,11 +162,7 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         if (liveVisible && isStale) pacer.schedule()
     }
 
-    /** Reloads if a server push marked the library since the last load and no load is fetching it already. */
-    fun refreshIfStale() {
-        if (isStale) reload()
-    }
-
+    /** A server push marked the library since the last load and no load is fetching it already. */
     val isStale: Boolean
         get() {
             val epoch = context.libraries.libraryContentEpoch(library.globalKey)

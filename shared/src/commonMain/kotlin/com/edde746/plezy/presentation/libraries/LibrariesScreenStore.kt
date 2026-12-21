@@ -341,11 +341,12 @@ class LibrariesScreenStore(
         tabStores.clear()
     }
 
-    /** The screen came into view: the visible tab reloads if a push marked it stale, or replays a dropped push. */
+    /**
+     * The screen came into view: the visible tab replays a push dropped meanwhile, in place: what it shows stays, so
+     * focus goes back to the card a screen was opened from.
+     */
     private fun onShown() {
-        val store = tabStores[mutableState.value.tab] ?: return
-        store.refreshIfStale()
-        store.onSurfaceVisible()
+        tabStores[mutableState.value.tab]?.onSurfaceVisible()
     }
 
     /** Pull to refresh: the current tab loads again (folder grouping: the tree from its root). */
