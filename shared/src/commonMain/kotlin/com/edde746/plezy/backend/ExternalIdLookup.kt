@@ -11,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -46,29 +47,43 @@ internal class ExternalIdLookup(
     private var fetcher: Job? = null
     private var closed = false
 
-    /** [itemId]'s ids; a failed fetch throws. */
+    /** [itemId]'s ids; a failed read throws, and so does every ask of a closed client. */
     suspend fun get(itemId: String): ExternalIds {
-        cached(itemId)?.let { return it }
+        val hit = cached(itemId)
+        if (isClosed()) throw closedFailure(CancellationException(CLOSED))
+        if (hit != null) return hit
         if (offline()) return ExternalIds()
         return answers(listOf(itemId)).getValue(itemId).await()
     }
 
-    /** The ids of each of [itemIds] there is an answer for: an item whose fetch failed is left out. */
+    /**
+     * The ids of each of [itemIds] there is an answer for: an item whose cached row or fetch failed is left out, and a
+     * closed client answers nothing.
+     */
     suspend fun getAll(itemIds: Collection<String>): Map<String, ExternalIds> {
         val answers = HashMap<String, ExternalIds>(itemIds.size)
         val asked = ArrayList<String>()
         val offline = offline()
+        var failures = 0
+        var failure: Exception? = null
         for (id in itemIds) {
             if (id in answers) continue
-            val hit = cached(id)
+            val hit = try {
+                cached(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures++
+                failure = e
+                continue
+            }
             when {
                 hit != null -> answers[id] = hit
                 offline -> answers[id] = ExternalIds()
                 else -> asked += id
             }
         }
-        var failures = 0
-        var failure: Exception? = null
+        if (isClosed()) return emptyMap()
         for ((id, answer) in answers(asked)) {
             try {
                 answers[id] = answer.await()
@@ -98,16 +113,19 @@ internal class ExternalIdLookup(
             fetcher
         }
         job?.cancel()
-        failWaiting(CancellationException("The server's client closed"))
+        failWaiting(CancellationException(CLOSED))
     }
+
+    /** Whether the client closed: [close], or the end of [scope]. */
+    private fun isClosed(): Boolean = synchronized(lock) { closed } || !scope.isActive
 
     /** Each of [itemIds]' answer: known, or the fetch it waits on (queued now when none is). */
     private fun answers(itemIds: List<String>): Map<String, Deferred<ExternalIds>> {
         if (itemIds.isEmpty()) return emptyMap()
         val answers = HashMap<String, Deferred<ExternalIds>>(itemIds.size)
         val start = synchronized(lock) {
-            if (closed) {
-                val failure = closedFailure(CancellationException("The server's client closed"))
+            if (closed || !scope.isActive) {
+                val failure = closedFailure(CancellationException(CLOSED))
                 return itemIds.associateWith { CompletableDeferred<ExternalIds>().apply { completeExceptionally(failure) } }
             }
             for (id in itemIds) {
@@ -180,11 +198,11 @@ internal class ExternalIdLookup(
         for (wait in failed) wait.completeExceptionally(failure)
     }
 
-    private fun closedFailure(cause: Throwable) =
-        MediaServerHttpException(MediaServerHttpErrorType.CANCELLED, "The server's client closed", cause = cause)
+    private fun closedFailure(cause: Throwable) = MediaServerHttpException(MediaServerHttpErrorType.CANCELLED, CLOSED, cause = cause)
 
     private companion object {
         const val TAG = "ExternalIdLookup"
+        const val CLOSED = "The server's client closed"
 
         /** Keeps a fetch's URL short: a Plex rating key list or a Jellyfin id list of this many stays under 2 KB. */
         const val BATCH_SIZE = 50

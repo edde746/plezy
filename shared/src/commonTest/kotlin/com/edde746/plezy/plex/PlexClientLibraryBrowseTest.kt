@@ -6,6 +6,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.ExternalSeasonRef
@@ -853,6 +854,17 @@ class PlexExternalIdsFetchTest {
         client.isOfflineMode = false
         assertEquals(9, client.fetchExternalIds("9").tmdb)
         assertEquals(listOf("/library/metadata/9"), reads)
+    }
+
+    @Test
+    fun aClosedClientNoLongerAnswersIdsItReadBefore() = runTest {
+        val client = testPlexClient({ jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"7","Guid":[{"id":"tmdb://7"}]}]}}""") }, scope = backgroundScope)
+        assertEquals(7, client.fetchExternalIds("7").tmdb)
+
+        client.close()
+
+        assertEquals(MediaServerHttpErrorType.CANCELLED, assertFailsWith<MediaServerHttpException> { client.fetchExternalIds("7") }.type)
+        assertEquals(emptyMap<String, ExternalIds>(), client.fetchExternalIds(listOf("7")))
     }
 
     @Test
