@@ -441,15 +441,16 @@ internal suspend fun PlexClient.searchPeopleImpl(query: String, limit: Int, excl
 /**
  * An item's ids: the modern `Guid` array wins per field and the legacy scalar `guid` fills the rest. Every read that
  * caches the item's row asks for its `Guid` tags (`includeGuids`), so the row cached in the last
- * [PLAYBACK_METADATA_CACHE_FRESHNESS] (the detail screen's own read, playback's) answers without a request, and a row
- * without them is an item without them. A 404 (the item is gone) reads as no ids; every other failure propagates, so an
- * outage never reads as an unmatched item.
+ * [PLAYBACK_METADATA_CACHE_FRESHNESS] (the detail screen's own read, playback's) answers without a request when it
+ * holds the `Guid` array. A row without the array (an item without modern ids, which the server then omits, or a row an
+ * earlier version cached) is asked for again. A 404 (the item is gone) reads as no ids; every other failure propagates,
+ * so an outage never reads as an unmatched item.
  */
 internal suspend fun PlexClient.fetchExternalIdsImpl(itemId: String): ExternalIds {
     val context = captureRequestContext()
     val endpoint = plexMetadataPath(itemId)
     val cached = cache.store.getIfFresh(context.cacheServerId, endpoint, PLAYBACK_METADATA_CACHE_FRESHNESS)
-    val first = cached.mediaContainer()?.get("Metadata").firstObject()
+    val first = cached.mediaContainer()?.get("Metadata").firstObject()?.takeIf { it["Guid"] is JsonArray }
         ?: try {
             getWithFailover(endpoint, mapOf("includeGuids" to 1), context.headers).firstMetadata()
         } catch (e: MediaServerHttpException) {

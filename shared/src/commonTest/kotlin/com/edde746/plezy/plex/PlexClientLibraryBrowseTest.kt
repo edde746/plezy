@@ -1,6 +1,9 @@
 package com.edde746.plezy.plex
 
 import com.edde746.plezy.servers.PlexTvUser
+import com.edde746.plezy.app.WatchlistSource
+import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.CalendarDate
@@ -23,6 +26,8 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -641,11 +646,11 @@ class PlexExternalIdsFetchTest {
     }
 
     @Test
-    fun aRowReadWithItsGuidsThatHasNoneMeansNoIdsWithoutAnotherRequest() = runTest {
+    fun aRowWithAnEmptyGuidArrayMeansNoIdsWithoutAnotherRequest() = runTest {
         val requests = mutableListOf<HttpRequestData>()
         val client = testPlexClient({ r ->
             requests += r
-            jsonResponse(metadata(scalarGuid = "\"plex://show/abc\""))
+            jsonResponse(metadata(guidArray = "[]", scalarGuid = "\"plex://show/abc\""))
         })
 
         client.fetchItemWithOnDeck("show-1")
@@ -653,6 +658,38 @@ class PlexExternalIdsFetchTest {
 
         assertEquals("1", requests.single().param("includeGuids"))
         assertFalse(ids.hasAny)
+    }
+
+    @Test
+    fun aRowWithoutTheGuidArrayIsAskedForItsIds() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(metadata(scalarGuid = "\"plex://show/abc\""))
+        })
+
+        client.fetchItemWithOnDeck("show-1")
+
+        assertFalse(client.fetchExternalIds("show-1").hasAny)
+        assertEquals(2, requests.size)
+        assertEquals("1", requests.last().param("includeGuids"))
+    }
+
+    @Test
+    fun aFreshRowCachedWithoutTheGuidArrayStillFindsTheItemsWatchlistCandidates() = runTest {
+        val store = MemoryApiCacheStore()
+        store.put(testProfileScope.value, "/library/metadata/item-1", Json.parseToJsonElement(movieRow(guids = false)).jsonObject)
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(movieRow(guids = r.param("includeGuids") == "1"))
+        }, store)
+        val candidates = LibraryWatchlistCandidates { listOf(WatchlistSource(CatalogSourceId.TRAKT)) }
+
+        val found = candidates.watchlistCandidatesFor(ServerId(TEST_SERVER_ID), "item-1", MediaKind.MOVIE, client)
+
+        assertEquals(listOf("tt12345"), found.map { it.ids.imdb })
+        assertEquals("1", requests.single().param("includeGuids"))
     }
 
     @Test
