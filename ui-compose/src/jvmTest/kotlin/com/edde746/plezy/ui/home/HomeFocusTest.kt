@@ -3,7 +3,6 @@ package com.edde746.plezy.ui.home
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -462,7 +461,10 @@ class HomeFocusTest {
      * a platform without reduced motion.
      */
     private fun ComposeUiTest.home(bringIntoView: BringIntoViewSpec? = null) = setContent {
-        CompositionLocalProvider(LocalPlezyPlatform provides TestPlatform(FormFactor.TV)) {
+        CompositionLocalProvider(
+            LocalPlezyPlatform provides TestPlatform(FormFactor.TV),
+            LocalBringIntoViewSpec provides (bringIntoView ?: LocalBringIntoViewSpec.current),
+        ) {
             TvFrame(onView = { onView }) {
                 val state = HomeUiState(
                     load = load,
@@ -472,31 +474,24 @@ class HomeFocusTest {
                     error = null,
                     failedServers = failedServers.takeIf { load == LoadState.CONTENT },
                 )
-                val body = @Composable {
-                    HomeContent(
-                        state,
-                        HomeActions(
-                            open = { _, _ -> },
-                            menu = { _, card -> menuFor = card.title },
-                            viewAll = { viewAll += it.id },
-                            refresh = {},
-                            retry = { retries++ },
-                            messageShown = {},
-                            openLibrary = { opened += it },
-                        ),
-                    ) { memory, below, modifier ->
-                        ShortcutRow(memory, shortcutKey("liveTv"), below, modifier) {
-                            item { PlezyChip(LIVE_TV, false, {}, Modifier.rememberFocus(memory, shortcutKey("liveTv"))) }
-                            item { PlezyChip(WATCH_TOGETHER, false, {}, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
-                            libraryChips(LIBRARIES, memory) { opened += it }
-                            item { PlezyChip(DOWNLOADS, false, {}, Modifier.rememberFocus(memory, shortcutKey("downloads"))) }
-                        }
+                HomeContent(
+                    state,
+                    HomeActions(
+                        open = { _, _ -> },
+                        menu = { _, card -> menuFor = card.title },
+                        viewAll = { viewAll += it.id },
+                        refresh = {},
+                        retry = { retries++ },
+                        messageShown = {},
+                        openLibrary = { opened += it },
+                    ),
+                ) { memory, below, modifier ->
+                    ShortcutRow(memory, shortcutKey("liveTv"), below, modifier) {
+                        item { PlezyChip(LIVE_TV, false, {}, Modifier.rememberFocus(memory, shortcutKey("liveTv"))) }
+                        item { PlezyChip(WATCH_TOGETHER, false, {}, Modifier.rememberFocus(memory, shortcutKey("watchTogether"))) }
+                        libraryChips(LIBRARIES, memory) { opened += it }
+                        item { PlezyChip(DOWNLOADS, false, {}, Modifier.rememberFocus(memory, shortcutKey("downloads"))) }
                     }
-                }
-                if (bringIntoView != null) {
-                    CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) { body() }
-                } else {
-                    body()
                 }
                 ItemMenu(
                     expanded = menuFor != null,

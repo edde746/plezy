@@ -12,13 +12,24 @@ import androidx.compose.foundation.layout.size
  * it. In view means clear of [before] and [after] (px) at the container's ends, its top and bottom or its left and
  * right: a row's padding, which it scrolls across but where its chips go out of sight, or a sheet list's fades. An
  * element wholly on screen but within them moves the least that clears them, into the room between them (the first one
- * back to its place at rest); one past an edge comes in as [platform] brings it.
+ * back to its place at rest); one past an edge comes in as [platform] brings it. [heading] (px) is the room a heading
+ * takes over each element, kept clear like [before]; an element coming in past the far end brings its own along, so it
+ * lands where it would without one.
  */
-internal class StayInViewSpec(private val platform: BringIntoViewSpec, private val before: Float = 0f, private val after: Float = 0f) : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = when {
-        offset >= before && offset + size <= containerSize - after -> 0f
-        offset >= 0f && offset + size <= containerSize -> if (offset < before) offset - before else offset + size - (containerSize - after)
-        else -> platform.calculateScrollDistance(offset - before, size, containerSize - before - after)
+internal class StayInViewSpec(
+    private val platform: BringIntoViewSpec,
+    private val before: Float = 0f,
+    private val after: Float = 0f,
+    private val heading: Float = 0f,
+) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val top = before + heading
+        return when {
+            offset >= top && offset + size <= containerSize - after -> 0f
+            offset >= 0f && offset + size <= containerSize -> if (offset < top) offset - top else offset + size - (containerSize - after)
+            offset < 0f -> platform.calculateScrollDistance(offset - top, size, containerSize - top - after)
+            else -> platform.calculateScrollDistance(offset - before, size, containerSize - before - after)
+        }
     }
 }
 
