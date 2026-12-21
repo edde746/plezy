@@ -3,29 +3,42 @@
 # crash reports read as written.
 -keepattributes SourceFile,LineNumberTable,Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# Plezy's own code, whole: it reaches much by name (FFM upcalls through MethodHandles, D-Bus interfaces, AWT and
-# Skiko internals by reflection), and the harness launcher, which runs on these jars, calls into all of it.
+# Plezy's own code, whole: it reaches much by name (FFM upcalls through MethodHandles, D-Bus interfaces), and the
+# harness launcher, which runs on these jars, calls into all of it.
 -keep class com.edde746.plezy.** { *; }
-# kmp-kit's desktop-platform, whole for the same reasons: FFM upcalls, D-Bus interfaces and exported objects (MPRIS),
-# AWT internals by reflection.
+# kmp-kit's desktop-platform, whole for the same reasons: FFM upcalls, D-Bus interfaces and exported objects (MPRIS).
 -keep class dev.edde746.desktop.** { *; }
-# kmp-kit's wayland-touch, whole: its Wayland dispatcher is an FFM upcall found by name. It reaches a ComposePanel's
-# scene through these members of Compose's, by name.
--keep class dev.edde746.touch.** { *; }
--keepclassmembers class androidx.compose.ui.awt.ComposePanel {
-    androidx.compose.ui.scene.ComposeContainer _composeContainer;
-}
--keepclassmembers class androidx.compose.ui.scene.ComposeContainer {
-    androidx.compose.ui.scene.ComposeSceneMediator mediator;
-}
--keepclassmembers class androidx.compose.ui.scene.ComposeSceneMediator {
-    public static androidx.compose.ui.scene.ComposeScene access$getScene(androidx.compose.ui.scene.ComposeSceneMediator);
-}
 # mpv-build's engine (mpv-engine-core and -desktop), whole: it finds its FFM upcalls (mpv's callbacks, the Wayland
 # dispatcher) through MethodHandles by name. None of mpv-build's or kmp-kit's jars ships consumer rules; kmp-kit's
 # trackers and compose-focus find nothing by name, and their serializers are kotlinx.serialization's, which Compose's
 # rules keep.
 -keep class dev.edde746.mpv.** { *; }
+# compose-dcomp (the window), whole: its FFM upcalls bound by name, its main dispatcher factory
+# (META-INF/services/kotlinx.coroutines.internal.MainDispatcherFactory) and the shims it checks for by reflection, as
+# its jars' own rules (META-INF/proguard/, which ProGuard doesn't read) keep them.
+-keep class dev.composedcomp.** { *; }
+-keep class androidx.compose.ui.Actuals_desktopKt {
+    public static kotlin.coroutines.CoroutineContext getPostDelayedDispatcher();
+}
+-keep class androidx.compose.foundation.text.input.internal.selection.ClipboardPasteState {
+    public static final int $stable;
+}
+-keep class org.jetbrains.skia.** { *; }
+-keep class org.jetbrains.skiko.Library {
+    public static final org.jetbrains.skiko.Library INSTANCE;
+    public void load();
+}
+# The shims replace Compose classes without the members only Compose's AWT paths call: their callers below are those
+# paths' (scroll configs, clipboards, the undecorated window's resizer), which nothing reaches with the shims.
+-dontwarn androidx.compose.foundation.gestures.DesktopScrollConfig
+-dontwarn androidx.compose.foundation.gestures.LinuxGnomeConfig
+-dontwarn androidx.compose.foundation.gestures.MacOSCocoaConfig
+-dontwarn androidx.compose.foundation.gestures.WindowsWinUIConfig
+-dontwarn androidx.compose.foundation.internal.AnnotatedStringTransferable
+-dontwarn androidx.compose.foundation.internal.ClipboardUtils_desktopKt$readAnnotatedString$3
+-dontwarn androidx.compose.ui.platform.AwtClipboardManager
+-dontwarn androidx.compose.ui.platform.AwtPlatformClipboard
+-dontwarn androidx.compose.ui.window.UndecoratedWindowResizer
 
 # Fields that atomicfu's and the JDK's field updaters find by name.
 -keepclassmembers class * {

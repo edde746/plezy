@@ -17,14 +17,14 @@ run-name: ${{ inputs.release_tag != '' && format('Release {0}', inputs.release_t
 #              (sideloaded builds), and the MSIX bundle for Partner Center as an artifact only, unsigned because the
 #              Store signs it (store builds).
 #   Linux      deb, rpm, pacman, tarball, AppImage (+ zsync) and Flatpak per architecture (x64, arm64), with
-#              JetBrains Runtime, for the release. Sideloaded builds. A beta's (VERSION_PRERELEASE set) deb, rpm and
+#              Temurin 25, for the release. Sideloaded builds. A beta's (VERSION_PRERELEASE set) deb, rpm and
 #              pacman packages carry it in their version, so they sort before the release's.
 # The release also carries appcast.xml, the Sparkle feed of the macOS and Windows apps (an enclosure for each signed
 # installer; update-packages.yml copies it to the appcast branch the apps read once the release is published), and
 # SHA256SUMS, every attached file's sha256, for people who download them by hand.
 #
-# Two runs of one commit build from the same inputs: the JDKs are exact builds (Temurin and Zulu by version, JetBrains
-# Runtime by sha512), XcodeGen is the release tools/install_xcodegen.sh checks, and the Linux job's Ubuntu libraries
+# Two runs of one commit build from the same inputs: the JDKs are exact builds (Temurin, Zulu and Microsoft's by
+# version), XcodeGen is the release tools/install_xcodegen.sh checks, and the Linux job's Ubuntu libraries
 # and Flatpak runtime are pinned by sha256 and commit (their steps below). Moving one is a change here.
 #
 # Secrets:
@@ -626,17 +626,16 @@ jobs:
             java_version: |
               25.0.5+100000002.0.LTS
               27.0.0+35
-            jbr: ''
-          # Temurin and Microsoft's OpenJDK have no Windows aarch64 build of 27 (Microsoft's has LTS releases only):
-          # Zulu's 27 runs Gradle and the shared modules, and JetBrains Runtime 25 is the desktop modules' toolchain
-          # and the app's runtime, checked by its sha512.
+          # Temurin has no Windows aarch64 build of 25 or 27: Microsoft's OpenJDK 25 is the desktop modules' toolchain
+          # and the app's runtime, and Zulu's 27 (Microsoft's has LTS releases only) runs Gradle and the shared modules.
           - arch: arm64
             runner: windows-11-arm
             java_distribution: zulu
             # Zulu 27.0.1.1 (build 4) in setup-java's spelling: Azul lists no 27.0.1+9.
             java_version: 27.0.1+1.4
-            jbr: jbrsdk-25.0.5.1-windows-aarch64-b635.117
-            jbr_sha512: 4377bb0f2b45f2826f176b57371730c0792c809b5f9a0cc61d2f4e15fe160f50a9ae5dfda4c495aec13723194ccd0207d75b216cd941b9128b8b9d646c0eb089
+            runtime_distribution: microsoft
+            # Microsoft 25.0.5.1 in setup-java's spelling (its manifest's 25.0.5+0.2).
+            runtime_version: 25.0.5+0.2
     defaults:
       run:
         shell: pwsh
@@ -644,32 +643,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The app's runtime where Gradle's distribution has none (arm64); set up first, so Gradle's JDK stays JAVA_HOME.
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        if: ${{ matrix.runtime_distribution != '' }}
+        with:
+          distribution: ${{ matrix.runtime_distribution }}
+          java-version: ${{ matrix.runtime_version }}
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: ${{ matrix.java_distribution }}
           java-version: ${{ matrix.java_version }}
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
-
-      # Gradle finds it through installations.paths (the user home's gradle.properties, so no -P argument that
-      # PowerShell could split at a dot) and may provision no other JDK (auto-download off).
-      - name: Install JetBrains Runtime
-        if: ${{ matrix.jbr != '' }}
-        env:
-          JBR: ${{ matrix.jbr }}
-          JBR_SHA512: ${{ matrix.jbr_sha512 }}
-        run: |
-          $archive = Join-Path $env:RUNNER_TEMP "$env:JBR.tar.gz"
-          Invoke-WebRequest -Uri "https://cache-redirector.jetbrains.com/intellij-jbr/$env:JBR.tar.gz" -OutFile $archive
-          $actual = (Get-FileHash -Algorithm SHA512 $archive).Hash.ToLowerInvariant()
-          if ($actual -ne $env:JBR_SHA512) { throw "$env:JBR.tar.gz has sha512 $actual, not $env:JBR_SHA512" }
-          tar -xzf $archive -C $env:RUNNER_TEMP
-          if ($LASTEXITCODE -ne 0) { throw "tar failed with exit code $LASTEXITCODE" }
-          $jbrHome = (Join-Path $env:RUNNER_TEMP $env:JBR).Replace('\', '/')
-          New-Item -ItemType Directory -Force (Join-Path $env:USERPROFILE ".gradle") | Out-Null
-          Add-Content -Path (Join-Path $env:USERPROFILE ".gradle\gradle.properties") -Value @(
-            "org.gradle.java.installations.paths=$jbrHome"
-            "org.gradle.java.installations.auto-download=false"
-          )
 
       # The sideloaded build (the default flavor): the installer's and the portable archives'. Each image carries the
       # licence texts of the Windows app and libmpv's; the packaging scripts check them and each image's flavor.
@@ -842,31 +826,15 @@ jobs:
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
+          # 25 is the app's runtime (the desktop modules' toolchain); 27, listed last, runs Gradle and the shared
+          # modules.
           java-version: |
             25.0.5+100000002.0.LTS
             27.0.0+35
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
-      # The app's runtime is JetBrains Runtime 25 (desktop/app/build.gradle.kts): this build, checked by its sha512.
-      # Gradle finds it through installations.paths and may provision no other (auto-download off), so the foojay
-      # resolver's newest JBR never replaces it.
-      - name: Install JetBrains Runtime
-        run: |
-          case "$ARCH" in
-            x64) jbr=jbrsdk-25.0.5.1-linux-x64-b635.117
-              sha512=fa55f740a8d15d25bcb6953cc4bab75803f9ddc22436981232b074ef54277f1e9619635328a62595e467cbf1ee00b95d23f93cf49f6ffb1b00c68f99a16ac14a ;;
-            arm64) jbr=jbrsdk-25.0.5.1-linux-aarch64-b635.117
-              sha512=161f7572d89e8a010d155b08360ef6765779ffb858fabe40fffe6ddc0099776185ce0718fede9974abc68cbc593c4a936a914c58367d1a305deec1523ec7e9f9 ;;
-          esac
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$jbr.tar.gz" "https://cache-redirector.jetbrains.com/intellij-jbr/$jbr.tar.gz"
-          echo "$sha512  $RUNNER_TEMP/$jbr.tar.gz" | sha512sum -c -
-          tar -xzf "$RUNNER_TEMP/$jbr.tar.gz" -C "$RUNNER_TEMP"
-          echo "JBR_HOME=$RUNNER_TEMP/$jbr" >> "$GITHUB_ENV"
-
       - name: Build the app image
-        run: >
-          ./gradlew --console=plain -Porg.gradle.java.installations.paths="$JBR_HOME"
-          -Porg.gradle.java.installations.auto-download=false :app-desktop:createReleaseDistributable
+        run: ./gradlew --console=plain :app-desktop:createReleaseDistributable
 
       # libmpv's unstripped copy (mpv-build's, pinned in mpv-build.lock.json, matched by build ID).
       - name: Upload native symbols
@@ -908,8 +876,8 @@ jobs:
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 \
             ruby rpm binutils libarchive-tools zstd xz-utils zsync file curl \
-            liblua5.2-0 libmujs3 libdisplay-info1 libbz2-1.0 libasound2t64 libdrm2 libegl1 libfontconfig1 \
-            libfreetype6 libfribidi0 libgbm1 libgl1 libglib2.0-0t64 libgnutls30t64 libharfbuzz0b liblcms2-2 \
+            liblua5.2-0 libmujs3 libdisplay-info1 libbz2-1.0 libasound2t64 libdbus-1-3 libdrm2 libegl1 \
+            libfontconfig1 libfreetype6 libfribidi0 libgbm1 libgl1 libgles2 libglib2.0-0t64 libgnutls30t64 libharfbuzz0b liblcms2-2 \
             libpipewire-0.3-0t64 libpulse0 libsecret-1-0 libstdc++6 libva-drm2 libva-wayland2 libva-x11-2 libva2 \
             libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-6 libxext6 libxi6 libxkbcommon0 libxrandr2 \
             libxrender1 libxtst6 zlib1g

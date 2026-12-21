@@ -3,9 +3,9 @@
 
   check-host-deps.py <tree> --arch x64|arm64
 
-<tree> is stage-image.py's: the app image with plezy.sh and lib/mpv-deps. The app carries JetBrains Runtime, libmpv
-and the Ubuntu libraries in lib/mpv-deps, and takes everything else from the host: the C library, the graphics,
-Wayland and X11 stack, audio, fonts, VA-API and the libraries libmpv was linked against. A library the packages don't
+<tree> is stage-image.py's: the app image with plezy.sh and lib/mpv-deps. The app carries its Java runtime, libmpv
+and the Ubuntu libraries in lib/mpv-deps, and takes everything else from the host: the C library, the graphics and
+Wayland stack, D-Bus, audio, fonts, VA-API and the libraries libmpv was linked against. A library the packages don't
 declare installs cleanly and then fails the app on a system without it, so this derives what the tree needs from the
 tree itself and fails on every library build-packages.py's DEPENDS lacks:
 
@@ -49,23 +49,22 @@ BASELINE = ("linux-vdso.so", "ld-linux", "libc.so", "libm.so", "libpthread.so", 
             "libresolv.so", "libnss_")
 
 # Loaded by name at run time (dlopen, or the JDK's FFM SymbolLookup.libraryLookup): libsecret and GLib
-# (LibsecretStore), EGL, wayland-egl, wayland-client and X11 (mpv-engine-desktop's video plane, kmp-kit's window code), and JetBrains
-# Runtime's: fontconfig (its font manager) and, in an X11 session, XRandR (its display modes).
+# (LibsecretStore), EGL, wayland-egl and wayland-client (mpv-engine-desktop's video plane, kmp-kit's portal dialogs'
+# parent), and GLESv2 (compose-dcomp's window, which draws through it).
 DLOPENED = (
     "libsecret-1.so.0",
     "libglib-2.0.so.0",
     "libEGL.so.1",
     "libwayland-egl.so.1",
     "libwayland-client.so.0",
-    "libX11.so.6",
-    "libfontconfig.so.1",
-    "libXrandr.so.2",
+    "libGLESv2.so.2",
 )
 
 # The rpm (Fedora) and pacman (Arch) package that provides each host library.
 OTHER_DISTROS = {
     "libEGL.so.1": {"rpm": "libglvnd-egl", "pacman": "libglvnd"},
     "libGL.so.1": {"rpm": "libglvnd-glx", "pacman": "libglvnd"},
+    "libGLESv2.so.2": {"rpm": "libglvnd-gles", "pacman": "libglvnd"},
     "libX11.so.6": {"rpm": "libX11", "pacman": "libx11"},
     "libXext.so.6": {"rpm": "libXext", "pacman": "libxext"},
     "libXi.so.6": {"rpm": "libXi", "pacman": "libxi"},
@@ -73,6 +72,7 @@ OTHER_DISTROS = {
     "libXrender.so.1": {"rpm": "libXrender", "pacman": "libxrender"},
     "libXtst.so.6": {"rpm": "libXtst", "pacman": "libxtst"},
     "libasound.so.2": {"rpm": "alsa-lib", "pacman": "alsa-lib"},
+    "libdbus-1.so.3": {"rpm": "dbus-libs", "pacman": "dbus"},
     "libdrm.so.2": {"rpm": "libdrm", "pacman": "libdrm"},
     "libfontconfig.so.1": {"rpm": "fontconfig", "pacman": "fontconfig"},
     "libfreetype.so.6": {"rpm": "freetype", "pacman": "freetype2"},

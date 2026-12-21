@@ -30,6 +30,8 @@ A modern client for Plex, Jellyfin, and Emby on desktop, mobile, and TV. Built w
 | Linux x64 | [.deb](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.deb) · [.rpm](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.rpm) · [.pkg.tar.zst](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.pkg.tar.zst) · [.flatpak](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.flatpak) · [.AppImage](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.AppImage) · [portable tar.gz](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-x64.tar.gz) |
 | Linux arm64 | [.deb](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.deb) · [.rpm](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.rpm) · [.pkg.tar.zst](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.pkg.tar.zst) · [.flatpak](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.flatpak) · [.AppImage](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.AppImage) · [portable tar.gz](https://github.com/edde746/plezy/releases/latest/download/plezy-linux-arm64.tar.gz) |
 
+The Linux app needs a Wayland session; X11 sessions are not supported.
+
 <details>
 <summary>Install with a package manager</summary>
 
@@ -63,7 +65,7 @@ On arm64, install `plezy-linux-arm64.flatpak`.
 <summary>Sandbox, playback, and folder access</summary>
 
 - Not on Flathub — the remote supplies the Freedesktop runtime only.
-- Video playback needs a Wayland session; a pure X11 session shows the interface but cannot create the video plane.
+- Needs a Wayland session; X11 sessions are not supported.
 - No host or home filesystem access; app data lives in `~/.var/app/com.edde746.plezy/`. Downloads go to `Plezy` in your Videos folder; other folders come through the desktop file chooser portal.
 - Network, display, audio, and GPU access are enabled, with the Secret Service (account tokens), the screen saver service, and Discord's sockets (Rich Presence, including Flatpak Discord); session-bus access stays filtered.
 
@@ -186,7 +188,7 @@ sudo moss pad plezy
 
 ### <img src=".github/readme/readme_icons/customization.svg" height="20" alt="" align="center" /> Platform & Customization
 - Desktop, mobile, and TV — full D-pad, keyboard, and gamepad support
-- Screen readers — VoiceOver on Apple platforms, TalkBack on Android, and NVDA or JAWS on Windows[^sr]
+- Screen readers — VoiceOver on Apple platforms and TalkBack on Android[^sr]
 - Multiple servers at once — Plex, Jellyfin, and Emby side by side
 - Profiles with per-profile downloads, watch state, and settings; Plex Home switching with PIN
 - Jellyfin and Emby local-server discovery and multiple URLs per server; Quick Connect sign-in[^jf]
@@ -213,7 +215,7 @@ sudo moss pad plezy
 [^rt]: Real-time scrobbling on Trakt and Simkl; MyAnimeList and AniList update on completion.
 [^shelf]: Android TV / Fire TV and tvOS.
 [^links]: Android, iOS, macOS, and tvOS.
-[^sr]: Narrator can't read the Windows app, and no screen reader can read the Linux app yet: Compose Multiplatform, the UI toolkit of both, doesn't support them.
+[^sr]: No screen reader can read the Windows or Linux app yet.
 
 ## plezy:// links
 
@@ -272,12 +274,12 @@ python3 scripts/codegen/generate_ducet_order.py
 <details>
 <summary>Packaging for Linux</summary>
 
-The packages wrap the desktop app image, `./gradlew :app-desktop:createReleaseDistributable` (`desktop/app/build/compose/binaries/main-release/app/Plezy`: JetBrains Runtime, the app as ProGuard shrank it, libmpv). Run the scripts on Ubuntu 24.04, natively on the image's architecture, with the packaging tools and the libraries the app needs from the host installed; `check-host-deps.py` names any library that is missing or undeclared.
+The packages wrap the desktop app image, `./gradlew :app-desktop:createReleaseDistributable` (`desktop/app/build/compose/binaries/main-release/app/Plezy`: OpenJDK, the app as ProGuard shrank it, libmpv). Run the scripts on Ubuntu 24.04, natively on the image's architecture, with the packaging tools and the libraries the app needs from the host installed; `check-host-deps.py` names any library that is missing or undeclared.
 
 ```bash
 sudo apt-get install -y ruby rpm binutils libarchive-tools zstd xz-utils zsync file curl \
-  liblua5.2-0 libmujs3 libdisplay-info1 libbz2-1.0 libasound2t64 libdrm2 libegl1 libfontconfig1 libfreetype6 \
-  libfribidi0 libgbm1 libgl1 libglib2.0-0t64 libgnutls30t64 libharfbuzz0b liblcms2-2 libpipewire-0.3-0t64 libpulse0 \
+  liblua5.2-0 libmujs3 libdisplay-info1 libbz2-1.0 libasound2t64 libdbus-1-3 libdrm2 libegl1 libfontconfig1 \
+  libfreetype6 libfribidi0 libgbm1 libgl1 libgles2 libglib2.0-0t64 libgnutls30t64 libharfbuzz0b liblcms2-2 libpipewire-0.3-0t64 libpulse0 \
   libsecret-1-0 libstdc++6 libva-drm2 libva-wayland2 libva-x11-2 libva2 libwayland-client0 libwayland-cursor0 \
   libwayland-egl1 libx11-6 libxext6 libxi6 libxkbcommon0 libxrandr2 libxrender1 libxtst6 zlib1g
 sudo gem install fpm -v 1.17.0 --no-document

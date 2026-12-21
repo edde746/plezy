@@ -61,7 +61,7 @@ kotlin {
             // The UI tests compose screens through Compose's UI test API, on this host's Skia build.
             implementation(libs.compose.ui.test)
             implementation(compose.desktop.currentOs)
-            // Main on Swing's event thread, the UI test's thread, as the desktop app has it.
+            // Main on Swing's event thread, the UI test's thread.
             implementation(libs.kotlinx.coroutines.swing)
             // The artwork loader's tests answer its requests.
             implementation(libs.ktor.client.mock)

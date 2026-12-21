@@ -22,10 +22,11 @@ import com.edde746.plezy.input.KeySource
 internal expect fun KeyEvent.inputSource(): KeySource
 
 /**
- * The pointer icon that hides the mouse cursor over the video while the controls are hidden, as the desktop app
- * provides it; the default (where nothing provides one) keeps the system pointer.
+ * The pointer icon that draws nothing, as the desktop app's window provides it: the player hides the mouse cursor over
+ * the video with it while the controls are hidden, and the app while keyboard focus shows. Null where nothing provides
+ * one: the system pointer stays.
  */
-val LocalHiddenPointerIcon = staticCompositionLocalOf { PointerIcon.Default }
+val LocalHiddenPointerIcon = staticCompositionLocalOf<PointerIcon?> { null }
 
 /**
  * The modifiers held with this key, as the keymap reads them. AltGr typing one of the player's punctuation keys is the

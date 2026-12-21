@@ -1,49 +1,35 @@
 package com.edde746.plezy.desktop
 
 import com.edde746.plezy.app.DeviceIdentity
-import com.edde746.plezy.image.ArtworkDevice
-import java.awt.AWTError
-import java.awt.DisplayMode
-import java.awt.Font
-import java.awt.Graphics2D
-import java.awt.GraphicsConfiguration
-import java.awt.GraphicsDevice
-import java.awt.GraphicsEnvironment
-import java.awt.image.BufferedImage
+import java.nio.file.Files
 import java.nio.file.NoSuchFileException
-import java.util.Locale
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class DesktopDeviceTest {
     @Test
-    fun noScreenAttachedLeavesTheDisplayUnknown() {
-        assertEquals(ArtworkDevice(), screenArtworkDevice(Screens()))
+    fun noConnectedOutputLeavesTheDisplayUnknown() {
+        val drm = Files.createTempDirectory("drm")
+        connector(drm, "card0-HDMI-A-1", "disconnected", "1920x1080")
+        assertNull(drmMode(drm))
     }
 
     @Test
-    fun theDefaultScreensModeIsTheDisplay() {
-        assertEquals(ArtworkDevice(displayWidth = 3840, displayHeight = 2160), screenArtworkDevice(Screens(Screen(3840, 2160))))
+    fun theFirstConnectedOutputsPreferredModeIsTheDisplay() {
+        val drm = Files.createTempDirectory("drm")
+        connector(drm, "card1-eDP-1", "connected", "1280x800\n1024x768")
+        connector(drm, "card0-HDMI-A-1", "disconnected", "")
+        connector(drm, "card0-DP-1", "connected", "3840x2160\n1920x1080")
+        Files.createDirectories(drm.resolve("card0"))
+        assertEquals(3840 to 2160, drmMode(drm))
     }
 
-    /** Windows's screens as AWT has them: asking for the default one without any throws, as Win32GraphicsEnvironment does. */
-    private class Screens(vararg val screens: GraphicsDevice) : GraphicsEnvironment() {
-        override fun isHeadlessInstance() = false
-        override fun getScreenDevices(): Array<GraphicsDevice> = arrayOf(*screens)
-        override fun getDefaultScreenDevice(): GraphicsDevice = screens.firstOrNull() ?: throw AWTError("no screen devices")
-        override fun createGraphics(img: BufferedImage): Graphics2D = throw UnsupportedOperationException()
-        override fun getAllFonts(): Array<Font> = emptyArray()
-        override fun getAvailableFontFamilyNames(): Array<String> = emptyArray()
-        override fun getAvailableFontFamilyNames(l: Locale): Array<String> = emptyArray()
-    }
-
-    private class Screen(width: Int, height: Int) : GraphicsDevice() {
-        private val mode = DisplayMode(width, height, 32, 60)
-        override fun getDisplayMode() = mode
-        override fun getType() = TYPE_RASTER_SCREEN
-        override fun getIDstring() = "screen"
-        override fun getConfigurations(): Array<GraphicsConfiguration> = emptyArray()
-        override fun getDefaultConfiguration(): GraphicsConfiguration = throw UnsupportedOperationException()
+    private fun connector(drm: Path, name: String, status: String, modes: String) {
+        val dir = Files.createDirectories(drm.resolve(name))
+        Files.writeString(dir.resolve("status"), status + "\n")
+        Files.writeString(dir.resolve("modes"), modes)
     }
 
     @Test

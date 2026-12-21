@@ -1,5 +1,6 @@
 package com.edde746.plezy.desktop.harness
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import com.edde746.plezy.app.AppBootstrap
 import com.edde746.plezy.app.AppSession
@@ -19,17 +20,15 @@ import com.edde746.plezy.desktop.MpvLibrary
 import com.edde746.plezy.desktop.TestApp
 import com.edde746.plezy.desktop.TestLaunch
 import com.edde746.plezy.desktop.TestSession
+import com.edde746.plezy.desktop.AppWindow
 import com.edde746.plezy.desktop.runApp
+import com.edde746.plezy.desktop.uiThread
 import com.edde746.plezy.ui.app.PlezyPlatform
-import dev.edde746.desktop.DesktopWindow
 import dev.edde746.mpv.engine.PlayerEngine
 import dev.edde746.mpv.engine.jvm.MpvNatives
 import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
-import dev.edde746.mpv.engine.jvm.WaylandSession
-import dev.edde746.mpv.engine.jvm.WaylandWindow
 import kotlinx.coroutines.runBlocking
 import sun.misc.Unsafe
-import java.awt.Frame
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -37,8 +36,6 @@ import java.lang.foreign.MemorySegment
 import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout
 import java.nio.file.Path
-import javax.swing.JFrame
-import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
 
 /** When the launcher started (TestMainKt loads with main()): the report's `main` milestone, and `--engine-set` times count from here. */
@@ -52,8 +49,6 @@ private val startedAt = System.nanoTime()
  *     java @harness.args com.edde746.plezy.desktop.harness.TestMainKt [test options] [app options] [<plezy:// link>]
  */
 fun main(args: Array<String>) {
-    // As the app's main: AWT's toolkit is chosen before anything here (the report's input listener) touches AWT.
-    WaylandSession.useNativeToolkit()
     val (cli, options) = try {
         TestOptions.parse(args)
     } catch (e: Cli.Error) {
@@ -61,12 +56,13 @@ fun main(args: Array<String>) {
         exitProcess(2)
     }
     val launch = HarnessLaunch(options)
-    runApp(cli, launch)
+    // Before the app: its window runs on this thread until it closes.
     options.exitAfterSeconds?.let(launch::exitAfter)
     options.crashAfterSeconds?.let(::crashAfter)
     options.crashNativeAfterSeconds?.let(::crashNativeAfter)
     options.abortNativeAfterSeconds?.let(::abortNativeAfter)
     options.crashVmAfterSeconds?.let(::crashVmAfter)
+    runApp(cli, launch)
 }
 
 /** `--crash-after`: throws a [DevCrashException] on a thread of its own [seconds] from now, which nothing catches. */
@@ -186,31 +182,29 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
         if (number == 1) options.engineSets.filter { it.atSeconds == 0.0 }.forEach { call(engine, it) }
     }
 
-    override fun onShow(window: JFrame, desktop: DesktopWindow, root: RootSession?, app: AppSession?, close: () -> Unit) {
+    override fun onShow(window: AppWindow, root: RootSession?, app: AppSession?, close: () -> Unit) {
         report?.root = root
         report?.app = app
-        report?.window = desktop
-        report?.frame = window
-        report?.isFocused = { window.isFocused }
-        report?.isActive = { window.isActive }
-        report?.isMinimized = { window.extendedState and Frame.ICONIFIED != 0 }
-        report?.isMaximized = { window.extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH }
-        report?.paintStats = { (window as? WaylandWindow)?.takePaintStats() }
+        report?.window = window
         if (options.frameTimes) {
             val log = FrameLog()
-            check(log.attach(window)) { "--frame-times: the window has no Skia layer to time" }
+            log.attach(window.scope)
             report?.frameLog = log
-            report?.event("frameLog", mapOf("renderer" to log.renderer))
+            report?.event("frameLog", mapOf("renderer" to log.renderer(window.state)))
         }
-        options.windowResize?.let { (w, h) -> window.setSize(w, h) }
+        options.windowResize?.let { (w, h) -> window.state.setClientBoundsPx(widthPx = w, heightPx = h) }
         this.close = close
         scheduleEngineSets()
     }
 
-    /** `--play`'s playback instead of the app ([HarnessPlayback]). */
+    /** `--play`'s playback instead of the app ([HarnessPlayback]), its input traced into the report ([TestReport.inputTrace]). */
     override fun content(platform: PlezyPlatform, app: @Composable () -> Unit): @Composable () -> Unit {
-        val url = options.play ?: return app
-        return { HarnessPlayback(platform, url, matchDisplay = options.playMatch, onFrame = { report?.composeFrame(it) }) }
+        val url = options.play
+        val shown: @Composable () -> Unit = if (url == null) app else {
+            { HarnessPlayback(platform, url, matchDisplay = options.playMatch, onFrame = { report?.composeFrame(it) }) }
+        }
+        val report = report ?: return shown
+        return { Box(report.inputTrace) { shown() } }
     }
 
     override suspend fun watchStartup() {
@@ -225,7 +219,7 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
     fun exitAfter(seconds: Double) {
         Thread({
             Thread.sleep((seconds * 1000).toLong())
-            SwingUtilities.invokeLater { close?.invoke() }
+            uiThread.execute { close?.invoke() }
         }, "exit-after").apply { isDaemon = true; start() }
         // Last resort if shutdown hangs (e.g. a stuck mpv teardown): the harness must always get a process exit.
         Thread({

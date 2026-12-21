@@ -44,8 +44,8 @@ internal data class TestOptions(
      */
     val play: String? = null,
     /**
-     * Once the app shows, the window resized to this many AWT units (`--window-resize`), whatever the screen: with
-     * `-Dsun.java2d.uiScale=3`, 1280x720 is a 3840x2160 window on a 1280x800 screen, for measuring the drawing cost.
+     * Once the app shows, the window's content area resized to this many pixels (`--window-resize`), whatever the
+     * screen's size: a 3840x2160 window on a 1280x800 screen, for measuring the drawing cost.
      */
     val windowResize: Pair<Int, Int>? = null,
     /**
@@ -60,7 +60,7 @@ internal data class TestOptions(
     val gamepadFeed: Path? = null,
     /** The window keeps its place across launches as the product's does (`--window-placement`). */
     val windowPlacement: Boolean = false,
-    /** The report keeps every Compose frame and UI-thread stall (`--frame-times`, [FrameLog]; Windows and X11). */
+    /** The report keeps every presented Compose frame and UI-thread stall (`--frame-times`, [FrameLog]). */
     val frameTimes: Boolean = false,
 ) {
     /** One PlayerEngine setting call: [name] = [value], made [atSeconds] after startup. */
@@ -146,13 +146,14 @@ internal data class TestOptions(
               --play-match  (with --play) match the display to the video as a fullscreen playback with frame-rate
                             matching and HDR on, and put it back when the playback ends
               --window-resize
-                            once the app shows, resize the window to <width>x<height> AWT units, unfitted to the screen
+                            once the app shows, resize the window's content area to <width>x<height> pixels, unfitted
+                            to the screen
               --window-placement
                             keep the window's place across launches as the product does (Windows: the registry's
                             HKCU\Software\Plezy\WindowPlacement), restored over --window-size's
               --frame-times
-                            (with --report) record every Compose frame's start and render time and every UI-thread
-                            stall over 50 ms in the report's samples (Windows and X11, not a Wayland window)
+                            (with --report) record every presented Compose frame's time and every UI-thread stall over
+                            50 ms in the report's samples
               --dev-slow-start
                             (not with --dev) make the start this many seconds longer, so the splash
                             shows its status line (it names the step once the start has taken half a second)

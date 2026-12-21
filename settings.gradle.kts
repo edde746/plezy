@@ -20,7 +20,7 @@ plugins {
 
 dependencyResolutionManagement {
     repositories {
-        // dev.edde746's libraries (kmp-kit, mpv-build) come only from their Maven repository.
+        // dev.edde746's libraries (kmp-kit, mpv-build, compose-dcomp) come only from their Maven repository.
         exclusiveContent {
             forRepository { maven("https://maven.edde746.dev/") }
             filter { includeGroup("dev.edde746") }

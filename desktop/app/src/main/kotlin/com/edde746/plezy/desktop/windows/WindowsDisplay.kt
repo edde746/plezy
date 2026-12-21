@@ -250,6 +250,16 @@ internal class WindowsDisplay(val device: String) {
 
         private val NTSC_FLOORS = setOf(23, 29, 47, 59, 71, 89, 95, 119, 143, 164, 239, 359, 479)
 
+        /**
+         * The primary display's current mode as width to height in pixels; null while Windows has no display attached
+         * (each one off or unplugged).
+         */
+        fun primaryMode(): Pair<Int, Int>? = Arena.ofConfined().use { a ->
+            val mode = a.allocate(DEVMODE_BYTES.toLong()).also { it.set(JAVA_SHORT, DM_SIZE, DEVMODE_BYTES.toShort()) }
+            if (Api.enumDisplaySettingsExW.int(MemorySegment.NULL, ENUM_CURRENT_SETTINGS, mode, 0) == 0) return null
+            mode.get(JAVA_INT, DM_WIDTH) to mode.get(JAVA_INT, DM_HEIGHT)
+        }
+
         /** The display the window [hwnd] is on (the one nearest to it). */
         fun forWindow(hwnd: Long): WindowsDisplay = Arena.ofConfined().use { a ->
             val monitor = Api.monitorFromWindow.invokeWithArguments(MemorySegment.ofAddress(hwnd), MONITOR_DEFAULTTONEAREST) as MemorySegment

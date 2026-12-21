@@ -524,6 +524,17 @@
       "NOTICE.txt": "https://raw.githubusercontent.com/jmdns/jmdns/v3.6.5/NOTICE.txt"
     }
   },
+  "desktop/openjdk": {
+    "notices": [
+      "OpenJDK"
+    ],
+    "version": "25.0.5.1+2 (Temurin 25.0.5+100000002)",
+    "files": {
+      "ADDITIONAL_LICENSE_INFO": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/ADDITIONAL_LICENSE_INFO",
+      "ASSEMBLY_EXCEPTION": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/ASSEMBLY_EXCEPTION",
+      "LICENSE": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/LICENSE"
+    }
+  },
   "windows/spirv-cross": {
     "notices": [
       "SPIRV-Cross"
@@ -552,17 +563,6 @@
     "version": "commit 03cc513177b4 (Chromium's licence, which its sources name)",
     "files": {
       "LICENSE": "https://chromium.googlesource.com/chromium/src/+/f7bb1feb08ea12e12f7f070e747e93b3eb5a12da/LICENSE?format=TEXT"
-    }
-  },
-  "windows/openjdk": {
-    "notices": [
-      "OpenJDK"
-    ],
-    "version": "25.0.5.1+2 (Temurin 25.0.5+100000002)",
-    "files": {
-      "ADDITIONAL_LICENSE_INFO": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/ADDITIONAL_LICENSE_INFO",
-      "ASSEMBLY_EXCEPTION": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/ASSEMBLY_EXCEPTION",
-      "LICENSE": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/LICENSE"
     }
   },
   "linux/freetype": {
@@ -607,17 +607,6 @@
     "version": "3.4.0 (commit eb744ea7a2b1)",
     "files": {
       "LICENSE.txt": "https://chromium.googlesource.com/external/github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/+/eb744ea7a2b17040121b4bbb4d6f9e8a77e3cae7/LICENSE.txt?format=TEXT"
-    }
-  },
-  "linux/jetbrains-runtime": {
-    "notices": [
-      "JetBrains Runtime"
-    ],
-    "version": "25.0.5.1 b635.117",
-    "files": {
-      "ADDITIONAL_LICENSE_INFO": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.5.1b635.117/ADDITIONAL_LICENSE_INFO",
-      "ASSEMBLY_EXCEPTION": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.5.1b635.117/ASSEMBLY_EXCEPTION",
-      "LICENSE": "https://raw.githubusercontent.com/JetBrains/JetBrainsRuntime/jbr-release-25.0.5.1b635.117/LICENSE"
     }
   },
   "linux/dbus-java": {
@@ -675,6 +664,15 @@
         "url": "https://launchpad.net/ubuntu/+archive/primary/+files/libdisplay-info1_0.1.1-2build1_amd64.deb",
         "member": "usr/share/doc/libdisplay-info1/copyright"
       }
+    }
+  },
+  "linux/wayland-protocols": {
+    "notices": [
+      "wayland-protocols"
+    ],
+    "version": "1.34 (Ubuntu 24.04's, which compose-dcomp's Wayland code is generated from)",
+    "files": {
+      "COPYING": "https://gitlab.freedesktop.org/wayland/wayland-protocols/-/raw/1.34/COPYING"
     }
   },
   "linux/bzip2": {
