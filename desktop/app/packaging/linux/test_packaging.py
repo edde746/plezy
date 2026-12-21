@@ -37,11 +37,6 @@ UBUNTU_OWNERS = {
     "libGLESv2.so.2": ("libgles2", ""),
     "libGL.so.1": ("libgl1", ""),
     "libX11.so.6": ("libx11-6", ""),
-    "libXext.so.6": ("libxext6", ""),
-    "libXi.so.6": ("libxi6", ""),
-    "libXrandr.so.2": ("libxrandr2", ""),
-    "libXrender.so.1": ("libxrender1", ""),
-    "libXtst.so.6": ("libxtst6", ""),
     "libdbus-1.so.3": ("libdbus-1-3", ""),
     "libasound.so.2": ("libasound2t64", "libasound2 (= 1.2.11-1build2)"),
     "libdrm.so.2": ("libdrm2", ""),
@@ -504,10 +499,10 @@ class HostDepsGuardTest(unittest.TestCase):
         self.assertIn("needs libbar.so.2, which resolves to nothing", result.stderr)
 
     def test_fails_on_a_declared_package_the_app_does_not_need(self):
-        del self.ldd["libXtst.so.6"]
+        del self.ldd["libX11.so.6"]
         result = self.check()
         self.assertEqual(result.returncode, 1)
-        for package in ("libxtst6", "libXtst", "libxtst"):
+        for package in ("libx11-6", "libX11", "libx11"):
             self.assertIn(f"declares {package}, which provides none", result.stderr)
 
 
