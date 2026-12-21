@@ -177,14 +177,14 @@ extension View {
 private struct ReturnsFocus<Value: Hashable>: ViewModifier {
     let focus: FocusState<Value?>.Binding
 
-    /// The element of `focus` that had focus last.
+    /// The element of `focus` that had focus last, kept as focus leaves them: not on each move between them.
     @State private var last: Value?
 
     func body(content: Content) -> some View {
         content
             .defaultFocus(focus, last, priority: .userInitiated)
-            .onChange(of: focus.wrappedValue) { _, now in
-                if let now { last = now }
+            .onChange(of: focus.wrappedValue) { old, now in
+                if now == nil, let old { last = old }
             }
     }
 }
