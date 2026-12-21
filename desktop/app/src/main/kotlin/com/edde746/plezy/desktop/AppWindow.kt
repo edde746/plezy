@@ -118,15 +118,10 @@ internal class AppWindow(private val test: TestLaunch?) {
                 state = state,
                 config = config,
                 // An exception in Compose's frame (its layout or drawing, input) goes where an uncaught one on the UI
-                // thread goes (stderr, crash reports) and the window keeps drawing.
+                // thread goes (stderr, crash reports) and the window keeps drawing; so does a failure of the window
+                // while it runs, before its Failure close request.
                 exceptionHandler = { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } },
-                // A failure while running goes where an uncaught exception goes too, before the app closes.
-                onCloseRequest = { reason ->
-                    if (reason is DirectCompositionCloseReason.Failure) {
-                        Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, reason.cause) }
-                    }
-                    onClose(reason)
-                },
+                onCloseRequest = { reason -> onClose(reason) },
                 onReady = { scope ->
                     val scale = state.dpiScale
                     val (minWidth, minHeight) = MinimumWindowSize
