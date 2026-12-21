@@ -39,6 +39,8 @@
 - A pull request that changes what the app shows must include screenshots in its description: before and after, on
   every platform the change touches (phone, tablet, Android TV, Apple TV, desktop). Changes to motion, focus or
   navigation need a short screen recording instead.
+- New features and large changes start as an issue, so design and scope can be agreed before any code; a pull request
+  without that discussion may be closed. Keep each pull request to one change.
 
 ### AI-assisted contributions
 
