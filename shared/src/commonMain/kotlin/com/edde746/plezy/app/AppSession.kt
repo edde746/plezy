@@ -1374,9 +1374,9 @@ class AppSession(
                 libraryRow.state,
                 // As the sidebar's library rows.
                 selectLibrary = ::pickLibrary,
-                scope = scope,
+                parentScope = scope,
             )
-        }, { })
+        }, HomeStore::close)
     }
 
     /**
