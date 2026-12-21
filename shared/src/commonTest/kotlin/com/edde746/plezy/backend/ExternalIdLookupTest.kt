@@ -9,6 +9,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -26,12 +28,24 @@ class ExternalIdLookupTest {
 
     private fun failure() = MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "HTTP 500", statusCode = 500)
 
+    private val fetches = mutableListOf<List<String>>()
+
+    /** A lookup without cached rows unless [cached] gives some, recording each fetch in [fetches]. */
+    private fun TestScope.lookup(
+        cached: suspend (String) -> ExternalIds? = { null },
+        offline: () -> Boolean = { false },
+        time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+        scope: CoroutineScope = backgroundScope,
+        fetch: suspend (List<String>) -> Map<String, ExternalIds> = { ids -> ids.associateWith(::idsOf) },
+    ) = ExternalIdLookup(scope, cached, offline, time) { ids ->
+        fetches += ids
+        fetch(ids)
+    }
+
     @Test
     fun asksForAnItemBeingFetchedShareItsFetchAndAsksMeanwhileGoOutTogether() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val fetches = mutableListOf<List<String>>()
-        val lookup = ExternalIdLookup(backgroundScope) { ids ->
-            fetches += ids
+        val lookup = lookup { ids ->
             if (fetches.size == 1) gate.await()
             ids.associateWith(::idsOf)
         }
@@ -42,19 +56,19 @@ class ExternalIdLookupTest {
         val others = (2..4).map { async { lookup.get("$it") } }
         runCurrent()
         assertEquals(listOf(listOf("1")), fetches, "one fetch runs at a time")
+        first.cancel()
+        runCurrent()
 
         gate.complete(Unit)
 
-        assertEquals(idsOf("1"), first.await())
-        assertEquals(idsOf("1"), again.await())
+        assertEquals(idsOf("1"), again.await(), "an asker sharing a fetch keeps it when the first asker goes")
         assertEquals((2..4).map { idsOf("$it") }, others.awaitAll())
         assertEquals(listOf(listOf("1"), listOf("2", "3", "4")), fetches)
     }
 
     @Test
     fun itemsAskedTogetherGoOutInFetchesOfAtMostFifty() = runTest {
-        val fetches = mutableListOf<List<String>>()
-        val lookup = ExternalIdLookup(backgroundScope) { ids -> fetches += ids; ids.associateWith(::idsOf) }
+        val lookup = lookup()
         val ids = (1..120).map { "$it" }
 
         assertEquals(ids.associateWith(::idsOf), lookup.getAll(ids + "7"))
@@ -64,7 +78,7 @@ class ExternalIdLookupTest {
 
     @Test
     fun anItemTheFetchLeavesOutHasNoIds() = runTest {
-        val lookup = ExternalIdLookup(backgroundScope) { ids -> ids.filter { it != "2" }.associateWith(::idsOf) }
+        val lookup = lookup { ids -> ids.filter { it != "2" }.associateWith(::idsOf) }
 
         val answer = lookup.getAll(listOf("1", "2"))
 
@@ -75,8 +89,7 @@ class ExternalIdLookupTest {
     @Test
     fun idsFetchedInTheLastFiveMinutesAnswerWithoutAnotherFetch() = runTest {
         val time = TestTimeSource()
-        val fetches = mutableListOf<List<String>>()
-        val lookup = ExternalIdLookup(backgroundScope, time) { ids -> fetches += ids; ids.associateWith(::idsOf) }
+        val lookup = lookup(time = time)
 
         lookup.getAll(listOf("1", "2"))
         time += 5.minutes - 1.seconds
@@ -89,11 +102,21 @@ class ExternalIdLookupTest {
     }
 
     @Test
+    fun aCachedRowAnswersOnlyWhileItIsFreshAndIsNeverKept() = runTest {
+        // The row was cached at 0:00 and is asked for at 4:59 and again at 5:01, when the cache no longer gives it.
+        var row: ExternalIds? = ExternalIds(tmdb = 42)
+        val lookup = lookup(cached = { row })
+
+        assertEquals(ExternalIds(tmdb = 42), lookup.get("1"))
+        row = null
+        assertEquals(idsOf("1"), lookup.get("1"))
+        assertEquals(listOf(listOf("1")), fetches)
+    }
+
+    @Test
     fun aFailedFetchFailsItsAsksAloneAndTheirNextAskFetchesAgain() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val fetches = mutableListOf<List<String>>()
-        val lookup = ExternalIdLookup(backgroundScope) { ids ->
-            fetches += ids
+        val lookup = lookup { ids ->
             if (fetches.size == 1) {
                 gate.await()
                 throw failure()
@@ -114,15 +137,72 @@ class ExternalIdLookupTest {
     }
 
     @Test
-    fun asksStillWaitingWhenTheClientClosesFail() = runTest {
+    fun askedTogetherAFailedFetchLeavesOutOnlyItsOwnItems() = runTest {
+        val lookup = lookup(cached = { if (it == "1") ExternalIds(tmdb = 42) else null }) { ids ->
+            if (fetches.size == 2) throw failure()
+            ids.associateWith(::idsOf)
+        }
+        val cold = (2..52).map { "$it" }
+
+        val answer = lookup.getAll(listOf("1") + cold)
+
+        assertEquals(ExternalIds(tmdb = 42), answer["1"], "the cached row answers whatever the fetches do")
+        assertEquals(cold.take(50).associateWith(::idsOf), answer - "1", "the first fetch's items are kept")
+        assertEquals(idsOf("2"), lookup.get("2"))
+        assertEquals(idsOf("52"), lookup.get("52"))
+        assertEquals(listOf(listOf("52")), fetches.drop(2), "the failed item is fetched again, the others are known")
+    }
+
+    @Test
+    fun aForgottenItemIsFetchedAgainAndAFetchRunningAsItChangedIsNotKept() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var tmdb = 1
+        val lookup = lookup { ids ->
+            val answer = ids.associateWith { ExternalIds(tmdb = tmdb) }
+            if (fetches.size == 2) gate.await()
+            answer
+        }
+
+        assertEquals(ExternalIds(tmdb = 1), lookup.get("7"))
+        lookup.forget("7")
+        val running = async { lookup.get("7") }
+        runCurrent()
+        // Rematched while that fetch runs.
+        tmdb = 2
+        lookup.forget("7")
+        gate.complete(Unit)
+
+        assertEquals(ExternalIds(tmdb = 1), running.await(), "its askers get the fetch they asked for")
+        assertEquals(ExternalIds(tmdb = 2), lookup.get("7"), "the late answer isn't kept")
+        assertEquals(3, fetches.size)
+    }
+
+    @Test
+    fun offlineTheCachedRowsAnswerAndNothingIsFetchedOrKept() = runTest {
+        var offline = true
+        val lookup = lookup(cached = { if (it == "1" && offline) ExternalIds(tmdb = 42) else null }, offline = { offline })
+
+        assertEquals(mapOf("1" to ExternalIds(tmdb = 42), "2" to ExternalIds()), lookup.getAll(listOf("1", "2")))
+        assertFalse(lookup.get("2").hasAny)
+        assertTrue(fetches.isEmpty())
+
+        offline = false
+        assertEquals(listOf("1", "2").associateWith(::idsOf), lookup.getAll(listOf("1", "2")), "back online, nothing offline is kept")
+        assertEquals(listOf(listOf("1", "2")), fetches)
+    }
+
+    @Test
+    fun asksStillWaitingWhenTheClientClosesFailWithoutCancellingTheirCallers() = runTest {
         val client = CoroutineScope(backgroundScope.coroutineContext + Job())
-        val lookup = ExternalIdLookup(client) { awaitCancellation() }
+        val lookup = lookup(scope = client) { awaitCancellation() }
 
         val ask = async { runCatching { lookup.get("1") } }
+        val best = async { lookup.getAll(listOf("2")) }
         runCurrent()
         client.cancel()
 
-        assertTrue(ask.await().isFailure)
-        assertFailsWith<Exception> { lookup.get("2") }
+        assertEquals(MediaServerHttpErrorType.CANCELLED, (ask.await().exceptionOrNull() as MediaServerHttpException).type)
+        assertEquals(emptyMap<String, ExternalIds>(), best.await())
+        assertEquals(MediaServerHttpErrorType.CANCELLED, assertFailsWith<MediaServerHttpException> { lookup.get("3") }.type)
     }
 }

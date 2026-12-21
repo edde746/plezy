@@ -215,7 +215,10 @@ interface MediaBackend {
     /** Empty only when the server maps the item to nothing (a 404 included); every other failure throws. */
     suspend fun fetchExternalIds(itemId: String): ExternalIds
 
-    /** [fetchExternalIds] of each of [itemIds], asked together: as few requests as the server allows. */
+    /**
+     * [fetchExternalIds] of each of [itemIds], asked together in as few requests as the server allows, best effort: an
+     * item whose read failed is left out (and read again when next asked).
+     */
     suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds>
 
     /**

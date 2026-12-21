@@ -219,6 +219,7 @@ suspend fun PlexClient.updateMetadataPrefs(ratingKey: String, prefs: Map<String,
 private fun artworkTarget(element: String): String = element.removeSuffix("s")
 
 private suspend fun PlexClient.invalidateEditedItem(ratingKey: String) {
+    externalIdLookup().forget(ratingKey)
     try {
         cache.deleteForItem(cacheServerId, ratingKey)
     } catch (e: CancellationException) {

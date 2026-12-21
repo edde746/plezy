@@ -228,7 +228,21 @@ class PlexClient internal constructor(
 
     internal val scope = appScope.childScope()
 
-    private val externalIds = ExternalIdLookup(scope) { itemIds -> onRequests { fetchExternalIdsImpl(itemIds) } }
+    /** The external-id lookup of the authentication session it serves; read and replaced on [requests]. */
+    private var externalIds: Pair<Any, ExternalIdLookup>? = null
+
+    /**
+     * The external-id lookup of the authentication session the client acts in now, with that session's cache scope and
+     * headers: another Home user starts a new one, so no answer, queued ask or fetch crosses users.
+     */
+    internal fun externalIdLookup(): ExternalIdLookup {
+        val session = state.authSession
+        externalIds?.takeIf { it.first === session }?.let { return it.second }
+        val context = captureRequestContext()
+        return ExternalIdLookup(scope, { cachedExternalIdsImpl(it, context) }, { isOfflineMode }) { itemIds ->
+            onRequests { fetchExternalIdsImpl(itemIds, context) }
+        }.also { externalIds = session to it }
+    }
 
     init {
         // Before any request: the first probe's URL and token never reach a log line verbatim.
@@ -537,9 +551,10 @@ class PlexClient internal constructor(
 
     override suspend fun fetchPersonDetails(personId: String): MediaPersonDetails = onRequests { fetchPersonDetailsImpl(personId) }
 
-    override suspend fun fetchExternalIds(itemId: String): ExternalIds = onRequests { externalIds.get(itemId) }
+    override suspend fun fetchExternalIds(itemId: String): ExternalIds = onRequests { externalIdLookup().get(itemId) }
 
-    override suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds> = onRequests { externalIds.getAll(itemIds) }
+    override suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds> =
+        onRequests { externalIdLookup().getAll(itemIds) }
 
     override suspend fun findByExternalIds(
         ids: ExternalIds,
