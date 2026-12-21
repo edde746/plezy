@@ -7,7 +7,8 @@ extension View {
     /// `Tab.accessibilityIdentifier` reaches the bar's buttons only some of the time: a tab view made as a session
     /// starts often came up with buttons that had their names but no identifiers. Set on a tab's content; any tab's
     /// does for the whole bar, again on each change and layout, as the bar makes its items anew. Apple TV's sidebar
-    /// takes none of them either: its rows' cells get theirs, by their labels, as focus moves.
+    /// takes none of them either: its rows' cells get theirs, by their labels, as focus moves into and along it
+    /// (`TabViewSidebar`).
     func tabBarIdentifiers(_ ids: [String: String]) -> some View {
         background(TabBarIdentifiers(ids: ids).frame(width: 0, height: 0).accessibilityHidden(true))
     }
@@ -22,6 +23,9 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
 
     func updateUIViewController(_ probe: Probe, context: Context) {
         probe.ids = ids
+        #if os(tvOS)
+        TabViewSidebar.ids = ids
+        #endif
         probe.apply()
     }
 
@@ -31,12 +35,6 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
         override func loadView() {
             view = UIView()
             view.isUserInteractionEnabled = false
-            #if os(tvOS)
-            // The sidebar makes its cells as it opens and scrolls, each time focus moves into or along it.
-            NotificationCenter.default.addObserver(
-                self, selector: #selector(focusMoved), name: UIFocusSystem.didUpdateNotification, object: nil
-            )
-            #endif
         }
 
         override func viewDidAppear(_ animated: Bool) {
@@ -50,9 +48,6 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
         }
 
         func apply() {
-            #if os(tvOS)
-            applyToSidebar()
-            #endif
             guard let bar = tabBarController?.tabBar, let items = bar.items else { return }
             for item in items {
                 guard let title = item.title, let id = ids[title], item.accessibilityIdentifier != id else { continue }
@@ -69,54 +64,6 @@ private struct TabBarIdentifiers: UIViewControllerRepresentable {
             walk(bar)
             #endif
         }
-
-        #if os(tvOS)
-        @objc private func focusMoved() {
-            applyToSidebar()
-        }
-
-        /// The sidebar's rows: the cells of its list (`TabViewSidebar`), each by its title. The list found is kept while
-        /// it stays in the window with the data source it was found with, however far it scrolls; the window is searched
-        /// again only once it has gone or been made anew.
-        private func applyToSidebar() {
-            guard let window = view.window else { return }
-            let kept = TabViewSidebar.list
-            if kept?.window !== window || kept?.dataSource !== TabViewSidebar.dataSource {
-                TabViewSidebar.list = find(in: window)
-                TabViewSidebar.dataSource = TabViewSidebar.list?.dataSource
-            }
-            for cell in TabViewSidebar.list?.visibleCells ?? [] {
-                guard let label = Self.label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
-                cell.accessibilityIdentifier = id
-            }
-        }
-
-        /// The list whose rows on screen are every destination, each once: the sidebar as it comes, at its top, wherever
-        /// the tab view hosts it.
-        private func find(in view: UIView) -> UICollectionView? {
-            if let list = view as? UICollectionView {
-                let rows = list.visibleCells.compactMap { Self.label(of: $0).flatMap { ids[$0] } }.filter(\.isDestination)
-                let destinations = Set(ids.values.filter(\.isDestination))
-                if !destinations.isEmpty, rows.count == destinations.count, Set(rows) == destinations { return list }
-            }
-            for sub in view.subviews {
-                if let list = find(in: sub) { return list }
-            }
-            return nil
-        }
-
-        /// The first accessibility label in `object`'s accessibility tree: a row's title.
-        private static func label(of object: NSObject) -> String? {
-            if let label = object.accessibilityLabel, !label.isEmpty { return label }
-            for element in object.accessibilityElements ?? [] {
-                if let element = element as? NSObject, let label = label(of: element) { return label }
-            }
-            for sub in (object as? UIView)?.subviews ?? [] {
-                if let label = label(of: sub) { return label }
-            }
-            return nil
-        }
-        #endif
     }
 }
 
@@ -129,12 +76,57 @@ private extension String {
     }
 }
 
-/// Apple TV's sidebar's list, once a tab's page has found it (`tabBarIdentifiers`), and the data source it was found
-/// with: another means the list was made anew.
+/// Apple TV's sidebar: its list, found from the focus in it, and its rows' identifiers by their titles (`ids`, the
+/// tabs' pages' `tabBarIdentifiers`).
 @MainActor
 enum TabViewSidebar {
-    static weak var list: UICollectionView?
-    static weak var dataSource: AnyObject?
+    static var ids: [String: String] = [:]
+    /// The list last found: kept however far it scrolls, so a row out of sight of the destinations is still its row.
+    private static weak var list: UICollectionView?
+
+    /// The sidebar's list when `item` is in it: the nearest list holding `item`, if it is the one last found or its rows
+    /// on screen are every destination, each once (the sidebar as it comes, at its top). Only `item`'s focus
+    /// environments are looked at, so a move elsewhere costs a walk up from the item.
+    static func list(holding item: (any UIFocusEnvironment)?) -> UICollectionView? {
+        var node = item
+        while let current = node {
+            if let view = current as? UICollectionView {
+                guard view === list || isSidebar(view) else { return nil }
+                list = view
+                return view
+            }
+            node = current.parentFocusEnvironment
+        }
+        return nil
+    }
+
+    /// Names the sidebar's rows on screen when focus moves into or along it: it makes its cells as it opens and scrolls.
+    /// Called on each focus update (`FocusRestore.countUserMoves`).
+    static func focusMoved(_ context: UIFocusUpdateContext) {
+        guard let list = list(holding: context.nextFocusedItem) else { return }
+        for cell in list.visibleCells {
+            guard let label = label(of: cell), let id = ids[label], cell.accessibilityIdentifier != id else { continue }
+            cell.accessibilityIdentifier = id
+        }
+    }
+
+    private static func isSidebar(_ list: UICollectionView) -> Bool {
+        let rows = list.visibleCells.compactMap { label(of: $0).flatMap { ids[$0] } }.filter(\.isDestination)
+        let destinations = Set(ids.values.filter(\.isDestination))
+        return !destinations.isEmpty && rows.count == destinations.count && Set(rows) == destinations
+    }
+
+    /// The first accessibility label in `object`'s accessibility tree: a row's title.
+    private static func label(of object: NSObject) -> String? {
+        if let label = object.accessibilityLabel, !label.isEmpty { return label }
+        for element in object.accessibilityElements ?? [] {
+            if let element = element as? NSObject, let label = label(of: element) { return label }
+        }
+        for sub in (object as? UIView)?.subviews ?? [] {
+            if let label = label(of: sub) { return label }
+        }
+        return nil
+    }
 }
 #endif
 #endif

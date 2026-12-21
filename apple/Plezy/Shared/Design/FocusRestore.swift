@@ -11,7 +11,8 @@ enum FocusRestore {
     private(set) static var userMoves = 0
 
     #if os(tvOS)
-    /// Counts the user's moves (`userMoves`) from now on: once, as the app starts.
+    /// Counts the user's moves (`userMoves`) from now on, and names the sidebar's rows as focus reaches them
+    /// (`TabViewSidebar.focusMoved`): once, as the app starts.
     static func countUserMoves() {
         _ = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { notification in
             // Delivered on the main queue, where it is read.
@@ -19,6 +20,7 @@ enum FocusRestore {
             MainActor.assumeIsolated {
                 guard let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
                 else { return }
+                TabViewSidebar.focusMoved(context)
                 SidebarPickClaim.update(context)
                 guard !context.focusHeading.isEmpty else { return }
                 userMoves += 1
@@ -41,13 +43,7 @@ enum FocusRestore {
 
     /// `item` is a row of Apple TV's sidebar (`TabViewSidebar`).
     static func inSidebar(_ item: (any UIFocusEnvironment)?) -> Bool {
-        guard let sidebar = TabViewSidebar.list else { return false }
-        var node = item
-        while let current = node {
-            if current === sidebar { return true }
-            node = current.parentFocusEnvironment
-        }
-        return false
+        TabViewSidebar.list(holding: item) != nil
     }
 
     /// `item` is in a system menu: a context menu (a held Select's), open or closing after a pick, which holds focus
