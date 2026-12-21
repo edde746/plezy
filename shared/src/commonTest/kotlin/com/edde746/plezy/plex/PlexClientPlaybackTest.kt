@@ -1245,11 +1245,14 @@ class PlexClientPlaybackTest {
         assertEquals(listOf(episodeEndpoint, showEndpoint), requested)
     }
 
-    /** Movie 42's row as the server answers [request]: its streams and file flags only when asked for. */
-    private fun askedMovieRow(request: HttpRequestData): String {
+    /** Movie 42's row as the server answers [request], with [markers]: its streams and file flags only when asked for. */
+    private fun askedMovieRow(request: HttpRequestData, markers: String = ""): String {
         val flags = if (request.query("checkFiles") == "1") ""","exists":true,"accessible":true""" else ""
         val streams = if (request.query("includeStreams") == "1") ""","Stream":[{"streamType":1,"id":300,"codec":"h264"}]""" else ""
-        return metadataBody("""[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv"$flags$streams}]}]""")
+        return metadataBody(
+            """[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv"$flags$streams}]}]""",
+            extra = """"type":"movie","title":"Movie",$markers""",
+        )
     }
 
     @Test
@@ -1266,27 +1269,18 @@ class PlexClientPlaybackTest {
     }
 
     @Test
-    fun `a forced extras read answers from the row playback cached moments ago`() = runTest {
+    fun `a forced extras read brings the markers the server added since playback read the row and leaves it whole`() = runTest {
+        var markers = ""
         val requests = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it)) })
-
+        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it, markers)) })
         client.getVideoPlaybackData("42")
-        client.fetchPlaybackExtras("42", null, null, false, forceRefresh = true)
+        assertTrue(client.fetchPlaybackExtras("42", null, null, false, false).markers.isEmpty())
 
-        assertEquals(1, requests.size)
-    }
-
-    @Test
-    fun `a forced extras read past the freshness window asks the server and leaves playback a whole row`() = runTest {
-        val store = MemoryApiCacheStore()
-        val requests = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it)) }, store = store)
-        client.getVideoPlaybackData("42")
-        store.now = { (5.minutes + 1.seconds).inWholeMilliseconds }
-
-        client.fetchPlaybackExtras("42", null, null, false, forceRefresh = true)
+        markers = """"Marker":[{"id":1,"type":"intro","startTimeOffset":0,"endTimeOffset":60000}],"""
+        val extras = client.fetchPlaybackExtras("42", null, null, false, forceRefresh = true)
         client.getVideoPlaybackData("42")
 
+        assertEquals(listOf("intro"), extras.markers.map { it.type })
         assertEquals(2, requests.size)
     }
 

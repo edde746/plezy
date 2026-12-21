@@ -676,10 +676,9 @@ suspend fun PlexClient.downloadSubtitle(
 // Extras and cached sources.
 
 /**
- * Chapters and markers from the shared `/library/metadata/{id}` row: cache-first, or with [forceRefresh] the server's
- * unless the row was cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (playback's own read, seconds before its
- * first frame). The server is read with playback's query, so the row it caches is never leaner than playback's. Credits
- * markers go when the show or movie has credits detection off. Any failure is empty extras.
+ * Chapters and markers from the shared `/library/metadata/{id}` row: cache-first, network-first with [forceRefresh].
+ * The server is read with playback's query, so the row it caches is never leaner than playback's. Credits markers go
+ * when the show or movie has credits detection off. Any failure is empty extras.
  */
 internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     itemId: String,
@@ -692,8 +691,7 @@ internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     val cacheKey = "/library/metadata/$itemId"
     val networkCall: suspend () -> MediaServerResponse = { http.get(cacheKey, PLAYBACK_METADATA_QUERY, context.headers) }
     val data = if (forceRefresh) {
-        cache.store.getIfFresh(context.cacheServerId, cacheKey, PLAYBACK_METADATA_CACHE_FRESHNESS)
-            ?: fetchWithCacheFallback(cache.store, context.cacheServerId, cacheKey, isOfflineMode, networkCall, { it }, { it.data as? JsonObject })
+        fetchWithCacheFallback(cache.store, context.cacheServerId, cacheKey, isOfflineMode, networkCall, { it }, { it.data as? JsonObject })
     } else {
         fetchWithCacheFirst(cache.store, context.cacheServerId, cacheKey, isOfflineMode, networkCall, { it }, { it.data as? JsonObject })
     }
