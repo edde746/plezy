@@ -1,6 +1,7 @@
 package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.backend.HealthStatus
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -19,11 +20,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -275,19 +280,29 @@ class JellyfinClientTest {
 
 class JellyfinConnectorTest {
     private val data = testData()
-    private val base = JellyfinTestServer().connection().copy(baseUrls = listOf("http://jf.local:8096", "https://jf.example.com"))
+    private val lan = "http://jf.local:8096"
+    private val wan = "https://jf.example.com"
+    private val base = JellyfinTestServer().connection().copy(baseUrls = listOf(lan, wan))
 
     @AfterTest
     fun closeData() = data.close()
 
-    private fun connector(server: JellyfinTestServer, scope: CoroutineScope) = JellyfinConnector(
+    private fun connector(server: JellyfinTestServer, scope: CoroutineScope, timeSource: TimeSource = TimeSource.Monotonic) = JellyfinConnector(
         http = server.http,
         identity = { JellyfinDeviceIdentity("Plezy Linux", "Test Box", "1.2.3", it.deviceId) },
         cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
         scope = scope,
         favorites = data.liveTvFavorites,
         persist = {},
+        timeSource = timeSource,
     )
+
+    /** The server on the test clock: the LAN URL answers after [lanMs], the WAN one after [wanMs]; null never answers. */
+    private fun TestScope.server(lanMs: Long?, wanMs: Long?) = JellyfinTestServer(StandardTestDispatcher(testScheduler)) { req ->
+        val latency = (if (req.url.host == "jf.local") lanMs else wanMs) ?: awaitCancellation()
+        delay(latency)
+        if (req.path == "/System/Info/Public") FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""") else FakeResponse(body = """{"Items":[]}""")
+    }
 
     private class Events : MediaBrowserClientEvents {
         val updates = mutableListOf<MediaBrowserConnection>()
@@ -342,9 +357,45 @@ class JellyfinConnectorTest {
                 else -> FakeResponse(body = """{"Id":"machine-1","ServerName":"Home"}""")
             }
         }
-        val client = connector(server, this).createClient(stored, Events())
+        val events = Events()
+        val client = connector(server, this).createClient(stored, events)
+        advanceUntilIdle()
         assertFalse("https://reused-host.example.com" in client.connection.baseUrls)
         assertTrue("https://offline.example.com" in client.connection.baseUrls)
+        assertEquals(client.connection, events.updates.last())
+    }
+
+    @Test fun `the client starts on the first URL that answers while a dead one is still probed`() = runTest {
+        val server = server(lanMs = null, wanMs = 50)
+        val client = connector(server, this, testScheduler.timeSource).createClient(base.copy(baseUrl = wan), Events())
+        assertEquals(50L, testScheduler.currentTime)
+        assertEquals(wan, client.connection.baseUrl)
+        assertEquals(listOf(wan, lan), client.connection.baseUrls)
+    }
+
+    @Test fun `a dead stored active URL holds the client back only for its head start`() = runTest {
+        val server = server(lanMs = null, wanMs = 50)
+        val events = Events()
+        val client = connector(server, this, testScheduler.timeSource).createClient(base, events)
+        assertEquals(MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START.inWholeMilliseconds + 50, testScheduler.currentTime)
+        assertEquals(wan, client.connection.baseUrl)
+        assertEquals(listOf(wan, lan), client.connection.baseUrls)
+        assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
+    }
+
+    @Test fun `a faster URL the race measures after the start becomes the active one`() = runTest {
+        val server = server(lanMs = 10, wanMs = 100)
+        val events = Events()
+        val client = connector(server, this, testScheduler.timeSource).createClient(base.copy(baseUrl = wan), events)
+        assertEquals(wan, client.connection.baseUrl)
+        assertTrue(events.updates.isEmpty())
+
+        advanceUntilIdle()
+        assertEquals(lan, client.connection.baseUrl)
+        assertEquals(listOf(lan, wan), client.connection.baseUrls)
+        assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
+        client.fetchLibraries()
+        assertEquals("jf.local", server.requests.last().url.host)
     }
 
     @Test fun aFailedPersistKeepsTheReconciledClient() = runTest {

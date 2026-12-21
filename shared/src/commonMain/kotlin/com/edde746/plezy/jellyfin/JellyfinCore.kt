@@ -118,6 +118,19 @@ class JellyfinCore(
         if (persist) onConnectionUpdated(connection)
     }
 
+    /**
+     * Moves to [activeBaseUrl] with [baseUrls] (active first) as the failover order, as an endpoint race picked them,
+     * and hands the connection to the caller to store.
+     */
+    internal suspend fun useEndpoints(activeBaseUrl: String, baseUrls: List<String>) {
+        onRequests {
+            transport.resetEndpoints(baseUrls, activeBaseUrl)
+            transport.baseUrl = activeBaseUrl
+            connection = connection.copy(baseUrl = activeBaseUrl, baseUrls = baseUrls)
+        }
+        onConnectionUpdated(connection)
+    }
+
     /** Health-check refresh of admin status or avatar tag: kept and handed to the caller. */
     internal suspend fun updateConnection(updated: JellyfinConnection) {
         connection = updated

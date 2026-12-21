@@ -340,7 +340,6 @@ class JellyfinEndpointDiscoveryTest {
 
         assertEquals(active, result.activeBaseUrl)
         assertEquals(listOf(active), result.baseUrls)
-        assertEquals(listOf(active), result.reconcilePreviouslyStoredBaseUrls(listOf(active, other)))
     }
 
     @Test
@@ -440,7 +439,6 @@ class JellyfinEndpointDiscoveryTest {
         val result = d.raceEndpoints(stored, expectedMachineId = "srv-1", baseUrlsToValidate = emptyList())
 
         assertEquals(listOf("https://active.example.com", "https://offline.example.com"), result.baseUrls)
-        assertEquals(listOf("https://active.example.com", "https://offline.example.com"), result.reconcilePreviouslyStoredBaseUrls(stored))
     }
 
     @Test
@@ -484,7 +482,6 @@ class JellyfinEndpointDiscoveryTest {
 
         assertEquals("https://jf.example.com", result.activeBaseUrl)
         assertEquals(listOf("https://jf.example.com"), result.baseUrls)
-        assertEquals(listOf("https://jf.example.com"), result.reconcilePreviouslyStoredBaseUrls(listOf("http://jf.example.com")))
     }
 
     @Test
