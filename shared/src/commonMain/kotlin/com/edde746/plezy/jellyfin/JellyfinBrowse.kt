@@ -431,6 +431,14 @@ internal class JellyfinBrowse(
      */
     private suspend fun fetchItem(id: String, cacheWrites: CoroutineScope): MediaItem? = itemFlight.run(id) { fetchItemOnce(id, cacheWrites) }
 
+    /** The detail row cached for [id] in the last [PLAYBACK_METADATA_CACHE_FRESHNESS], whatever its age while offline. */
+    suspend fun cachedItemRow(id: String): JsonObject? =
+        if (core.offlineMode) {
+            core.store?.get(core.cacheServerId, itemCacheKey(id))
+        } else {
+            core.store?.getIfFresh(core.cacheServerId, itemCacheKey(id), PLAYBACK_METADATA_CACHE_FRESHNESS)
+        }
+
     /** [fetchItem], but a cached detail row younger than [PLAYBACK_METADATA_CACHE_FRESHNESS] skips the round trip. */
     suspend fun fetchItemFreshCacheFirst(id: String): MediaItem? {
         try {

@@ -556,7 +556,7 @@ class MediaDetailStoreTest {
             } else {
                 jsonResponse("""{"MediaContainer":{}}""")
             }
-        })
+        }, scope = backgroundScope)
         otherClient = plex
         val button = watchlistBeside(store("m", seed = item("m", MediaKind.MOVIE)), plex)
         runCurrent()

@@ -25,7 +25,6 @@ import com.edde746.plezy.model.mergeLibraryCopies
 import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.model.rankSearchHits
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -238,14 +237,11 @@ class DataAggregationService(
         val duplicateBuckets = buckets.filterNotNull().groupingBy { it }.eachCount().filterValues { it > 1 }.keys
         if (duplicateBuckets.isEmpty()) return ContinueWatchingRows(items, emptyMap())
 
-        val identityKeys: List<Set<String>> = coroutineScope {
-            val externalIdLoads = HashMap<String, Deferred<ExternalIds?>>()
-            val loads = items.mapIndexed { index, item ->
-                if (buckets[index] !in duplicateBuckets) return@mapIndexed null
-                val external = externalIdsLoad(item, externalIdLoads)
-                async { identityKeysOf(item, external?.await()) }
-            }
-            loads.map { it?.await() ?: emptySet() }
+        val targets = items.mapIndexed { index, item -> if (buckets[index] in duplicateBuckets) identityTarget(item) else null }
+        val externalIds = externalIdsByServer(targets.filterNotNull())
+        val identityKeys = items.mapIndexed { index, item ->
+            if (buckets[index] !in duplicateBuckets) return@mapIndexed emptySet()
+            identityKeysOf(item, targets[index]?.let { (serverId, id) -> externalIds[serverId]?.get(id) })
         }
 
         val keyToGroup = HashMap<String, Int>()
@@ -313,27 +309,30 @@ class DataAggregationService(
         return "$scope:$normalized"
     }
 
-    /** The external ids of [item]'s show or movie, one request per global key; null when nothing can be asked. */
-    private fun kotlinx.coroutines.CoroutineScope.externalIdsLoad(
-        item: MediaItem,
-        loads: MutableMap<String, Deferred<ExternalIds?>>,
-    ): Deferred<ExternalIds?>? {
+    /** The server and id of [item]'s show or movie, whose external ids identify it; null when there is none. */
+    private fun identityTarget(item: MediaItem): Pair<ServerId, String>? {
         val serverId = ServerId.tryParse(item.serverId) ?: return null
         val targetId = identityTargetId(item)?.takeIf { it.isNotEmpty() } ?: return null
-        val client = servers.client(serverId) ?: return null
-        return loads.getOrPut(buildGlobalKey(serverId, targetId)) {
-            async {
-                try {
-                    client.fetchExternalIds(targetId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.d(TAG, e) { "Failed to resolve Continue Watching identity for ${item.globalKey}" }
-                    null
-                }
-            }
-        }
+        return serverId to targetId
     }
+
+    /** The external ids of [targets], asked of each server at once; a server that is gone or fails answers none. */
+    private suspend fun externalIdsByServer(targets: List<Pair<ServerId, String>>): Map<ServerId, Map<String, ExternalIds>> =
+        coroutineScope {
+            targets.groupBy({ it.first }, { it.second }).map { (serverId, ids) ->
+                async {
+                    val client = servers.client(serverId) ?: return@async null
+                    try {
+                        serverId to client.fetchExternalIds(ids)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.d(TAG, e) { "Failed to resolve Continue Watching identities on $serverId" }
+                        null
+                    }
+                }
+            }.awaitAll().filterNotNull().toMap()
+        }
 
     private fun identityKeysOf(item: MediaItem, externalIds: ExternalIds?): Set<String> {
         val scope = identityScope(item) ?: return emptySet()

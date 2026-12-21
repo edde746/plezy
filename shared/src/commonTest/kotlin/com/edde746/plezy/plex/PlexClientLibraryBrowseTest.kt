@@ -743,6 +743,25 @@ class PlexExternalIdsFetchTest {
     }
 
     @Test
+    fun itemsAskedTogetherAreReadInOneRequestWithTheirGuids() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(
+                """{"MediaContainer":{"Metadata":[
+                  {"ratingKey":"1","type":"movie","title":"A","Guid":[{"id":"tmdb://11"}]},
+                  {"ratingKey":"2","type":"movie","title":"B","guid":"com.plexapp.agents.imdb://tt0000002"}]}}""",
+            )
+        })
+
+        val ids = client.fetchExternalIds(listOf("1", "2", "3"))
+
+        assertEquals(mapOf("1" to ExternalIds(tmdb = 11), "2" to ExternalIds(imdb = "tt0000002"), "3" to ExternalIds()), ids)
+        assertEquals("/library/metadata/1,2,3", requests.single().path)
+        assertEquals("1", requests.single().param("includeGuids"))
+    }
+
+    @Test
     fun anItemThatIsGoneResolvesToNoIds() = runTest {
         val client = testPlexClient({ notFound() })
 
