@@ -1,11 +1,13 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.cast.CastDiscovery
 import com.edde746.plezy.cast.CastFailure
 import com.edde746.plezy.cast.CastItem
 import com.edde746.plezy.cast.CastLink
 import com.edde746.plezy.cast.CastMessage
 import com.edde746.plezy.cast.CastPeerInfo
 import com.edde746.plezy.cast.CastReceiver
+import com.edde746.plezy.cast.CastService
 import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.memoryConnection
 import com.edde746.plezy.cast.senderHandshake
@@ -18,7 +20,11 @@ import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -108,6 +114,37 @@ class AppCastReceiverTest {
         healthB.complete(Unit)
     }
 
+    @Test
+    fun `a receiver whose sockets the system takes back announces itself only in the foreground`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        AppSession(graph, FakeAppPlatform(castDiscovery = announced, reclaimsSocketsInBackground = true))
+        runCurrent()
+        assertEquals(emptyList(), announced.ports.value, "not before the app comes to the foreground")
+
+        graph.setForeground(true)
+        announced.ports.first { it.size == 1 }
+        graph.setForeground(false)
+        runCurrent()
+        assertEquals(emptyList(), announced.ports.value, "the app left the foreground")
+        graph.setForeground(true)
+        announced.ports.first { it.size == 1 }
+    }
+
+    @Test
+    fun `elsewhere the receiver keeps announcing itself while the app is in the background`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        AppSession(graph, FakeAppPlatform(castDiscovery = announced))
+        graph.setForeground(true)
+        val port = announced.ports.first { it.size == 1 }
+
+        graph.setForeground(false)
+        runCurrent()
+
+        assertEquals(port, announced.ports.value)
+    }
+
     /** Links a sender to [receiver] in memory, the receiver's user allowing the pairing; the sender's end of the link. */
     private suspend fun TestScope.link(receiver: CastReceiver): CastLink {
         val (receiverEnd, senderEnd) = memoryConnection("10.0.0.2", "10.0.0.1")
@@ -117,6 +154,20 @@ class AppCastReceiverTest {
             receiver.approve()
         }
         return senderHandshake(senderEnd, PHONE, null, { null }, pair = true, onCode = { _, _ -> }, remember = {}, forget = {}, scope = backgroundScope)
+    }
+
+    /** The ports this device announces a receiver on, as the network's senders find them. */
+    private class Announcements : CastDiscovery {
+        val ports = MutableStateFlow<List<Int>>(emptyList())
+
+        override fun advertise(instance: String, port: Int, txt: Map<String, String>): AutoCloseable {
+            ports.update { it + port }
+            return AutoCloseable { ports.update { it - port } }
+        }
+
+        override fun browse(): Flow<List<CastService>> = emptyFlow()
+
+        override fun localAddresses(): Set<String> = emptySet()
     }
 
     /** Jellyfin server [name] at `http://[name].test`, its machine `machine-[name]`, as its user `user-[name]`. */

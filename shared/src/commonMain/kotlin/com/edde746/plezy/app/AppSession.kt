@@ -1671,12 +1671,18 @@ class AppSession(
         return true
     }
 
-    /** Casting: allowed here as the setting says, its default following the layout (a phone in Force TV mode is a TV). */
+    /**
+     * Casting: allowed here as the setting says, its default following the layout (a phone in Force TV mode is a TV),
+     * and only in the foreground where the system takes back a suspended app's sockets
+     * ([AppPlatform.reclaimsSocketsInBackground]).
+     */
     private val cast = AppCast(
         graph, platform, servers, playbacks, music, navigator,
-        allowed = combine(graph.data.deviceSettings.observe(AppSettings.allowCasting), appearance) { stored, shown ->
-            AppSettings.castingAllowed(stored, shown.formFactor)
-        },
+        allowed = combine(
+            graph.data.deviceSettings.observe(AppSettings.allowCasting),
+            appearance,
+            if (platform.reclaimsSocketsInBackground) graph.foreground else flowOf(true),
+        ) { stored, shown, inFront -> inFront && AppSettings.castingAllowed(stored, shown.formFactor) },
         setMusicServer = { server ->
             castMusicServer = server
             music.persistsSession = server == null
