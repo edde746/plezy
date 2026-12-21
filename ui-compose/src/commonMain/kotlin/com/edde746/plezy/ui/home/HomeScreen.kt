@@ -88,7 +88,6 @@ import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
-import com.edde746.plezy.ui.components.HeaderHeight
 import com.edde746.plezy.ui.components.HubRow
 import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LoadingShelf
@@ -103,7 +102,7 @@ import com.edde746.plezy.ui.components.fadeStops
 import com.edde746.plezy.ui.components.isDown
 import com.edde746.plezy.ui.components.playKey
 import com.edde746.plezy.ui.components.rememberShelfNavigation
-import com.edde746.plezy.ui.components.sectionTitleStyle
+import com.edde746.plezy.ui.components.shelfHeadingHeight
 import com.edde746.plezy.ui.components.shelfSpacing
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
@@ -236,13 +235,11 @@ internal fun HomeContent(
         val platformScroll = LocalBringIntoViewSpec.current
         val topPadding = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap
         val density = LocalDensity.current
-        val titleLine = with(density) { sectionTitleStyle().lineHeight.toDp() }
-        // A focused card sits under its shelf's heading (HeaderHeight + shelfHeaderGap) and the list's top padding:
-        // keep that band clear at the top so scrolling back up never leaves a shelf's heading clipped. On TV a shelf
-        // also counts as in view only above the overscan-safe band along the bottom edge.
-        val safeTop = with(density) { (topPadding + maxOf(HeaderHeight, titleLine) + dimens.shelfHeaderGap).toPx() }
+        // A shelf counts as in view only with its heading whole under the list's top padding and, on TV, above the
+        // overscan-safe band along the bottom edge.
+        val heading = with(density) { (topPadding + shelfHeadingHeight() + dimens.shelfHeaderGap).toPx() }
         val safeBottom = with(density) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
-        val stayInView = remember(platformScroll, safeTop, safeBottom) { StayInViewSpec(platformScroll, before = safeTop, after = safeBottom) }
+        val stayInView = remember(platformScroll, heading, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom, heading = heading) }
         val failed = state.failedServers != null
         val keys = remember(continueWatching, loading, failed, hubs) {
             buildList {

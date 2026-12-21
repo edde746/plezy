@@ -175,7 +175,7 @@ fun <T> ShelfRow(
             // centred on the heading's line, whatever its own height. A large font's line takes more than the room.
             val line = with(LocalDensity.current) { sectionTitleStyle().lineHeight.toDp() }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = HeaderHeight).padding(horizontal = dimens.screenPadding),
+                Modifier.fillMaxWidth().heightIn(min = shelfHeadingHeight()).padding(horizontal = dimens.screenPadding),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 SectionTitle(title, Modifier.weight(1f))
@@ -344,6 +344,10 @@ fun sectionTitleStyle(): TextStyle {
     val size = LocalPlezyDimens.current.sectionTitleSize
     return MaterialTheme.typography.titleLarge.copy(fontSize = size, lineHeight = size * 1.3f, fontWeight = FontWeight.SemiBold)
 }
+
+/** The height of a shelf's heading row: [HeaderHeight], or the title's line where a large font's needs more. */
+@Composable
+fun shelfHeadingHeight(): Dp = maxOf(HeaderHeight, with(LocalDensity.current) { sectionTitleStyle().lineHeight.toDp() })
 
 /** The room under a shelf's cards for a focused card's growth (TV); nothing elsewhere. */
 val PlezyDimens.shelfBottom get() = if (focusGrows) focusReach else 0.dp

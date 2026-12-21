@@ -32,4 +32,14 @@ class StayInViewSpecTest {
         assertEquals(1000f + 900f - 80f, spec.calculateScrollDistance(offset = 900f, size = 96f, containerSize = 880f))
         assertEquals(1000f - 10f - 80f, spec.calculateScrollDistance(offset = -10f, size = 96f, containerSize = 880f))
     }
+
+    /** Room for a heading is kept clear on the way back to it; past the far end the element lands as without one. */
+    @Test
+    fun anElementUnderAHeadingKeepsItInView() {
+        val headed = StayInViewSpec(pivot, after = 80f, heading = 60f)
+        assertEquals(0f, headed.calculateScrollDistance(offset = 60f, size = 96f, containerSize = 880f))
+        assertEquals(-57f, headed.calculateScrollDistance(offset = 3f, size = 96f, containerSize = 880f), "57 px of the heading cut")
+        assertEquals(1000f - 10f - 60f, headed.calculateScrollDistance(offset = -10f, size = 96f, containerSize = 880f))
+        assertEquals(1000f + 900f, headed.calculateScrollDistance(offset = 900f, size = 96f, containerSize = 880f))
+    }
 }
