@@ -32,9 +32,6 @@ struct HomeView: View {
     /// The card that last had focus: the one `follow` follows when the row changes while focus is away (the app in the
     /// background, the focused card gone before the change reached the view).
     @State private var lastFocus: String?
-    /// The card focus is on, whose backgrounds the backdrop shows once focus rests.
-    @State private var backdropCard: MediaCardUi?
-    @Environment(\.formFactor) private var formFactor
     @Environment(\.dimens) private var dimens
 
     init(app: AppModel, route: any Route) {
@@ -48,16 +45,9 @@ struct HomeView: View {
             let state = model.state.state
             let store = model.store
             page(state: state, store: store)
-                .background(alignment: .top) {
-                    if formFactor != .compact {
-                        // Its backgrounds, else its own artwork unless blurred (a spoiler), else none.
-                        Backdrop(
-                            key: backdropCard?.id,
-                            backdrops: backdropCard.map { $0.backdrops.isEmpty ? [$0.blurred ? nil : $0.artwork].compactMap { $0 } : $0.backdrops } ?? [],
-                            underTabBar: formFactor == .tv
-                        )
-                    }
-                }
+                .modifier(HomeFocus(
+                    focus: $focus, rows: state.rows, displaced: $displaced, followed: $followed, lastFocus: $lastFocus
+                ))
                 #if !os(tvOS)
                 .background {
                     // ⌘R wherever Home shows.
@@ -76,15 +66,6 @@ struct HomeView: View {
                 .copyPicker(app: app)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("home.screen")
-                .onChange(of: focus) {
-                    guard let focus else { return }
-                    if focus != followed {
-                        displaced = nil
-                        followed = nil
-                    }
-                    lastFocus = focus
-                    if let card = card(focus, in: state.rows) { backdropCard = card }
-                }
                 .onChange(of: state.rows) { old, new in follow(from: old, to: new) }
                 .task(id: followed) {
                     // Held there: the system can drop or move focus as the card under it goes.
@@ -162,14 +143,6 @@ struct HomeView: View {
         return HubShelf.focusKey(hub: hub, card: card)
     }
 
-    /// The card whose focus key is `key`.
-    private func card(_ key: String, in rows: [HubUi]) -> MediaCardUi? {
-        for hub in rows {
-            if let card = hub.items.first(where: { HubShelf.focusKey(hub: hub, card: $0) == key }) { return card }
-        }
-        return nil
-    }
-
     /// Keeps focus on the card it was on when its row changes under it (`followFocus`): the same card at its new place
     /// (Continue Watching moves the one just played to the front), or the next episode of its series that took its
     /// place, even when that comes a change later; without either, the card now at its place. On Apple TV a change while
@@ -194,6 +167,52 @@ struct HomeView: View {
         lastFocus = target
         // Focus away (the app in the background, the card gone): the restore puts it back, never off the tab bar.
         if focus != nil { focus = target }
+    }
+}
+
+/// Home's focus as it moves between its cards, read here rather than in `HomeView`'s body, so a move doesn't build the
+/// page again: a move of the user's stops following (`followed`, `displaced`), the card focus is on is the last
+/// (`lastFocus`), and the focused card's backgrounds are the backdrop's, behind the top of the page wider than compact.
+private struct HomeFocus: ViewModifier {
+    let focus: FocusState<String?>.Binding
+    let rows: [HubUi]
+    @Binding var displaced: MediaCardUi?
+    @Binding var followed: String?
+    @Binding var lastFocus: String?
+
+    /// The card focus is on, whose backgrounds the backdrop shows once focus rests.
+    @State private var backdropCard: MediaCardUi?
+    @Environment(\.formFactor) private var formFactor
+
+    func body(content: Content) -> some View {
+        content
+            .background(alignment: .top) {
+                if formFactor != .compact {
+                    // Its backgrounds, else its own artwork unless blurred (a spoiler), else none.
+                    Backdrop(
+                        key: backdropCard?.id,
+                        backdrops: backdropCard.map { $0.backdrops.isEmpty ? [$0.blurred ? nil : $0.artwork].compactMap { $0 } : $0.backdrops } ?? [],
+                        underTabBar: formFactor == .tv
+                    )
+                }
+            }
+            .onChange(of: focus.wrappedValue) { _, focus in
+                guard let focus else { return }
+                if focus != followed {
+                    if displaced != nil { displaced = nil }
+                    if followed != nil { followed = nil }
+                }
+                lastFocus = focus
+                if let card = card(focus) { backdropCard = card }
+            }
+    }
+
+    /// The card whose focus key is `key`.
+    private func card(_ key: String) -> MediaCardUi? {
+        for hub in rows {
+            if let card = hub.items.first(where: { HubShelf.focusKey(hub: hub, card: $0) == key }) { return card }
+        }
+        return nil
     }
 }
 
