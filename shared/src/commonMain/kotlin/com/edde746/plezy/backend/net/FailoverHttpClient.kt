@@ -59,6 +59,9 @@ class FailoverHttpClient(
 
     val endpoints: List<String> get() = endpointManager?.endpoints ?: emptyList()
 
+    /** Changes on every failover move and [resetEndpoints] ([EndpointFailoverManager.generation]). */
+    val endpointGeneration: Int get() = endpointManager?.generation ?: 0
+
     /** Replaces the endpoint list, pointing at [currentBaseUrl] when it is in it. */
     fun resetEndpoints(prioritizedEndpoints: List<String>, currentBaseUrl: String? = null) {
         endpointManager?.reset(prioritizedEndpoints, currentBaseUrl)

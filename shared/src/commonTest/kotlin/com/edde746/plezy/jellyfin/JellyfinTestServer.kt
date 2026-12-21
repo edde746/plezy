@@ -8,11 +8,11 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.http.HeadersBuilder
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.content.TextContent
-import io.ktor.http.headersOf
 import io.ktor.util.CaseInsensitiveMap
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -27,7 +27,7 @@ data class RecordedRequest(val method: String, val url: Url, val headers: Map<St
 }
 
 /** A canned answer: status and JSON text, or raw [bytes] when set. */
-class FakeResponse(val status: Int = 200, val body: String = "{}", val bytes: ByteArray? = null)
+class FakeResponse(val status: Int = 200, val body: String = "{}", val bytes: ByteArray? = null, val headers: Map<String, String> = emptyMap())
 
 /**
  * A MockEngine-backed server for client tests: records every request and answers through [handler]
@@ -54,10 +54,14 @@ class JellyfinTestServer(
         requests += recorded
         val answer = handler(recorded)
         val bytes = answer.bytes
+        fun headersWith(contentType: String) = HeadersBuilder().apply {
+            append(HttpHeaders.ContentType, contentType)
+            answer.headers.forEach { (name, value) -> append(name, value) }
+        }.build()
         if (bytes != null) {
-            respond(bytes, HttpStatusCode.fromValue(answer.status), headersOf(HttpHeaders.ContentType, "application/octet-stream"))
+            respond(bytes, HttpStatusCode.fromValue(answer.status), headersWith("application/octet-stream"))
         } else {
-            respond(answer.body, HttpStatusCode.fromValue(answer.status), headersOf(HttpHeaders.ContentType, "application/json"))
+            respond(answer.body, HttpStatusCode.fromValue(answer.status), headersWith("application/json"))
         }
         }
     })

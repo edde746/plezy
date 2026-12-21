@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.ComparableTimeMark
@@ -87,6 +89,12 @@ class MultiServerManager(
     private val mediaBrowserByScope = LinkedHashMap<String, MediaBrowserServerClient>()
     private val activeMediaBrowser = HashMap<ServerId, String>()
     private val mediaBrowserHealth = HashMap<String, HealthStatus>()
+
+    // Each MediaBrowser connection as it is stored (given, then as the manager last stored it), the race still picking
+    // endpoints for its client, and the one store write running at a time.
+    private val mediaBrowserStored = HashMap<String, MediaBrowserConnection>()
+    private val mediaBrowserRaces = HashMap<String, Job>()
+    private val mediaBrowserWrites = Mutex()
 
     private val exhaustionDebounce = HashMap<ServerId, Job>()
 
@@ -558,8 +566,11 @@ class MultiServerManager(
     // MediaBrowser connections.
 
     /**
-     * Adds one Jellyfin or Emby user. A live client for the same connection that [MediaBrowserConnector.canReuse] is
-     * kept and re-probed; otherwise a new client replaces it. The client becomes its machine's active one; another
+     * Adds one Jellyfin or Emby user, [connection] as it is stored. A live client for the same connection that
+     * [MediaBrowserConnector.canReuse] is kept and re-probed; otherwise a new client replaces it, built on the first of
+     * the connection's URLs to report its server ([MediaBrowserConnector.raceEndpoints]; unverified on its stored active
+     * URL when none does). That pick is stored before the health probe, and the race's later picks are taken once the
+     * probe is done, while the client is still the connection's. The client becomes its machine's active one; another
      * user's client on the machine stays for a later switch back. True when the health probe says online; false on any
      * failure.
      */
@@ -567,6 +578,7 @@ class MultiServerManager(
         try {
             val existing = mediaBrowserByScope[connection.id]
             if (existing != null && mediaBrowserConnector.canReuse(existing.connection, connection)) {
+                mediaBrowserStored[connection.id] = connection
                 return reuseMediaBrowserClient(existing)
             }
             val machineId = connection.serverId
@@ -592,28 +604,47 @@ class MultiServerManager(
                     withContext(managerThread) { created?.let { applyConnectionUpdate(it, updated) } }
                 }
             }
-            val client = mediaBrowserConnector.createClient(connection, events)
-            created = client
-            mediaBrowserByScope[connectionId]?.let { closeLater(it) }
-            mediaBrowserByScope[connectionId] = client
-            clients[machineId] = client
-            activeMediaBrowser[machineId] = connectionId
+            val race = startMediaBrowserRace(connection)
+            var handedOver = false
+            try {
+                val first = race.picks.receiveCatching()
+                val picked = first.getOrNull()
+                if (picked == null) Log.w(TAG, first.exceptionOrNull()) { "No URL of ${connection.serverName} reported its server" }
+                val client = mediaBrowserConnector.createClient(picked ?: connection, verified = picked != null, events)
+                created = client
+                mediaBrowserRaces.remove(connectionId)?.cancel()
+                mediaBrowserByScope[connectionId]?.let { closeLater(it) }
+                mediaBrowserByScope[connectionId] = client
+                clients[machineId] = client
+                activeMediaBrowser[machineId] = connectionId
+                mediaBrowserStored[connectionId] = connection
+                if (picked != null && picked != connection) applyConnectionUpdate(client, picked)
 
-            val health = client.checkHealth()
-            val healthy = health == HealthStatus.ONLINE
-            // The probe suspended: another add may have replaced or removed this client, or made another user active.
-            if (mediaBrowserByScope[connectionId] !== client) {
-                Log.d(TAG) { "Ignoring the health of a replaced or removed client for ${connection.serverName}" }
+                val health = client.checkHealth()
+                // Not during the probe: a pick moving the client then would leave it judged on the URL it left.
+                if (picked != null && mediaBrowserByScope[connectionId] === client) {
+                    handedOver = true
+                    val drain = work.launch { drainMediaBrowserRace(race, client) }
+                    mediaBrowserRaces[connectionId] = drain
+                    drain.invokeOnCompletion { if (mediaBrowserRaces[connectionId] === drain) mediaBrowserRaces.remove(connectionId) }
+                }
+                val healthy = health == HealthStatus.ONLINE
+                // The probe suspended: another add may have replaced or removed this client, or made another user active.
+                if (mediaBrowserByScope[connectionId] !== client) {
+                    Log.d(TAG) { "Ignoring the health of a replaced or removed client for ${connection.serverName}" }
+                    return healthy
+                }
+                mediaBrowserHealth[connectionId] = health
+                if (!isActiveMediaBrowser(machineId, connectionId)) {
+                    Log.d(TAG) { "Ignoring the health of an inactive user for ${connection.serverName}" }
+                    return healthy
+                }
+                applyHealth(machineId, health)
+                Log.i(TAG) { "Added ${connection.serverName}${if (healthy) "" else " (unhealthy)"}" }
                 return healthy
+            } finally {
+                if (!handedOver) race.job.cancel()
             }
-            mediaBrowserHealth[connectionId] = health
-            if (!isActiveMediaBrowser(machineId, connectionId)) {
-                Log.d(TAG) { "Ignoring the health of an inactive user for ${connection.serverName}" }
-                return healthy
-            }
-            applyHealth(machineId, health)
-            Log.i(TAG) { "Added ${connection.serverName}${if (healthy) "" else " (unhealthy)"}" }
-            return healthy
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -642,25 +673,70 @@ class MultiServerManager(
         return health == HealthStatus.ONLINE
     }
 
-    private suspend fun applyConnectionUpdate(client: MediaBrowserServerClient, updated: MediaBrowserConnection) {
-        if (mediaBrowserByScope[updated.id] !== client) {
-            Log.d(TAG) { "Ignoring a stale connection update for ${updated.serverName}" }
-            return
+    /** A race of a connection's URLs: [picks] carries the first that reports its server, then each better pick. */
+    private class MediaBrowserRace(val picks: Channel<MediaBrowserConnection>, val job: Job)
+
+    private fun startMediaBrowserRace(connection: MediaBrowserConnection): MediaBrowserRace {
+        val picks = Channel<MediaBrowserConnection>(Channel.UNLIMITED)
+        val job = work.launch {
+            try {
+                mediaBrowserConnector.raceEndpoints(connection).collect { picks.send(it) }
+                picks.close()
+            } catch (e: CancellationException) {
+                picks.close()
+                throw e
+            } catch (e: Exception) {
+                picks.close(e)
+            }
         }
+        return MediaBrowserRace(picks, job)
+    }
+
+    /** Moves [client] to each later pick of [race] while it is still its connection's client, then ends the race. */
+    private suspend fun drainMediaBrowserRace(race: MediaBrowserRace, client: MediaBrowserServerClient) {
         try {
-            mediaBrowserConnector.persistConnection(updated)
+            for (picked in race.picks) {
+                if (mediaBrowserByScope[picked.id] !== client) break
+                if (!client.useEndpoints(picked)) Log.i(TAG) { "Keeping the endpoint a failover chose for ${picked.serverName}" }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "Failed to persist a connection update for ${updated.serverName}" }
+            Log.w(TAG, e) { "Endpoint race failed for ${client.connection.serverName}" }
+        } finally {
+            race.job.cancel()
+        }
+    }
+
+    /**
+     * Stores [updated] from [client] while it is its connection's client, in place of the connection as it was last
+     * stored: a row removed (signed out) or replaced (signed in again, edited) meanwhile is left as it is.
+     */
+    private suspend fun applyConnectionUpdate(client: MediaBrowserServerClient, updated: MediaBrowserConnection) {
+        mediaBrowserWrites.withLock {
+            val expected = mediaBrowserStored[updated.id]
+            if (mediaBrowserByScope[updated.id] !== client || expected == null) {
+                Log.d(TAG) { "Ignoring a stale connection update for ${updated.serverName}" }
+                return
+            }
+            try {
+                mediaBrowserConnector.persistConnection(updated, expected)
+                if (mediaBrowserByScope[updated.id] === client) mediaBrowserStored[updated.id] = updated
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Failed to persist a connection update for ${updated.serverName}" }
+            }
         }
         emitStatus()
     }
 
-    /** Closes [connection]'s client; when it was its machine's active one, the machine is forgotten too. */
+    /** Closes [connection]'s client and ends its race; when it was its machine's active one, the machine is forgotten too. */
     fun removeMediaBrowserConnection(connection: MediaBrowserConnection) {
         val connectionId = connection.id
         val machineId = connection.serverId
+        mediaBrowserRaces.remove(connectionId)?.cancel()
+        mediaBrowserStored.remove(connectionId)
         mediaBrowserByScope.remove(connectionId)?.let { closeLater(it) }
         mediaBrowserHealth.remove(connectionId)
         if (isActiveMediaBrowser(machineId, connectionId)) {
@@ -1181,6 +1257,9 @@ class MultiServerManager(
         mediaBrowserByScope.clear()
         activeMediaBrowser.clear()
         mediaBrowserHealth.clear()
+        mediaBrowserRaces.values.forEach { it.cancel() }
+        mediaBrowserRaces.clear()
+        mediaBrowserStored.clear()
         plexServers.clear()
         serverStatus.clear()
         refused.clear()

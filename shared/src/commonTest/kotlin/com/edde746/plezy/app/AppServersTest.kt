@@ -69,6 +69,7 @@ class AppServersTest {
     private val server = JellyfinTestServer(
         handler = { request ->
             when (request.path) {
+                "/System/Info/Public" -> FakeResponse(200, """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
                 "/Users/user-1", "/Users/Me" -> FakeResponse(200, """{"Id":"user-1","Name":"edde","Policy":{"IsAdministrator":false}}""")
                 "/UserViews" -> FakeResponse(
                     200,

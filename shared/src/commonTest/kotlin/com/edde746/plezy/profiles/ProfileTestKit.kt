@@ -135,15 +135,17 @@ internal class ProfileMediaBrowserConnector : MediaBrowserConnector {
 
     override fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean = live == incoming
 
-    override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient =
-        FakeMediaBrowserClient(connection, events).also { client ->
+    override fun raceEndpoints(connection: MediaBrowserConnection): Flow<MediaBrowserConnection> = flowOf(connection)
+
+    override suspend fun createClient(connection: MediaBrowserConnection, verified: Boolean, events: MediaBrowserClientEvents): MediaBrowserServerClient =
+        FakeMediaBrowserClient(connection, events, verified).also { client ->
             client.health = {
                 healthDelay[connection.id]?.let { delay(it) }
                 health[connection.id] ?: HealthStatus.ONLINE
             }
         }
 
-    override suspend fun persistConnection(connection: MediaBrowserConnection) = Unit
+    override suspend fun persistConnection(connection: MediaBrowserConnection, expected: MediaBrowserConnection) = Unit
 }
 
 /**

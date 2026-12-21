@@ -29,7 +29,7 @@ import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileServices
 import com.edde746.plezy.profiles.mediaBrowser
-import com.edde746.plezy.profiles.stored
+import com.edde746.plezy.profiles.replace
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.ConnectivityProbe
 import com.edde746.plezy.servers.DataAggregationService
@@ -388,7 +388,7 @@ class AppServers internal constructor(
         identity = { connection -> jellyfinIdentity(connection.deviceId.ifEmpty { checkNotNull(clientIdentifier) }) },
         cache = cache,
         scope = scope,
-        persist = { connection -> connections.upsert(connection.stored()) },
+        persist = { connection, expected -> connections.replace(connection, expected) },
         codecs = { videoCodecSupport(videoCapabilities, refusedVideoCodecs.value) },
         specialsOrdering = { specialsOrdering.value },
         favorites = data.liveTvFavorites,
@@ -414,7 +414,10 @@ class AppServers internal constructor(
     internal suspend fun handedOverMediaBrowserClient(connection: JellyfinConnection): MediaBackend {
         val cache = HandedOverApiCache(graph.clock)
         val resolver = JellyfinCacheResolver(cache, connections = { listOf(connection) }, bindings = { emptyList() })
-        return jellyfinConnector(JellyfinApiCache(cache, resolver, ownRequests())).createClient(connection, HandedOverEvents)
+        val connector = jellyfinConnector(JellyfinApiCache(cache, resolver, ownRequests()))
+        val first = connector.raceEndpoints(connection).firstOrNull()
+            ?: throw IllegalStateException("No working connection found for ${connection.serverName}")
+        return connector.createClient(first, verified = true, HandedOverEvents)
     }
 
     /** A handed-over client's reports go nowhere: no failover to follow, no connection to store. */

@@ -2,9 +2,13 @@ package com.edde746.plezy.data.connections
 
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.testData
+import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
+import com.edde746.plezy.profiles.mediaBrowser
+import com.edde746.plezy.profiles.replace
+import com.edde746.plezy.profiles.stored
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
 import kotlinx.coroutines.flow.first
@@ -56,6 +60,34 @@ class ConnectionStoreTest {
         1_000_000,
         2_000_000,
     )
+
+    @Test
+    fun aReplaceLeavesAConnectionSignedInAgainOrOutAsItIs() = runTest {
+        val signedIn = JellyfinConnection(
+            id = "machine-j/user-j",
+            baseUrl = "https://jellyfin.local",
+            serverName = "Home",
+            serverMachineId = "machine-j",
+            userId = "user-j",
+            userName = "edde",
+            accessToken = "tok-old",
+            deviceId = "dev-1",
+            createdAt = 1_000_000,
+        )
+        store.upsert(signedIn.stored())
+        val moved = signedIn.copy(baseUrl = "https://wan.example.com", baseUrls = listOf("https://wan.example.com", "https://jellyfin.local"))
+        store.replace(moved, expected = signedIn)
+        assertEquals(moved, store.get(signedIn.id)?.mediaBrowser())
+
+        val again = signedIn.copy(accessToken = "tok-new")
+        store.upsert(again.stored())
+        assertFailsWith<IllegalStateException> { store.replace(moved.copy(serverName = "Late"), expected = moved) }
+        assertEquals(again, store.get(signedIn.id)?.mediaBrowser())
+
+        store.remove(signedIn.id)
+        assertFailsWith<IllegalStateException> { store.replace(again.copy(serverName = "Late"), expected = again) }
+        assertNull(store.get(signedIn.id))
+    }
 
     @Test
     fun anUpsertedConnectionRoundTrips() = runTest {

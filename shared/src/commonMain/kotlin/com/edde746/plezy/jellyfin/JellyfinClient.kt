@@ -50,16 +50,19 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.servers.KtorLibraryEventConnector
+import com.edde746.plezy.servers.MediaBrowserConnection
 import com.edde746.plezy.servers.MediaBrowserServerClient
 import com.edde746.plezy.servers.calledOn
 import com.edde746.plezy.servers.callerContext
 import io.ktor.client.HttpClient
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -67,7 +70,9 @@ import kotlinx.serialization.json.JsonObject
  * connection's dialect and [MediaBrowserPaths]. A profile switch builds a new client (one per `{machineId}/{userId}`).
  *
  * [http] must have WebSockets installed (library events). [onConnectionUpdated] receives the connection after a
- * persisted endpoint switch or a health check that refreshed admin status or the avatar tag.
+ * persisted endpoint switch, a raced pick of the stored URLs or a health check that refreshed admin status or the
+ * avatar tag. A client built [verified] = false (no URL has reported this server yet) sends no token until its health
+ * check's race finds one that does.
  *
  * Every suspend member runs on [requests], which runs one of them at a time and takes up another while one waits for
  * its server: the client's requests and its own state stay off its caller's thread. The caller resumes with the
@@ -91,7 +96,11 @@ class JellyfinClient(
     onRequestRefused: (() -> Unit)? = null,
     requests: CoroutineContext = EmptyCoroutineContext,
     mapping: CoroutineContext = EmptyCoroutineContext,
+    verified: Boolean = true,
 ) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding {
+    @Volatile
+    private var verified = verified
+
     internal val core =
         JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, onRequestRefused, requests, mapping)
 
@@ -157,6 +166,8 @@ class JellyfinClient(
 
     override suspend fun closeGracefully(drainTimeout: Duration) = core.transport.closeGracefully(drainTimeout)
 
+    override suspend fun useEndpoints(picked: MediaBrowserConnection): Boolean = core.useEndpoints(picked as JellyfinConnection)
+
     /**
      * The base URL is read at each connect, so a failover lands on the next reconnect. Emby registers session
      * capabilities first or it never sends `LibraryChanged`.
@@ -167,7 +178,23 @@ class JellyfinClient(
      * Auth-required current-user probe: a revoked token shows on the next sweep. 401 is an auth error, 403 a refused
      * account (remote access denied, parental schedule). A changed admin flag or avatar tag updates the connection.
      */
-    override suspend fun checkHealth(): HealthStatus = core.onRequests {
+    override suspend fun checkHealth(): HealthStatus {
+        if (!verified) {
+            val picked = try {
+                JellyfinEndpointDiscovery(http, core.dialect).raceStoredEndpoints(core.connection).firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "${core.dialect.productName} endpoint race failed" }
+                null
+            } ?: return HealthStatus.OFFLINE
+            core.useEndpoints(picked, overFailover = true)
+            verified = true
+        }
+        return probeCurrentUser()
+    }
+
+    private suspend fun probeCurrentUser(): HealthStatus = core.onRequests {
         try {
             // A dead pooled socket times out once; the retry opens a fresh one.
             val response = core.transport.get(core.paths.currentUser, timeout = MediaServerTimeouts.JELLYFIN_PROBE, retryTimeoutInPlace = true)

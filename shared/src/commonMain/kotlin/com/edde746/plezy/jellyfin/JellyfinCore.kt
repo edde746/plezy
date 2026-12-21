@@ -89,7 +89,7 @@ class JellyfinCore(
 
     /**
      * The authenticated transport over the connection's URLs, active first. Another URL is only taken when its public
-     * info reports this server's machine id.
+     * info reports this server's machine id at that very URL ([JellyfinEndpointDiscovery.servesAt]).
      */
     internal val transport = FailoverHttpClient(
         http = http,
@@ -100,8 +100,11 @@ class JellyfinCore(
         onEndpointSwitch = { url, persist -> switchEndpoint(url, persist) },
         onAllEndpointsExhausted = onAllEndpointsExhausted,
         onRequestRefused = onRequestRefused,
-        validateCandidate = { url -> JellyfinEndpointDiscovery(http, connection.dialect).probe(url).machineId == connection.serverMachineId },
+        validateCandidate = { url -> JellyfinEndpointDiscovery(http, connection.dialect).servesAt(url, connection.serverMachineId) },
     )
+
+    // The transport's endpoint generation when the endpoints were last set from a pick: a failover since outranks a pick.
+    private var pickedGeneration = transport.endpointGeneration
 
     /**
      * Requests fail over on any thread; the endpoint is committed on [requests], like every change of [connection], and
@@ -119,16 +122,26 @@ class JellyfinCore(
     }
 
     /**
-     * Moves to [activeBaseUrl] with [baseUrls] (active first) as the failover order, as an endpoint race picked them,
-     * and hands the connection to the caller to store.
+     * Moves to [picked]'s URLs (its active one, then the rest as the failover order) and server name, as a race of the
+     * stored URLs picked them, and hands a changed connection to the caller to store. False, with nothing changed, when
+     * a failover has moved the client since it was built or last took a pick, unless [overFailover].
      */
-    internal suspend fun useEndpoints(activeBaseUrl: String, baseUrls: List<String>) {
-        onRequests {
-            transport.resetEndpoints(baseUrls, activeBaseUrl)
-            transport.baseUrl = activeBaseUrl
-            connection = connection.copy(baseUrl = activeBaseUrl, baseUrls = baseUrls)
-        }
-        onConnectionUpdated(connection)
+    internal suspend fun useEndpoints(picked: JellyfinConnection, overFailover: Boolean = false): Boolean {
+        val moved = onRequests {
+            if (!overFailover && transport.endpointGeneration != pickedGeneration) return@onRequests null
+            val current = connection
+            val moved = current.baseUrl != picked.baseUrl || current.baseUrls != picked.baseUrls || current.serverName != picked.serverName
+            if (moved) {
+                Log.i(TAG) { "Applying a raced Jellyfin endpoint" }
+                transport.resetEndpoints(picked.baseUrls, picked.baseUrl)
+                transport.baseUrl = picked.baseUrl
+                connection = current.copy(baseUrl = picked.baseUrl, baseUrls = picked.baseUrls, serverName = picked.serverName)
+            }
+            pickedGeneration = transport.endpointGeneration
+            moved
+        } ?: return false
+        if (moved) onConnectionUpdated(connection)
+        return true
     }
 
     /** Health-check refresh of admin status or avatar tag: kept and handed to the caller. */

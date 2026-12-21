@@ -127,6 +127,7 @@ class AppCastReceiverTest {
     private fun answer(request: RecordedRequest): FakeResponse {
         val name = request.url.host.removeSuffix(".test")
         return when (request.path) {
+            "/System/Info/Public" -> FakeResponse(200, """{"Id":"machine-$name","ServerName":"Server $name","Version":"10.10.7"}""")
             "/Users/Me", "/Users/user-$name" -> FakeResponse(200, """{"Id":"user-$name","Name":"$name","Policy":{"IsAdministrator":false}}""")
             "/Items/movie-1" -> FakeResponse(200, MOVIE)
             "/Items/track-1" -> FakeResponse(200, TRACK)

@@ -26,6 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
@@ -552,5 +553,84 @@ class JellyfinEndpointDiscoveryTest {
             prepareMediaBrowserEndpoints(http, connection, listOf("https://jf.example.com"), time.timeSource)
         }
         assertEquals("The URL does not match this Jellyfin server", error.message)
+    }
+
+    private fun stored(vararg urls: String, dialect: MediaBrowserDialect = MediaBrowserDialect.JELLYFIN) = JellyfinConnection(
+        id = "srv-1/user-1",
+        baseUrl = urls.first(),
+        baseUrls = urls.toList(),
+        serverName = "Home",
+        serverMachineId = "srv-1",
+        userId = "user-1",
+        userName = "edde",
+        accessToken = "tok",
+        deviceId = "dev-1",
+        dialect = dialect,
+        createdAt = 0,
+    )
+
+    @Test
+    fun aLateFirstRaceIdentityStillReconcilesTheLastPick() = time.test {
+        for (dialect in MediaBrowserDialect.entries) {
+            val lateStarted = CompletableDeferred<Unit>()
+            val allowLate = CompletableDeferred<Unit>()
+            var lateRequests = 0
+            val d = discovery(dialect) { req ->
+                if (req.url.host != "late.example.com") {
+                    // Past the head start, so the late URL is raced too.
+                    delay(400)
+                    return@discovery info("srv-1")
+                }
+                if (++lateRequests > 1) offline()
+                lateStarted.complete(Unit)
+                allowLate.await()
+                info("srv-2")
+            }
+            val picks = mutableListOf<JellyfinConnection>()
+            val race = async { d.raceStoredEndpoints(stored("https://active.example.com", "https://late.example.com", dialect = dialect)).toList(picks) }
+            lateStarted.await()
+            delay(5_000)
+            assertEquals(listOf(listOf("https://active.example.com", "https://late.example.com")), picks.map { it.baseUrls }, "$dialect")
+            assertFalse(race.isCompleted, "$dialect")
+
+            allowLate.complete(Unit)
+            race.await()
+            assertEquals("https://active.example.com", picks.last().baseUrl, "$dialect")
+            assertEquals(listOf("https://active.example.com"), picks.last().baseUrls, "$dialect")
+        }
+    }
+
+    @Test
+    fun aMismatchSeenOnlyInTheSweepIsDroppedWithoutABetterPick() = time.test {
+        for (dialect in MediaBrowserDialect.entries) {
+            val requests = mutableMapOf<String, Int>()
+            val d = discovery(dialect) { req ->
+                val n = (requests[req.url.host] ?: 0) + 1
+                requests[req.url.host] = n
+                when {
+                    n > 1 -> offline()
+                    req.url.host == "active.example.com" -> info("srv-1")
+                    else -> info("srv-2")
+                }
+            }
+            val picks = d.raceStoredEndpoints(stored("https://active.example.com", "https://other.example.com", dialect = dialect)).toList()
+            assertEquals(listOf("https://active.example.com", "https://other.example.com"), picks.first().baseUrls, "$dialect")
+            assertEquals("https://active.example.com", picks.last().baseUrl, "$dialect")
+            assertEquals(listOf("https://active.example.com"), picks.last().baseUrls, "$dialect")
+        }
+    }
+
+    @Test
+    fun aStoredUrlRedirectingToAnotherStoredUrlLeavesOneUrl() = time.test {
+        val d = redirecting {
+            it.protocol = URLProtocol.HTTPS
+            it.port = URLProtocol.HTTPS.defaultPort
+        }
+        val picks = d.raceStoredEndpoints(stored("http://jf.example.com", "https://jf.example.com")).toList()
+        assertTrue(picks.isNotEmpty())
+        picks.forEach {
+            assertEquals("https://jf.example.com", it.baseUrl)
+            assertEquals(listOf("https://jf.example.com"), it.baseUrls)
+        }
     }
 }

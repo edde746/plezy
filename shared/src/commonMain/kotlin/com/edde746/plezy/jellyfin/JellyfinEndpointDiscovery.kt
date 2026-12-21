@@ -88,6 +88,16 @@ class JellyfinEndpointDiscovery(
     suspend fun probe(baseUrl: String, timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE): JellyfinServerInfo =
         probeServer(baseUrl, MediaServerTimeouts.CONNECT, timeout).serverInfo.also(::requireSupportedVersion)
 
+    /**
+     * Whether [baseUrl] itself, not a URL it redirects to, reports the server [machineId] as [probe] reads it: a token may
+     * go there. A redirected URL is taken once a race of the stored URLs stored its target instead.
+     */
+    suspend fun servesAt(baseUrl: String, machineId: String): Boolean {
+        val probed = probeServer(baseUrl, MediaServerTimeouts.CONNECT, MediaServerTimeouts.JELLYFIN_PROBE)
+        requireSupportedVersion(probed.serverInfo)
+        return probed.serverInfo.machineId == machineId && probed.effectiveBaseUrl == normalizeBaseUrl(baseUrl)
+    }
+
     /** Jellyfin before 10.9 lacks the `/UserItems`, `/UserPlayedItems`, `/UserFavoriteItems` and `/UserViews` routes. */
     private fun requireSupportedVersion(info: JellyfinServerInfo) {
         if (info.dialect != MediaBrowserDialect.JELLYFIN) return
@@ -272,64 +282,80 @@ class JellyfinEndpointDiscovery(
             )
         }
 
-        val effectiveUrls = mutableMapOf<String, String>()
-        val mismatched = mutableSetOf<String>()
-        for ((candidate, result) in identityResults) {
-            if (result.serverInfo?.machineId != expected) {
-                mismatched += candidate.url
-                continue
-            }
-            result.effectiveBaseUrl?.let { effectiveUrls[candidate.url] = it }
-        }
         val activeBaseUrl = selectedResult.effectiveBaseUrl ?: selectedCandidate.url
-        effectiveUrls[selectedCandidate.url] = activeBaseUrl
-        val persisted = persistUrls.filter { it !in mismatched }.map { effectiveUrls[it] ?: it }
-        return JellyfinEndpointRaceResult(activeBaseUrl, activeFirst(activeBaseUrl, persisted), selectedInfo)
+        val persisted = reconciled(persistUrls, identityResults.mapKeys { it.key.url }, expected, selectedCandidate.url, activeBaseUrl)
+        return JellyfinEndpointRaceResult(activeBaseUrl, persisted, selectedInfo)
     }
 
     /**
-     * Races a stored connection's [baseUrls] for ones reporting [machineId], [preferredUrl] (the one last used) with the
-     * head start: the first to answer comes at once, then, once every URL was measured, the fastest. Each pick's
-     * [JellyfinEndpointRaceResult.baseUrls] are [baseUrls] as the race has seen them so far: a redirected URL as its
-     * effective one, a URL reporting another machine dropped, a URL that didn't answer kept. Nothing comes when no URL
-     * reports [machineId].
+     * Races [stored]'s URLs for ones reporting its server, its active URL (the one last used) with the head start, and
+     * emits [stored] at each pick: the first URL to answer at once, then, once every URL was measured and every probe of
+     * the first answer's race has ended, the fastest (the first again when none measured). Each pick's URLs are the
+     * stored ones as the race has seen them so far: a redirected URL as its effective one, a URL reporting another
+     * machine dropped, a URL that didn't answer kept. Nothing comes when no URL reports the server.
      *
      * @throws MediaServerUrlException when the server is a Jellyfin older than the app supports.
      */
-    fun raceStoredEndpoints(baseUrls: List<String>, preferredUrl: String, machineId: String): Flow<JellyfinEndpointRaceResult> = flow {
-        val urls = normalizeBaseUrls(baseUrls)
+    fun raceStoredEndpoints(stored: JellyfinConnection): Flow<JellyfinConnection> = flow {
+        val urls = stored.baseUrls
+        val machineId = stored.serverMachineId
         val lock = Mutex()
         val identities = mutableMapOf<String, ProbeResult>()
         suspend fun record(candidate: Candidate, result: ProbeResult): ProbeResult {
             if (result.serverInfo != null) lock.withLock { identities[candidate.url] = result }
             return result
         }
-
-        raceEndpointCandidates(
-            label = "${dialect.productName} server URL",
-            candidates = urls.mapIndexed { i, url -> Candidate(url, i) },
-            urlOf = { it.url },
-            probe = { candidate, connectTimeout -> record(candidate, probeWithLatency(candidate.url, connectTimeout)) },
-            measure = { candidate -> record(candidate, probeWithAverageLatency(candidate.url, attempts = 2)) },
-            isSuccess = { it.success && it.serverInfo?.machineId == machineId },
-            selectBestCandidate = ::lowestLatency,
-            preferredUrl = normalizeBaseUrl(preferredUrl),
-        ).collect { selection ->
+        suspend fun pick(selection: EndpointRaceSelection<Candidate, ProbeResult>): JellyfinConnection {
             val info = checkNotNull(selection.result.serverInfo)
             requireSupportedVersion(info)
-            val seen = lock.withLock { identities.toMap() }
             val activeBaseUrl = selection.result.effectiveBaseUrl ?: selection.candidate.url
-            val kept = urls.mapNotNull { url ->
-                val identity = seen[url]
-                when {
-                    url == selection.candidate.url -> activeBaseUrl
-                    identity == null -> url
-                    identity.serverInfo?.machineId != machineId -> null
-                    else -> identity.effectiveBaseUrl ?: url
-                }
-            }
-            emit(JellyfinEndpointRaceResult(activeBaseUrl, activeFirst(activeBaseUrl, kept), info))
+            val seen = lock.withLock { identities.toMap() }
+            val baseUrls = reconciled(urls, seen, machineId, selection.candidate.url, activeBaseUrl)
+            return stored.copy(baseUrl = activeBaseUrl, baseUrls = baseUrls, serverName = info.serverName)
         }
+
+        var last: EndpointRaceSelection<Candidate, ProbeResult>? = null
+        // The first answer's race cancels its slower probes, but they run in this scope, so each still reports its
+        // identity (until its URL can't be reached or answers) before the last pick reconciles the URLs.
+        coroutineScope {
+            raceEndpointCandidates(
+                label = "${dialect.productName} server URL",
+                candidates = urls.mapIndexed { i, url -> Candidate(url, i) },
+                urlOf = { it.url },
+                probe = { candidate, connectTimeout -> async { record(candidate, probeWithLatency(candidate.url, connectTimeout)) }.await() },
+                measure = { candidate -> record(candidate, probeWithAverageLatency(candidate.url, attempts = 2)) },
+                isSuccess = { it.success && it.serverInfo?.machineId == machineId },
+                selectBestCandidate = ::lowestLatency,
+                preferredUrl = stored.baseUrl,
+            ).collect { selection ->
+                if (selection.phase == EndpointRacePhase.FIRST) emit(pick(selection))
+                last = selection
+            }
+        }
+        emit(pick(last ?: return@flow))
+    }
+
+    /**
+     * [urls] after a race, active first: [selectedUrl] as [activeBaseUrl], a URL whose identity was [machineId] as its
+     * effective URL, one that reported another machine dropped, one that reported nothing kept.
+     */
+    private fun reconciled(
+        urls: List<String>,
+        identities: Map<String, ProbeResult>,
+        machineId: String,
+        selectedUrl: String,
+        activeBaseUrl: String,
+    ): List<String> {
+        val kept = urls.mapNotNull { url ->
+            val identity = identities[url]
+            when {
+                url == selectedUrl -> activeBaseUrl
+                identity == null -> url
+                identity.serverInfo?.machineId != machineId -> null
+                else -> identity.effectiveBaseUrl ?: url
+            }
+        }
+        return activeFirst(activeBaseUrl, kept)
     }
 
     /** A URL that can't be reached within [connectTimeout] fails; one that was reached is waited for however slow. */

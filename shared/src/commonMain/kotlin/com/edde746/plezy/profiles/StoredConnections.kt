@@ -1,6 +1,7 @@
 package com.edde746.plezy.profiles
 
 import com.edde746.plezy.backend.Connection
+import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.model.BackendKind
@@ -16,3 +17,15 @@ fun StoredConnection.mediaBrowser(): JellyfinConnection? =
 
 /** [this] as a row to store. */
 fun Connection.stored(): StoredConnection = StoredConnection(id, kind, toConfigJson(), createdAt, lastAuthenticatedAt)
+
+/**
+ * Stores [connection] in place of [expected] while the stored row still reads as [expected] (its configuration, tokens
+ * included); throws IllegalStateException, storing nothing, when the row was removed or changed meanwhile (signed out,
+ * signed in again, edited).
+ */
+suspend fun ConnectionStore.replace(connection: Connection, expected: Connection) {
+    val row = get(connection.id)
+    val stored = row?.let { it.plexAccount() ?: it.mediaBrowser() }
+    check(row != null && stored?.toConfigJson() == expected.toConfigJson()) { "The stored connection changed." }
+    upsert(connection.stored(), expected = row)
+}

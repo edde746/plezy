@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -1392,6 +1393,122 @@ class MultiServerManagerTest {
 
         assertTrue(h.mediaBrowser.persisted.isEmpty())
         assertSame(replacement, h.manager.mediaBrowserClient("jf-machine/user-a"))
+    }
+
+    @Test
+    fun theFirstPickIsStoredBeforeTheHealthProbe() = runTest {
+        val h = ManagerHarness(this)
+        val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
+        val picked = stored.copy(serverName = "Picked")
+        h.mediaBrowser.race = { flowOf(picked) }
+        var storedAtProbe: List<MediaBrowserConnection>? = null
+        h.mediaBrowser.configure = { client ->
+            client.health = {
+                storedAtProbe = h.mediaBrowser.persisted.toList()
+                HealthStatus.ONLINE
+            }
+        }
+
+        assertTrue(h.manager.addMediaBrowserConnection(stored))
+
+        assertEquals(listOf<MediaBrowserConnection>(picked), storedAtProbe)
+        assertEquals(listOf<MediaBrowserConnection>(stored), h.mediaBrowser.expected)
+        assertTrue(h.mediaBrowser.client(stored.id).verified)
+    }
+
+    @Test
+    fun aConnectionNoUrlReportsGetsAnUnverifiedClientAndNoWrite() = runTest {
+        val h = ManagerHarness(this)
+        val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
+        h.mediaBrowser.race = { emptyFlow() }
+        h.mediaBrowser.configure = { it.health = { HealthStatus.OFFLINE } }
+
+        assertFalse(h.manager.addMediaBrowserConnection(stored))
+
+        val client = h.mediaBrowser.client(stored.id)
+        assertFalse(client.verified)
+        assertEquals<MediaBrowserConnection>(stored, client.connection)
+        assertTrue(h.mediaBrowser.persisted.isEmpty())
+    }
+
+    @Test
+    fun aLaterPickWaitsForTheFirstHealthProbe() = runTest {
+        val h = ManagerHarness(this)
+        val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
+        val better = stored.copy(serverName = "Better")
+        h.mediaBrowser.race = { flowOf(stored, better) }
+        val probing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        h.mediaBrowser.configure = {
+            it.health = {
+                probing.complete(Unit)
+                release.await()
+                HealthStatus.ONLINE
+            }
+        }
+
+        val add = async { h.manager.addMediaBrowserConnection(stored) }
+        probing.await()
+        runCurrent()
+        val client = h.mediaBrowser.client(stored.id)
+        assertTrue(client.picks.isEmpty())
+
+        release.complete(Unit)
+        assertTrue(add.await())
+        runCurrent()
+        assertEquals(listOf<MediaBrowserConnection>(better), client.picks)
+        assertEquals(listOf<MediaBrowserConnection>(better), h.mediaBrowser.persisted)
+        assertEquals(listOf<MediaBrowserConnection>(stored), h.mediaBrowser.expected)
+    }
+
+    @Test
+    fun aRemovedConnectionsRaceEndsAndItsLaterPickIsNeitherTakenNorStored() = runTest {
+        val h = ManagerHarness(this)
+        val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
+        val release = CompletableDeferred<Unit>()
+        var raceEnded = false
+        h.mediaBrowser.race = { connection ->
+            flow {
+                emit(connection)
+                try {
+                    release.await()
+                    emit(stored.copy(serverName = "Better"))
+                } finally {
+                    raceEnded = true
+                }
+            }
+        }
+        h.mediaBrowser.configure = { it.health = { HealthStatus.ONLINE } }
+        h.manager.addMediaBrowserConnection(stored)
+        runCurrent()
+        val client = h.mediaBrowser.client(stored.id)
+
+        h.manager.removeMediaBrowserConnection(stored)
+        runCurrent()
+        assertTrue(raceEnded)
+        release.complete(Unit)
+        runCurrent()
+
+        assertTrue(client.picks.isEmpty())
+        assertTrue(h.mediaBrowser.persisted.isEmpty())
+    }
+
+    @Test
+    fun eachStoreWriteNamesTheConnectionAsLastStored() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a")
+        val original = client.connection as FakeMediaBrowserConnection
+        val admin = original.copy(isAdministrator = true)
+        val renamed = admin.copy(serverName = "Renamed")
+
+        client.events.onConnectionUpdated(admin)
+        h.mediaBrowser.persist = { throw IllegalStateException("The stored connection changed.") }
+        client.events.onConnectionUpdated(renamed)
+        h.mediaBrowser.persist = { h.mediaBrowser.persisted += it }
+        client.events.onConnectionUpdated(renamed)
+
+        assertEquals(listOf<MediaBrowserConnection>(original, admin, admin), h.mediaBrowser.expected)
+        assertEquals(listOf<MediaBrowserConnection>(admin, renamed), h.mediaBrowser.persisted)
     }
 
     @Test

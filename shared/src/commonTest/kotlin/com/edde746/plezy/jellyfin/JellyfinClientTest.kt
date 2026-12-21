@@ -17,18 +17,21 @@ import io.ktor.utils.io.errors.IOException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
@@ -212,6 +215,66 @@ class JellyfinClientTest {
         assertEquals("fallback.example.com", server.requests.last().url.host)
     }
 
+    @Test fun `a failover outranks a later race pick`() = runTest {
+        val primary = "https://primary.example.com"
+        val fallback = "https://fallback.example.com"
+        val server = JellyfinTestServer { req ->
+            when {
+                req.path == "/System/Info/Public" -> publicInfo()
+                req.url.host == "primary.example.com" -> FakeResponse(status = 503, body = "")
+                else -> FakeResponse(body = """{"Items":[]}""")
+            }
+        }
+        val updates = mutableListOf<JellyfinConnection>()
+        val picked = server.connection().copy(baseUrl = primary, baseUrls = listOf(primary, fallback))
+        val c = client(server, picked, updates)
+        c.fetchLibraries()
+        assertEquals(fallback, c.connection.baseUrl)
+        val stored = updates.toList()
+
+        assertFalse(c.useEndpoints(picked))
+        assertEquals(fallback, c.connection.baseUrl)
+        assertEquals(stored, updates)
+    }
+
+    @Test fun `a fallback that redirects gets no token`() = runTest {
+        val primary = "https://primary.example.com"
+        val server = JellyfinTestServer { req ->
+            when {
+                req.url.host == "primary.example.com" -> throw IOException("primary down")
+                req.url.protocol.name == "http" ->
+                    FakeResponse(status = 302, body = "", headers = mapOf("Location" to req.url.toString().replace("http://", "https://")))
+                req.path == "/System/Info/Public" -> publicInfo()
+                else -> FakeResponse(body = """{"Items":[]}""")
+            }
+        }
+        val c = client(server, server.connection().copy(baseUrl = primary, baseUrls = listOf(primary, "http://fallback.example.com")))
+        assertFails { c.fetchLibraries() }
+        assertEquals(primary, c.connection.baseUrl)
+        assertTrue(server.requests.any { it.url.host == "fallback.example.com" })
+        assertTrue(server.requests.none { it.url.host == "fallback.example.com" && ("X-Emby-Token" in it.headers || "Authorization" in it.headers) })
+    }
+
+    @Test fun `a fallback whose public info takes seconds is taken after a hung one`() = runTest {
+        val primary = "https://primary.example.com"
+        val slow = "https://slow.example.com"
+        val server = JellyfinTestServer(StandardTestDispatcher(testScheduler)) { req ->
+            when {
+                req.url.host == "primary.example.com" -> throw IOException("primary down")
+                req.url.host == "hung.example.com" -> awaitCancellation()
+                req.path == "/System/Info/Public" -> {
+                    delay(3_000)
+                    publicInfo()
+                }
+                else -> FakeResponse(body = """{"Items":[]}""")
+            }
+        }
+        val c = client(server, server.connection().copy(baseUrl = primary, baseUrls = listOf(primary, "https://hung.example.com", slow)))
+        c.fetchLibraries()
+        assertEquals(slow, c.connection.baseUrl)
+        assertEquals((MediaServerTimeouts.JELLYFIN_PROBE + 3.seconds).inWholeMilliseconds, testScheduler.currentTime)
+    }
+
     @Test fun neverFailsOverToAnotherServerAndReportsExhaustion() = runTest {
         val server = JellyfinTestServer { req ->
             when {
@@ -293,7 +356,7 @@ class JellyfinConnectorTest {
         cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
         scope = scope,
         favorites = data.liveTvFavorites,
-        persist = {},
+        persist = { _, _ -> },
         timeSource = timeSource,
     )
 
@@ -319,7 +382,7 @@ class JellyfinConnectorTest {
     @Test fun aLoadTheServerAnswersWith401IsReportedAsARefusal() = runTest {
         val server = JellyfinTestServer { FakeResponse(status = 401, body = "") }
         val events = Events()
-        val client = connector(server, this).createClient(server.connection(), events)
+        val client = connector(server, this).createClient(server.connection(), verified = true, events)
 
         runCatching { client.fetchContinueWatching(5, emptySet()) }
 
@@ -335,21 +398,19 @@ class JellyfinConnectorTest {
         assertFalse(c.canReuse(base, base.copy(baseUrls = base.baseUrls + "https://third.example.com")))
     }
 
-    @Test fun racesStoredUrlsAndPersistsThePromotion() = runTest {
+    @Test fun theFirstPickIsTheUrlThatAnswersWithItsListAndServerName() = runTest {
         val server = JellyfinTestServer { req ->
             if (req.url.host == "jf.local") throw IOException("lan unreachable")
             FakeResponse(body = """{"Id":"machine-1","ServerName":"Home 2","Version":"10.10.7"}""")
         }
-        val events = Events()
-        val client = connector(server, this).createClient(base, events)
-        assertEquals("https://jf.example.com", client.connection.baseUrl)
-        assertEquals(listOf("https://jf.example.com", "http://jf.local:8096"), client.connection.baseUrls)
-        assertEquals("Home 2", client.connection.serverName)
-        assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
+        val first = connector(server, this).raceEndpoints(base).first() as JellyfinConnection
+        assertEquals(wan, first.baseUrl)
+        assertEquals(listOf(wan, lan), first.baseUrls)
+        assertEquals("Home 2", first.serverName)
     }
 
     @Test fun aHistoricWrongMachineAlternateIsDroppedAndAnUnreachableOneKept() = runTest {
-        val stored = base.copy(baseUrls = listOf("http://jf.local:8096", "https://jf.example.com", "https://reused-host.example.com", "https://offline.example.com"))
+        val stored = base.copy(baseUrls = listOf(lan, wan, "https://reused-host.example.com", "https://offline.example.com"))
         val server = JellyfinTestServer { req ->
             when (req.url.host) {
                 "offline.example.com" -> throw IOException("unreachable")
@@ -357,67 +418,72 @@ class JellyfinConnectorTest {
                 else -> FakeResponse(body = """{"Id":"machine-1","ServerName":"Home"}""")
             }
         }
-        val events = Events()
-        val client = connector(server, this).createClient(stored, events)
-        advanceUntilIdle()
-        assertFalse("https://reused-host.example.com" in client.connection.baseUrls)
-        assertTrue("https://offline.example.com" in client.connection.baseUrls)
-        assertEquals(client.connection, events.updates.last())
+        val last = connector(server, this).raceEndpoints(stored).toList().last() as JellyfinConnection
+        assertFalse("https://reused-host.example.com" in last.baseUrls)
+        assertTrue("https://offline.example.com" in last.baseUrls)
     }
 
-    @Test fun `the client starts on the first URL that answers while a dead one is still probed`() = runTest {
+    @Test fun `the first pick comes while a dead URL is still probed`() = runTest {
         val server = server(lanMs = null, wanMs = 50)
-        val client = connector(server, this, testScheduler.timeSource).createClient(base.copy(baseUrl = wan), Events())
+        val first = connector(server, this, testScheduler.timeSource).raceEndpoints(base.copy(baseUrl = wan)).first() as JellyfinConnection
         assertEquals(50L, testScheduler.currentTime)
-        assertEquals(wan, client.connection.baseUrl)
-        assertEquals(listOf(wan, lan), client.connection.baseUrls)
+        assertEquals(wan, first.baseUrl)
+        assertEquals(listOf(wan, lan), first.baseUrls)
     }
 
-    @Test fun `a dead stored active URL holds the client back only for its head start`() = runTest {
+    @Test fun `a dead stored active URL holds the first pick back only for its head start`() = runTest {
         val server = server(lanMs = null, wanMs = 50)
-        val events = Events()
-        val client = connector(server, this, testScheduler.timeSource).createClient(base, events)
+        val first = connector(server, this, testScheduler.timeSource).raceEndpoints(base).first() as JellyfinConnection
         assertEquals(MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START.inWholeMilliseconds + 50, testScheduler.currentTime)
-        assertEquals(wan, client.connection.baseUrl)
-        assertEquals(listOf(wan, lan), client.connection.baseUrls)
-        assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
+        assertEquals(wan, first.baseUrl)
+        assertEquals(listOf(wan, lan), first.baseUrls)
     }
 
-    @Test fun `a faster URL the race measures after the start becomes the active one`() = runTest {
+    @Test fun `a faster URL the race measures after the first pick is the last pick`() = runTest {
         val server = server(lanMs = 10, wanMs = 100)
-        val events = Events()
-        val client = connector(server, this, testScheduler.timeSource).createClient(base.copy(baseUrl = wan), events)
-        assertEquals(wan, client.connection.baseUrl)
-        assertTrue(events.updates.isEmpty())
-
-        advanceUntilIdle()
-        assertEquals(lan, client.connection.baseUrl)
-        assertEquals(listOf(lan, wan), client.connection.baseUrls)
-        assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
-        client.fetchLibraries()
-        assertEquals("jf.local", server.requests.last().url.host)
+        val picks = connector(server, this, testScheduler.timeSource).raceEndpoints(base.copy(baseUrl = wan)).toList().map { it as JellyfinConnection }
+        assertEquals(listOf(wan, lan), picks.map { it.baseUrl })
+        assertEquals(listOf(lan, wan), picks.last().baseUrls)
     }
 
-    @Test fun aFailedPersistKeepsTheReconciledClient() = runTest {
-        val server = JellyfinTestServer { req ->
-            if (req.url.host == "jf.local") FakeResponse(body = """{"Id":"srv-other","ServerName":"Other"}""")
-            else FakeResponse(body = """{"Id":"machine-1","ServerName":"Home"}""")
+    @Test fun `a wrong first responder loses to a later URL of the server`() = runTest {
+        for (dialect in MediaBrowserDialect.entries) {
+            val server = JellyfinTestServer(StandardTestDispatcher(testScheduler)) { req ->
+                if (req.url.host == "jf.local") {
+                    FakeResponse(body = """{"Id":"srv-other","ServerName":"Portal","Version":"10.10.7"}""")
+                } else {
+                    delay(500)
+                    FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
+                }
+            }
+            val first = connector(server, this, testScheduler.timeSource).raceEndpoints(base.copy(dialect = dialect)).first() as JellyfinConnection
+            assertEquals(wan, first.baseUrl, "$dialect")
+            assertEquals(listOf(wan), first.baseUrls, "$dialect")
         }
-        val failing = object : MediaBrowserClientEvents {
-            override fun onAllEndpointsExhausted() = Unit
-            override fun onRequestRefused() = Unit
-            override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) = throw IllegalStateException("disk full")
-        }
-        val client = connector(server, this).createClient(base, failing)
-        assertEquals(listOf("https://jf.example.com"), client.connection.baseUrls)
     }
 
-    @Test fun aFailedRaceRunsOnTheStoredActiveUrlAndKeepsTheAlternatesStored() = runTest {
-        val server = JellyfinTestServer { throw IOException("everything down") }
-        val events = Events()
-        val client = connector(server, this).createClient(base, events)
-        assertEquals("http://jf.local:8096", client.connection.baseUrl)
-        assertEquals(listOf("http://jf.local:8096"), client.connection.baseUrls)
-        assertTrue(events.updates.isEmpty())
+    @Test fun `an unverified client sends no token until a URL reports its server`() = runTest {
+        for (dialect in MediaBrowserDialect.entries) {
+            var machine = "srv-other"
+            val server = JellyfinTestServer { req ->
+                when {
+                    req.url.host == "jf.example.com" -> throw IOException("wan down")
+                    req.path == "/System/Info/Public" -> FakeResponse(body = """{"Id":"$machine","ServerName":"Home","Version":"10.10.7"}""")
+                    else -> FakeResponse(body = """{"Id":"user-1","Name":"edde"}""")
+                }
+            }
+            val connector = connector(server, this)
+            val stored = base.copy(dialect = dialect)
+            assertTrue(connector.raceEndpoints(stored).toList().isEmpty(), "$dialect")
+            val client = connector.createClient(stored, verified = false, Events())
+
+            assertEquals(HealthStatus.OFFLINE, client.checkHealth(), "$dialect")
+            assertTrue(server.requests.none { "X-Emby-Token" in it.headers || "Authorization" in it.headers }, "$dialect")
+
+            machine = "machine-1"
+            assertEquals(HealthStatus.ONLINE, client.checkHealth(), "$dialect")
+            val authenticated = server.requests.filter { "X-Emby-Token" in it.headers }
+            assertTrue(authenticated.isNotEmpty() && authenticated.all { it.url.host == "jf.local" }, "$dialect")
+        }
     }
 }

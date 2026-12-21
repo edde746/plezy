@@ -145,6 +145,13 @@ interface MediaBrowserConnection {
 /** A Jellyfin or Emby client; [connection] is its current view of the connection. */
 interface MediaBrowserServerClient : MediaBackend {
     val connection: MediaBrowserConnection
+
+    /**
+     * Moves to the endpoints of [picked], a later pick of [MediaBrowserConnector.raceEndpoints], reporting a changed
+     * connection; false, with nothing changed, when a failover has moved the client since it was built or last took a
+     * pick.
+     */
+    suspend fun useEndpoints(picked: MediaBrowserConnection): Boolean
 }
 
 /** What a MediaBrowser client reports back to the manager. */
@@ -171,12 +178,20 @@ interface MediaBrowserConnector {
     fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean
 
     /**
-     * A client for [connection] reporting to [events]: with several base URLs it races them, starting on the first that
-     * answers and moving to a faster one found later (keeping the stored ones as fallbacks, persisting a reconciled
-     * connection); when the race fails it uses the stored active URL alone. Throws when no client can be built.
+     * Races [connection]'s stored URLs for ones that report its server: [connection] with the first that does as its
+     * active URL, then with each better pick, its URLs reconciled with what the race saw. Nothing when none does.
      */
-    suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient
+    fun raceEndpoints(connection: MediaBrowserConnection): Flow<MediaBrowserConnection>
 
-    /** Stores [connection] (the connections table). */
-    suspend fun persistConnection(connection: MediaBrowserConnection)
+    /**
+     * A client for [connection] reporting to [events]. [verified]: its active URL reported the server; otherwise the
+     * client sends no token until its health check finds a URL that does. Throws when no client can be built.
+     */
+    suspend fun createClient(connection: MediaBrowserConnection, verified: Boolean, events: MediaBrowserClientEvents): MediaBrowserServerClient
+
+    /**
+     * Stores [connection] (the connections table) in place of [expected]; throws when the stored connection is no
+     * longer [expected] (removed, signed in again, edited).
+     */
+    suspend fun persistConnection(connection: MediaBrowserConnection, expected: MediaBrowserConnection)
 }
