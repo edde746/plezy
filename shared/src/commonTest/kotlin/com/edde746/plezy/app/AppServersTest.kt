@@ -324,6 +324,34 @@ class AppServersTest {
     }
 
     /**
+     * Each profile's screens are Home's own: after two profile switches, each drawing Home anew, a screen over Home
+     * closing refreshes Continue Watching once, not once for every Home the switches left behind.
+     */
+    @Test
+    fun afterTwoProfileSwitchesHomeShowingAgainRefreshesContinueWatchingOnce() = runTest {
+        val app = appWithJellyfin()
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        assertNotNull(app.home(Route.Home))
+        runCurrent()
+        for (id in listOf("profile-2", "profile-1")) {
+            app.profiles.switchProfile(app.profiles.profiles.value.single { it.id == id }) { _, _ -> null }
+            app.awaitScreensFor(id)
+            assertNotNull(app.home(Route.Home))
+        }
+        app.discover.value.state.first { !it.isLoading && !it.areHubsLoading }
+        runCurrent()
+        fun continueWatchingFetches() = server.requests.count { it.path == "/Shows/NextUp" }
+
+        app.navigator.navigate(Route.HubDetail("recent", "Recently Added"))
+        runCurrent()
+        val covered = continueWatchingFetches()
+        assertTrue(app.navigator.back())
+        runCurrent()
+        assertEquals(covered + 1, continueWatchingFetches())
+        app.close()
+    }
+
+    /**
      * The app coming to the front right after its start, before anything the start launched has run, opens the online
      * server's push socket: the start found it in the background and stopped the push channels.
      */
