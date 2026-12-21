@@ -60,7 +60,8 @@ private val COLLECTION_CHILDREN_PATH = Regex("^/library/collections/[^/]+/childr
 private val VIDEO_KINDS = setOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.SEASON, MediaKind.EPISODE)
 private val MUSIC_KINDS = setOf(MediaKind.ARTIST, MediaKind.ALBUM, MediaKind.TRACK)
 private val SEARCH_KINDS = setOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.ARTIST, MediaKind.ALBUM, MediaKind.TRACK)
-private val FULL_METADATA_QUERY: Map<String, Any?> = mapOf("includeChapters" to 1, "includeMarkers" to 1, "checkFiles" to 1, "includeStreams" to 1)
+private val FULL_METADATA_QUERY: Map<String, Any?> =
+    mapOf("includeChapters" to 1, "includeMarkers" to 1, "checkFiles" to 1, "includeStreams" to 1, "includeGuids" to 1)
 
 private fun isVideoHubItem(item: MediaItem) = item.kind in VIDEO_KINDS
 
@@ -289,6 +290,7 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
         put("includeMarkers", 1)
         if (includeOnDeck) put("includeOnDeck", 1)
         put("includeStreams", 1)
+        put("includeGuids", 1)
     }
     val context = captureRequestContext()
     return fetchWithCacheFallback(

@@ -61,7 +61,8 @@ private const val TAG = "PlexPlayback"
 
 private const val MALFORMED_PLAYBACK_METADATA = "Malformed Plex playback metadata"
 
-private val PLAYBACK_METADATA_QUERY = mapOf("includeMarkers" to 1, "includeChapters" to 1, "checkFiles" to 1, "includeStreams" to 1)
+private val PLAYBACK_METADATA_QUERY =
+    mapOf("includeMarkers" to 1, "includeChapters" to 1, "checkFiles" to 1, "includeStreams" to 1, "includeGuids" to 1)
 
 /** Plex's `streamType` of a lyrics sidecar. */
 private const val LYRICS_STREAM_TYPE = 4
@@ -689,7 +690,7 @@ internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     val context = captureRequestContext()
     val cacheKey = "/library/metadata/$itemId"
     val networkCall: suspend () -> MediaServerResponse = {
-        http.get(cacheKey, mapOf("includeChapters" to 1, "includeMarkers" to 1), context.headers)
+        http.get(cacheKey, mapOf("includeChapters" to 1, "includeMarkers" to 1, "includeGuids" to 1), context.headers)
     }
     val data = if (forceRefresh) {
         fetchWithCacheFallback(cache.store, context.cacheServerId, cacheKey, isOfflineMode, networkCall, { it }, { it.data as? JsonObject })

@@ -439,10 +439,11 @@ internal suspend fun PlexClient.searchPeopleImpl(query: String, limit: Int, excl
 // External ids.
 
 /**
- * An item's ids: the modern `Guid` array wins per field and the legacy scalar `guid` fills the rest. The server sends
- * both with every read of the one item, so its row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (the detail
- * screen's own read, playback's) answers without a request. A 404 (the item is gone) reads as no ids; every other
- * failure propagates, so an outage never reads as an unmatched item.
+ * An item's ids: the modern `Guid` array wins per field and the legacy scalar `guid` fills the rest. Every read that
+ * caches the item's row asks for its `Guid` tags (`includeGuids`), so the row cached in the last
+ * [PLAYBACK_METADATA_CACHE_FRESHNESS] (the detail screen's own read, playback's) answers without a request, and a row
+ * without them is an item without them. A 404 (the item is gone) reads as no ids; every other failure propagates, so an
+ * outage never reads as an unmatched item.
  */
 internal suspend fun PlexClient.fetchExternalIdsImpl(itemId: String): ExternalIds {
     val context = captureRequestContext()

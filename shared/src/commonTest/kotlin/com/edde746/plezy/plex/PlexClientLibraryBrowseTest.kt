@@ -11,6 +11,7 @@ import com.edde746.plezy.model.LibraryFilterOperator
 import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.MediaFilterField
 import com.edde746.plezy.model.MediaFilterUnit
+import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.PersonCredit
 import com.edde746.plezy.model.BackendKind
@@ -607,19 +608,51 @@ class PlexExternalIdsFetchTest {
         assertEquals(ExternalIds(imdb = "tt12345", tmdb = 456, tvdb = 789), ids)
     }
 
+    /** A playable movie's row; its `Guid` tags only when the read asked for them, as a server may send them. */
+    private fun movieRow(guids: Boolean): String {
+        val tags = if (guids) ""","Guid":[{"id":"imdb://tt12345"},{"id":"tmdb://456"}]""" else ""
+        return """{"MediaContainer":{"Metadata":[{"ratingKey":"item-1","type":"movie","title":"Movie","guid":"plex://movie/abc"$tags,
+            "Media":[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv","exists":true,"accessible":true,
+            "Stream":[{"streamType":1,"id":300,"codec":"h264"},{"streamType":2,"id":301,"codec":"aac"}]}]}]}]}}"""
+    }
+
     @Test
-    fun theDetailReadOfTheItemGivesItsIdsWithoutAnotherRequest() = runTest {
+    fun everyReadThatCachesTheItemRowGivesItsIdsWithoutAnotherRequest() = runTest {
+        val reads: List<suspend PlexClient.(String) -> Unit> = listOf(
+            { fetchItem(it) },
+            { fetchItemWithOnDeck(it) },
+            { getVideoPlaybackData(it) },
+            { getFileInfo(MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.MOVIE)) },
+            { fetchPlaybackExtras(it, null, null, forceChapterFallback = false, forceRefresh = false) },
+            { fetchLyrics(MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.TRACK)) },
+        )
+        reads.forEachIndexed { index, read ->
+            val requests = mutableListOf<HttpRequestData>()
+            val client = testPlexClient({ r ->
+                requests += r
+                jsonResponse(movieRow(guids = r.param("includeGuids") == "1"))
+            })
+            client.read("item-1")
+            val sent = requests.size
+
+            assertEquals(ExternalIds(imdb = "tt12345", tmdb = 456), client.fetchExternalIds("item-1"), "read $index")
+            assertEquals(sent, requests.size, "read $index")
+        }
+    }
+
+    @Test
+    fun aRowReadWithItsGuidsThatHasNoneMeansNoIdsWithoutAnotherRequest() = runTest {
         val requests = mutableListOf<HttpRequestData>()
         val client = testPlexClient({ r ->
             requests += r
-            jsonResponse(metadata(guidArray = """[{"id":"imdb://tt12345"},{"id":"tmdb://456"}]""", scalarGuid = "\"plex://show/abc\""))
+            jsonResponse(metadata(scalarGuid = "\"plex://show/abc\""))
         })
 
         client.fetchItemWithOnDeck("show-1")
         val ids = client.fetchExternalIds("show-1")
 
-        assertEquals(1, requests.size)
-        assertEquals(ExternalIds(imdb = "tt12345", tmdb = 456), ids)
+        assertEquals("1", requests.single().param("includeGuids"))
+        assertFalse(ids.hasAny)
     }
 
     @Test
