@@ -16,9 +16,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 
 class JellyfinExternalIdLookupTest {
     private fun series(id: String = "series-1", tmdb: Int = 42) =
@@ -31,11 +28,10 @@ class JellyfinExternalIdLookupTest {
         core: JellyfinCore,
         libraries: Map<String, Pair<String, String>> = emptyMap(),
         children: suspend (String) -> List<MediaItem> = { error("Season hierarchy must not be requested: $it") },
-        cachedItemRow: suspend (String) -> JsonObject? = { error("unused") },
         stampLibrary: suspend (MediaItem) -> MediaItem = { item ->
             libraries[item.id]?.let { (id, title) -> item.copy(libraryId = id, libraryTitle = title) } ?: item
         },
-    ) = JellyfinSearch(core, fetchLibraries = { error("unused") }, cachedItemRow = cachedItemRow, fetchChildren = children, stampLibrary = stampLibrary)
+    ) = JellyfinSearch(core, fetchLibraries = { error("unused") }, fetchChildren = children, stampLibrary = stampLibrary)
 
     @Test
     fun searchesEveryTitleAndUnionsTheIdVerifiedCopiesEachOneReaches() = runTest {
@@ -174,14 +170,11 @@ class JellyfinExternalIdLookupTest {
     // fetchExternalIds.
 
     @Test
-    fun freshDetailRowsAnswerTheirItemsAndOneIdsReadTheRest() = runTest {
+    fun itemsAreReadInOneIdsReadOfTheirProviderIdsAlone() = runTest {
         val server = testServer { items(movie("item-2", 2), """{"Id":"item-3","Type":"Movie","Name":"Bare"}""") }
-        val cached = Json.parseToJsonElement("""{"Id":"item-1","Type":"Movie","ProviderIds":{"Tmdb":"603","Imdb":"tt0133093","Tvdb":"169"}}""").jsonObject
 
-        val ids = lookup(server.core(), cachedItemRow = { if (it == "item-1") cached else null })
-            .fetchExternalIds(listOf("item-1", "item-2", "item-3", "item-gone"))
+        val ids = lookup(server.core()).fetchExternalIds(listOf("item-2", "item-3", "item-gone"))
 
-        assertEquals(ExternalIds(imdb = "tt0133093", tmdb = 603, tvdb = 169), ids["item-1"])
         assertEquals(ExternalIds(tmdb = 2), ids["item-2"])
         assertFalse(ids.getValue("item-3").hasAny)
         assertFalse("item-gone" in ids, "an item the server leaves out has no ids")
@@ -197,7 +190,7 @@ class JellyfinExternalIdLookupTest {
     fun aFailedIdsReadFailsTheExternalIds() = runTest {
         val server = testServer { FakeResponse(500, "boom") }
 
-        val error = assertFailsWith<MediaServerHttpException> { lookup(server.core(), cachedItemRow = { null }).fetchExternalIds(listOf("item-1")) }
+        val error = assertFailsWith<MediaServerHttpException> { lookup(server.core()).fetchExternalIds(listOf("item-1")) }
 
         assertTrue(error.statusCode == 500)
     }

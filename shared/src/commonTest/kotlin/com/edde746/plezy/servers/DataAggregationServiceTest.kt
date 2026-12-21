@@ -572,6 +572,23 @@ class DataAggregationServiceTest {
     }
 
     @Test
+    fun aServerClosedWhileItsIdsAreReadLeavesContinueWatchingToTheOthers() = runTest {
+        val plex = testPlexClient({ awaitCancellation() }, scope = backgroundScope)
+        servers.register(plex)
+        continueWatchingServer("jellyfin-1", emptyList()) { ExternalIds(tmdb = 1) }
+        val rows = listOf(
+            item("m1", TEST_SERVER_ID, title = "Alpha", lastViewedAt = 400),
+            item("a", "jellyfin-1", title = "Alpha", lastViewedAt = 200),
+        )
+
+        val merged = async { service.mergeContinueWatching(emptyList(), rows, existingCopies = emptyMap(), freshCopies = emptyMap()) }
+        runCurrent()
+        plex.close()
+
+        assertEquals(listOf("m1", "a"), merged.await().items.map { it.id }, "the closed server's rows show unmerged")
+    }
+
+    @Test
     fun continueWatchingRefreshedAgainAsksThePlexServerNothingMore() = runTest {
         val metadataReads = mutableListOf<String>()
         val plex = testPlexClient({ request ->

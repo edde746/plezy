@@ -38,7 +38,7 @@ class JellyfinSearchTest {
     }
 
     private fun search(core: JellyfinCore, views: Views) =
-        JellyfinSearch(core, views::load, cachedItemRow = { error("unused") }, fetchChildren = { error("unused") }, stampLibrary = { it })
+        JellyfinSearch(core, views::load, fetchChildren = { error("unused") }, stampLibrary = { it })
 
     /**
      * A server that answers `/Items` from [itemsByParent] filtered by the requested types, and `/Artists` from
@@ -316,7 +316,6 @@ class JellyfinSearchTest {
         val failing = JellyfinSearch(
             server.core(),
             fetchLibraries = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "HTTP 500", statusCode = 500) },
-            cachedItemRow = { null },
             fetchChildren = { emptyList() },
             stampLibrary = { it },
         )

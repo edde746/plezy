@@ -102,7 +102,6 @@ class JellyfinClient(
     private val search = JellyfinSearch(
         core,
         libraries,
-        browse::cachedItemRow,
         browse::fetchChildren,
         browse::stampLibrary,
     )
@@ -113,13 +112,18 @@ class JellyfinClient(
         cachedItem = { id -> cache.getMetadata(core.cacheServerId, id) },
         warmImage = warmImage,
     )
-    private val externalIds = ExternalIdLookup(scope) { itemIds -> core.onRequests { search.fetchExternalIds(itemIds) } }
+    private val externalIds = ExternalIdLookup(scope, browse::cachedExternalIds, { core.offlineMode }) { itemIds ->
+        core.onRequests { search.fetchExternalIds(itemIds) }
+    }
     private val watchState = JellyfinWatchState(core)
     private val playlists = JellyfinPlaylists(core, browse::fetchItem)
     private val collections = JellyfinCollections(core)
     private val music = JellyfinMusic(core)
     private val accountPreferences = JellyfinAccountPreferences(core)
-    private val metadataEdit = JellyfinMetadataEdit(core) { id -> cache.deleteForItem(core.cacheServerId, id) }
+    private val metadataEdit = JellyfinMetadataEdit(core) { id ->
+        externalIds.forget(id)
+        cache.deleteForItem(core.cacheServerId, id)
+    }
 
     init {
         core.loadRewatchingInNextUp = accountPreferences::loadRewatchingInNextUp
@@ -155,9 +159,15 @@ class JellyfinClient(
      */
     override val marksWatchedOnPlaybackStopped: Boolean = true
 
-    override fun close() = core.transport.close()
+    override fun close() {
+        externalIds.close()
+        core.transport.close()
+    }
 
-    override suspend fun closeGracefully(drainTimeout: Duration) = core.transport.closeGracefully(drainTimeout)
+    override suspend fun closeGracefully(drainTimeout: Duration) {
+        externalIds.close()
+        core.transport.closeGracefully(drainTimeout)
+    }
 
     /**
      * The base URL is read at each connect, so a failover lands on the next reconnect. Emby registers session

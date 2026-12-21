@@ -24,6 +24,12 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpMethod
+import com.edde746.plezy.servers.PlexProfileScopeId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import io.ktor.http.Url
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -586,6 +592,7 @@ class PlexFoldersAndPeopleTest {
     }
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PlexExternalIdsFetchTest {
     private fun metadata(guidArray: String? = null, scalarGuid: String? = null): String {
         val fields = listOfNotNull(scalarGuid?.let { "\"guid\":$it" }, guidArray?.let { "\"Guid\":$it" })
@@ -749,7 +756,7 @@ class PlexExternalIdsFetchTest {
             requests += r
             jsonResponse(
                 """{"MediaContainer":{"Metadata":[
-                  {"ratingKey":"1","type":"movie","title":"A","Guid":[{"id":"tmdb://11"}]},
+                  {"ratingKey":1,"type":"movie","title":"A","Guid":[{"id":"tmdb://11"}]},
                   {"ratingKey":"2","type":"movie","title":"B","guid":"com.plexapp.agents.imdb://tt0000002"}]}}""",
             )
         })
@@ -759,6 +766,114 @@ class PlexExternalIdsFetchTest {
         assertEquals(mapOf("1" to ExternalIds(tmdb = 11), "2" to ExternalIds(imdb = "tt0000002"), "3" to ExternalIds()), ids)
         assertEquals("/library/metadata/1,2,3", requests.single().path)
         assertEquals("1", requests.single().param("includeGuids"))
+    }
+
+    private val scopeB = PlexProfileScopeId.of(ServerId(TEST_SERVER_ID), "profile-b")
+
+    /**
+     * A server two Home users sign in to, each seeing their own ids for every item (tmdb 1 as `token-a`, 2 as
+     * `token-b`); each metadata read is in [reads] as its token and path, and a read starting with an item of [held]
+     * waits for its gate.
+     */
+    private fun TestScope.homeUsersClient(reads: MutableList<Pair<String?, String>>, held: Map<String, CompletableDeferred<Unit>> = emptyMap()) =
+        testPlexClient({ request ->
+            when (request.path) {
+                "/" -> jsonResponse("""{"MediaContainer":{"machineIdentifier":"$TEST_SERVER_ID"}}""")
+                "/media/providers" -> jsonResponse("""{"MediaContainer":{"MediaProvider":[]}}""")
+                else -> {
+                    val token = request.headers["X-Plex-Token"]
+                    val ids = request.path.removePrefix("/library/metadata/").split(",")
+                    reads += token to request.path
+                    held[ids.first()]?.await()
+                    val tmdb = if (token == "token-a") 1 else 2
+                    jsonResponse("""{"MediaContainer":{"Metadata":[${ids.joinToString(",") { """{"ratingKey":"$it","Guid":[{"id":"tmdb://$tmdb"}]}""" }}]}}""")
+                }
+            }
+        }, token = "token-a", scope = backgroundScope)
+
+    @Test
+    fun anotherHomeUserIsNeverAnsweredWithTheIdsTheFirstUserFetched() = runTest {
+        val reads = mutableListOf<Pair<String?, String>>()
+        val client = homeUsersClient(reads)
+
+        assertEquals(1, client.fetchExternalIds("7").tmdb)
+        assertTrue(client.applyProfileUpdate("token-b", scopeB))
+        assertEquals(2, client.fetchExternalIds("7").tmdb)
+        assertTrue(client.applyProfileUpdate("token-b", scopeB), "the same user again")
+        assertEquals(2, client.fetchExternalIds("7").tmdb)
+
+        assertEquals(listOf<Pair<String?, String>>("token-a" to "/library/metadata/7", "token-b" to "/library/metadata/7"), reads)
+    }
+
+    @Test
+    fun readsRunningOrQueuedAsTheHomeUserSwitchesStayThatUsers() = runTest {
+        val reads = mutableListOf<Pair<String?, String>>()
+        val gate = CompletableDeferred<Unit>()
+        val client = homeUsersClient(reads, mapOf("1" to gate))
+
+        val running = async { client.fetchExternalIds("1") }
+        runCurrent()
+        val queued = async { client.fetchExternalIds("7") }
+        runCurrent()
+        assertTrue(client.applyProfileUpdate("token-b", scopeB))
+        val switched = async { client.fetchExternalIds("1") }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(1, running.await().tmdb)
+        assertEquals(1, queued.await().tmdb, "asked before the switch, read as the first user")
+        assertEquals(2, switched.await().tmdb, "asked after it, never joining the first user's read")
+        assertEquals(
+            setOf<Pair<String?, String>>("token-a" to "/library/metadata/1", "token-a" to "/library/metadata/7", "token-b" to "/library/metadata/1"),
+            reads.toSet(),
+        )
+        assertEquals(3, reads.size)
+    }
+
+    @Test
+    fun offlineOnlyCachedRowsAnswerAndNothingIsKeptForWhenTheServerIsBack() = runTest {
+        val store = MemoryApiCacheStore()
+        val reads = mutableListOf<String>()
+        val client = testPlexClient({ r ->
+            reads += r.path
+            jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"9","Guid":[{"id":"tmdb://9"}]}]}}""")
+        }, store, scope = backgroundScope)
+        store.put(
+            testProfileScope.value,
+            "/library/metadata/8",
+            Json.parseToJsonElement("""{"MediaContainer":{"Metadata":[{"ratingKey":"8","guid":"com.plexapp.agents.themoviedb://8"}]}}""").jsonObject,
+        )
+        store.now = { 60.minutes.inWholeMilliseconds }
+        client.isOfflineMode = true
+
+        assertEquals(mapOf("8" to ExternalIds(tmdb = 8), "9" to ExternalIds()), client.fetchExternalIds(listOf("8", "9")))
+        assertFalse(client.fetchExternalIds("9").hasAny)
+        assertTrue(reads.isEmpty(), "offline asks the server nothing")
+
+        client.isOfflineMode = false
+        assertEquals(9, client.fetchExternalIds("9").tmdb)
+        assertEquals(listOf("/library/metadata/9"), reads)
+    }
+
+    @Test
+    fun aRematchedItemsIdsAreReadAgain() = runTest {
+        var tmdb = 1
+        val reads = mutableListOf<String>()
+        val client = testPlexClient({ r ->
+            if (r.method == HttpMethod.Put) {
+                jsonResponse("{}")
+            } else {
+                reads += r.path
+                jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"7","Guid":[{"id":"tmdb://$tmdb"}]}]}}""")
+            }
+        }, scope = backgroundScope)
+
+        assertEquals(1, client.fetchExternalIds("7").tmdb)
+        tmdb = 2
+        assertTrue(client.applyMatch("7", "plex://movie/other"))
+
+        assertEquals(2, client.fetchExternalIds("7").tmdb)
+        assertEquals(2, reads.size)
     }
 
     @Test

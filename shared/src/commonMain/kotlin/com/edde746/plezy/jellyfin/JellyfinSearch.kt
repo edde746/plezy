@@ -3,7 +3,6 @@ package com.edde746.plezy.jellyfin
 import com.edde746.plezy.backend.DEFAULT_PEOPLE_SEARCH_LIMIT
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
-import com.edde746.plezy.backend.PLAYBACK_METADATA_CACHE_FRESHNESS
 import com.edde746.plezy.backend.net.retryTransientMediaServerCall
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ExternalIds
@@ -29,8 +28,6 @@ internal class JellyfinSearch(
     private val core: JellyfinCore,
     /** The library views less Live TV's: the client's last loaded list when it has one, else a fresh `/Views` fetch. */
     private val fetchLibraries: suspend () -> List<MediaLibrary>,
-    /** An item's detail row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (any while offline), else null. */
-    private val cachedItemRow: suspend (String) -> JsonObject?,
     private val fetchChildren: suspend (String) -> List<MediaItem>,
     private val stampLibrary: suspend (MediaItem) -> MediaItem,
 ) {
@@ -292,35 +289,22 @@ internal class JellyfinSearch(
         item
     }
 
-    /**
-     * Items' `ProviderIds`: an item's detail row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] answers for it,
-     * the rest come from one `/Items?Ids=` read of those ids alone. An item the read leaves out is gone and has none.
-     * Offline, the cached rows answer whatever their age and the rest have none.
-     */
+    /** Items' `ProviderIds` from one `/Items?Ids=` read of those ids alone; an item the read leaves out is gone and has none. */
     suspend fun fetchExternalIds(itemIds: List<String>): Map<String, ExternalIds> {
-        val answers = HashMap<String, ExternalIds>(itemIds.size)
-        val asked = LinkedHashSet<String>()
-        for (id in itemIds) {
-            val row = cachedItemRow(id)
-            if (row != null) answers[id] = ExternalIds.fromJellyfinProviderIds(row.obj("ProviderIds")) else asked += id
-        }
-        if (asked.isEmpty() || core.offlineMode) return answers
         val rows = fetchItemsArray(
             "/Items",
             listOf(
                 "userId" to core.userId,
-                "Ids" to asked.joinToString(","),
+                "Ids" to itemIds.joinToString(","),
                 "Fields" to "ProviderIds",
                 "EnableImages" to "false",
                 "EnableUserData" to "false",
                 "EnableTotalRecordCount" to "false",
             ),
         )
-        for (row in rows) {
-            val id = row.str("Id")
-            if (id != null && id in asked) answers[id] = ExternalIds.fromJellyfinProviderIds(row.obj("ProviderIds"))
+        return buildMap {
+            for (row in rows) row.str("Id")?.let { put(it, ExternalIds.fromJellyfinProviderIds(row.obj("ProviderIds"))) }
         }
-        return answers
     }
 
     private suspend fun fetchItemsArray(path: String, query: List<Pair<String, String?>>): List<JsonObject> =

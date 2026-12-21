@@ -1,12 +1,15 @@
 package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.backend.HealthStatus
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
 import com.edde746.plezy.image.sizedImageUrl
 import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.servers.MediaBrowserClientEvents
@@ -16,16 +19,21 @@ import io.ktor.utils.io.errors.IOException
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 class JellyfinClientTest {
     private val data = testData()
@@ -270,6 +278,42 @@ class JellyfinClientTest {
         }
         client(server).fetchContinueWatching(5, emptySet())
         assertEquals("true", server.single("/Shows/NextUp").query["EnableRewatching"])
+    }
+
+    // External ids.
+
+    @Test fun offlineOnlyCachedRowsAnswerExternalIdsAndNothingIsKeptForWhenTheServerIsBack() = runTest {
+        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[{"Id":"item-2","ProviderIds":{"Tmdb":"2"}}]}""") }
+        val jellyfin = client(server)
+        server.store.put(
+            jellyfin.cacheServerId,
+            "/Users/user-1/Items/item-1",
+            Json.parseToJsonElement("""{"Id":"item-1","Type":"Movie","ProviderIds":{"Tmdb":"1"}}""").jsonObject,
+        )
+        server.store.now = { 60.minutes.inWholeMilliseconds }
+        jellyfin.isOfflineMode = true
+
+        assertEquals(mapOf("item-1" to ExternalIds(tmdb = 1), "item-2" to ExternalIds()), jellyfin.fetchExternalIds(listOf("item-1", "item-2")))
+        assertFalse(jellyfin.fetchExternalIds("item-2").hasAny)
+        assertTrue(server.requests.isEmpty(), "offline asks the server nothing")
+
+        jellyfin.isOfflineMode = false
+        assertEquals(2, jellyfin.fetchExternalIds("item-2").tmdb)
+        assertEquals(listOf("/Items"), server.requests.map { it.path })
+    }
+
+    @Test fun closingTheClientFailsItsExternalIdAsksWithoutCancellingTheirCallers() = runTest {
+        val server = JellyfinTestServer { awaitCancellation() }
+        val jellyfin = client(server)
+
+        val ask = async { runCatching { jellyfin.fetchExternalIds("item-1") } }
+        val best = async { jellyfin.fetchExternalIds(listOf("item-2")) }
+        runCurrent()
+        jellyfin.close()
+
+        assertEquals(MediaServerHttpErrorType.CANCELLED, (ask.await().exceptionOrNull() as MediaServerHttpException).type)
+        assertEquals(emptyMap<String, ExternalIds>(), best.await())
+        assertEquals(MediaServerHttpErrorType.CANCELLED, assertFailsWith<MediaServerHttpException> { jellyfin.fetchExternalIds("item-3") }.type)
     }
 }
 
