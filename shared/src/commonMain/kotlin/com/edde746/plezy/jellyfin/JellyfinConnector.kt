@@ -12,6 +12,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Races the stored URLs of Jellyfin and Emby connections and builds their clients for the server manager. [persist]
@@ -44,16 +45,14 @@ class JellyfinConnector(
         return a.dialect == b.dialect && a.accessToken == b.accessToken && a.deviceId == b.deviceId && a.baseUrls.toSet() == b.baseUrls.toSet()
     }
 
-    /**
-     * Races [connection]'s stored URLs ([JellyfinEndpointDiscovery.raceStoredEndpoints]): the connection at the first URL
-     * that reports its server, then at the race's last pick.
-     */
+    /** A sole stored URL as it is; several raced ([JellyfinEndpointDiscovery.raceStoredEndpoints]). */
     override fun raceEndpoints(connection: MediaBrowserConnection): Flow<MediaBrowserConnection> {
         val stored = connection as JellyfinConnection
+        if (stored.baseUrls.size < 2) return flowOf(stored)
         return JellyfinEndpointDiscovery(http, stored.dialect, timeSource).raceStoredEndpoints(stored)
     }
 
-    override suspend fun createClient(connection: MediaBrowserConnection, verified: Boolean, events: MediaBrowserClientEvents): JellyfinClient {
+    override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): JellyfinClient {
         val jellyfin = connection as JellyfinConnection
         return JellyfinClient(
             connection = jellyfin,
@@ -70,7 +69,6 @@ class JellyfinConnector(
             onRequestRefused = events::onRequestRefused,
             requests = requests(),
             mapping = mapping,
-            verified = verified,
         )
     }
 

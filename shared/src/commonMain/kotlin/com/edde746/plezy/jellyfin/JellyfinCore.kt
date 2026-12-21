@@ -122,26 +122,29 @@ class JellyfinCore(
     }
 
     /**
-     * Moves to [picked]'s URLs (its active one, then the rest as the failover order) and server name, as a race of the
-     * stored URLs picked them, and hands a changed connection to the caller to store. False, with nothing changed, when
-     * a failover has moved the client since it was built or last took a pick, unless [overFailover].
+     * Takes [picked]'s URLs and server name, as a race of the stored URLs picked them, and hands a changed connection to
+     * the caller to store. The active URL becomes [picked]'s unless a failover has moved the client since it was built
+     * or last took a pick: that failover keeps the active URL, and its retry its endpoint list. True when the active URL
+     * changed.
      */
-    internal suspend fun useEndpoints(picked: JellyfinConnection, overFailover: Boolean = false): Boolean {
-        val moved = onRequests {
-            if (!overFailover && transport.endpointGeneration != pickedGeneration) return@onRequests null
+    internal suspend fun useEndpoints(picked: JellyfinConnection): Boolean {
+        var moved = false
+        val changed = onRequests {
             val current = connection
-            val moved = current.baseUrl != picked.baseUrl || current.baseUrls != picked.baseUrls || current.serverName != picked.serverName
-            if (moved) {
-                Log.i(TAG) { "Applying a raced Jellyfin endpoint" }
-                transport.resetEndpoints(picked.baseUrls, picked.baseUrl)
-                transport.baseUrl = picked.baseUrl
-                connection = current.copy(baseUrl = picked.baseUrl, baseUrls = picked.baseUrls, serverName = picked.serverName)
+            val untouched = transport.endpointGeneration == pickedGeneration
+            val next = current.copy(baseUrl = if (untouched) picked.baseUrl else current.baseUrl, baseUrls = picked.baseUrls, serverName = picked.serverName)
+            if (next == current) return@onRequests false
+            if (untouched) {
+                transport.resetEndpoints(next.baseUrls, next.baseUrl)
+                transport.baseUrl = next.baseUrl
+                pickedGeneration = transport.endpointGeneration
             }
-            pickedGeneration = transport.endpointGeneration
-            moved
-        } ?: return false
-        if (moved) onConnectionUpdated(connection)
-        return true
+            moved = next.baseUrl != current.baseUrl
+            connection = next
+            true
+        }
+        if (changed) onConnectionUpdated(connection)
+        return moved
     }
 
     /** Health-check refresh of admin status or avatar tag: kept and handed to the caller. */

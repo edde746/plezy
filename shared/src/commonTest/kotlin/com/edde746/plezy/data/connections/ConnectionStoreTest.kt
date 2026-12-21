@@ -84,8 +84,14 @@ class ConnectionStoreTest {
         assertFailsWith<IllegalStateException> { store.replace(moved.copy(serverName = "Late"), expected = moved) }
         assertEquals(again, store.get(signedIn.id)?.mediaBrowser())
 
-        store.remove(signedIn.id)
+        // Signed in again with the same token: only the authentication time moved, and it stays.
+        val reauthenticated = again.copy(lastAuthenticatedAt = 2_000_000)
+        store.upsert(reauthenticated.stored())
         assertFailsWith<IllegalStateException> { store.replace(again.copy(serverName = "Late"), expected = again) }
+        assertEquals(reauthenticated, store.get(signedIn.id)?.mediaBrowser())
+
+        store.remove(signedIn.id)
+        assertFailsWith<IllegalStateException> { store.replace(reauthenticated.copy(serverName = "Late"), expected = reauthenticated) }
         assertNull(store.get(signedIn.id))
     }
 

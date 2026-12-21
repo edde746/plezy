@@ -1413,21 +1413,114 @@ class MultiServerManagerTest {
 
         assertEquals(listOf<MediaBrowserConnection>(picked), storedAtProbe)
         assertEquals(listOf<MediaBrowserConnection>(stored), h.mediaBrowser.expected)
-        assertTrue(h.mediaBrowser.client(stored.id).verified)
     }
 
     @Test
-    fun aConnectionNoUrlReportsGetsAnUnverifiedClientAndNoWrite() = runTest {
+    fun aConnectionNoUrlReportsWaitsWithoutAClientUntilAReconnectRacesItAgain() = runTest {
         val h = ManagerHarness(this)
         val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
-        h.mediaBrowser.race = { emptyFlow() }
-        h.mediaBrowser.configure = { it.health = { HealthStatus.OFFLINE } }
+        h.mediaBrowser.race = { if (h.mediaBrowser.raceCalls == 1) emptyFlow() else flowOf(it) }
+        h.mediaBrowser.configure = { it.health = { HealthStatus.ONLINE } }
 
         assertFalse(h.manager.addMediaBrowserConnection(stored))
+        runCurrent()
+        assertNull(h.manager.client(jf))
+        assertNull(h.manager.mediaBrowserClient(stored.id))
+        assertTrue(h.mediaBrowser.clients.isEmpty())
+        assertEquals(listOf(jf), h.manager.offlineServerIds)
+        assertEquals(1, h.mediaBrowser.raceCalls, "no second race before a reconnect asks for one")
 
+        h.manager.reconnectOfflineServers()
+
+        assertEquals(2, h.mediaBrowser.raceCalls)
+        assertTrue(h.manager.isServerOnline(jf))
+        assertSame(h.mediaBrowser.client(stored.id), h.manager.client(jf))
+        assertTrue(h.mediaBrowser.persisted.isEmpty())
+    }
+
+    @Test
+    fun aConnectionRemovedBeforeItsFirstPickRegistersNothing() = runTest {
+        val h = ManagerHarness(this)
+        val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
+        val release = CompletableDeferred<Unit>()
+        var raceEnded = false
+        h.mediaBrowser.race = { connection ->
+            flow {
+                try {
+                    release.await()
+                    emit(connection)
+                } finally {
+                    raceEnded = true
+                }
+            }
+        }
+
+        val add = async { h.manager.addMediaBrowserConnection(stored) }
+        runCurrent()
+        h.manager.removeMediaBrowserConnection(stored)
+        runCurrent()
+        release.complete(Unit)
+
+        assertFalse(add.await())
+        assertTrue(raceEnded)
+        assertTrue(h.mediaBrowser.clients.isEmpty())
+        assertNull(h.manager.client(jf))
+        assertTrue(h.manager.offlineServerIds.isEmpty())
+    }
+
+    @Test
+    fun aNewerAddOfTheConnectionWinsOverAnOlderOneStillRacing() = runTest {
+        val h = ManagerHarness(this)
+        val older = FakeMediaBrowserConnection("jf-machine", "user-a", accessToken = "old")
+        val newer = older.copy(accessToken = "new")
+        val release = CompletableDeferred<Unit>()
+        h.mediaBrowser.race = { connection ->
+            flow {
+                if (connection == older) release.await()
+                emit(connection)
+            }
+        }
+        h.mediaBrowser.configure = { it.health = { HealthStatus.ONLINE } }
+
+        val first = async { h.manager.addMediaBrowserConnection(older) }
+        runCurrent()
+        assertTrue(h.manager.addMediaBrowserConnection(newer))
+        release.complete(Unit)
+
+        assertFalse(first.await())
+        assertEquals(listOf<MediaBrowserConnection>(newer), h.mediaBrowser.clients.map { it.connection })
+        assertSame(h.mediaBrowser.clients.single(), h.manager.client(jf))
+    }
+
+    @Test
+    fun removingTheServerEndsItsRaceAndItsLaterPickIsNeitherTakenNorStored() = runTest {
+        val h = ManagerHarness(this)
+        val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
+        val release = CompletableDeferred<Unit>()
+        var raceEnded = false
+        h.mediaBrowser.race = { connection ->
+            flow {
+                emit(connection)
+                try {
+                    release.await()
+                    emit(stored.copy(serverName = "Better"))
+                } finally {
+                    raceEnded = true
+                }
+            }
+        }
+        h.mediaBrowser.configure = { it.health = { HealthStatus.ONLINE } }
+        assertTrue(h.manager.addMediaBrowserConnection(stored))
+        runCurrent()
         val client = h.mediaBrowser.client(stored.id)
-        assertFalse(client.verified)
-        assertEquals<MediaBrowserConnection>(stored, client.connection)
+
+        h.manager.removeServer(jf)
+        runCurrent()
+        assertTrue(raceEnded)
+        release.complete(Unit)
+        runCurrent()
+
+        assertTrue(client.picks.isEmpty())
         assertTrue(h.mediaBrowser.persisted.isEmpty())
     }
 
@@ -1462,35 +1555,19 @@ class MultiServerManagerTest {
     }
 
     @Test
-    fun aRemovedConnectionsRaceEndsAndItsLaterPickIsNeitherTakenNorStored() = runTest {
+    fun aPickThatMovesAClientItsFirstProbeFoundOfflineProbesItAgain() = runTest {
         val h = ManagerHarness(this)
         val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
-        val release = CompletableDeferred<Unit>()
-        var raceEnded = false
-        h.mediaBrowser.race = { connection ->
-            flow {
-                emit(connection)
-                try {
-                    release.await()
-                    emit(stored.copy(serverName = "Better"))
-                } finally {
-                    raceEnded = true
-                }
-            }
+        val better = stored.copy(serverName = "Better")
+        h.mediaBrowser.race = { flowOf(stored, better) }
+        h.mediaBrowser.configure = { client ->
+            client.health = { if (client.connection == better) HealthStatus.ONLINE else HealthStatus.OFFLINE }
         }
-        h.mediaBrowser.configure = { it.health = { HealthStatus.ONLINE } }
-        h.manager.addMediaBrowserConnection(stored)
-        runCurrent()
-        val client = h.mediaBrowser.client(stored.id)
 
-        h.manager.removeMediaBrowserConnection(stored)
-        runCurrent()
-        assertTrue(raceEnded)
-        release.complete(Unit)
+        assertFalse(h.manager.addMediaBrowserConnection(stored))
         runCurrent()
 
-        assertTrue(client.picks.isEmpty())
-        assertTrue(h.mediaBrowser.persisted.isEmpty())
+        assertTrue(h.manager.isServerOnline(jf))
     }
 
     @Test

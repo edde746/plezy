@@ -147,9 +147,9 @@ interface MediaBrowserServerClient : MediaBackend {
     val connection: MediaBrowserConnection
 
     /**
-     * Moves to the endpoints of [picked], a later pick of [MediaBrowserConnector.raceEndpoints], reporting a changed
-     * connection; false, with nothing changed, when a failover has moved the client since it was built or last took a
-     * pick.
+     * Takes the URLs of [picked], a later pick of [MediaBrowserConnector.raceEndpoints], reporting a changed connection;
+     * its active URL only when no failover has moved the client since it was built or last took a pick. True when the
+     * active URL changed.
      */
     suspend fun useEndpoints(picked: MediaBrowserConnection): Boolean
 }
@@ -178,16 +178,14 @@ interface MediaBrowserConnector {
     fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean
 
     /**
-     * Races [connection]'s stored URLs for ones that report its server: [connection] with the first that does as its
-     * active URL, then with each better pick, its URLs reconciled with what the race saw. Nothing when none does.
+     * The connection to build a client on: a sole stored URL as it is; with several, a race for the ones that report the
+     * server: [connection] with the first that does as its active URL, then with each better pick, its URLs reconciled
+     * with what the race saw. Nothing when none does.
      */
     fun raceEndpoints(connection: MediaBrowserConnection): Flow<MediaBrowserConnection>
 
-    /**
-     * A client for [connection] reporting to [events]. [verified]: its active URL reported the server; otherwise the
-     * client sends no token until its health check finds a URL that does. Throws when no client can be built.
-     */
-    suspend fun createClient(connection: MediaBrowserConnection, verified: Boolean, events: MediaBrowserClientEvents): MediaBrowserServerClient
+    /** A client for [connection] reporting to [events]. Throws when no client can be built. */
+    suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient
 
     /**
      * Stores [connection] (the connections table) in place of [expected]; throws when the stored connection is no

@@ -19,13 +19,16 @@ fun StoredConnection.mediaBrowser(): JellyfinConnection? =
 fun Connection.stored(): StoredConnection = StoredConnection(id, kind, toConfigJson(), createdAt, lastAuthenticatedAt)
 
 /**
- * Stores [connection] in place of [expected] while the stored row still reads as [expected] (its configuration, tokens
- * included); throws IllegalStateException, storing nothing, when the row was removed or changed meanwhile (signed out,
- * signed in again, edited).
+ * Stores [connection] in place of [expected] while the stored row still reads as [expected] (dialect, authentication
+ * time and configuration, tokens included); throws IllegalStateException, storing nothing, when the row was removed or
+ * changed meanwhile (signed out, signed in again, edited).
  */
-suspend fun ConnectionStore.replace(connection: Connection, expected: Connection) {
+suspend fun ConnectionStore.replace(connection: JellyfinConnection, expected: JellyfinConnection) {
     val row = get(connection.id)
-    val stored = row?.let { it.plexAccount() ?: it.mediaBrowser() }
-    check(row != null && stored?.toConfigJson() == expected.toConfigJson()) { "The stored connection changed." }
+    val stored = row?.mediaBrowser()
+    check(
+        row != null && stored != null && stored.dialect == expected.dialect && stored.lastAuthenticatedAt == expected.lastAuthenticatedAt &&
+            stored.toConfigJson() == expected.toConfigJson(),
+    ) { "The stored connection changed." }
     upsert(connection.stored(), expected = row)
 }

@@ -417,7 +417,7 @@ class AppServers internal constructor(
         val connector = jellyfinConnector(JellyfinApiCache(cache, resolver, ownRequests()))
         val first = connector.raceEndpoints(connection).firstOrNull()
             ?: throw IllegalStateException("No working connection found for ${connection.serverName}")
-        return connector.createClient(first, verified = true, HandedOverEvents)
+        return connector.createClient(first, HandedOverEvents)
     }
 
     /** A handed-over client's reports go nowhere: no failover to follow, no connection to store. */

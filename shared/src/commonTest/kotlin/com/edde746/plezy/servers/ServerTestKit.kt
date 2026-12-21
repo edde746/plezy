@@ -182,20 +182,16 @@ data class FakeMediaBrowserConnection(
 class FakeMediaBrowserClient(
     override var connection: MediaBrowserConnection,
     val events: MediaBrowserClientEvents,
-    val verified: Boolean = true,
 ) : FakeMediaBackend(connection.serverId.value, BackendKind.JELLYFIN, scopeId = connection.id),
     MediaBrowserServerClient {
-    /** The later picks the client took, in order; while [failedOver] it takes none. */
+    /** The later picks the client took, in order; each changes its active URL. */
     val picks = mutableListOf<MediaBrowserConnection>()
-    var failedOver = false
 
     override suspend fun useEndpoints(picked: MediaBrowserConnection): Boolean {
-        if (failedOver) return false
         picks += picked
-        if (picked != connection) {
-            connection = picked
-            events.onConnectionUpdated(picked)
-        }
+        if (picked == connection) return false
+        connection = picked
+        events.onConnectionUpdated(picked)
         return true
     }
 }
@@ -209,8 +205,9 @@ class FakeMediaBrowserConnector : MediaBrowserConnector {
     /** The stored connection each persist named as the one it replaces. */
     val expected = mutableListOf<MediaBrowserConnection>()
 
-    /** A connection's picks: by default the connection as it is, its active URL reporting its server. */
+    /** A connection's picks: by default the connection as it is. */
     var race: (MediaBrowserConnection) -> Flow<MediaBrowserConnection> = { flowOf(it) }
+    var raceCalls = 0
 
     /** Applied to each client right after it is built. */
     var configure: (FakeMediaBrowserClient) -> Unit = {}
@@ -218,10 +215,13 @@ class FakeMediaBrowserConnector : MediaBrowserConnector {
     override fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean =
         (live as FakeMediaBrowserConnection).accessToken == (incoming as FakeMediaBrowserConnection).accessToken
 
-    override fun raceEndpoints(connection: MediaBrowserConnection): Flow<MediaBrowserConnection> = race(connection)
+    override fun raceEndpoints(connection: MediaBrowserConnection): Flow<MediaBrowserConnection> {
+        raceCalls++
+        return race(connection)
+    }
 
-    override suspend fun createClient(connection: MediaBrowserConnection, verified: Boolean, events: MediaBrowserClientEvents): MediaBrowserServerClient =
-        FakeMediaBrowserClient(connection, events, verified).also {
+    override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient =
+        FakeMediaBrowserClient(connection, events).also {
             configure(it)
             clients += it
         }
