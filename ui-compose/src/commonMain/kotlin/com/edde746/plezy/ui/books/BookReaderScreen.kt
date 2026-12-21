@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
@@ -60,6 +61,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
+/** Both toolbars overlap the full-screen page, so geometric D-pad search cannot reach them. */
+internal class ReaderFocus {
+    val page = FocusRequester()
+    private val picker = FocusRequester()
+    private val slider = FocusRequester()
+
+    fun pager(controls: Boolean, multiplePages: Boolean) = Modifier.focusRequester(page).focusProperties {
+        if (controls) {
+            up = picker
+            if (multiplePages) down = slider
+        }
+    }
+
+    val header = Modifier.focusProperties { down = page }
+    val pages = Modifier.focusRequester(picker)
+    val footer = Modifier.focusProperties { up = page }
+    val progress = Modifier.focusRequester(slider)
+}
+
 @Composable
 internal fun BookReaderScreen(store: BookReaderStore, onBack: () -> Unit) {
     val state by store.state.collectAsState()
@@ -71,7 +91,7 @@ internal fun BookReaderScreen(store: BookReaderStore, onBack: () -> Unit) {
     var options by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     val text = state.format == BookFormat.EPUB
-    val focus = remember { FocusRequester() }
+    val focus = remember { ReaderFocus() }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize().background(PlezyColors.Background).layoutProbe("bookReader", reportsFocus = false)) {
         val error = state.error
@@ -99,7 +119,7 @@ internal fun BookReaderScreen(store: BookReaderStore, onBack: () -> Unit) {
             }
             val delta = if (state.rightToLeft) -1 else 1
             LaunchedEffect(pager) {
-                focus.requestFocus()
+                focus.page.requestFocus()
                 snapshotFlow { pager.settledPage }.collect { index ->
                     if (store.state.value.page / step != index) store.settled(index * step)
                 }
@@ -110,7 +130,7 @@ internal fun BookReaderScreen(store: BookReaderStore, onBack: () -> Unit) {
                     state = pager,
                     reverseLayout = state.rightToLeft,
                     beyondViewportPageCount = if (text || step == 2) 0 else 1,
-                    modifier = Modifier.fillMaxSize().focusRequester(focus).onKeyEvent { event ->
+                    modifier = Modifier.fillMaxSize().then(focus.pager(controls, pager.pageCount > 1)).onKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) false
                         else when (event.key) {
                             Key.DirectionLeft -> { jump(pager.currentPage - delta); true }
@@ -148,11 +168,11 @@ internal fun BookReaderScreen(store: BookReaderStore, onBack: () -> Unit) {
             }
             AnimatedVisibility(controls, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
                 ScreenHeader(
-                    state.title, Modifier.background(PlezyColors.Background.copy(alpha = .94f)),
+                    state.title, focus.header.background(PlezyColors.Background.copy(alpha = .94f)),
                     subtitle = state.position, onBack = onBack,
                 ) {
                     HeaderAction(if (text) PlezyIcons.ListAll else PlezyIcons.Apps, if (text) T.books.contents else T.books.browsePages,
-                        { picker = true }, "bookReader.pages")
+                        { picker = true }, "bookReader.pages", focus.pages)
                     HeaderAction(PlezyIcons.Tune, T.common.settings, { options = true }, "bookReader.options")
                 }
             }
@@ -160,7 +180,7 @@ internal fun BookReaderScreen(store: BookReaderStore, onBack: () -> Unit) {
                 Column(Modifier.fillMaxWidth().background(PlezyColors.Background.copy(alpha = .94f)).padding(12.dp)) {
                     if (state.saveFailed) InlineError(T.books.saveError)
                     var dragging by remember { mutableStateOf<Float?>(null) }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(focus.footer, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         fun turn(by: Int) = jump(pager.currentPage + by)
                         PlezyIconButton(PlezyIcons.ChevronLeft, if (delta > 0) T.books.previous else T.books.next,
                             { turn(-delta) }, enabled = pager.currentPage - delta in 0 until pager.pageCount)
@@ -168,7 +188,7 @@ internal fun BookReaderScreen(store: BookReaderStore, onBack: () -> Unit) {
                             if (pager.pageCount > 1) {
                                 CompositionLocalProvider(LocalLayoutDirection provides if (state.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                                     PlezySlider(dragging ?: pager.settledPage.toFloat(), { dragging = it }, 0f..(pager.pageCount - 1).toFloat(),
-                                        0, T.books.progress, onChangeFinished = {
+                                        0, T.books.progress, focus.progress, onChangeFinished = {
                                             dragging?.let { jump(it.roundToInt()) }
                                             dragging = null
                                         })
