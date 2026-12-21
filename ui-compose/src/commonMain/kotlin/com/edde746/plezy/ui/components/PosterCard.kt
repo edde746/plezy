@@ -97,6 +97,7 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.node.invalidateMeasurement
+import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
@@ -266,24 +267,37 @@ fun CardArtwork(item: MediaCardUi, modifier: Modifier, shape: Shape = MaterialTh
 }
 
 /**
- * Brings the card, its labels too, into view as focus comes into it, and keeps whether it has focus in [focused]: one
- * node, without a coroutine scope a card.
+ * Brings the card, its labels too, into view as focus comes into it, keeps whether it has focus in [focused], and
+ * lifts the card's zIndex during placement while focused so tight gutters never draw a focused card's focus ring
+ * behind adjacent siblings: one node, without a coroutine scope or recomposition per focus move.
  */
 private data class InViewOnFocusElement(val focused: MutableState<Boolean>) : ModifierNodeElement<InViewOnFocusNode>() {
     override fun create() = InViewOnFocusNode(focused)
 
     override fun update(node: InViewOnFocusNode) {
-        node.focused = focused
+        if (node.focused !== focused) {
+            node.focused = focused
+            if (node.isAttached) node.invalidatePlacement()
+        }
     }
 }
 
 private class InViewOnFocusNode(var focused: MutableState<Boolean>) :
     Modifier.Node(),
-    FocusEventModifierNode {
+    FocusEventModifierNode,
+    LayoutModifierNode {
     override fun onFocusEvent(focusState: FocusState) {
         if (focusState.hasFocus == focused.value) return
         if (focusState.hasFocus) coroutineScope.launch { bringIntoView() }
         focused.value = focusState.hasFocus
+        if (isAttached) invalidatePlacement()
+    }
+
+    override fun MeasureScope.measure(measurable: Measurable, constraints: Constraints): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.place(0, 0, zIndex = if (focused.value) 1f else 0f)
+        }
     }
 }
 

@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -214,14 +215,24 @@ fun <T> ShelfRow(
             itemsIndexed(items, key = { _, item -> key(item) }) { index, item ->
                 val scope = this
                 val itemKey = key(item)
+                val itemFocused = remember { mutableStateOf(false) }
                 Box(
-                    Modifier.focusRequester(focus.requester(itemKey)).onFocusChanged {
-                        if (!it.hasFocus) return@onFocusChanged
-                        // Focus the user moved drops the card still to follow; focus handed to its place keeps it.
-                        if (itemKey != focus.followed) focus.displaced = null
-                        focus.followed = null
-                        focus.key = itemKey
-                    },
+                    Modifier
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                placeable.place(0, 0, zIndex = if (itemFocused.value) 1f else 0f)
+                            }
+                        }
+                        .focusRequester(focus.requester(itemKey))
+                        .onFocusChanged {
+                            itemFocused.value = it.hasFocus
+                            if (!it.hasFocus) return@onFocusChanged
+                            // Focus the user moved drops the card still to follow; focus handed to its place keeps it.
+                            if (itemKey != focus.followed) focus.displaced = null
+                            focus.followed = null
+                            focus.key = itemKey
+                        },
                 ) {
                     scope.itemContent(index, item)
                 }
