@@ -215,6 +215,9 @@ interface MediaBackend {
     /** Empty only when the server maps the item to nothing (a 404 included); every other failure throws. */
     suspend fun fetchExternalIds(itemId: String): ExternalIds
 
+    /** [fetchExternalIds] of each of [itemIds], asked together: as few requests as the server allows. */
+    suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds>
+
     /**
      * Every library movie or show verified against [ids], never truncated. Null: this backend can't run the query
      * (or the kind is unsupported). Empty: it ran and found nothing. [season] gates on its agreed season only.

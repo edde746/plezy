@@ -16,6 +16,9 @@ import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.SearchHit
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.sortMediaHubsByLibraryOrder
+import com.edde746.plezy.plex.TEST_SERVER_ID
+import com.edde746.plezy.plex.jsonResponse
+import com.edde746.plezy.plex.testPlexClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -549,6 +552,50 @@ class DataAggregationServiceTest {
 
         assertEquals(listOf("movie-uhd", "movie-alone", "fresh"), merged.items.map { it.id })
         assertEquals(listOf("movie-uhd", "movie-hd"), merged.copies.getValue("plex-1:movie-uhd").map { it.id })
+    }
+
+    @Test
+    fun continueWatchingAsksEachServerForTheIdsOfAllItsDuplicatesAtOnce() = runTest {
+        fun rows(serverId: String) = listOf("Alpha", "Bravo", "Charlie").mapIndexed { index, title ->
+            item("$serverId-$index", serverId, title = title, lastViewedAt = (if (serverId == "plex-1") 200L else 100L) - index)
+        }
+        val clients = listOf("plex-1", "plex-2").associateWith { serverId ->
+            continueWatchingServer(serverId, rows(serverId)) { id -> ExternalIds(tmdb = id.substringAfterLast('-').toInt() + 1) }
+        }
+
+        val result = service.getOnDeckFromAllServers(limit = 10)
+
+        assertEquals(listOf("plex-1-0", "plex-1-1", "plex-1-2"), result.items.map { it.id })
+        for ((serverId, client) in clients) {
+            assertEquals(listOf("fetchExternalIds:$serverId-0,$serverId-1,$serverId-2"), client.calls.filter { it.startsWith("fetchExternalIds") })
+        }
+    }
+
+    @Test
+    fun continueWatchingRefreshedAgainAsksThePlexServerNothingMore() = runTest {
+        val metadataReads = mutableListOf<String>()
+        val plex = testPlexClient({ request ->
+            metadataReads += request.url.encodedPath
+            jsonResponse(
+                """{"MediaContainer":{"Metadata":[
+                  {"ratingKey":"m1","type":"movie","title":"Alpha","Guid":[{"id":"tmdb://1"}]},
+                  {"ratingKey":"m2","type":"movie","title":"Bravo","Guid":[{"id":"tmdb://2"}]}]}}""",
+            )
+        }, scope = backgroundScope)
+        servers.register(plex)
+        continueWatchingServer("jellyfin-1", emptyList()) { id -> ExternalIds(tmdb = if (id == "a") 1 else 2) }
+        val rows = listOf(
+            item("m1", TEST_SERVER_ID, title = "Alpha", lastViewedAt = 400),
+            item("m2", TEST_SERVER_ID, title = "Bravo", lastViewedAt = 300),
+            item("a", "jellyfin-1", title = "Alpha", lastViewedAt = 200),
+            item("b", "jellyfin-1", title = "Bravo", lastViewedAt = 100),
+        )
+
+        repeat(2) { refresh ->
+            val merged = service.mergeContinueWatching(emptyList(), rows, existingCopies = emptyMap(), freshCopies = emptyMap())
+            assertEquals(listOf("m1", "m2"), merged.items.map { it.id }, "refresh $refresh")
+        }
+        assertEquals(listOf("/library/metadata/m1,m2"), metadataReads)
     }
 
     @Test

@@ -153,6 +153,8 @@ open class FakeMediaBackend(
         record("fetchPlayableDescendants:$parentId") { playableDescendants(parentId) }
 
     override suspend fun fetchExternalIds(itemId: String): ExternalIds = record("fetchExternalIds:$itemId") { externalIds(itemId) }
+    override suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds> =
+        record("fetchExternalIds:${itemIds.joinToString(",")}") { itemIds.associateWith { externalIds(it) } }
 
     override suspend fun findByExternalIds(
         ids: ExternalIds,

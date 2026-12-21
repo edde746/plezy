@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
 import com.edde746.plezy.backend.DownloadScrubPreview
+import com.edde746.plezy.backend.ExternalIdLookup
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.HubFetchDiagnostics
@@ -226,6 +227,8 @@ class PlexClient internal constructor(
         withContextReleasingUntaken(requests, scope, release, block)
 
     internal val scope = appScope.childScope()
+
+    private val externalIds = ExternalIdLookup(scope) { itemIds -> onRequests { fetchExternalIdsImpl(itemIds) } }
 
     init {
         // Before any request: the first probe's URL and token never reach a log line verbatim.
@@ -534,7 +537,9 @@ class PlexClient internal constructor(
 
     override suspend fun fetchPersonDetails(personId: String): MediaPersonDetails = onRequests { fetchPersonDetailsImpl(personId) }
 
-    override suspend fun fetchExternalIds(itemId: String): ExternalIds = onRequests { fetchExternalIdsImpl(itemId) }
+    override suspend fun fetchExternalIds(itemId: String): ExternalIds = onRequests { externalIds.get(itemId) }
+
+    override suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds> = onRequests { externalIds.getAll(itemIds) }
 
     override suspend fun findByExternalIds(
         ids: ExternalIds,

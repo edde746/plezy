@@ -79,6 +79,7 @@ internal class HeldCalls(private val scope: TestScope) {
         call("fetchPersonMediaPage") { client.fetchPersonMediaPage("1") }
         call("fetchPersonDetails") { client.fetchPersonDetails("1") }
         call("fetchExternalIds") { client.fetchExternalIds("1") }
+        call("fetchExternalIds of several items") { client.fetchExternalIds(listOf("1", "2")) }
         call("findByExternalIds") { client.findByExternalIds(ExternalIds(imdb = "tt1"), MediaKind.MOVIE, titles = listOf("Title")) }
         call("fetchChildren") { client.fetchChildren("1") }
         call("fetchChildrenPage") { client.fetchChildrenPage("1") }
