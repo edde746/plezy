@@ -60,6 +60,14 @@ private val COLLECTION_CHILDREN_PATH = Regex("^/library/collections/[^/]+/childr
 private val VIDEO_KINDS = setOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.SEASON, MediaKind.EPISODE)
 private val MUSIC_KINDS = setOf(MediaKind.ARTIST, MediaKind.ALBUM, MediaKind.TRACK)
 private val SEARCH_KINDS = setOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.ARTIST, MediaKind.ALBUM, MediaKind.TRACK)
+
+/**
+ * The item's read for its detail screen, its row cached: chapters, markers, streams and the item's guids, the files
+ * unchecked (`checkFiles` waits until each file can be read, seconds on a sleeping disk; playback and the file info ask
+ * for it themselves).
+ */
+internal val DETAIL_METADATA_QUERY: Map<String, Any?> =
+    mapOf("includeChapters" to 1, "includeMarkers" to 1, "includeStreams" to 1, "includeGuids" to 1)
 private val FULL_METADATA_QUERY: Map<String, Any?> =
     mapOf("includeChapters" to 1, "includeMarkers" to 1, "checkFiles" to 1, "includeStreams" to 1, "includeGuids" to 1)
 
@@ -278,20 +286,9 @@ internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, 
 /** Only a timeout or connection failure may answer from the cache: a status or a bad payload must surface. */
 private fun shouldFallbackItemLookup(error: Throwable) = error is MediaServerHttpException && error.isTransient
 
-/**
- * The item's own read, its row cached. It doesn't ask the server to check the files (`checkFiles`): that check waits
- * until each file can be read, seconds on a sleeping disk, so playback and the file info, which need its answer, ask
- * for it themselves.
- */
 private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean): ItemWithOnDeck {
     val endpoint = plexMetadataPath(ratingKey)
-    val query = buildMap<String, Any?> {
-        put("includeChapters", 1)
-        put("includeMarkers", 1)
-        if (includeOnDeck) put("includeOnDeck", 1)
-        put("includeStreams", 1)
-        put("includeGuids", 1)
-    }
+    val query = if (includeOnDeck) DETAIL_METADATA_QUERY + ("includeOnDeck" to 1) else DETAIL_METADATA_QUERY
     val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,

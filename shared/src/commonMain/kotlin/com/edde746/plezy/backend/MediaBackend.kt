@@ -38,7 +38,10 @@ const val DEFAULT_HUB_PREVIEW_LIMIT: Int = 20
 /** People [MediaBackend.searchPeople] returns by default. */
 const val DEFAULT_PEOPLE_SEARCH_LIMIT: Int = 20
 
-/** How old a cached full-detail row may be to start playback, or to give a Plex item's external ids, without a round trip. */
+/**
+ * How old a cached full-detail row may be to start playback, to give an item's external ids, or to answer a Plex
+ * item's forced playback extras, without a round trip.
+ */
 val PLAYBACK_METADATA_CACHE_FRESHNESS: Duration = 5.minutes
 
 /**

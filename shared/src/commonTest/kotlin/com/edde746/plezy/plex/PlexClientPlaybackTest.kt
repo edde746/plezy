@@ -1245,18 +1245,64 @@ class PlexClientPlaybackTest {
         assertEquals(listOf(episodeEndpoint, showEndpoint), requested)
     }
 
+    /** Movie 42's row as the server answers [request]: its streams and file flags only when asked for. */
+    private fun askedMovieRow(request: HttpRequestData): String {
+        val flags = if (request.query("checkFiles") == "1") ""","exists":true,"accessible":true""" else ""
+        val streams = if (request.query("includeStreams") == "1") ""","Stream":[{"streamType":1,"id":300,"codec":"h264"}]""" else ""
+        return metadataBody("""[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv"$flags$streams}]}]""")
+    }
+
     @Test
-    fun `the extras request stays lean`() = runTest {
+    fun `an extras read leaves playback a row it can answer from`() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ requests += it; jsonResponse(episodeResponse(emptyList())) })
+        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it)) })
+
+        client.fetchPlaybackExtras("42", null, null, false, false)
+        client.getVideoPlaybackData("42")
+
+        assertEquals(1, requests.size)
+        assertEquals("1", requests.single().query("includeChapters"))
+        assertEquals("1", requests.single().query("includeMarkers"))
+    }
+
+    @Test
+    fun `a forced extras read answers from the row playback cached moments ago`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it)) })
+
+        client.getVideoPlaybackData("42")
+        client.fetchPlaybackExtras("42", null, null, false, forceRefresh = true)
+
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun `a forced extras read past the freshness window asks the server and leaves playback a whole row`() = runTest {
+        val store = MemoryApiCacheStore()
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it)) }, store = store)
+        client.getVideoPlaybackData("42")
+        store.now = { (5.minutes + 1.seconds).inWholeMilliseconds }
+
+        client.fetchPlaybackExtras("42", null, null, false, forceRefresh = true)
+        client.getVideoPlaybackData("42")
+
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun `the show read for its credits preference leaves the files unchecked`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({
+            requests += it
+            jsonResponse(if (it.url.encodedPath == showEndpoint) showResponse(0) else episodeResponse(reporterChapters))
+        })
 
         client.extras()
 
-        val query = requests.single().url.parameters
-        assertEquals("1", query["includeChapters"])
-        assertEquals("1", query["includeMarkers"])
-        assertNull(query["includeStreams"])
-        assertNull(query["checkFiles"])
+        val show = requests.single { it.url.encodedPath == showEndpoint }
+        assertNull(show.query("checkFiles"))
+        assertEquals("1", show.query("includeGuids"))
     }
 
     @Test
