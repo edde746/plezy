@@ -24,6 +24,7 @@ import com.edde746.plezy.desktop.AppWindow
 import com.edde746.plezy.desktop.runApp
 import com.edde746.plezy.desktop.uiThread
 import com.edde746.plezy.ui.app.PlezyPlatform
+import dev.composedcomp.DirectCompositionCloseReason
 import dev.edde746.mpv.engine.PlayerEngine
 import dev.edde746.mpv.engine.jvm.MpvNatives
 import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
@@ -222,7 +223,7 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
     fun exitAfter(seconds: Double) {
         Thread({
             Thread.sleep((seconds * 1000).toLong())
-            uiThread.execute { window?.onClose?.invoke() }
+            uiThread.execute { window?.onClose?.invoke(DirectCompositionCloseReason.User) }
         }, "exit-after").apply { isDaemon = true; start() }
         // Last resort if shutdown hangs (e.g. a stuck mpv teardown): the harness must always get a process exit.
         Thread({

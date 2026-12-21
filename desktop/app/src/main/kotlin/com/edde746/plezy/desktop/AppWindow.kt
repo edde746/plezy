@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.strings.T
+import dev.composedcomp.DirectCompositionCloseReason
 import dev.composedcomp.DirectCompositionConfig
 import dev.composedcomp.DirectCompositionWindowScope
 import dev.composedcomp.DirectCompositionWindowState
@@ -61,8 +62,12 @@ internal class AppWindow(private val test: TestLaunch?) {
     /** The placement the window shows in while it isn't minimized, which a restore brings back. */
     @Volatile private var restoresTo = WindowPlacementMode.Normal
 
-    /** What the window's close button does (on the UI thread): the start's, until the app takes it. */
-    @Volatile var onClose: () -> Unit = {}
+    /**
+     * What a close request does (on the UI thread): the start's, until the app takes it. The [reason] is the user's
+     * close, or the window lost (the Wayland connection gone) or failed while running; compose-dcomp keeps the UI
+     * thread until the window is closed ([close]), so the app's close runs whole for each.
+     */
+    @Volatile var onClose: (reason: DirectCompositionCloseReason) -> Unit = {}
 
     /** [close] has been asked: the window is going. */
     @Volatile var closing = false
@@ -70,9 +75,6 @@ internal class AppWindow(private val test: TestLaunch?) {
 
     /** The window as compose-dcomp has it; waits until it exists. Off the UI thread, or on it once the window exists. */
     val scope: DirectCompositionWindowScope get() = ready.join()
-
-    /** The window had opened when [run] ended (a window lost while the app ran, not one that never opened). */
-    val opened: Boolean get() = ready.isDone && !ready.isCompletedExceptionally
 
     /** The window's HWND (Windows); waits as [scope] does. */
     val hwnd: Long get() = scope.hwnd
@@ -92,7 +94,7 @@ internal class AppWindow(private val test: TestLaunch?) {
      * screen without its taskbar: Windows clamps a larger window to the whole screen, which puts the player's controls
      * under the taskbar) and centred there; under Wayland the compositor places it. [placement] (the last start's,
      * Windows) goes over that before the window shows. Resizing stops at [MinimumWindowSize], or at the fitted size where
-     * that is smaller. Returns once the window has closed.
+     * that is smaller. Returns once the window has closed; throws when it couldn't open.
      */
     fun run(widthDp: Int, heightDp: Int, placement: WindowPlacementSnapshot?) {
         val fit = if (isWindows) Win32WorkArea.fit(widthDp, heightDp) else null
@@ -118,7 +120,13 @@ internal class AppWindow(private val test: TestLaunch?) {
                 // An exception in Compose's frame (its layout or drawing, input) goes where an uncaught one on the UI
                 // thread goes (stderr, crash reports) and the window keeps drawing.
                 exceptionHandler = { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } },
-                onCloseRequest = { onClose() },
+                // A failure while running goes where an uncaught exception goes too, before the app closes.
+                onCloseRequest = { reason ->
+                    if (reason is DirectCompositionCloseReason.Failure) {
+                        Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, reason.cause) }
+                    }
+                    onClose(reason)
+                },
                 onReady = { scope ->
                     val scale = state.dpiScale
                     val (minWidth, minHeight) = MinimumWindowSize
@@ -240,6 +248,9 @@ internal class AppWindow(private val test: TestLaunch?) {
         }, "window-icon").apply { isDaemon = true }.start()
     }
 }
+
+/** The process's exit code after a close for this reason: 1 when the window failed, else 0. */
+internal val DirectCompositionCloseReason.exitCode: Int get() = if (this is DirectCompositionCloseReason.Failure) 1 else 0
 
 /**
  * Whether a window in [mode] shows fullscreen: in fullscreen, or minimized from it ([restoresTo], the placement it had

@@ -66,6 +66,7 @@ import com.edde746.plezy.ui.image.ImageMemory
 import com.edde746.plezy.ui.player.LocalHiddenPointerIcon
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
+import dev.composedcomp.DirectCompositionCloseReason
 import dev.composedcomp.Win32PointerIcons
 import dev.composedcomp.WindowPlacementMode
 import dev.edde746.desktop.DesktopNetwork
@@ -105,6 +106,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isDirectory
@@ -179,9 +181,11 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
     // after it failed to (the startup failure screen) there is no playback to end and nothing to save, so the start is
     // left wherever it got (the database's own journal keeps it whole).
     val startupClosed = AtomicBoolean(false)
-    window.onClose = {
-        test?.event("close", mapOf("starting" to true))
+    val startupExit = AtomicInteger(0)
+    window.onClose = { reason ->
+        test?.event("close", mapOf("starting" to true, "reason" to reason.toString()))
         test?.finish("ok")
+        startupExit.set(reason.exitCode)
         startupClosed.set(true)
         window.close()
     }
@@ -203,20 +207,18 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
     try {
         window.run(width, height, placement)
     } catch (e: Exception) {
-        if (window.opened) {
-            // The window went while the app ran (the Wayland connection lost, the graphics device gone for good).
-            System.err.println("plezy: the window was lost: ${e.message}")
-        } else {
-            // No window (no Wayland compositor, no Direct3D 12 device): no app.
-            System.err.println("plezy: the window couldn't open: ${e.message}")
-        }
+        // No window (no Wayland compositor, no Direct3D 12 device): no app.
+        System.err.println("plezy: the window couldn't open: ${e.message}")
         e.printStackTrace()
         exitProcess(1)
     }
     when {
-        startupClosed.get() -> exitProcess(0)
-        // Gone by itself (the session ended, the compositor quit): as if closed, so the app's own close ends the process.
-        !window.closing -> window.onClose()
+        startupClosed.get() -> exitProcess(startupExit.get())
+        // Ended without a close request (a WM_QUIT): the UI thread is gone, so the app's close can't run.
+        !window.closing -> {
+            System.err.println("plezy: the window ended without a close request")
+            exitProcess(1)
+        }
     }
 }
 
@@ -293,7 +295,7 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
  */
 private fun closeOnSignals(window: AppWindow) {
     for (name in listOf("TERM", "INT", "HUP")) {
-        Signal.handle(Signal(name)) { uiThread.execute { window.onClose() } }
+        Signal.handle(Signal(name)) { uiThread.execute { window.onClose(DirectCompositionCloseReason.User) } }
     }
 }
 
@@ -624,7 +626,7 @@ private class DesktopApp(
         test?.onShow(window, root, app)
 
         // Closing is the app's from now on, no longer the start's.
-        window.onClose = { close(0) }
+        window.onClose = { reason -> close(reason.exitCode) }
         val state = window.state
         boot.graph.scope.launch(Dispatchers.Main) {
             // Minimized, the app is in the background and the player lets the display sleep (PlezyPlatform.windowVisible).
