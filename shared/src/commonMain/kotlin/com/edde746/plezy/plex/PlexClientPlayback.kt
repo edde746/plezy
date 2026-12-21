@@ -712,7 +712,7 @@ internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     PlaybackExtras(chapters = emptyList(), markers = emptyList())
 }
 
-/** The shared metadata row of [ratingKey], cache-first; a miss fetches the detail screen's query shape. */
+/** The shared metadata row of [ratingKey], cache-first; a miss fetches playback's query shape. */
 private suspend fun PlexClient.fetchSharedMetadataRow(ratingKey: String, context: PlexClient.RequestContext): JsonObject? {
     val cacheKey = "/library/metadata/$ratingKey"
     val data = fetchWithCacheFirst(

@@ -735,6 +735,23 @@ class PlexClientPlaybackTest {
     }
 
     @Test
+    fun `playback after the detail read asks the server to check the files`() = runTest {
+        val unchecked = """[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv",
+            "Stream":[{"streamType":1,"id":300,"codec":"h264"}]}]}]"""
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({
+            requests += it
+            jsonResponse(metadataBody(if (it.query("checkFiles") == "1") streamDetailedMedia else unchecked))
+        })
+
+        client.fetchItem("42")
+        val data = client.getVideoPlaybackData("42")
+
+        assertEquals(listOf(null, "1"), requests.map { it.query("checkFiles") })
+        assertEquals(401, data.mediaInfo?.subtitleTracks?.single()?.id)
+    }
+
+    @Test
     fun `forceRefresh bypasses a fresh stream rich cached row`() = runTest {
         val store = MemoryApiCacheStore().apply { seed(metadataBody(streamDetailedMedia)) }
         val requests = mutableListOf<HttpRequestData>()

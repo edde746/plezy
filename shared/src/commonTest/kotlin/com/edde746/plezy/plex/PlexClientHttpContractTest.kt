@@ -151,7 +151,7 @@ class PlexClientHttpContractTest {
     }
 
     @Test
-    fun `the item request asks for chapters markers files and streams plus on deck when wanted`() = runTest {
+    fun `the item request asks for chapters markers and streams plus on deck when wanted but leaves the files unchecked`() = runTest {
         val queries = mutableListOf<Map<String, String>>()
         val client = testPlexClient({ request ->
             queries += request.url.parameters.entries().associate { it.key to it.value.single() }
@@ -170,7 +170,8 @@ class PlexClientHttpContractTest {
         assertEquals("1", queries[0]["includeOnDeck"])
         assertNull(queries[1]["includeOnDeck"])
         for (query in queries) {
-            for (key in listOf("includeChapters", "includeMarkers", "checkFiles", "includeStreams")) assertEquals("1", query[key])
+            for (key in listOf("includeChapters", "includeMarkers", "includeStreams")) assertEquals("1", query[key])
+            assertNull(query["checkFiles"])
         }
         assertNotNull(store.get(scope, "/library/metadata/5"))
         client.close()

@@ -277,13 +277,17 @@ internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, 
 /** Only a timeout or connection failure may answer from the cache: a status or a bad payload must surface. */
 private fun shouldFallbackItemLookup(error: Throwable) = error is MediaServerHttpException && error.isTransient
 
+/**
+ * The item's own read, its row cached. It doesn't ask the server to check the files (`checkFiles`): that check waits
+ * until each file can be read, seconds on a sleeping disk, so playback and the file info, which need its answer, ask
+ * for it themselves.
+ */
 private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean): ItemWithOnDeck {
     val endpoint = plexMetadataPath(ratingKey)
     val query = buildMap<String, Any?> {
         put("includeChapters", 1)
         put("includeMarkers", 1)
         if (includeOnDeck) put("includeOnDeck", 1)
-        put("checkFiles", 1)
         put("includeStreams", 1)
     }
     val context = captureRequestContext()
