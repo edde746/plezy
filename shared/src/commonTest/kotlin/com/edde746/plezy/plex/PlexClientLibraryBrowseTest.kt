@@ -29,6 +29,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 private fun MockRequestHandleScope.notFound(): HttpResponseData = respond("not found", HttpStatusCode.NotFound)
 
@@ -603,6 +605,37 @@ class PlexExternalIdsFetchTest {
         assertEquals("/library/metadata/show-1", request!!.path)
         assertEquals("1", request!!.param("includeGuids"))
         assertEquals(ExternalIds(imdb = "tt12345", tmdb = 456, tvdb = 789), ids)
+    }
+
+    @Test
+    fun theDetailReadOfTheItemGivesItsIdsWithoutAnotherRequest() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(metadata(guidArray = """[{"id":"imdb://tt12345"},{"id":"tmdb://456"}]""", scalarGuid = "\"plex://show/abc\""))
+        })
+
+        client.fetchItemWithOnDeck("show-1")
+        val ids = client.fetchExternalIds("show-1")
+
+        assertEquals(1, requests.size)
+        assertEquals(ExternalIds(imdb = "tt12345", tmdb = 456), ids)
+    }
+
+    @Test
+    fun aDetailReadOlderThanTheFreshnessWindowIsAskedForAgain() = runTest {
+        val store = MemoryApiCacheStore()
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(metadata(guidArray = """[{"id":"tvdb://789"}]"""))
+        }, store)
+        client.fetchItem("show-1")
+        store.now = { (5.minutes + 1.seconds).inWholeMilliseconds }
+
+        assertEquals(789, client.fetchExternalIds("show-1").tvdb)
+        assertEquals(2, requests.size)
+        assertEquals("1", requests.last().param("includeGuids"))
     }
 
     @Test

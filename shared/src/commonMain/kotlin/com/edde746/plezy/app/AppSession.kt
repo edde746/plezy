@@ -1252,7 +1252,9 @@ class AppSession(
         return navigator.retain(route, DETAIL_WATCHLIST, {
             DetailWatchlistStore(
                 {
-                    detail.state.first { it.load != SectionLoad.LOADING }
+                    // The page's own read of the item first: the item's ids come from the row it caches, not from a
+                    // second read of the item beside it.
+                    detail.state.first { it.actionsReady || it.load == SectionLoad.ERROR }
                     detail.menuItem()
                 },
                 catalog.watchlistCandidates,

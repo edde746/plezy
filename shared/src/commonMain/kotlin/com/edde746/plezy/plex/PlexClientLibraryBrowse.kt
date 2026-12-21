@@ -2,6 +2,7 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
+import com.edde746.plezy.backend.PLAYBACK_METADATA_CACHE_FRESHNESS
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.fetchWithCacheFallback
 import com.edde746.plezy.backend.net.retryTransientMediaServerCall
@@ -438,17 +439,23 @@ internal suspend fun PlexClient.searchPeopleImpl(query: String, limit: Int, excl
 // External ids.
 
 /**
- * An item's ids: the modern `Guid` array wins per field and the legacy scalar `guid` fills the rest. A 404 (the item
- * is gone) reads as no ids; every other failure propagates, so an outage never reads as an unmatched item.
+ * An item's ids: the modern `Guid` array wins per field and the legacy scalar `guid` fills the rest. The server sends
+ * both with every read of the one item, so its row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (the detail
+ * screen's own read, playback's) answers without a request. A 404 (the item is gone) reads as no ids; every other
+ * failure propagates, so an outage never reads as an unmatched item.
  */
 internal suspend fun PlexClient.fetchExternalIdsImpl(itemId: String): ExternalIds {
-    val response = try {
-        getWithFailover("/library/metadata/$itemId", mapOf("includeGuids" to 1))
-    } catch (e: MediaServerHttpException) {
-        if (e.statusCode == 404) return ExternalIds()
-        throw e
-    }
-    val first = response.firstMetadata() ?: return ExternalIds()
+    val context = captureRequestContext()
+    val endpoint = plexMetadataPath(itemId)
+    val cached = cache.store.getIfFresh(context.cacheServerId, endpoint, PLAYBACK_METADATA_CACHE_FRESHNESS)
+    val first = cached.mediaContainer()?.get("Metadata").firstObject()
+        ?: try {
+            getWithFailover(endpoint, mapOf("includeGuids" to 1), context.headers).firstMetadata()
+        } catch (e: MediaServerHttpException) {
+            if (e.statusCode == 404) return ExternalIds()
+            throw e
+        }
+        ?: return ExternalIds()
     return ExternalIds.fromGuids(first["Guid"] as? JsonArray).fillFrom(ExternalIds.fromLegacyPlexGuid(first["guid"].stringOrNull()))
 }
 
