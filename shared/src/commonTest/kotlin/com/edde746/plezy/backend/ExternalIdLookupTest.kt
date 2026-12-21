@@ -154,6 +154,53 @@ class ExternalIdLookupTest {
     }
 
     @Test
+    fun anItemWhoseCachedRowFailsIsLeftOutAndTheOthersAreAnswered() = runTest {
+        val lookup = lookup(cached = { id ->
+            when (id) {
+                "1" -> ExternalIds(tmdb = 42)
+                "2" -> throw IllegalStateException("unreadable row")
+                else -> null
+            }
+        })
+
+        assertEquals(mapOf("1" to ExternalIds(tmdb = 42), "3" to idsOf("3")), lookup.getAll(listOf("1", "2", "3")))
+        assertEquals(listOf(listOf("3")), fetches)
+        assertFailsWith<IllegalStateException> { lookup.get("2") }
+    }
+
+    @Test
+    fun aClosedClientAnswersNothingFromItsMemoryOrItsCachedRows() = runTest {
+        val client = CoroutineScope(backgroundScope.coroutineContext + Job())
+        val lookup = lookup(cached = { if (it == "8") ExternalIds(tmdb = 8) else null }, scope = client)
+        assertEquals(idsOf("7"), lookup.get("7"))
+
+        client.cancel()
+
+        assertEquals(MediaServerHttpErrorType.CANCELLED, assertFailsWith<MediaServerHttpException> { lookup.get("7") }.type)
+        assertEquals(MediaServerHttpErrorType.CANCELLED, assertFailsWith<MediaServerHttpException> { lookup.get("8") }.type)
+        assertEquals(emptyMap<String, ExternalIds>(), lookup.getAll(listOf("7", "8")))
+        assertEquals(listOf(listOf("7")), fetches)
+    }
+
+    @Test
+    fun aCachedRowReadAsTheClientClosesAnswersNothing() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val lookup = lookup(cached = {
+            gate.await()
+            ExternalIds(tmdb = 8)
+        })
+
+        val ask = async { runCatching { lookup.get("8") } }
+        val best = async { lookup.getAll(listOf("8")) }
+        runCurrent()
+        lookup.close()
+        gate.complete(Unit)
+
+        assertEquals(MediaServerHttpErrorType.CANCELLED, (ask.await().exceptionOrNull() as MediaServerHttpException).type)
+        assertEquals(emptyMap<String, ExternalIds>(), best.await())
+    }
+
+    @Test
     fun aForgottenItemIsFetchedAgainAndAFetchRunningAsItChangedIsNotKept() = runTest {
         val gate = CompletableDeferred<Unit>()
         var tmdb = 1

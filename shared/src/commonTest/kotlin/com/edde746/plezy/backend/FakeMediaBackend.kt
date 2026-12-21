@@ -27,6 +27,7 @@ import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.plex.withPlexToken
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -153,8 +154,19 @@ open class FakeMediaBackend(
         record("fetchPlayableDescendants:$parentId") { playableDescendants(parentId) }
 
     override suspend fun fetchExternalIds(itemId: String): ExternalIds = record("fetchExternalIds:$itemId") { externalIds(itemId) }
+    /** Best effort, as the contract says: an item whose [externalIds] throws is left out. */
     override suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds> =
-        record("fetchExternalIds:${itemIds.joinToString(",")}") { itemIds.associateWith { externalIds(it) } }
+        record("fetchExternalIds:${itemIds.joinToString(",")}") {
+            buildMap {
+                for (id in itemIds) {
+                    try {
+                        put(id, externalIds(id))
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                    }
+                }
+            }
+        }
 
     override suspend fun findByExternalIds(
         ids: ExternalIds,
