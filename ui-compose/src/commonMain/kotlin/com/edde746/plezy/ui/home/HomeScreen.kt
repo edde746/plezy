@@ -88,6 +88,7 @@ import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
+import com.edde746.plezy.ui.components.HeaderHeight
 import com.edde746.plezy.ui.components.HubRow
 import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LoadingShelf
@@ -102,6 +103,7 @@ import com.edde746.plezy.ui.components.fadeStops
 import com.edde746.plezy.ui.components.isDown
 import com.edde746.plezy.ui.components.playKey
 import com.edde746.plezy.ui.components.rememberShelfNavigation
+import com.edde746.plezy.ui.components.sectionTitleStyle
 import com.edde746.plezy.ui.components.shelfSpacing
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
@@ -232,9 +234,15 @@ internal fun HomeContent(
         if (showsBackdrop) Backdrop { backdropCard(currentShelves, focusedCard) }
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
-        // On TV a shelf counts as in view only above the overscan-safe band along the bottom edge.
-        val safeBottom = with(LocalDensity.current) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
-        val stayInView = remember(platformScroll, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom) }
+        val topPadding = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap
+        val density = LocalDensity.current
+        val titleLine = with(density) { sectionTitleStyle().lineHeight.toDp() }
+        // A focused card sits under its shelf's heading (HeaderHeight + shelfHeaderGap) and the list's top padding:
+        // keep that band clear at the top so scrolling back up never leaves a shelf's heading clipped. On TV a shelf
+        // also counts as in view only above the overscan-safe band along the bottom edge.
+        val safeTop = with(density) { (topPadding + maxOf(HeaderHeight, titleLine) + dimens.shelfHeaderGap).toPx() }
+        val safeBottom = with(density) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
+        val stayInView = remember(platformScroll, safeTop, safeBottom) { StayInViewSpec(platformScroll, before = safeTop, after = safeBottom) }
         val failed = state.failedServers != null
         val keys = remember(continueWatching, loading, failed, hubs) {
             buildList {
@@ -274,7 +282,7 @@ internal fun HomeContent(
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().then(navigation.modifier).layoutProbe("home.list", reportsFocus = false),
-                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
+                    contentPadding = PaddingValues(top = topPadding, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
                     verticalArrangement = Arrangement.spacedBy(dimens.shelfSpacing),
                 ) {
                     when {
