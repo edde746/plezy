@@ -373,6 +373,48 @@ class PlexClientBrowseTest {
         client.close()
     }
 
+    private val sections = """{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies"},{"key":"2","type":"show","title":"TV"},{"key":"4","type":"movie","title":"Kids"}]}}"""
+
+    @Test
+    fun `continue watching names the visible sections in one parameter`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = pathClient("/library/sections" to sections, "/hubs" to """{"MediaContainer":{"Hub":[]}}""", record = requests)
+
+        client.fetchContinueWatching(count = 20, excludedLibraryIds = setOf("2"))
+
+        val hub = requests.single { it.url.encodedPath == "/hubs" }
+        assertEquals(listOf("1,4"), hub.url.parameters.getAll("contentDirectoryID"))
+        assertTrue("contentDirectoryID=1%2C4" in hub.url.encodedQuery)
+        client.close()
+    }
+
+    @Test
+    fun `continue watching stays unscoped when a visible section key is not numeric`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = pathClient(
+            "/library/sections" to """{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies"},{"key":"shared","type":"movie","title":"Shared"},{"key":"2","type":"show","title":"TV"}]}}""",
+            "/hubs" to """{"MediaContainer":{"Hub":[]}}""",
+            record = requests,
+        )
+
+        client.fetchContinueWatching(count = 20, excludedLibraryIds = setOf("2"))
+
+        assertNull(requests.single { it.url.encodedPath == "/hubs" }.url.parameters["contentDirectoryID"])
+        client.close()
+    }
+
+    @Test
+    fun `continue watching with every section hidden makes no hub request`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = pathClient("/library/sections" to sections, record = requests)
+
+        val items = client.fetchContinueWatching(count = 20, excludedLibraryIds = setOf("1", "2", "4"))
+
+        assertTrue(items.isEmpty())
+        assertEquals(listOf("/library/sections"), requests.map { it.url.encodedPath })
+        client.close()
+    }
+
     @Test
     fun `a failed logo backfill leaves continue watching rows as they are`() = runTest {
         val client = testPlexClient({ request ->

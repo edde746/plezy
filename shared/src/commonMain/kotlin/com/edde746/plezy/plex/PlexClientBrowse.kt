@@ -537,12 +537,17 @@ internal suspend fun PlexClient.fetchMoreHubItemsPageImpl(hubId: String, start: 
 /**
  * Continue watching from the provider's continue-watching hub, else `/hubs` (`home.continue,home.ondeck`); both honour
  * the server's on-deck window. Episodes of one show collapse to the first, replaced by a later one with progress when
- * the first has none. Missing show logos are filled in.
+ * the first has none. Missing show logos are filled in. With [excludedLibraryIds] the request names the visible
+ * sections so the server's count fills from them; a non-numeric section key cannot be named, so the request then
+ * stays unscoped.
  */
-internal suspend fun PlexClient.fetchContinueWatchingImpl(count: Int?): List<MediaItem> {
+internal suspend fun PlexClient.fetchContinueWatchingImpl(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> {
+    val visibleIds = if (excludedLibraryIds.isEmpty()) null else fetchLibrariesImpl().map { it.id }.filter { it !in excludedLibraryIds }
+    if (visibleIds != null && visibleIds.isEmpty()) return emptyList()
     val hubKey = providers.continueWatchingHubKey
     val query = buildMap<String, Any?> {
         put("count", count)
+        if (visibleIds != null && visibleIds.all { id -> id.all(Char::isDigit) }) put("contentDirectoryID", visibleIds.joinToString(","))
         put("includeGuids", 1)
         if (hubKey == null) put("identifier", "home.continue,home.ondeck")
     }

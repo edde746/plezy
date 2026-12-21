@@ -560,7 +560,7 @@ class PlexClient internal constructor(
 
     override suspend fun fetchClientSideEpisodeQueue(seriesId: String): List<MediaItem>? = onRequests { fetchClientSideEpisodeQueueImpl(seriesId) }
 
-    override suspend fun fetchContinueWatching(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> = onRequests { fetchContinueWatchingImpl(count) }
+    override suspend fun fetchContinueWatching(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> = onRequests { fetchContinueWatchingImpl(count, excludedLibraryIds) }
 
     override suspend fun fetchGlobalHubs(limit: Int, includePlaybackHubs: Boolean, diagnostics: HubFetchDiagnostics?): List<MediaHub> =
         onRequests { fetchGlobalHubsImpl(limit, diagnostics) }
