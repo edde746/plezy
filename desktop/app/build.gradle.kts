@@ -247,6 +247,8 @@ tasks.register("shippedModules") {
     doLast { output.get().asFile.writeText(modules.get().joinToString("\n")) }
 }
 
+// The app's runtime and the desktop modules' toolchain. CI turns Gradle's detection and provisioning off and names the
+// JDKs setup-java installed (.github/workflows/build.yml), so a release image carries exactly the JDK 25 build there.
 val runtimeJdk = javaToolchains.launcherFor {
     languageVersion.set(JavaLanguageVersion.of(25))
     vendor.set(if (isWindowsArm64) JvmVendorSpec.MICROSOFT else JvmVendorSpec.ADOPTIUM)
@@ -453,7 +455,7 @@ if (harnessRelease) {
  *   libmpv directory, its resources folder (prepareAppResources', as the run task's: the licence texts About shows)
  *   and a classpath of the app's jar (its manifest names the version and flavor), the harness and their dependencies;
  *   with -Pplezy.harnessRelease=true (above) ProGuard's jars instead: the release image's, the harness's and :dev's;
- * - java.txt: the path of the runtime JDK's java executable (JetBrains Runtime on Linux);
+ * - java.txt: the path of the runtime JDK's java executable;
  * - harness.classpath: the harness's entries the app image lacks (its classes, :dev), one per line, which
  *   a test run adds to a copy of the image's Plezy.cfg to start the harness
  *   launcher with the image's launcher, runtime and jars; none with -Pplezy.harnessRelease=true, whose image has them.

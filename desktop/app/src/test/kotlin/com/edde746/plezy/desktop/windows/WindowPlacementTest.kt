@@ -1,5 +1,6 @@
 package com.edde746.plezy.desktop.windows
 
+import com.edde746.plezy.desktop.showsFullscreen
 import dev.composedcomp.WindowPlacementMode
 import dev.composedcomp.WindowPlacementSnapshot
 import kotlin.test.Test
@@ -35,6 +36,23 @@ class WindowPlacementTest {
     fun `a value of another size restores nothing`() {
         assertNull(WindowPlacement.decode(ByteArray(40)))
         assertNull(WindowPlacement.decode(placement.encode() + 0))
+    }
+
+    @Test
+    fun `a saved place without a size restores nothing`() {
+        assertNull(WindowPlacement.decode(ByteArray(44)))
+        assertNull(WindowPlacement.decode(placement.copy(normal = PlacementRect(100, 50, 100, 770)).encode()))
+        assertNull(WindowPlacement.decode(placement.copy(normal = PlacementRect(100, 50, 1380, 40)).encode()))
+    }
+
+    @Test
+    fun `a window minimized from fullscreen is still fullscreen until it leaves it`() {
+        assertTrue(showsFullscreen(WindowPlacementMode.Fullscreen, WindowPlacementMode.Fullscreen))
+        assertTrue(showsFullscreen(WindowPlacementMode.Minimized, WindowPlacementMode.Fullscreen))
+        assertFalse(showsFullscreen(WindowPlacementMode.Minimized, WindowPlacementMode.Normal))
+        assertFalse(showsFullscreen(WindowPlacementMode.Minimized, WindowPlacementMode.Maximized))
+        assertFalse(showsFullscreen(WindowPlacementMode.Normal, WindowPlacementMode.Fullscreen))
+        assertFalse(showsFullscreen(WindowPlacementMode.Maximized, WindowPlacementMode.Fullscreen))
     }
 
     @Test
