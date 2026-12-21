@@ -286,7 +286,7 @@ fun PlayerScreen(
                     }
                 }
             }
-            .pointerHoverIcon(if (state.controlsVisible || formFactor != FormFactor.DESKTOP) PointerIcon.Default else LocalHiddenPointerIcon.current)
+            .pointerHoverIcon(LocalHiddenPointerIcon.current?.takeUnless { state.controlsVisible || formFactor != FormFactor.DESKTOP } ?: PointerIcon.Default)
             .onPreviewKeyEvent { onKey(it, bubbling = false) }
             .onKeyEvent { onKey(it, bubbling = true) }
             .onFocusChanged {

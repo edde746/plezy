@@ -14,6 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
@@ -141,7 +142,8 @@ class InputModeTest {
             PlezyTheme {
                 CompositionLocalProvider(LocalFocusVisibility provides visibility) {
                     // As PlezyApp tracks it: on the desktop the cursor hides while focus shows, and moving it hides focus.
-                    Column(Modifier.size(400.dp).trackFocusVisibility(visibility, tv, hidesCursor = true)) {
+                    // The crosshair stands in for the window's cursor that draws nothing.
+                    Column(Modifier.size(400.dp).trackFocusVisibility(visibility, tv, hiddenCursor = PointerIcon.Crosshair)) {
                         PlezyButton("First", { clicks++ }, Modifier.focusRequester(first))
                         // The player's video: the element itself takes focus.
                         Box(

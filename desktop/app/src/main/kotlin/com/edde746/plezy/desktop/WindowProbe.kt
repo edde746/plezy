@@ -1,63 +1,33 @@
 package com.edde746.plezy.desktop
 
-import java.awt.Component
-import java.awt.Rectangle
-import java.awt.Window
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
-import javax.swing.JFrame
-import kotlin.math.roundToInt
 
 /**
  * Where a window is, `[x, y, width, height]` in physical pixels, for the test events and the harness's report: from
- * Win32 on Windows (AWT's coordinates are scaled there), from AWT times its scale on Linux. Reaching a window's HWND
- * takes `--add-exports` of `java.desktop/sun.awt` and `sun.awt.windows` (the app's JVM flags).
+ * Win32 on Windows; under Wayland a client never learns its window's position or its output, so there the window is its
+ * content area at 0, 0 (the compositor draws its decorations) and the monitor is unknown.
  */
 internal object WindowProbe {
     private val isWindows = System.getProperty("os.name").startsWith("Windows")
 
-    /**
-     * [window]'s outer rect. On Linux a [fullscreen] window has no decorations (KWin drops them) while AWT keeps the
-     * windowed insets, so the frame is the content area then.
-     */
-    fun frameRect(window: JFrame, fullscreen: Boolean): List<Int> = when {
-        isWindows -> Win32Rects.window(hwnd(window))
-        fullscreen -> contentRect(window) ?: physical(window, window.bounds)
-        else -> physical(window, window.bounds)
-    }
+    /** [window]'s outer rect. */
+    fun frameRect(window: AppWindow): List<Int> = if (isWindows) Win32Rects.window(window.hwnd) else content(window)
 
     /**
-     * [window]'s content area (what Compose draws, inside the frame's decorations) in screen pixels on Linux (the
-     * report's probes are relative to it); null on Windows, whose AWT coordinates are scaled, and for a window not
-     * showing. Under Wayland a client never learns its window's position: the origin is 0, 0 there.
+     * [window]'s content area (what Compose draws) under Wayland, where the report's probes are relative to it; null on
+     * Windows.
      */
-    fun contentRect(window: JFrame): List<Int>? {
-        if (isWindows || !window.isShowing) return null
-        val pane = window.contentPane
-        val origin = pane.locationOnScreen
-        return physical(window, Rectangle(origin.x, origin.y, pane.width, pane.height))
-    }
+    fun contentRect(window: AppWindow): List<Int>? = if (isWindows) null else content(window)
 
-    /** The monitor under [window]. */
-    fun monitorRect(window: JFrame): List<Int> =
-        if (isWindows) Win32Rects.monitor(hwnd(window)) else physical(window, window.graphicsConfiguration.bounds)
+    private fun content(window: AppWindow): List<Int> = window.state.sizePx.let { listOf(0, 0, it.width, it.height) }
 
-    /** [window]'s HWND (Windows). */
-    fun hwnd(window: Window): Long {
-        val accessor = Class.forName("sun.awt.AWTAccessor").getMethod("getComponentAccessor").invoke(null)
-        val peer = Class.forName("sun.awt.AWTAccessor\$ComponentAccessor").getMethod("getPeer", Component::class.java).invoke(accessor, window)
-        return Class.forName("sun.awt.windows.WComponentPeer").getMethod("getHWnd").invoke(checkNotNull(peer) { "the window has no native window" }) as Long
-    }
-
-    /** AWT's units in physical pixels: times AWT's own scale. */
-    private fun physical(window: Window, r: Rectangle): List<Int> {
-        val s = window.graphicsConfiguration.defaultTransform.scaleX
-        return listOf((r.x * s).roundToInt(), (r.y * s).roundToInt(), (r.width * s).roundToInt(), (r.height * s).roundToInt())
-    }
+    /** The monitor under [window] (Windows); null under Wayland. */
+    fun monitorRect(window: AppWindow): List<Int>? = if (isWindows) Win32Rects.monitor(window.hwnd) else null
 }
 
 /** A window's and its monitor's rects from Win32. */

@@ -1,7 +1,6 @@
 package com.edde746.plezy.desktop.linux
 
 import com.edde746.plezy.desktop.SystemAccessibility
-import dev.edde746.mpv.engine.jvm.WaylandSession
 import org.freedesktop.dbus.annotations.DBusInterfaceName
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder
 import org.freedesktop.dbus.exceptions.DBusException
@@ -13,7 +12,7 @@ import org.freedesktop.dbus.types.Variant
 /**
  * The desktop's accessibility settings ([SystemAccessibility]) as the desktop portal's settings
  * (`org.freedesktop.portal.Settings`, which a Flatpak may read too) have them. No screen reader can use the app on
- * Linux (Compose has no AT-SPI bridge), so none is reported. Call off the AWT event thread: it waits for the portal.
+ * Linux (Compose has no AT-SPI bridge), so none is reported. Call off the UI thread: it waits for the portal.
  */
 internal object LinuxAccessibility {
     private const val APPEARANCE = "org.freedesktop.appearance"
@@ -24,7 +23,7 @@ internal object LinuxAccessibility {
     fun read(): SystemAccessibility = try {
         DBusConnectionBuilder.forSessionBus().withShared(false).build().use { bus ->
             val settings = bus.getRemoteObject("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", PortalSettings::class.java)
-            of(settings.ReadAll(listOf(APPEARANCE, GNOME, KDE)), wayland = WaylandSession.active)
+            of(settings.ReadAll(listOf(APPEARANCE, GNOME, KDE)))
         }
     } catch (e: DBusException) {
         System.err.println("plezy: the desktop's accessibility settings couldn't be read: ${e.message}")
@@ -39,16 +38,15 @@ internal object LinuxAccessibility {
      * - less motion: the portal's own `reduced-motion` where the desktop gives it; else GNOME's `enable-animations`
      *   off (KDE Plasma keeps it in step with its own); else KDE Plasma's animation speed at instant
      *   (`AnimationDurationFactor` 0);
-     * - the text scale: GNOME's `text-scaling-factor` under Wayland; under X11 the desktop's `Xft.dpi`, which the
-     *   window's scale follows ([dev.edde746.desktop.DesktopWindow.uiScale]), holds it already.
+     * - the text scale: GNOME's `text-scaling-factor`.
      */
-    internal fun of(settings: Map<String, Map<String, Variant<*>>>, wayland: Boolean): SystemAccessibility {
+    internal fun of(settings: Map<String, Map<String, Variant<*>>>): SystemAccessibility {
         fun value(namespace: String, key: String): Any? = settings[namespace]?.get(key)?.value
         val reducedMotion = (value(APPEARANCE, "reduced-motion") as? UInt32)?.let { it.toInt() == 1 }
             ?: (value(GNOME, "enable-animations") as? Boolean)?.not()
             ?: (value(KDE, "AnimationDurationFactor") as? String)?.toDoubleOrNull()?.let { it == 0.0 }
             ?: false
-        val textScale = if (wayland) (value(GNOME, "text-scaling-factor") as? Double)?.toFloat() else null
+        val textScale = (value(GNOME, "text-scaling-factor") as? Double)?.toFloat()
         return SystemAccessibility(reducedMotion = reducedMotion, textScale = textScale ?: 1f)
     }
 }

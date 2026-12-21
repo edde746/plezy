@@ -3,7 +3,7 @@
 
 Run after `flatpak install --user plezy-linux-<arch>.flatpak`, under a session bus (`dbus-run-session -- ...`).
 Inside the sandbox, with nothing on LD_LIBRARY_PATH: every ELF object of the app image and /app/lib resolves all its
-dependencies, the bundled runtime is JetBrains Runtime, libmpv is in the app's resources and every licence text the
+dependencies, the Java runtime is bundled, libmpv is in the app's resources and every licence text the
 Linux app ships is in the app image's resources, where About reads it, and in /app/share/licenses/com.edde746.plezy:
 licenses/apps.json's linux groups of the repository's licenses/ in the resources' licenses/ and at that folder's top,
 and the licenses/ folder of the libmpv artifact the app image was built with (desktop/app/build/mpv/<arch>/licenses)
@@ -38,8 +38,8 @@ set -euo pipefail
 for executable in /app/bin/plezy /app/plezy/bin/Plezy; do
     test -x "$executable" || { echo "Not executable: $executable" >&2; exit 1; }
 done
-grep -aq 'JetBrains s.r.o.' /app/plezy/lib/runtime/lib/modules ||
-    { echo "The bundled runtime is not JetBrains Runtime" >&2; exit 1; }
+test -f /app/plezy/lib/runtime/lib/modules ||
+    { echo "No Java runtime in the app image" >&2; exit 1; }
 test -n "$(find /app/plezy/lib/app/resources/mpv -name libmpv.so.2)" ||
     { echo "No libmpv.so.2 in the app resources" >&2; exit 1; }
 count=0

@@ -2,7 +2,7 @@
 Plezy/).
 
 The image is self-contained but for libraries of the host: its launcher bin/Plezy, the app's jars and resources in
-lib/app (libmpv.so.2 in lib/app/resources/mpv) and JetBrains Runtime in lib/runtime. mpv-build's libmpv is built on
+lib/app (libmpv.so.2 in lib/app/resources/mpv) and the Java runtime in lib/runtime. mpv-build's libmpv is built on
 Ubuntu 24.04 and links four libraries under Ubuntu's sonames, which other distributions ship under other ones or not
 at all (UBUNTU_LIBS): every package carries those, with their Ubuntu packages' copyright files, which the image
 already has among its licence texts (licenses/linux/<folder>/copyright in the repository).
@@ -67,11 +67,8 @@ def check_image(app: Path, arch: str) -> list[str]:
     launcher = app / "bin" / "Plezy"
     if not launcher.is_file() or elf_machine(launcher) != machine:
         problems.append(f"{launcher} is not a 64-bit {architecture} executable")
-    # The app needs JetBrains Runtime on Linux: its Wayland toolkit, and on another runtime AWT misses resizes by the
-    # window manager. jlink's release file names no vendor; the java.base image carries it (java.vendor).
-    modules = app / "lib" / "runtime" / "lib" / "modules"
-    if not modules.is_file() or b"JetBrains s.r.o." not in modules.read_bytes():
-        problems.append(f"{modules}: the app image's runtime is not JetBrains Runtime")
+    if not (app / "lib" / "runtime" / "lib" / "modules").is_file():
+        problems.append(f"{app}: no Java runtime in lib/runtime")
     if not any((app / "lib" / "app" / "resources" / "mpv").rglob("libmpv.so.2")):
         problems.append(f"{app}: no libmpv.so.2 in the app resources")
     # The release ships no debug information: debug files go to the crash-report server instead.

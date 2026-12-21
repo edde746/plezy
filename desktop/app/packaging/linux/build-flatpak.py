@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """Package the Linux app image (`:app-desktop:createReleaseDistributable`) as a Flatpak bundle.
 
-The Flatpak (com.edde746.plezy.json next to this script) holds the app image as built, with its JetBrains Runtime
-and libmpv, and in /app/lib the Ubuntu 24.04 libraries mpv-build's libmpv links under sonames the freedesktop runtime
+The Flatpak (com.edde746.plezy.json next to this script) holds the app image as built, with its Java runtime and
+libmpv, and in /app/lib the Ubuntu 24.04 libraries mpv-build's libmpv links under sonames the freedesktop runtime
 lacks (linux_image.UBUNTU_LIBS): liblua5.2.so.0, libmujs.so.3 and libdisplay-info.so.1, and libbz2.so.1.0 (Debian's
 soname; the runtime has libbz2.so.1). Each Ubuntu package's copyright file, which carries its licence (MIT, ISC, the
 bzip2 licence) and copyright notices, is in the repository's licenses/linux/<library>/copyright, which the app image
 carries with the other licence texts of the Linux app (licenses/apps.json) in lib/app/resources/licenses, where About
 reads them; this script refuses a package whose copyright file differs from it, and the Flatpak copies that folder to
 /app/share/licenses/com.edde746.plezy, and libmpv's licence texts (the libmpv artifact's licenses/, which the app
-image carries in lib/app/resources/mpv/licenses) to its mpv-build/. The sandbox gets a Wayland socket, and an X11 one
-only outside a Wayland session (fallback-x11): the app is a native Wayland client, the one its video plane needs. It
-also gets the network, PulseAudio, the GPU (dri), the Secret Service, where LibsecretStore keeps the account's
-secrets, the screen saver service (LinuxDisplayAwake), Discord's sockets (discord-ipc-0 to 9 in the runtime folder,
+image carries in lib/app/resources/mpv/licenses) to its mpv-build/. The sandbox gets a Wayland socket: the app is a
+Wayland client only. It also gets the network, PulseAudio, the GPU (dri), the Secret Service, where LibsecretStore
+keeps the account's secrets, the screen saver service (LinuxDisplayAwake), Discord's sockets (discord-ipc-0 to 9 in the runtime folder,
 and the folders Flatpak Discord and Discord Canary put theirs in, which DiscordIpc looks in), and Plezy in the user's
 Videos folder (xdg-videos/Plezy, created on the host), the default downloads folder: the sandbox's home is in memory.
 Its file dialogs are the desktop portal's. The app's MPRIS name, org.mpris.MediaPlayer2.com.edde746.plezy, is one

@@ -34,6 +34,7 @@ host_deps = load("check-host-deps.py")
 # for the guard's stand-in dpkg-query.
 UBUNTU_OWNERS = {
     "libEGL.so.1": ("libegl1", ""),
+    "libGLESv2.so.2": ("libgles2", ""),
     "libGL.so.1": ("libgl1", ""),
     "libX11.so.6": ("libx11-6", ""),
     "libXext.so.6": ("libxext6", ""),
@@ -41,6 +42,7 @@ UBUNTU_OWNERS = {
     "libXrandr.so.2": ("libxrandr2", ""),
     "libXrender.so.1": ("libxrender1", ""),
     "libXtst.so.6": ("libxtst6", ""),
+    "libdbus-1.so.3": ("libdbus-1-3", ""),
     "libasound.so.2": ("libasound2t64", "libasound2 (= 1.2.11-1build2)"),
     "libdrm.so.2": ("libdrm2", ""),
     "libfontconfig.so.1": ("libfontconfig1", ""),

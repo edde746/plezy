@@ -28,10 +28,9 @@ internal object ThirdPartyNotices {
      *   Sentry's Android SDK with its native SDK (libsentry.so), and Play Billing with the Play services libraries it
      *   brings;
      * - desktop: Skiko's native library ([skikoNatives]) with the AOSP code Skiko's NOTICE names, the SQLite JDBC driver
-     *   with its SQLite, JmDNS (finding cast receivers), and the Java runtime a distribution bundles (JetBrains Runtime
-     *   on Linux; the build's OpenJDK on Windows), and on Linux dbus-java (MPRIS) and what the Flatpak adds
-     *   (build-flatpak.py): Noto Sans, the UI font, and the Ubuntu libraries libmpv links there (Lua, MuJS,
-     *   libdisplay-info, bzip2);
+     *   with its SQLite, JmDNS (finding cast receivers), and the OpenJDK runtime a distribution bundles, and on Linux
+     *   dbus-java (MPRIS), wayland-protocols (the window's) and what the Flatpak adds (build-flatpak.py): Noto Sans,
+     *   the UI font, and the Ubuntu libraries libmpv links there (Lua, MuJS, libdisplay-info, bzip2);
      * - Apple: SKIE's runtime in the framework, SQLDelight's native driver SQLiter, Sentry's Cocoa SDK, Nuke (image
      *   loading) and Mozilla's root certificates (the player's trusted roots, curl's `cacert.pem`); on the Mac, Sparkle
      *   (updates);
@@ -45,12 +44,11 @@ internal object ThirdPartyNotices {
         )
         DevicePlatform.TVOS -> apple + subtitleFont
         DevicePlatform.ANDROID, DevicePlatform.ANDROID_TV -> compose + android + subtitleFont
-        DevicePlatform.WINDOWS -> skikoNatives(platform) + compose + desktop + listOf(
-            ThirdPartyNotice("OpenJDK", JAVA_RUNTIME, "https://openjdk.org/legal/gplv2+ce.html"),
-        )
+        DevicePlatform.WINDOWS -> skikoNatives(platform) + compose + desktop
         DevicePlatform.LINUX -> skikoNatives(platform) + compose + desktop + listOf(
-            ThirdPartyNotice("JetBrains Runtime", JAVA_RUNTIME, "https://github.com/JetBrains/JetBrainsRuntime"),
             ThirdPartyNotice("dbus-java", "MIT", "https://github.com/hypfvieh/dbus-java"),
+            // The Wayland protocols compose-dcomp's window speaks, compiled into its native library.
+            ThirdPartyNotice("wayland-protocols", "MIT", "https://gitlab.freedesktop.org/wayland/wayland-protocols"),
             // The Flatpak's own: its Noto Sans font and the Ubuntu libraries it adds (build-flatpak.py).
             ThirdPartyNotice("Noto Sans", "OFL-1.1", "https://github.com/notofonts/latin-greek-cyrillic"),
             ThirdPartyNotice("Lua", "MIT", "https://www.lua.org/license.html"),
@@ -248,6 +246,7 @@ internal object ThirdPartyNotices {
         ThirdPartyNotice("kotlinx-datetime", "Apache-2.0", "https://github.com/Kotlin/kotlinx-datetime"),
         ThirdPartyNotice("JetBrains Runtime API", "Apache-2.0", "https://github.com/JetBrains/JetBrainsRuntimeApi"),
         ThirdPartyNotice("JmDNS", "Apache-2.0", "https://github.com/jmdns/jmdns"),
+        ThirdPartyNotice("OpenJDK", JAVA_RUNTIME, "https://openjdk.org/legal/gplv2+ce.html"),
     )
 
     private val apple = listOf(

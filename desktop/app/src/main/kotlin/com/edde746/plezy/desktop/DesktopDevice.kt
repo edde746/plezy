@@ -1,10 +1,10 @@
 package com.edde746.plezy.desktop
 
 import com.edde746.plezy.app.DeviceIdentity
+import com.edde746.plezy.desktop.windows.WindowsDisplay
 import com.edde746.plezy.desktop.windows.WindowsRegistry
 import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.log.Log
-import java.awt.GraphicsEnvironment
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,14 +12,30 @@ import java.nio.file.Path
 private const val TAG = "DesktopDevice"
 
 /**
- * The main screen's display mode in pixels, what the artwork budgets know of the display ([ArtworkDevice]); unknown
- * without a screen: headless, or while Windows has no display attached (each one off or unplugged), where asking for
- * the default screen throws.
+ * The main screen's display mode in pixels, what the artwork budgets know of the display ([ArtworkDevice]): the primary
+ * display's on Windows, the first connected output's on Linux ([drmMode]); unknown without one (each display off or
+ * unplugged).
  */
-internal fun screenArtworkDevice(environment: GraphicsEnvironment): ArtworkDevice {
-    if (environment.isHeadlessInstance || environment.screenDevices.isEmpty()) return ArtworkDevice()
-    val mode = environment.defaultScreenDevice.displayMode
-    return ArtworkDevice(displayWidth = mode.width, displayHeight = mode.height)
+internal fun screenArtworkDevice(): ArtworkDevice {
+    val mode = if (System.getProperty("os.name").startsWith("Windows")) WindowsDisplay.primaryMode() else drmMode(Path.of("/sys/class/drm"))
+    return mode?.let { (width, height) -> ArtworkDevice(displayWidth = width, displayHeight = height) } ?: ArtworkDevice()
+}
+
+/**
+ * The mode of the first connected output among the kernel's DRM connectors in [drm] (`card0-HDMI-A-1/`, in name order:
+ * its `status` `connected`, the first line of its `modes`, its preferred mode, `3840x2160`) as width to height; null
+ * without one, or where they can't be read.
+ */
+internal fun drmMode(drm: Path): Pair<Int, Int>? = try {
+    Files.list(drm).use { connectors -> connectors.toList() }.sorted().firstNotNullOfOrNull { connector ->
+        val status = connector.resolve("status").takeIf { Files.isRegularFile(it) }?.let(Files::readString)?.trim()
+        if (status != "connected") return@firstNotNullOfOrNull null
+        Files.readAllLines(connector.resolve("modes")).firstOrNull()?.split('x')?.mapNotNull { it.toIntOrNull() }
+            ?.takeIf { it.size == 2 }?.let { (width, height) -> width to height }
+    }
+} catch (e: IOException) {
+    Log.w(TAG, e) { "The display's mode can't be read" }
+    null
 }
 
 /** What the identity reads of this computer: the JVM's OS properties, the environment, files and Windows's registry. */

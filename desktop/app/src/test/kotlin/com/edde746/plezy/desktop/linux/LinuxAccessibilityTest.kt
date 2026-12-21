@@ -11,8 +11,7 @@ class LinuxAccessibilityTest {
     private val gnome = "org.gnome.desktop.interface"
     private val kde = "org.kde.kdeglobals.KDE"
 
-    private fun of(vararg settings: Pair<String, Map<String, Variant<*>>>, wayland: Boolean = true) =
-        LinuxAccessibility.of(mapOf(*settings), wayland)
+    private fun of(vararg settings: Pair<String, Map<String, Variant<*>>>) = LinuxAccessibility.of(mapOf(*settings))
 
     @Test
     fun `nothing set asks for nothing`() {
@@ -39,9 +38,7 @@ class LinuxAccessibilityTest {
     }
 
     @Test
-    fun `GNOME text scaling applies under Wayland only`() {
-        val large = gnome to mapOf("text-scaling-factor" to Variant(1.5))
-        assertEquals(1.5f, of(large).textScale)
-        assertEquals(1f, of(large, wayland = false).textScale)
+    fun `GNOME text scaling is the text scale`() {
+        assertEquals(1.5f, of(gnome to mapOf("text-scaling-factor" to Variant(1.5))).textScale)
     }
 }

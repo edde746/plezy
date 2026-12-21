@@ -139,6 +139,7 @@ import androidx.compose.foundation.layout.Column
 import com.edde746.plezy.ui.onboarding.OnboardingRoute
 import com.edde746.plezy.ui.onboarding.PinPrompt
 import com.edde746.plezy.ui.onboarding.ProfileAvatar
+import com.edde746.plezy.ui.player.LocalHiddenPointerIcon
 import com.edde746.plezy.ui.player.PlayerRoute
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.trackers.LibraryFilterScreen
@@ -249,7 +250,7 @@ internal fun PlezyFrame(
                 // The theme's background drawn before [modifier]'s insets: under the system bars too.
                 val background = if (transparent) Color.Transparent else MaterialTheme.colorScheme.background
                 val frame = Modifier.background(background).then(modifier)
-                val tracked = frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV, hidesCursor = true)
+                val tracked = frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV, hiddenCursor = LocalHiddenPointerIcon.current)
                 AdaptiveLayout(formFactor, tracked.arrowKeyFocus(), device = platform.formFactor) {
                     val cardText = rememberCardText()
                     CompositionLocalProvider(

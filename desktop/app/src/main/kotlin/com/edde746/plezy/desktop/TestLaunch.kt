@@ -13,11 +13,9 @@ import com.edde746.plezy.playback.mpv.MpvStartup
 import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.desktop.windows.XInputReader
 import com.edde746.plezy.ui.probe.LayoutProbe
-import dev.edde746.desktop.DesktopWindow
 import dev.edde746.mpv.engine.jvm.MpvEngineOptions
 import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
 import java.nio.file.Path
-import javax.swing.JFrame
 
 /**
  * What a test launch asks of the app beyond the product: the harness launcher's (desktop/app/src/harness,
@@ -72,10 +70,10 @@ internal interface TestLaunch {
     fun onEngine(engine: MpvPlayerEngine, number: Int)
 
     /**
-     * [window] ([desktop]) shows the product's [root] or the session's [app]; [close] closes the app as the window's
-     * close button does (on the UI thread).
+     * [window] shows the product's [root] or the session's [app]; [close] closes the app as the window's close button
+     * does (on the UI thread). On the UI thread.
      */
-    fun onShow(window: JFrame, desktop: DesktopWindow, root: RootSession?, app: AppSession?, close: () -> Unit)
+    fun onShow(window: AppWindow, root: RootSession?, app: AppSession?, close: () -> Unit)
 
     /**
      * What the window shows on [platform]: the app's own [app] content, or the harness's instead (a playback of its

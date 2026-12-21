@@ -13,15 +13,14 @@ import com.edde746.plezy.presentation.downloads.PickedFolder
 import com.edde746.plezy.presentation.downloads.StorageVolumeChoice
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.suspendCancellableCoroutine
-import java.awt.Window
 import kotlin.coroutines.resume
 
 /**
  * Downloads on Windows and Linux: [DesktopDownloads] in this process, stored relative to the app's data folder (the
- * earlier releases' support directory), and the folder dialog of Settings → Downloads location over [window]. No
+ * earlier releases' support directory), and the folder dialog of Settings → Downloads location ([files]). No
  * notification permission to ask, no background-work signals.
  */
-internal class DesktopPlatformDownloads(private val window: Window) : PlatformDownloads {
+internal class DesktopPlatformDownloads(private val files: FileChoosers) : PlatformDownloads {
     private val supportDirectory = DesktopDownloads.appSupport()
 
     override val storage = DownloadStoragePlatform(BaseDirectory.APPLICATION_SUPPORT, { supportDirectory }, supportsSaf = false)
@@ -31,9 +30,9 @@ internal class DesktopPlatformDownloads(private val window: Window) : PlatformDo
     override val folderPicker = object : FolderPicker {
         override val available = true
 
-        /** The folder dialog ([chooseDirectory]); called on the main thread, the AWT event thread. */
+        /** The folder dialog ([FileChoosers.chooseDirectory]); called on the main thread, the window's UI thread. */
         override suspend fun pick(title: String): PickedFolder? = suspendCancellableCoroutine { picked ->
-            chooseDirectory(window, title, initial = null) { path -> picked.resume(path?.let { PickedFolder(it, PickedFolder.FILE) }) }
+            files.chooseDirectory(title, initial = null) { path -> picked.resume(path?.let { PickedFolder(it, PickedFolder.FILE) }) }
         }
 
         override fun volumes(): List<StorageVolumeChoice> = emptyList()
