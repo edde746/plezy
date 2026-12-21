@@ -42,6 +42,32 @@
 - New features and large changes start as an issue, so design and scope can be agreed before any code; a pull request
   without that discussion may be closed. Keep each pull request to one change.
 
+### Contributor License Agreement
+
+Every pull request description must contain this sentence, written by the person submitting it:
+
+> I have read and agree to the terms in CONTRIBUTING.md.
+
+A pull request without it will not be merged. By including it, you agree to the following for everything you submit in
+that pull request, including later commits to it (the "Contribution"):
+
+1. **Copyright assignment.** You assign to edde746, the owner of the Plezy project (the "Owner"), all copyright in the
+   Contribution, worldwide and for its full term, effective when the Contribution is merged.
+2. **License where assignment is not possible.** Where the law does not allow that assignment, or it is not effective,
+   you instead grant the Owner a perpetual, worldwide, irrevocable, royalty-free, transferable and exclusive license,
+   with the right to sublicense, to use, copy, modify, publish, distribute and relicense the Contribution.
+3. **Any license.** The Owner may distribute the Contribution under the GPL-3.0 and under any other terms, including
+   proprietary and commercial ones, and in app stores.
+4. **License back.** The Owner grants you a perpetual, worldwide, non-exclusive, royalty-free license to use, copy,
+   modify, distribute and sublicense your own Contribution for any purpose.
+5. **Patents.** You grant the Owner and everyone who receives the Contribution from the Owner a perpetual, worldwide,
+   royalty-free, irrevocable license to any patent claims you can license that the Contribution infringes.
+6. **Your right to submit.** You confirm that the Contribution is your own work, or that you have the right to submit
+   it under these terms, including your employer's permission where it is needed. Name any third-party code and its
+   license in the pull request description; these terms do not transfer rights in that code.
+
+The Contribution is provided as is, without warranty, and you are not required to support it.
+
 ### AI-assisted contributions
 
 AI-assisted pull requests must state in the PR description which model(s) were used (e.g. Claude Sonnet 4.5, GPT-5, Gemini 3 Pro).
