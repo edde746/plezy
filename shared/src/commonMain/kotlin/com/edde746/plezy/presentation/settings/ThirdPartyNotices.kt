@@ -239,6 +239,8 @@ internal object ThirdPartyNotices {
     )
 
     private val desktop = listOf(
+        ThirdPartyNotice("Apache PDFBox", "Apache-2.0", "https://pdfbox.apache.org/"),
+        ThirdPartyNotice("Apache Commons Logging", "Apache-2.0", "https://commons.apache.org/proper/commons-logging/"),
         // Skiko's NOTICE: it contains code adapted from AOSP's frameworks/base.
         ThirdPartyNotice("Android Open Source Project", "Apache-2.0", "https://android.googlesource.com/platform/frameworks/base"),
         ThirdPartyNotice("SQLite JDBC", "Apache-2.0 AND BSD-2-Clause", "https://github.com/xerial/sqlite-jdbc"),

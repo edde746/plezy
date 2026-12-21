@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.home
 
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
@@ -116,7 +117,10 @@ class HubDetailStore(
                         replaceItems(items.filterNot { it.globalKey == key })
                         load()
                     }
-                    WatchStateChangeType.PROGRESS_UPDATE -> Unit
+                    WatchStateChangeType.PROGRESS_UPDATE -> {
+                        val book = items.firstOrNull { it.kind == MediaKind.BOOK && it.globalKey == key } ?: return@collect
+                        replaceItems(items.map { if (it === book) book.copy(viewOffsetMs = event.viewOffset) else it })
+                    }
                 }
             }
         }

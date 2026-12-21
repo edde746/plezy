@@ -40,6 +40,8 @@ class ThirdPartyNoticesCoverageTest {
         "io.sentry:sentry-android" to "Sentry Android SDK",
         "io.sentry:sentry-native-ndk" to "Sentry Native SDK",
         "javax.inject:javax.inject" to "javax.inject",
+        "org.apache.pdfbox" to "Apache PDFBox",
+        "commons-logging:commons-logging" to "Apache Commons Logging",
         "org.jetbrains:annotations" to "JetBrains Java Annotations",
         "org.jetbrains.androidx" to "Compose Multiplatform",
         "org.jetbrains.androidx.lifecycle" to "Lifecycle",

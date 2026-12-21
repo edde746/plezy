@@ -79,6 +79,7 @@ internal class JellyfinLibraryQueryTranslator(val userId: String, val parentId: 
             MediaKind.COLLECTION -> "BoxSet"
             MediaKind.PLAYLIST -> "Playlist"
             MediaKind.CLIP -> "Video,MusicVideo"
+            MediaKind.BOOK -> "Book"
             MediaKind.PHOTO -> "Photo"
             else -> "Movie,Series,Episode,Audio"
         }

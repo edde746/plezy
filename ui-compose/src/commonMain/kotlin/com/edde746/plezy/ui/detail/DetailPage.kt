@@ -1,5 +1,11 @@
 package com.edde746.plezy.ui.detail
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import com.edde746.plezy.ui.image.RemoteImage
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -171,7 +177,9 @@ private val PictureUnderText = 34.dp
 internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: FocusMemory, intents: DetailIntents, width: Dp, height: Dp) {
     val dimens = LocalPlezyDimens.current
     val heroHeight = minOf(width * 0.62f, height * 0.6f, 420.dp)
-    val titleTop = (heroHeight - NarrowLogoHeight).coerceAtLeast(BackButtonSpace)
+    val cover = hero.poster.takeIf { state.actions.reading }
+    val coverHeight = minOf(width * .55f, height * .32f, 280.dp)
+    val titleTop = if (cover != null) coverHeight + 40.dp else (heroHeight - NarrowLogoHeight).coerceAtLeast(BackButtonSpace)
     val textTop = titleTop + NarrowLogoHeight + HeadlineGap
     val box = DpSize((width - dimens.screenPadding * 2) * 0.8f, NarrowLogoHeight)
     val inset = navigationInset
@@ -187,7 +195,21 @@ internal fun NarrowPage(state: MediaDetailUiState, hero: DetailHeroUi, focus: Fo
     ) {
         item(key = "hero") {
             Box(Modifier.fillMaxWidth()) {
-                if (hero.backdrops.isNotEmpty() || hero.poster != null) NarrowBackdrop(hero, titleTop, textTop, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
+                if (cover != null) {
+                    // Keep the whole cover visible and the title on the theme's own background.
+                    RemoteImage(cover, null, Modifier.fillMaxWidth().height(titleTop).graphicsLayer { alpha = .32f }
+                        .drawWithCache {
+                            val fade = Brush.verticalGradient(listOf(Color.Transparent, Color.Black))
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(fade, blendMode = BlendMode.DstOut)
+                            }
+                        }, blurred = true)
+                    RemoteImage(cover, null, Modifier.align(Alignment.TopCenter).padding(top = 20.dp)
+                        .height(coverHeight).aspectRatio(2f / 3).clip(MaterialTheme.shapes.medium), contentScale = ContentScale.Fit)
+                } else if (hero.backdrops.isNotEmpty() || hero.poster != null) {
+                    NarrowBackdrop(hero, titleTop, textTop, Modifier.fillMaxWidth().height(textTop + PictureUnderText))
+                }
                 Column(
                     Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding),
                     verticalArrangement = Arrangement.spacedBy(HeadlineGap),
@@ -483,7 +505,7 @@ private fun DetailActions(state: MediaDetailUiState, focus: FocusMemory, play: F
         },
     ) {
         PlaySplitButton(actions, intents.store, focus, play)
-        if (!castInTopBar) CastButton(Modifier.rememberFocus(focus, "cast"), overPicture = true)
+        if (!castInTopBar && !actions.reading) CastButton(Modifier.rememberFocus(focus, "cast"), overPicture = true)
     }
 }
 

@@ -65,6 +65,9 @@ sealed interface Route {
     /** The player, over the app's current playback. */
     data object Player : Route
 
+    /** An authenticated book on the selected server, independent of the video and music players. */
+    data class BookReader(val serverId: ServerId, val itemId: String, val fromStart: Boolean = false) : Route
+
     /** The first sign-in: Plex, or a Jellyfin or Emby server. The app's only screen until an account is added. */
     data object SignIn : Route
 
@@ -187,7 +190,7 @@ sealed interface Route {
     // Home.
 
     /** A hub's View all: [hubId] is its row's id on Home ([com.edde746.plezy.presentation.browse.HubUi.id]). */
-    data class HubDetail(val hubId: String, val title: String) : Route
+    data class HubDetail(val hubId: String, val title: String, val folderServerId: String? = null) : Route
 
     // Libraries.
 
@@ -339,7 +342,7 @@ enum class TopLevelDestination(
             is Route.AddPlexAccount, is Route.AddMediaBrowser, is Route.EditConnection, is Route.BorrowConnection,
             -> SETTINGS
             is Route.ProfilePicker -> if (route.required) null else SETTINGS
-            Route.SignIn, Route.Player, Route.NowPlaying, Route.WatchTogether, is Route.SeerrRequest -> null
+            Route.SignIn, Route.Player, is Route.BookReader, Route.NowPlaying, Route.WatchTogether, is Route.SeerrRequest -> null
         }
     }
 }

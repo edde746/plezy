@@ -1,5 +1,6 @@
 package com.edde746.plezy.jellyfin
 
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.WatchedRule
@@ -70,7 +71,9 @@ internal class JellyfinWatchState(private val core: JellyfinCore) {
             core.paths.userItemData(item.id),
             userQuery,
             buildJsonObject {
-                put("PlaybackPositionTicks", JsonPrimitive(if (played) 0L else JellyfinTime.msToTicks(position.inWholeMilliseconds)))
+                // A manually marked book keeps its read flag when revisited at a different page.
+                val clear = played && item.kind != MediaKind.BOOK
+                put("PlaybackPositionTicks", JsonPrimitive(if (clear) 0L else JellyfinTime.msToTicks(position.inWholeMilliseconds)))
                 put("Played", JsonPrimitive(played))
                 put("LastPlayedDate", JsonPrimitive(lastPlayedAt.toString()))
             },

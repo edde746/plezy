@@ -83,6 +83,7 @@ sentry-android-gradle = "6.29.0"
 
 
 [libraries]
+pdfbox = { module = "org.apache.pdfbox:pdfbox", version = "3.0.8" }
 edde746-desktop-platform = { module = "dev.edde746:desktop-platform", version.ref = "edde746-kit" }
 compose-dcomp-host = { module = "dev.edde746:compose-dcomp-host", version.ref = "compose-dcomp" }
 compose-dcomp-shims = { module = "dev.edde746:compose-dcomp-shims", version.ref = "compose-dcomp" }

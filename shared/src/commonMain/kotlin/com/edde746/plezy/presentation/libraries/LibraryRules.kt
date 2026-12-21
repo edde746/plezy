@@ -37,6 +37,7 @@ enum class LibraryTab(val key: String) {
  * kinds both backends tag with genres.
  */
 fun visibleLibraryTabs(library: MediaLibrary): List<LibraryTab> {
+    if (library.kind == MediaKind.BOOK) return listOf(LibraryTab.BROWSE, LibraryTab.RECOMMENDED)
     if (library.isShared) return listOf(LibraryTab.BROWSE, LibraryTab.PLAYLISTS)
     val genres = library.kind == MediaKind.MOVIE || library.kind == MediaKind.SHOW
     return LibraryTab.entries.filter { it != LibraryTab.GENRES || genres }
@@ -100,7 +101,7 @@ fun defaultBrowseGrouping(library: MediaLibrary, canGroupByFolders: Boolean): Br
         MediaKind.SHOW -> BrowseGrouping.SHOWS
         MediaKind.MOVIE -> BrowseGrouping.MOVIES
         MediaKind.ARTIST -> BrowseGrouping.ARTISTS
-        MediaKind.CLIP -> if (canGroupByFolders) BrowseGrouping.FOLDERS else BrowseGrouping.ALL
+        MediaKind.BOOK, MediaKind.CLIP -> if (canGroupByFolders) BrowseGrouping.FOLDERS else BrowseGrouping.ALL
         else -> BrowseGrouping.ALL
     }
 }

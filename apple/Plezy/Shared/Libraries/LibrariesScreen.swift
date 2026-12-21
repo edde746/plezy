@@ -640,6 +640,7 @@ extension MediaKind {
         switch self {
         case .show: "tv"
         case .artist: "music.note"
+        case .book: "book.closed"
         case .photo: "photo.on.rectangle"
         default: "film"
         }

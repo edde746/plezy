@@ -1,5 +1,7 @@
 package com.edde746.plezy.presentation.browse
 
+import com.edde746.plezy.model.bookShelfId
+import com.edde746.plezy.model.isBookFolder
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -52,6 +54,9 @@ fun activationOf(
     val rawKey = (item.raw?.get("key") as? JsonPrimitive)?.contentOrNull
     if (rawKey != null && rawKey.startsWith("/library/sections/")) {
         return plexLibrarySectionIdFromString(rawKey)?.let { ItemActivation.OpenLibrary(buildGlobalKey(serverId, it.toString())) }
+    }
+    if (item.isBookFolder) {
+        return ItemActivation.Open(Route.HubDetail(bookShelfId(item.id), item.title.orEmpty(), serverId.value))
     }
     val detail = { detailRouteOf(item)?.let(ItemActivation::Open) }
     val cwDetails = playDirectly && continueWatchingAction == ContinueWatchingAction.DETAILS

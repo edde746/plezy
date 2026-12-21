@@ -141,7 +141,7 @@ internal fun DetailContent(state: MediaDetailUiState, intents: DetailIntents, mo
                     NarrowPage(state, hero, memory, intents, maxWidth, maxHeight)
                 }
                 BackButton(intents.back, Modifier.padding(BackButtonPadding))
-                if (castInTopBar) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), overPicture = true)
+                if (castInTopBar && !state.actions.reading) CastButton(Modifier.align(Alignment.TopEnd).padding(BackButtonPadding), overPicture = true)
             }
         }
         overlay()

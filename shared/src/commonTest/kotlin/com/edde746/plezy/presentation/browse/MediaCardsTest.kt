@@ -108,6 +108,7 @@ class MediaCardsTest {
             MediaKind.TRACK to PlaceholderKind.TRACK,
             MediaKind.ARTIST to PlaceholderKind.ARTIST,
             MediaKind.PLAYLIST to PlaceholderKind.PLAYLIST,
+            MediaKind.BOOK to PlaceholderKind.BOOK,
             MediaKind.COLLECTION to PlaceholderKind.COLLECTION,
         )
         for (kind in MediaKind.entries) {

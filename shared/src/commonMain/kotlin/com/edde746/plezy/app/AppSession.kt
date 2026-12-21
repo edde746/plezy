@@ -1,5 +1,7 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.presentation.books.BookReaderStore
+import kotlinx.coroutines.sync.Mutex
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
@@ -1407,7 +1409,8 @@ class AppSession(
                 )
             }
         } else {
-            val hub = data.hubs.firstOrNull { hubKey(it.serverId, it.id) == route.hubId } ?: libraries()?.recommended()?.hub(route.hubId)
+            val hub = route.folderServerId?.let { MediaHub(route.hubId, route.title, "book", emptyList(), more = true, serverId = it) }
+                ?: data.hubs.firstOrNull { hubKey(it.serverId, it.id) == route.hubId } ?: libraries()?.recommended()?.hub(route.hubId)
                 ?: detailRelatedHub(route.hubId)
             if (hub == null) return navigator.retained(route, HUB_DETAIL) as HubDetailStore?
             {
@@ -1833,6 +1836,7 @@ class AppSession(
         deletions = servers.deletions.events,
         removals = servers.removals.events,
         play = ::play,
+        read = navigator::navigate,
         cardOptions = { cardOptions.value },
         tv = appearance.value.tv,
         communityRatings = { item, client ->
@@ -1866,6 +1870,19 @@ class AppSession(
     /** The detail store of [route], kept while the route is on a stack. */
     fun mediaDetail(route: Route.MediaDetail): MediaDetailStore? =
         navigator.retain(route, DETAIL, { MediaDetailStore(route, detailDeps(), scope) }, MediaDetailStore::close)
+
+    private val bookWrites = Mutex()
+
+    fun bookReader(route: Route.BookReader): BookReaderStore? = navigator.retain(
+        route, "bookReader",
+        {
+            BookReaderStore(
+                route, servers.manager.client(route.serverId) as? JellyfinClient, servers.watchState::apply,
+                graph.data.deviceSettings, scope, servers.watchStates, bookWrites,
+            )
+        },
+        BookReaderStore::close,
+    )
 
     /** The actor screen's store of [route]. */
     fun person(route: Route.Person): PersonStore? = navigator.retain(

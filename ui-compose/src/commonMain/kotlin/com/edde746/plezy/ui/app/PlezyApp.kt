@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.app
 
+import com.edde746.plezy.ui.books.BookReaderScreen
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -382,14 +383,14 @@ private fun ChromeContent(app: AppSession) {
             selected = highlighted,
             onSelect = app.shell::select,
             // Phones keep the bar to top-level screens; wider windows keep the rail beside every screen.
-            showNavigation = screen != Route.Player && screen != Route.NowPlaying && TopLevelDestination.of(backStack.first()) != null &&
+            showNavigation = screen != Route.Player && screen != Route.NowPlaying && screen !is Route.BookReader && TopLevelDestination.of(backStack.first()) != null &&
                 (!compact || TopLevelDestination.of(screen) != null),
             barLabels = appearance.showNavBarLabels,
             railExtra = musicRailItem,
             // While casting, the cast bar over the music mini-player on every screen but the players (never on TV).
             bottomAccessory = {
                 Column {
-                    if (!tv && screen != Route.Player && screen != Route.NowPlaying) CastBar(cast, castActions)
+                    if (!tv && screen != Route.Player && screen != Route.NowPlaying && screen !is Route.BookReader) CastBar(cast, castActions)
                     MiniPlayer(app.musicMiniPlayer, app.mediaActions.menu)
                 }
             },
@@ -404,7 +405,7 @@ private fun ChromeContent(app: AppSession) {
                 menu = { held, open, onDismiss -> ProfileMenu(app, open, onDismiss, held, app.shell::select) },
             ),
         ) {
-            val authLine = banner?.takeIf { screen != Route.Player && screen != Route.NowPlaying && !shell.offline }
+            val authLine = banner?.takeIf { screen != Route.Player && screen != Route.NowPlaying && screen !is Route.BookReader && !shell.offline }
             Column(Modifier.fillMaxSize()) {
                 authLine?.let { AuthLine(it, app::signInAgain, Modifier.padding(top = statusBarOverlap)) }
                 // Under the line the screen starts below the status bar.
@@ -593,6 +594,7 @@ private fun RouteContent(app: AppSession, route: Route) {
         is Route.SeerrRequest -> SheetContent(app, route, onNotice = { _, _ -> })
         is Route.LiveTvShowSchedule -> ShowScheduleScreen(app, route)
         Route.Player -> PlayerRoute(app)
+        is Route.BookReader -> app.bookReader(route)?.let { BookReaderScreen(it, onBack = { app.navigator.back() }) }
         Route.SignIn, is Route.ProfilePicker, Route.AddProfile, is Route.ProfileDetail, is Route.AddConnection, is Route.AddPlexAccount,
         is Route.AddMediaBrowser, is Route.EditConnection, is Route.BorrowConnection,
         -> OnboardingRoute(app, route)

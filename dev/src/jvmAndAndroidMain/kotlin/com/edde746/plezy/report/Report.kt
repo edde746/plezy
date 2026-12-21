@@ -47,6 +47,7 @@ object Report {
         is Route.MusicArtist -> "musicArtist"
         is Route.MusicAlbum -> "musicAlbum"
         is Route.MusicPlaylist -> "musicPlaylist"
+        is Route.BookReader -> "bookReader"
         is Route.MediaDetail -> "mediaDetail"
         is Route.Person -> "person"
         is Route.CollectionDetail -> "collectionDetail"

@@ -95,6 +95,10 @@ class JellyfinClient(
     internal val core =
         JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, onRequestRefused, requests, mapping)
 
+    private val books = JellyfinBooks(core, http)
+
+    internal fun bookBytes(id: String) = books.source(id)
+
     private val browse = JellyfinBrowse(core, specialsOrdering)
     private val libraries: suspend () -> List<MediaLibrary> = { browse.loadedLibraryViews ?: browse.fetchLibraries() }
     private val hubs = JellyfinHubs(core, libraries)
@@ -153,9 +157,15 @@ class JellyfinClient(
      */
     override val marksWatchedOnPlaybackStopped: Boolean = true
 
-    override fun close() = core.transport.close()
+    override fun close() {
+        books.close()
+        core.transport.close()
+    }
 
-    override suspend fun closeGracefully(drainTimeout: Duration) = core.transport.closeGracefully(drainTimeout)
+    override suspend fun closeGracefully(drainTimeout: Duration) {
+        books.close()
+        core.transport.closeGracefully(drainTimeout)
+    }
 
     /**
      * The base URL is read at each connect, so a failover lands on the next reconnect. Emby registers session

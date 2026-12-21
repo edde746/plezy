@@ -355,7 +355,7 @@ class JellyfinMappersTest {
             assertEquals(listOf(MediaKind.MOVIE, MediaKind.SHOW), mixed.defaultBrowseKinds)
         }
         val books = library("""{"Id":"view-books","Name":"Books","Type":"CollectionFolder","CollectionType":"books"}""")!!
-        assertEquals(MediaKind.UNKNOWN, books.kind)
+        assertEquals(MediaKind.BOOK, books.kind)
         assertTrue(books.defaultBrowseKinds.isEmpty())
     }
 

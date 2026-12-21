@@ -54,6 +54,9 @@ kotlin {
             // Crash reports (crash/SentryReports): Sentry's Java SDK, which both apps' Sentry setups build on.
             implementation(libs.sentry.java)
         }
+        jvmMain.dependencies {
+            implementation(libs.pdfbox)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
