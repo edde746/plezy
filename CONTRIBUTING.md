@@ -36,6 +36,9 @@
 - Shared behaviour (models, stores, server clients, settings) lives in `shared/`; the two UIs are `ui-compose/`
   (Android, Android TV, desktop) and `apple/` (SwiftUI). Change shared code once rather than both UIs.
 - Test your changes on every platform they touch.
+- A pull request that changes what the app shows must include screenshots in its description: before and after, on
+  every platform the change touches (phone, tablet, Android TV, Apple TV, desktop). Changes to motion, focus or
+  navigation need a short screen recording instead.
 
 ### AI-assisted contributions
 
