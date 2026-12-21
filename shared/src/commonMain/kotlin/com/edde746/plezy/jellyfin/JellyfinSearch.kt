@@ -28,7 +28,7 @@ internal class JellyfinSearch(
     private val core: JellyfinCore,
     /** The library views less Live TV's: the client's last loaded list when it has one, else a fresh `/Views` fetch. */
     private val fetchLibraries: suspend () -> List<MediaLibrary>,
-    private val fetchItem: suspend (String) -> MediaItem?,
+    private val fetchItemFreshCacheFirst: suspend (String) -> MediaItem?,
     private val fetchChildren: suspend (String) -> List<MediaItem>,
     private val stampLibrary: suspend (MediaItem) -> MediaItem,
 ) {
@@ -290,9 +290,12 @@ internal class JellyfinSearch(
         item
     }
 
-    /** The detail row's `ProviderIds`; empty when the server has none or no such item (404). */
+    /**
+     * The detail row's `ProviderIds`, from its cached row while that is fresh (the detail screen's own read); empty when
+     * the server has none or no such item (404).
+     */
     suspend fun fetchExternalIds(itemId: String): ExternalIds =
-        ExternalIds.fromJellyfinProviderIds(fetchItem(itemId)?.raw?.obj("ProviderIds"))
+        ExternalIds.fromJellyfinProviderIds(fetchItemFreshCacheFirst(itemId)?.raw?.obj("ProviderIds"))
 
     private suspend fun fetchItemsArray(path: String, query: List<Pair<String, String?>>): List<JsonObject> =
         core.itemsArray(core.get(path, query).throwIfError().data)

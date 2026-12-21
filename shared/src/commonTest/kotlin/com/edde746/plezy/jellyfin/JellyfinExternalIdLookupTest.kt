@@ -34,7 +34,7 @@ class JellyfinExternalIdLookupTest {
         stampLibrary: suspend (MediaItem) -> MediaItem = { item ->
             libraries[item.id]?.let { (id, title) -> item.copy(libraryId = id, libraryTitle = title) } ?: item
         },
-    ) = JellyfinSearch(core, fetchLibraries = { error("unused") }, fetchItem = fetchItem, fetchChildren = children, stampLibrary = stampLibrary)
+    ) = JellyfinSearch(core, fetchLibraries = { error("unused") }, fetchItemFreshCacheFirst = fetchItem, fetchChildren = children, stampLibrary = stampLibrary)
 
     @Test
     fun searchesEveryTitleAndUnionsTheIdVerifiedCopiesEachOneReaches() = runTest {

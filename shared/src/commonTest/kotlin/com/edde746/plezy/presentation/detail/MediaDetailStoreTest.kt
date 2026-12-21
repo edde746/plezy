@@ -33,6 +33,20 @@ import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.servers.WatchedThresholdSource
 import com.edde746.plezy.model.SpecialsOrdering
 import kotlinx.coroutines.CompletableDeferred
+import com.edde746.plezy.app.WatchlistSource
+import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
+import com.edde746.plezy.data.testData
+import com.edde746.plezy.jellyfin.FakeResponse
+import com.edde746.plezy.jellyfin.JellyfinApiCache
+import com.edde746.plezy.jellyfin.JellyfinCacheResolver
+import com.edde746.plezy.jellyfin.JellyfinClient
+import com.edde746.plezy.jellyfin.JellyfinDeviceIdentity
+import com.edde746.plezy.jellyfin.JellyfinTestServer
+import com.edde746.plezy.model.MediaBrowserDialect
+import com.edde746.plezy.presentation.trackers.DetailWatchlistStore
+import io.ktor.client.request.HttpRequestData
+import kotlinx.coroutines.async
 import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.presentation.downloads.DownloadButtonIcon
@@ -482,6 +496,116 @@ class MediaDetailStoreTest {
         assertNull(store.state.value.loadError)
         assertFalse(store.state.value.canRetry)
         assertEquals(1, store.state.value.extras.size)
+    }
+
+    @Test
+    fun `the loaded item waits past the seed for the screens own read`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        backend.detail = { _, _ ->
+            held.await()
+            ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(title = "Fetched") }, null)
+        }
+        val store = store("m", seed = item("m", MediaKind.MOVIE) { copy(title = "From the card") })
+        val loaded = async { store.loadedItem() }
+        runCurrent()
+        assertFalse(loaded.isCompleted)
+
+        held.complete(Unit)
+        runCurrent()
+        assertEquals("Fetched", loaded.await()?.title)
+    }
+
+    @Test
+    fun `the loaded item of a failed read waits for the Retry that brings it`() = runTest {
+        backend.detail = { _, _ -> error("gone") }
+        val store = store("m")
+        val loaded = async { store.loadedItem() }
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.load)
+        assertFalse(loaded.isCompleted)
+
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(title = "Fetched") }, null) }
+        store.retry()
+        runCurrent()
+        assertEquals("Fetched", loaded.await()?.title)
+    }
+
+    @Test
+    fun `an item that cant load has no loaded item`() = runTest {
+        val store = store("m", extra = { DetailDeps({ null }, it.watchActions, it.watchState, it.watchEvents, it.deletions, it.play, it.cardOptions, false) })
+        runCurrent()
+
+        assertNull(store.loadedItem())
+    }
+
+    /** The watchlist button the app keeps beside [page], reading the item's ids through [client]. */
+    private fun TestScope.watchlistBeside(page: MediaDetailStore, client: com.edde746.plezy.backend.MediaBackend): DetailWatchlistStore {
+        val source = WatchlistSource(CatalogSourceId.TRAKT)
+        return DetailWatchlistStore(page::loadedItem, LibraryWatchlistCandidates { listOf(source) }, flowOf(listOf(source)), client, backgroundScope, reserved = true)
+    }
+
+    @Test
+    fun `a seeded plex page and its watchlist button read the item once with its guids and its files unchecked`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val reads = mutableListOf<HttpRequestData>()
+        val plex = testPlexClient({ request ->
+            if (request.url.encodedPath == "/library/metadata/m") {
+                reads += request
+                held.await()
+                jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"m","type":"movie","title":"Movie","Guid":[{"id":"imdb://tt1"}]}]}}""")
+            } else {
+                jsonResponse("""{"MediaContainer":{}}""")
+            }
+        })
+        otherClient = plex
+        val button = watchlistBeside(store("m", seed = item("m", MediaKind.MOVIE)), plex)
+        runCurrent()
+        held.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, reads.size)
+        assertEquals("1", reads.single().url.parameters["includeGuids"])
+        assertNull(reads.single().url.parameters["checkFiles"])
+        assertEquals(false, button.state.value?.onWatchlist)
+    }
+
+    @Test
+    fun `a seeded jellyfin or emby page and its watchlist button read the item once`() = runTest {
+        val data = testData()
+        try {
+            val itemPath = Regex("(/Users/[^/]+)?/Items/m")
+            for (dialect in listOf(MediaBrowserDialect.JELLYFIN, MediaBrowserDialect.EMBY)) {
+                val held = CompletableDeferred<Unit>()
+                val server = JellyfinTestServer { request ->
+                    when {
+                        itemPath.matches(request.path) -> {
+                            held.await()
+                            FakeResponse(body = """{"Id":"m","Type":"Movie","Name":"Movie","ProviderIds":{"Imdb":"tt1"}}""")
+                        }
+                        request.path.endsWith("/Ancestors") -> FakeResponse(404)
+                        else -> FakeResponse(body = """{"Items":[],"TotalRecordCount":0}""")
+                    }
+                }
+                val client = JellyfinClient(
+                    connection = server.connection(dialect),
+                    http = server.http,
+                    identity = JellyfinDeviceIdentity("Plezy", "Test", "1", "dev-1"),
+                    cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
+                    scope = backgroundScope,
+                    favorites = data.liveTvFavorites,
+                )
+                otherClient = client
+                val button = watchlistBeside(store("m", seed = item("m", MediaKind.MOVIE)), client)
+                runCurrent()
+                held.complete(Unit)
+                runCurrent()
+
+                assertEquals(1, server.requests.count { itemPath.matches(it.path) }, "$dialect")
+                assertEquals(false, button.state.value?.onWatchlist, "$dialect")
+            }
+        } finally {
+            data.close()
+        }
     }
 
     @Test

@@ -66,7 +66,6 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.detail.CollectionStore
 import com.edde746.plezy.presentation.detail.DetailDeps
 import com.edde746.plezy.presentation.detail.MediaDetailStore
-import com.edde746.plezy.presentation.detail.SectionLoad
 import com.edde746.plezy.servers.childScope
 import kotlinx.coroutines.flow.emptyFlow
 import com.edde746.plezy.settings.json.MediaVersionPreferences
@@ -1251,12 +1250,7 @@ class AppSession(
         val detail = mediaDetail(route) ?: return null
         return navigator.retain(route, DETAIL_WATCHLIST, {
             DetailWatchlistStore(
-                {
-                    // The page's own read of the item first: the item's ids come from the row it caches, not from a
-                    // second read of the item beside it.
-                    detail.state.first { it.actionsReady || it.load == SectionLoad.ERROR }
-                    detail.menuItem()
-                },
+                detail::loadedItem,
                 catalog.watchlistCandidates,
                 catalog.state.map { it.watchlistCapableSources },
                 servers.manager.client(route.serverId),

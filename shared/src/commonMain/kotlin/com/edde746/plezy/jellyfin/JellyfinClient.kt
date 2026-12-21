@@ -101,7 +101,7 @@ class JellyfinClient(
     private val search = JellyfinSearch(
         core,
         libraries,
-        browse::fetchItem,
+        browse::fetchItemFreshCacheFirst,
         browse::fetchChildren,
         browse::stampLibrary,
     )

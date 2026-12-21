@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -1231,6 +1232,16 @@ class MediaDetailStore(
 
     /** The item as it shows now, for its ⋮ menu; null until it loads and offline (no menu there). */
     fun menuItem(): MediaItem? = item?.takeIf { !offline }?.let(deps.watchState::apply)
+
+    /**
+     * [menuItem] once the screen's own read of the item has settled (its action row is known), for what reads the row
+     * that read cached instead of reading the item again beside it. A failed read Retry may still bring keeps it
+     * waiting; an item that can't load gives null.
+     */
+    suspend fun loadedItem(): MediaItem? {
+        state.first { it.actionsReady || it.load == SectionLoad.ERROR && !it.canRetry }
+        return menuItem()
+    }
 
     /**
      * The episode row [episodeId] as it shows now, for its menu, offline too: there it marks the one episode watched or
