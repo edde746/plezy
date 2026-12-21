@@ -195,13 +195,12 @@ class HomeStore(
         val ticket = ++refreshes
         mutableRefreshing.value = true
         scope.launch {
-            try {
-                val outcome = discover.value.refreshNow()
-                if (outcome == DiscoverRefreshOutcome.FAILED) mutableMessage.value = T.errors.unableToLoad(T.discover.title)
-                if (outcome == DiscoverRefreshOutcome.DEGRADED) Log.i(TAG) { "Refresh reached only some servers" }
-            } finally {
-                if (ticket == refreshes) mutableRefreshing.value = false
-            }
+            val outcome = discover.value.refreshNow()
+            if (outcome == DiscoverRefreshOutcome.FAILED) mutableMessage.value = T.errors.unableToLoad(T.discover.title)
+            if (outcome == DiscoverRefreshOutcome.DEGRADED) Log.i(TAG) { "Refresh reached only some servers" }
+        }.invokeOnCompletion {
+            // Also when Home closed before the pass started: a pull to refresh waits for this.
+            if (ticket == refreshes) mutableRefreshing.value = false
         }
     }
 
