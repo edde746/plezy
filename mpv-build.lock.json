@@ -33,8 +33,8 @@
       }
     },
     "apple": {
-      "commit": "907d7e2559949ad57f78818a635f2e5c6d19e6cc",
-      "key": "0836b5967205"
+      "commit": "a788e5899c3ca14189d3dadbc3377becc0d0b590",
+      "key": "673541d4ad49"
     },
     "linux": {
       "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-linux",
