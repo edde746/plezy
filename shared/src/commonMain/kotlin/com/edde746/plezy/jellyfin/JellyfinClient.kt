@@ -49,6 +49,11 @@ import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.WatchedRule
+import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
+import com.edde746.plezy.playback.tracks.FoundSubtitle
+import com.edde746.plezy.playback.tracks.SourceSwitchOutcome
+import com.edde746.plezy.playback.tracks.SubtitleSearchBackend
+import com.edde746.plezy.playback.tracks.SubtitleSearchVideo
 import com.edde746.plezy.servers.KtorLibraryEventConnector
 import com.edde746.plezy.servers.MediaBrowserServerClient
 import com.edde746.plezy.servers.calledOn
@@ -59,7 +64,9 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -91,7 +98,9 @@ class JellyfinClient(
     onRequestRefused: (() -> Unit)? = null,
     requests: CoroutineContext = EmptyCoroutineContext,
     mapping: CoroutineContext = EmptyCoroutineContext,
-) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding {
+    /** The clock a subtitle download's wait runs on. */
+    timeSource: TimeSource = TimeSource.Monotonic,
+) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding, SubtitleSearchBackend {
     internal val core =
         JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, onRequestRefused, requests, mapping)
 
@@ -118,6 +127,7 @@ class JellyfinClient(
     private val music = JellyfinMusic(core)
     private val accountPreferences = JellyfinAccountPreferences(core)
     private val metadataEdit = JellyfinMetadataEdit(core) { id -> cache.deleteForItem(core.cacheServerId, id) }
+    private val subtitleSearch = JellyfinSubtitleSearch(core, timeSource) { id -> core.onRequests { browse.fetchItemRow(id) } }
 
     init {
         core.loadRewatchingInNextUp = accountPreferences::loadRewatchingInNextUp
@@ -129,7 +139,8 @@ class JellyfinClient(
     override val serverId: ServerId get() = ServerId(core.connection.serverMachineId)
     override val serverName: String get() = core.connection.serverName
     override val backend: BackendKind get() = core.dialect.backend
-    override val capabilities: ServerCapabilities get() = ServerCapabilities.forBackend(backend)
+    override val capabilities: ServerCapabilities
+        get() = ServerCapabilities.forBackend(backend).copy(externalSubtitleSearch = subtitleSearch.available)
     override val liveTv: LiveTvSupport = JellyfinLiveTvSupport(core, playback, watchState::setItemFavorite, favorites::favorites, favorites::replace, scope)
     override val authenticationSessionId: Any = Any()
     override val cacheServerId: String get() = core.cacheServerId
@@ -173,6 +184,7 @@ class JellyfinClient(
             val response = core.transport.get(core.paths.currentUser, timeout = MediaServerTimeouts.JELLYFIN_PROBE, retryTimeoutInPlace = true)
             if (response.statusCode !in 200..299) return@onRequests refusalHealth(response.statusCode) ?: HealthStatus.OFFLINE
             (response.data as? JsonObject)?.let { refreshUser(it) }
+            (response.data as? JsonObject)?.obj("Policy")?.let { policy -> scope.launch { core.onRequests { subtitleSearch.probe(policy) } } }
             return@onRequests HealthStatus.ONLINE
         } catch (e: CancellationException) {
             throw e
@@ -215,6 +227,20 @@ class JellyfinClient(
         Log.w(TAG, e) { "getMachineIdentifier failed" }
         core.connection.serverMachineId
     }
+
+    // Subtitle search.
+    override fun searchesSubtitlesFor(video: SubtitleSearchVideo): Boolean = subtitleSearch.searchesFor(video)
+    override val subtitleDownloadKeepsStreamIds: Boolean = false
+    override val subtitleTitleFiltersByReleaseName: Boolean = true
+    override val subtitleSearchVariants: Boolean = false
+    override suspend fun findSubtitles(video: SubtitleSearchVideo, language: String, title: String?): List<FoundSubtitle> =
+        core.onRequests { subtitleSearch.find(video, language) }
+    override suspend fun downloadFoundSubtitle(
+        video: SubtitleSearchVideo,
+        found: FoundSubtitle,
+        isCurrent: () -> Boolean,
+        switchToSource: suspend (sourceStreamId: Int, renumbered: Map<Int, Int>) -> SourceSwitchOutcome,
+    ): SubtitleDownloadOutcome = subtitleSearch.download(video, found, isCurrent, switchToSource)
 
     // Libraries and browse.
     override suspend fun fetchLibraries(): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }

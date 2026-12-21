@@ -36,7 +36,7 @@ fun findSourceTrackForIntent(intent: SubtitlePreference.Track, sourceTracks: Lis
 
 /**
  * The row of [rows] that serves an audio track [carried] from another item: [findSourceTrackForIntent] without the
- * forced gate, with channel-count parity in place of external parity.
+ * forced gate, with channel-count parity in place of external parity, then the row at [AudioTrackPreference.position].
  */
 fun findSourceAudioTrackForIntent(carried: AudioTrackPreference, rows: List<MediaAudioTrack>): MediaAudioTrack? =
     findByEvidence(
@@ -46,7 +46,7 @@ fun findSourceAudioTrackForIntent(carried: AudioTrackPreference, rows: List<Medi
         language = { it.languageCode ?: it.language },
         titleScore = { titleScore(carried.title, it.title, it.displayTitle) },
         codecMatches = { codecsMatch(carried.codec, it.codec, AUDIO_CODEC_ALIASES) },
-        extraScore = { if (carried.channels != null && carried.channels == it.channels) 1 else 0 },
+        extraScore = { (if (carried.channels != null && carried.channels == it.channels) 2 else 0) + (if (rows.indexOf(it) == carried.position) 1 else 0) },
     )
 
 private fun matchSubtitleIntent(intent: SubtitlePreference.Track, rows: List<MediaSubtitleTrack>): MediaSubtitleTrack? =

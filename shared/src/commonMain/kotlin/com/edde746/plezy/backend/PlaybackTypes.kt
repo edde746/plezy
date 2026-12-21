@@ -70,8 +70,11 @@ enum class AudioQualityPreset(val bitrateKbps: Int?) {
     val isOriginal: Boolean get() = this == ORIGINAL
 }
 
-/** The audio track the user prefers, as the player last had it. */
-data class AudioTrackPreference(val language: String? = null, val title: String? = null, val codec: String? = null, val channels: Int? = null)
+/**
+ * The audio track the user prefers, as the player last had it. [position]: its row's place among the file's audio rows,
+ * which a server renumbering the streams keeps; it only settles a tie between rows nothing else tells apart.
+ */
+data class AudioTrackPreference(val language: String? = null, val title: String? = null, val codec: String? = null, val channels: Int? = null, val position: Int? = null)
 
 /** The subtitle the user prefers: explicitly none, or a track described by its semantics. */
 sealed interface SubtitlePreference {

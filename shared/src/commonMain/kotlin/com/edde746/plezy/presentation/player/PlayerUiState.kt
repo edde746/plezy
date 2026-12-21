@@ -79,8 +79,7 @@ import kotlin.time.TimeMark
  *   the start of the video).
  * @param subtitlesHidden the subtitle shortcut hid the subtitles: the tracks button shows subtitles off.
  * @param queue the queue sheet's and the content strip's entries (a play queue, the season, a playlist); empty without.
- * @param subtitleSearch the subtitle search sheet ([PlayerMenu.SUBTITLE_SEARCH]); null where the server has none (only
- *   Plex has it).
+ * @param subtitleSearch the subtitle search sheet ([PlayerMenu.SUBTITLE_SEARCH]); null where the server has none.
  * @param fileInfo the file info page ([PlayerMenu.FILE_INFO]) once it was opened; null before, and where the item has
  *   no file info (live).
  * @param osdIcon the icon of [osd]'s toast, when it has one.

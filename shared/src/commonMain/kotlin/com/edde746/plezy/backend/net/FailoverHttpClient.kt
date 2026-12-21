@@ -33,7 +33,7 @@ import kotlin.time.Duration.Companion.seconds
  * pending, the resend's outcome goes to the caller and the newer endpoint state is left untouched.
  *
  * Any request the server answers with a 401 or 403 (the token or the account refused) is reported to [onRequestRefused]
- * as it returns to its caller.
+ * as it returns to its caller, unless it is a GET sent with `reportRefusal = false`.
  *
  * Requests may come from any thread. The failover and its callbacks run on the thread of the request that failed: a
  * receiver that is confined to one thread moves to it.
@@ -74,7 +74,8 @@ class FailoverHttpClient(
         timeout: Duration? = null,
         allowEndpointFailover: Boolean = true,
         retryTimeoutInPlace: Boolean = false,
-    ): MediaServerResponse = sendWithFailover("GET", allowEndpointFailover, retryTimeoutInPlace) { super.get(path, query, headers, timeout) }
+        reportRefusal: Boolean = true,
+    ): MediaServerResponse = sendWithFailover("GET", allowEndpointFailover, retryTimeoutInPlace, reportRefusal) { super.get(path, query, headers, timeout) }
 
     override suspend fun post(path: String, query: Map<String, Any?>?, headers: Map<String, String>?, body: Any?, timeout: Duration?): MediaServerResponse =
         post(path, query, headers, body, timeout, allowEndpointFailover = false)
@@ -98,10 +99,11 @@ class FailoverHttpClient(
         verb: String,
         allowEndpointFailover: Boolean,
         retryTimeoutInPlace: Boolean,
+        reportRefusal: Boolean = true,
         send: suspend () -> MediaServerResponse,
     ): MediaServerResponse {
         val response = sendFailingOver(verb, allowEndpointFailover, retryTimeoutInPlace, send)
-        if (response.statusCode == 401 || response.statusCode == 403) onRequestRefused?.invoke()
+        if (reportRefusal && (response.statusCode == 401 || response.statusCode == 403)) onRequestRefused?.invoke()
         return response
     }
 

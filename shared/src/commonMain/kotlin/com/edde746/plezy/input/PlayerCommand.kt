@@ -17,7 +17,7 @@ import dev.edde746.mpv.engine.VideoFit
  * returns to [OPTIONS] when it opened from there, else closes it, and it closes when the room goes.
  *
  * [TRACKS] is the tracks sheet: audio (or the server's audio while it transcodes) and subtitles side by side, titled
- * "Tracks", or "Audio" / "Subtitles" when it has one column. [SUBTITLE_SEARCH] (Plex) opens from [SUBTITLES] and Back
+ * "Tracks", or "Audio" / "Subtitles" when it has one column. [SUBTITLE_SEARCH] opens from [SUBTITLES] and Back
  * returns there. [VERSIONS] is the version and quality sheet, [FILE_INFO] the file's info, both option pages.
  * [CHAPTERS] and [QUEUE] are their sheets; [CONTENT_STRIP] is the chapters and the queue together (D-pad Down from the
  * button row, a swipe up on a phone), which holds the controls up while it shows. [CUSTOM_SPEED] is the custom speed's
@@ -376,7 +376,9 @@ sealed interface PlayerCommand {
     /**
      * Search the server's subtitle providers in [language] (ISO 639-1) for [title] (null: the video's own title). The
      * search sheet sends one per edit of its title, which searches once the title rests for half a second; a new
-     * language (kept for the next searches) or [now] (the field submitted) searches at once.
+     * language (kept for the next searches) or [now] (the field submitted) searches at once. Where the server's search
+     * takes no title, the title narrows the rows found instead, and a submit searches only when there are none and
+     * none runs.
      */
     data class SearchSubtitles(val language: String, val title: String?, val now: Boolean = false) : PlayerCommand
 

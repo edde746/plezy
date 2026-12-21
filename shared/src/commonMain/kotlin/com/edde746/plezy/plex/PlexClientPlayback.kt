@@ -41,6 +41,8 @@ import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.model.findSourceTrackForIntent
 import com.edde746.plezy.net.UriComponent
 import dev.edde746.mpv.engine.ChapterMarkerClassifier
+import com.edde746.plezy.playback.session.SubtitleSearchHit
+import com.edde746.plezy.playback.tracks.FoundSubtitle
 import com.edde746.plezy.playback.tracks.SourceSubtitleChoice
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -81,7 +83,10 @@ data class PlexSubtitleSearchResult(
     val perfectMatch: Boolean = false,
     val downloaded: Boolean = false,
     val forced: Boolean = false,
-) {
+) : FoundSubtitle {
+    override val hit: SubtitleSearchHit
+        get() = SubtitleSearchHit(key, title ?: language ?: key, listOfNotNull(providerTitle, codec?.uppercase()).joinToString(" · ").ifEmpty { null })
+
     companion object {
         fun fromJson(json: JsonObject) = PlexSubtitleSearchResult(
             id = json["id"].flexInt() ?: 0,

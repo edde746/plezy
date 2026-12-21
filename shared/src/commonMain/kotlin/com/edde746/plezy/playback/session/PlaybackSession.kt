@@ -25,6 +25,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaMarker
 import com.edde746.plezy.model.MediaVersionPreference
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.findSourceTrackForIntent
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.playback.PlaybackFailure
@@ -59,15 +60,17 @@ import com.edde746.plezy.playback.source.QualityChoice as StartupQuality
 import com.edde746.plezy.playback.source.resolveOpenResumePosition
 import com.edde746.plezy.playback.source.transcodedCopyFileInfo
 import com.edde746.plezy.playback.tracks.CARRIED_AUDIO_TRACK_ID
+import com.edde746.plezy.playback.tracks.FoundSubtitle
 import com.edde746.plezy.playback.tracks.NativeAudioTrack
 import com.edde746.plezy.playback.tracks.NativeSubtitleTrack
 import com.edde746.plezy.playback.tracks.NativeTracks
 import com.edde746.plezy.playback.tracks.PlaybackSubtitleResolver
 import com.edde746.plezy.playback.tracks.PlayerSyncOffsets
-import com.edde746.plezy.playback.tracks.PlexSubtitleDownloader
 import com.edde746.plezy.playback.tracks.PreferredSubtitle
 import com.edde746.plezy.playback.tracks.SourceSwitchOutcome
 import com.edde746.plezy.playback.tracks.SourceSubtitleChoice
+import com.edde746.plezy.playback.tracks.SubtitleSearchBackend
+import com.edde746.plezy.playback.tracks.SubtitleSearchVideo
 import com.edde746.plezy.playback.tracks.SyncOffsetKind
 import com.edde746.plezy.playback.tracks.TrackManager
 import com.edde746.plezy.playback.tracks.TrackPlayer
@@ -79,9 +82,7 @@ import com.edde746.plezy.playback.tracks.toNativeAudioTrack
 import com.edde746.plezy.playback.tracks.toNativeSubtitleTrack
 import com.edde746.plezy.playback.withoutSecrets
 import com.edde746.plezy.plex.PlexClient
-import com.edde746.plezy.plex.PlexSubtitleSearchResult
 import com.edde746.plezy.plex.pingTranscodeSession
-import com.edde746.plezy.plex.searchSubtitles
 import com.edde746.plezy.plex.selectStreams
 import com.edde746.plezy.plex.selectedSubtitle
 import com.edde746.plezy.servers.childScope
@@ -95,6 +96,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -103,8 +105,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToLong
 import kotlin.random.Random
@@ -534,7 +538,9 @@ class PlaybackSession(
                 transcoding = result.isTranscoding,
                 sourceAudio = sourceAudio(playing),
                 sourceSubtitles = sourceSubtitles(playing),
-                subtitleSearch = playing.backend?.capabilities?.externalSubtitleSearch == true && !context.usesLocalMedia,
+                subtitleSearch = subtitleSearchOf(playing)?.searchesSubtitlesFor(subtitleSearchVideo(playing)) == true && !context.usesLocalMedia,
+                subtitleTitleFiltersByReleaseName = subtitleSearchOf(playing)?.subtitleTitleFiltersByReleaseName == true,
+                subtitleSearchVariants = subtitleSearchOf(playing)?.subtitleSearchVariants != false,
                 // A transcoded download's file info is known without the server.
                 fileInfo = playing.backend != null || !result.downloadedQuality.isOriginal,
                 chapters = if (sameItem) it.chapters else null,
@@ -967,6 +973,8 @@ class PlaybackSession(
             subtitlePreference = null
             secondarySubtitlePreference = null
         } else {
+            // A place among the audio rows only holds within its file.
+            audioPreference = audioPreference?.copy(sourcePosition = null)
             subtitlePreference = PreferredSubtitle.demoteToIntent(subtitlePreference)
             secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
         }
@@ -1113,6 +1121,7 @@ class PlaybackSession(
         if (closed || reloading == null && index == playing.source.mediaIndex) return
         scope.launch { versionPreferences.save(playing.item, MediaVersionPreference.forVersion(version, index, env.clock.now())) }
         val base = switchBase(playing)
+        audioPreference = audioPreference?.copy(sourcePosition = null)
         if (base.item.globalKey == playing.item.globalKey) {
             reload(base.copy(mediaIndex = index, mediaSourceId = version.id, versionSignature = null, audioStreamId = null), "version switch") { it.copy(versionIndex = index) }
         } else {
@@ -1219,33 +1228,111 @@ class PlaybackSession(
 
     override suspend fun searchSubtitles(language: String, title: String?): List<SubtitleSearchHit> {
         val playing = current ?: return emptyList()
-        val plex = playing.backend as? PlexClient ?: error("subtitle search is Plex's")
-        val results = plex.searchSubtitles(playing.item.id, language, title)
-        playing.searchResults = results.associateBy { it.key }
-        return results.map { r ->
-            SubtitleSearchHit(r.key, r.title ?: r.language ?: r.key, listOfNotNull(r.providerTitle, r.codec?.uppercase()).joinToString(" · ").ifEmpty { null })
-        }
+        val found = (subtitleSearchOf(playing) ?: error("no subtitle search")).findSubtitles(subtitleSearchVideo(playing), language, title)
+        playing.searchResults = found.associateBy { it.hit.key }
+        return found.map { it.hit }
     }
 
     override suspend fun downloadSubtitle(key: String): SubtitleDownloadOutcome {
         val playing = current ?: return SubtitleDownloadOutcome.NOT_APPLIED
-        val plex = playing.backend as? PlexClient ?: error("subtitle download is Plex's")
-        val result: PlexSubtitleSearchResult = playing.searchResults[key] ?: error("no search result $key")
-        return PlexSubtitleDownloader(plex).downloadAndApply(
-            ratingKey = playing.item.id,
-            result = result,
-            searchLanguage = result.languageCode ?: result.language ?: "en",
-            existingSourceIds = playing.result.mediaInfo?.subtitleTracks.orEmpty().map { it.id }.toSet(),
-            position = { currentItemSeconds().seconds },
-            isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed },
-            switchToSource = { id -> switchSubtitleSource(id) },
+        val found = playing.searchResults[key] ?: error("no search result $key")
+        val search = subtitleSearchOf(playing) ?: error("no subtitle search")
+        val keepsIds = search.subtitleDownloadKeepsStreamIds
+        return search.downloadFoundSubtitle(
+            subtitleSearchVideo(playing),
+            found,
+            isCurrent = { current?.item?.globalKey == playing.item.globalKey && !closed && (keepsIds || current?.result?.let(::playingFile) == playingFile(playing.result)) },
+            // Once the file is found, the switch runs to its end, the restore of a file that never shows included,
+            // even if the download is given up meanwhile.
+            switchToSource = { id, renumbered -> withContext(NonCancellable) { switchToDownloadedSubtitle(id, keepsIds, renumbered) } },
         )
     }
 
-    private suspend fun switchSubtitleSource(id: Int): SourceSwitchOutcome {
+    /** The server's subtitle search, where it offers one. */
+    private fun subtitleSearchOf(playing: Playing): SubtitleSearchBackend? =
+        playing.backend?.takeIf { it.capabilities.externalSubtitleSearch } as? SubtitleSearchBackend
+
+    /** The file playing: its version and, for an item stacked across files, which of them. */
+    private fun playingFile(result: PlaybackInitializationResult) = result.selectedMediaSourceId to (result.mediaInfo?.partTimeline?.currentIndex ?: 0)
+
+    private fun subtitleSearchVideo(playing: Playing) = SubtitleSearchVideo(
+        playing.item,
+        playing.result.selectedMediaSourceId,
+        playing.result.mediaInfo?.subtitleTracks.orEmpty().map { it.id }.toSet(),
+        position = { currentItemSeconds().seconds },
+        part = playingFile(playing.result).second,
+    )
+
+    /**
+     * [switchSubtitleSource] to the downloaded row [id], applied once the viewer sees it ([shownSubtitleSource]): the
+     * reload opens even when its sidecar fails to load or the engine refuses the track. Still unseen at the track
+     * selection's own deadline, it isn't applied, and the subtitle shown before comes back; where the server renumbered
+     * the streams ([keepsIds] false), it is found by its path when it was a file, else by what it is.
+     */
+    private suspend fun switchToDownloadedSubtitle(id: Int, keepsIds: Boolean, renumbered: Map<Int, Int>): SourceSwitchOutcome {
+        val before = current ?: return SourceSwitchOutcome.UNAVAILABLE
+        val previousId = shownSubtitleSource(before)
+        val previous = previousId?.let { PlaybackSubtitleResolver.preferredTrackForSource(before.result.mediaInfo, it) }
+        val outcome = switchSubtitleSource(id, keepsIds, renumbered)
+        val playing = current
+        if (outcome != SourceSwitchOutcome.APPLIED || playing == null) return outcome
+        val picked = subtitlePreference
+        // Another pick or file meanwhile is the viewer's choice now.
+        fun superseded() = closed || current !== playing || subtitlePreference !== picked
+        // Burned in, it is in the picture as the file opens. A file is a sidecar even on a transcode: it shows once the
+        // engine lists it for this load, not in the track list of the file before.
+        val burned = playing.result.isTranscoding && playing.result.subtitleSidecars.none { it.sourceStreamId == id }
+        fun shown() = (burned || mutableEngineState.value.loadId == file?.loadId) && shownSubtitleSource(playing, recorded = burned) == id
+        withTimeoutOrNull(SUBTITLE_SHOWN_DEADLINE) { trackPlayer.tracks.first { superseded() || shown() } }
+        if (superseded()) return SourceSwitchOutcome.SUPERSEDED
+        if (shown()) return outcome
+        Log.w(TAG) { "the downloaded subtitle $id never showed; back to the one before" }
+        val rows = playing.result.mediaInfo?.subtitleTracks.orEmpty().filter { it.id != id }
+        // Rows alike tie on what they are; the rescan keeps each kind's order (files, embedded), so the previous row's
+        // place among its kind settles the tie, as the audio's does.
+        val rowsBefore = before.result.mediaInfo?.subtitleTracks.orEmpty()
+        val kind = rowsBefore.firstOrNull { it.id == previousId }?.isExternalFile
+        val samePlace = rows.filter { it.isExternalFile == kind }.getOrNull(rowsBefore.filter { it.isExternalFile == kind }.indexOfFirst { it.id == previousId })
+        val back = if (keepsIds) previousId else previousId?.let { renumbered[it] } ?: PreferredSubtitle.intentOf(previous)?.let { findSourceTrackForIntent(it.copy(sourceStreamId = samePlace?.id), rows)?.id }
+        // The file's own pass, due at the same deadline, still looks for the download's track: it looks for this one now.
+        trackManager?.preferredSubtitle = back?.let { PlaybackSubtitleResolver.preferredTrackForSource(playing.result.mediaInfo, it) }
+            ?.let { PreferredSubtitle.Native(it) } ?: PreferredSubtitle.Off
+        switchSourceSubtitle(back?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off)
+        return SourceSwitchOutcome.FAILED
+    }
+
+    /**
+     * A reload under way to another item leaves the download unapplied: the next item has none of this one's streams.
+     * [keepsIds] false: the server renumbered the file's streams, so no reload under way (or another file) can take the
+     * new number, and the audio playing goes by what it is and its place among the audio rows. A second subtitle goes by
+     * what it is too, unless it is a file the server moved ([renumbered]): then it is that file, whatever looks like it.
+     */
+    private suspend fun switchSubtitleSource(id: Int, keepsIds: Boolean, renumbered: Map<Int, Int>): SourceSwitchOutcome {
         val playing = current ?: return SourceSwitchOutcome.UNAVAILABLE
+        val running = reloading
+        if (running != null && (!keepsIds || running.target.item.globalKey != playing.item.globalKey)) return SourceSwitchOutcome.SUPERSEDED
         subtitlePreference = PreferredSubtitle.Native(NativeSubtitleTrack(id = sourceTrackId(id)))
-        return reloadForSubtitle(playing, "downloaded subtitle")
+        if (keepsIds) return reloadForSubtitle(playing, "downloaded subtitle")
+        val audioRows = playing.result.mediaInfo?.audioTracks.orEmpty()
+        val playingAudio = audioRows.indexOfFirst { it.selected }.takeIf { it >= 0 }
+        // Rows alike tie on what they are; the rescan keeps the audio rows' order, so the playing one's place settles it.
+        audioPreference = (audioPreference ?: playingAudio?.let { PlaybackSubtitleResolver.audioTrackForSource(audioRows[it]) })?.copy(sourcePosition = playingAudio)
+        // One carried from the item before is only what it is: the engine's pick tells which file it is.
+        val tracks = trackPlayer.tracks.value
+        val secondaryTrack = when (val second = secondarySubtitlePreference) {
+            is PreferredSubtitle.Native -> second.track
+            is PreferredSubtitle.Intent -> tracks.selectedSecondarySubtitle
+            else -> null
+        }
+        val secondaryRow = secondaryTrack?.let { findSourceTrackForNativeSubtitle(it, playing.result.mediaInfo?.subtitleTracks.orEmpty(), tracks.subtitle) }
+        // The file under its new number, still described by its row, so it carries on to the next item.
+        val movedSecondary = secondaryRow?.let { row -> renumbered[row.id]?.let { PlaybackSubtitleResolver.subtitleTrackForSource(row).copy(id = sourceTrackId(it)) } }
+        secondarySubtitlePreference = movedSecondary?.let { PreferredSubtitle.Native(it) } ?: PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
+        // The play may have named no version: the reload names the one playing and opens nothing else, nor a download of
+        // it, which lacks the server's new file.
+        val playingNow = playingFile(playing.result)
+        val base = switchBase(playing).copy(mediaSourceId = playingNow.first, audioStreamId = null)
+        return reloadForSubtitle(playing, "downloaded subtitle", base, accepts = { !it.usesLocalMedia && playingFile(it.result) == playingNow })
     }
 
     /**
@@ -1402,16 +1489,25 @@ class PlaybackSession(
         }
     }
 
-    /** The server stream the viewer sees as the subtitle: burned in or a sidecar on a transcode, else the engine's. */
-    private fun shownSubtitleSource(playing: Playing): Int? {
-        if (playing.result.isTranscoding) return playing.subtitleSourceId
+    /**
+     * The server stream the viewer sees as the subtitle: [recorded] (by default on a transcode, burned in or a sidecar)
+     * the one the session picked, else the engine's.
+     */
+    private fun shownSubtitleSource(playing: Playing, recorded: Boolean = playing.result.isTranscoding): Int? {
+        if (recorded) return playing.subtitleSourceId
         val tracks = trackPlayer.tracks.value
         val selected = tracks.selectedSubtitle?.takeIf { it.id != NativeSubtitleTrack.OFF.id } ?: return null
         return findSourceTrackForNativeSubtitle(selected, playing.result.mediaInfo?.subtitleTracks.orEmpty(), tracks.subtitle)?.id
     }
 
-    private suspend fun reloadForSubtitle(playing: Playing, reason: String, shows: (SessionInfo) -> SessionInfo = { it }): SourceSwitchOutcome =
-        when (reload(switchBase(playing), reason, shows = shows).await()) {
+    private suspend fun reloadForSubtitle(
+        playing: Playing,
+        reason: String,
+        base: Target = switchBase(playing),
+        accepts: (PlaybackContext) -> Boolean = { true },
+        shows: (SessionInfo) -> SessionInfo = { it },
+    ): SourceSwitchOutcome =
+        when (reload(base, reason, accepts = accepts, shows = shows).await()) {
             ReloadOutcome.OPENED -> SourceSwitchOutcome.APPLIED
             ReloadOutcome.REJECTED -> SourceSwitchOutcome.BUSY
             ReloadOutcome.SUPERSEDED -> SourceSwitchOutcome.SUPERSEDED
@@ -1546,7 +1642,7 @@ class PlaybackSession(
      * reload still resolving is replaced ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file
      * before both. One already opening its file, or a subtitle switch, is waited for. A pause or play asked for meanwhile
      * is how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
-     * to the old file ([rollBack]), with the quality preference before [picked].
+     * to the old file ([rollBack]), with the quality preference before [picked], as does a source [accepts] refuses.
      */
     private fun reload(
         target: Target,
@@ -1554,6 +1650,7 @@ class PlaybackSession(
         showError: Boolean = true,
         restoreFailure: PlaybackFailure? = null,
         picked: StartupQuality? = null,
+        accepts: (PlaybackContext) -> Boolean = { true },
         shows: (SessionInfo) -> SessionInfo = { it },
     ): Deferred<ReloadOutcome> {
         if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
@@ -1605,6 +1702,13 @@ class PlaybackSession(
                 val failure = classify(e)
                 reloadFailure = failure.reason
                 rollBack(back, failure.message)
+                reload.outcome.complete(ReloadOutcome.FAILED)
+                return@launch
+            }
+            if (!accepts(context)) {
+                Log.w(TAG) { "the $reason resolved another file" }
+                // The file playing stays: nothing failed that the viewer should hear of.
+                rollBack(back.copy(showError = false), T.messages.playbackFailed)
                 reload.outcome.complete(ReloadOutcome.FAILED)
                 return@launch
             }
@@ -2066,7 +2170,7 @@ class PlaybackSession(
         /** The server subtitle stream shown (a sidecar or burned in); null for none. */
         var subtitleSourceId: Int? = null
         var subtitleOffIsDeliberate = true
-        var searchResults: Map<String, PlexSubtitleSearchResult> = emptyMap()
+        var searchResults: Map<String, FoundSubtitle> = emptyMap()
     }
 
     /** What [suspendInBackground] kept: the item ([key]), where it was and its tracks. */
@@ -2217,6 +2321,9 @@ class PlaybackSession(
 
         /** Trackers hear the position once it moved this much. */
         const val TRACKED_POSITION_STEP_MILLIS = 1000L
+
+        /** How long a downloaded subtitle has to show: the track selection's last deadline ([TrackManager]). */
+        private val SUBTITLE_SHOWN_DEADLINE = 30.seconds
 
         fun millis(seconds: Double): Long = if (seconds.isFinite() && seconds > 0) (seconds * 1000).roundToLong() else 0
 

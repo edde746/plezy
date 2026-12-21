@@ -37,15 +37,19 @@ import dev.edde746.mpv.engine.VideoLayout
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 import kotlin.math.floor
 import kotlin.time.Duration
@@ -290,6 +294,16 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
     val heldSearches = mutableListOf<CompletableDeferred<List<SubtitleSearchHit>>>()
     val heldFileInfo = mutableListOf<CompletableDeferred<MediaFileInfo?>>()
 
+    /**
+     * While on, each download waits in [heldDownloads]: a child of the coroutine downloading, cancelled with it unless
+     * [downloadsRunToTheirEnd].
+     */
+    var holdDownloads = false
+
+    /** With [holdDownloads]: as the real session once the file is found, a download runs to its end even when given up. */
+    var downloadsRunToTheirEnd = false
+    val heldDownloads = mutableListOf<CompletableDeferred<SubtitleDownloadOutcome>>()
+
     /** The results the last search to answer left to download, as the real session keeps them. */
     private var searchResults: Set<String>? = null
 
@@ -309,7 +323,8 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
         actions += "download $key"
         downloadFailure?.let { throw it }
         searchResults?.let { check(key in it) { "no search result $key" } }
-        return downloadOutcome
+        if (holdDownloads && downloadsRunToTheirEnd) return withContext(NonCancellable) { CompletableDeferred<SubtitleDownloadOutcome>().also { heldDownloads += it }.await() }
+        return if (holdDownloads) CompletableDeferred<SubtitleDownloadOutcome>(currentCoroutineContext().job).also { heldDownloads += it }.await() else downloadOutcome
     }
 
     var fileInfoFailure: Exception? = null
