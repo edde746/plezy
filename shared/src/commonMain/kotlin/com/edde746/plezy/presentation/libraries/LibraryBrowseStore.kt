@@ -67,10 +67,11 @@ data class BrowseUiState(
     val shape: CardShape = CardShape.POSTER,
     /** The TV's full-bleed cards are off (music keeps its captions). */
     val captionsAlways: Boolean = false,
-    /** The alphabet bar's letters, when it shows. */
+    /**
+     * The alphabet bar's letters, when it shows. It marks [filterLetter] (Jellyfin, Emby), else the scroll position's
+     * letter ([LibraryBrowseStore.scrollLetter], Plex).
+     */
     val alphaLetters: List<String> = emptyList(),
-    /** The letter the bar marks: the scroll position's (Plex) or the name prefix filtering the list (Jellyfin, Emby). */
-    val currentLetter: String? = null,
     /** The name prefix filtering the list (Jellyfin, Emby), shown over the grid with a way to clear it. */
     val filterLetter: String? = null,
     val folders: FolderTreeUiState? = null,
@@ -107,7 +108,7 @@ data class BrowseUiState(
      * The letter that left nothing to show: Jellyfin's and Emby's bar filters by name prefix, and no title starts with
      * it. The bar stays, so the letter can be picked again to clear it or another picked.
      */
-    val emptyLetter: String? get() = currentLetter.takeIf { load == LoadState.EMPTY && alphaLetters.isNotEmpty() }
+    val emptyLetter: String? get() = filterLetter.takeIf { load == LoadState.EMPTY && alphaLetters.isNotEmpty() }
 
     /** The filter chip's label: "Filters" or "Filters (N)". */
     val filtersLabel: String
@@ -141,6 +142,14 @@ class LibraryBrowseStore(
 ) : LibraryTabStore(context, parentScope) {
     private val mutableState = MutableStateFlow(BrowseUiState(groupings = browseGroupingOptions(context.library, canGroupByFolders)))
     val state: StateFlow<BrowseUiState> = mutableState.asStateFlow()
+
+    private val mutableScrollLetter = MutableStateFlow<String?>(null)
+
+    /**
+     * Plex: the letter of the scroll position (or the one last picked), which the alphabet bar marks; null elsewhere. Apart
+     * from [state], so scrolling across letters redraws the bar alone, not the grid.
+     */
+    val scrollLetter: StateFlow<String?> = mutableScrollLetter.asStateFlow()
 
     private val mutableJumps = MutableSharedFlow<Int>(extraBufferCapacity = 8)
 
@@ -236,6 +245,7 @@ class LibraryBrowseStore(
         alphaLoaded = 0
         alphaPrefix = null
         cachedValues = emptyMap()
+        mutableScrollLetter.value = null
         val shown = mutableState.value
         val fresh = BrowseUiState(
             grouping = defaultBrowseGrouping(library, canGroupByFolders),
@@ -443,7 +453,7 @@ class LibraryBrowseStore(
     fun selectLetter(letter: String): Int? {
         if (backend == BackendKind.PLEX) {
             val index = alpha.indexFor(letter) ?: return null
-            mutableState.value = mutableState.value.copy(currentLetter = letter)
+            mutableScrollLetter.value = letter
             return index
         }
         alphaPrefix = if (alphaPrefix == letter) null else letter
@@ -469,10 +479,7 @@ class LibraryBrowseStore(
         firstVisible = first
         val fetch = browseFetchSize(backend)
         pages.prefetchAhead(first, count, fetch)
-        if (backend == BackendKind.PLEX && alpha.letters.isNotEmpty()) {
-            val letter = alpha.letterAt(first + maxOf(columns, 1) - 1)
-            if (letter != mutableState.value.currentLetter) mutableState.value = mutableState.value.copy(currentLetter = letter)
-        }
+        if (backend == BackendKind.PLEX && alpha.letters.isNotEmpty()) mutableScrollLetter.value = alpha.letterAt(first + maxOf(columns, 1) - 1)
         rangeJob?.cancel()
         rangeJob = scope.launch {
             delay(SETTLE)
@@ -637,10 +644,10 @@ class LibraryBrowseStore(
         val showsBar = showsAlphaBar(next)
         next = next.copy(
             alphaLetters = if (showsBar) alpha.letters else emptyList(),
-            currentLetter = if (backend == BackendKind.PLEX) next.currentLetter?.takeIf { showsBar } else alphaPrefix,
             filterLetter = alphaPrefix.takeIf { backend != BackendKind.PLEX },
         )
         mutableState.value = next
+        if (backend == BackendKind.PLEX) mutableScrollLetter.value = mutableScrollLetter.value?.takeIf { showsBar }
     }
 
     private fun gridShape(grouping: BrowseGrouping, mode: EpisodePosterMode): CardShape = when {

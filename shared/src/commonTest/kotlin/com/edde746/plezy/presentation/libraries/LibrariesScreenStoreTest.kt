@@ -65,6 +65,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -1303,7 +1304,7 @@ class LibraryBrowseStoreTest {
         assertNull(store.selectLetter("M"))
         settle()
         assertEquals("M", h.backend.queries.last().nameStartsWith)
-        assertEquals("M", store.state.value.currentLetter)
+        assertEquals("M", store.state.value.filterLetter)
         store.selectLetter("M")
         settle()
         assertNull(h.backend.queries.last().nameStartsWith)
@@ -1394,8 +1395,33 @@ class LibraryBrowseStoreTest {
         settle()
         assertNull(h.backend.queries.last().nameStartsWith)
         assertNull(store.state.value.filterLetter)
-        assertNull(store.state.value.currentLetter)
         assertEquals(27, store.state.value.alphaLetters.size, "the bar stays")
+    }
+
+    /** Jellyfin and Emby mark the letter filtering the list: each state names it once, with its empty result and clear. */
+    @Test
+    fun aFilteringLetterItsEmptyResultAndItsClearAgreeInEachState() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.pageItems = (1..100).map { mediaItem("m$it") }
+        val store = browse(h)
+        store.setLayout(columns = 5, visibleRows = 4)
+        val seen = mutableListOf<BrowseUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { store.state.collect { seen += it } }
+        store.selectLetter("#")
+        settle()
+        assertEquals("#", store.state.value.emptyLetter)
+        store.selectLetter("M")
+        settle()
+        assertEquals("M", store.state.value.filterLetter)
+        store.clearLetter()
+        settle()
+        assertNull(store.state.value.filterLetter)
+        for (state in seen) {
+            if (state.load == LoadState.EMPTY && state.alphaLetters.isNotEmpty()) assertNotNull(state.filterLetter, "an empty result names its letter")
+            if (state.load == LoadState.CONTENT) assertNull(state.emptyLetter)
+        }
+        assertTrue(seen.any { it.load == LoadState.EMPTY && it.filterLetter == "#" })
+        assertNull(store.scrollLetter.value, "only Plex marks a scroll letter")
     }
 
     @Test
@@ -1820,11 +1846,25 @@ class PlexAlphaBarTest {
         val h = Harness(this, listOf(plex)).start()
         val store = browse(h, Server(total = 110, letters = sixLetters), plex)
         store.visibleRange(first = 25, count = 20)
-        assertEquals("A", store.state.value.currentLetter, "item 29 is the last A")
+        assertEquals("A", store.scrollLetter.value, "item 29 is the last A")
         store.visibleRange(first = 26, count = 20)
-        assertEquals("B", store.state.value.currentLetter, "item 30 starts B")
+        assertEquals("B", store.scrollLetter.value, "item 30 starts B")
         store.visibleRange(first = 95, count = 15)
-        assertEquals("D", store.state.value.currentLetter, "item 99 is the last D")
+        assertEquals("D", store.scrollLetter.value, "item 99 is the last D")
+    }
+
+    @Test
+    fun crossingALetterLeavesTheGridStateAsItWas() = runTest {
+        val plex = lib("p", backend = BackendKind.PLEX)
+        val h = Harness(this, listOf(plex)).start()
+        val store = browse(h, Server(total = 110, letters = sixLetters), plex)
+        store.visibleRange(first = 25, count = 20)
+        settle()
+        val shown = store.state.value
+        store.visibleRange(first = 26, count = 20)
+        settle()
+        assertEquals("B", store.scrollLetter.value)
+        assertSame(shown, store.state.value)
     }
 
     @Test

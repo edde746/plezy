@@ -740,6 +740,7 @@ internal fun Modifier.handsFocusBack(shown: Boolean, onEmptied: () -> Unit): Mod
 @Composable
 private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, focus: LibrariesFocus, appearance: Appearance) {
     val state by browse.state.collectAsState()
+    val scrollLetter by browse.scrollLetter.collectAsState()
     val cardLookup = remember(state.cards) { { index: Int -> state.cards[index] } }
     val onOpen = remember(store) { { item: MediaCardUi -> store.open(item.id) } }
     val onMenu = remember(store) { { item: MediaCardUi -> store.menu(item.id) } }
@@ -763,7 +764,7 @@ private fun BrowseTab(browse: LibraryBrowseStore, store: LibrariesScreenStore, f
                 shape = state.shape,
                 appearance = appearance,
                 letters = state.alphaLetters,
-                currentLetter = state.currentLetter,
+                currentLetter = state.filterLetter ?: scrollLetter,
                 onLetter = browse::selectLetter,
                 alphaRows = browse::alphaRows,
                 empty = when {
