@@ -660,7 +660,8 @@ jobs:
       # gradle.properties, so no -P argument that PowerShell could split at a dot).
       - name: Pin the JDKs
         env:
-          ARCH_NAME: ${{ matrix.arch == 'arm64' && 'ARM64' || 'X64' }}
+          # setup-java's spelling of the architecture in the variables' names.
+          ARCH_NAME: ${{ matrix.arch == 'arm64' && 'AARCH64' || 'X64' }}
         run: |
           $homes = "JAVA_HOME_25_$env:ARCH_NAME", "JAVA_HOME_27_$env:ARCH_NAME"
           foreach ($name in $homes) {
@@ -854,8 +855,11 @@ jobs:
       # The JDKs are the ones installed above and no others, the app's runtime among them: Gradle finds them through
       # installations.fromEnv (setup-java's JAVA_HOME_<major>_<ARCH>) and detects and provisions none.
       - name: Build the app image
+        env:
+          # setup-java's spelling of the architecture in the variables' names.
+          ARCH_NAME: ${{ matrix.arch == 'arm64' && 'AARCH64' || 'X64' }}
         run: >
-          ./gradlew --console=plain -Porg.gradle.java.installations.fromEnv="JAVA_HOME_25_${ARCH^^},JAVA_HOME_27_${ARCH^^}"
+          ./gradlew --console=plain -Porg.gradle.java.installations.fromEnv="JAVA_HOME_25_${ARCH_NAME},JAVA_HOME_27_${ARCH_NAME}"
           -Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.auto-download=false
           :app-desktop:createReleaseDistributable
 
