@@ -148,8 +148,8 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
     /** The latest playback's engine, which a later `--engine-set` call goes to. */
     @Volatile private var engine: PlayerEngine? = null
 
-    /** Closes the app as its window's close button does; null until the window shows the app. */
-    @Volatile private var close: (() -> Unit)? = null
+    /** The app's window, whose close button `--exit-after` presses; null until the launch starts. */
+    @Volatile private var window: AppWindow? = null
 
     override val dataDir: Path? = options.dataDir
     override val session: TestSession? = if (options.dev.dev) DevSession(options.dev, options.dataDir) else null
@@ -160,7 +160,8 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
     override val externalPlayers = report
     override val gamepadStates = options.gamepadFeed?.let(::GamepadFeed)
 
-    override fun start() {
+    override fun start(window: AppWindow) {
+        this.window = window
         report?.start()
         report?.mark("main", startedAt)
     }
@@ -182,7 +183,7 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
         if (number == 1) options.engineSets.filter { it.atSeconds == 0.0 }.forEach { call(engine, it) }
     }
 
-    override fun onShow(window: AppWindow, root: RootSession?, app: AppSession?, close: () -> Unit) {
+    override fun onShow(window: AppWindow, root: RootSession?, app: AppSession?) {
         report?.root = root
         report?.app = app
         report?.window = window
@@ -193,7 +194,6 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
             report?.event("frameLog", mapOf("renderer" to log.renderer(window.state)))
         }
         options.windowResize?.let { (w, h) -> window.state.setClientBoundsPx(widthPx = w, heightPx = h) }
-        this.close = close
         scheduleEngineSets()
     }
 
@@ -215,11 +215,14 @@ private class HarnessLaunch(private val options: TestOptions) : TestLaunch {
         report?.finish(status)
     }
 
-    /** `--exit-after`: closes the app [seconds] from now, and halts it 30 s later should its shutdown hang. */
+    /**
+     * `--exit-after`: closes the app [seconds] from now as its window's close button does (the start's close while the
+     * app hasn't shown yet), and halts it 30 s later should its shutdown hang.
+     */
     fun exitAfter(seconds: Double) {
         Thread({
             Thread.sleep((seconds * 1000).toLong())
-            uiThread.execute { close?.invoke() }
+            uiThread.execute { window?.onClose?.invoke() }
         }, "exit-after").apply { isDaemon = true; start() }
         // Last resort if shutdown hangs (e.g. a stuck mpv teardown): the harness must always get a process exit.
         Thread({

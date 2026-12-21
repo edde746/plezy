@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,6 +21,7 @@ import dev.composedcomp.WindowPlacementMode
 import dev.composedcomp.WindowPlacementSnapshot
 import dev.composedcomp.runDirectCompositionWindow
 import dev.edde746.desktop.DialogParent
+import kotlinx.coroutines.flow.filter
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
@@ -32,6 +34,7 @@ import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
 import java.util.concurrent.CountDownLatch
 import kotlin.math.roundToInt
 
@@ -41,8 +44,8 @@ private val isWindows = System.getProperty("os.name").startsWith("Windows")
  * The app's one window: a compose-dcomp window ([runDirectCompositionWindow]) run by [run] on its caller's thread, which
  * becomes the UI thread (`Dispatchers.Main`). It shows once its first frame is presented, titled and in the app's
  * theme ([Frame]); its content is one slot ([setContent]) that the splash fills first, then the app or the startup
- * failure screen, in one composition. Its native window (the HWND, or the Wayland surface) exists once [onReady]'s
- * blocks run; [scope] waits for it.
+ * failure screen, in one composition. Its native window (the HWND, or the Wayland surface) exists once compose-dcomp's
+ * `onReady` has run; [scope] and [awaitReady] wait for it.
  */
 @OptIn(UnsafeNativeHandleApi::class)
 internal class AppWindow(private val test: TestLaunch?) {
@@ -55,6 +58,9 @@ internal class AppWindow(private val test: TestLaunch?) {
     /** The placement fullscreen leaves to (normal or maximized); the UI thread's. */
     private var beforeFullscreen = WindowPlacementMode.Normal
 
+    /** The placement the window shows in while it isn't minimized, which a restore brings back. */
+    @Volatile private var restoresTo = WindowPlacementMode.Normal
+
     /** What the window's close button does (on the UI thread): the start's, until the app takes it. */
     @Volatile var onClose: () -> Unit = {}
 
@@ -62,8 +68,11 @@ internal class AppWindow(private val test: TestLaunch?) {
     @Volatile var closing = false
         private set
 
-    /** The window as compose-dcomp has it; waits until it exists. Off the UI thread, or from [onReady]'s blocks on. */
+    /** The window as compose-dcomp has it; waits until it exists. Off the UI thread, or on it once the window exists. */
     val scope: DirectCompositionWindowScope get() = ready.join()
+
+    /** The window had opened when [run] ended (a window lost while the app ran, not one that never opened). */
+    val opened: Boolean get() = ready.isDone && !ready.isCompletedExceptionally
 
     /** The window's HWND (Windows); waits as [scope] does. */
     val hwnd: Long get() = scope.hwnd
@@ -72,8 +81,11 @@ internal class AppWindow(private val test: TestLaunch?) {
     val dialogParent: DialogParent
         get() = scope.let { if (isWindows) DialogParent.Win32(it.hwnd) else DialogParent.Wayland(it.nativeDisplayHandle, it.nativeSurfaceHandle) }
 
-    /** Borderless fullscreen on the window's monitor (Windows), the compositor's fullscreen under Wayland. */
-    val isFullscreen: Boolean get() = state.placementMode == WindowPlacementMode.Fullscreen
+    /**
+     * Borderless fullscreen on the window's monitor (Windows), the compositor's fullscreen under Wayland; minimized from
+     * fullscreen too, which a restore brings back ([showsFullscreen]).
+     */
+    val isFullscreen: Boolean get() = showsFullscreen(state.placementMode, restoresTo)
 
     /**
      * Opens the window with a content area of [widthDp]×[heightDp], scaled down to fit the work area on Windows (the
@@ -115,18 +127,25 @@ internal class AppWindow(private val test: TestLaunch?) {
                         (minOf(minHeight, config.heightDp) * scale).roundToInt(),
                     )
                     setIcon(scope)
-                    // Shown with its first presented frame.
+                    // Shown with its first presented frame, which may be presented already.
                     if (test != null) {
-                        var shown: AutoCloseable? = null
-                        shown = scope.addOnFramePresentedListener {
+                        if (state.composePresentCount > 0) {
                             test.mark("windowVisible")
-                            shown?.close()
+                        } else {
+                            var shown: AutoCloseable? = null
+                            shown = scope.addOnFramePresentedListener {
+                                test.mark("windowVisible")
+                                shown?.close()
+                            }
                         }
                     }
                     ready.complete(scope)
                 },
             ) {
                 slot.value()
+                LaunchedEffect(Unit) {
+                    snapshotFlow { state.placementMode }.filter { it != WindowPlacementMode.Minimized }.collect { restoresTo = it }
+                }
                 if (test != null) {
                     // Marked at the next frame's start, as the report's other milestones are.
                     LaunchedEffect(Unit) {
@@ -141,9 +160,12 @@ internal class AppWindow(private val test: TestLaunch?) {
         }
     }
 
-    /** Runs [block] on the UI thread once the window exists. */
-    fun onReady(block: () -> Unit) {
-        ready.thenAccept { it.runOnUiThread(block) }
+    /** Waits until the window exists; false when it closed or never opened. Off the UI thread. */
+    fun awaitReady(): Boolean = try {
+        ready.join()
+        true
+    } catch (_: CompletionException) {
+        false
     }
 
     /** What the window shows from now on. On the UI thread. */
@@ -165,18 +187,32 @@ internal class AppWindow(private val test: TestLaunch?) {
     fun setFullscreen(fullscreen: Boolean) {
         if (fullscreen == isFullscreen) return
         if (fullscreen) beforeFullscreen = state.placementMode.takeIf { it == WindowPlacementMode.Maximized } ?: WindowPlacementMode.Normal
-        state.placementMode = if (fullscreen) WindowPlacementMode.Fullscreen else beforeFullscreen
+        val mode = if (fullscreen) WindowPlacementMode.Fullscreen else beforeFullscreen
+        restoresTo = mode
+        state.placementMode = mode
     }
 
-    /** In front, restored if minimized: a later start (a link opened, the app started again) or MPRIS's Raise. */
+    /**
+     * In front, restored if minimized: a later start (a link opened, the app started again) or MPRIS's Raise. Windows
+     * restores a minimized window to the placement it had, fullscreen included; under Wayland a minimized window is
+     * the app's own request ([minimize]), which it takes back.
+     */
     fun raise() {
-        if (state.placementMode == WindowPlacementMode.Minimized) state.placementMode = WindowPlacementMode.Normal
+        if (!isWindows && state.placementMode == WindowPlacementMode.Minimized) state.placementMode = WindowPlacementMode.Normal
         state.bringToFront()
     }
 
-    /** Off the screen at once; the window stays (an engine's video may still hang on it) until [close]. */
+    /** Off the screen at once; the window stays until [close]. */
     fun hide() {
         state.isVisible = false
+    }
+
+    /**
+     * Minimized at once; the window stays until [close]. Under Wayland in place of [hide] while a video may still draw
+     * on it: hiding unmaps the surface the video plane is a part of.
+     */
+    fun minimize() {
+        state.placementMode = WindowPlacementMode.Minimized
     }
 
     /** Closes the window (on its UI thread); [run] then returns. Any thread. */
@@ -204,6 +240,13 @@ internal class AppWindow(private val test: TestLaunch?) {
         }, "window-icon").apply { isDaemon = true }.start()
     }
 }
+
+/**
+ * Whether a window in [mode] shows fullscreen: in fullscreen, or minimized from it ([restoresTo], the placement it had
+ * before it was minimized), which a restore brings back.
+ */
+internal fun showsFullscreen(mode: WindowPlacementMode, restoresTo: WindowPlacementMode): Boolean =
+    mode == WindowPlacementMode.Fullscreen || mode == WindowPlacementMode.Minimized && restoresTo == WindowPlacementMode.Fullscreen
 
 /** Windows's work area and window frame, for [AppWindow.run]'s first size and place. */
 private object Win32WorkArea {

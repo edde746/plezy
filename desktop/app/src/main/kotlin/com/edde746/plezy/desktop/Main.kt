@@ -171,10 +171,10 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
     if (session == null) Thread(LinkRegistration::register, "link-registration").apply { isDaemon = true }.start()
     // The system's languages, region and caption settings, before the window's title or the core reads them.
     Bootstrap.reportSystemInputs()
-    test?.start()
+    val window = AppWindow(test)
+    test?.start(window)
     // The product's start begins before the window shows, so the splash can name its steps.
     val startup = if (session != null) null else Startup(test?.slowStartMillis ?: 0)
-    val window = AppWindow(test)
     // Until DesktopApp takes it, closing the window ends the process at once: while the core starts under the splash or
     // after it failed to (the startup failure screen) there is no playback to end and nothing to save, so the start is
     // left wherever it got (the database's own journal keeps it whole).
@@ -203,8 +203,13 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
     try {
         window.run(width, height, placement)
     } catch (e: Exception) {
-        // No window (no Wayland compositor, no Direct3D 12 device): no app.
-        System.err.println("plezy: the window couldn't open: ${e.message}")
+        if (window.opened) {
+            // The window went while the app ran (the Wayland connection lost, the graphics device gone for good).
+            System.err.println("plezy: the window was lost: ${e.message}")
+        } else {
+            // No window (no Wayland compositor, no Direct3D 12 device): no app.
+            System.err.println("plezy: the window couldn't open: ${e.message}")
+        }
         e.printStackTrace()
         exitProcess(1)
     }
@@ -268,10 +273,13 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
     val network = DesktopNetwork({ online -> uiThread.execute { boot.onNetworkChanged(online, metered = false) } }, desktopLog)
     network.start()
 
+    // The product's root prepares the app holding the UI thread step by step ([HeldUiThread]), and a step may read the
+    // window (the display under it): the app is made once the window exists, never while it opens. Closed meanwhile:
+    // the process is ending.
+    if (!window.awaitReady()) return
     val app = DesktopApp(cli, test, boot, network, startup, instance, window)
-    window.onReady {
-        // Closed while the core started: the process is ending.
-        if (window.closing) return@onReady
+    uiThread.execute {
+        if (window.closing) return@execute
         test?.mark("edt")
         app.show()
     }
@@ -291,7 +299,7 @@ private fun closeOnSignals(window: AppWindow) {
 
 /**
  * Where the product's root prepares the app ([RootSession]'s preparation): on the background threads, so it goes on
- * while the UI thread opens the window, each step holding the UI thread's later work until it ends. What the app
+ * while the UI thread draws the splash, each step holding the UI thread's later work until it ends. What the app
  * starts on the UI thread as it's built (the main dispatcher's tasks) so runs once it's whole, as when the UI thread
  * builds it. A step must never wait for the UI thread.
  */
@@ -578,9 +586,9 @@ private class DesktopApp(
     private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, DesktopMemory::residentBytes, ImageMemory::bytes, ImageMemory::evict)
 
     /**
-     * The product's root, whose start prepares the app from here on, while the window still opens on the UI thread
-     * ([HeldUiThread]); null for a test session. Built last: the app it prepares reads the platform's fields off the UI
-     * thread from then on (a server's first connect reads the display matching through [deviceFeatures]).
+     * The product's root, whose start prepares the app from here on, while the splash still shows ([HeldUiThread]);
+     * null for a test session. Built last: the app it prepares reads the platform's fields off the UI thread from then
+     * on (a server's first connect reads the display matching through [deviceFeatures], which reads the window).
      */
     private val root = if (test?.session == null) RootSession(boot.graph, platform, checkNotNull(startup), HeldUiThread) else null
 
@@ -613,7 +621,7 @@ private class DesktopApp(
             ({ PlezyRoot(root, platform) })
         }
         val content = test?.content(platform, product) ?: product
-        test?.onShow(window, root, app) { close(0) }
+        test?.onShow(window, root, app)
 
         // Closing is the app's from now on, no longer the start's.
         window.onClose = { close(0) }
@@ -699,7 +707,8 @@ private class DesktopApp(
 
     /**
      * Exits with [code] as the earlier releases did, the window gone from the screen first so the exit reads as instant:
-     * hidden at once (its place saved before). Then the playback ends and its last reports go out to the server, and the
+     * hidden at once (its place saved before), or under Wayland minimized while an engine isn't RELEASED (hiding unmaps
+     * the surface its video may still draw on). Then the playback ends and its last reports go out to the server, and the
      * trackers hear the stop ([RootSession.shutdown], [AppSession.shutdownForExit]); the engine terminates on its own
      * thread (the display restore is queued), mpv and the display are waited for, the file dialogs end, and the window
      * closes once every engine is RELEASED: a pending or abandoned video output (a native call that never returned) may
@@ -717,7 +726,7 @@ private class DesktopApp(
         }, "shutdown-deadline").apply { isDaemon = true; start() }
         uiThread.execute {
             placement?.saveOnClose()
-            window.hide()
+            if (isLinux && engines.any { it.awaitReleased(Duration.ZERO) != ReleaseOutcome.RELEASED }) window.minimize() else window.hide()
         }
         // A start from now on waits for this process to end and is the next app.
         instance?.stop()

@@ -70,12 +70,13 @@ class ThirdPartyNoticesCoverageTest {
     )
 
     /**
-     * The app's own libraries, under the app's licence (GPL-3.0, the same owner): no third-party notice. They are the
-     * `dev.edde746` group, kmp-kit's modules (desktop-platform, trackers, compose-focus, the strings runtime),
-     * mpv-build's engines (mpv-engine-core, -desktop, -android) and compose-dcomp (the desktop app's window): the app's
-     * code that moved out to be shared. mpv-build's third-party components are `dev.edde746:mpv-android` (in [notices]) and the libmpv artifacts,
-     * under the mpv-build notice; its subtitle fonts, `dev.edde746:mpv-subtitle-fonts`, are under Go Noto Current's
-     * (in [notices]).
+     * The app's own libraries, the `dev.edde746` group: the app's owner holds their copyright, so no third-party
+     * notice. kmp-kit's modules (desktop-platform, trackers, compose-focus, the strings runtime) and mpv-build's engines
+     * (mpv-engine-core, -desktop, -android) are the app's code that moved out to be shared, under the app's licence
+     * (GPL-3.0); compose-dcomp's host and shims (the desktop app's window) are a project of the owner's under
+     * Apache-2.0. mpv-build's third-party components are `dev.edde746:mpv-android` (in [notices]) and the libmpv
+     * artifacts, under the mpv-build notice; its subtitle fonts, `dev.edde746:mpv-subtitle-fonts`, are under Go Noto
+     * Current's (in [notices]).
      */
     private val firstParty = "dev.edde746:"
 

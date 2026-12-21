@@ -193,8 +193,8 @@ private class PlayKeyNode(var onPlay: () -> Unit) : Modifier.Node(), KeyInputMod
 }
 
 /**
- * The key that asks for a context menu: a keyboard's context-menu key on desktop (which Compose reports by its AWT
- * code, not as `Key.Menu`); a remote's or keyboard's menu key, or a gamepad's X or Y, on Android.
+ * The key that asks for a context menu: a keyboard's context-menu key (`Key.Menu`) on desktop; a remote's or keyboard's
+ * menu key, or a gamepad's X or Y, on Android.
  */
 internal expect val KeyEvent.isContextMenuKey: Boolean
 
@@ -233,7 +233,7 @@ private val KeyEvent.isPressKey: Boolean
 /**
  * Drops the press key ([HeldSelect]) held down as a menu opens, until it is let go: holding Select or Enter on an item
  * opens its menu ([menuGestures]), and the key, still down, repeats into the entry that takes focus, where its release
- * would press the entry. Android counts a key's repeats; desktop doesn't (AWT reports each as a new press), so the
+ * would press the entry. Android counts a key's repeats; desktop doesn't (its window reports each as a new press), so the
  * menu goes by what was down as it opened. A press that starts in the menu picks its entry as usual.
  */
 internal fun Modifier.ignoreHeldSelect(): Modifier = this then IgnoreHeldSelectElement

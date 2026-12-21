@@ -83,11 +83,13 @@ internal data class WindowPlacement(
     companion object {
         /** `sizeof(WINDOWPLACEMENT)`. */
         const val SIZE = 44
-        const val SW_HIDE = 0
         const val SW_SHOWMAXIMIZED = 3
         const val WPF_RESTORETOMAXIMIZED = 2
 
-        /** The placement in [bytes]; null unless they are a whole one. */
+        /**
+         * The placement in [bytes]; null unless they are a whole one with a restored rect of some size (a window can't
+         * open at no size: compose-dcomp refuses such a placement, and the start with it).
+         */
         fun decode(bytes: ByteArray): WindowPlacement? {
             if (bytes.size != SIZE) return null
             val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -100,7 +102,7 @@ internal data class WindowPlacement(
                 maxX = b.getInt(),
                 maxY = b.getInt(),
                 normal = PlacementRect(b.getInt(), b.getInt(), b.getInt(), b.getInt()),
-            )
+            ).takeIf { it.normal.width > 0 && it.normal.height > 0 }
         }
 
         /**
@@ -117,10 +119,10 @@ internal data class WindowPlacement(
 /**
  * The app window's place on Windows, kept across starts in `HKCU\Software\Plezy` as `WindowPlacement` (a `REG_BINARY`
  * [WindowPlacement]), the value the earlier releases kept. The window opens there ([saved]); from [track] on, a move,
- * a resize, a maximize or a restore saves it 500 ms after the last one, never while the window is fullscreen or hidden; closing
- * saves it at once ([saveOnClose]), the place from before fullscreen if the window is fullscreen then
- * ([fullscreenChanging]). A window Aero Snap arranged saves its rect on screen ([WindowPlacement.arranged]). UI thread
- * only.
+ * a resize, a maximize or a restore saves it 500 ms after the last one, never while the window is fullscreen (minimized
+ * from fullscreen too: [AppWindow.isFullscreen]) or hidden; closing saves it at once ([saveOnClose]), the place from
+ * before fullscreen if the window is fullscreen then ([fullscreenChanging]). A window Aero Snap arranged saves its rect
+ * on screen ([WindowPlacement.arranged]). UI thread only.
  */
 internal class WindowsWindowPlacement(private val window: AppWindow) {
     private var beforeFullscreen: WindowPlacement? = null

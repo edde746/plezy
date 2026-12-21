@@ -655,6 +655,24 @@ jobs:
           java-version: ${{ matrix.java_version }}
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
+      # The JDKs are the ones installed above and no others, the app's runtime among them: Gradle finds them through
+      # installations.fromEnv (setup-java's JAVA_HOME_<major>_<ARCH>), detects and provisions none (the user home's
+      # gradle.properties, so no -P argument that PowerShell could split at a dot).
+      - name: Pin the JDKs
+        env:
+          ARCH_NAME: ${{ matrix.arch == 'arm64' && 'ARM64' || 'X64' }}
+        run: |
+          $homes = "JAVA_HOME_25_$env:ARCH_NAME", "JAVA_HOME_27_$env:ARCH_NAME"
+          foreach ($name in $homes) {
+            if (-not [Environment]::GetEnvironmentVariable($name)) { throw "setup-java set no $name" }
+          }
+          New-Item -ItemType Directory -Force (Join-Path $env:USERPROFILE ".gradle") | Out-Null
+          Add-Content -Path (Join-Path $env:USERPROFILE ".gradle\gradle.properties") -Value @(
+            "org.gradle.java.installations.fromEnv=$($homes -join ',')"
+            "org.gradle.java.installations.auto-detect=false"
+            "org.gradle.java.installations.auto-download=false"
+          )
+
       # The sideloaded build (the default flavor): the installer's and the portable archives'. Each image carries the
       # licence texts of the Windows app and libmpv's; the packaging scripts check them and each image's flavor.
       # PLEZY_FLAVOR is an environment variable, as PLEZY_ANDROID: PowerShell can split a -Pplezy.* argument at the dot.
@@ -833,8 +851,13 @@ jobs:
             27.0.0+35
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
 
+      # The JDKs are the ones installed above and no others, the app's runtime among them: Gradle finds them through
+      # installations.fromEnv (setup-java's JAVA_HOME_<major>_<ARCH>) and detects and provisions none.
       - name: Build the app image
-        run: ./gradlew --console=plain :app-desktop:createReleaseDistributable
+        run: >
+          ./gradlew --console=plain -Porg.gradle.java.installations.fromEnv="JAVA_HOME_25_${ARCH^^},JAVA_HOME_27_${ARCH^^}"
+          -Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.auto-download=false
+          :app-desktop:createReleaseDistributable
 
       # libmpv's unstripped copy (mpv-build's, pinned in mpv-build.lock.json, matched by build ID).
       - name: Upload native symbols
