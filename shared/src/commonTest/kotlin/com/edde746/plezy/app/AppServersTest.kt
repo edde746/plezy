@@ -11,7 +11,10 @@ import com.edde746.plezy.presentation.browse.PLAY_EXTERNAL
 import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.data.connections.ConnectionStore
+import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.connections.StoredConnection
+import com.edde746.plezy.data.inMemoryDatabase
+import com.edde746.plezy.downloads.ObservedDriver
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.jellyfin.JellyfinTestServer
@@ -47,6 +50,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -348,6 +352,39 @@ class AppServersTest {
         assertTrue(app.navigator.back())
         runCurrent()
         assertEquals(covered + 1, continueWatchingFetches())
+        app.close()
+    }
+
+    /** Home drawn anew for each profile switched to reads Show Server Name on Hubs through one observer, not one each. */
+    @Test
+    fun homeDrawnForEachProfileObservesTheServerNameSettingOnce() = runTest {
+        var reads = 0
+        val factory = inMemoryDatabase()
+        val data = LocalData(
+            { schema ->
+                ObservedDriver(factory.createDriver(schema)) { sql, args ->
+                    if ("device_setting" in sql && args == listOf(AppSettings.showServerNameOnHubs.key)) reads++
+                }
+            },
+            { 1_790_000_000_000L }, StandardTestDispatcher(testScheduler), {}, null,
+        )
+        data.profiles.upsert(LocalProfile(id = "profile-a", displayName = "A", createdAt = 0))
+        data.profiles.upsert(LocalProfile(id = "profile-b", displayName = "B", createdAt = 0))
+        ProfileIdentity(data).setActiveProfileId("profile-a")
+        val app = AppSession(testGraph(data), FakeAppPlatform())
+        app.profiles.hydrated.first { it }
+        assertNotNull(app.home(Route.Home))
+        for (id in listOf("profile-b", "profile-a")) {
+            app.profiles.switchProfile(app.profiles.profiles.value.single { it.id == id }) { _, _ -> null }
+            app.awaitScreensFor(id)
+            assertNotNull(app.home(Route.Home))
+        }
+        runCurrent()
+
+        reads = 0
+        data.deviceSettings.set(AppSettings.showServerNameOnHubs, true)
+        runCurrent()
+        assertEquals(1, reads)
         app.close()
     }
 

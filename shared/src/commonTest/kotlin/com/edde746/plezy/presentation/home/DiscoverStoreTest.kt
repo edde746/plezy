@@ -1312,6 +1312,30 @@ class HomeStoreTest {
     }
 
     /**
+     * Home closed with its refresh asked but not yet started (a profile switch in the same turn), or asked once closed,
+     * stops refreshing: a pull to refresh waiting on it ends.
+     */
+    @Test
+    fun aHomeClosedBeforeItsRefreshStartsStopsRefreshing() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("a")) }
+        f.store.load().await()
+        // A dispatcher that queues the refresh's start, as the main thread's does.
+        val home = home(f, scope = backgroundScope)
+        runCurrent()
+
+        home.refresh()
+        assertTrue(home.refreshing.value)
+        home.close()
+        runCurrent()
+        assertFalse(home.refreshing.value)
+
+        home.refresh()
+        runCurrent()
+        assertFalse(home.refreshing.value)
+    }
+
+    /**
      * A server failing beside one that answers shows as a notice naming it beside the rows; its Retry spins while the
      * pass runs, the notice and the rows staying, and goes once the server's rows come in.
      */

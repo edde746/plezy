@@ -1116,6 +1116,7 @@ class AppSession(
     }.stateIn(scope, SharingStarted.Eagerly, CardOptions())
 
     private val useGlobalHubs = setting(AppSettings.useGlobalHubs)
+    private val showServerNameOnHubs = setting(AppSettings.showServerNameOnHubs)
     private val mutableDiscover = MutableStateFlow(newDiscover(profiles.active.value?.id))
 
     /** Home's data for the active profile: a new store for each profile, the last one closed. */
@@ -1367,7 +1368,7 @@ class AppSession(
                 discover,
                 servers.store::client,
                 cardOptions,
-                setting(AppSettings.showServerNameOnHubs),
+                showServerNameOnHubs,
                 servers.watchState,
                 mediaActions,
                 navigator,
