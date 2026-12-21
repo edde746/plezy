@@ -6,6 +6,10 @@ import com.edde746.plezy.backend.rowsReadByACancelledMapping
 import com.edde746.plezy.model.LibraryQuery
 import com.edde746.plezy.model.ServerId
 import io.ktor.client.request.HttpRequestData
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
@@ -412,6 +416,43 @@ class PlexClientBrowseTest {
 
         assertTrue(items.isEmpty())
         assertEquals(listOf("/library/sections"), requests.map { it.url.encodedPath })
+        client.close()
+    }
+
+    @Test
+    fun `continue watching stays unscoped when the sections lookup fails`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ request ->
+            requests += request
+            if (request.url.encodedPath == "/library/sections") jsonResponse("{}", 500)
+            else jsonResponse("""{"MediaContainer":{"Hub":[{"key":"c","title":"C","Metadata":[${movie("m1")}]}]}}""")
+        })
+
+        val items = client.fetchContinueWatching(count = 20, excludedLibraryIds = setOf("2"))
+
+        assertEquals(listOf("m1"), items.map { it.id })
+        assertNull(requests.single { it.url.encodedPath == "/hubs" }.url.parameters["contentDirectoryID"])
+        client.close()
+    }
+
+    @Test
+    fun `continue watching cancelled during the sections lookup stays cancelled`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val sectionsAsked = CompletableDeferred<Unit>()
+        val client = testPlexClient({ request ->
+            requests += request
+            if (request.url.encodedPath == "/library/sections") {
+                sectionsAsked.complete(Unit)
+                awaitCancellation()
+            }
+            jsonResponse("""{"MediaContainer":{"Hub":[{"key":"c","title":"C","Metadata":[${movie("m1")}]}]}}""")
+        })
+        val fetch = launch { client.fetchContinueWatching(count = 20, excludedLibraryIds = setOf("2")) }
+        sectionsAsked.await()
+
+        fetch.cancelAndJoin()
+
+        assertTrue(requests.none { it.url.encodedPath == "/hubs" })
         client.close()
     }
 
