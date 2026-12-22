@@ -105,6 +105,9 @@ private class LayoutProbeNode(var name: String, var reportsFocus: Boolean) :
 
     override fun onDetach() {
         probe?.place(name, null)
+        // Gone with its focus: it hears of the loss only once detached.
+        if (focused && reportsFocus) probe?.focus(name, false)
+        focused = false
         probe = null
     }
 }

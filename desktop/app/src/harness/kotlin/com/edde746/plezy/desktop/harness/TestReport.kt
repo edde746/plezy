@@ -187,8 +187,15 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
         )
     }
 
-    /** The named control that has keyboard focus, as [probe] last heard; null while none has. */
-    @Volatile private var focused: String? = null
+    /**
+     * The named controls that have focus, as [probe] heard, the last to take it last: a menu's popup has a focus of its
+     * own, over the window's, which stays on the control that opened it. The UI thread's.
+     */
+    private val focusedNames = LinkedHashSet<String>()
+
+    /** The named control that has keyboard focus (the last of [focusedNames]); null while none has. */
+    @Volatile var focused: String? = null
+        private set
 
     /**
      * Collects the positions of the controls the UI names ([com.edde746.plezy.ui.probe.layoutProbe]) and which of them
@@ -201,7 +208,9 @@ internal class TestReport(private val path: Path) : ExternalPlayersObserver {
         }
 
         override fun focus(name: String, focused: Boolean) {
-            if (focused) this@TestReport.focused = name else if (this@TestReport.focused == name) this@TestReport.focused = null
+            focusedNames -= name
+            if (focused) focusedNames += name
+            this@TestReport.focused = focusedNames.lastOrNull()
         }
     }
 
