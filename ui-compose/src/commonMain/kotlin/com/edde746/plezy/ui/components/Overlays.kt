@@ -127,6 +127,7 @@ import com.edde746.plezy.ui.focus.desktopApp
 import dev.edde746.focus.FocusHost
 import dev.edde746.focus.FocusHostBox
 import dev.edde746.focus.FocusOpener
+import dev.edde746.focus.focusGate
 import dev.edde746.focus.focusHomeGroup
 import dev.edde746.focus.focusEntry
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -147,10 +148,17 @@ import kotlinx.coroutines.launch
  *
  * Focus an overlay held goes back, once it closes, to the control that had focus as it opened ([opener]), or, when that
  * control is gone, to the control nearest its place on its screen; never to the navigation ([closed]): compose-focus's
- * [FocusHost], which a dialog or sheet covers ([entries]) and a [TopOverlay] holds while it has focus ([topHasFocus]).
+ * [FocusHost], which an open dialog or sheet covers ([entries]) and a [TopOverlay] holds while it has focus
+ * ([topHasFocus]).
  */
 internal class OverlayHost {
-    val entries = mutableStateListOf<@Composable () -> Unit>()
+    /** A dialog or sheet drawn over the app: [open] until it closes, while a sheet still slides away. */
+    class Entry(val open: () -> Boolean, val content: @Composable () -> Unit)
+
+    val entries = mutableStateListOf<Entry>()
+
+    /** The newest dialog or sheet still open, the one on top; null: none covers the app. */
+    val covering: Entry? get() = entries.lastOrNull { it.open() }
 
     /** The [TopOverlay]s, drawn over [entries], newest on top. */
     val tops = mutableStateListOf<@Composable () -> Unit>()
@@ -171,7 +179,7 @@ internal class OverlayHost {
     val shoulderKeys = ShoulderKeys(TabNavigation())
 
     /** The focus of the app and its overlays. */
-    val focus = FocusHost(covered = { entries.isNotEmpty() }, overlayFocused = { topHasFocus })
+    val focus = FocusHost(covered = { covering != null }, overlayFocused = { topHasFocus })
 
     /** Where focus goes back to from an overlay opening now ([FocusHost.opener]). */
     fun opener(): FocusOpener? = focus.opener()
@@ -187,8 +195,8 @@ internal val LocalOverlayHost = staticCompositionLocalOf<OverlayHost?> { null }
  * once around the app ([com.edde746.plezy.ui.app.PlezyFrame]). An overlay that closes gives focus back to the
  * control that opened it ([OverlayHost.closed]). The content and the overlays share the window's Back key press
  * ([LocalBackPress]) and know the press key held down ([LocalHeldSelect]). A screen reader reaches only the newest
- * dialog or sheet: what lies under it (the app, an earlier one) has no semantics while it is open, as the scrim keeps
- * touch and focus from it.
+ * open dialog or sheet: what lies under it (the app, an earlier one) has no semantics while it is open, as the scrim
+ * keeps touch and focus from it, nor has a sheet sliding away.
  */
 @Composable
 internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -201,9 +209,10 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
             modifier.onPreviewKeyEvent(heldSelect::watch).onKeyEvent(host.shoulderKeys::onKey)
                 .pointerInput(host) { mouseBackButton { host.mouseBack?.invoke() } },
             overlays = {
-                for ((index, entry) in host.entries.withIndex()) {
+                val covering = host.covering
+                for (entry in host.entries) {
                     key(entry) {
-                        Box(if (index == host.entries.lastIndex) Modifier else Modifier.clearAndSetSemantics { }) { entry() }
+                        Box(if (entry === covering) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
                     }
                 }
                 for (top in host.tops) key(top) { top() }
@@ -227,14 +236,15 @@ private suspend fun PointerInputScope.mouseBackButton(onPress: () -> Unit) {
 
 /**
  * Draws [overlay] in the [LocalOverlayHost] while this is composed (in place when there is none: tests). [overlay] gets
- * whether it is the newest overlay, the one on top (not while a [TopOverlay] has focus), and the [OverlayPass] it runs
- * its content with ([ForPass]). Composed on each pass of the screen that shows the overlay, however little else
+ * whether it is the newest open overlay, the one on top (not while a [TopOverlay] has focus), and the [OverlayPass] it
+ * runs its content with ([ForPass]). Composed on each pass of the screen that shows the overlay, however little else
  * changed: new values in the content are all that pass may bring. The host composes it at the app's root, in the
- * colours of where it opens ([ColorsTheme]: the player's sheets in [OnVideoTheme]'s white).
+ * colours of where it opens ([ColorsTheme]: the player's sheets in [OnVideoTheme]'s white). [open]: it hasn't closed; a
+ * sheet sliding away, focus back on its opener, covers the app no more, so a screen its pick opened takes focus at once.
  */
 @NonSkippableComposable
 @Composable
-private fun HostedOverlay(overlay: @Composable (isTop: () -> Boolean, pass: OverlayPass) -> Unit) {
+private fun HostedOverlay(open: () -> Boolean = { true }, overlay: @Composable (isTop: () -> Boolean, pass: OverlayPass) -> Unit) {
     val host = LocalOverlayHost.current
     if (host == null) {
         overlay({ true }, InPlacePass)
@@ -244,8 +254,8 @@ private fun HostedOverlay(overlay: @Composable (isTop: () -> Boolean, pass: Over
     val colors = rememberUpdatedState(LocalPlezyColors.current)
     val pass = rememberOverlayPass()
     DisposableEffect(host) {
-        lateinit var entry: @Composable () -> Unit
-        entry = { ColorsTheme(colors.value) { current.value({ host.entries.lastOrNull() === entry && !host.topHasFocus }, pass.value) } }
+        lateinit var entry: OverlayHost.Entry
+        entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value({ host.covering === entry && !host.topHasFocus }, pass.value) } }
         host.entries += entry
         onDispose { host.entries -= entry }
     }
@@ -604,22 +614,33 @@ fun PlezySheet(
     val focus = remember { SheetFocus() }
     val host = LocalOverlayHost.current
     // Opening: the element that has focus now, before anything in the sheet takes it, is where it goes back to.
-    if (visible && !shown.targetState) focus.opener = host?.opener()
+    if (visible && !shown.targetState) {
+        focus.opener = host?.opener()
+        focus.returned = false
+    }
     val closing = !visible && shown.targetState
     shown.targetState = visible
-    // Closing with focus (an entry picked, Back): focus goes back now, while the sheet's focused control is still there
-    // to leave. Left to go with the control once the sheet has slid away, it drops, and Android hands it to the
-    // window's first element, the navigation, where it would stay.
-    if (closing && focus.held && host != null) SideEffect { host.closed(focus.opener, held = true) }
+    // Closing (an entry picked, Back): focus goes back now, while the sheet's focused control is still there to leave.
+    // Left to go with the control once the sheet has slid away, it drops, and Android hands it to the window's first
+    // element, the navigation, where it would stay. Back on its opener, the sheet has closed: told again as it leaves, it
+    // would end the request for focus of a screen its pick opened. An opener gone from the screen (a card a refresh took
+    // out under its menu) may be back by the time the sheet leaves: focus waits for it until then.
+    if (closing && host != null) {
+        SideEffect {
+            host.closed(focus.opener, focus.held)
+            focus.returned = focus.opener == null || host.opener() != null
+        }
+    }
     if (!visible && !shown.currentState && shown.isIdle) return
-    HostedOverlay { isTop, pass ->
+    HostedOverlay(open = { shown.targetState || !focus.returned }) { isTop, pass ->
         SheetFrame(shown, focus, onDismiss, onBack, modifier, title, contentTitle, label, header, dockInLandscape, initialFocus, probe, bottom, isTop, pass, content)
     }
     DisposableEffect(host) {
         onDispose {
+            if (!shown.targetState && focus.returned) return@onDispose
             // No longer composed while open (its caller dropped it): closing, so the trap lets focus leave it.
             shown.targetState = false
-            // Focus back to the app once the sheet has gone (dismissed, or no longer composed).
+            // Focus back to the app once the sheet has gone.
             host?.closed(focus.opener, focus.held)
         }
     }
@@ -707,7 +728,8 @@ private fun SheetFrame(
         val trap = Modifier
             // Clicks on the sheet stay on it; directional and Tab moves never leave it while it is open and on top. Once
             // it is closing, focus may leave (the player that took the Streams sheet's place asks for it at once), and so
-            // it may for an overlay opened over it (a row's menu on TV) or a line over it that takes it ([TopOverlay]).
+            // it may for an overlay opened over it (a row's menu on TV) or a line over it that takes it ([TopOverlay]);
+            // none comes back in.
             .pointerInput(Unit) { detectTapGestures { } }
             .semantics {
                 if (label != null) paneTitle = label
@@ -717,6 +739,7 @@ private fun SheetFrame(
             .ignoreHeldSelect()
             .onFocusChanged { focus.held = it.hasFocus }
             .onKeyEvent { event -> shown.targetState && press.handle(event, back) }
+            .focusGate { shown.targetState }
             // The sheet itself, which holds focus while none of its controls can take it; moves from it enter them.
             .focusRequester(focus.sheet)
             .focusProperties { onExit = { if (shown.targetState && isTop()) cancelFocusChange() } }
@@ -806,14 +829,15 @@ private fun SheetFrame(
 }
 
 /**
- * A sheet's focus: the sheet itself, its controls (the group of them), whether focus is in it, and where it goes back
- * to once the sheet is gone ([OverlayHost.opener]).
+ * A sheet's focus: the sheet itself, its controls (the group of them), whether focus is in it, where it goes back to once
+ * the sheet is gone ([OverlayHost.opener]), and whether it is back on a control as the sheet slides away.
  */
 private class SheetFocus {
     val sheet = FocusRequester()
     val controls = FocusRequester()
     var held by mutableStateOf(false)
     var opener: FocusOpener? = null
+    var returned by mutableStateOf(false)
 
     /** Focus to [initial] (while its control is shown), else the first control, else the sheet itself. */
     fun take(initial: FocusRequester?) {
