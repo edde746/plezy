@@ -79,7 +79,6 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
-import com.edde746.plezy.presentation.browse.followFocus
 import com.edde746.plezy.presentation.home.HomeUiState
 import com.edde746.plezy.presentation.home.LibraryShortcutUi
 import com.edde746.plezy.presentation.navigation.Route
@@ -192,8 +191,7 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
  * hubs), and the list goes back to its top ([KeepAtTop]). Focus a key took elsewhere (the shortcuts, the navigation)
  * stays there, and a Home under another screen or tab takes none until it is on view again ([RestoreFocus]). In touch
  * mode nothing is focused, on TV too (a phone in its TV layout); the key that ends the touch brings focus to that same
- * first card. A card a refresh took while focus was in its menu gives focus to the one in its place as the menu closes
- * ([replacementCard]). Up from the first hub goes to the shortcuts (to the notice's Retry when it shows, and from there to the
+ * first card. Up from the first hub goes to the shortcuts (to the notice's Retry when it shows, and from there to the
  * shortcuts), Down from the shortcuts to the first hub's first card (to Retry first).
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -222,7 +220,6 @@ internal fun HomeContent(
     val shelves = remember(continueWatching, hubs) { listOfNotNull(continueWatching) + hubs }
     val currentShelves by rememberUpdatedState(shelves)
     val firstCard = shelves.firstOrNull()?.let(::firstKey)
-    val replacement = replacementCard(shelves, memory)
     val loading = state.load == LoadState.LOADING
     Box(
         modifier
@@ -323,7 +320,7 @@ internal fun HomeContent(
     }
     // In touch mode (a phone, or after a tap or a click) the cards take no focus, as Android focuses nothing while the
     // user touches the screen; the key that ends the touch brings focus to the first card.
-    RestoreFocus(memory, ready = firstCard != null, fallback = replacement ?: firstCard, remembered = { !appearance.tv || keyed })
+    RestoreFocus(memory, ready = firstCard != null, fallback = firstCard, remembered = { !appearance.tv || keyed })
 }
 
 /**
@@ -367,58 +364,6 @@ private fun cardKey(hub: HubUi, card: MediaCardUi) = "${hub.id}/${card.id}"
 
 /** The focus key of [hub]'s first card; null while it has none. */
 private fun firstKey(hub: HubUi): String? = hub.items.firstOrNull()?.let { cardKey(hub, it) }
-
-/**
- * The focus key of the card in the place of the one focused last ([memory]), once a refresh of [shelves] took that one
- * ([keyInPlaceOf]); null while it is there. A shelf hands on only focus it has ([com.edde746.plezy.ui.components.ShelfRow]):
- * focus in a card's menu comes back through the memory, whose fallback this is ([RestoreFocus]). Unlike focus on Home's
- * first card, focus that came to it isn't Home's to move ([FocusMemory.endPlacement]).
- */
-@Composable
-private fun replacementCard(shelves: List<HubUi>, memory: FocusMemory): String? {
-    val shown = remember { ShownCards() }
-    if (shelves === shown.shelves) return shown.replacement
-    val last = memory.lastFocused
-    val returned = memory.focusPlaced && last == shown.replacement
-    val replacement = when {
-        last == null || memory.focusPlaced && !returned || shelves.any { hub -> hub.items.any { cardKey(hub, it) == last } } -> null
-        // Taken by an earlier refresh, focus still away: on from the card in its place.
-        else -> keyInPlaceOf(shown.replacement?.takeIf { last == shown.last } ?: last, shown.shelves, shelves)
-    }
-    SideEffect {
-        if (returned) memory.endPlacement()
-        shown.shelves = shelves
-        shown.last = last
-        shown.replacement = replacement
-    }
-    return replacement
-}
-
-/** What [replacementCard] last saw: the shelves, the key focused last and that of the card in its place, once it is gone. */
-private class ShownCards {
-    var shelves: List<HubUi> = emptyList()
-    var last: String? = null
-    var replacement: String? = null
-}
-
-/**
- * The focus key among the shelves [after] a refresh of the card in the place of [key]'s among those [before]: on its
- * shelf the card focus follows ([followFocus]), else the one now at its position, the last at the shelf's end; its
- * shelf gone, the first card of the next shelf, else of the one before. Null where [key] is no card's.
- */
-private fun keyInPlaceOf(key: String, before: List<HubUi>, after: List<HubUi>): String? {
-    val at = before.indexOfFirst { hub -> hub.items.any { cardKey(hub, it) == key } }
-    if (at == -1) return null
-    val left = after.filter { it.items.isNotEmpty() }.associateBy { it.id }
-    val shelf = before[at]
-    left[shelf.id]?.let { hub ->
-        val index = shelf.items.indexOfFirst { cardKey(shelf, it) == key }
-        val followed = followFocus(hub.items, shelf.items[index], null).index
-        return cardKey(hub, hub.items[if (followed != -1) followed else index.coerceAtMost(hub.items.lastIndex)])
-    }
-    val nearest = before.drop(at + 1).firstNotNullOfOrNull { left[it.id] } ?: before.take(at).asReversed().firstNotNullOfOrNull { left[it.id] }
-    return nearest?.let(::firstKey)
-}
 
 /**
  * The card whose backdrop Home shows: the latest copy among [shelves] of the card focus last rested on ([focused], its
