@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
@@ -42,6 +44,8 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.presentation.catalog.CatalogMenuAction
+import com.edde746.plezy.presentation.catalog.CatalogMenuEntry
 import com.edde746.plezy.presentation.explore.CatalogSearchBody
 import com.edde746.plezy.presentation.explore.ExploreBody
 import com.edde746.plezy.presentation.explore.ExploreRow
@@ -187,6 +191,16 @@ class ExploreScreenTest {
         onNodeWithContentDescription("Shelf Movie").assertIsFocused()
     }
 
+    /** A card's menu gives focus back to the card as it closes, not to the first shelf's first card. */
+    @Test
+    fun aClosedMenuGivesFocusBackToItsCard() = runComposeUiTest {
+        exploreOnView { uiState(body = ExploreBody.Rows(listOf(shelf("Alpha", "Bravo", "Charlie")))) }
+        openTheMenuOfTheSecondCard()
+        key(Key.Escape)
+        onNodeWithText("View details").assertDoesNotExist()
+        onNodeWithContentDescription("Bravo").assertIsFocused()
+    }
+
     /**
      * With focus outside Explore (on the navigation, which was clicked to open it), a click on the search field gives
      * the field focus, so what is typed next lands in it; it isn't sent on to the first shelf as focus coming in is.
@@ -199,6 +213,14 @@ class ExploreScreenTest {
         onNode(hasSetTextAction()).performMouseInput { click(center) }
         waitForIdle()
         onNode(hasSetTextAction()).assertIsFocused()
+    }
+
+    /** Right from the first card, Alpha, then the second's, Bravo's, long press: its menu, focus on its entry. */
+    private fun ComposeUiTest.openTheMenuOfTheSecondCard() {
+        onNodeWithContentDescription("Alpha").assertIsFocused()
+        key(Key.DirectionRight)
+        onNodeWithContentDescription("Bravo").assertIsFocused().performSemanticsAction(SemanticsActions.OnLongClick)
+        onNodeWithText("View details").assertIsFocused()
     }
 
     private fun ComposeUiTest.key(key: Key) {
@@ -279,8 +301,8 @@ class ExploreScreenTest {
 
     private fun item(title: String) = CatalogItem(CatalogSourceId.TRAKT, MediaKind.MOVIE, title, CatalogItemIds(tmdb = title.hashCode()))
 
-    private fun shelf() = ExploreRow(
-        MediaHub("explore:trakt:trending", "Trending Movies", "movie", listOf(item("Shelf Movie").toMediaItem()), size = 1),
+    private fun shelf(vararg titles: String = arrayOf("Shelf Movie")) = ExploreRow(
+        MediaHub("explore:trakt:trending", "Trending Movies", "movie", titles.map { item(it).toMediaItem() }, size = titles.size),
         ExploreRowIcon.TRENDING,
     )
 
@@ -317,7 +339,7 @@ class ExploreScreenTest {
 
     private fun actions() = CatalogCardActions(
         open = { calls += "open:${it.title}" },
-        menuEntries = { emptyList() },
+        menuEntries = { listOf(CatalogMenuEntry("View details", CatalogMenuAction.ViewDetails)) },
         runMenu = { _, _ -> null },
     )
 

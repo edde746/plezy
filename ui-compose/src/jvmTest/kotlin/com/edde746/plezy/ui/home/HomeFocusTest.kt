@@ -255,6 +255,26 @@ class HomeFocusTest {
         onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
     }
 
+    /** The refresh landing as the menu closes: focus goes to the card in the gone one's place, never by Home's first card. */
+    @Test
+    fun aRefreshTakingACardAsItsMenuClosesNeverPutsFocusOnTheFirstCard() = runComposeUiTest {
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Resume")
+        home()
+        repeat(2) { key(Key.DirectionDown) }
+        key(Key.DirectionRight)
+        menuFor = "Bravo"
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+
+        mainClock.autoAdvance = false
+        menuFor = null
+        recent = hub("recent", "Recently Added", "Alpha", "Charlie")
+        repeat(30) {
+            mainClock.advanceTimeByFrame()
+            onNode(card("Resume"), useUnmergedTree = true).assertIsNotFocused()
+        }
+        onNode(card("Charlie"), useUnmergedTree = true).assertIsFocused()
+    }
+
     /**
      * Continue Watching moving the card just played to the front keeps focus on that card, in view, and Right goes on to
      * its new neighbour.
