@@ -4,7 +4,6 @@ import com.edde746.plezy.data.tracker.TrackerAccount
 import com.edde746.plezy.data.tracker.TrackerAccountRepository
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.profiles.profileUserScope
-import dev.edde746.trackers.ratings.TrackerRatingsProvider
 import dev.edde746.trackers.ratings.TrackerRatingsSource
 import dev.edde746.trackers.DeviceCodeGrant
 import dev.edde746.trackers.DeviceCodePoller
@@ -77,7 +76,7 @@ class TrackerBinding internal constructor(
 
     internal val tracker: Tracker = provider.tracker(credentials)
 
-    internal val ratings: TrackerRatingsSource? by lazy { (provider as? TrackerRatingsProvider)?.ratings(credentials) }
+    internal val ratings: TrackerRatingsSource by lazy { provider.ratings(credentials) }
 
     override fun toString(): String = "TrackerBinding(${service.id}, connectedAt=$connectedAt)"
 }
@@ -220,11 +219,11 @@ class TrackerAccounts internal constructor(
     }
 
     /**
-     * The public scores the profile's connections read, in [TrackerService] order: one source per connected service
-     * that has them, the same instance as long as its sign-in lasts.
+     * The public scores the profile's connections read, in [TrackerService] order: one source per connected service,
+     * the same instance as long as its sign-in lasts.
      */
     internal fun ratingsSources(profileId: String): Flow<List<TrackerRatingsSource>> = bindings(profileId).map { list ->
-        list.sortedBy { TrackerService.entries.indexOf(it.service) }.mapNotNull { it.ratings }
+        list.sortedBy { it.service }.map { it.ratings }
     }
 
     /** Clears the sessions no connection uses any more: a connection gone takes its session with it. */
@@ -489,14 +488,18 @@ class TrackerAccounts internal constructor(
             }
         }
 
-        /** [held] refreshed at the service, kept (see [persist]) before it is returned. Call with [refreshing] held. */
-        private suspend fun refresh(held: TrackerSession, refresher: TokenRefresher): String {
+        /**
+         * [held] refreshed at the service, kept (see [persist]) before it is returned, to the end even when the caller
+         * is cancelled meanwhile: the service spends a rotated refresh token as it answers, so a new session dropped on
+         * its way to the store would lose the connection. Call with [refreshing] held.
+         */
+        private suspend fun refresh(held: TrackerSession, refresher: TokenRefresher): String = withContext(NonCancellable) {
             val next = refresher.refresh(held)
-            // Held at once: a rotated refresh token is spent, so the next refresh needs this one even if keeping it fails.
+            // Held at once: the next refresh needs this one even if keeping it fails.
             session = next
             persist()
             Log.d(TAG) { "${service.id} token refreshed" }
-            return next.accessToken
+            next.accessToken
         }
 
         /**

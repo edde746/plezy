@@ -56,7 +56,7 @@ data class TitleIds(
 /**
  * The score as the detail pages show it: on the 0–10 scale, under Plezy's source key (`rottenTomatoesCritic`,
  * `rottenTomatoesAudience`, `imdb`, `tmdb`, `metacritic`, `letterboxd`, `trakt`, `simkl`, `mal`, `anilist`); `null`
- * for a source Plezy doesn't show.
+ * for a score [MediaRatingSource.fromScale] doesn't take.
  */
 internal fun TitleRating.toMediaRating(): MediaRatingSource? {
     val key = when (source) {
@@ -70,7 +70,6 @@ internal fun TitleRating.toMediaRating(): MediaRatingSource? {
         RatingSource.SIMKL -> "simkl"
         RatingSource.MYANIMELIST -> "mal"
         RatingSource.ANILIST -> "anilist"
-        else -> return null
     }
     return MediaRatingSource.fromScale(key, value, source.scale, votes)
 }

@@ -87,7 +87,6 @@ fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp
         TrackerService.MDBLIST -> RatingLogos.MdbList
         TrackerService.MYANIMELIST -> RatingLogos.MyAnimeList
         TrackerService.ANILIST -> RatingLogos.AniList
-        else -> return
     }
     TintedMark(mark, modifier.size(size), tint)
 }

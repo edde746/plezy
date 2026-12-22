@@ -1,6 +1,7 @@
 package com.edde746.plezy.ui.components
 
-import dev.edde746.focus.FocusOpener
+import dev.edde746.focus.FocusLayer
+import dev.edde746.focus.rememberFocusLayerState
 import androidx.collection.intListOf
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -59,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -560,8 +560,8 @@ internal fun MenuSectionTitle(text: String) {
  * in ([menuAtAnchor]), inside the window's safe area ([InSafeArea]: clear of the status and navigation bars, a display
  * cutout and the keyboard) and [MenuMargin] clear of that area's top and bottom; a longer menu scrolls inside that
  * height, with a thumb down its end that says so ([scrollThumb]), and the arrow keys walk its entries. Closed while it
- * has focus (Esc, an entry picked), it gives focus back to the control that had it as it opened ([OverlayHost.closed]),
- * as a sheet does. On the desktop it then leaves at once: Material's menu stays for its scale spring to settle,
+ * has focus (Esc, an entry picked), it gives focus back to the control that had it as it opened (a [FocusLayer] that
+ * isn't modal), as a sheet does. On the desktop it then leaves at once: Material's menu stays for its scale spring to settle,
  * invisible within a frame but still taking the pointer, so the element under the pointer would show its hover only
  * once that had settled. Elsewhere (touch: no hover) it keeps Material's exit.
  */
@@ -572,23 +572,18 @@ fun PlezyDropdownMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifi
     if (expanded) mounted = true
     if (!mounted) return
     val window = LocalWindowSize.current
-    val host = LocalOverlayHost.current
     val focus = remember { MenuFocus() }
-    // Opening: the control that has focus now, before an entry takes it, is where it goes back to.
-    if (expanded && !focus.open) {
-        focus.opener = host?.opener()
-        focus.pin.reset()
-    }
+    if (expanded && !focus.open) focus.pin.reset()
     val closing = !expanded && focus.open
     focus.open = expanded
-    // Closing with focus: back to the opener now, while the menu's window still has it; once that window has gone, the
-    // app's window would be left with no focused control. On the desktop the menu then leaves, the next composition.
-    if (closing) {
+    // Opening: the control that has focus now, before an entry takes it, is where it goes back to. Closing with focus:
+    // back to it at once, while the menu's window still has it; once that window has gone, the app's window would be
+    // left with no focused control.
+    val layer = rememberFocusLayerState(modal = false, open = expanded)
+    // On the desktop the menu then leaves, the next composition.
+    if (closing && desktopApp) {
         val scope = currentRecomposeScope
-        SideEffect {
-            if (focus.held && host != null) host.closed(focus.opener, held = true)
-            if (desktopApp) scope.invalidate()
-        }
+        SideEffect { scope.invalidate() }
     }
     if (desktopApp && !expanded && !closing) return
     DropdownMenuPopup(
@@ -598,19 +593,20 @@ fun PlezyDropdownMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifi
     ) {
         Surface(shape = MaterialTheme.shapes.medium, color = PlezyColors.SurfaceHighest, shadowElevation = MenuDefaults.ShadowElevation) {
             val scroll = rememberScrollState()
-            Column(
-                modifier
-                    .maxHeightOf(window, focus.pin)
-                    .onFocusChanged { focus.held = it.hasFocus }
-                    .ignoreHeldSelect()
-                    .arrowKeyFocus()
-                    .padding(vertical = 8.dp)
-                    .widthIn(min = MenuMinWidth)
-                    .width(IntrinsicSize.Max)
-                    .scrollThumb(scroll, MaterialTheme.colorScheme.onSurfaceVariant)
-                    .verticalScroll(scroll),
-                content = content,
-            )
+            FocusLayer(layer) {
+                Column(
+                    modifier
+                        .maxHeightOf(window, focus.pin)
+                        .ignoreHeldSelect()
+                        .arrowKeyFocus()
+                        .padding(vertical = 8.dp)
+                        .widthIn(min = MenuMinWidth)
+                        .width(IntrinsicSize.Max)
+                        .scrollThumb(scroll, MaterialTheme.colorScheme.onSurfaceVariant)
+                        .verticalScroll(scroll),
+                    content = content,
+                )
+            }
         }
     }
 }
@@ -637,11 +633,9 @@ private val ThumbWidth = 4.dp
 private val ThumbInset = 4.dp
 private val ThumbMinLength = 24.dp
 
-/** A [PlezyDropdownMenu]'s focus: whether it is [open], the [opener] focus goes back to, whether it [held] focus; its [pin]. */
+/** A [PlezyDropdownMenu]'s state: whether it is [open]; its [pin]. */
 private class MenuFocus {
     var open = false
-    var opener: FocusOpener? = null
-    var held = false
     val pin = MenuPin()
 }
 

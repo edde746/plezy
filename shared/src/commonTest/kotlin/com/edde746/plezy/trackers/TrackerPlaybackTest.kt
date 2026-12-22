@@ -6,10 +6,10 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.settings.AppSettings
-import dev.edde746.trackers.TrackerService.Companion.MDBLIST
-import dev.edde746.trackers.TrackerService.Companion.MYANIMELIST
-import dev.edde746.trackers.TrackerService.Companion.SIMKL
-import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.TrackerService.MDBLIST
+import dev.edde746.trackers.TrackerService.MYANIMELIST
+import dev.edde746.trackers.TrackerService.SIMKL
+import dev.edde746.trackers.TrackerService.TRAKT
 import dev.edde746.trackers.TrackerException
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession

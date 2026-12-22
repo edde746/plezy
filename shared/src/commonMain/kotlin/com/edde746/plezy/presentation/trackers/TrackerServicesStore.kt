@@ -348,7 +348,6 @@ class TrackerServicesStore internal constructor(
             TrackerService.ANILIST -> T.services.names.anilist
             TrackerService.SIMKL -> T.services.names.simkl
             TrackerService.MDBLIST -> T.services.names.mdblist
-            else -> service.id
         }
 
         /** [url] as shown: without its scheme and trailing slashes. */

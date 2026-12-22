@@ -1,7 +1,7 @@
 package com.edde746.plezy.trackers
 
 import com.edde746.plezy.data.db.Tracker_account
-import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.TrackerService.TRAKT
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import kotlin.test.AfterTest

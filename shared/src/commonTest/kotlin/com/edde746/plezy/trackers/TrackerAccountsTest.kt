@@ -1,9 +1,9 @@
 package com.edde746.plezy.trackers
 
-import dev.edde746.trackers.TrackerService.Companion.ANILIST
-import dev.edde746.trackers.TrackerService.Companion.MYANIMELIST
-import dev.edde746.trackers.TrackerService.Companion.SIMKL
-import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.TrackerService.ANILIST
+import dev.edde746.trackers.TrackerService.MYANIMELIST
+import dev.edde746.trackers.TrackerService.SIMKL
+import dev.edde746.trackers.TrackerService.TRAKT
 import dev.edde746.trackers.DeviceCodeGrant
 import dev.edde746.trackers.DevicePoll
 import dev.edde746.trackers.OAuthRelay
@@ -135,6 +135,23 @@ class TrackerAccountsTest {
 
         // A request that was rejected with the old token later gets the new one without refreshing.
         assertEquals("trakt-access-1", credentials.refreshAfterUnauthorized("a0"))
+        assertEquals("trakt-access-1", credentials.accessToken())
+        assertEquals(1, refresher.refreshes)
+    }
+
+    @Test
+    fun aRefreshWhoseCallerIsCancelledStillKeepsTheNewSession() = runTest {
+        val f = fixture()
+        val refresher = f.refresher(TRAKT).apply { latency = 5.seconds }
+        f.connect(TRAKT)
+        val credentials = f.tracker(TRAKT).credentials
+        val caller = async { credentials.refreshAfterUnauthorized("a0") }
+        f.advance(1.seconds)
+        caller.cancel()
+        f.advance(10.seconds)
+
+        assertEquals(1, refresher.refreshes, "the refresh the service was answering went on")
+        assertEquals(listOf("trakt-access-1", "r1"), f.stored(TRAKT)?.let { listOf(it.accessToken, it.refreshToken) }, "its rotated session was kept")
         assertEquals("trakt-access-1", credentials.accessToken())
         assertEquals(1, refresher.refreshes)
     }

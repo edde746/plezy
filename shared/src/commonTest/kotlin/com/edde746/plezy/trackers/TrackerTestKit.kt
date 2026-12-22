@@ -38,6 +38,10 @@ import dev.edde746.trackers.TrackerCredentials
 import dev.edde746.trackers.TrackerException
 import dev.edde746.trackers.TrackerMediaKind
 import dev.edde746.trackers.TrackerProvider
+import dev.edde746.trackers.catalog.TrackerCatalogSource
+import dev.edde746.trackers.ratings.RatingTitle
+import dev.edde746.trackers.ratings.TitleRating
+import dev.edde746.trackers.ratings.TrackerRatingsSource
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import dev.edde746.trackers.TrackerSignIn
@@ -178,7 +182,8 @@ internal class FakeAnimeTracker(service: TrackerService, scope: TestScope, log: 
 
 /**
  * A provider for one service whose trackers are fakes; [trackers] holds each binding's tracker, newest last. Its
- * sessions refresh through [refresher] where a test sets one; [revoked] holds the sessions revoked at disconnect.
+ * sessions refresh through [refresher] where a test sets one; [revoked] holds the sessions revoked at disconnect. Its
+ * accounts publish no scores, and the app reads no catalog of theirs.
  */
 internal class FakeProvider(
     override val service: TrackerService,
@@ -200,6 +205,14 @@ internal class FakeProvider(
         }
         trackers += tracker
         return tracker
+    }
+
+    override fun catalog(credentials: TrackerCredentials): TrackerCatalogSource = throw UnsupportedOperationException("no catalog")
+
+    override fun ratings(credentials: TrackerCredentials): TrackerRatingsSource = object : TrackerRatingsSource {
+        override val service = this@FakeProvider.service
+
+        override suspend fun ratings(title: RatingTitle): List<TitleRating> = emptyList()
     }
 
     override suspend fun revoke(session: TrackerSession) {

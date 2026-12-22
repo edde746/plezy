@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.edde746.plezy.input.TabNavigation
 import com.edde746.plezy.input.TabScreen
+import dev.edde746.focus.LocalFocusHost
 import dev.edde746.focus.LocalScreenFocus
 
 /**
@@ -44,17 +45,18 @@ internal class ShoulderKeys(val tabs: TabNavigation) {
 @Composable
 internal fun <T> TabNavigationEffect(tabs: List<T>, selected: T, enabled: Boolean = true, select: (T) -> Unit) {
     val host = LocalOverlayHost.current ?: return
+    val focus = LocalFocusHost.current
     val screen = LocalScreenFocus.current
     val currentTabs by rememberUpdatedState(tabs)
     val currentSelected by rememberUpdatedState(selected)
     val currentEnabled by rememberUpdatedState(enabled)
     val currentSelect by rememberUpdatedState(select)
-    DisposableEffect(host, screen) {
+    DisposableEffect(host, focus, screen) {
         val tab = TabScreen(
             tabs = { currentTabs },
             selected = { currentSelected },
             select = { currentSelect(it) },
-            isActive = { currentEnabled && screen?.onView?.invoke() != false && host.covering == null && !host.topHasFocus },
+            isActive = { currentEnabled && screen?.onView?.invoke() != false && focus?.isOverlayOpen != true },
         )
         host.shoulderKeys.tabs.register(tab)
         onDispose { host.shoulderKeys.tabs.unregister(tab) }
