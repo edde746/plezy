@@ -54,7 +54,7 @@ internal fun <T> TabNavigationEffect(tabs: List<T>, selected: T, enabled: Boolea
             tabs = { currentTabs },
             selected = { currentSelected },
             select = { currentSelect(it) },
-            isActive = { currentEnabled && screen?.onView?.invoke() != false && host.entries.isEmpty() && !host.topHasFocus },
+            isActive = { currentEnabled && screen?.onView?.invoke() != false && host.covering == null && !host.topHasFocus },
         )
         host.shoulderKeys.tabs.register(tab)
         onDispose { host.shoulderKeys.tabs.unregister(tab) }

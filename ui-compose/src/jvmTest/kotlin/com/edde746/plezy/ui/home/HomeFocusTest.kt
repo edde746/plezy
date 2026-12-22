@@ -246,8 +246,8 @@ class HomeFocusTest {
         recent = recent.copy(items = recent.items.map { if (it.title == "Bravo") it.copy(watched = true) else it })
         mainClock.advanceTimeByFrame()
         mainClock.advanceTimeByFrame()
-        onNodeWithText(MARK_WATCHED).assertExists()
-        // The screen under an open overlay is hidden from the merged tree.
+        // Still drawn, out of the merged tree as it slides away.
+        onNodeWithText(MARK_WATCHED, useUnmergedTree = true).assertExists()
         onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
 
         mainClock.autoAdvance = true
