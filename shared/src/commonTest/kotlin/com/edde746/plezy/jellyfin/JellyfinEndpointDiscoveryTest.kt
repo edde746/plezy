@@ -478,11 +478,9 @@ class JellyfinEndpointDiscoveryTest {
         raceEndpoints(stored, expectedMachineId = "srv-1", baseUrlsToValidate = emptyList(), answerWindow = 300.milliseconds)
 
     @Test
-    fun aFasterStoredUrlAnsweringWithinTheWindowWins() = time.test {
-        var lanRequests = 0
+    fun aStoredLanUrlBeatsTheRemoteOneStoredFirst() = time.test {
         val d = discovery { req ->
-            // The LAN URL answers second, but is the faster one once connected.
-            delay(if (req.url.host != "jf.lan") 60 else if (lanRequests++ == 0) 200 else 5)
+            delay(if (req.url.host == "jf.lan") 5 else 60)
             info("srv-1")
         }
         val stored = listOf("https://remote.example.com", "http://jf.lan:8096")

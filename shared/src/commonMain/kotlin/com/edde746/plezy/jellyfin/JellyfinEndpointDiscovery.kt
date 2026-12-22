@@ -209,9 +209,9 @@ class JellyfinEndpointDiscovery(
      * Races public probes of [baseUrls] and returns persistence-safe endpoints. [expectedMachineId] pins the server;
      * [baseUrlsToPersist] picks what is stored; identity mismatches are checked across [baseUrlsToValidate].
      *
-     * Every URL is waited for, unless an [answerWindow] is given: then all are probed at once, without a head start for
-     * [preferredUrl], and once one answered as the expected server the others have that long left to answer and be
-     * measured. One that didn't counts as unreachable.
+     * Every URL is waited for, unless an [answerWindow] is given: then all are probed at once and once each, without a
+     * head start for [preferredUrl], and once one answered as the expected server the others have that long left to
+     * answer. One that didn't counts as unreachable.
      */
     suspend fun raceEndpoints(
         baseUrls: Iterable<String>,
@@ -248,10 +248,7 @@ class JellyfinEndpointDiscovery(
                     for (candidate in candidates) launch {
                         val answer = record(candidate, probeWithLatency(candidate.url, MediaServerTimeouts.CONNECTION_RACE))
                         val machineId = answer.serverInfo?.machineId ?: return@launch
-                        if (expectedId != null && machineId != expectedId) return@launch
-                        answered.complete(Unit)
-                        val measured = probeWithAverageLatency(candidate.url, attempts = 2)
-                        if (measured.success) record(candidate, measured)
+                        if (expectedId == null || machineId == expectedId) answered.complete(Unit)
                     }
                 }
                 select {
