@@ -66,6 +66,18 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `a cast from a Plex server the sender reaches on the local network opens`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+
+        sender.send(CastMessage.Load(ServerAccess(BackendKind.PLEX, "machine-plex", "Plex", listOf("http://192.168.1.20:32400"), "token-plex"), CastItem.Video("1")))
+        runCurrent()
+
+        val opened = (app.playbacks.active.value?.session as? PlaybackSession)?.opened?.value
+        assertEquals("1", opened?.item?.id, "${server.requests.map { it.url }}")
+    }
+
+    @Test
     fun `a cast whose player opens only after the sender was told it failed opens nothing`() = runTest {
         val graph = testGraph(http = server.http)
         val app = AppSession(graph, platform)
@@ -260,6 +272,8 @@ class AppCastReceiverTest {
             "/Users/Me", "/Users/user-$name" -> FakeResponse(200, """{"Id":"user-$name","Name":"$name","Policy":{"IsAdministrator":false}}""")
             "/Items/movie-1" -> FakeResponse(200, MOVIE)
             "/Items/track-1" -> FakeResponse(200, TRACK)
+            "/", "/identity" -> FakeResponse(200, """{"MediaContainer":{"machineIdentifier":"machine-plex"}}""")
+            "/library/metadata/1" -> FakeResponse(200, PLEX_EPISODE)
             "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             else -> FakeResponse(404)
         }
@@ -270,6 +284,9 @@ class AppCastReceiverTest {
         const val SOURCES = """[{"Id":"src-1","Name":"720p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":720}]},""" +
             """{"Id":"src-2","Name":"360p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":360}]}]"""
         const val MOVIE = """{"Id":"movie-1","Type":"Movie","Name":"Two Versions","ProductionYear":2026,"MediaSources":$SOURCES}"""
+
+        const val PLEX_EPISODE = """{"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"episode","title":"Pilot","duration":600000,"Media":[""" +
+            """{"id":1,"container":"mkv","videoResolution":"720","Part":[{"id":1,"key":"/library/parts/1/file.mkv","Stream":[{"id":1,"streamType":1}]}]}]}]}}"""
 
         /** A track whose playback info the server refuses (404), so its start fails. */
         const val TRACK = """{"Id":"track-1","Type":"Audio","Name":"Unplayable","IsFolder":false}"""

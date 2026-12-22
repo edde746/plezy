@@ -239,6 +239,8 @@ internal class AppCast(
             )
         },
         owned = false,
+        // The sender casts over the local network, so its LAN addresses count here too; without this PlexServer drops them.
+        publicAddressMatches = true,
     )
 
     /**
