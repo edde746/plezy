@@ -156,6 +156,9 @@ internal class OverlayHost {
 
     val entries = mutableStateListOf<Entry>()
 
+    /** The newest dialog or sheet still open, the one on top; null: none covers the app. */
+    val covering: Entry? get() = entries.lastOrNull { it.open() }
+
     /** The [TopOverlay]s, drawn over [entries], newest on top. */
     val tops = mutableStateListOf<@Composable () -> Unit>()
 
@@ -175,7 +178,7 @@ internal class OverlayHost {
     val shoulderKeys = ShoulderKeys(TabNavigation())
 
     /** The focus of the app and its overlays. */
-    val focus = FocusHost(covered = { entries.any { it.open() } }, overlayFocused = { topHasFocus })
+    val focus = FocusHost(covered = { covering != null }, overlayFocused = { topHasFocus })
 
     /** Where focus goes back to from an overlay opening now ([FocusHost.opener]). */
     fun opener(): FocusOpener? = focus.opener()
@@ -191,8 +194,8 @@ internal val LocalOverlayHost = staticCompositionLocalOf<OverlayHost?> { null }
  * once around the app ([com.edde746.plezy.ui.app.PlezyFrame]). An overlay that closes gives focus back to the
  * control that opened it ([OverlayHost.closed]). The content and the overlays share the window's Back key press
  * ([LocalBackPress]) and know the press key held down ([LocalHeldSelect]). A screen reader reaches only the newest
- * dialog or sheet: what lies under it (the app, an earlier one) has no semantics while it is open, as the scrim keeps
- * touch and focus from it.
+ * open dialog or sheet: what lies under it (the app, an earlier one) has no semantics while it is open, as the scrim
+ * keeps touch and focus from it, nor has a sheet sliding away.
  */
 @Composable
 internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -205,9 +208,10 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
             modifier.onPreviewKeyEvent(heldSelect::watch).onKeyEvent(host.shoulderKeys::onKey)
                 .pointerInput(host) { mouseBackButton { host.mouseBack?.invoke() } },
             overlays = {
-                for ((index, entry) in host.entries.withIndex()) {
+                val covering = host.covering
+                for (entry in host.entries) {
                     key(entry) {
-                        Box(if (index == host.entries.lastIndex) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
+                        Box(if (entry === covering) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
                     }
                 }
                 for (top in host.tops) key(top) { top() }
@@ -231,8 +235,8 @@ private suspend fun PointerInputScope.mouseBackButton(onPress: () -> Unit) {
 
 /**
  * Draws [overlay] in the [LocalOverlayHost] while this is composed (in place when there is none: tests). [overlay] gets
- * whether it is the newest overlay, the one on top (not while a [TopOverlay] has focus), and the [OverlayPass] it runs
- * its content with ([ForPass]). Composed on each pass of the screen that shows the overlay, however little else
+ * whether it is the newest open overlay, the one on top (not while a [TopOverlay] has focus), and the [OverlayPass] it
+ * runs its content with ([ForPass]). Composed on each pass of the screen that shows the overlay, however little else
  * changed: new values in the content are all that pass may bring. The host composes it at the app's root, in the
  * colours of where it opens ([ColorsTheme]: the player's sheets in [OnVideoTheme]'s white). [open]: it hasn't closed; a
  * sheet sliding away covers the app no more, so a screen its pick opened takes focus at once.
@@ -250,7 +254,7 @@ private fun HostedOverlay(open: () -> Boolean = { true }, overlay: @Composable (
     val pass = rememberOverlayPass()
     DisposableEffect(host) {
         lateinit var entry: OverlayHost.Entry
-        entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value({ host.entries.lastOrNull() === entry && !host.topHasFocus }, pass.value) } }
+        entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value({ host.covering === entry && !host.topHasFocus }, pass.value) } }
         host.entries += entry
         onDispose { host.entries -= entry }
     }
@@ -714,7 +718,8 @@ private fun SheetFrame(
         val trap = Modifier
             // Clicks on the sheet stay on it; directional and Tab moves never leave it while it is open and on top. Once
             // it is closing, focus may leave (the player that took the Streams sheet's place asks for it at once), and so
-            // it may for an overlay opened over it (a row's menu on TV) or a line over it that takes it ([TopOverlay]).
+            // it may for an overlay opened over it (a row's menu on TV) or a line over it that takes it ([TopOverlay]);
+            // none comes back in.
             .pointerInput(Unit) { detectTapGestures { } }
             .semantics {
                 if (label != null) paneTitle = label
@@ -726,7 +731,10 @@ private fun SheetFrame(
             .onKeyEvent { event -> shown.targetState && press.handle(event, back) }
             // The sheet itself, which holds focus while none of its controls can take it; moves from it enter them.
             .focusRequester(focus.sheet)
-            .focusProperties { onExit = { if (shown.targetState && isTop()) cancelFocusChange() } }
+            .focusProperties {
+                onEnter = { if (!shown.targetState) cancelFocusChange() }
+                onExit = { if (shown.targetState && isTop()) cancelFocusChange() }
+            }
             .focusTarget()
             .focusRequester(focus.controls)
             .focusGroup()
