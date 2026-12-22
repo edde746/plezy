@@ -3,6 +3,7 @@ package com.edde746.plezy.jellyfin
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -28,7 +29,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -375,6 +378,22 @@ class JellyfinConnectorTest {
         assertEquals(listOf("https://jf.example.com", "http://jf.local:8096"), client.connection.baseUrls)
         assertEquals("Home 2", client.connection.serverName)
         assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
+    }
+
+    @Test fun aStoredUrlThatCannotBeReachedIsNotWaitedForOnceAnotherAnswered() = runTest {
+        val server = JellyfinTestServer(StandardTestDispatcher(testScheduler)) { req ->
+            if (req.url.host == "jf.local") {
+                delay(MediaServerTimeouts.CONNECTION_RACE)
+                throw IOException("connect timed out")
+            }
+            delay(50)
+            FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
+        }
+        val client = connector(server, this).createClient(base, Events())
+        val waited = testScheduler.currentTime
+        assertTrue(waited <= 2 * MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START.inWholeMilliseconds, "$waited ms")
+        assertEquals("https://jf.example.com", client.connection.baseUrl)
+        assertEquals(listOf("https://jf.example.com", "http://jf.local:8096"), client.connection.baseUrls)
     }
 
     @Test fun aHistoricWrongMachineAlternateIsDroppedAndAnUnreachableOneKept() = runTest {
