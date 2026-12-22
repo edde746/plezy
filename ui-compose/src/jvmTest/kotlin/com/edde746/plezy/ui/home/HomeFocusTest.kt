@@ -246,13 +246,56 @@ class HomeFocusTest {
         recent = recent.copy(items = recent.items.map { if (it.title == "Bravo") it.copy(watched = true) else it })
         mainClock.advanceTimeByFrame()
         mainClock.advanceTimeByFrame()
-        onNodeWithText(MARK_WATCHED).assertExists()
-        // The screen under an open overlay is hidden from the merged tree.
+        // Still drawn, out of the merged tree as it slides away.
+        onNodeWithText(MARK_WATCHED, useUnmergedTree = true).assertExists()
         onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
 
         mainClock.autoAdvance = true
         onNodeWithText(MARK_WATCHED).assertDoesNotExist()
         onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
+    }
+
+    /**
+     * A refresh of the row while a card's menu slides away, in whichever frame: the card drawn anew, moved, gone for a
+     * moment or gone since before the pick keeps focus.
+     */
+    @Test
+    fun aCardItsRowRefreshesAsItsMenuClosesKeepsFocus() {
+        val row = hub("recent", "Recently Added", "Alpha", "Bravo", "Charlie")
+        val (alpha, bravo, charlie) = row.items
+        val watched = bravo.copy(watched = true)
+        val without = listOf(alpha, charlie)
+        val refreshes = mapOf(
+            "drawn anew" to listOf(listOf(alpha, watched, charlie)),
+            "moved first" to listOf(listOf(watched, alpha, charlie)),
+            "moved last" to listOf(listOf(alpha, charlie, watched)),
+            "gone for a moment" to listOf(without, listOf(alpha, watched, charlie)),
+        )
+        val lost = mutableListOf<String>()
+        for (goneBefore in listOf(false, true)) for ((what, steps) in refreshes) for (frame in 0..10) runComposeUiTest {
+            continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Resume")
+            recent = row
+            menuFor = null
+            home()
+            onNode(card("Bravo")).requestFocus()
+            menuFor = "Bravo"
+            onNodeWithText(MARK_WATCHED).assertIsFocused()
+            if (goneBefore) recent = row.copy(items = without)
+            waitForIdle()
+
+            mainClock.autoAdvance = false
+            menuFor = null
+            repeat(frame) { mainClock.advanceTimeByFrame() }
+            for (items in steps) {
+                recent = row.copy(items = items)
+                repeat(3) { mainClock.advanceTimeByFrame() }
+            }
+            mainClock.autoAdvance = true
+            waitForIdle()
+            val focused = onNode(card("Bravo")).fetchSemanticsNode().config[SemanticsProperties.Focused]
+            if (!focused) lost += "$what in frame $frame" + if (goneBefore) ", gone before the pick" else ""
+        }
+        assertEquals(emptyList(), lost)
     }
 
     /**

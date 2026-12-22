@@ -24,7 +24,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +36,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.getBoundsInRoot
@@ -64,6 +67,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class PlezySheetTest {
     private val under = FocusRequester()
+    private val panel = FocusRequester()
     private val dispatcher = NavigationEventDispatcher()
     private val back = DirectNavigationEventInput().also { dispatcher.addInput(it) }
     private var visible by mutableStateOf(true)
@@ -101,9 +105,77 @@ class PlezySheetTest {
         visible = false
         mainClock.advanceTimeByFrame()
         // Still on screen, sliding away: the screen that takes its place (the player after a stream is picked) gets focus.
-        onNodeWithText("First").assertExists()
+        onNodeWithTag("First", useUnmergedTree = true).assertExists()
         runOnIdle { under.requestFocus() }
         screenButton().assertIsFocused()
+    }
+
+    /** Sliding away, a sheet is out of reach: it takes no focus back, and a screen reader is on the screen again. */
+    @Test
+    fun aClosingSheetTakesNoFocusAndIsHiddenFromScreenReaders() = runComposeUiTest {
+        visible = false
+        sheetOverScreen()
+        runOnIdle { under.requestFocus() }
+        visible = true
+        onNodeWithTag("First").assertIsFocused()
+
+        mainClock.autoAdvance = false
+        visible = false
+        repeat(2) { mainClock.advanceTimeByFrame() }
+        onNodeWithTag("First").assertDoesNotExist()
+        onNodeWithTag("under").assertIsFocused()
+
+        onNodeWithTag("First", useUnmergedTree = true).requestFocus()
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("First", useUnmergedTree = true).assertExists().assertIsNotFocused()
+        onNodeWithTag("under").assertIsFocused()
+
+        // The panel itself, and Tab on from the page's last control.
+        runOnIdle { panel.requestFocus() }
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("under").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Tab) }
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("First", useUnmergedTree = true).assertExists()
+        onNode(isFocused() and (hasTestTag("under") or hasText("Navigation"))).assertExists()
+    }
+
+    /** A sheet over a sheet sliding away: the one under it is on top again, for screen readers, focus and Back. */
+    @Test
+    fun theSheetUnderAClosingOneIsOnTopAgainAtOnce() = runComposeUiTest {
+        var second by mutableStateOf(true)
+        var secondDismissed = 0
+        setContent {
+            val owner = object : NavigationEventDispatcherOwner {
+                override val navigationEventDispatcher = dispatcher
+            }
+            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+                PlezyTheme {
+                    OverlayHostBox(Modifier.fillMaxSize()) {
+                        PlezyButton("Under", {}, Modifier.testTag("under").focusRequester(under))
+                        PlezySheet(onDismiss = { dismissed++ }) { PlezyButton("First", {}, Modifier.testTag("First")) }
+                        PlezySheet(onDismiss = { secondDismissed++ }, visible = second) { PlezyButton("Second", {}, Modifier.testTag("Second")) }
+                    }
+                }
+            }
+        }
+        onNodeWithTag("Second").assertIsFocused()
+
+        mainClock.autoAdvance = false
+        second = false
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithTag("Second", useUnmergedTree = true).assertExists()
+        onNodeWithTag("Second").assertDoesNotExist()
+        onNodeWithTag("under").assertDoesNotExist()
+        onNodeWithTag("First").assertIsFocused()
+        runOnIdle { under.requestFocus() }
+        onNodeWithTag("First").assertIsFocused()
+
+        runOnIdle { back.backCompleted() }
+        runOnIdle {
+            assertEquals(1, dismissed)
+            assertEquals(0, secondDismissed)
+        }
     }
 
     @Test
@@ -380,8 +452,8 @@ class PlezySheetTest {
                         }
                     }
                     if (composed) {
-                        PlezySheet(onDismiss = { dismissed++ }, visible = visible) {
-                            for (label in buttons) PlezyButton(label, {})
+                        PlezySheet(onDismiss = { dismissed++ }, Modifier.focusRequester(panel), visible = visible) {
+                            for (label in buttons) PlezyButton(label, {}, Modifier.testTag(label))
                         }
                     }
                 }
