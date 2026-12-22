@@ -194,7 +194,7 @@ struct ItemMenuEntries: View {
     }
 }
 
-#if os(iOS)
+#if !os(macOS)
 extension [ItemMenuEntry] {
     /// The entries as UIKit's menu elements, as `ItemMenuEntries` shows them in a SwiftUI menu: a choice an action with
     /// the check, an entry with a submenu a menu, the same symbols, red for what removes, the same identifiers, each
