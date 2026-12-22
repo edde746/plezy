@@ -1402,56 +1402,33 @@ class LibraryBrowseStoreTest {
         assertTrue(tree.state.rows.first().expanded)
     }
 
-    /** The folders after a push while covered: the open ones' children fetched again too, in place; an error reloads. */
+    /** The folders after a push while covered load from the start: an opened folder's kept children would stay old. */
     @Test
-    fun foldersComeBackWithTheirOpenListingsFetchedAgain() = runTest {
+    fun foldersLoadFromTheStartAsBrowseComesBackAfterAPush() = runTest {
         val h = Harness(this, listOf(movies)).start()
-        h.backend.rootFolders = listOf(mediaItem("dir", MediaKind.FOLDER), mediaItem("closed", MediaKind.FOLDER))
-        h.backend.folderPages = listOf(listOf(mediaItem("a")))
+        h.backend.rootFolders = listOf(mediaItem("dir", MediaKind.FOLDER))
+        h.backend.folderPages = listOf(listOf(mediaItem("old")))
         val store = browse(h)
         store.setActive(true)
         store.setGrouping(BrowseGrouping.FOLDERS)
         settle()
+        store.folders!!.toggle(store.folders!!.state.rows.single().id)
+        settle()
         fun titles() = store.state.value.folders?.rows?.map { it.title }
-        val (dir, closed) = store.folders!!.state.rows.map { it.id }
-        store.folders!!.toggle(closed)
-        settle()
-        store.folders!!.toggle(closed)
-        store.folders!!.toggle(dir)
-        settle()
-        assertEquals(listOf("dir", "a", "closed"), titles())
+        assertEquals(listOf("dir", "old"), titles())
 
-        suspend fun comeBack() {
-            h.visible.value = false
-            h.events.emit(LibraryChangeEvent(ServerId("s1"), setOf("movies"), itemsUpdated = true))
-            settle()
-            h.visible.value = true
-            store.onSurfaceVisible()
-        }
-        h.backend.folderPages = listOf(listOf(mediaItem("a")), listOf(mediaItem("b")))
-        val gate = CompletableDeferred<Unit>()
-        h.backend.gate = gate
-        comeBack()
-        runCurrent()
-        assertEquals(LoadState.CONTENT, store.state.value.load)
-        assertEquals(listOf("dir", "a", "closed"), titles(), "the rows stay while they are fetched")
-        h.backend.gate = null
-        gate.complete(Unit)
+        h.visible.value = false
+        h.backend.folderPages = listOf(listOf(mediaItem("new")))
+        h.events.emit(LibraryChangeEvent(ServerId("s1"), setOf("movies"), itemsUpdated = true))
         settle()
-        assertEquals(listOf("dir", "a", "b", "closed"), titles())
+        h.visible.value = true
+        store.onSurfaceVisible()
+        assertEquals(LoadState.LOADING, store.state.value.load)
+        settle()
+        store.folders!!.toggle(store.folders!!.state.rows.single().id)
+        settle()
+        assertEquals(listOf("dir", "new"), titles())
         assertFalse(store.isStale)
-        store.folders!!.toggle(closed)
-        settle()
-        assertEquals(listOf("dir", "a", "b", "closed", "a", "b"), titles(), "a closed folder's kept children went")
-
-        h.backend.foldersFailure = IllegalStateException("down")
-        store.reload()
-        settle()
-        assertEquals(LoadState.ERROR, store.state.value.load)
-        h.backend.foldersFailure = null
-        comeBack()
-        settle()
-        assertEquals(LoadState.CONTENT, store.state.value.load)
     }
 
     @Test

@@ -99,16 +99,11 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
     }
 
     var rootFolders: List<MediaItem> = emptyList()
-    var foldersFailure: Exception? = null
 
     /** A folder's children, delivered as these pages; a null page fails the listing there. */
     var folderPages: List<List<MediaItem>?> = emptyList()
 
-    override suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
-        gate?.await()
-        foldersFailure?.let { throw it }
-        return rootFolders
-    }
+    override suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> = rootFolders
 
     override suspend fun fetchFolderChildren(folder: MediaItem, libraryId: String?, libraryTitle: String?, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
         var shown = emptyList<MediaItem>()
