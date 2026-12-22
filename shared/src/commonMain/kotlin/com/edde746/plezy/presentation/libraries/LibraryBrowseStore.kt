@@ -575,16 +575,16 @@ class LibraryBrowseStore(
 
     override suspend fun liveRefresh() {
         val state = mutableState.value
-        if (state.grouping == BrowseGrouping.FOLDERS) {
-            val epoch = snapshotEpoch()
-            if (folderTree?.loadRoot() == true) recordEpoch(epoch) else releaseEpoch()
-            return
-        }
         if (state.load != LoadState.CONTENT) return reload()
         val epoch = snapshotEpoch()
+        val load = generation
+        if (state.grouping == BrowseGrouping.FOLDERS) {
+            val landed = folderTree?.refresh() == true
+            if (!isCurrent(load)) return
+            return if (landed) recordEpoch(epoch) else releaseEpoch()
+        }
         val starts = scrollStarts
         val anchorId = pages.items[firstVisible]?.globalKey
-        val load = generation
         // The letters come alongside the span and show with it, as on a load.
         val anchor = coroutineScope {
             val letters = async { alphabet() }
@@ -599,6 +599,12 @@ class LibraryBrowseStore(
         val old = anchor.oldIndex
         val new = anchor.newIndex
         if (old != null && new != null && old != new && !scrolling && scrollStarts == starts) mutableJumps.tryEmit(new)
+    }
+
+    override val showsWhole: Boolean get() = mutableState.value.load == LoadState.CONTENT && pages.error == null && !pages.isLoading
+
+    override fun refreshOptions() {
+        context.client?.let { loadFiltersInBackground(it, ++contentLoad) }
     }
 
     private fun onDeleted(itemId: String, parentChain: List<String>, leafCount: Int) {

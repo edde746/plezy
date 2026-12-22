@@ -103,6 +103,40 @@ class FolderTree internal constructor(
         }
     }
 
+    /**
+     * Fetches the root and the open folders again and shows them together, what shows staying until then; the kept
+     * children of closed folders go. True once it landed; a failure changes nothing.
+     */
+    suspend fun refresh(): Boolean {
+        val client = context.client ?: return false
+        val open = expanded.toSet()
+        val listings = HashMap<String, List<MediaItem>>()
+        suspend fun fetchOpen(items: List<MediaItem>) {
+            for (item in items) {
+                if (item.globalKey !in open) continue
+                val list = client.fetchFolderChildren(item, library.id, library.title)
+                listings[item.globalKey] = list
+                fetchOpen(list)
+            }
+        }
+        val items = try {
+            client.fetchLibraryFolders(library.id).also { fetchOpen(it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Refreshing the folders of ${library.globalKey} failed" }
+            return false
+        }
+        root = items
+        // A folder opened meanwhile keeps what it loaded.
+        children.keys.retainAll(expanded - open)
+        children += listings
+        expanded -= open - listings.keys
+        load = if (items.isEmpty()) LoadState.EMPTY else LoadState.CONTENT
+        publish()
+        return true
+    }
+
     /** Expands or collapses the row [id]; expanding loads its children unless they are kept. */
     fun toggle(id: String) {
         val item = item(id) ?: return

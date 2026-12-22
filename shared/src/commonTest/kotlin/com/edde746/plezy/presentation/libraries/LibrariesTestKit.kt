@@ -30,7 +30,7 @@ fun mediaItem(id: String, kind: MediaKind = MediaKind.MOVIE, server: String = "s
     MediaItem(id = id, backend = backend, kind = kind, title = id, serverId = server)
 
 /**
- * A server answering a library's browse calls; each records its query in [queries]. [gate] holds page fetches open. A
+ * A server answering a library's browse calls; each records its query in [queries]. [gate] holds the tabs' content fetches open. A
  * name prefix keeps the [pageItems] whose title starts with it.
  */
 class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.JELLYFIN) : FakeMediaBackend(serverId, backend) {
@@ -90,14 +90,25 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
         return hubs
     }
 
-    override suspend fun fetchLibraryGenres(libraryId: String, libraryKind: MediaKind): List<LibraryGenre> = genres
+    var genreCalls = 0
+
+    override suspend fun fetchLibraryGenres(libraryId: String, libraryKind: MediaKind): List<LibraryGenre> {
+        genreCalls++
+        gate?.await()
+        return genres
+    }
 
     var rootFolders: List<MediaItem> = emptyList()
+    var foldersFailure: Exception? = null
 
     /** A folder's children, delivered as these pages; a null page fails the listing there. */
     var folderPages: List<List<MediaItem>?> = emptyList()
 
-    override suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> = rootFolders
+    override suspend fun fetchLibraryFolders(libraryId: String, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
+        gate?.await()
+        foldersFailure?.let { throw it }
+        return rootFolders
+    }
 
     override suspend fun fetchFolderChildren(folder: MediaItem, libraryId: String?, libraryTitle: String?, onPage: ((List<MediaItem>) -> Unit)?): List<MediaItem> {
         var shown = emptyList<MediaItem>()
@@ -128,6 +139,7 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
 
     override suspend fun fetchCollectionsPage(libraryId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
         collectionRequests += Triple(libraryId, start, size)
+        gate?.await()
         collectionsFailure?.let { throw it }
         val from = start ?: 0
         return LibraryPage(collections.drop(from).take(size ?: collections.size), collections.size, from)
@@ -138,6 +150,7 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
 
     override suspend fun fetchPlaylistsPage(playlistType: String, smart: Boolean?, start: Int?, size: Int?): LibraryPage<MediaPlaylist> {
         playlistRequests += playlistType to size
+        gate?.await()
         val from = start ?: 0
         val typed = playlists.filter { it.playlistType == playlistType }
         return LibraryPage(typed.drop(from).take(size ?: typed.size), typed.size, from)

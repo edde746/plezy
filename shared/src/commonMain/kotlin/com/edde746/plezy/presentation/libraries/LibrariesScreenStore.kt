@@ -341,10 +341,7 @@ class LibrariesScreenStore(
         tabStores.clear()
     }
 
-    /**
-     * The screen came into view: the visible tab replays a push dropped meanwhile, in place: what it shows stays, so
-     * focus goes back to the card a screen was opened from.
-     */
+    /** The screen came into view: the visible tab takes in what a push changed meanwhile. */
     private fun onShown() {
         tabStores[mutableState.value.tab]?.onSurfaceVisible()
     }
