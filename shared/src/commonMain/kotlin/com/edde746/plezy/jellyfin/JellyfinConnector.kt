@@ -1,6 +1,7 @@
 package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.backend.BackendCache
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.data.livetv.LiveTvFavoriteRepository
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.SpecialsOrdering
@@ -43,9 +44,10 @@ class JellyfinConnector(
     }
 
     /**
-     * With several stored URLs the fastest one reporting this server's machine id becomes active; stored URLs that
-     * didn't answer stay as fallbacks and a changed list is persisted. When the race fails the stored active URL is
-     * used alone (its stored alternates are kept for the next persist).
+     * With several stored URLs the fastest one reporting this server's machine id becomes active, the others having a
+     * short time to answer once one did; stored URLs that didn't answer stay as fallbacks and a changed list is
+     * persisted. When the race fails the stored active URL is used alone (its stored alternates are kept for the next
+     * persist).
      */
     override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): JellyfinClient {
         val stored = connection as JellyfinConnection
@@ -55,10 +57,10 @@ class JellyfinConnector(
             try {
                 val race = JellyfinEndpointDiscovery(http, stored.dialect).raceEndpoints(
                     stored.baseUrls,
-                    preferredUrl = stored.baseUrl,
                     expectedMachineId = stored.serverMachineId,
                     // Stored alternates are independent retry candidates, not one user-entered group.
                     baseUrlsToValidate = emptyList(),
+                    answerWindow = MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START,
                 )
                 resolved = stored.copy(
                     baseUrl = race.activeBaseUrl,

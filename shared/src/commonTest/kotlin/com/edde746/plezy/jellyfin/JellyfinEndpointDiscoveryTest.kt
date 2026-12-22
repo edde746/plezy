@@ -473,6 +473,68 @@ class JellyfinEndpointDiscoveryTest {
         assertEquals(listOf("https://active.example.com", "https://fallback.example.com"), result.baseUrls)
     }
 
+    /** Races [stored] as an existing connection to srv-1 does. */
+    private suspend fun JellyfinEndpointDiscovery.raceStored(stored: List<String>) =
+        raceEndpoints(stored, expectedMachineId = "srv-1", baseUrlsToValidate = emptyList(), answerWindow = 300.milliseconds)
+
+    @Test
+    fun aFasterStoredUrlAnsweringWithinTheWindowWins() = time.test {
+        var lanRequests = 0
+        val d = discovery { req ->
+            // The LAN URL answers second, but is the faster one once connected.
+            delay(if (req.url.host != "jf.lan") 60 else if (lanRequests++ == 0) 200 else 5)
+            info("srv-1")
+        }
+        val stored = listOf("https://remote.example.com", "http://jf.lan:8096")
+
+        val result = d.raceStored(stored)
+
+        assertEquals("http://jf.lan:8096", result.activeBaseUrl)
+        assertEquals(stored.reversed(), result.reconcilePreviouslyStoredBaseUrls(stored))
+    }
+
+    @Test
+    fun aStoredUrlThatTakesSecondsToAnswerIsUsedWhenNoOtherDoes() = time.test {
+        val d = discovery { req ->
+            if (req.url.host == "offline.example.com") offline()
+            delay(4_000)
+            info("srv-1")
+        }
+        val stored = listOf("https://offline.example.com", "https://slow.example.com")
+
+        val result = d.raceStored(stored)
+
+        assertEquals("https://slow.example.com", result.activeBaseUrl)
+        assertEquals(stored.reversed(), result.reconcilePreviouslyStoredBaseUrls(stored))
+    }
+
+    @Test
+    fun anotherMachineAnsweringFirstNeitherWinsNorStartsTheWindow() = time.test {
+        val d = discovery { req ->
+            if (req.url.host == "wrong.example.com") return@discovery info("srv-2")
+            delay(1_000)
+            info("srv-1")
+        }
+        val stored = listOf("https://wrong.example.com", "https://jf.example.com")
+
+        val result = d.raceStored(stored)
+
+        assertEquals("https://jf.example.com", result.activeBaseUrl)
+        assertEquals(listOf("https://jf.example.com"), result.reconcilePreviouslyStoredBaseUrls(stored))
+    }
+
+    @Test
+    fun typedUrlsAreAllWaitedForSoALateDifferentServerIsRejected() = time.test {
+        val d = discovery { req ->
+            if (req.url.host != "late.example.com") return@discovery info("srv-1")
+            delay(1_000)
+            info("srv-2")
+        }
+        val input = JellyfinEndpointDiscovery.buildUserInputCandidates(listOf("https://jf.example.com", "https://late.example.com"))
+
+        assertFailsWith<MediaServerUrlException> { d.raceUserInput(input, expectedMachineId = "srv-1") }
+    }
+
     @Test
     fun promotesASameHostHttpsRedirect() = time.test {
         val d = redirecting {

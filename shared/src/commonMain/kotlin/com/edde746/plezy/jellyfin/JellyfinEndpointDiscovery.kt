@@ -26,11 +26,15 @@ import io.ktor.http.encodedPath
 import io.ktor.http.Url
 import io.ktor.http.takeFrom
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Duration
 import kotlin.time.TimeSource
@@ -204,6 +208,10 @@ class JellyfinEndpointDiscovery(
     /**
      * Races public probes of [baseUrls] and returns persistence-safe endpoints. [expectedMachineId] pins the server;
      * [baseUrlsToPersist] picks what is stored; identity mismatches are checked across [baseUrlsToValidate].
+     *
+     * Every URL is waited for, unless an [answerWindow] is given: then all are probed at once, without a head start for
+     * [preferredUrl], and once one answered as the expected server the others have that long left to answer and be
+     * measured. One that didn't counts as unreachable.
      */
     suspend fun raceEndpoints(
         baseUrls: Iterable<String>,
@@ -211,6 +219,7 @@ class JellyfinEndpointDiscovery(
         expectedMachineId: String? = null,
         baseUrlsToPersist: Iterable<String>? = null,
         baseUrlsToValidate: Iterable<String>? = null,
+        answerWindow: Duration? = null,
     ): JellyfinEndpointRaceResult {
         val product = dialect.productName
         val urls = normalizeBaseUrls(baseUrls)
@@ -220,6 +229,7 @@ class JellyfinEndpointDiscovery(
         val persistUrls = baseUrlsToPersist?.let(::normalizeBaseUrls) ?: urls
         val validateUrls = (baseUrlsToValidate?.let(::normalizeBaseUrls) ?: urls).toSet()
         val preferred = preferredUrl?.takeIf { it.isNotBlank() }?.let(::normalizeBaseUrl)
+        val expectedId = expectedMachineId?.trim()?.takeIf { it.isNotEmpty() }
         val candidates = urls.mapIndexed { i, url -> Candidate(url, i) }
 
         val lock = Mutex()
@@ -231,9 +241,32 @@ class JellyfinEndpointDiscovery(
 
         var first: EndpointRaceSelection<Candidate, ProbeResult>? = null
         var best: EndpointRaceSelection<Candidate, ProbeResult>? = null
-        // The first-success race returns while slower phase-one probes still run (each until its URL can't be reached
-        // or answers). They run in this scope, so it waits for their identities before persisted fallbacks are filtered.
-        coroutineScope {
+        if (answerWindow != null) {
+            coroutineScope {
+                val answered = CompletableDeferred<Unit>()
+                val probes = launch {
+                    for (candidate in candidates) launch {
+                        val answer = record(candidate, probeWithLatency(candidate.url, MediaServerTimeouts.CONNECTION_RACE))
+                        val machineId = answer.serverInfo?.machineId ?: return@launch
+                        if (expectedId != null && machineId != expectedId) return@launch
+                        answered.complete(Unit)
+                        val measured = probeWithAverageLatency(candidate.url, attempts = 2)
+                        if (measured.success) record(candidate, measured)
+                    }
+                }
+                select {
+                    answered.onAwait {}
+                    probes.onJoin {}
+                }
+                withTimeoutOrNull(answerWindow) { probes.join() }
+                probes.cancel()
+            }
+            best = lowestLatency(identityResults)?.let {
+                EndpointRaceSelection(EndpointRacePhase.BEST, it, identityResults.getValue(it), successfulResults = identityResults)
+            }
+        } else coroutineScope {
+            // The first-success race returns while slower phase-one probes still run (each until its URL can't be reached
+            // or answers). They run in this scope, so it waits for their identities before persisted fallbacks are filtered.
             raceEndpointCandidates(
                 label = "$product server URL",
                 candidates = candidates,
@@ -254,7 +287,6 @@ class JellyfinEndpointDiscovery(
         var selectedCandidate = selected.candidate
         var selectedResult = selected.result
 
-        val expectedId = expectedMachineId?.trim()?.takeIf { it.isNotEmpty() }
         if (expectedId != null) {
             val matching = successfulResults.filterValues { it.serverInfo?.machineId == expectedId }
             lowestLatency(matching)?.let {
