@@ -100,6 +100,7 @@ internal class AppCast(
     private val music: MusicPlaybackService,
     private val navigator: PlezyNavigator,
     allowed: Flow<Boolean>,
+    listening: Flow<Any?>,
     private val setMusicServer: (MediaBackend?) -> Unit,
     parentScope: CoroutineScope,
 ) {
@@ -129,6 +130,7 @@ internal class AppCast(
         me = ::me,
         senders = senders,
         allowed = allowed,
+        listening = listening,
         playback = playback,
         access = ::connect,
         endpoint = CastServer(selector, scope),
@@ -248,6 +250,7 @@ internal class AppCast(
         me = { device },
         senders = CastPeers(MemorySecretStore(), CastPeers.SENDERS),
         allowed = flowOf(true),
+        listening = flowOf(Unit),
         playback = playback,
         access = ::connect,
         endpoint = CastServer(selector, scope, ServerLimits(preferredPort = 0)),

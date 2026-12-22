@@ -1,5 +1,6 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.cast.CastDiscovery
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.inMemoryDatabase
@@ -50,7 +51,8 @@ import kotlin.time.Clock
  * players.
  * [opensUrls] false is a device where nothing opens a link (an Apple TV): [opened] still records what was asked. With
  * [homeScreen], the device is a TV with a home screen. [formFactor]: a desktop unless a test says otherwise. With
- * [car], the device is a car (Android Automotive) whose car service that is.
+ * [car], the device is a car (Android Automotive) whose car service that is. With [castDiscovery], casting finds and
+ * announces receivers on it; [reclaimsSocketsInBackground] makes it an iPhone or Apple TV in that respect.
  */
 internal class FakeAppPlatform(
     override val externalPlayers: ExternalPlayerLauncher? = null,
@@ -60,6 +62,8 @@ internal class FakeAppPlatform(
     override val appleTv: Boolean = false,
     private val car: CarRestrictionsSource? = null,
     private val exitRestore: CompletableDeferred<Unit>? = null,
+    override val castDiscovery: CastDiscovery? = null,
+    override val reclaimsSocketsInBackground: Boolean = false,
 ) : AppPlatform {
     override val musicSystem: MusicSystem get() = car?.let(::FakeMusicSystem) ?: super.musicSystem
 

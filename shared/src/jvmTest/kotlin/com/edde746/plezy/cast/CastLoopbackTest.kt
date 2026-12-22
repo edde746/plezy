@@ -78,6 +78,7 @@ class CastLoopbackTest {
                 me = { TV },
                 senders = CastPeers(MemorySecretStore(), CastPeers.SENDERS),
                 allowed = flowOf(true),
+                listening = flowOf(Unit),
                 playback = playback,
                 access = { access -> reach(access) },
                 endpoint = CastServer(selector, scope, ServerLimits(preferredPort = 0)),
