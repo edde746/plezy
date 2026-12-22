@@ -147,10 +147,14 @@ import kotlinx.coroutines.launch
  *
  * Focus an overlay held goes back, once it closes, to the control that had focus as it opened ([opener]), or, when that
  * control is gone, to the control nearest its place on its screen; never to the navigation ([closed]): compose-focus's
- * [FocusHost], which a dialog or sheet covers ([entries]) and a [TopOverlay] holds while it has focus ([topHasFocus]).
+ * [FocusHost], which an open dialog or sheet covers ([entries]) and a [TopOverlay] holds while it has focus
+ * ([topHasFocus]).
  */
 internal class OverlayHost {
-    val entries = mutableStateListOf<@Composable () -> Unit>()
+    /** A dialog or sheet drawn over the app: [open] until it closes, while a sheet still slides away. */
+    class Entry(val open: () -> Boolean, val content: @Composable () -> Unit)
+
+    val entries = mutableStateListOf<Entry>()
 
     /** The [TopOverlay]s, drawn over [entries], newest on top. */
     val tops = mutableStateListOf<@Composable () -> Unit>()
@@ -171,7 +175,7 @@ internal class OverlayHost {
     val shoulderKeys = ShoulderKeys(TabNavigation())
 
     /** The focus of the app and its overlays. */
-    val focus = FocusHost(covered = { entries.isNotEmpty() }, overlayFocused = { topHasFocus })
+    val focus = FocusHost(covered = { entries.any { it.open() } }, overlayFocused = { topHasFocus })
 
     /** Where focus goes back to from an overlay opening now ([FocusHost.opener]). */
     fun opener(): FocusOpener? = focus.opener()
@@ -203,7 +207,7 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
             overlays = {
                 for ((index, entry) in host.entries.withIndex()) {
                     key(entry) {
-                        Box(if (index == host.entries.lastIndex) Modifier else Modifier.clearAndSetSemantics { }) { entry() }
+                        Box(if (index == host.entries.lastIndex) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
                     }
                 }
                 for (top in host.tops) key(top) { top() }
@@ -230,11 +234,12 @@ private suspend fun PointerInputScope.mouseBackButton(onPress: () -> Unit) {
  * whether it is the newest overlay, the one on top (not while a [TopOverlay] has focus), and the [OverlayPass] it runs
  * its content with ([ForPass]). Composed on each pass of the screen that shows the overlay, however little else
  * changed: new values in the content are all that pass may bring. The host composes it at the app's root, in the
- * colours of where it opens ([ColorsTheme]: the player's sheets in [OnVideoTheme]'s white).
+ * colours of where it opens ([ColorsTheme]: the player's sheets in [OnVideoTheme]'s white). [open]: it hasn't closed; a
+ * sheet sliding away covers the app no more, so a screen its pick opened takes focus at once.
  */
 @NonSkippableComposable
 @Composable
-private fun HostedOverlay(overlay: @Composable (isTop: () -> Boolean, pass: OverlayPass) -> Unit) {
+private fun HostedOverlay(open: () -> Boolean = { true }, overlay: @Composable (isTop: () -> Boolean, pass: OverlayPass) -> Unit) {
     val host = LocalOverlayHost.current
     if (host == null) {
         overlay({ true }, InPlacePass)
@@ -244,8 +249,8 @@ private fun HostedOverlay(overlay: @Composable (isTop: () -> Boolean, pass: Over
     val colors = rememberUpdatedState(LocalPlezyColors.current)
     val pass = rememberOverlayPass()
     DisposableEffect(host) {
-        lateinit var entry: @Composable () -> Unit
-        entry = { ColorsTheme(colors.value) { current.value({ host.entries.lastOrNull() === entry && !host.topHasFocus }, pass.value) } }
+        lateinit var entry: OverlayHost.Entry
+        entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value({ host.entries.lastOrNull() === entry && !host.topHasFocus }, pass.value) } }
         host.entries += entry
         onDispose { host.entries -= entry }
     }
@@ -612,7 +617,7 @@ fun PlezySheet(
     // window's first element, the navigation, where it would stay.
     if (closing && focus.held && host != null) SideEffect { host.closed(focus.opener, held = true) }
     if (!visible && !shown.currentState && shown.isIdle) return
-    HostedOverlay { isTop, pass ->
+    HostedOverlay(open = { shown.targetState }) { isTop, pass ->
         SheetFrame(shown, focus, onDismiss, onBack, modifier, title, contentTitle, label, header, dockInLandscape, initialFocus, probe, bottom, isTop, pass, content)
     }
     DisposableEffect(host) {
