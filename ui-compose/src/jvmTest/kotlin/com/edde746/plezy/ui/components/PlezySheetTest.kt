@@ -24,7 +24,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -65,6 +67,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class PlezySheetTest {
     private val under = FocusRequester()
+    private val panel = FocusRequester()
     private val dispatcher = NavigationEventDispatcher()
     private val back = DirectNavigationEventInput().also { dispatcher.addInput(it) }
     private var visible by mutableStateOf(true)
@@ -126,6 +129,15 @@ class PlezySheetTest {
         mainClock.advanceTimeByFrame()
         onNodeWithTag("First", useUnmergedTree = true).assertExists().assertIsNotFocused()
         onNodeWithTag("under").assertIsFocused()
+
+        // The panel itself, and Tab on from the page's last control.
+        runOnIdle { panel.requestFocus() }
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("under").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.Tab) }
+        mainClock.advanceTimeByFrame()
+        onNodeWithTag("First", useUnmergedTree = true).assertExists()
+        onNode(isFocused() and (hasTestTag("under") or hasText("Navigation"))).assertExists()
     }
 
     /** A sheet over a sheet sliding away: the one under it is on top again, for screen readers, focus and Back. */
@@ -440,7 +452,7 @@ class PlezySheetTest {
                         }
                     }
                     if (composed) {
-                        PlezySheet(onDismiss = { dismissed++ }, visible = visible) {
+                        PlezySheet(onDismiss = { dismissed++ }, Modifier.focusRequester(panel), visible = visible) {
                             for (label in buttons) PlezyButton(label, {}, Modifier.testTag(label))
                         }
                     }

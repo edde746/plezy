@@ -127,6 +127,7 @@ import com.edde746.plezy.ui.focus.desktopApp
 import dev.edde746.focus.FocusHost
 import dev.edde746.focus.FocusHostBox
 import dev.edde746.focus.FocusOpener
+import dev.edde746.focus.focusGate
 import dev.edde746.focus.focusHomeGroup
 import dev.edde746.focus.focusEntry
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -729,12 +730,10 @@ private fun SheetFrame(
             .ignoreHeldSelect()
             .onFocusChanged { focus.held = it.hasFocus }
             .onKeyEvent { event -> shown.targetState && press.handle(event, back) }
+            .focusGate { shown.targetState }
             // The sheet itself, which holds focus while none of its controls can take it; moves from it enter them.
             .focusRequester(focus.sheet)
-            .focusProperties {
-                onEnter = { if (!shown.targetState) cancelFocusChange() }
-                onExit = { if (shown.targetState && isTop()) cancelFocusChange() }
-            }
+            .focusProperties { onExit = { if (shown.targetState && isTop()) cancelFocusChange() } }
             .focusTarget()
             .focusRequester(focus.controls)
             .focusGroup()
