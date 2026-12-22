@@ -81,9 +81,10 @@ data class LivePacing(val debounce: Duration = 3.seconds, val cooldown: Duration
 
 /**
  * One tab of one library. Its loads credit the library's content epoch they started under, on success only, so a
- * server push marks it stale ([refreshIfStale] reloads it when the tab shows again); while the tab is visible a push
- * refreshes it in place, paced. A load superseded by a newer one is discarded. Nothing loads until the first [reload].
- * Main thread only; [close] it when the library or the screen goes.
+ * server push marks it stale (selected again, it reloads: [setActive]); while the tab is visible a push refreshes it in
+ * place, paced, and one that came while the screen was out of view does as soon as it is back ([onSurfaceVisible]). A
+ * load superseded by a newer one is discarded. Nothing loads until the first [reload]. Main thread only; [close] it when
+ * the library or the screen goes.
  */
 abstract class LibraryTabStore internal constructor(protected val context: LibraryTabContext, parentScope: CoroutineScope) {
     protected val scope = parentScope.childScope()
@@ -106,7 +107,8 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         context.livePacing.blockedRetry,
         isBlocked = { liveBlocked },
         runPass = {
-            if (!liveVisible) {
+            // Nothing owed any more once another load took the push in (the screen came back meanwhile).
+            if (!liveVisible || !isStale) {
                 false
             } else {
                 scope.launch { liveRefresh() }
@@ -153,19 +155,27 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
     fun setActive(value: Boolean) {
         if (active == value) return
         active = value
-        if (value) refreshIfStale()
+        if (value && isStale) reload()
     }
 
-    /** The screen came back into view: a push dropped meanwhile is replayed in place, paced. */
+    /**
+     * The screen came back into view: a tab a push marked stale meanwhile refreshes at once, in place, so focus goes back
+     * to the card a screen was opened from; one that doesn't show its content whole ([showsWhole]) loads from the start.
+     */
     fun onSurfaceVisible() {
-        if (liveVisible && isStale) pacer.schedule()
+        if (!liveVisible || !isStale) return
+        if (!showsWhole) return reload()
+        scope.launch { liveRefresh() }
+        refreshOptions()
     }
 
-    /** Reloads if a server push marked the library since the last load and no load is fetching it already. */
-    fun refreshIfStale() {
-        if (isStale) reload()
-    }
+    /** The tab shows its content with no part of it failed or on its way. */
+    protected abstract val showsWhole: Boolean
 
+    /** Loads again what [reload] does beside the content (Browse's filter options), as an in-place refresh leaves it. */
+    protected open fun refreshOptions() {}
+
+    /** A server push marked the library since the last load and no load is fetching it already. */
     val isStale: Boolean
         get() {
             val epoch = context.libraries.libraryContentEpoch(library.globalKey)
@@ -237,6 +247,8 @@ abstract class LibraryListTabStore<R, T> internal constructor(context: LibraryTa
     }
 
     override suspend fun liveRefresh() = load(live = true).join()
+
+    override val showsWhole: Boolean get() = mutableState.value.load == LoadState.CONTENT
 
     override fun refreshCards() {
         if (mutableState.value.load == LoadState.CONTENT) replaceRaw(raw)
@@ -465,6 +477,8 @@ abstract class LibraryPagedTabStore<R> internal constructor(
         val epoch = snapshotEpoch()
         if (pages.repopulate(::idOf) != null) recordEpoch(epoch) else releaseEpoch()
     }
+
+    override val showsWhole: Boolean get() = mutableState.value.load == LoadState.CONTENT && pages.error == null && !pages.isLoading
 
     /** A skeleton at [index] showed: loads its page. */
     fun ensureIndexLoaded(index: Int) = pages.ensureIndexLoaded(index, pageSize)
