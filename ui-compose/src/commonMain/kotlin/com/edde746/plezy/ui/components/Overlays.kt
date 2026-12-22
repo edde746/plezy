@@ -612,19 +612,21 @@ fun PlezySheet(
     if (visible && !shown.targetState) focus.opener = host?.opener()
     val closing = !visible && shown.targetState
     shown.targetState = visible
-    // Closing with focus (an entry picked, Back): focus goes back now, while the sheet's focused control is still there
-    // to leave. Left to go with the control once the sheet has slid away, it drops, and Android hands it to the
-    // window's first element, the navigation, where it would stay.
-    if (closing && focus.held && host != null) SideEffect { host.closed(focus.opener, held = true) }
+    // Closing (an entry picked, Back): focus goes back now, while the sheet's focused control is still there to leave.
+    // Left to go with the control once the sheet has slid away, it drops, and Android hands it to the window's first
+    // element, the navigation, where it would stay. Told once: again as the sheet leaves, it would end the request for
+    // focus of a screen its pick opened.
+    if (closing && host != null) SideEffect { host.closed(focus.opener, focus.held) }
     if (!visible && !shown.currentState && shown.isIdle) return
     HostedOverlay(open = { shown.targetState }) { isTop, pass ->
         SheetFrame(shown, focus, onDismiss, onBack, modifier, title, contentTitle, label, header, dockInLandscape, initialFocus, probe, bottom, isTop, pass, content)
     }
     DisposableEffect(host) {
         onDispose {
-            // No longer composed while open (its caller dropped it): closing, so the trap lets focus leave it.
+            if (!shown.targetState) return@onDispose
+            // No longer composed while open (its caller dropped it): closing, so the trap lets focus leave it, and focus
+            // goes back to the app.
             shown.targetState = false
-            // Focus back to the app once the sheet has gone (dismissed, or no longer composed).
             host?.closed(focus.opener, focus.held)
         }
     }

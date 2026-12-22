@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -60,21 +61,29 @@ class PushedScreenFocusTest {
     private var detailFocused = false
     private var menu by mutableStateOf(false)
 
+    /** Whichever frame its content comes in: while the menu's panel slides away, as the panel leaves, or after. */
     @Test
-    fun aScreenOpenedFromAMenuTakesFocusOnItsContent() = runComposeUiTest {
-        detailReady = true
-        app()
-        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        waitForIdle()
-        onNodeWithText(OPEN).assertIsFocused()
+    fun aScreenOpenedFromAMenuTakesFocusOnItsContent() {
+        for (frames in 0..20) runComposeUiTest {
+            screens = listOf(RESULTS)
+            detailReady = false
+            app()
+            onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            waitForIdle()
+            onNodeWithText(OPEN).assertIsFocused()
 
-        onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        waitForIdle()
-        // The pushed screen's fade ends: the results leave.
-        screens = listOf(DETAIL)
-        waitForIdle()
-        onNodeWithText(PLAY).assertIsFocused()
+            mainClock.autoAdvance = false
+            onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+            repeat(frames) { mainClock.advanceTimeByFrame() }
+            detailReady = true
+            mainClock.autoAdvance = true
+            waitForIdle()
+            // The pushed screen's fade ends: the results leave.
+            screens = listOf(DETAIL)
+            waitForIdle()
+            assertTrue(onNodeWithText(PLAY).fetchSemanticsNode().config[SemanticsProperties.Focused], "content that came $frames frames after the pick got no focus")
+        }
     }
 
     @Test
