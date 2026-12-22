@@ -464,6 +464,7 @@ internal class PlaybackController(
             close = ::closePlayer,
             foreground = graph.foreground,
             scope = playbackScope,
+            clock = graph.clock,
         )
         val active = ActivePlayback(request, playback, session, store, config, controls, discord, output, background, playbackScope)
         mutableActive.value = active
