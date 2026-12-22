@@ -2170,6 +2170,10 @@
     "unknownSeason": "Неизвестен сезон",
     "unknownAlbum": "Неизвестен албум",
     "completedOfTotal": "Завършени: ${completed}/${total}",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} епизод",
+      "other": "${completed}/${n} епизода"
+    },
     "errorFileNotFound": "Файлът не е намерен (404)",
     "errorDownloadNotAllowed": "Сървърът не разрешава изтеглянето (403)",
     "errorDownloadFailed": "Изтеглянето е неуспешно",

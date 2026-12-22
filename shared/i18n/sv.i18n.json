@@ -2153,6 +2153,10 @@
     "unknownSeason": "Okänd säsong",
     "unknownAlbum": "Okänt album",
     "completedOfTotal": "${completed}/${total} slutförda",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} avsnitt",
+      "other": "${completed}/${n} avsnitt"
+    },
     "errorFileNotFound": "Filen hittades inte (404)",
     "errorDownloadNotAllowed": "Servern tillåter inte nedladdning (403)",
     "errorDownloadFailed": "Nedladdningen misslyckades",

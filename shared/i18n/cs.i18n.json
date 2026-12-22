@@ -2173,6 +2173,12 @@
     "unknownSeason": "Neznámá sezóna",
     "unknownAlbum": "Neznámé album",
     "completedOfTotal": "Dokončeno: ${completed}/${total}",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} epizoda",
+      "few": "${completed}/${n} epizody",
+      "many": "${completed}/${n} epizody",
+      "other": "${completed}/${n} epizod"
+    },
     "errorFileNotFound": "Soubor nenalezen (404)",
     "errorDownloadNotAllowed": "Server stažení nepovolil (403)",
     "errorDownloadFailed": "Stahování se nezdařilo",

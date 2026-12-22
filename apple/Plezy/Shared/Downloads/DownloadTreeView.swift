@@ -7,7 +7,7 @@ import PlezyKit
 /// row is its chevron (only a show, season or album has one, which a tap opens or closes; a tap on a movie, episode or
 /// track opens its page; those keep no room for the chevron), its status (`DownloadStatusIcon`, from
 /// the status it shows: a download waiting in the downloader's queue as queued), its title (semibold for a container)
-/// over a container's "2 of 5 completed", a download's progress bar with its percent and speed, "Queued", or why it
+/// over a container's "2/5 episodes", a download's progress bar with its percent, speed and time left, "Queued", or why it
 /// failed. Its actions (`downloadRowActions`: pause, resume, retry, cancel, delete) are in its ⋯, its context menu (a
 /// long press, a right click) and on iOS its swipes: those that remove at the trailing edge, the first other at the
 /// leading edge. Every row is at least as tall as a title over a line of details, so a film's is as tall as a show's.

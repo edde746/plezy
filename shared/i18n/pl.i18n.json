@@ -2200,6 +2200,12 @@
     "unknownSeason": "Nieznany sezon",
     "unknownAlbum": "Nieznany album",
     "completedOfTotal": "Ukończono ${completed}/${total}",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} odcinek",
+      "few": "${completed}/${n} odcinki",
+      "many": "${completed}/${n} odcinków",
+      "other": "${completed}/${n} odcinka"
+    },
     "errorFileNotFound": "Nie znaleziono pliku (404)",
     "errorDownloadNotAllowed": "Serwer nie zezwala na pobieranie (403)",
     "errorDownloadFailed": "Pobieranie nie powiodło się",

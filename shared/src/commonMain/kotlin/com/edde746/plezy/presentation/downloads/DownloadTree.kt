@@ -33,7 +33,7 @@ enum class DownloadNodeType {
  * downloads ([children]). A container's [key] is a tree key, not a global key; [resolveDownloadContainerGlobalKey]
  * finds the item's.
  *
- * @param progress 0–1; a container's is its children's mean.
+ * @param progress 0–1; a container's is the mean of the downloads below it.
  */
 data class DownloadTreeNode(
     val key: String,
@@ -47,10 +47,16 @@ data class DownloadTreeNode(
 ) {
     val hasChildren: Boolean get() = children.isNotEmpty()
 
-    val completedChildrenCount: Int get() = children.count { it.status == COMPLETED }
-
-    /** A container's summary line: how many of its children completed. */
-    val summary: String get() = T.downloads.completedOfTotal(completedChildrenCount.toString(), children.size.toString())
+    /** A container's summary line: how many of the downloads below it completed, "2/14 episodes" for a show or season. */
+    val summary: String
+        get() {
+            val leaves = children.leaves()
+            val completed = leaves.count { it.status == COMPLETED }.toString()
+            return when (type) {
+                DownloadNodeType.SHOW, DownloadNodeType.SEASON -> T.downloads.episodesOfTotal(leaves.size, completed)
+                else -> T.downloads.completedOfTotal(completed, leaves.size.toString())
+            }
+        }
 
     /**
      * The status the row shows: a download that reports downloading with no progress and no speed waits in the
@@ -208,9 +214,12 @@ private fun container(key: String, title: String, type: DownloadNodeType, childr
     title = title,
     type = type,
     status = determineDownloadAggregateStatus(children.map { it.status }),
-    progress = if (children.isEmpty()) 0.0 else children.sumOf { it.progress } / children.size,
+    progress = children.leaves().let { leaves -> if (leaves.isEmpty()) 0.0 else leaves.sumOf { it.progress } / leaves.size },
     children = children,
 )
+
+/** The downloads in and below these nodes, in tree order. */
+private fun List<DownloadTreeNode>.leaves(): List<DownloadTreeNode> = flatMap { if (it.hasChildren) it.children.leaves() else listOf(it) }
 
 private const val UNKNOWN = "unknown"
 

@@ -2209,6 +2209,12 @@
     "unknownSeason": "Неизвестный сезон",
     "unknownAlbum": "Неизвестный альбом",
     "completedOfTotal": "Завершено: ${completed}/${total}",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} эпизод",
+      "few": "${completed}/${n} эпизода",
+      "many": "${completed}/${n} эпизодов",
+      "other": "${completed}/${n} эпизода"
+    },
     "errorFileNotFound": "Файл не найден (404)",
     "errorDownloadNotAllowed": "Сервер не разрешает загрузку (403)",
     "errorDownloadFailed": "Не удалось выполнить загрузку",
