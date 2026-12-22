@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.times
 
@@ -56,7 +57,7 @@ class PlayerLifecycleTest {
         val foreground = MutableStateFlow(true)
         var pictureInPicture = false
         val lifecycle = PlayerLifecycle(
-            player.store, player.session, controls, output, policy, { pictureInPicture }, player.host::close, foreground, scope.backgroundScope,
+            player.store, player.session, controls, output, policy, { pictureInPicture }, player.host::close, foreground, scope.backgroundScope, player.clock,
         )
 
         init {
@@ -74,8 +75,14 @@ class PlayerLifecycleTest {
         }
 
         fun advance(duration: Duration) {
+            sleep(duration)
             scope.advanceTimeBy(duration)
             scope.runCurrent()
+        }
+
+        /** The device sleeps for [duration]: the wall clock goes on, and no delay runs. */
+        fun sleep(duration: Duration) {
+            player.clock.nowMillis += duration.inWholeMilliseconds
         }
 
         fun perform(command: MediaCommand) {
@@ -175,7 +182,63 @@ class PlayerLifecycleTest {
         back()
         assertFalse(lifecycle.holdsPlayback)
         assertEquals(1, player.session.restores)
-        assertEquals(false, player.engine.paused.last(), "it played before: it plays again")
+    }
+
+    @Test
+    fun `a TV away longer than thirty seconds comes back paused where it was until Play`() {
+        for (tv in listOf(androidTv, appleTv)) for (live in listOf(false, true)) lifecycleTest(tv) {
+            val case = "$tv live $live"
+            player.sessionInfo { it.copy(live = live, rewindOnResumeSeconds = 5) }
+            player.playing(position = 100.0)
+            background()
+            advance(PlayerLifecycle.SUSPEND_GRACE + 1.seconds)
+            back()
+            assertEquals(listOf(true), player.engine.paused, case)
+            assertTrue(player.engine.seeks.isEmpty(), case)
+
+            player.dispatch(com.edde746.plezy.input.PlayerCommand.Play)
+            assertEquals(listOf(true, false), player.engine.paused, case)
+            background()
+            advance(5.seconds)
+            back()
+            assertEquals(listOf(true, false, true, false), player.engine.paused, "$case: a short leave after it plays again")
+        }
+    }
+
+    @Test
+    fun `a TV asleep before the grace ran out comes back paused`() {
+        for (tv in listOf(androidTv, appleTv)) for (live in listOf(false, true)) lifecycleTest(tv) {
+            player.sessionInfo { it.copy(live = live) }
+            player.playing()
+            background()
+            advance(10.seconds)
+            sleep(8.hours)
+            back()
+            assertEquals(0, player.session.suspendCalls, "$tv live $live")
+            assertEquals(listOf(true), player.engine.paused, "$tv live $live")
+        }
+    }
+
+    @Test
+    fun `a TV away for less than thirty seconds plays again`() {
+        for (tv in listOf(androidTv, appleTv)) for (live in listOf(false, true)) lifecycleTest(tv) {
+            player.sessionInfo { it.copy(live = live, rewindOnResumeSeconds = 5) }
+            player.playing(position = 100.0)
+            background()
+            advance(PlayerLifecycle.SUSPEND_GRACE - 1.seconds)
+            back()
+            assertEquals(listOf(true, false), player.engine.paused, "$tv live $live")
+            assertEquals(if (live) emptyList() else listOf(95.0), player.engine.seeks.map { it.first }, "$tv live $live: live doesn't rewind")
+        }
+    }
+
+    @Test
+    fun `a phone plays again however long it was away`() = lifecycleTest(phone) {
+        player.playing()
+        background()
+        advance(8.hours)
+        back()
+        assertEquals(listOf(true, false), player.engine.paused)
     }
 
     @Test
@@ -204,7 +267,7 @@ class PlayerLifecycleTest {
     }
 
     @Test
-    fun `live TV pauses in the background keeps its stream and plays again once back`() = lifecycleTest(androidTv) {
+    fun `live TV pauses in the background and keeps its stream`() = lifecycleTest(androidTv) {
         player.sessionInfo { it.copy(live = true) }
         player.playing()
         background()
@@ -212,9 +275,6 @@ class PlayerLifecycleTest {
         advance(5 * PlayerLifecycle.SUSPEND_GRACE)
         assertEquals(0, player.session.suspendCalls)
         assertTrue(lifecycle.holdsPlayback)
-        back()
-        assertEquals(false, player.engine.paused.last())
-        assertTrue(player.engine.seeks.isEmpty(), "live doesn't rewind")
     }
 
     @Test
