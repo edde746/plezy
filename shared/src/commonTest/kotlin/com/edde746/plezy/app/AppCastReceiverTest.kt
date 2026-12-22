@@ -1,5 +1,6 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.cast.CastCommand
 import com.edde746.plezy.cast.CastDiscovery
 import com.edde746.plezy.cast.CastFailure
 import com.edde746.plezy.cast.CastItem
@@ -19,7 +20,9 @@ import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
+import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -32,6 +35,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** Casts to this app's receiver from a sender linked in memory, on the Jellyfin servers the senders hand over. */
@@ -120,29 +124,100 @@ class AppCastReceiverTest {
         val graph = testGraph(http = server.http)
         AppSession(graph, FakeAppPlatform(castDiscovery = announced, reclaimsSocketsInBackground = true))
         runCurrent()
-        assertEquals(emptyList(), announced.ports.value, "not before the app comes to the foreground")
+        assertEquals(emptyList(), announced.live.value, "not before the app comes to the foreground")
 
         graph.setForeground(true)
-        announced.ports.first { it.size == 1 }
+        val first = announced.live.first { it.size == 1 }.single()
         graph.setForeground(false)
         runCurrent()
-        assertEquals(emptyList(), announced.ports.value, "the app left the foreground")
+        assertEquals(emptyList(), announced.live.value, "the app left the foreground")
         graph.setForeground(true)
-        announced.ports.first { it.size == 1 }
+        announced.live.first { it.size == 1 && it.single() !== first }
     }
 
     @Test
-    fun `elsewhere the receiver keeps announcing itself while the app is in the background`() = runTest {
+    fun `a return to the foreground listens anew even when the receiver never saw the app leave`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        AppSession(graph, FakeAppPlatform(castDiscovery = announced, reclaimsSocketsInBackground = true))
+        graph.setForeground(true)
+        val first = announced.live.first { it.size == 1 }.single()
+
+        graph.setForeground(false)
+        graph.setForeground(true)
+        announced.live.first { it.size == 1 && it.single() !== first }
+        runCurrent()
+
+        assertEquals(2, announced.made, "one new announcement, the old one closed")
+    }
+
+    @Test
+    fun `elsewhere the receiver keeps its socket and announcement while the app is in the background`() = runTest {
         val announced = Announcements()
         val graph = testGraph(http = server.http)
         AppSession(graph, FakeAppPlatform(castDiscovery = announced))
         graph.setForeground(true)
-        val port = announced.ports.first { it.size == 1 }
+        val first = announced.live.first { it.size == 1 }.single()
+
+        graph.setForeground(false)
+        runCurrent()
+        graph.setForeground(true)
+        runCurrent()
+
+        assertSame(first, announced.live.value.single())
+        assertEquals(1, announced.made)
+    }
+
+    @Test
+    fun `a linked sender keeps control of the cast while the app is in the background until casting is turned off`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        val platform = FakeAppPlatform(castDiscovery = announced, reclaimsSocketsInBackground = true)
+        val app = AppSession(graph, platform)
+        graph.setForeground(true)
+        announced.live.first { it.size == 1 }
+        val sender = link(app.castReceiver)
+        sender.send(CastMessage.Load(access("a"), CastItem.Video("movie-1")))
+        runCurrent()
+        platform.playbacks.single().scripted.run {
+            open(600.0)
+            play(1.0)
+        }
+        sender.incoming.first { (it as? CastMessage.State)?.state != null }
+
+        graph.setForeground(false)
+        runCurrent()
+        assertEquals(emptyList(), announced.live.value, "no longer announced")
+        sender.send(CastMessage.Control(CastCommand.Stop))
+
+        assertEquals(CastMessage.Ended, sender.incoming.first { it == CastMessage.Ended }, "the sender's Stop ended the cast")
+        assertNull(app.playbacks.active.value)
+        assertEquals(1, platform.playbacks.size, "the cast never reloaded")
+        graph.data.deviceSettings.set(AppSettings.allowCasting, false)
+        sender.incoming.collect {}
+    }
+
+    @Test
+    fun `a pairing still asked when the app leaves the foreground is withdrawn`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        val app = AppSession(graph, FakeAppPlatform(castDiscovery = announced, reclaimsSocketsInBackground = true))
+        graph.setForeground(true)
+        announced.live.first { it.size == 1 }
+        val (receiverEnd, senderEnd) = memoryConnection("10.0.0.2", "10.0.0.1")
+        app.castReceiver.accept(receiverEnd)
+        val pairing = backgroundScope.async {
+            runCatching {
+                senderHandshake(senderEnd, PHONE, null, { null }, pair = true, onCode = { _, _ -> }, remember = {}, forget = {}, scope = backgroundScope)
+            }
+        }
+        app.castReceiver.state.first { it.prompt != null }
 
         graph.setForeground(false)
         runCurrent()
 
-        assertEquals(port, announced.ports.value)
+        assertNull(app.castReceiver.state.value.prompt)
+        assertTrue(pairing.await().isFailure, "the sender isn't linked")
     }
 
     /** Links a sender to [receiver] in memory, the receiver's user allowing the pairing; the sender's end of the link. */
@@ -156,13 +231,17 @@ class AppCastReceiverTest {
         return senderHandshake(senderEnd, PHONE, null, { null }, pair = true, onCode = { _, _ -> }, remember = {}, forget = {}, scope = backgroundScope)
     }
 
-    /** The ports this device announces a receiver on, as the network's senders find them. */
+    /** This device's announcements of its receiver, as the network's senders find them: [live] now, [made] in all. */
     private class Announcements : CastDiscovery {
-        val ports = MutableStateFlow<List<Int>>(emptyList())
+        val live = MutableStateFlow<List<AutoCloseable>>(emptyList())
+        var made = 0
 
         override fun advertise(instance: String, port: Int, txt: Map<String, String>): AutoCloseable {
-            ports.update { it + port }
-            return AutoCloseable { ports.update { it - port } }
+            made++
+            lateinit var handle: AutoCloseable
+            handle = AutoCloseable { live.update { it - handle } }
+            live.update { it + handle }
+            return handle
         }
 
         override fun browse(): Flow<List<CastService>> = emptyFlow()

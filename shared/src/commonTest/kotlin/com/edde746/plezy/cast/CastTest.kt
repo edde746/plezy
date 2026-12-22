@@ -425,6 +425,7 @@ class CastTest {
             me = { device },
             senders = senders,
             allowed = flowOf(true),
+            listening = flowOf(Unit),
             playback = playback,
             access = { access ->
                 if (!serverReachable) throw CastLoadException(CastFailure.SERVER_UNREACHABLE, "unreachable")

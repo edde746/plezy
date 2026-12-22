@@ -206,8 +206,22 @@ class AppGraph internal constructor(
      */
     val foreground: StateFlow<Boolean> = mutableForeground.asStateFlow()
 
+    private val mutableForegroundVisit = MutableStateFlow<Int?>(null)
+    private var foregroundVisits = 0
+
+    /**
+     * The app's stay in the foreground as [foreground] says: null in the background, a new number each time the app
+     * comes back. A collector that missed the background in between still sees the return.
+     */
+    val foregroundVisit: StateFlow<Int?> = mutableForegroundVisit.asStateFlow()
+
     internal fun setForeground(foreground: Boolean) {
         mutableForeground.value = foreground
+        if (!foreground) {
+            mutableForegroundVisit.value = null
+        } else if (mutableForegroundVisit.value == null) {
+            mutableForegroundVisit.value = ++foregroundVisits
+        }
     }
 
     /** The Mac's window as it last reported it ([AppBootstrap.onWindowVisibleChanged]); null where nothing reports it. */

@@ -197,7 +197,7 @@ interface AppPlatform {
     /**
      * The system suspends the app soon after it leaves the foreground and may then take back its sockets (iPhone, iPad,
      * Apple TV), so a socket listening then stays dead once the app resumes: the cast receiver listens and announces
-     * itself only while the app is in the foreground ([AppGraph.foreground]), on a new socket each time it returns.
+     * itself only while the app is in the foreground ([AppGraph.foregroundVisit]), on a new socket each time it returns.
      * False everywhere else.
      */
     val reclaimsSocketsInBackground: Boolean get() = false
