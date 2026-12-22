@@ -22,7 +22,7 @@ edde746-mpv = "0.2.1"
 edde746-mpvArtifacts = "0.1.0"
 # The desktop app's window (https://github.com/edde746/compose-dcomp): Compose in a Win32 DirectComposition or Wayland
 # window, without AWT. Its shims are built against compose-multiplatform's exact version.
-compose-dcomp = "0.4.0"
+compose-dcomp = "0.5.0"
 
 # Slices add their own versions under their marker (keeps parallel merges apart).
 # -- addons --

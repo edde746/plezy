@@ -77,11 +77,11 @@ internal class AppWindow(private val test: TestLaunch?) {
     val scope: DirectCompositionWindowScope get() = ready.join()
 
     /** The window's HWND (Windows); waits as [scope] does. */
-    val hwnd: Long get() = scope.hwnd
+    val hwnd: Long get() = scope.nativeSurfaceHandle
 
     /** The parent of the file dialogs over the window; waits as [scope] does. */
     val dialogParent: DialogParent
-        get() = scope.let { if (isWindows) DialogParent.Win32(it.hwnd) else DialogParent.Wayland(it.nativeDisplayHandle, it.nativeSurfaceHandle) }
+        get() = scope.let { if (isWindows) DialogParent.Win32(it.nativeSurfaceHandle) else DialogParent.Wayland(it.nativeDisplayHandle, it.nativeSurfaceHandle) }
 
     /**
      * Borderless fullscreen on the window's monitor (Windows), the compositor's fullscreen under Wayland; minimized from
@@ -99,19 +99,18 @@ internal class AppWindow(private val test: TestLaunch?) {
     fun run(widthDp: Int, heightDp: Int, placement: WindowPlacementSnapshot?) {
         val fit = if (isWindows) Win32WorkArea.fit(widthDp, heightDp) else null
         val config = DirectCompositionConfig(
-            title = T.app.title,
             widthDp = fit?.widthDp ?: widthDp,
             heightDp = fit?.heightDp ?: heightDp,
             x = fit?.x ?: Int.MIN_VALUE,
             y = fit?.y ?: Int.MIN_VALUE,
             // The desktop entry's id (desktop/app/packaging/linux): the desktop shows the window as that entry's app.
             appId = "com.edde746.plezy",
-            initialPlacement = placement,
             // The app image's copy (packagedResources); unpacked from compose-dcomp's jar without one.
             nativeLibraryPath = System.getProperty("compose.application.resources.dir")?.let { resources ->
                 Path.of(resources, "dcomp", if (isWindows) "dcomp_host.dll" else "libdcomp_host.so")
             },
         )
+        placement?.let(state::restorePlacement)
         test?.mark("windowStart")
         try {
             runDirectCompositionWindow(
@@ -119,7 +118,8 @@ internal class AppWindow(private val test: TestLaunch?) {
                 config = config,
                 // An exception in Compose's frame (its layout or drawing, input) goes where an uncaught one on the UI
                 // thread goes (stderr, crash reports) and the window keeps drawing; so does a failure of the window
-                // while it runs, before its Failure close request.
+                // while it runs, before its Failure close request. One that stops Compose's recomposer (thrown while
+                // composing or in an effect) ends the window with a Failure close request.
                 exceptionHandler = { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } },
                 onCloseRequest = { reason -> onClose(reason) },
                 onReady = { scope ->
@@ -132,7 +132,7 @@ internal class AppWindow(private val test: TestLaunch?) {
                     setIcon(scope)
                     // Shown with its first presented frame, which may be presented already.
                     if (test != null) {
-                        if (state.composePresentCount > 0) {
+                        if (state.telemetry.composePresentCount > 0) {
                             test.mark("windowVisible")
                         } else {
                             var shown: AutoCloseable? = null

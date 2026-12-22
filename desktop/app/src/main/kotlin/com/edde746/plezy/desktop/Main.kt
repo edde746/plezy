@@ -520,7 +520,10 @@ private class DesktopApp(
         override fun openUrl(url: String): Boolean = browse(url)
 
         // The window's clipboard has no sensitive flag: a secret is copied as any other text (AppPlatform.setClipboardText).
-        override fun setClipboardText(text: String, sensitive: Boolean) = window.scope.setClipboardText(text)
+        // A clipboard the OS refuses (another app holds it) is left as it is, as the earlier releases left it.
+        override fun setClipboardText(text: String, sensitive: Boolean) {
+            window.scope.setClipboardText(text)
+        }
 
         override val downloads: PlatformDownloads = DesktopPlatformDownloads(files)
 
