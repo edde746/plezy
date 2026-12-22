@@ -2153,6 +2153,10 @@
     "unknownSeason": "Белгісіз маусым",
     "unknownAlbum": "Белгісіз альбом",
     "completedOfTotal": "${completed}/${total} аяқталды",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} бөлім",
+      "other": "${completed}/${n} бөлім"
+    },
     "errorFileNotFound": "Файл табылмады (404)",
     "errorDownloadNotAllowed": "Сервер жүктеп алуға рұқсат бермейді (403)",
     "errorDownloadFailed": "Жүктеу сәтсіз аяқталды",

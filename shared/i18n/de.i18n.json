@@ -2156,6 +2156,10 @@
     "unknownSeason": "Unbekannte Staffel",
     "unknownAlbum": "Unbekanntes Album",
     "completedOfTotal": "${completed}/${total} abgeschlossen",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} Folge",
+      "other": "${completed}/${n} Folgen"
+    },
     "errorFileNotFound": "Datei nicht gefunden (404)",
     "errorDownloadNotAllowed": "Download vom Server nicht erlaubt (403)",
     "errorDownloadFailed": "Download fehlgeschlagen",

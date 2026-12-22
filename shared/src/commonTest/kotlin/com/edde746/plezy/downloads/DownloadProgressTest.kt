@@ -25,4 +25,20 @@ class DownloadProgressTest {
             T.locale = "en"
         }
     }
+
+    @Test
+    fun theRowsLineEndsInTheMinutesLeftRoundedUp() {
+        val download = downloading(50, 1024.0).copy(downloadedBytes = 61 * 1024, totalBytes = 122 * 1024)
+
+        assertEquals("50% - 1.0 KB/s - 2 min left", download.progressLine)
+        assertEquals("50% - 1.0 KB/s - 1 min left", download.copy(downloadedBytes = 121 * 1024).progressLine)
+    }
+
+    @Test
+    fun theRowsLineLeavesOutTheTimeWhileTheSizeOrSpeedIsUnknown() {
+        val download = downloading(50, 1024.0).copy(downloadedBytes = 1024)
+
+        assertEquals("50% - 1.0 KB/s", download.progressLine)
+        assertEquals("50% - 0 B/s", download.copy(totalBytes = 2048, speed = 0.0).progressLine)
+    }
 }

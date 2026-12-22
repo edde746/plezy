@@ -2195,6 +2195,10 @@
     "unknownSeason": "Temporada desconhecida",
     "unknownAlbum": "Álbum desconhecido",
     "completedOfTotal": "${completed}/${total} concluídas",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} episódio",
+      "other": "${completed}/${n} episódios"
+    },
     "errorFileNotFound": "Ficheiro não encontrado (404)",
     "errorDownloadNotAllowed": "Transferência não permitida pelo servidor (403)",
     "errorDownloadFailed": "Falha na transferência",

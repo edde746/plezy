@@ -161,6 +161,27 @@ class DownloadTreeTest {
     }
 
     @Test
+    fun aShowCountsAndAveragesItsEpisodesNotItsSeasons() {
+        val downloads = mapOf(
+            "srv:s2e1" to DownloadProgress("srv:s2e1", COMPLETED, progress = 100),
+            "srv:s1e2" to DownloadProgress("srv:s1e2", QUEUED),
+            "srv:s1e1" to DownloadProgress("srv:s1e1", DOWNLOADING, progress = 50),
+        )
+        val show = buildDownloadTree(downloads, episodes).single()
+
+        assertEquals("1/3 episodes", show.summary)
+        assertEquals(0.5, show.progress)
+        assertEquals(listOf("0/2 episodes", "1/1 episode"), show.children.map { it.summary })
+    }
+
+    @Test
+    fun anAlbumCountsItsCompletedTracks() {
+        val tracks = listOf(COMPLETED, QUEUED).mapIndexed { i, status -> DownloadTreeNode("t$i", "Track", DownloadNodeType.TRACK, status) }
+
+        assertEquals("1/2 completed", DownloadTreeNode("album", "Album", DownloadNodeType.ALBUM, QUEUED, children = tracks).summary)
+    }
+
+    @Test
     fun retryAllRetriesAShowsFailedEpisodesInEpisodeOrderWhileAnotherStillDownloads() {
         val show = showRow(mapOf("srv:s2e1" to FAILED, "srv:s1e2" to FAILED, "srv:s1e1" to DOWNLOADING))
 

@@ -4,6 +4,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.format.formatPercent
 import com.edde746.plezy.strings.T
+import kotlin.math.ceil
 
 /**
  * A download's live state as the manager reports it: every status change, every progress tick of the file being
@@ -34,9 +35,18 @@ data class DownloadProgress(
     val speedFormatted: String
         get() = T.player.info.perSecond(formatByteSize(kotlin.math.round(speed).toLong(), keepZero = true))
 
-    /** A downloading row's line: "42% - 2.3 MB/s", in the current language's notation. */
+    /** Whole minutes until [totalBytes] at the current [speed], rounded up; null while either is unknown. */
+    // shortcut: a multi-part item's totalBytes ends at the part being fetched, so this reads low until its last part; count every part's size once the row stores them.
+    private val minutesLeft: Int?
+        get() = if (totalBytes > downloadedBytes && speed > 0) ceil((totalBytes - downloadedBytes) / speed / 60).toInt() else null
+
+    /** A downloading row's line: "42% - 2.3 MB/s - 5 min left", in the current language's notation. */
     val progressLine: String
-        get() = "${formatPercent(progressPercent, T.locale)} - $speedFormatted"
+        get() = listOfNotNull(
+            formatPercent(progressPercent, T.locale),
+            speedFormatted,
+            minutesLeft?.let { T.discover.minutesLeft(it.toString()) },
+        ).joinToString(" - ")
 }
 
 /**
