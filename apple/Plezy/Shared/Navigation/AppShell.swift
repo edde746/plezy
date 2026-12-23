@@ -938,8 +938,8 @@ private struct ShellNotices: ViewModifier {
                 app.notice = nil
                 app.session.noticeShown()
             }
-            .toast(app.linkMessage, id: "app.linkMessage", in: toasts) {
-                if let shown = app.linkMessage { app.session.links.dismissMessage(shown: shown) }
+            .toast(app.linkMessage.state, id: "app.linkMessage", in: toasts) {
+                if let shown = app.linkMessage.state { app.session.links.dismissMessage(shown: shown) }
             }
     }
 }

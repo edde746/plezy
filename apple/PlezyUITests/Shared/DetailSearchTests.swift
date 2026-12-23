@@ -17,6 +17,41 @@ final class DetailSearchTests: PlezyUITestCase {
     private static let movie = "Maestro Movie"
     private static let show = "Maestro Show"
 
+    #if os(iOS)
+    /// Search's field covers neither its first result, upright and in landscape, nor the kind filter, and one tap on
+    /// the result opens it while the keyboard is up; back from it they are where they were.
+    func testResultsStartClearOfTheField() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
+        require("search.screen", timeout: 90, "the Search screen")
+        type("Credits Movie")
+        let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
+        if !result.exists(within: 30) { return fail("Credits Movie isn't found") }
+        shot("search one result")
+        requireClearOfField(result, "the first result")
+        let top = result.frame.minY
+        turn(to: .landscapeLeft)
+        shot("search one result landscape")
+        requireClearOfField(result, "the first result in landscape")
+        turn(to: .portrait)
+        result.tap()
+        require("detail.screen", "one tap opens the result")
+        backButton.tap()
+        require("search.screen", "Search again")
+        _ = waitUntil(5) { result.isHittable && result.frame.minY == top }
+        XCTAssertEqual(result.frame.minY, top, "the results are back where they were")
+        (element("search.clear").exists ? element("search.clear") : app.searchFields.buttons["Clear text"]).tap()
+        type("maestro")
+        let filter = require("search.filter", timeout: 30, "the kind filter")
+        shot("search several kinds")
+        requireClearOfField(filter, "the kind filter")
+    }
+
+    private func requireClearOfField(_ shown: XCUIElement, _ what: String) {
+        let field = requireSearchField().frame
+        XCTAssertFalse(field.intersects(shown.frame), "the field (\(field)) covers \(what) (\(shown.frame))")
+    }
+    #endif
+
     func testMovieDetailFromSearch() {
         openDetail(of: Self.movie)
         require("detail.play", "the movie's Play")
