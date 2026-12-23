@@ -10,7 +10,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.time.Instant
 
 /** Where an endpoint sits for failover purposes. */
 enum class PlexNetworkClass { LOCAL, REMOTE, RELAY, UNKNOWN }
@@ -118,7 +117,6 @@ data class PlexServer(
     override val owned: Boolean,
     val product: String? = null,
     val platform: String? = null,
-    val lastSeenAt: Instant? = null,
     val httpsRequired: Boolean = true,
     val publicAddressMatches: Boolean = false,
 ) : PlexServerEntry {
@@ -153,7 +151,6 @@ data class PlexServer(
         put("owned", owned)
         put("product", product)
         put("platform", platform)
-        put("lastSeenAt", lastSeenAt?.toString())
         put("httpsRequired", httpsRequired)
         put("publicAddressMatches", publicAddressMatches)
     }
@@ -282,7 +279,6 @@ data class PlexServer(
                 owned = json["owned"].flexBool(),
                 product = optionalScalarString(json["product"]),
                 platform = optionalScalarString(json["platform"]),
-                lastSeenAt = json["lastSeenAt"].scalarString()?.let { runCatching { Instant.parse(it) }.getOrNull() },
                 httpsRequired = json["httpsRequired"].flexBoolOrNull() ?: true,
                 publicAddressMatches = json["publicAddressMatches"].flexBool(),
             )

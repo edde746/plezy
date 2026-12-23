@@ -16,6 +16,7 @@ import com.edde746.plezy.plex.tv.PlexAccountConnection
 import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.plex.tv.jsonResponse
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.servers.FakeMediaBrowserClient
 import com.edde746.plezy.servers.FakePlexClient
@@ -129,36 +130,40 @@ internal class ProfilePlexConnector : PlexConnector {
 }
 
 /** Jellyfin/Emby clients whose health is [health] by connection id (online by default), answered after [healthDelay]. */
-internal class ProfileMediaBrowserConnector : MediaBrowserConnector {
+internal class ProfileMediaBrowserConnector(private val connections: ConnectionStore) : MediaBrowserConnector {
     val health = HashMap<String, HealthStatus>()
     val healthDelay = HashMap<String, Duration>()
+
+    /** What racing a connection's addresses makes of it. */
+    var race: suspend (JellyfinConnection) -> JellyfinConnection = { it }
 
     override fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean = live == incoming
 
     override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient =
-        FakeMediaBrowserClient(connection, events).also { client ->
+        FakeMediaBrowserClient(race(connection as JellyfinConnection), events).also { client ->
             client.health = {
                 healthDelay[connection.id]?.let { delay(it) }
                 health[connection.id] ?: HealthStatus.ONLINE
             }
         }
 
-    override suspend fun persistConnection(connection: MediaBrowserConnection) = Unit
+    override suspend fun persistConnection(connection: MediaBrowserConnection, expected: MediaBrowserConnection): Boolean =
+        connections.updateMediaBrowser(connection as JellyfinConnection, expected as JellyfinConnection)
 }
 
 /**
  * The profile services over an in-memory database, a real server manager with fake connectors, and plex.tv answered
  * by [plexTv]. Everything runs on the test's scheduler.
  */
-internal class ProfileHarness(val test: TestScope) {
+internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
     val clock = TestClock()
     val data = LocalData(inMemoryDatabase(), { clock.now }, StandardTestDispatcher(test.testScheduler))
     val secrets = MemorySecretStore()
-    val connections = ConnectionStore(data, secrets)
-    val bindings = ProfileConnectionRegistry(data, secrets)
+    val connections = ConnectionStore(data, store ?: secrets)
+    val bindings = ProfileConnectionRegistry(data, store ?: secrets)
     val identity = ProfileIdentity(data)
     val plex = ProfilePlexConnector()
-    val mediaBrowser = ProfileMediaBrowserConnector()
+    val mediaBrowser = ProfileMediaBrowserConnector(connections)
     val manager = MultiServerManager(
         plexConnector = plex,
         mediaBrowserConnector = mediaBrowser,
@@ -252,8 +257,8 @@ internal fun MockRequestHandleScope.plexTvAnswer(request: HttpRequestData, switc
     }
 }
 
-internal fun profileTest(body: suspend TestScope.(ProfileHarness) -> Unit) = runTest {
-    val harness = ProfileHarness(this)
+internal fun profileTest(store: SecretStore? = null, body: suspend TestScope.(ProfileHarness) -> Unit) = runTest {
+    val harness = ProfileHarness(this, store)
     try {
         body(harness)
     } finally {

@@ -31,7 +31,7 @@ class PlezyMpvEngine private constructor(
         subtitleFonts: AndroidSubtitleFonts?,
         extraOptions: Map<String, String>,
         events: MpvEngineEvents,
-    ) : this(context, PlaybackDiagnostics(context, PlaybackDiagnostics.PLAYER_MPV), settings, tv, subtitleFonts, extraOptions, events)
+    ) : this(context, PlaybackDiagnostics(context), settings, tv, subtitleFonts, extraOptions, events)
 
     private constructor(
         context: Context,

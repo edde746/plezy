@@ -190,6 +190,7 @@ class FakeMediaBrowserConnector : MediaBrowserConnector {
     val clients = mutableListOf<FakeMediaBrowserClient>()
     val persisted = mutableListOf<MediaBrowserConnection>()
     var persist: suspend (MediaBrowserConnection) -> Unit = { persisted += it }
+    private val stored = HashMap<String, MediaBrowserConnection>()
 
     /** Applied to each client right after it is built. */
     var configure: (FakeMediaBrowserClient) -> Unit = {}
@@ -203,7 +204,12 @@ class FakeMediaBrowserConnector : MediaBrowserConnector {
             clients += it
         }
 
-    override suspend fun persistConnection(connection: MediaBrowserConnection) = persist(connection)
+    override suspend fun persistConnection(connection: MediaBrowserConnection, expected: MediaBrowserConnection): Boolean {
+        val row = stored[expected.id]?.takeIf { canReuse(it, expected) } ?: expected
+        if (connection != row) persist(connection)
+        stored[expected.id] = connection
+        return true
+    }
 
     fun client(connectionId: String): FakeMediaBrowserClient = clients.last { it.connection.id == connectionId }
 }

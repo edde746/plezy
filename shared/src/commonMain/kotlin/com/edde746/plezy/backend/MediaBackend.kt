@@ -145,7 +145,7 @@ interface MediaBackend {
     /**
      * [url], one of this server's media URLs with its credentials taken off (`withoutCredentials`), with this client's
      * access token added back, on the endpoint the client uses now where the server has several: a download's request
-     * as it is sent, each attempt.
+     * as it is sent, each attempt. A URL on none of the server's addresses comes back as it is, without the token.
      */
     fun authorizeDownloadUrl(url: String): String
 
@@ -160,7 +160,8 @@ interface MediaBackend {
 
     // Libraries and browse.
 
-    suspend fun fetchLibraries(): List<MediaLibrary>
+    /** The server's libraries. Plex keeps the list it connected with and asks the server again only with [refresh]. */
+    suspend fun fetchLibraries(refresh: Boolean = false): List<MediaLibrary>
 
     /** One page of a library ([LibraryQuery.offset], [LibraryQuery.limit]). [libraryKind] disambiguates a Jellyfin shows library. */
     suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem>
@@ -274,8 +275,7 @@ interface MediaBackend {
         diagnostics: HubFetchDiagnostics? = null,
     ): List<MediaHub>
 
-    suspend fun fetchMoreHubItems(hubId: String, limit: Int? = null): List<MediaItem>
-
+    /** A page of everything in a hub (View All); the next one starts [LibraryPage.rowCount] rows on. */
     suspend fun fetchMoreHubItemsPage(hubId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem>
 
     // Search.

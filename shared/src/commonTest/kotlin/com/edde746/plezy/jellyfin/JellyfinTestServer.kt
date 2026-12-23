@@ -40,6 +40,9 @@ class JellyfinTestServer(
 ) {
     val requests = mutableListOf<RecordedRequest>()
 
+    /** [requests] without the probes of the endpoint after an error. */
+    val calls: List<RecordedRequest> get() = requests.filter { it.path != "/System/Info/Public" }
+
     val engine = MockEngine(MockEngineConfig().apply {
         // Inline by default: an engine on another dispatcher lets runTest's virtual clock run the client's deadlines out.
         this.dispatcher = dispatcher ?: Dispatchers.Unconfined

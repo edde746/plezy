@@ -51,7 +51,7 @@ class ConnectionStoreTest {
             """{"accountToken":"tok-$id","clientIdentifier":"cid-$id","accountLabel":"me@example.com","activeProfile":null,""" +
                 """"servers":[{"name":"Server","clientIdentifier":"server-$id","accessToken":"server-token-$id",""" +
                 """"connections":[{"protocol":"https","address":"plex.example.com","port":443,"uri":"https://plex.example.com",""" +
-                """"local":false,"relay":false,"IPv6":false}],"owned":true,"product":null,"platform":null,"lastSeenAt":null}]}""",
+                """"local":false,"relay":false,"IPv6":false}],"owned":true,"product":null,"platform":null}]}""",
         ),
         1_000_000,
         2_000_000,

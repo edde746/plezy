@@ -201,6 +201,19 @@ class ExploreScreenTest {
         onNodeWithContentDescription("Bravo").assertIsFocused()
     }
 
+    /** A refresh that takes a card while its menu is open: the closed menu gives focus to the card in its place. */
+    @Test
+    fun aMenuClosingOverACardARefreshTookGivesFocusToTheCardInItsPlace() = runComposeUiTest {
+        var state by mutableStateOf(uiState(body = ExploreBody.Rows(listOf(shelf("Alpha", "Bravo", "Charlie")))))
+        exploreOnView { state }
+        openTheMenuOfTheSecondCard()
+        state = uiState(body = ExploreBody.Rows(listOf(shelf("Alpha", "Charlie"))))
+        waitForIdle()
+        key(Key.Escape)
+        onNodeWithText("View details").assertDoesNotExist()
+        onNodeWithContentDescription("Charlie").assertIsFocused()
+    }
+
     /**
      * With focus outside Explore (on the navigation, which was clicked to open it), a click on the search field gives
      * the field focus, so what is typed next lands in it; it isn't sent on to the first shelf as focus coming in is.

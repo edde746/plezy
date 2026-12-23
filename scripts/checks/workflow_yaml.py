@@ -46,14 +46,6 @@ def iter_workflow_files(directory: Path):
     yield from sorted((*directory.glob("*.yml"), *directory.glob("*.yaml")))
 
 
-def job_block(text: str, name: str) -> str:
-    """Return the YAML block of a top-level job, or "" when it is absent."""
-    match = re.search(
-        rf"(?ms)^  {re.escape(name)}:\n(.*?)(?=^  [a-zA-Z0-9_-]+:\n|\Z)", text
-    )
-    return match.group(0) if match else ""
-
-
 def strip_comment(value: str) -> str:
     quote = None
     escaped = False

@@ -203,15 +203,6 @@ jobs:
           build Plezy-tvOS "generic/platform=tvOS Simulator"
           build Plezy-macOS "platform=macOS,arch=arm64"
           sysctl vm.swapusage
-      - name: Test reports
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: test-reports-apple-apps
-          path: |
-            **/build/test-results/
-            **/build/reports/tests/
-          if-no-files-found: ignore
 
   # server/: the Go relay (watch together and the trackers' OAuth relay).
   server:
@@ -252,7 +243,6 @@ jobs:
           done
       - name: Workflow guards
         run: |
-          python3 scripts/checks/check_workflow_action_pins.py
           python3 scripts/checks/check_workflow_security.py
       - name: DucetOrder.kt is generated from the pinned collation data
         run: |

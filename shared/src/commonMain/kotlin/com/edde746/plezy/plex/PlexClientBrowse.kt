@@ -143,7 +143,9 @@ internal suspend fun PlexClient.fetchPlexPage(
 ): LibraryPage<MediaItem> {
     val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, size))
     val items = onMapping { metadataItems(response, librarySectionId, librarySectionTitle) }
-    return LibraryPage(items, plexResponseTotalSize(response, items.size, start, size), start ?: 0)
+    // Entries that are no item still took their place in the list.
+    val rows = (response.data.mediaContainer()?.get("Metadata") as? JsonArray)?.size ?: items.size
+    return LibraryPage(items, plexResponseTotalSize(response, rows, start, size), start ?: 0, rows)
 }
 
 /**
@@ -218,19 +220,15 @@ internal suspend fun PlexClient.fetchMediaProviders(headers: Map<String, String>
                 if (type == "continuewatching") continueWatchingHubKey = continueWatchingHubKey ?: feature["key"].stringOrNull()
                 if (type != "content") continue
                 for (dir in (feature["Directory"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
-                    try {
-                        val id = dir["id"].scalarString()
-                        if (id == null) {
-                            homeHubKey = homeHubKey ?: dir["hubKey"].stringOrNull()
-                            continue
-                        }
-                        if (dir["type"].stringOrNull() == "playlist") continue
-                        val isShared = id.toIntOrNull() == null && dir["key"].scalarString()?.startsWith("/library/shared") == true
-                        if (id.toIntOrNull() == null && !isShared) continue
-                        libraries += PlexMappers.mediaLibrary(JsonObject(dir + ("key" to JsonPrimitive(id))), serverId, serverName, isShared)
-                    } catch (e: IllegalArgumentException) {
-                        Log.w(TAG, e) { "Failed to parse a media provider directory entry" }
+                    val id = dir["id"].scalarString()
+                    if (id == null) {
+                        homeHubKey = homeHubKey ?: dir["hubKey"].stringOrNull()
+                        continue
                     }
+                    if (dir["type"].stringOrNull() == "playlist") continue
+                    val isShared = id.toIntOrNull() == null && dir["key"].scalarString()?.startsWith("/library/shared") == true
+                    if (id.toIntOrNull() == null && !isShared) continue
+                    libraries += PlexMappers.mediaLibrary(JsonObject(dir + ("key" to JsonPrimitive(id))), serverId, serverName, isShared)
                 }
             }
         }
@@ -268,7 +266,9 @@ internal suspend fun PlexClient.fetchServerPrefs() {
 
 // Libraries.
 
-internal suspend fun PlexClient.fetchLibrariesImpl(): List<MediaLibrary> {
+/** The providers' libraries, read again with [refresh]; a server that advertises none is asked for its sections each time. */
+internal suspend fun PlexClient.fetchLibrariesImpl(refresh: Boolean = false): List<MediaLibrary> {
+    if (refresh && providers.libraries.isNotEmpty()) refreshMediaProviders()
     if (providers.libraries.isNotEmpty()) return providers.libraries
     val container = getWithFailover("/library/sections").data.mediaContainer()
     return container?.get("Directory").objectList().map { PlexMappers.mediaLibrary(it, serverId, serverName) }
@@ -499,43 +499,14 @@ internal suspend fun PlexClient.fetchRelatedHubsImpl(id: String, count: Int): Li
 private fun hubRequestPageSize(hubKey: String): Int =
     if (COLLECTION_CHILDREN_PATH.matches(hubKey.substringBefore('?'))) COLLECTION_CHILDREN_MAX_PAGE_SIZE else PLEX_FETCH_ALL_PAGE_SIZE
 
-/** Every video and music row of a hub (View All); a failure is no rows. */
-internal suspend fun PlexClient.fetchMoreHubItemsImpl(hubId: String): List<MediaItem> = try {
-    val sectionId = plexLibrarySectionIdFromString(hubId)
-    drainPages(hubRequestPageSize(hubId)) { start, size -> fetchPlexPage(hubId, start, size, sectionId) }.filter(::isVideoOrMusicHubItem)
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Log.e(TAG, e) { "Failed to get hub content" }
-    emptyList()
-}
-
 /**
- * A page of a hub's video and music rows, [start] counting filtered rows. Raw pages are fetched until the page fills or
- * the hub runs out; the total is exact once it ran out, else one past the page.
+ * The video and music rows among [size] (at most [hubRequestPageSize]) of a hub's rows from [start]; offset, total and
+ * [LibraryPage.rowCount] count every row.
  */
 internal suspend fun PlexClient.fetchMoreHubItemsPageImpl(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
-    val filteredOffset = start ?: 0
-    val pageSize = size ?: PLEX_FETCH_ALL_PAGE_SIZE
-    val maxRawPageSize = hubRequestPageSize(hubId)
-    val rawPageSize = if (maxRawPageSize < PLEX_FETCH_ALL_PAGE_SIZE) maxRawPageSize else maxOf(pageSize, PLEX_FETCH_ALL_PAGE_SIZE)
-    val sectionId = plexLibrarySectionIdFromString(hubId)
-    val pageItems = ArrayList<MediaItem>()
-    var rawOffset = 0
-    var filteredSeen = 0
-    var rawFinished = false
-    while (pageItems.size < pageSize && !rawFinished) {
-        val raw = fetchPlexPage(hubId, rawOffset, rawPageSize, sectionId)
-        rawOffset += raw.items.size
-        for (item in raw.items) {
-            if (!isVideoOrMusicHubItem(item)) continue
-            if (filteredSeen >= filteredOffset && pageItems.size < pageSize) pageItems += item
-            filteredSeen++
-        }
-        rawFinished = raw.items.isEmpty() || rawOffset >= raw.totalCount
-    }
-    val total = if (rawFinished) filteredSeen else filteredOffset + pageItems.size + 1
-    return LibraryPage(pageItems, total, filteredOffset)
+    val largest = hubRequestPageSize(hubId)
+    val page = fetchPlexPage(hubId, start ?: 0, minOf(size ?: largest, largest), plexLibrarySectionIdFromString(hubId))
+    return page.copy(items = page.items.filter(::isVideoOrMusicHubItem))
 }
 
 /**
@@ -685,11 +656,7 @@ private suspend fun PlexClient.searchByTypes(query: String, searchTypes: String,
     for (result in searchResults) {
         val metadata = (result as? JsonObject)?.get("Metadata") as? JsonObject ?: continue
         if (MediaKind.fromString(metadata["type"].stringOrNull()) !in SEARCH_KINDS) continue
-        try {
-            items += mediaItemFromJson(metadata)
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, e) { "Failed to parse a search result" }
-        }
+        items += mediaItemFromJson(metadata)
     }
     return items to searchResults.size
 }

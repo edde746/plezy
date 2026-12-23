@@ -299,16 +299,7 @@ class PlexClient internal constructor(
 
     override val streamHeaders: Map<String, String> get() = config.headers
 
-    /**
-     * [url] on the endpoint the client uses now, with the token: a download queued over another of the server's
-     * endpoints (a local address away from home, a name that stopped resolving) continues over the current one.
-     */
-    override fun authorizeDownloadUrl(url: String): String {
-        val current = http.baseUrl.trimEnd('/')
-        val queuedOn = http.endpoints.map { it.trimEnd('/') }.filter { url.startsWith("$it/") }.maxByOrNull { it.length }
-        val rebased = if (queuedOn == null || queuedOn == current) url else current + url.removePrefix(queuedOn)
-        return withPlexToken(rebased, config.token)
-    }
+    override fun authorizeDownloadUrl(url: String): String = http.onCurrentEndpoint(url)?.let { withPlexToken(it, config.token) } ?: url
 
     override val liveTv: LiveTvSupport = PlexLiveTvSupport(this)
 
@@ -439,6 +430,13 @@ class PlexClient internal constructor(
 
     // Server state.
 
+    /** Reads the providers again; an answer read under a token or profile replaced meanwhile is dropped. */
+    internal suspend fun refreshMediaProviders() {
+        val session = state.authSession
+        val found = fetchMediaProviders()
+        if (state.authSession === session) state = state.copy(providers = found)
+    }
+
     /** Discovers libraries, hub keys and EPG providers; a failure leaves the `/library/sections` fallback. */
     internal suspend fun initMediaProviders() = onRequests {
         val found = try {
@@ -512,7 +510,7 @@ class PlexClient internal constructor(
 
     override fun createLibraryEventChannel(): LibraryEventChannel? = createLibraryEventChannelImpl()
 
-    override suspend fun fetchLibraries(): List<MediaLibrary> = onRequests { fetchLibrariesImpl() }
+    override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = onRequests { fetchLibrariesImpl(refresh) }
 
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
         onRequests { fetchLibraryPagedContentImpl(libraryId, query, libraryKind) }
@@ -593,8 +591,6 @@ class PlexClient internal constructor(
         libraryKind: MediaKind?,
         diagnostics: HubFetchDiagnostics?,
     ): List<MediaHub> = onRequests { fetchLibraryHubsImpl(libraryId, limit, diagnostics) }
-
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = onRequests { fetchMoreHubItemsImpl(hubId) }
 
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
         onRequests { fetchMoreHubItemsPageImpl(hubId, start, size) }
