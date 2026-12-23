@@ -1,13 +1,13 @@
 import XCTest
 
-/// A music queue whose tracks fail, on iPhone: a dev session plays three tracks the test Plex server doesn't have, then
-/// one it has (`--dev-music-url`). After three failures in a row the session stays on the third: with Now Playing closed
-/// the mini-player says the track couldn't play and offers Retry, and the failure shows as a toast; Now Playing opened
-/// from it says so too, and its Next plays the track the queue kept after it, the title where it was.
+/// A music queue whose tracks fail, on iPhone: a dev session plays three tracks the test Jellyfin server doesn't have,
+/// then one it has (`--dev-music-url`). After three failures in a row the session stays on the third: with Now Playing
+/// closed the mini-player says the track couldn't play and offers Retry, and the failure shows as a toast; Now Playing
+/// opened from it says so too, and its Next plays the track the queue kept after it, the title where it was.
 final class MusicFailureTests: PlezyUITestCase {
-    /// Parts the test Plex server (unclaimed: no token) doesn't have, then a track of its Sine Album.
-    private static let tracks = (1...3).map { "\(testPlex)/library/parts/99999\($0)/1/file.flac" } + [
-        "\(testPlex)/library/parts/121/1793975694/file.flac",
+    /// Items the test Jellyfin doesn't have, then Low Hum of its Sine Album; its audio streams need no sign-in.
+    private static let tracks = (1...3).map { "\(testJellyfin)/Audio/\(String(repeating: "0", count: 31))\($0)/stream.flac?static=true" } + [
+        "\(testJellyfin)/Audio/f0eca0b26388cedb10f17f4fedd66ebd/stream.flac?static=true",
     ]
 
     func testAQueueThatFailsStaysOnTheMiniPlayerWithRetry() {
