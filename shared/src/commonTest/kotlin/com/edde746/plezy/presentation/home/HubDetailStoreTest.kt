@@ -49,6 +49,7 @@ private class HubServer(var all: List<MediaItem>, backend: BackendKind, private 
     var sortOptions: List<MediaSort> = emptyList()
     var sortRequests = 0
     var failAt: Int? = null
+    var onPage: (start: Int) -> Unit = {}
 
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
         starts += start
@@ -56,7 +57,7 @@ private class HubServer(var all: List<MediaItem>, backend: BackendKind, private 
         val from = start ?: 0
         check(from != failAt) { "500" }
         val rows = all.drop(from).take(size ?: all.size)
-        return LibraryPage(rows - hidden, all.size, from, rowCount = rows.size)
+        return LibraryPage(rows - hidden, all.size, from, rowCount = rows.size).also { onPage(from) }
     }
 
     override suspend fun fetchSortOptions(libraryId: String, libraryType: String?): List<MediaSort> {
@@ -100,7 +101,7 @@ class HubDetailStoreTest {
         store.nearEnd()
 
         assertEquals(listOf<Int?>(0, 200, 400), server.starts)
-        assertEquals(listOf<Int?>(200, 200, 50), server.sizes)
+        assertEquals(listOf<Int?>(200, 200, 200), server.sizes)
         assertEquals("Item 449", store.state.value.items.last().title)
     }
 
@@ -386,5 +387,19 @@ class HubDetailStoreTest {
         deletions.notify(DeletionEvent("item_0", ServerId("server_1"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
 
         assertEquals((1 until 450).map { "Item $it" }, store.state.value.items.map { it.title })
+    }
+
+    @Test
+    fun aTitleAddedToTheServerBetweenPagesListsNoneTwice() = runTest {
+        for (backend in listOf(BackendKind.JELLYFIN, BackendKind.PLEX)) {
+            val items = List(450) { item(it, backend) }
+            val server = HubServer(items, backend)
+            // Each later page starts one row early: a title came in on top as the page before was read.
+            server.onPage = { start -> if (start == 0) server.all = listOf(item(1000, backend)) + items }
+            val store = store(MediaHub("home.recent", "Recent", "movie", items.take(2), size = 2, more = true, serverId = "server_1"), server)
+            repeat(3) { store.nearEnd() }
+
+            assertEquals((0 until 450).map { "Item $it" }, store.state.value.items.map { it.title }, "$backend")
+        }
     }
 }

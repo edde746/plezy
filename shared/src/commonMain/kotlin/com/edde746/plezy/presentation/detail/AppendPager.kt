@@ -21,7 +21,8 @@ import kotlinx.coroutines.flow.Flow
  * page is [SectionLoad.ERROR] with [error]; a failed later page keeps the loaded items and is [moreError] until
  * [loadMore] (or [retry]) asks for it again. An item whose [key] is already in (pages that overlap as rows come in
  * ahead) is left out but still counts as a server position: [loadMore] pages on past it until a new row lands, and
- * [total] leaves it out. A null [key] never repeats. The rows [hidden] names are kept but not listed ([refilter]).
+ * [total] leaves it out; so with the rows a page covers but leaves out ([LibraryPage.rowCount]). A null [key] never
+ * repeats. The rows [hidden] names are kept but not listed ([refilter]).
  *
  * One read at a time: once the list changed on the server, [refresh] reads the loaded span again from its start, what
  * was on its way is dropped, and a page asked for meanwhile is read after it. [onChange] comes as a load starts and as
@@ -83,7 +84,7 @@ internal class AppendPager<T>(
     /** The next page was asked for while [reading], or dropped by it. */
     private var moreWanted = false
 
-    /** The server positions the pages took up by rows already in. */
+    /** The server positions the pages took up by rows already in or left out. */
     private var repeats = 0
 
     /** Where the next page starts on the server. */
@@ -168,8 +169,8 @@ internal class AppendPager<T>(
             val page = fetch(read)
             if (started != generation) return null
             pages += page
-            read += page.items.size
-        } while (page.items.isNotEmpty() && read < minOf(span, page.totalCount))
+            read += page.rowCount
+        } while (page.rowCount > 0 && read < minOf(span, page.totalCount))
         return pages
     }
 
@@ -210,8 +211,8 @@ internal class AppendPager<T>(
                 if (started != generation) return false
                 val fresh = append(page)
                 list()
-                if (fresh > 0 || page.items.isEmpty() || !hasMore) break
-                if (++repeatPages == REPEAT_PAGES) {
+                if (fresh > 0 || !hasMore) break
+                if (page.items.isNotEmpty() && ++repeatPages == REPEAT_PAGES) {
                     total = items.size
                     break
                 }
@@ -276,10 +277,10 @@ internal class AppendPager<T>(
     private fun append(page: LibraryPage<T>): Int {
         val seen = rows.mapNotNullTo(HashSet(), key)
         val fresh = page.items.filter { item -> key(item)?.let(seen::add) ?: true }
-        repeats += page.items.size - fresh.size
+        repeats += page.rowCount - fresh.size
         rows = rows + fresh
         // An empty page ends the list whatever the count says.
-        count = if (page.items.isEmpty()) rows.size else maxOf(page.totalCount, position) - repeats
+        count = if (page.rowCount == 0) rows.size else maxOf(page.totalCount, position) - repeats
         return fresh.size
     }
 
