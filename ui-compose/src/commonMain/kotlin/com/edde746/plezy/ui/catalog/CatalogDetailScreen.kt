@@ -650,29 +650,32 @@ private val RatingMark = 14.dp
 private const val OVERVIEW_LINES = 4
 
 /**
- * Text folded to [lines] lines; a press (Select, a tap, a click) unfolds it or folds it again. It is a stop for the
- * remote either way, so a long overview can be read; on TV a press opens it whole in a sheet titled [title] instead, as
- * a page can't scroll through text taller than the screen. Its inset lies outside the column: the words line up with
- * the title above.
+ * Text folded to [lines] lines; one that fits them is plain text and takes no focus. A press (Select, a tap, a click)
+ * unfolds a longer one or folds it again; on TV it opens it whole in a sheet titled [title] instead, as a page can't
+ * scroll through text taller than the screen. Its inset lies outside the column: the words line up with the title above.
  */
 @Composable
 private fun FoldedText(title: String, text: String, lines: Int, probe: String, textAlign: TextAlign) {
     val tv = LocalAppearance.current.tv
-    var open by remember { mutableStateOf(false) }
-    PlezySurface(
-        onClick = { open = !open },
-        modifier = Modifier.fillMaxWidth().bleed(FoldedTextInset).layoutProbe(probe),
-        color = Color.Transparent,
-        grows = false,
-    ) {
+    var open by remember(text) { mutableStateOf(false) }
+    var overflows by remember(text) { mutableStateOf(false) }
+    val unfolded = open && !tv
+    val modifier = Modifier.fillMaxWidth().bleed(FoldedTextInset).layoutProbe(probe)
+    val words = @Composable {
         Text(
             text,
             Modifier.padding(FoldedTextInset),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = textAlign,
-            maxLines = if (open && !tv) Int.MAX_VALUE else lines,
+            maxLines = if (unfolded) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!unfolded) overflows = it.hasVisualOverflow },
         )
+    }
+    if (overflows) {
+        PlezySurface(onClick = { open = !open }, modifier = modifier, color = Color.Transparent, grows = false) { words() }
+    } else {
+        Box(modifier) { words() }
     }
     if (tv && open) TextSheet(title, text, probe) { open = false }
 }
