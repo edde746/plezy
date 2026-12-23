@@ -15,7 +15,7 @@ import com.edde746.plezy.presentation.livetv.LiveTvRefreshGate
 import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.presentation.livetv.forEachLiveTvServer
 import com.edde746.plezy.format.clockTime
-import com.edde746.plezy.presentation.livetv.liveTvDuration
+import com.edde746.plezy.presentation.livetv.liveTvLength
 import com.edde746.plezy.presentation.livetv.localDay
 import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.servers.childScope
@@ -782,7 +782,7 @@ class GuideStore(
             width = maxOf(guideOffsetAt(ends, windowStart) - left, GuideLayout.MIN_BLOCK_WIDTH),
             title = show ?: program.title,
             subtitle = show?.let { formatEpisodeLabel(season, episode, program.title) },
-            timeText = start?.let { "$it · ${liveTvDuration(program.durationMinutes)}" },
+            timeText = start?.let { listOfNotNull(it, liveTvLength(program.durationMinutes)).joinToString(" · ") },
             startText = start,
             isRecordingScheduled = guideIsRecordingScheduled(program, recordingOverrides, scheduledKeys),
             isPremiere = program.premiere == true,

@@ -10,7 +10,7 @@ import com.edde746.plezy.livetv.liveTvDvr
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
 import com.edde746.plezy.format.clockTime
-import com.edde746.plezy.presentation.livetv.liveTvDuration
+import com.edde746.plezy.presentation.livetv.liveTvLength
 import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.presentation.livetv.recordings.LiveTvConfirmation
 import com.edde746.plezy.presentation.livetv.recordings.RecordEntries
@@ -243,7 +243,7 @@ class ProgramDetailsStore(
         val info = listOfNotNull(
             channel?.displayName,
             if (begins != null && ends != null) "${clockTime(begins, use24HourClock, utcOffset)} - ${clockTime(ends, use24HourClock, utcOffset)}" else null,
-            program.durationMinutes.takeIf { it > 0 }?.let(::liveTvDuration),
+            liveTvLength(program.durationMinutes),
         ).joinToString(" · ")
         return ProgramDetailsUiState(
             poster = Artwork.of(client, posterThumb, ImageKind.POSTER),

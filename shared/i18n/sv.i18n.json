@@ -1646,8 +1646,6 @@
     "live": "LIVE",
     "premiereBadge": "NY",
     "endedBadge": "AVSLUTAD",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Ladda om programguide",
     "searchGuide": "Sök i programguiden",
     "searchHint": "Sök kanaler och program",

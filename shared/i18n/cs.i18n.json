@@ -1659,8 +1659,6 @@
     "live": "ŽIVĚ",
     "premiereBadge": "NOVÉ",
     "endedBadge": "UKONČENO",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Znovu načíst program",
     "searchGuide": "Hledat v programu",
     "searchHint": "Hledat kanály a pořady",

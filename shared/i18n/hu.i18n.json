@@ -1646,8 +1646,6 @@
     "live": "ÉLŐ",
     "premiereBadge": "ÚJ",
     "endedBadge": "VÉGE",
-    "durationHours": "${n} ó",
-    "durationMinutes": "${n} perc",
     "reloadGuide": "Műsorújság újratöltése",
     "searchGuide": "Keresés a műsorújságban",
     "searchHint": "Csatornák és műsorok keresése",

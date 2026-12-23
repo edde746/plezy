@@ -1646,8 +1646,6 @@
     "live": "LIVE",
     "premiereBadge": "NEW",
     "endedBadge": "ENDED",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Reload Guide",
     "searchGuide": "Search Guide",
     "searchHint": "Search channels & programs",

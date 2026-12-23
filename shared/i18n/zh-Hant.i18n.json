@@ -1623,8 +1623,6 @@
     "live": "直播",
     "premiereBadge": "首播",
     "endedBadge": "已完結",
-    "durationHours": "${n}小時",
-    "durationMinutes": "${n}分鐘",
     "reloadGuide": "重新載入節目表指南",
     "searchGuide": "搜尋節目表",
     "searchHint": "搜尋頻道和節目",

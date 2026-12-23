@@ -1676,8 +1676,6 @@
     "live": "EN DIRECT",
     "premiereBadge": "NOUVEAU",
     "endedBadge": "TERMINÉ",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Recharger le guide",
     "searchGuide": "Rechercher dans le guide",
     "searchHint": "Rechercher des chaînes et des programmes",

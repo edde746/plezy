@@ -1649,8 +1649,6 @@
     "live": "LIVE",
     "premiereBadge": "NEU",
     "endedBadge": "BEENDET",
-    "durationHours": "${n}Std",
-    "durationMinutes": "${n}Min",
     "reloadGuide": "TV-Programm neu laden",
     "searchGuide": "TV-Programm durchsuchen",
     "searchHint": "Kanäle & Sendungen suchen",

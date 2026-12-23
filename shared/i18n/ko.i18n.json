@@ -1623,8 +1623,6 @@
     "live": "실시간",
     "premiereBadge": "NEW",
     "endedBadge": "종료",
-    "durationHours": "${n}시간",
-    "durationMinutes": "${n}분",
     "reloadGuide": "편성표 새로고침",
     "searchGuide": "편성표 검색",
     "searchHint": "채널 및 프로그램 검색",

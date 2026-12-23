@@ -1646,8 +1646,6 @@
     "live": "CANLI",
     "premiereBadge": "YENİ",
     "endedBadge": "BİTDİ",
-    "durationHours": "${n}sa",
-    "durationMinutes": "${n}dəq",
     "reloadGuide": "Bələdçini yenilə",
     "searchGuide": "Bələdçidə axtar",
     "searchHint": "Kanal və proqram axtar",

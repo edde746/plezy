@@ -11,7 +11,6 @@ import com.edde746.plezy.livetv.MediaSubscription
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
 import com.edde746.plezy.presentation.livetv.LiveTvServers
-import com.edde746.plezy.presentation.livetv.liveTvDuration
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -164,7 +163,7 @@ class RecordingsStoreTest {
         assertEquals(listOf("now", "late"), body.grabs.map { it.title })
         assertEquals(listOf(true, false), body.grabs.map { it.recording })
         assertEquals(listOf(T.liveTv.recordingInProgress, T.common.error), body.grabs.map { it.pill })
-        assertEquals("${T.liveTv.today} · 23:10 · ${liveTvDuration(60)} · KABC", body.grabs[0].subtitle)
+        assertEquals("${T.liveTv.today} · 23:10 · 1 h · KABC", body.grabs[0].subtitle)
         assertEquals(listOf("Bravo", "Zulu", "Alpha"), body.rules.map { it.title })
         assertEquals("${T.liveTv.recordSeries} · New airings · ${T.liveTv.recordingsCount(1)}", body.rules[0].subtitle)
         assertEquals(T.liveTv.recordEpisode, body.rules[2].subtitle)

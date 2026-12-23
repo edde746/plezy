@@ -1646,8 +1646,6 @@
     "live": "LIVE",
     "premiereBadge": "NIEUW",
     "endedBadge": "AFGELOPEN",
-    "durationHours": "${n}u",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Gids herladen",
     "searchGuide": "Zoeken in gids",
     "searchHint": "Zoek zenders en programma's",

@@ -1661,8 +1661,6 @@
     "live": "НА ЖИВО",
     "premiereBadge": "НОВО",
     "endedBadge": "ПРИКЛЮЧИЛО",
-    "durationHours": "${n} ч",
-    "durationMinutes": "${n} мин",
     "reloadGuide": "Презареди ТВ програмата",
     "searchGuide": "Търсене в програмата",
     "searchHint": "Търсене на канали и предавания",

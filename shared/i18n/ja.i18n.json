@@ -1623,8 +1623,6 @@
     "live": "ライブ",
     "premiereBadge": "新",
     "endedBadge": "終了",
-    "durationHours": "${n}時間",
-    "durationMinutes": "${n}分",
     "reloadGuide": "番組表を再読み込み",
     "searchGuide": "番組表を検索",
     "searchHint": "チャンネル・番組を検索",

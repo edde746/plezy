@@ -1677,8 +1677,6 @@
     "live": "AO VIVO",
     "premiereBadge": "NOVO",
     "endedBadge": "ENCERRADO",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Recarregar Guia",
     "searchGuide": "Buscar no guia",
     "searchHint": "Buscar canais e programas",
