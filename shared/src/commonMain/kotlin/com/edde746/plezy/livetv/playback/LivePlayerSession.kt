@@ -177,7 +177,9 @@ class LivePlayerSession(
     private var loadId = 0L
     private var readyLoadId = 0L
     private var failedLoadId = 0L
-    private var playbackRestarts = 0
+
+    /** The position load [readyLoadId] first played at. */
+    private var playedFrom = 0.0
 
     private var transition: Transition? = null
     private var transitionLease = 0
@@ -414,14 +416,14 @@ class LivePlayerSession(
         }
         if (state.loaded && state.playbackRestarts > 0 && readyLoadId != state.loadId) {
             readyLoadId = state.loadId
+            playedFrom = state.positionSeconds
             if (live.calibrateClockSource(state.loadId, state.positionSeconds)) publishWindow()
         }
-        if (state.loadId == loadId && state.playbackRestarts > playbackRestarts) {
-            // The stream plays again: the ladder's level works.
+        if (state.loadId == loadId && readyLoadId == loadId && state.positionSeconds - playedFrom >= STEADY_SECONDS) {
+            // The stream plays steadily: the ladder's level works. One that shows a picture and breaks off climbs on.
             live.fallbackLevel = 0
             live.retryFailed = false
         }
-        playbackRestarts = if (state.loadId == loadId) state.playbackRestarts else 0
     }
 
     // Heartbeats
@@ -704,7 +706,7 @@ class LivePlayerSession(
             shown.httpStatus == 500 -> mutableInfo.update { it.copy(failure = PlaybackFailure.ServerLimit(transcodeOffered = false)) }
             live.retrying -> Unit
             live.fallbackLevel < MAX_FALLBACK_LEVEL -> beginLadderRetry()
-            live.retryFailed -> interrupted()
+            live.retryFailed || readyLoadId == loadId -> interrupted()
             // A dead live session has nothing to reload: the player leaves with the error.
             else -> leaveWith(T.messages.playbackFailedDetail(shown.message))
         }
@@ -972,6 +974,9 @@ class LivePlayerSession(
 
         /** History beyond this, in seconds, asks whether to watch from the start. */
         private const val PROMPT_HISTORY_SECONDS = 60
+
+        /** How far, in seconds, a stream plays before the retry ladder starts anew. */
+        private const val STEADY_SECONDS = 30.0
 
         /** The highest rung of the retry ladder. */
         private const val MAX_FALLBACK_LEVEL = 2

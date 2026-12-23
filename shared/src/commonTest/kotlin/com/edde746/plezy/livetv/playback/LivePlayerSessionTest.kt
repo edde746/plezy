@@ -473,7 +473,7 @@ class LivePlayerSessionTest {
     }
 
     @Test
-    fun streamErrorsClimbTheLadderAndAPlaybackRestartRefillsIt() = runTest {
+    fun streamErrorsClimbTheLadderAndSteadyPlaybackRefillsIt() = runTest {
         val rig = Rig(this)
         rig.session
         val tuned = rig.sessions.getValue("ch-1")
@@ -482,10 +482,11 @@ class LivePlayerSessionTest {
         runCurrent()
         assertEquals(listOf(false to true), tuned.recoveries)
         rig.engine.open(0.0)
+        rig.engine.play(30.0)
         runCurrent()
         rig.engine.fail("segment 404")
         runCurrent()
-        assertEquals(listOf(false to true, false to true), tuned.recoveries, "the restart refilled the ladder")
+        assertEquals(listOf(false to true, false to true), tuned.recoveries, "half a minute's play refilled the ladder")
 
         rig.engine.fail("segment 404")
         runCurrent()
@@ -752,6 +753,31 @@ class LivePlayerSessionTest {
         assertEquals(2, rig.engine.loads.size)
         assertEquals(false, rig.engine.pauses.last(), "the new stream plays")
         assertEquals(0, rig.left)
+    }
+
+    /** Each file shows a picture and ends: the retunes run out, and only a file that plays on for a while starts the count anew. */
+    @Test
+    fun aChannelWhoseFilesKeepEndingIsInterruptedAndPlaysOnFromARetry() = runTest {
+        val rig = Rig(this)
+        rig.session
+        repeat(10) {
+            rig.engine.open(0.0)
+            rig.engine.play(5.0)
+            rig.engine.report { it.copy(eof = true, paused = true) }
+            runCurrent()
+        }
+        assertEquals(3, rig.engine.loads.size)
+        assertNotNull(rig.session.info.value.failure)
+        assertEquals(0, rig.left)
+
+        rig.session.retry()
+        runCurrent()
+        rig.engine.open(100.0)
+        rig.engine.play(130.0)
+        rig.engine.report { it.copy(eof = true, paused = true) }
+        runCurrent()
+        assertNull(rig.session.info.value.failure)
+        assertEquals(5, rig.engine.loads.size, "the retry's file and the one after it")
     }
 
     @Test
