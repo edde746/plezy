@@ -36,12 +36,16 @@ import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.activationOf
 import com.edde746.plezy.presentation.MainProbe
+import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.settings.AppSettings
@@ -73,6 +77,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.merge
 
 /** The Libraries screen over [list] on one Jellyfin server, [backend]. */
 private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
@@ -130,7 +135,10 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     )
 
     val watchStates = MutableSharedFlow<WatchStateEvent>(extraBufferCapacity = 16)
+    val deletionNotifier = DeletionNotifier()
     val deletions = MutableSharedFlow<DeletionEvent>(extraBufferCapacity = 16)
+    val removals = RemovalNotifier()
+    var options = CardOptions()
     val refreshes = MutableSharedFlow<LibraryRefreshType>(extraBufferCapacity = 16)
     val errors = mutableListOf<String>()
 
@@ -140,7 +148,9 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         libraries,
         events,
         watchStates = watchStates,
-        deletions = deletions,
+        deletions = merge(deletions, deletionNotifier.events),
+        removals = removals.events,
+        cardOptions = { options },
         refreshes = refreshes,
         visible = { visible.value },
         timeSource = test.testScheduler.timeSource,
@@ -1197,6 +1207,20 @@ class LibraryBrowseStoreTest {
         settle()
         assertEquals(listOf<Pair<String?, Int?>>("c" to 4, "d" to 1), ids(), "a parent left with no episodes goes")
         assertEquals(2, store.state.value.total)
+    }
+
+    @Test
+    fun deletingAnEpisodeHereCountsItsShowDownOnce() = runTest {
+        val h = Harness(this, listOf(shows)).start()
+        h.backend.pageItems = listOf(mediaItem("a", MediaKind.SHOW).copy(leafCount = 2))
+        val store = browse(h, shows)
+        val episode = mediaItem("ep", MediaKind.EPISODE).copy(parentId = "season", grandparentId = "a")
+
+        h.removals.remove(episode, RemovedFrom.Server) { true }
+        h.deletionNotifier.notifyDeletedItem(episode)
+        settle()
+
+        assertEquals(1, store.item(store.state.value.cards.getValue(0).id)?.leafCount)
     }
 
     @Test

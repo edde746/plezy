@@ -185,6 +185,12 @@ class LibraryBrowseStore(
     /** The library's server, which a filter value's remembered title is keyed by. */
     val serverId: String get() = library.serverId.orEmpty()
 
+    /**
+     * The deleted items already taken off their parents' counts: one deletion can come as the user's removal, the
+     * deletion and the server's push.
+     */
+    private val countedDown = mutableSetOf<String>()
+
     init {
         scope.launch {
             context.deletions.collect { event ->
@@ -192,6 +198,7 @@ class LibraryBrowseStore(
                 onDeleted(event.itemId, event.parentChain, event.leafCount)
             }
         }
+        scope.launch { context.removals.collect { if (it.refused) countedDown -= it.itemId } }
         followRemovals { event ->
             if (event.from != RemovedFrom.Server || pages.items.values.none { it.id == event.itemId || it.id in event.parentChain }) return@followRemovals false
             onDeleted(event.itemId, event.parentChain, event.leafCount)
@@ -619,6 +626,7 @@ class LibraryBrowseStore(
     private fun onDeleted(itemId: String, parentChain: List<String>, leafCount: Int) {
         folderTree?.onDeleted(itemId)
         pages.items.entries.firstOrNull { it.value.id == itemId }?.let { pages.removeAndShift(it.key) }
+        if (!countedDown.add(itemId)) return
         for (parentId in parentChain) {
             val (index, parent) = pages.items.entries.firstOrNull { it.value.id == parentId }?.toPair() ?: continue
             val left = (parent.leafCount ?: continue) - leafCount
