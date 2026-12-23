@@ -16,7 +16,9 @@ fun dataOf(bytes: ByteArray): NSData =
 /** [data]'s bytes, copied in one go. */
 @OptIn(ExperimentalForeignApi::class)
 fun bytesOf(data: NSData): ByteArray {
-    val bytes = ByteArray(data.length.toInt())
-    if (bytes.isNotEmpty()) bytes.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
+    val length = data.length
+    require(length <= Int.MAX_VALUE.toULong()) { "$length bytes don't fit a ByteArray" }
+    val bytes = ByteArray(length.toInt())
+    if (bytes.isNotEmpty()) bytes.usePinned { memcpy(it.addressOf(0), data.bytes, length) }
     return bytes
 }
