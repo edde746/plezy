@@ -438,12 +438,12 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Manage libraries opened while the server still owes its libraries shows a spinner, not an empty page.
     func testManageLibrariesShowsASpinnerWhileItsLibrariesLoad() throws {
-        guard let upstream = ServerProxy.upstream(of: server), let proxy = ServerProxy(upstream: upstream) else {
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy in front of the server")
         }
         addTeardownBlock { proxy.stop() }
         let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))"]
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries", "--dev-server", proxy.server(for: server)])
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries", "--dev-server", proxy.server(for: Self.testServer)])
         // Its sign-in made the profile and stored its connection.
         require("libraries.grid", timeout: 90, "the first launch's library")
         app.terminate()

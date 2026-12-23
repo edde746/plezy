@@ -29,7 +29,7 @@ final class SearchKeysTests: PlezyUITestCase {
 
     /// A key typed and deleted at the end of a burst: the search is for the text the field shows.
     func testABurstSearchesForWhatTheFieldShows() {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let field = require("search.field", "the search field")
         for _ in 0..<5 {
