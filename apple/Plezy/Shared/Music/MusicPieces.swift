@@ -256,12 +256,4 @@ extension MusicRepeatMode {
         default: "repeat"
         }
     }
-
-    var label: String {
-        switch self {
-        case .all: T.shared.music.repeatAll
-        case .one: T.shared.music.repeatOne
-        default: T.shared.music.repeatText
-        }
-    }
 }
