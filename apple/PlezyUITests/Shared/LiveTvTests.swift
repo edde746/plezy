@@ -105,29 +105,33 @@ final class LiveTvTests: PlezyUITestCase {
         XCTAssertTrue(details.waitForNonExistence(timeout: 5), "the details close")
         #endif
 
-        let recordings = element("livetv.tab.recordings")
-        if recordings.exists(within: 5) {
-            #if os(tvOS)
-            // Up to the row on the collapsed sidebar label's line, along it to Recordings.
-            focusHeader(recordings, "the Recordings chip")
-            shot("livetv tab chips focused")
-            #endif
-            activate(recordings)
-            _ = waitUntil(5) { recordings.isSelected || (recordings.value as? NSNumber)?.intValue == 1 }
-            shot("livetv recordings")
-            // Recordings is the tab picked, and the header keeps both tabs and the actions every tab has.
-            XCTAssertTrue(recordings.isSelected || (recordings.value as? NSNumber)?.intValue == 1, "Recordings shows as picked")
-            for id in ["livetv.tab.guide", "livetv.tab.recordings", "livetv.action.search", "livetv.action.refresh"] {
-                XCTAssertTrue(element(id).exists, "\(id) stays in the header on Recordings")
-            }
-            #if os(macOS)
-            // With something scheduled, its rows start where the header's tabs do, not in a column of their own.
-            let firstRow = element("livetv.recordings.grab.0")
-            if firstRow.exists(within: 10) {
-                XCTAssertEqual(firstRow.frame.minX, element("livetv.tabs").frame.minX, accuracy: 2, "the first scheduled row starts under the tabs")
-            }
-            #endif
+        let recordings = require("livetv.tab.recordings", timeout: 5, "the Recordings tab")
+        #if os(tvOS)
+        // Up to the row on the collapsed sidebar label's line, along it to Recordings.
+        focusHeader(recordings, "the Recordings chip")
+        shot("livetv tab chips focused")
+        #endif
+        activate(recordings)
+        _ = waitUntil(5) { recordings.isSelected || (recordings.value as? NSNumber)?.intValue == 1 }
+        // Recordings holds its recordings and rules, or says there are none.
+        let lists = element("livetv.recordings")
+        let empty = element("livetv.recordings.empty")
+        if !waitUntil(10, { lists.exists || empty.exists }) { fail("Recordings shows neither its lists nor that they are empty") }
+        shot("livetv recordings")
+        // Recordings is the tab picked, and the header keeps both tabs and the actions every tab has.
+        XCTAssertTrue(recordings.isSelected || (recordings.value as? NSNumber)?.intValue == 1, "Recordings shows as picked")
+        for id in ["livetv.tab.guide", "livetv.tab.recordings", "livetv.action.search", "livetv.action.refresh"] {
+            XCTAssertTrue(element(id).exists, "\(id) stays in the header on Recordings")
         }
+        #if os(macOS)
+        // With something scheduled, its rows start where the header's tabs do, not in a column of their own.
+        let firstRow = element("livetv.recordings.grab.0")
+        if firstRow.exists {
+            XCTAssertEqual(firstRow.frame.minX, element("livetv.tabs").frame.minX, accuracy: 2, "the first scheduled row starts under the tabs")
+        } else {
+            print("nothing scheduled: the rows' alignment under the tabs isn't checked")
+        }
+        #endif
     }
 
     /// Apple TV: the day pill names what is in view. It opens on "Now"; walking the airings hours on scrolls now out of
