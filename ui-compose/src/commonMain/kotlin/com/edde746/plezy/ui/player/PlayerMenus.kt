@@ -333,7 +333,7 @@ private fun PageHeader(title: String, style: TextStyle, onCommand: (PlayerComman
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PlayerButton(
             PlezyIcons.ArrowBack,
-            T.nav.back,
+            T.common.back,
             onClick = { onCommand(PlayerCommand.Back) },
             modifier = Modifier.wrapContentHeight(unbounded = true),
             probe = "player.menu.back",

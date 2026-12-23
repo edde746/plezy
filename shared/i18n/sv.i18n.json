@@ -2577,8 +2577,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} efter",
-      "goToLive": "Gå till live"
+      "behind": "Live · ${time} efter"
     },
     "nextEpisode": "Nästa avsnitt",
     "previousEpisode": "Föregående avsnitt",
@@ -2606,9 +2605,7 @@
     "volume": {
       "title": "Volym",
       "level": "${percent} %",
-      "muted": "Ljud av",
-      "mute": "Stäng av ljud",
-      "unmute": "Slå på ljud"
+      "muted": "Ljud av"
     },
     "menu": {
       "audio": "Ljud",
@@ -2836,9 +2833,6 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Tillbaka",
-    "retry": "Försök igen",
-    "close": "Stäng",
     "dismiss": "Stäng",
     "qrFailed": "Den här länken kan inte visas som en QR-kod.",
     "player": {

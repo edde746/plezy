@@ -157,7 +157,7 @@ private struct PlayerListPage<Rows: View>: View {
     }
 
     private var close: SheetAction {
-        SheetAction(title: T.shared.nav.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
+        SheetAction(title: T.shared.common.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
     }
 }
 
@@ -228,7 +228,7 @@ private struct FileInfoPage: View {
     }
 
     private var close: SheetAction {
-        SheetAction(title: T.shared.nav.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
+        SheetAction(title: T.shared.common.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
     }
 }
 
@@ -241,7 +241,7 @@ private struct SubtitleSearchForm: View {
     @State private var title: String?
 
     var body: some View {
-        SheetPage(id: "player.search.sheet", title: InterfaceLocale.shared.menuTitle(text: T.shared.videoControls.searchSubtitles), close: SheetAction(title: T.shared.nav.close, id: "player.menu.close") {
+        SheetPage(id: "player.search.sheet", title: InterfaceLocale.shared.menuTitle(text: T.shared.videoControls.searchSubtitles), close: SheetAction(title: T.shared.common.close, id: "player.menu.close") {
             store.dispatch(command: PlayerCommandCloseMenu.shared)
         }) {
             Form {

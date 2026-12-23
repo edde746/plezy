@@ -143,7 +143,7 @@ class PlayerOptionsTest {
                 commands.clear()
                 player(formFactor, onCommand = { commands += it }) { testPlayerState(menu = PlayerMenu.VIDEO_FIT) }
                 onNodeWithText(text.videoFit).assertExists()
-                onNodeWithContentDescription(T.nav.back).performClick()
+                onNodeWithContentDescription(T.common.back).performClick()
                 runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.Back), commands, "$formFactor") }
             }
         }

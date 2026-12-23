@@ -104,10 +104,10 @@ class DetailPageFocusTest {
         detail(fixture)
         val child = Route.Person(ServerId(DetailFixture.SERVER), "p1", "Amy Adams", null, "Louise Banks")
         runOnIdle { fixture.navigator.navigate(child) }
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle { assertEquals(child, fixture.navigator.current) }
         runOnIdle { fixture.navigator.back() }
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle { assertEquals(Route.Home, fixture.navigator.current) }
     }
 

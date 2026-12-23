@@ -2630,8 +2630,7 @@
     "live": {
       "badge": "NA ŻYWO",
       "atEdge": "Na żywo",
-      "behind": "Na żywo · ${time} opóźnienia",
-      "goToLive": "Przejdź do transmisji na żywo"
+      "behind": "Na żywo · ${time} opóźnienia"
     },
     "nextEpisode": "Następny odcinek",
     "previousEpisode": "Poprzedni odcinek",
@@ -2659,9 +2658,7 @@
     "volume": {
       "title": "Głośność",
       "level": "${percent}%",
-      "muted": "Wyciszono",
-      "mute": "Wycisz",
-      "unmute": "Włącz dźwięk"
+      "muted": "Wyciszono"
     },
     "menu": {
       "audio": "Dźwięk",
@@ -2897,9 +2894,6 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Wstecz",
-    "retry": "Ponów",
-    "close": "Zamknij",
     "dismiss": "Odrzuć",
     "qrFailed": "Tego linku nie można pokazać jako kodu QR.",
     "player": {

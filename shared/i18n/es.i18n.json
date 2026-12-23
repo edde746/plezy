@@ -2623,8 +2623,7 @@
     "live": {
       "badge": "EN DIRECTO",
       "atEdge": "En vivo",
-      "behind": "En directo · ${time} de retraso",
-      "goToLive": "Ir al directo"
+      "behind": "En directo · ${time} de retraso"
     },
     "nextEpisode": "Siguiente episodio",
     "previousEpisode": "Episodio anterior",
@@ -2652,9 +2651,7 @@
     "volume": {
       "title": "Volumen",
       "level": "${percent} %",
-      "muted": "Silenciado",
-      "mute": "Silenciar",
-      "unmute": "Activar sonido"
+      "muted": "Silenciado"
     },
     "menu": {
       "audio": "Audio",
@@ -2886,9 +2883,6 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Atrás",
-    "retry": "Reintentar",
-    "close": "Cerrar",
     "dismiss": "Descartar",
     "qrFailed": "Este enlace no se puede mostrar como código QR.",
     "player": {

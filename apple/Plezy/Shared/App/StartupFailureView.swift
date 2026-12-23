@@ -54,7 +54,7 @@ struct StartupFailureView: View {
         ) {
             if fault == .unreadable { resetButton }
             Button(action: onRetry) {
-                Label(T.shared.nav.retry, systemImage: "arrow.clockwise")
+                Label(T.shared.common.retry, systemImage: "arrow.clockwise")
             }
             .buttonProminence(fault == .unreadable ? .secondary : .primary)
             .disabled(resetting)

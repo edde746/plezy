@@ -207,7 +207,7 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
         intents.back?.let { back ->
             PlezyIconButton(
                 PlezyIcons.ArrowBack,
-                T.nav.back,
+                T.common.back,
                 back,
                 Modifier.padding(start = 12.dp, top = statusBarOverlap + 8.dp).layoutProbe("catalogDetail.back"),
                 style = IconButtonStyle.TONAL,

@@ -251,5 +251,5 @@ internal val BackButtonPadding = 12.dp
 /** The round back button over the picture, which shows through it. Harness name `detail.back`. */
 @Composable
 internal fun BackButton(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.TONAL)
+    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onBack, modifier.layoutProbe("detail.back"), style = IconButtonStyle.TONAL)
 }

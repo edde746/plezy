@@ -2538,8 +2538,7 @@
     "live": {
       "badge": "直播",
       "atEdge": "直播",
-      "behind": "直播 · 落後 ${time}",
-      "goToLive": "回到直播"
+      "behind": "直播 · 落後 ${time}"
     },
     "nextEpisode": "下一集",
     "previousEpisode": "上一集",
@@ -2567,9 +2566,7 @@
     "volume": {
       "title": "音量",
       "level": "${percent}%",
-      "muted": "已靜音",
-      "mute": "靜音",
-      "unmute": "取消靜音"
+      "muted": "已靜音"
     },
     "menu": {
       "audio": "音訊",
@@ -2793,9 +2790,6 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "返回",
-    "retry": "重試",
-    "close": "關閉",
     "dismiss": "關閉",
     "qrFailed": "此連結無法以 QR 碼顯示。",
     "player": {

@@ -2577,8 +2577,7 @@
     "live": {
       "badge": "CANLI",
       "atEdge": "Canlı",
-      "behind": "Canlı · ${time} geridə",
-      "goToLive": "Canlı yayıma keç"
+      "behind": "Canlı · ${time} geridə"
     },
     "nextEpisode": "Növbəti seriya",
     "previousEpisode": "Əvvəlki seriya",
@@ -2606,9 +2605,7 @@
     "volume": {
       "title": "Səs səviyyəsi",
       "level": "%${percent}",
-      "muted": "Səs söndürülüb",
-      "mute": "Səsi söndür",
-      "unmute": "Səsi aç"
+      "muted": "Səs söndürülüb"
     },
     "menu": {
       "audio": "Səs",
@@ -2836,9 +2833,6 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Geri",
-    "retry": "Təzədən cəhd et",
-    "close": "Bağla",
     "dismiss": "Rədd et",
     "qrFailed": "Bu link QR kod kimi göstərilə bilməz.",
     "player": {

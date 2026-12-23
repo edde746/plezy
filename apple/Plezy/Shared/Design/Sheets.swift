@@ -327,7 +327,7 @@ struct SheetPage<Content: View>: View {
             .toolbar {
                 if let onBack {
                     ToolbarItem(placement: .navigation) {
-                        Button(T.shared.nav.back, systemImage: "chevron.backward", action: onBack)
+                        Button(T.shared.common.back, systemImage: "chevron.backward", action: onBack)
                             .accessibilityIdentifier("sheet.back")
                     }
                 }

@@ -2577,8 +2577,7 @@
     "live": {
       "badge": "ÉLŐ",
       "atEdge": "Élő",
-      "behind": "Élő · ${time} lemaradásban",
-      "goToLive": "Ugrás az élő adásra"
+      "behind": "Élő · ${time} lemaradásban"
     },
     "nextEpisode": "Következő epizód",
     "previousEpisode": "Előző epizód",
@@ -2606,9 +2605,7 @@
     "volume": {
       "title": "Hangerő",
       "level": "${percent}%",
-      "muted": "Némítva",
-      "mute": "Némítás",
-      "unmute": "Némítás kikapcsolása"
+      "muted": "Némítva"
     },
     "menu": {
       "audio": "Hang",
@@ -2836,9 +2833,6 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Vissza",
-    "retry": "Újra",
-    "close": "Bezárás",
     "dismiss": "Elvetés",
     "qrFailed": "Ez a link nem jeleníthető meg QR-kódként.",
     "player": {
