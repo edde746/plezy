@@ -55,22 +55,5 @@ object JellyfinUrls {
     }
 
     /** `name=value&…` with values form-encoded (space as `+`), names as given. */
-    fun query(params: List<Pair<String, String>>): String = params.joinToString("&") { (k, v) -> k + "=" + queryComponent(v) }
-
-    /** Form encoding of a query value: letters, digits and `-._~` kept, space as `+`, the rest `%XX`. */
-    fun queryComponent(value: String): String {
-        val out = StringBuilder(value.length + 8)
-        for (byte in value.encodeToByteArray()) {
-            val b = byte.toInt() and 0xFF
-            val c = b.toChar()
-            when {
-                b < 0x80 && (c.isLetterOrDigit() || c in "-._~") -> out.append(c)
-                c == ' ' -> out.append('+')
-                else -> out.append('%').append(HEX[b shr 4]).append(HEX[b and 0xF])
-            }
-        }
-        return out.toString()
-    }
-
-    private const val HEX = "0123456789ABCDEF"
+    fun query(params: List<Pair<String, String>>): String = params.joinToString("&") { (k, v) -> k + "=" + UriComponent.encodeForm(v) }
 }

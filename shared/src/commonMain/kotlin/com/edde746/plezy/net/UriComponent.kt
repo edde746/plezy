@@ -30,6 +30,22 @@ object UriComponent {
         params.joinToString("&") { (name, value) -> encode(name) + "=" + encode(value) }
 
     /**
+     * [value] form-encoded, as a server's or a link's query takes it: ASCII letters, digits and `-._~` kept, a space as
+     * `+`, the rest `%XX`.
+     */
+    fun encodeForm(value: String): String = buildString(value.length + 8) {
+        for (byte in value.encodeToByteArray()) {
+            val b = byte.toInt() and 0xFF
+            val c = b.toChar()
+            when {
+                c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c in "-._~" -> append(c)
+                c == ' ' -> append('+')
+                else -> append('%').append(HEX[b shr 4]).append(HEX[b and 0x0F])
+            }
+        }
+    }
+
+    /**
      * Percent-decodes [value] as the `url`/`percent-encoding` crates do: `%XX` with two hex digits becomes that byte,
      * anything else stays literal, and the bytes are read as UTF-8 with malformed sequences replaced by U+FFFD.
      */
