@@ -118,7 +118,6 @@ class JellyfinLiveTvPlaybackTest {
         val session = assertNotNull(server(negotiation(hlsSource)).liveTv(this).startPlayback("channel-1"))
         assertNull(session.program.id)
         assertNull(session.captureBuffer)
-        assertFalse(session.canTimeShift)
         assertEquals(LiveTvBackgroundPolicy.STOP_AND_EXIT, session.backgroundPolicy)
         assertTrue(session.subtitleTracks.isEmpty())
         assertNull(session.streamUrlAt(offsetSeconds = 60))

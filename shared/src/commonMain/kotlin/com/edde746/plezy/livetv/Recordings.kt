@@ -23,16 +23,11 @@ data class MediaGrabOperation(
     val id: String,
     val mediaIndex: Int? = null,
     val key: String? = null,
-    val grabberIdentifier: String? = null,
-    val grabberProtocol: String? = null,
     val percent: Double? = null,
-    val currentSize: Int? = null,
     /** `scheduled`, `grabbing`, `recording`, `error`, `complete`… */
     val status: String? = null,
     val provider: String? = null,
-    val rolling: Boolean? = null,
     val error: String? = null,
-    val linkedKey: String? = null,
     val metadata: JsonObject? = null,
 ) {
     /** What cancels it: [key] when set, else [id]. */
@@ -45,15 +40,10 @@ data class MediaGrabOperation(
             id = readStringField(json, "id") ?: "",
             mediaIndex = json["mediaIndex"].flexibleInt(),
             key = json.string("key"),
-            grabberIdentifier = json.string("grabberIdentifier"),
-            grabberProtocol = json.string("grabberProtocol"),
             percent = json["percent"].flexibleDouble(),
-            currentSize = json["currentSize"].flexibleInt(),
             status = json.string("status"),
             provider = json.string("provider"),
-            rolling = json["rolling"].flexBoolOrNull(),
             error = json.string("error"),
-            linkedKey = json.string("linkedKey"),
             metadata = (json["Metadata"] ?: json["Video"]).firstObject(),
         )
     }
@@ -78,9 +68,6 @@ data class MediaSubscription(
     val selected: Boolean? = null,
     /** The template's query parameters, already URL-encoded; MediaBrowser stashes its timer defaults JSON here. */
     val parameters: String? = null,
-    val createdAt: Int? = null,
-    val storageTotal: Int? = null,
-    val durationTotal: Int? = null,
     val airingsType: String? = null,
     val librarySectionTitle: String? = null,
     val locationPath: String? = null,
@@ -117,9 +104,6 @@ data class MediaSubscription(
             title = json.strictString("title"),
             selected = json["selected"].flexBoolOrNull(),
             parameters = json.strictString("parameters"),
-            createdAt = json["createdAt"].flexibleInt(),
-            storageTotal = json["storageTotal"].flexibleInt(),
-            durationTotal = json["durationTotal"].flexibleInt(),
             airingsType = json.strictString("airingsType"),
             librarySectionTitle = json.strictString("librarySectionTitle"),
             locationPath = json.strictString("locationPath"),

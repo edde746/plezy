@@ -31,10 +31,7 @@ data class LiveTvChannel(
     val thumb: String? = null,
     val art: String? = null,
     val number: String? = null,
-    val hd: Boolean = false,
     val lineup: String? = null,
-    val slug: String? = null,
-    val drm: Boolean? = null,
     val serverId: String? = null,
     val serverName: String? = null,
     /** The DVR (Plex) or synthesized Live TV entry (Jellyfin, Emby: the server id) the channel was loaded through. */
@@ -64,10 +61,7 @@ data class LiveTvChannel(
             art = json.string("art"),
             number = json.string("number") ?: json.string("channelNumber") ?: readStringField(json, "channelVcn")
                 ?: readStringField(json, "vcn"),
-            hd = json["hd"].flexBool(),
             lineup = json.string("lineup"),
-            slug = json.string("slug"),
-            drm = json["drm"]?.flexBool(),
         )
     }
 }

@@ -24,7 +24,7 @@ class FakeLiveTv(
     var start: suspend (channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset) -> LiveTvPlaybackSession? =
         { _, _, _ -> throw NotScripted("liveTv.startPlayback") }
     var favoriteSource: suspend (lineup: String?) -> String = { throw NotScripted("liveTv.buildFavoriteChannelSource") }
-    var favorites: suspend (migrate: Boolean) -> List<FavoriteChannel> = { throw NotScripted("liveTv.fetchFavoriteChannels") }
+    var favorites: suspend () -> List<FavoriteChannel> = { throw NotScripted("liveTv.fetchFavoriteChannels") }
     var saveFavorites: suspend (List<FavoriteChannel>) -> Unit = { throw NotScripted("liveTv.setFavoriteChannels") }
     var dvrs: suspend () -> List<LiveTvDvr> = { throw NotScripted("dvr.fetchDvrs") }
     var reload: suspend (dvrId: String) -> Unit = { throw NotScripted("dvr.reloadGuide") }
@@ -48,9 +48,9 @@ class FakeLiveTv(
     override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? =
         record("startPlayback($channelKey,$dvrKey)") { start(channelKey, dvrKey, quality) }
     override suspend fun buildFavoriteChannelSource(lineup: String?): String = record("buildFavoriteChannelSource($lineup)") { favoriteSource(lineup) }
-    override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> =
-        record("fetchFavoriteChannels") { favorites(migrate) }
-    override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)?) =
+    override suspend fun fetchFavoriteChannels(): List<FavoriteChannel> =
+        record("fetchFavoriteChannels") { favorites() }
+    override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>) =
         record("setFavoriteChannels") { saveFavorites(channels) }
     override suspend fun fetchDvrs(): List<LiveTvDvr> = record("fetchDvrs") { dvrs() }
     override suspend fun reloadGuide(dvrId: String) = record("reloadGuide($dvrId)") { reload(dvrId) }
@@ -58,7 +58,7 @@ class FakeLiveTv(
     override suspend fun fetchRecordingRules(includeGrabs: Boolean, includeStorage: Boolean): List<MediaSubscription> =
         record("fetchRecordingRules") { rules(includeGrabs, includeStorage) }
     override suspend fun createRecordingRule(request: MediaSubscriptionCreateRequest): MediaSubscription? = record("createRecordingRule") { create(request) }
-    override suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>, checkCurrent: (() -> Unit)?): MediaSubscription? =
+    override suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>): MediaSubscription? =
         record("updateRecordingRule($subscriptionId)") { update(subscriptionId, prefs) }
     override suspend fun deleteRecordingRule(subscriptionId: String) = record("deleteRecordingRule($subscriptionId)") { delete(subscriptionId) }
     override suspend fun processRecordingRules() = record("processRecordingRules") { process() }

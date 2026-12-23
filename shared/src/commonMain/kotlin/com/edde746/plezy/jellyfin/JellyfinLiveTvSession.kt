@@ -40,7 +40,6 @@ internal class JellyfinLiveTvPlaybackSession(
     override val backgroundPolicy: LiveTvBackgroundPolicy get() = LiveTvBackgroundPolicy.STOP_AND_EXIT
     override val captureBuffer: CaptureBuffer? get() = null
     override val subtitleTracks: List<MediaSubtitleTrack> get() = emptyList()
-    override val canTimeShift: Boolean get() = false
 
     override suspend fun streamUrlAt(offsetSeconds: Long?, subtitleTrack: MediaSubtitleTrack?): String? =
         if (offsetSeconds == null && subtitleTrack == null) resolution.url else null

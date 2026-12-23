@@ -537,8 +537,8 @@ class GuideTabTest {
                 override suspend fun buildFavoriteChannelSource(lineup: String?) = "server://$SERVER/default"
                 override val favoriteStoreKey = "test"
                 override val favoritePersistenceMode = FavoriteChannelPersistenceMode.entries.first()
-                override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> = emptyList()
-                override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)?) = Unit
+                override suspend fun fetchFavoriteChannels(): List<FavoriteChannel> = emptyList()
+                override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>) = Unit
             }
             return Proxy.newProxyInstance(MediaBackend::class.java.classLoader, arrayOf(MediaBackend::class.java)) { _, method, _ ->
                 when {
