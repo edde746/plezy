@@ -103,6 +103,10 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
         stale.size
     }
 
+    /** Whether the item has any queued action in the profile and client scope. */
+    override suspend fun hasActions(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String): Boolean =
+        db.read { offlineWatchQueries.selectForItem(buildGlobalKey(serverId, itemId), profileId, clientScopeId).executeAsList() }.isNotEmpty()
+
     /**
      * The actions of each of [globalKeys] that has any, newest revision first (then the later row), only [profileId]'s
      * when given. A key in [clientScopeIdsByGlobalKey] keeps only the actions made in its scope there (an empty scope

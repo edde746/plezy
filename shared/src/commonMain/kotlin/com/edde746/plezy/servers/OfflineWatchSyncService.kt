@@ -98,6 +98,9 @@ class OfflineWatchSyncService(
     /** The online servers when the last pull started: one that came online since is pulled despite the throttle. */
     private var lastPullServers: Set<ServerId> = emptySet()
 
+    /** While a pull runs: the items (and seasons and shows) whose watch state changed here since it started. */
+    private var changedDuringPull: MutableSet<String>? = null
+
     private var bidirectionalPass: CompletableDeferred<Unit>? = null
     private var bidirectionalPassGeneration: Int? = null
     private var bidirectionalPassServers: Set<ServerId> = emptySet()
@@ -106,6 +109,8 @@ class OfflineWatchSyncService(
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             notifier.events.collect { event ->
+                if (event.pulled) return@collect
+                changedDuringPull?.add(event.globalKey)
                 if (event.changeType == WatchStateChangeType.WATCHED || event.changeType == WatchStateChangeType.UNWATCHED) {
                     discardSuperseded(event)
                 }
@@ -430,8 +435,8 @@ class OfflineWatchSyncService(
      * Pulls the server's watch state of the active profile's downloads through the active scoped clients: episodes one
      * request per season, everything else one per item. Patches the cached watch fields; a change against the cached
      * prior emits an acknowledged event and goes to the trackers, while an item without a cached row is only cached. An
-     * item whose action still waits in the queue is left alone: its server doesn't know the newer state yet. Stops once
-     * the profile changes.
+     * item whose action still waits in the queue, or whose state changed here since the pull started, is left alone: the
+     * server's answer can be older. Stops once the profile changes.
      */
     suspend fun syncWatchStatesFromServer() {
         try {
@@ -441,6 +446,7 @@ class OfflineWatchSyncService(
                 return
             }
             val generation = profileGeneration
+            changedDuringPull = mutableSetOf()
             val marks = trackers.forProfile(profileId)
             var stopped = false
             fun isStale(): Boolean {
@@ -482,11 +488,12 @@ class OfflineWatchSyncService(
                 val client = onlineClientFor(pullScope) ?: continue
                 for (itemId in itemIds) {
                     if (isStale()) return
-                    if (hasQueuedAction(profileId, pullScope.serverId, itemId)) continue
+                    if (changedHere(profileId, pullScope.serverId, itemId)) continue
                     try {
                         val prior = client.cache.getMetadata(client.cacheServerId, itemId)
                         val wasWatched = (prior?.viewCount ?: 0) > 0
                         val metadata = client.fetchItem(itemId)
+                        if (changedHere(profileId, pullScope.serverId, itemId)) continue
                         if (isStale()) return
                         if (metadata != null) {
                             synced++
@@ -507,6 +514,8 @@ class OfflineWatchSyncService(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "error syncing watch states from server" }
+        } finally {
+            changedDuringPull = null
         }
     }
 
@@ -523,13 +532,16 @@ class OfflineWatchSyncService(
             val episodes = client.fetchChildren(seasonId)
             var synced = 0
             for (episode in episodes) {
-                if (isStale()) return synced
-                if (episode.id !in episodeIds || hasQueuedAction(profileId, client.serverId, episode.id)) continue
+                if (episode.id !in episodeIds) continue
                 val cacheServerId = client.cacheServerId
                 val prior = client.cache.getMetadata(cacheServerId, episode.id)
+                if (changedHere(profileId, client.serverId, episode.id, episode.parentId, episode.grandparentId)) continue
+                if (isStale()) return synced
                 val isWatched = (episode.viewCount ?: 0) > 0
                 if (prior != null) {
                     client.cache.applyWatchState(cacheServerId, episode.id, isWatched, episode.viewOffsetMs, episode.lastViewedAt, episode.viewedLeafCount)
+                    if (changedHere(profileId, client.serverId, episode.id, episode.parentId, episode.grandparentId)) continue
+                    if (isStale()) return synced
                     if ((prior.viewCount ?: 0) > 0 != isWatched) announceServerChange(episode, client, isWatched, marks)
                 } else {
                     // No cached row: fetchItem writes it, then the watch fields land on it. No prior state, no event.
@@ -553,9 +565,14 @@ class OfflineWatchSyncService(
         }
     }
 
-    private suspend fun hasQueuedAction(profileId: String, serverId: ServerId, itemId: String): Boolean {
-        val key = buildGlobalKey(serverId, itemId)
-        return queue.actionsForKeys(setOf(key), profileId, mapOf(key to clientScopeIdForItem(serverId, itemId))).isNotEmpty()
+    /**
+     * Whether [itemId] has an action queued for the server, or it (or one of [parentIds], marked whole) changed here
+     * since the pull started.
+     */
+    private suspend fun changedHere(profileId: String, serverId: ServerId, itemId: String, vararg parentIds: String?): Boolean {
+        val queued = queue.hasActions(profileId, serverId, clientScopeIdForItem(serverId, itemId), itemId)
+        val changed = changedDuringPull.orEmpty()
+        return queued || buildGlobalKey(serverId, itemId) in changed || parentIds.any { it != null && buildGlobalKey(serverId, it) in changed }
     }
 
     /**
@@ -563,7 +580,7 @@ class OfflineWatchSyncService(
      * profile's trackers ([marks]).
      */
     private suspend fun announceServerChange(item: MediaItem, client: MediaBackend, isWatched: Boolean, marks: TrackerWatchMarks) {
-        notifier.notifyWatched(item, isNowWatched = isWatched, cacheServerId = client.cacheServerId, serverAcknowledged = true)
+        notifier.notifyPulled(item, isWatched, client.cacheServerId)
         marks.mark(item, client, isWatched)
     }
 
@@ -653,13 +670,16 @@ class OfflineWatchSyncService(
     private suspend fun discardSuperseded(event: WatchStateEvent) {
         val serverId = event.serverId
         val itemId = event.itemId
+        val profileId = activeProfileId
+        val generation = profileGeneration
         try {
             val clientScopeId = clientScopeIdForItem(serverId, itemId)
+            if (generation != profileGeneration) return
             val offlineRevision = event.patchId?.offlineRevision
             val removed = if (event.serverAcknowledged && offlineRevision == null) {
-                queue.deleteActions(activeProfileId, serverId, clientScopeId, itemId)
+                queue.deleteActions(profileId, serverId, clientScopeId, itemId)
             } else {
-                queue.deleteProgress(activeProfileId, serverId, clientScopeId, itemId, offlineRevision)
+                queue.deleteProgress(profileId, serverId, clientScopeId, itemId, offlineRevision)
             }
             if (removed > 0) Log.d(TAG) { "dropped $removed superseded queued action(s) for $serverId:$itemId" }
         } catch (e: CancellationException) {

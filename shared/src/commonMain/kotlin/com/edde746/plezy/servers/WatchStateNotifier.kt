@@ -46,7 +46,8 @@ enum class WatchStateChangeType { WATCHED, UNWATCHED, PROGRESS_UPDATE, REMOVED_F
  * profile); screens still match by [serverId]. [librarySectionId] is the item's library, null when emitted without
  * metadata. [serverAcknowledged]: the server had already accepted this exact state, so a later authoritative read may
  * supersede the overlay entry; false means a write is still owed and no read may retire it. [patchId] identifies the
- * overlay entry for promotion; null for events nothing will settle.
+ * overlay entry for promotion; null for events nothing will settle. [pulled]: the state was read from the server (another
+ * device's change), so it supersedes nothing queued here.
  */
 data class WatchStateEvent(
     override val itemId: String,
@@ -60,6 +61,7 @@ data class WatchStateEvent(
     val librarySectionId: String? = null,
     val serverAcknowledged: Boolean = false,
     val patchId: WatchPatchId? = null,
+    val pulled: Boolean = false,
 ) : HierarchicalEvent
 
 /** A queued write the server has now accepted. Its own stream: subscribers of watch-state changes never see it. */
@@ -110,6 +112,11 @@ class WatchStateNotifier {
         val event = watchedEvent(item, isNowWatched, cacheServerId, serverAcknowledged, patchId) ?: return null
         notify(event)
         return event.patchId
+    }
+
+    /** A watched state read from [item]'s server that differs from the one known here ([WatchStateEvent.pulled]). */
+    fun notifyPulled(item: MediaItem, isNowWatched: Boolean, cacheServerId: String?) {
+        watchedEvent(item, isNowWatched, cacheServerId, serverAcknowledged = true, patchId = null)?.let { notify(it.copy(pulled = true)) }
     }
 
     /**

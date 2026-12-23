@@ -113,6 +113,9 @@ internal class InMemoryOfflineWatchQueue : OfflineWatchQueue {
         return before - rows.size
     }
 
+    override suspend fun hasActions(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String): Boolean =
+        rows.any { it.isSameItem(profileId, buildGlobalKey(serverId, itemId), clientScopeId) }
+
     override suspend fun actionsForKeys(
         globalKeys: Set<String>,
         profileId: String?,
