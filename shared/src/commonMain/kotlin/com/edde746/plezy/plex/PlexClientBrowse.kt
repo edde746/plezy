@@ -143,7 +143,9 @@ internal suspend fun PlexClient.fetchPlexPage(
 ): LibraryPage<MediaItem> {
     val response = getWithFailover(path, query.orEmpty() + plexPaginationParams(start, size))
     val items = onMapping { metadataItems(response, librarySectionId, librarySectionTitle) }
-    return LibraryPage(items, plexResponseTotalSize(response, items.size, start, size), start ?: 0)
+    // Entries that are no item still took their place in the list.
+    val rows = (response.data.mediaContainer()?.get("Metadata") as? JsonArray)?.size ?: items.size
+    return LibraryPage(items, plexResponseTotalSize(response, rows, start, size), start ?: 0, rows)
 }
 
 /**
@@ -504,7 +506,7 @@ private fun hubRequestPageSize(hubKey: String): Int =
 internal suspend fun PlexClient.fetchMoreHubItemsPageImpl(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
     val largest = hubRequestPageSize(hubId)
     val page = fetchPlexPage(hubId, start ?: 0, minOf(size ?: largest, largest), plexLibrarySectionIdFromString(hubId))
-    return page.copy(items = page.items.filter(::isVideoOrMusicHubItem), rowCount = page.items.size)
+    return page.copy(items = page.items.filter(::isVideoOrMusicHubItem))
 }
 
 /**

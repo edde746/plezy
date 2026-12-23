@@ -279,6 +279,20 @@ class PlexClientBrowseTest {
     }
 
     @Test
+    fun `a hub page counts the rows that are no items`() = runTest {
+        val totals = pathClient("/hubs/a" to container("""${movie("1")},null,${movie("2")}""", """"totalSize":3,"""))
+        val page = totals.fetchMoreHubItemsPage("/hubs/a", 0, 50)
+        assertEquals(listOf("1", "2"), page.items.map { it.id })
+        assertEquals(3, page.rowCount)
+        totals.close()
+
+        val noTotal = pathClient("/hubs/a" to container("""${movie("1")},null"""))
+        val full = noTotal.fetchMoreHubItemsPage("/hubs/a", 0, 2)
+        assertTrue(full.totalCount > 2, "a full page without a total has another after it")
+        noTotal.close()
+    }
+
+    @Test
     fun `music hub content keeps the artists albums and tracks its preview row shows`() = runTest {
         val client = pathClient(
             "/hubs/sections/3/recentlyAdded" to container(
