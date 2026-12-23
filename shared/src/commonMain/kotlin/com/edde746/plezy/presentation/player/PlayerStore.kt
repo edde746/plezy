@@ -789,9 +789,15 @@ class PlayerStore(
             update {
                 mutablePictureInPicture.value = active
                 // Picture in picture shows no bars: ambient lighting waits outside it.
+                watchLiveUnasked()
                 if (active) ambientLighting?.enterPictureInPicture() else if (ambientLighting?.exitPictureInPicture() == true) onAmbientLightingOn()
             }
         }
+    }
+
+    /** Picture in picture shows no question and takes no answer: the session's is dismissed. */
+    private fun watchLiveUnasked() {
+        if (pictureInPicture && info.choice != null) session.answerChoice(null)
     }
 
     /** The video went to an external screen ([shows]), or came back from it to the device. */
@@ -2935,6 +2941,7 @@ class PlayerStore(
         val another = previous != null && new.item != null && new.item.id != previous.id
         if (failed || another) chrome.show()
         info = new
+        watchLiveUnasked()
         if (nextFailed) offerNextAgain()
         // The timeline goes while live without a window, its focus with it: Left and Right move focus along the buttons
         // again.
