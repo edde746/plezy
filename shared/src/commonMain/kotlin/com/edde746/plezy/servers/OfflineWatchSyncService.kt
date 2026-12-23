@@ -429,8 +429,9 @@ class OfflineWatchSyncService(
     /**
      * Pulls the server's watch state of the active profile's downloads through the active scoped clients: episodes one
      * request per season, everything else one per item. Patches the cached watch fields; a change against the cached
-     * prior emits an acknowledged event and goes to the trackers, while an item without a cached row is only cached.
-     * Stops once the profile changes.
+     * prior emits an acknowledged event and goes to the trackers, while an item without a cached row is only cached. An
+     * item whose action still waits in the queue is left alone: its server doesn't know the newer state yet. Stops once
+     * the profile changes.
      */
     suspend fun syncWatchStatesFromServer() {
         try {
@@ -472,7 +473,7 @@ class OfflineWatchSyncService(
                 val client = onlineClientFor(pullScope) ?: continue
                 for ((seasonId, episodeIds) in seasons) {
                     if (isStale()) return
-                    val count = syncSeasonEpisodes(client, seasonId, episodeIds, marks) { isStale() }
+                    val count = syncSeasonEpisodes(client, profileId, seasonId, episodeIds, marks) { isStale() }
                     if (count >= 0) synced += count
                 }
             }
@@ -481,6 +482,7 @@ class OfflineWatchSyncService(
                 val client = onlineClientFor(pullScope) ?: continue
                 for (itemId in itemIds) {
                     if (isStale()) return
+                    if (hasQueuedAction(profileId, pullScope.serverId, itemId)) continue
                     try {
                         val prior = client.cache.getMetadata(client.cacheServerId, itemId)
                         val wasWatched = (prior?.viewCount ?: 0) > 0
@@ -511,6 +513,7 @@ class OfflineWatchSyncService(
     /** Syncs the downloaded episodes of one season; how many, or -1 when the season fetch failed. */
     private suspend fun syncSeasonEpisodes(
         client: MediaBackend,
+        profileId: String,
         seasonId: String,
         episodeIds: Set<String>,
         marks: TrackerWatchMarks,
@@ -521,7 +524,7 @@ class OfflineWatchSyncService(
             var synced = 0
             for (episode in episodes) {
                 if (isStale()) return synced
-                if (episode.id !in episodeIds) continue
+                if (episode.id !in episodeIds || hasQueuedAction(profileId, client.serverId, episode.id)) continue
                 val cacheServerId = client.cacheServerId
                 val prior = client.cache.getMetadata(cacheServerId, episode.id)
                 val isWatched = (episode.viewCount ?: 0) > 0
@@ -548,6 +551,11 @@ class OfflineWatchSyncService(
             Log.d(TAG, e) { "failed to sync watch states for season $seasonId" }
             return -1
         }
+    }
+
+    private suspend fun hasQueuedAction(profileId: String, serverId: ServerId, itemId: String): Boolean {
+        val key = buildGlobalKey(serverId, itemId)
+        return queue.actionsForKeys(setOf(key), profileId, mapOf(key to clientScopeIdForItem(serverId, itemId))).isNotEmpty()
     }
 
     /**

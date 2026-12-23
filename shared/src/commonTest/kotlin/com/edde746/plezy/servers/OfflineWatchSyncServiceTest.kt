@@ -891,6 +891,57 @@ class OfflineWatchSyncServiceTest {
         assertEquals(listOf("jf-machine/user-b|ep-1|true"), (userB.cache as FakeBackendCache).applied)
     }
 
+    /** The downloaded `movie-1` and `ep-1`, watched in the cache and unwatched on their server. */
+    private suspend fun TestScope.pullUnwatched(svc: OfflineWatchSyncService, mark: suspend () -> Unit): Pair<RecordingBackend, List<WatchStateEvent>> {
+        fun item(id: String, kind: MediaKind, viewCount: Int) = MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = kind, serverId = "jf-machine", viewCount = viewCount)
+        val client = jellyfinUser("user-b")
+        client.items = { id -> item(id, MediaKind.MOVIE, viewCount = 0) }
+        client.children = { listOf(item("ep-1", MediaKind.EPISODE, viewCount = 0)) }
+        val cache = client.cache as FakeBackendCache
+        cache.metadata["jf-machine/user-b|movie-1"] = item("movie-1", MediaKind.MOVIE, viewCount = 1)
+        cache.metadata["jf-machine/user-b|ep-1"] = item("ep-1", MediaKind.EPISODE, viewCount = 1)
+        downloads.own("profile-b", DownloadedWatchItem(jf, "movie-1", MediaKind.MOVIE, parentId = null))
+        downloads.own("profile-b", DownloadedWatchItem(jf, "ep-1", MediaKind.EPISODE, parentId = "season-1"))
+        svc.setActiveProfileId("profile-b")
+        clients.register(client)
+        val events = mutableListOf<WatchStateEvent>()
+        backgroundScope.launch { notifier.events.collect { events += it } }
+        runCurrent()
+        mark()
+        events.clear()
+
+        svc.syncWatchStatesFromServer()
+        runCurrent()
+        return client to events
+    }
+
+    @Test
+    fun aPullLeavesItemsWhoseMarksStillWaitForTheServerAlone() = runTest {
+        val (client, events) = pullUnwatched(service()) {
+            queue.insertMark("profile-b", jf, "jf-machine/user-b", "movie-1", OfflineWatchActionType.WATCHED)
+            queue.insertMark("profile-b", jf, "jf-machine/user-b", "ep-1", OfflineWatchActionType.WATCHED)
+        }
+
+        assertEquals(emptyList(), events, "the server's older state is no change")
+        assertEquals(emptyList(), trackers.marks)
+        assertEquals(emptyList(), (client.cache as FakeBackendCache).applied)
+        assertFalse("fetchItem:movie-1" in client.calls, "the fetch would write the server's state over the mark")
+        assertEquals(2, queue.rows.size)
+    }
+
+    @Test
+    fun aPullTakesAnotherDevicesMarkWhenNothingWaitsForTheItem() = runTest {
+        val (client, events) = pullUnwatched(service()) {
+            // Another profile's and another user's marks don't hold this one's pull back.
+            queue.insertMark("profile-a", jf, "jf-machine/user-b", "movie-1", OfflineWatchActionType.WATCHED)
+            queue.insertMark("profile-b", jf, "jf-machine/user-a", "ep-1", OfflineWatchActionType.WATCHED)
+        }
+
+        assertEquals(setOf("movie-1", "ep-1"), events.map { it.itemId }.toSet())
+        assertEquals(setOf("movie-1" to false, "ep-1" to false), trackers.marks.toSet())
+        assertEquals(listOf("jf-machine/user-b|ep-1|false"), (client.cache as FakeBackendCache).applied)
+    }
+
     @Test
     fun aPullWithoutACachedPriorRowCachesWithoutAnnouncing() = runTest {
         val svc = service()
