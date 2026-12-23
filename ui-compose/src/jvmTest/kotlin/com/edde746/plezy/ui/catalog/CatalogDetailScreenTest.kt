@@ -19,6 +19,7 @@ import com.edde746.plezy.presentation.catalog.CatalogRelationEntry
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -167,6 +168,27 @@ class CatalogDetailScreenTest {
         onNode(hasText("Linguist", substring = true) and hasClickAction()).assertDoesNotExist()
         press(Key.DirectionDown)
         onNode(button(MOVIES)).assertIsFocused()
+    }
+
+    /** With nothing after it that takes focus, Down from the cast still reaches a short background at the page's foot. */
+    @Test
+    fun downFromTheCastReachesABackgroundThatFits() = runComposeUiTest {
+        detail(
+            FormFactor.TV,
+            state().copy(
+                cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks")),
+                ratings = listOf(MediaRatingSource("imdb", 8.6)),
+                background = "First line\nLast line",
+            ),
+        )
+        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
+        press(Key.DirectionDown)
+        assertEquals("catalogDetail.background", probe.focused)
+        val text = onNode(hasText("Last line", substring = true))
+        text.assertHasNoClickAction()
+        assertTrue(text.fetchSemanticsNode().let { it.boundsInRoot.height == it.size.height.toFloat() }, "the background shows whole")
+        press(Key.DirectionUp)
+        assertEquals("catalogDetail.cast.0", probe.focused)
     }
 
     /** A later lookup that adds a copy before the focused one and re-sorts the list leaves focus on the same copy. */

@@ -534,7 +534,7 @@ private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, wid
 @Composable
 private fun Information(state: CatalogDetailUiState, intents: CatalogDetailIntents, modifier: Modifier) {
     Column(modifier.layoutProbe("catalogDetail.information", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.background?.let { InformationRow(T.explore.detail.background) { FoldedText(T.explore.detail.background, it, OVERVIEW_LINES, "catalogDetail.background", TextAlign.Start) } }
+        state.background?.let { InformationRow(T.explore.detail.background) { FoldedText(T.explore.detail.background, it, OVERVIEW_LINES, "catalogDetail.background", TextAlign.Start, stop = true) } }
         if (state.facts.isNotEmpty() || state.recommenders.isNotEmpty() || state.schedule.isNotEmpty() || state.crew.isNotEmpty()) {
             FactsStop {
                 for (fact in state.facts) InformationRow(fact.label) { Text(fact.value, style = MaterialTheme.typography.bodyMedium) }
@@ -576,23 +576,26 @@ private fun InformationRow(label: String, value: @Composable () -> Unit) {
  */
 @Composable
 private fun FactsStop(content: @Composable ColumnScope.() -> Unit) {
-    val keys = LocalInputModeManager.current.inputMode != InputMode.Touch
     Column(
         Modifier
             .fillMaxWidth()
             .bleed(FactsInset)
             .layoutProbe("catalogDetail.facts")
-            .focusRing(RoundedCornerShape(12.dp))
-            .focusProperties {
-                left = FocusRequester.Cancel
-                right = FocusRequester.Cancel
-            }
-            .focusable(enabled = keys)
+            .readingStop()
             .padding(horizontal = FactsInset, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
 }
+
+/** A focus stop for the keyboard and the remote that takes no press: the page scrolls to it. */
+@Composable
+private fun Modifier.readingStop(): Modifier = focusRing(RoundedCornerShape(12.dp))
+    .focusProperties {
+        left = FocusRequester.Cancel
+        right = FocusRequester.Cancel
+    }
+    .focusable(enabled = LocalInputModeManager.current.inputMode != InputMode.Touch)
 
 /** The facts' ring's room past their words, outside the column the sections line up in. */
 private val FactsInset = 12.dp
@@ -650,12 +653,14 @@ private val RatingMark = 14.dp
 private const val OVERVIEW_LINES = 4
 
 /**
- * Text folded to [lines] lines; one that fits them is plain text and takes no focus. A press (Select, a tap, a click)
- * unfolds a longer one or folds it again; on TV it opens it whole in a sheet titled [title] instead, as a page can't
- * scroll through text taller than the screen. Its inset lies outside the column: the words line up with the title above.
+ * Text folded to [lines] lines; one that fits them is plain text and takes no focus, unless it is a [stop] for the
+ * keyboard and the remote (the background, at the foot of a page that may hold nothing else to scroll to). A press
+ * (Select, a tap, a click) unfolds a longer one or folds it again; on TV it opens it whole in a sheet titled [title]
+ * instead, as a page can't scroll through text taller than the screen. Its inset lies outside the column: the words
+ * line up with the title above.
  */
 @Composable
-private fun FoldedText(title: String, text: String, lines: Int, probe: String, textAlign: TextAlign) {
+private fun FoldedText(title: String, text: String, lines: Int, probe: String, textAlign: TextAlign, stop: Boolean = false) {
     val tv = LocalAppearance.current.tv
     var open by remember(text) { mutableStateOf(false) }
     var overflows by remember(text) { mutableStateOf(false) }
@@ -675,7 +680,7 @@ private fun FoldedText(title: String, text: String, lines: Int, probe: String, t
     if (overflows) {
         PlezySurface(onClick = { open = !open }, modifier = modifier, color = Color.Transparent, grows = false) { words() }
     } else {
-        Box(modifier) { words() }
+        Box(if (stop) modifier.readingStop() else modifier) { words() }
     }
     if (tv && open) TextSheet(title, text, probe) { open = false }
 }
