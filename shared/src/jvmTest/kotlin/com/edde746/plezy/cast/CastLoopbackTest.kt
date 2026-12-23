@@ -9,10 +9,14 @@ import com.edde746.plezy.presentation.cast.CastMediaKind
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.sun.net.httpserver.HttpServer
 import io.ktor.network.selector.SelectorManager
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.URI
 import java.util.Collections
+import kotlin.test.assertFailsWith
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -121,6 +125,13 @@ class CastLoopbackTest {
             assertEquals("movie-1", playback.state.value?.title)
             receiver.close()
             sender.close()
+        }
+    }
+
+    @Test
+    fun `a receiver that never answers fails as unreachable rather than as cancelled`() = runBlocking<Unit> {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { silent ->
+            assertFailsWith<IOException> { connectCast(selector, scope, "127.0.0.1", silent.localPort, timeoutMs = 200) }
         }
     }
 
