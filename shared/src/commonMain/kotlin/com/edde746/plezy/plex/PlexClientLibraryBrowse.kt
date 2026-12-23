@@ -83,7 +83,7 @@ suspend fun PlexClient.emptyLibraryTrash(sectionId: String): Unit = onRequests {
 
 // Filters, sorts, genres, alphabet.
 
-/** The values of a filter field, from its `key` ([filterKey], a path under the section). */
+/** The values of a filter field (a section's genres, labels), from its `key` ([filterKey], a path under the section). */
 suspend fun PlexClient.fetchFilterValues(filterKey: String): List<MediaFilterValue> = onRequests {
     getWithFailover(filterKey).directories().map {
         MediaFilterValue(it["key"].stringOrNull() ?: "", it["title"].stringOrNull() ?: "", it["type"].stringOrNull())
@@ -101,13 +101,6 @@ suspend fun PlexClient.getLibraryFilters(sectionId: String): List<MediaFilter> =
             key = json["key"].stringOrNull() ?: "",
             type = json["type"].stringOrNull() ?: "filter",
         )
-    }
-}
-
-/** The values a `/filters` entry's [filterKey] lists (a section's genres, labels). */
-suspend fun PlexClient.getFilterValues(filterKey: String): List<MediaFilterValue> = onRequests {
-    getWithFailover(filterKey).directories().map { json ->
-        MediaFilterValue(key = json["key"].stringOrNull() ?: "", title = json["title"].stringOrNull() ?: "", type = json["type"].stringOrNull())
     }
 }
 
@@ -446,7 +439,7 @@ internal suspend fun PlexClient.searchPeopleImpl(query: String, limit: Int, excl
  */
 internal suspend fun PlexClient.cachedExternalIdsImpl(itemId: String, context: PlexClient.RequestContext): ExternalIds? {
     val row = cache.store.getIfFresh(context.cacheServerId, plexMetadataPath(itemId), PLAYBACK_METADATA_CACHE_FRESHNESS)
-    return row.mediaContainer()?.get("Metadata").firstObject()?.takeIf { it["Guid"] is JsonArray }?.let(::plexExternalIds)
+    return row.firstMetadata()?.takeIf { it["Guid"] is JsonArray }?.let(::plexExternalIds)
 }
 
 /**
@@ -587,7 +580,7 @@ internal suspend fun PlexClient.fetchArtistAlbums(artist: MediaItem): List<Media
     return fetchWithCacheFallback(
         cache = cache.store,
         cacheServerId = context.cacheServerId,
-        cacheKey = "/library/metadata/${artist.id}/children",
+        cacheKey = "${plexMetadataPath(artist.id)}/children",
         networkCall = {
             fetchAllPagesResponse(
                 "/library/sections/$sectionId/all",

@@ -52,8 +52,8 @@ internal fun plexPathSegment(id: String): String {
 /** `/library/metadata/{ratingKey}`, also the cache key of the item's metadata row. */
 internal fun plexMetadataPath(ratingKey: String): String = "/library/metadata/${plexPathSegment(ratingKey)}"
 
-/** PMS caps a collection's `/children` page at this size. */
-private const val COLLECTION_CHILDREN_MAX_PAGE_SIZE = 120
+/** PMS caps `X-Plex-Container-Size` at 120 on `/library/collections/{id}/children`; larger pages may answer 400. */
+internal const val COLLECTION_CHILDREN_MAX_PAGE_SIZE = 120
 
 private const val TAG = "PlexClient"
 private val COLLECTION_CHILDREN_PATH = Regex("^/library/collections/[^/]+/children/?$")
@@ -68,8 +68,9 @@ private val SEARCH_KINDS = setOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.ARTI
  */
 internal val DETAIL_METADATA_QUERY: Map<String, Any?> =
     mapOf("includeChapters" to 1, "includeMarkers" to 1, "includeStreams" to 1, "includeGuids" to 1)
-private val FULL_METADATA_QUERY: Map<String, Any?> =
-    mapOf("includeChapters" to 1, "includeMarkers" to 1, "checkFiles" to 1, "includeStreams" to 1, "includeGuids" to 1)
+
+/** The same with the files checked: what playback and the file info read. */
+internal val FULL_METADATA_QUERY: Map<String, Any?> = DETAIL_METADATA_QUERY + ("checkFiles" to 1)
 
 private fun isVideoHubItem(item: MediaItem) = item.kind in VIDEO_KINDS
 
@@ -181,21 +182,40 @@ internal suspend fun PlexClient.fetchAllPagesResponse(path: String, headers: Map
     return first!!.copy(data = JsonObject(mapOf("MediaContainer" to container)))
 }
 
+/** The first `Metadata` row of a body. */
+internal fun JsonObject?.firstMetadata(): JsonObject? = mediaContainer()?.get("Metadata").firstObject()
+
 /**
- * The first `Metadata` row of `/library/metadata/{ratingKey}`, cache first. A miss fetches the full shape (chapters,
- * markers, files, streams) under [context], so the token sent and the cache scope written belong to one profile.
+ * The first `Metadata` row of `/library/metadata/{ratingKey}`, cache first. A miss fetches [query] under [context], so
+ * the token sent and the cache scope written belong to one profile.
  */
-internal suspend fun PlexClient.fetchRawMetadataJsonCacheFirst(ratingKey: String, context: PlexClient.RequestContext = captureRequestContext()): JsonObject? {
+internal suspend fun PlexClient.fetchRawMetadataJsonCacheFirst(
+    ratingKey: String,
+    context: PlexClient.RequestContext = captureRequestContext(),
+    query: Map<String, Any?> = FULL_METADATA_QUERY,
+): JsonObject? {
     val endpoint = plexMetadataPath(ratingKey)
-    val data = fetchWithCacheFirst(
+    return fetchWithCacheFirst(
+        cache = cache.store,
+        cacheServerId = context.cacheServerId,
+        cacheKey = endpoint,
+        networkCall = { http.get(endpoint, query, context.headers) },
+        parseCache = { it },
+        parseResponse = { it.data as? JsonObject },
+    ).firstMetadata()
+}
+
+/** [fetchRawMetadataJsonCacheFirst]'s row read from the server; the cached one answers after any failure. */
+internal suspend fun PlexClient.fetchRawMetadataJson(ratingKey: String, context: PlexClient.RequestContext): JsonObject? {
+    val endpoint = plexMetadataPath(ratingKey)
+    return fetchWithCacheFallback(
         cache = cache.store,
         cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         networkCall = { http.get(endpoint, FULL_METADATA_QUERY, context.headers) },
         parseCache = { it },
         parseResponse = { it.data as? JsonObject },
-    )
-    return PlexCacheParser.extractFirstMetadata(data)
+    ).firstMetadata()
 }
 
 // Server state.
@@ -382,18 +402,7 @@ internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
 internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo? = try {
     val context = captureRequestContext()
     var json = fetchRawMetadataJsonCacheFirst(item.id, context)
-    if (!hasStreamDetail(json)) {
-        val endpoint = plexMetadataPath(item.id)
-        val refetched = fetchWithCacheFallback(
-            cache = cache.store,
-            cacheServerId = context.cacheServerId,
-            cacheKey = endpoint,
-            networkCall = { http.get(endpoint, FULL_METADATA_QUERY, context.headers) },
-            parseCache = { it },
-            parseResponse = { it.data as? JsonObject },
-        )
-        json = PlexCacheParser.extractFirstMetadata(refetched) ?: json
-    }
+    if (!hasStreamDetail(json)) json = fetchRawMetadataJson(item.id, context) ?: json
     parsePlexFileInfoFromJson(json)
 } catch (e: CancellationException) {
     throw e
@@ -402,8 +411,11 @@ internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo?
     null
 }
 
-/** Whether every part carries the keys `includeStreams=1&checkFiles=1` add; a row without media has nothing to probe. */
-private fun hasStreamDetail(metadata: JsonObject?): Boolean =
+/**
+ * Whether every part carries the keys `includeStreams=1&checkFiles=1` add. A fully probed part may report `Stream: []`;
+ * a row without media has nothing to probe.
+ */
+internal fun hasStreamDetail(metadata: JsonObject?): Boolean =
     metadata?.get("Media").objectList().all { media ->
         media["Part"].objectList().all { part -> "Stream" in part && "exists" in part && "accessible" in part }
     }

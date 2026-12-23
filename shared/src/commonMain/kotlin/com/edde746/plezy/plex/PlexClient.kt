@@ -840,4 +840,4 @@ class PlexClient internal constructor(
 }
 
 /** The first `Metadata` object of a response's container. */
-internal fun MediaServerResponse.firstMetadata(): JsonObject? = data.mediaContainer()?.get("Metadata").firstObject()
+internal fun MediaServerResponse.firstMetadata(): JsonObject? = (data as? JsonObject).firstMetadata()

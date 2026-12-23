@@ -22,9 +22,6 @@ import kotlinx.serialization.json.JsonObject
 private const val TAG = "PlexCollections"
 private const val DEFAULT_PLAYLIST_PAGE_SIZE = 100
 
-/** PMS caps `X-Plex-Container-Size` at 120 on `/library/collections/{id}/children`; larger pages may answer 400. */
-private const val COLLECTION_CHILDREN_MAX_PAGE_SIZE = 120
-
 /** Ids per batched `/library/metadata/{ids}` membership lookup. */
 private const val MEMBERSHIP_LOOKUP_CHUNK_SIZE = 100
 private const val MEMBERSHIP_COLLECTIONS_PAGE_SIZE = 200

@@ -59,7 +59,6 @@ class PlexClientCallsTest {
             call("emptyLibraryTrash") { client.emptyLibraryTrash("1") }
             call("fetchFilterValues") { client.fetchFilterValues("/library/sections/1/genre") }
             call("getLibraryFilters") { client.getLibraryFilters("1") }
-            call("getFilterValues") { client.getFilterValues("/library/sections/1/genre") }
             call("fetchFirstCharacters") { client.fetchFirstCharacters("1") }
             call("getVideoPlaybackData") { client.getVideoPlaybackData("1") }
             call("buildTranscodeStartPath") {
