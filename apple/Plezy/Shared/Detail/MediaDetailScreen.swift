@@ -36,8 +36,7 @@ struct MediaDetailScreen: View {
                     if tv {
                         DetailTvPage(
                             state: state, hero: hero, store: model.store, menu: app.session.mediaActions.menu,
-                            appearance: app.appearance.state, navigate: navigate,
-                            menuShown: app.menu.open != nil || app.menu.prompt != nil
+                            navigate: navigate, menuShown: app.menu.open != nil || app.menu.prompt != nil
                         )
                     } else {
                         #if !os(tvOS)

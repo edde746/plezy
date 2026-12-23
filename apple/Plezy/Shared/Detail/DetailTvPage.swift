@@ -19,7 +19,6 @@ struct DetailTvPage: View {
     let hero: DetailHeroUi
     let store: MediaDetailStore
     let menu: MediaMenu
-    let appearance: Appearance
     let navigate: (any Route) -> Void
     /// The shared menu (or its question) is up over the app.
     let menuShown: Bool
