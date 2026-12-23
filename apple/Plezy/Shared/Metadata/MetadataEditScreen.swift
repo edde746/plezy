@@ -415,6 +415,8 @@ private struct ArtworkPickerSheet: View {
     @State private var importing = false
     /// The picked file couldn't be read.
     @State private var unreadable = false
+    /// Reads the file picked last.
+    @State private var reading: Task<Void, Never>?
 
     init(store: ArtworkPickerStore, onCancel: @escaping () -> Void) {
         self.store = store
@@ -455,7 +457,10 @@ private struct ArtworkPickerSheet: View {
                     Button(state.fromUrlLabel, systemImage: "link") { fromUrl = true }
                         .accessibilityIdentifier("metadata.artwork.url")
                     #if !os(tvOS)
-                    Button(state.uploadLabel, systemImage: "square.and.arrow.up") { importing = true }
+                    Button(state.uploadLabel, systemImage: "square.and.arrow.up") {
+                        unreadable = false
+                        importing = true
+                    }
                         .accessibilityIdentifier("metadata.artwork.upload")
                     #endif
                     #if os(tvOS)
@@ -482,8 +487,12 @@ private struct ArtworkPickerSheet: View {
         #if !os(tvOS)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return unreadable = true }
-            Task {
-                guard let data = await importedData(url) else { return unreadable = true }
+            reading?.cancel()
+            unreadable = false
+            reading = Task {
+                let data = await importedData(url)
+                if Task.isCancelled { return }
+                guard let data else { return unreadable = true }
                 store.upload(bytes: data.kotlinBytes, fileName: url.lastPathComponent)
             }
         }
