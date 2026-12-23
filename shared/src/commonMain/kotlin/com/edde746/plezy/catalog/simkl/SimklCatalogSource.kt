@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.simkl
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogAudience
 import com.edde746.plezy.catalog.CatalogAudiencePeriod
@@ -29,6 +30,7 @@ import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.catalog.body
 import com.edde746.plezy.catalog.objects
 import com.edde746.plezy.catalog.requireFound
+import com.edde746.plezy.catalog.string
 import com.edde746.plezy.trackers.ids.KeyedLoads
 import dev.edde746.trackers.ApiBody
 import dev.edde746.trackers.SimklApiClient
@@ -173,7 +175,7 @@ class SimklCatalogSource internal constructor(
         lock.withLock { allItemsCache }?.let { return it }
         return allItemsLoads.run(Unit) {
             val generation = lock.withLock { allItemsGeneration }
-            val items = SimklAllItems.parse(api.get("/sync/all-items/all/plantowatch", "extended=full").body(api.service))
+            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH", "extended=full").body(api.service))
             lock.withLock { if (generation == allItemsGeneration) allItemsCache = items }
             items
         }
@@ -251,7 +253,9 @@ class SimklCatalogSource internal constructor(
         val bucket = if (kind == MediaKind.SHOW) "shows" else "movies"
         val mutationIds = SimklIds.from(ids).toJson()
         if (add) {
-            api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket) { put("to", "plantowatch"); put("ids", mutationIds) }))
+            // Adding would move a title already on another list (watching, completed) to Plan to Watch.
+            listStatus(kind, mutationIds)?.let { if (it != PLAN_TO_WATCH) throw AlreadyOnListException(it) }
+            api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket) { put("to", PLAN_TO_WATCH); put("ids", mutationIds) }))
                 .requireFound(api.service)
         } else {
             // Simkl has no remove-from-list call: a bare-ids history removal drops the title from the library, watch
@@ -267,6 +271,12 @@ class SimklCatalogSource internal constructor(
             api.post("/sync/history/remove", ApiBody.json(mutationBody(bucket) { put("ids", mutationIds) }))
         }
         lock.withLock { invalidateWatchlistCache() }
+    }
+
+    /** The list the user has the title on (`plantowatch`, `watching`, ...), null when it is on none. */
+    private suspend fun listStatus(kind: MediaKind, ids: JsonObject): String? {
+        val lookup = buildJsonArray { add(buildJsonObject { put("type", if (kind == MediaKind.SHOW) "show" else "movie"); put("ids", ids) }) }
+        return api.post("/sync/watched", ApiBody.json(lookup)).json.objects.firstOrNull()?.get("list").string
     }
 
     private fun mutationBody(bucket: String, entry: JsonObjectBuilder.() -> Unit): JsonObject =
@@ -465,6 +475,9 @@ class SimklCatalogSource internal constructor(
         val ROW_CACHE_TTL = 15.minutes
 
         private const val SITE = "https://simkl.com"
+
+        /** Simkl's Plan to Watch list. */
+        private const val PLAN_TO_WATCH = "plantowatch"
 
         fun airStatusFor(status: String?, kind: MediaKind): CatalogAirStatus? = when (status?.lowercase()) {
             "airing", "ongoing" -> CatalogAirStatus.AIRING

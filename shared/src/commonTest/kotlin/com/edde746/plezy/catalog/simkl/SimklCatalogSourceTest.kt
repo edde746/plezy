@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.simkl
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAudiencePeriod
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
@@ -41,7 +42,7 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Simkl's Explore catalog against its documented answers (api.simkl.org): the public trending CDN, `/tv|anime/best`,
- * `/sync/all-items`, `/search/{type}`, `/{type}/{id}`, `/sync/add-to-list` and `/sync/history/remove`.
+ * `/sync/all-items`, `/search/{type}`, `/{type}/{id}`, `/sync/watched`, `/sync/add-to-list` and `/sync/history/remove`.
  */
 class SimklCatalogSourceTest {
     private val clock = TestTimeSource()
@@ -302,6 +303,7 @@ class SimklCatalogSourceTest {
         val (service, source) = source { request ->
             when (request.path) {
                 "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"ids":{"simkl":1},"result":false,"simkl":1,"list":null,"last_watched_at":null}]""")
                 "/sync/add-to-list" -> json("""{"added":{},"not_found":{}}""", 201)
                 else -> json("""{"deleted":{},"not_found":{}}""")
             }
@@ -315,14 +317,31 @@ class SimklCatalogSourceTest {
 
         // The removal re-reads Plan to Watch before touching history.
         assertEquals(
-            listOf("/sync/add-to-list", "/sync/all-items/all/plantowatch", "/sync/history/remove"),
+            listOf("/sync/watched", "/sync/add-to-list", "/sync/all-items/all/plantowatch", "/sync/history/remove"),
             service.requests.map { it.path },
         )
-        val added = service.requests.first().json()["movies"]!!.jsonArray.single().jsonObject
+        val added = service.to("/sync/add-to-list").single().json()["movies"]!!.jsonArray.single().jsonObject
         assertEquals(parse("\"plantowatch\""), added["to"])
         assertEquals(parse("""{"simkl":1,"imdb":"tt1375666","tmdb":27205}"""), added["ids"])
         val removed = service.requests.last().json()["movies"]!!.jsonArray.single().jsonObject
         assertEquals(setOf("ids"), removed.keys)
+    }
+
+    @Test
+    fun addLeavesATitleOnAnotherListAlone() = runTest {
+        val (service, source) = source { request ->
+            when (request.path) {
+                "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"ids":{"tmdb":603},"result":true,"simkl":53434,"list":"completed","last_watched_at":"2026-05-15T00:35:15Z"}]""")
+                else -> json("{}", 201)
+            }
+        }
+
+        assertFailsWith<AlreadyOnListException> { source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 603)) }
+
+        assertEquals(parse("""[{"type":"movie","ids":{"tmdb":603}}]"""), parse(service.to("/sync/watched").single().body))
+        assertTrue(service.to("/sync/add-to-list").isEmpty())
+        assertEquals(false, source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 603)))
     }
 
     @Test
