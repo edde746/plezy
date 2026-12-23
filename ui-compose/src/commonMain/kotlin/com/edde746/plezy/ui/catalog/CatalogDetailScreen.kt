@@ -114,6 +114,7 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.SectionTitle
 import com.edde746.plezy.ui.components.ShelfRow
+import com.edde746.plezy.ui.components.TextSheet
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.fadeStops
 import dev.edde746.focus.FocusInto
@@ -376,7 +377,7 @@ private fun Headline(state: CatalogDetailUiState, intents: CatalogDetailIntents,
         }
         if (state.hasActions) CatalogActions(state, intents, firstAction, centred)
         if (state.stats.isNotEmpty()) Badges(state.stats, centred, Modifier.layoutProbe("catalogDetail.stats", reportsFocus = false))
-        state.overview?.let { FoldedText(it, OVERVIEW_LINES, "catalogDetail.overview", textAlign) }
+        state.overview?.let { FoldedText(state.title, it, OVERVIEW_LINES, "catalogDetail.overview", textAlign) }
     }
 }
 
@@ -533,7 +534,7 @@ private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, wid
 @Composable
 private fun Information(state: CatalogDetailUiState, intents: CatalogDetailIntents, modifier: Modifier) {
     Column(modifier.layoutProbe("catalogDetail.information", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        state.background?.let { InformationRow(T.explore.detail.background) { FoldedText(it, OVERVIEW_LINES, "catalogDetail.background", TextAlign.Start) } }
+        state.background?.let { InformationRow(T.explore.detail.background) { FoldedText(T.explore.detail.background, it, OVERVIEW_LINES, "catalogDetail.background", TextAlign.Start) } }
         if (state.facts.isNotEmpty() || state.recommenders.isNotEmpty() || state.schedule.isNotEmpty() || state.crew.isNotEmpty()) {
             FactsStop {
                 for (fact in state.facts) InformationRow(fact.label) { Text(fact.value, style = MaterialTheme.typography.bodyMedium) }
@@ -650,11 +651,13 @@ private const val OVERVIEW_LINES = 4
 
 /**
  * Text folded to [lines] lines; a press (Select, a tap, a click) unfolds it or folds it again. It is a stop for the
- * remote either way, so a long overview can be read. Its inset lies outside the column: the words line up with the
- * title above.
+ * remote either way, so a long overview can be read; on TV a press opens it whole in a sheet titled [title] instead, as
+ * a page can't scroll through text taller than the screen. Its inset lies outside the column: the words line up with
+ * the title above.
  */
 @Composable
-private fun FoldedText(text: String, lines: Int, probe: String, textAlign: TextAlign) {
+private fun FoldedText(title: String, text: String, lines: Int, probe: String, textAlign: TextAlign) {
+    val tv = LocalAppearance.current.tv
     var open by remember { mutableStateOf(false) }
     PlezySurface(
         onClick = { open = !open },
@@ -667,10 +670,11 @@ private fun FoldedText(text: String, lines: Int, probe: String, textAlign: TextA
             Modifier.padding(FoldedTextInset),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = textAlign,
-            maxLines = if (open) Int.MAX_VALUE else lines,
+            maxLines = if (open && !tv) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
         )
     }
+    if (tv && open) TextSheet(title, text, probe) { open = false }
 }
 
 /** The folded text's room around its words inside its press highlight. */
