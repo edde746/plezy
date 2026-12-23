@@ -38,6 +38,22 @@ final class SearchKeysTests: PlezyUITestCase {
         shot("search back cleared")
     }
 
+    /// A key typed and deleted at the end of a burst: the search is for the text the field shows.
+    func testABurstSearchesForWhatTheFieldShows() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        require("search.screen", timeout: 90, "the Search screen")
+        let field = require("search.field", "the search field")
+        for _ in 0..<5 {
+            type(Self.query + "qqq" + String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3), into: field)
+            XCTAssertEqual(text(of: field), Self.query, "the field keeps every key")
+            let result = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label CONTAINS %@", Self.query)).firstMatch
+            if !result.exists(within: 10) { return fail("the field shows \(text(of: field)), whose show the results don't") }
+            press(back)
+            _ = waitUntil(5) { self.text(of: field).isEmpty }
+        }
+    }
+
     func testReturnSubmitsThenOpensTheResult() throws {
         try requireKeyboardNavigation()
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])

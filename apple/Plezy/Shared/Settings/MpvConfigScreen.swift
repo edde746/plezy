@@ -32,7 +32,6 @@ private struct MpvConfigContent: View {
     let app: AppModel
     let model: SettingsStoreModel<any MpvConfigStore, MpvConfigUiState>
 
-    @State private var text = ""
     @State private var toast: String?
     @State private var naming = false
     @State private var deleting: String?
@@ -54,24 +53,26 @@ private struct MpvConfigContent: View {
                     if state.lineEditor {
                         lineRows(state, store)
                     } else {
-                        TextEditor(text: $text)
-                            .font(.footnote.monospaced())
-                            .autocorrectionDisabled()
-                            #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                            #endif
-                            .frame(minHeight: 240)
-                            .overlay(alignment: .topLeading) {
-                                if text.isEmpty {
-                                    Text(mpv.configPlaceholder)
-                                        .font(.footnote.monospaced())
-                                        .foregroundStyle(.tertiary)
-                                        .padding(.top, 8)
-                                        .padding(.leading, 5)
-                                        .allowsHitTesting(false)
+                        StoreText(value: state.text, send: { store.edit(text: $0) }) { text in
+                            TextEditor(text: text)
+                                .font(.footnote.monospaced())
+                                .autocorrectionDisabled()
+                                #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                                #endif
+                                .frame(minHeight: 240)
+                                .overlay(alignment: .topLeading) {
+                                    if text.wrappedValue.isEmpty {
+                                        Text(mpv.configPlaceholder)
+                                            .font(.footnote.monospaced())
+                                            .foregroundStyle(.tertiary)
+                                            .padding(.top, 8)
+                                            .padding(.leading, 5)
+                                            .allowsHitTesting(false)
+                                    }
                                 }
-                            }
-                            .accessibilityIdentifier("settings.mpv.text")
+                                .accessibilityIdentifier("settings.mpv.text")
+                        }
                     }
                     #endif
                 } footer: {
@@ -149,12 +150,6 @@ private struct MpvConfigContent: View {
             onCancel: { deleting = nil }
         )
         .toast(toast, id: "settings.toast") { toast = nil }
-        .onChange(of: state.text, initial: true) { _, stored in
-            if text != stored { text = stored }
-        }
-        .onChange(of: text) { _, typed in
-            if typed != model.state.state.text { store.edit(text: typed) }
-        }
         .task { await model.state.observe() }
         .task {
             for await message in store.messages { toast = message.text }
@@ -222,16 +217,6 @@ private struct ConfigLine: View {
     let store: any MpvConfigStore
     let focus: FocusState<Int?>.Binding
 
-    @State private var text: String
-
-    init(index: Int, line: String, store: any MpvConfigStore, focus: FocusState<Int?>.Binding) {
-        self.index = index
-        self.line = line
-        self.store = store
-        self.focus = focus
-        _text = State(initialValue: line)
-    }
-
     var body: some View {
         HStack(spacing: 16) {
             Text("\(index + 1)")
@@ -239,20 +224,16 @@ private struct ConfigLine: View {
                 .mutedForeground()
                 .frame(width: 48, alignment: .trailing)
                 .accessibilityIdentifier("settings.mpv.line.\(index).number")
-            TextField(T.shared.mpvConfig.lineHint, text: $text, prompt: Text(T.shared.mpvConfig.lineHint))
-                .font(.body.monospaced())
-                .autocorrectionDisabled()
-                .focused(focus, equals: index)
-                .accessibilityIdentifier("settings.mpv.line.\(index)")
+            StoreText(value: line, send: { store.editLine(index: Int32(index), text: $0) }) { text in
+                TextField(T.shared.mpvConfig.lineHint, text: text, prompt: Text(T.shared.mpvConfig.lineHint))
+                    .font(.body.monospaced())
+                    .autocorrectionDisabled()
+                    .focused(focus, equals: index)
+                    .accessibilityIdentifier("settings.mpv.line.\(index)")
+            }
             IconButton(systemImage: "xmark", label: T.shared.mpvConfig.removeLine, id: "settings.mpv.line.\(index).remove") {
                 store.removeLine(index: Int32(index))
             }
-        }
-        .onChange(of: line) { _, stored in
-            if text != stored { text = stored }
-        }
-        .onChange(of: text) { _, typed in
-            if typed != line { store.editLine(index: Int32(index), text: typed) }
         }
     }
 }
