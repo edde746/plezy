@@ -87,6 +87,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
@@ -241,6 +243,9 @@ internal class PlaybackController(
         }
         return accountPreferences.ensureRemembersTrackSelections(account, key)
     }
+
+    /** What ended live sessions still owe their servers: the last report, a tuner to let go ([shutdownVideo]). */
+    private val liveReleases = scope.childScope()
 
     private val automotive = platform.musicSystem.car != null
 
@@ -534,7 +539,7 @@ internal class PlaybackController(
                 },
                 playbackAllowed = ::playbackAllowed,
                 parentScope = scope,
-                backgroundScope = this.scope,
+                backgroundScope = liveReleases,
                 clock = graph.clock,
             )
         }
@@ -698,6 +703,7 @@ internal class PlaybackController(
     suspend fun shutdownVideo() {
         stopPlayback(replaced = false)?.join()
         videoSessions.shutdownVideo()
+        liveReleases.coroutineContext.job.children.toList().joinAll()
     }
 
     /**

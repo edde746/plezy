@@ -797,6 +797,63 @@ class LivePlayerSessionTest {
         assertEquals(1, rig.sessions.getValue("ch-1").states.size)
     }
 
+    /** Closed at each step of a zap, or during the first tune: every tuner the server opened is let go once. */
+    @Test
+    fun closingDuringATuneOrAZapReleasesEveryTuner() = runTest {
+        val tuning = Rig(this)
+        val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+        tuning.liveTv.start = { _, _, _ -> tune.await() }
+        tuning.session.close()
+        runCurrent()
+        val late = tuning.fake("ch-1")
+        tune.complete(late)
+        runCurrent()
+        assertEquals(1, late.discarded, "a tune answered after the close")
+        assertTrue(tuning.engine.loads.isEmpty())
+
+        val url = CompletableDeferred<String?>()
+        val resolving = Rig(this)
+        resolving.session
+        resolving.sessions["ch-2"] = resolving.fake("ch-2").apply { this.url = { _, _ -> url.await() } }
+        resolving.session.playNextEpisode()
+        runCurrent()
+        resolving.session.close()
+        runCurrent()
+        assertEquals(1, resolving.sessions.getValue("ch-2").discarded, "the zap's stream still resolves")
+        assertEquals(listOf(LiveTimelineState.STOPPED), resolving.sessions.getValue("ch-1").states)
+
+        val reporting = Rig(this)
+        reporting.session
+        val old = reporting.sessions.getValue("ch-1").apply { holdReports = true }
+        reporting.session.playNextEpisode()
+        runCurrent()
+        reporting.session.close()
+        runCurrent()
+        old.completeReport(0, null)
+        reporting.advance(30.seconds)
+        val new = reporting.sessions.getValue("ch-2")
+        assertEquals(1, new.discarded, "the zap waits for the old channel's last report")
+        assertTrue(new.states.isEmpty())
+        assertEquals(listOf(LiveTimelineState.STOPPED), old.states)
+        assertEquals(2, reporting.engine.loads.size)
+    }
+
+    @Test
+    fun closingDuringARecoveryReleasesTheTunerItBringsBack() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val recovered = CompletableDeferred<LiveTvPlaybackSession?>()
+        rig.sessions.getValue("ch-1").recovered = { _, _ -> recovered.await() }
+        rig.engine.fail("connection reset")
+        runCurrent()
+        rig.session.close()
+        runCurrent()
+        val late = rig.fake("late")
+        recovered.complete(late)
+        runCurrent()
+        assertEquals(1, late.discarded)
+    }
+
     private companion object {
         const val NOW = 1_800_000_000L
         val OPTIONS = PlaybackOptions(hwdec = "no", demuxerMaxBytes = 1, demuxerMaxBackBytes = 1, cacheAutomatic = false)

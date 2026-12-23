@@ -51,6 +51,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -61,9 +62,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToLong
 import kotlin.time.Clock
@@ -143,6 +147,9 @@ class LivePlayerSession(
     override val info: StateFlow<SessionInfo> = mutableInfo.asStateFlow()
     private val states = Channel<EngineState>(Channel.UNLIMITED)
 
+    /** The servers' reports and releases, which outlive the player. */
+    private val releases = backgroundScope.childScope()
+
     private val live = LiveSessionState(clock)
     private val liveSeek = LiveSeekAccumulator(
         scope = scope,
@@ -212,12 +219,12 @@ class LivePlayerSession(
         scope.launch {
             val replacement = live.beginReplacement()
             var committed = false
+            var tuned: LiveTvPlaybackSession? = null
             try {
-                val session = tuning(channel)?.let { startSession(it) } ?: throw PlaybackException(T.liveTv.failedToStartChannel, PlaybackFailureReason.SERVER_UNAVAILABLE)
-                if (!owns(lease, Transition.STARTING)) {
-                    discard(session)
-                    return@launch
-                }
+                // Never cut short: a tuner the server opened is known here, to be let go.
+                withContext(NonCancellable) { tuned = tuning(channel)?.let { startSession(it) } }
+                val session = tuned ?: throw PlaybackException(T.liveTv.failedToStartChannel, PlaybackFailureReason.SERVER_UNAVAILABLE)
+                if (!owns(lease, Transition.STARTING)) return@launch
                 adopt(session, streamOpen = false)
                 val offset = startOffset(session)
                 if (!owns(lease, Transition.STARTING)) return@launch
@@ -247,6 +254,7 @@ class LivePlayerSession(
                 mutableInfo.update { it.copy(resolving = false) }
                 leaveWith(T.liveTv.playbackStartFailed(localizedErrorReason(failure)))
             } finally {
+                discardUnadopted(tuned)
                 finishReplacement(lease, replacement, committed)
             }
         }
@@ -332,9 +340,9 @@ class LivePlayerSession(
         if (streamOpen) publishWindow()
     }
 
-    /** Releases a session nothing adopted, so its server frees the tuner now rather than at an idle timeout. */
-    private fun discard(session: LiveTvPlaybackSession) {
-        backgroundScope.launch { session.discard() }
+    /** Releases [session] unless it was adopted, so its server frees the tuner now rather than at an idle timeout. */
+    private fun discardUnadopted(session: LiveTvPlaybackSession?) {
+        if (session != null && session !== live.session) releases.launch { session.discard() }
     }
 
     // Opening streams
@@ -451,7 +459,7 @@ class LivePlayerSession(
         val generation = live.timelineGeneration
         val stream = live.streamGeneration
         val positionMs = live.playbackStartedAt?.let { (clock.now() - it).inWholeMilliseconds } ?: 0
-        val sent = live.timelineReports.send(backgroundScope, stopped = state == LiveTimelineState.STOPPED) {
+        val sent = live.timelineReports.send(releases, stopped = state == LiveTimelineState.STOPPED) {
             runLiveTimelineReport(session, generation, state, positionMs, { live.session }, { live.timelineGeneration }, { !closed }) {
                 commitTimeline(it, stream)
             }
@@ -581,36 +589,25 @@ class LivePlayerSession(
             var session: LiveTvPlaybackSession? = null
             try {
                 val tuned = tuning(target)
-                session = tuned?.let { startSession(it) }
-                if (tuned == null || session == null) {
+                withContext(NonCancellable) { session = tuned?.let { startSession(it) } }
+                val next = session
+                if (!owns(lease, Transition.SWITCHING)) return@launch
+                if (tuned == null || next == null) {
                     notice(T.liveTv.failedToStartChannel)
                     return@launch
                 }
-                if (!owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
-                val url = session.streamUrlAt()
-                if (url == null || !owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
-                live.markStreamRestartedAtLiveEdge(session.captureBuffer)
+                val url = next.streamUrlAt()
+                if (url == null || !owns(lease, Transition.SWITCHING)) return@launch
+                live.markStreamRestartedAtLiveEdge(next.captureBuffer)
                 // The stream that failed is replaced: its error goes, and this one's own errors count.
                 mutableInfo.update { it.copy(failure = null) }
-                openStream(url, session.captureBuffer?.let { live.streamStartEpoch.roundToLong() }, title = target.displayName)
-                if (!owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
+                openStream(url, next.captureBuffer?.let { live.streamStartEpoch.roundToLong() }, title = target.displayName)
+                if (!owns(lease, Transition.SWITCHING)) return@launch
                 // The new stream plays: the old session's last report goes out before the new one is adopted.
                 stopHeartbeat()
                 if (previous != null) sendTimeline(LiveTimelineState.STOPPED)?.join()
-                if (!owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
-                adopt(session, streamOpen = true)
+                if (!owns(lease, Transition.SWITCHING)) return@launch
+                adopt(next, streamOpen = true)
                 live.fallbackLevel = 0
                 committed = true
                 channelIndex = index
@@ -620,11 +617,11 @@ class LivePlayerSession(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                session?.let { if (live.session !== it) discard(it) }
                 if (!owns(lease, Transition.SWITCHING)) return@launch
                 Log.e(TAG, failure) { "the channel switch failed" }
                 notice(T.liveTv.channelSwitchFailed(localizedErrorReason(failure)))
             } finally {
+                discardUnadopted(session)
                 // Not switched (failed, or nothing to switch to) and no other zap since: back to the channel playing.
                 if (!committed && owns(lease, Transition.SWITCHING)) publishTitle()
                 finishReplacement(lease, replacement, committed)
@@ -786,7 +783,7 @@ class LivePlayerSession(
                 live.retryFailed = true
                 interrupted()
             },
-            discardSession = ::discard,
+            discardSession = ::discardUnadopted,
             onFinished = { if (isCurrent()) live.retrying = false },
         )
         if (result == LiveStreamRetryResult.SUCCEEDED && isCurrent()) live.retryFailed = false
@@ -951,8 +948,15 @@ class LivePlayerSession(
         live.cancelClockOpens()
         engine.setListener(null)
         states.close()
-        scope.cancel()
+        val running = scope.coroutineContext.job
+        running.cancel()
         engine.release()
+        // What still runs is a tune on its way, let go once it is in; the server's last word goes out before this ends.
+        backgroundScope.launch {
+            running.join()
+            releases.coroutineContext.job.children.toList().joinAll()
+            releases.cancel()
+        }
     }
 
     // Live has no file info or subtitle search.
