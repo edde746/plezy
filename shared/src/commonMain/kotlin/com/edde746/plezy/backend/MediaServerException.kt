@@ -15,7 +15,7 @@ import kotlinx.serialization.json.JsonElement
 sealed class MediaServerException(message: String, val display: String? = null, cause: Throwable? = null) : Exception(message, cause)
 
 /** A URL the user typed or a server reported that can't be used; [cause] is the failure that disqualified it, if any. */
-open class MediaServerUrlException(message: String, display: String? = null, cause: Throwable? = null) : MediaServerException(message, display, cause)
+class MediaServerUrlException(message: String, display: String? = null, cause: Throwable? = null) : MediaServerException(message, display, cause)
 
 /** Sign-in failed or a token was refused. */
 open class MediaServerAuthException(message: String, val statusCode: Int? = null, display: String? = null) :

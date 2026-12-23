@@ -43,13 +43,11 @@ class JellyfinConnector(
     /**
      * With several stored URLs the fastest one reporting this server's machine id becomes active, the others having a
      * short time to answer once one did; stored URLs that didn't answer stay as fallbacks. When none answered the client
-     * keeps them all, the stored active one first: it moves to the first that answers. When only another server answered,
-     * the client keeps them all too, but sends nothing until one answers as this server.
+     * keeps them all, the stored active one first: it moves to the first that answers.
      */
     override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): JellyfinClient {
         val stored = connection as JellyfinConnection
         var resolved = stored
-        var verified = true
         if (stored.baseUrls.size > 1) {
             try {
                 val race = JellyfinEndpointDiscovery(http, stored.dialect).raceEndpoints(
@@ -68,7 +66,6 @@ class JellyfinConnector(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "${stored.dialect.productName} endpoint race failed; starting on the stored active endpoint" }
-                verified = e is NoReachableServerException
             }
         }
         return JellyfinClient(
@@ -86,7 +83,6 @@ class JellyfinConnector(
             onRequestRefused = events::onRequestRefused,
             requests = requests(),
             mapping = mapping,
-            startsVerified = verified,
         )
     }
 

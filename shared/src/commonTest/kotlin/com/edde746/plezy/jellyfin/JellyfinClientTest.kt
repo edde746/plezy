@@ -398,49 +398,6 @@ class JellyfinConnectorTest {
         assertEquals(client.connection, events.updates.last())
     }
 
-    @Test fun aStoredUrlThatAnsweredAsAnotherServerGetsNoTokenUntilOneAnswersAsThisServer() = runTest {
-        var home = false
-        val server = JellyfinTestServer { req ->
-            when {
-                req.url.host == "jf.example.com" -> throw IOException("unreachable")
-                home -> FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
-                else -> FakeResponse(body = """{"Id":"srv-other","ServerName":"Other","Version":"10.10.7"}""")
-            }
-        }
-        val client = connector(server, this).createClient(base, Events())
-
-        assertEquals(HealthStatus.OFFLINE, client.checkHealth())
-        assertFailsWith<MediaServerHttpException> { client.fetchContinueWatching(5, emptySet()) }
-        val queued = "http://jf.local:8096/Items/7/Download?mediaSourceId=9"
-        assertEquals(queued, client.authorizeDownloadUrl(queued))
-        assertEquals(emptyList(), server.calls, "only the public info is asked for")
-
-        home = true
-
-        assertEquals(HealthStatus.ONLINE, client.checkHealth())
-        assertEquals(base, client.connection)
-        assertTrue(client.authorizeDownloadUrl(queued).startsWith("$queued&"))
-    }
-
-    @Test fun aClientWhoseStoredUrlAnsweredAsAnotherServerMovesToTheOneThatAnswersAsThisServer() = runTest {
-        var remote = false
-        val server = JellyfinTestServer { req ->
-            when {
-                req.url.host == "jf.local" -> FakeResponse(body = """{"Id":"srv-other","ServerName":"Other","Version":"10.10.7"}""")
-                remote -> FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
-                else -> throw IOException("unreachable")
-            }
-        }
-        val events = Events()
-        val client = connector(server, this).createClient(base, events)
-        remote = true
-
-        assertEquals(HealthStatus.ONLINE, client.checkHealth())
-        assertEquals("https://jf.example.com", client.connection.baseUrl)
-        assertEquals(client.connection, events.updates.last())
-        assertTrue(server.calls.none { it.url.host == "jf.local" })
-    }
-
     @Test fun aDownloadQueuedOnAUrlTheClientHasLeftGoesToTheCurrentOne() = runTest {
         var home = true
         val server = JellyfinTestServer { req ->

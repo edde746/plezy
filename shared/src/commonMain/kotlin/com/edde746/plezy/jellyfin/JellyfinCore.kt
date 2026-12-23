@@ -62,8 +62,6 @@ class JellyfinCore(
     private val requests: CoroutineContext = EmptyCoroutineContext,
     /** Any number of threads; in place by default. */
     private val mapping: CoroutineContext = EmptyCoroutineContext,
-    /** Whether requests go out before one of the connection's URLs proved to be this server; see [FailoverHttpClient]. */
-    startsVerified: Boolean = true,
 ) {
     /**
      * Replaced whole, on [requests], on endpoint switch and when the health check refreshes admin status or the avatar
@@ -102,8 +100,7 @@ class JellyfinCore(
         onEndpointSwitch = { url, persist -> switchEndpoint(url, persist) },
         onAllEndpointsExhausted = onAllEndpointsExhausted,
         onRequestRefused = onRequestRefused,
-        validateCandidate = { url -> JellyfinEndpointDiscovery(http, connection.dialect).answersAs(connection.serverMachineId, url) },
-        startsVerified = startsVerified,
+        validateCandidate = { url -> JellyfinEndpointDiscovery(http, connection.dialect).probe(url).machineId == connection.serverMachineId },
     )
 
     /**
