@@ -57,7 +57,6 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.DeviceLevels
 import com.edde746.plezy.presentation.player.DiscordPresence
-import com.edde746.plezy.presentation.player.KeepAwakeController
 import com.edde746.plezy.presentation.player.MediaControls
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.player.BackgroundPolicy
@@ -466,7 +465,7 @@ internal class PlaybackController(
         playback.attach(store)
         if (session is PlaybackSession && output != null) session.beforeOpen = output::preOpen
         if (session is PlaybackSession && launch != null) session.start(launch)
-        KeepAwakeController(playbackScope) { playback.keepDisplayAwake(it) }.follow(store.state)
+        playbackScope.launch { store.state.map { it.keepAwake }.distinctUntilChanged().collect(playback::keepDisplayAwake) }
         val background = PlayerLifecycle(
             store, session, controls, output,
             BackgroundPolicy.of(platform.formFactor, platform.appleTv, automotive),
