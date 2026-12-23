@@ -135,6 +135,7 @@ internal class DetailFixture(
                 method.name == "carriedDeletePermission" -> true
                 method.name.startsWith("getServerId") -> SERVER
                 method.name == "getServerName" -> "Server"
+                method.name == "getCacheServerId" -> SERVER
                 method.name == "getBackend" -> BackendKind.JELLYFIN
                 method.name == "getCapabilities" -> null
                 method.name == "toString" -> "DetailServer"

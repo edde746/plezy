@@ -112,6 +112,43 @@ class CollectionStoreTest {
     }
 
     @Test
+    fun `the next page asked for while the collection loads again comes after it`() = runTest {
+        members = (1..8).map { movie("m$it", 2000 + it) }
+        val store = store()
+        runCurrent()
+        store.ensureLoaded(2)
+        runCurrent()
+        val reload = CompletableDeferred<Unit>()
+        gates[0] = reload
+        members = members.drop(1)
+        changes.tryEmit(Unit)
+        runCurrent()
+        store.ensureLoaded(4)
+        runCurrent()
+        reload.complete(Unit)
+        runCurrent()
+        assertEquals((2..7).map { "m$it" }, store.state.value.grid.items.map { it.title })
+        assertEquals(7, store.state.value.grid.total)
+    }
+
+    @Test
+    fun `a page on its way as the collection changes is read again`() = runTest {
+        members = (1..6).map { movie("m$it", 2000 + it) }
+        val store = store()
+        runCurrent()
+        val page = CompletableDeferred<Unit>()
+        gates[2] = page
+        store.ensureLoaded(2)
+        runCurrent()
+        members = members.drop(1)
+        changes.tryEmit(Unit)
+        runCurrent()
+        page.complete(Unit)
+        runCurrent()
+        assertEquals((2..5).map { "m$it" }, store.state.value.grid.items.map { it.title })
+    }
+
+    @Test
     fun `a failed reload after a collections change keeps the grid as it was`() = runTest {
         val store = store()
         runCurrent()

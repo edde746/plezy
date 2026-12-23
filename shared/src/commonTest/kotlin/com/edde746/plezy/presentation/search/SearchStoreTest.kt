@@ -10,6 +10,9 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.rankSearchHits
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.metadata.EditedItem
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionNotifier
+import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.SearchAggregationResult
@@ -42,6 +45,7 @@ class SearchStoreTest {
     private val watchStates = MutableSharedFlow<WatchStateEvent>()
     private val edits = MutableSharedFlow<EditedItem>()
     private val removals = RemovalNotifier()
+    private val deletions = DeletionNotifier()
     private var fetched: (String) -> MediaItem? = { null }
     private val expired = MutableStateFlow(emptyList<String>())
 
@@ -76,6 +80,7 @@ class SearchStoreTest {
             watchStates = watchStates,
             edited = edits,
             removals = removals.events,
+            deletions = deletions.events,
             fetchItem = { _, id -> fetched(id) },
             sessionExpired = expired,
         ),
@@ -192,6 +197,18 @@ class SearchStoreTest {
         gate.complete(false)
         runCurrent()
         assertEquals(listOf("a:1", "a:2"), store.state.value.results.map { it.key })
+    }
+
+    @Test
+    fun `a title another app deleted leaves the results`() = runTest {
+        answer = { ok(it, listOf(movie("1", "X"), movie("2", "X two"))) }
+        val store = store()
+        store.setQuery("x")
+        advanceTimeBy(501)
+        runCurrent()
+        deletions.notify(DeletionEvent("1", ServerId("a"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        runCurrent()
+        assertEquals(listOf("a:2"), store.state.value.results.map { it.key })
     }
 
     @Test

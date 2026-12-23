@@ -9,6 +9,9 @@ import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.metadata.EditedItem
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionNotifier
+import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.strings.T
@@ -329,6 +332,7 @@ class PlaylistDetailStoreTest {
     }
 
     private val removals = RemovalNotifier()
+    private val deletions = DeletionNotifier()
     private val edits = MutableSharedFlow<EditedItem>()
 
     @Test
@@ -346,6 +350,26 @@ class PlaylistDetailStoreTest {
         runCurrent()
         advanceUntilIdle()
         assertEquals(listOf("e-1", "e-2", "e-3"), ids(store))
+    }
+
+    @Test
+    fun anItemAnotherAppDeletedLeavesTheRowsOnceAChangeOnItsWayIsDone() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Boolean>()
+        server.moveAnswer = { gate.await() }
+        store.move(1, 2)
+        advanceUntilIdle()
+        // The server's push names no kind and no parents.
+        deletions.notify(DeletionEvent("e-1", ServerId("plex"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        advanceUntilIdle()
+        assertEquals(listOf("e-3", "e-2"), ids(store))
+        server.entries = listOf(server.entries[2], server.entries[1])
+        gate.complete(true)
+        advanceUntilIdle()
+        assertEquals(listOf("e-3", "e-2"), ids(store))
+        assertTrue(store.state.value.editable)
     }
 
     @Test
@@ -374,6 +398,7 @@ class PlaylistDetailStoreTest {
         parentScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job(backgroundScope.coroutineContext[Job])),
         removals = removals.events,
         edited = edits,
+        deletions = deletions.events,
     )
 
     private fun ids(store: PlaylistDetailStore) = store.state.value.rows.map { it.card.id.removePrefix("p:").let { key -> "e-$key" } }

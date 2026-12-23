@@ -11,6 +11,10 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionNotifier
+import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateNotifier
@@ -25,6 +29,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
@@ -34,6 +39,7 @@ class PersonStoreTest {
     private var failing = false
     private val marks = WatchStateNotifier()
     private val removals = RemovalNotifier()
+    private val deletions = DeletionNotifier()
     private val edits = MutableSharedFlow<EditedItem>()
 
     /** Each requested page as start and size. */
@@ -59,6 +65,7 @@ class PersonStoreTest {
         WatchStateStore(marks, backgroundScope),
         removals.events,
         edits,
+        deletions.events,
     )
 
     @Test
@@ -96,6 +103,50 @@ class PersonStoreTest {
         val route = store.routeFor(store.state.value.grid.items.first().id) as Route.MediaDetail
         assertEquals(Route.MediaDetail(server, "t1"), route)
         assertEquals("Title 1", route.seed?.title)
+    }
+
+    /** What a server's push says of a title deleted in another app: an id, no kind and no parents. */
+    private fun pushDeleted(id: String) =
+        deletions.notify(DeletionEvent(id, server, emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+
+    @Test
+    fun `a title another app deleted leaves and the next page follows without a gap`() = runTest {
+        val store = store()
+        runCurrent()
+        titles = titles.drop(1)
+        pushDeleted("t1")
+        runCurrent()
+        assertEquals(249, store.state.value.grid.total)
+        store.ensureLoaded(store.state.value.grid.items.size)
+        runCurrent()
+        assertEquals((2..250).map { "Title $it" }, store.state.value.grid.items.map { it.title })
+    }
+
+    @Test
+    fun `every loaded title being deleted leaves the rest to load`() = runTest {
+        titles = titles.map { if (it.id.drop(1).toInt() <= 200) it.copy(grandparentId = "show") else it }
+        val store = store()
+        runCurrent()
+        val show = MediaItem(id = "show", backend = BackendKind.PLEX, kind = MediaKind.SHOW, serverId = "srv")
+        backgroundScope.launch { removals.remove(show, RemovedFrom.Server) { awaitCancellation() } }
+        runCurrent()
+        assertEquals(SectionLoad.CONTENT, store.state.value.grid.load)
+        store.ensureLoaded(0)
+        runCurrent()
+        assertEquals((201..250).map { "Title $it" }, store.state.value.grid.items.map { it.title })
+    }
+
+    @Test
+    fun `a mark stays on its card once another screen read the title again`() = runTest {
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = PersonStore(Route.Person(server, "p1", "Actor"), { backend }, { CardOptions() }, { CalendarDate(2026, 1, 1) }, backgroundScope, known)
+        runCurrent()
+        val title = titles[0].copy(serverId = "srv")
+        marks.notifyWatched(title, true, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(title.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
+        runCurrent()
+        assertEquals(true, store.state.value.grid.items.first().watched)
     }
 
     @Test

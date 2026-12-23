@@ -14,15 +14,17 @@ import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.PagedCards
+import com.edde746.plezy.presentation.browse.RemovedItems
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.detail.AppendPager
 import com.edde746.plezy.presentation.detail.SectionLoad
 import com.edde746.plezy.presentation.detail.followEdits
+import com.edde746.plezy.presentation.detail.onDeletion
+import com.edde746.plezy.presentation.detail.onRemoval
 import com.edde746.plezy.presentation.metadata.EditedItem
+import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
-import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.childScope
-import com.edde746.plezy.servers.followRemovals
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -103,13 +105,19 @@ class PlaylistDetailStore(
     removals: Flow<RemovalEvent> = emptyFlow(),
     /** Items whose metadata was edited: a loaded one is fetched again. */
     edited: Flow<EditedItem> = emptyFlow(),
+    /** The items deleted, here or by another app. */
+    deletions: Flow<DeletionEvent> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(PlaylistDetailState())
     private val items = MutableStateFlow<List<MediaItem>>(emptyList())
-    private val pages = AppendPager(MediaItem::playlistItemId, { start -> requireClient().fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged)
+    private val removed = RemovedItems()
+    private val pages = AppendPager(MediaItem::playlistItemId, { start -> requireClient().fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged, removed::contains)
     private var playlist: MediaPlaylist? = null
     private var pending = false
+
+    /** The playlist changed on the server while a change of the user's was [pending]: it is read again after that. */
+    private var stale = false
     private var moveOrigin: Pair<Int, List<MediaItem>>? = null
     private var loadJob: Job? = null
     private var moreJob: Job? = null
@@ -123,20 +131,32 @@ class PlaylistDetailStore(
             @OptIn(ExperimentalCoroutinesApi::class)
             items.flatMapLatest(fresh).collect { publish(it) }
         }
-        scope.launch { removals.followRemovals(::drop) { load() } }
+        scope.launch {
+            removals.collect {
+                if (pages.holds(it::isOrHolds)) cancelMove()
+                pages.onRemoval(removed, it)
+            }
+        }
+        scope.launch {
+            deletions.collect {
+                if (pages.holds(it::isOrHolds)) cancelMove()
+                if (pages.onDeletion(removed, it)) refresh()
+            }
+        }
         scope.launch {
             pages.followEdits(edited, serverId, { client()?.fetchItem(it) }) { items.value = pages.items }
         }
         load()
     }
 
-    /** Takes the rows of an item being deleted out; true when there were some. */
-    private fun drop(event: RemovalEvent): Boolean {
-        if (event.from != RemovedFrom.Server || pages.items.none(event::isOrHolds)) return false
-        cancelMove()
-        pages.drop(event::isOrHolds)
-        paged()
-        return true
+    /** The playlist changed on the server: its rows are read again in place. */
+    private fun refresh() {
+        stale = pending
+        if (pending) return
+        scope.launch {
+            pages.refresh()
+            loadRest()
+        }
     }
 
     /** Loads the playlist from its first page (again, after an error). */
@@ -311,6 +331,7 @@ class PlaylistDetailStore(
                 }
                 null -> load()
             }
+            if (stale) refresh()
         }
     }
 
@@ -337,7 +358,7 @@ class PlaylistDetailStore(
     /** The server, or the failure a load or a change shows without it. */
     private fun requireClient(): MediaBackend = client() ?: throw IllegalStateException(T.errors.noClientAvailable)
 
-    private fun canMutate(): Boolean = playlist?.smart == false && pages.complete && !pending
+    private fun canMutate(): Boolean = playlist?.smart == false && pages.complete && !pages.reading && !pending
 
     private fun publish(fresh: List<MediaItem> = shown, base: PlaylistDetailState = mutableState.value) {
         shown = fresh

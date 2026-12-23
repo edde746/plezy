@@ -1322,6 +1322,7 @@ class AppSession(
                 parentScope = scope,
                 removals = servers.removals.events,
                 edited = metadata.edited,
+                deletions = servers.deletions.events,
             )
         }, PlaylistDetailStore::close)
     }
@@ -1890,6 +1891,7 @@ class AppSession(
                 servers.watchState,
                 servers.removals.events,
                 metadata.edited,
+                servers.deletions.events,
             )
         },
         PersonStore::close,
@@ -1911,6 +1913,7 @@ class AppSession(
                 removals = servers.removals.events,
                 watchState = servers.watchState,
                 edited = metadata.edited,
+                deletions = servers.deletions.events,
             )
         },
         CollectionStore::close,
@@ -1935,6 +1938,7 @@ class AppSession(
             watchStates = servers.watchStates.events,
             edited = metadata.edited,
             removals = servers.removals.events,
+            deletions = servers.deletions.events,
             fetchItem = { serverId, id -> servers.manager.client(serverId)?.fetchItem(id) },
             sessionExpired = servers.store.state.map { state -> state.authErrorServers.map { it.displayName } },
         )
