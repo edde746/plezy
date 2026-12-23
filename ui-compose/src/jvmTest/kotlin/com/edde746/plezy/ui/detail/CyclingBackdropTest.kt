@@ -97,7 +97,7 @@ class CyclingBackdropTest {
         colourImages(requested)
         val store = CollectionStore(
             Route.CollectionDetail(ServerId(SERVER), COLLECTION),
-            collectionServer(listOf(RED_ART, BLUE_ART)),
+            collectionServer(listOf(RED_ART, BLUE_ART)).let { server -> { server } },
             { CardOptions() },
             launchQueue = { _, _ -> error("not played") },
             collectionsChanged = emptyFlow(),

@@ -1301,11 +1301,10 @@ class AppSession(
     /** A playlist's screen ([Route.PlaylistDetail]), kept while its route is on a stack; null for another route. */
     fun playlistDetail(route: Route): PlaylistDetailStore? {
         if (route !is Route.PlaylistDetail) return null
-        val client = servers.manager.client(route.serverId) ?: return navigator.retained(route, PLAYLIST) as PlaylistDetailStore?
         val menu = mediaActions.menu
         return navigator.retain(route, PLAYLIST, {
             PlaylistDetailStore(
-                client = client,
+                client = { servers.manager.client(route.serverId) },
                 playlistId = route.playlistId,
                 cardOptions = { cardOptions.value },
                 fresh = servers.watchState::freshWatchState,
@@ -1873,7 +1872,7 @@ class AppSession(
     fun person(route: Route.Person): PersonStore? = navigator.retain(
         route,
         DETAIL,
-        { PersonStore(route, servers.manager.client(route.serverId), { cardOptions.value }, ::localToday, scope) },
+        { PersonStore(route, { servers.manager.client(route.serverId) }, { cardOptions.value }, ::localToday, scope) },
         PersonStore::close,
     )
 
@@ -1884,7 +1883,7 @@ class AppSession(
         {
             CollectionStore(
                 route,
-                servers.manager.client(route.serverId),
+                { servers.manager.client(route.serverId) },
                 { cardOptions.value },
                 playQueues::launchCollection,
                 servers.libraryRefresh.collectionsChanged,

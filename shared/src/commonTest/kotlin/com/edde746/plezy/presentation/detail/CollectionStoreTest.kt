@@ -31,6 +31,7 @@ class CollectionStoreTest {
     private fun movie(id: String, year: Int) = MediaItem(id = id, backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = id, year = year)
 
     private var failing = false
+    private var connected = true
 
     private inner class Backend : FakeMediaBackend("srv") {
         override suspend fun fetchCollectionPage(collectionId: String, start: Int?, size: Int?, libraryId: String?, libraryTitle: String?): LibraryPage<MediaItem> {
@@ -46,7 +47,7 @@ class CollectionStoreTest {
         val backend = Backend().apply { items = { MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, title = "Box", childCount = 3) } }
         return CollectionStore(
             Route.CollectionDetail(ServerId("srv"), "c"),
-            backend,
+            { backend.takeIf { connected } },
             { CardOptions() },
             { collection, shuffle ->
                 launches += collection.id to shuffle
@@ -119,6 +120,18 @@ class CollectionStoreTest {
     }
 
     @Test
+    fun `a collection opened while its server was away loads once it is back`() = runTest {
+        connected = false
+        val store = store()
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.grid.load)
+        connected = true
+        store.retry()
+        runCurrent()
+        assertEquals(listOf("m1", "m2"), store.state.value.grid.items.map { it.title })
+    }
+
+    @Test
     fun `the page settles with its first page and stays settled through a reload`() = runTest {
         gates[0] = CompletableDeferred()
         val store = store()
@@ -164,7 +177,7 @@ class CollectionStoreTest {
 
     private fun TestScope.folderStore(folder: Folder) = CollectionStore(
         Route.CollectionDetail(ServerId("srv"), "c", offline = true),
-        null,
+        { null },
         { CardOptions() },
         { _, _ -> error("no play offline") },
         changes,

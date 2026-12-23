@@ -61,7 +61,7 @@ class PersonMenuTest {
     private fun ComposeUiTest.person(formFactor: FormFactor) {
         val store = PersonStore(
             Route.Person(ServerId(SERVER), PERSON, "Maestro Actor"),
-            personServer(titles),
+            personServer(titles).let { server -> { server } },
             { CardOptions() },
             { CalendarDate(2026, 1, 1) },
             CoroutineScope(Dispatchers.Unconfined),

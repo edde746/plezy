@@ -144,7 +144,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
 
     fun context(library: MediaLibrary, client: MediaBackend = backend) = LibraryTabContext(
         library,
-        client,
+        { client },
         libraries,
         events,
         watchStates = watchStates,
@@ -1240,6 +1240,22 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aLibraryWhoseServerReconnectedLoadsFromItsNewClient() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        var client: MediaBackend? = null
+        val context = h.context(movies)
+        val store = LibraryBrowseStore(LibraryTabContext(context.library, { client }, context.libraries, context.libraryEvents), backgroundScope, h.prefs, canGroupByFolders = false)
+        store.reload()
+        settle()
+        assertEquals(LoadState.ERROR, store.state.value.load)
+        h.backend.pageItems = listOf(mediaItem("a"))
+        client = h.backend
+        store.reload()
+        settle()
+        assertEquals(LoadState.CONTENT, store.state.value.load)
+    }
+
+    @Test
     fun theRestoredSortRidesOnTheFirstPageRequest() = runTest {
         val h = Harness(this, listOf(movies)).start()
         h.backend.pageItems = (1..5).map { mediaItem("m$it") }
@@ -1659,7 +1675,7 @@ class LibraryBrowseStoreTest {
     @Test
     fun aMissingOwnerShowsAnErrorWithoutQueryingAnotherServer() = runTest {
         val h = Harness(this, listOf(movies)).start()
-        val store = LibraryBrowseStore(h.context(movies).let { LibraryTabContext(it.library, null, it.libraries, it.libraryEvents) }, backgroundScope, h.prefs, canGroupByFolders = false)
+        val store = LibraryBrowseStore(h.context(movies).let { LibraryTabContext(it.library, { null }, it.libraries, it.libraryEvents) }, backgroundScope, h.prefs, canGroupByFolders = false)
         store.reload()
         settle()
         assertEquals(LoadState.ERROR, store.state.value.load)
@@ -1997,7 +2013,7 @@ class PlexAlphaBarTest {
     private suspend fun TestScope.browse(h: Harness, server: Server, library: MediaLibrary): LibraryBrowseStore {
         val context = h.context(library)
         val store = LibraryBrowseStore(
-            LibraryTabContext(library, server.client, context.libraries, context.libraryEvents),
+            LibraryTabContext(library, { server.client }, context.libraries, context.libraryEvents),
             backgroundScope,
             h.prefs,
             canGroupByFolders = false,

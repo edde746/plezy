@@ -374,7 +374,7 @@ class LibraryBrowseStore(
     /** The Filters sheet's Retry after the filter fields failed to load. */
     fun retryFilters() {
         if (!mutableState.value.filtersFailed) return
-        val client = context.client ?: return
+        val client = context.client() ?: return
         mutableState.value = mutableState.value.copy(filtersPending = true, filtersFailed = false)
         loadFiltersInBackground(client, contentLoad)
     }
@@ -620,7 +620,7 @@ class LibraryBrowseStore(
         get() = mutableState.value.let { it.load == LoadState.CONTENT && it.grouping != BrowseGrouping.FOLDERS } && pages.error == null && !pages.isLoading
 
     override fun refreshOptions() {
-        context.client?.let { loadFiltersInBackground(it, ++contentLoad) }
+        context.client()?.let { loadFiltersInBackground(it, ++contentLoad) }
     }
 
     private fun onDeleted(itemId: String, parentChain: List<String>, leafCount: Int) {
@@ -638,7 +638,7 @@ class LibraryBrowseStore(
         val state = mutableState.value
         val options = context.cardOptions()
         val shape = gridShape(state.grouping, options.episodePosterMode)
-        val client = context.client
+        val client = context.client()
         val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
         val total = pages.total
         var next = state.copy(

@@ -42,7 +42,7 @@ class PersonStoreTest {
 
     private fun TestScope.store() = PersonStore(
         Route.Person(server, "p1", "Actor"),
-        backend,
+        { backend },
         { CardOptions() },
         { CalendarDate(2026, 1, 1) },
         backgroundScope,

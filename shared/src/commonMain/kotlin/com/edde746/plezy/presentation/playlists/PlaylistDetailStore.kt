@@ -70,9 +70,9 @@ data class PlaylistDetailState(
 }
 
 /**
- * The playlist [playlistId] of [client]'s server: loads 200 entries at a time, all of them in turn, and edits them
- * optimistically: a move or removal shows at once and goes to the server; a refusal puts the order back as it was, an
- * error (the outcome unknown) loads the playlist again. Main thread only.
+ * The playlist [playlistId] of [client]'s server (as connected now, null while it isn't): loads 200 entries at a time,
+ * all of them in turn, and edits them optimistically: a move or removal shows at once and goes to the server; a refusal
+ * puts the order back as it was, an error (the outcome unknown) loads the playlist again. Main thread only.
  *
  * @param fresh the items with the watch state the app knows, now and as it changes.
  * @param play plays the playlist from an item (shuffled, or from its first item when null).
@@ -81,7 +81,7 @@ data class PlaylistDetailState(
  * @param message shows a message (a snackbar): the text and whether it is an error.
  */
 class PlaylistDetailStore(
-    private val client: MediaBackend,
+    private val client: () -> MediaBackend?,
     private val playlistId: String,
     private val cardOptions: () -> CardOptions,
     private val fresh: (List<MediaItem>) -> Flow<List<MediaItem>> = { flowOf(it) },
@@ -95,7 +95,7 @@ class PlaylistDetailStore(
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(PlaylistDetailState())
     private val items = MutableStateFlow<List<MediaItem>>(emptyList())
-    private val pages = AppendPager(MediaItem::playlistItemId, { start -> client.fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged)
+    private val pages = AppendPager(MediaItem::playlistItemId, { start -> requireClient().fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged)
     private var playlist: MediaPlaylist? = null
     private var pending = false
     private var moveOrigin: Pair<Int, List<MediaItem>>? = null
@@ -122,7 +122,7 @@ class PlaylistDetailStore(
         mutableState.value = mutableState.value.copy(loading = true, error = null, moreError = null, moving = null)
         loadJob = scope.launch {
             val metadata = try {
-                playlist ?: client.fetchPlaylistMetadata(playlistId) ?: throw IllegalStateException(T.playlists.errorLoading)
+                playlist ?: requireClient().fetchPlaylistMetadata(playlistId) ?: throw IllegalStateException(T.playlists.errorLoading)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -237,7 +237,7 @@ class PlaylistDetailStore(
         val before = items.value
         val item = before.getOrNull(index) ?: return
         setRows(before.toMutableList().apply { removeAt(index) })
-        mutate(T.playlists.errorRemoving, before, { client.removeFromPlaylist(playlistId, item) }) {
+        mutate(T.playlists.errorRemoving, before, { requireClient().removeFromPlaylist(playlistId, item) }) {
             // The server's total shrank with the list: without this the rows fall one short and editing locks.
             pages.total -= 1
             message(T.playlists.itemRemoved, false)
@@ -250,7 +250,7 @@ class PlaylistDetailStore(
         val after = items.value
         val item = after[index]
         val previous = if (index == 0) null else after[index - 1]
-        mutate(T.playlists.errorReordering, before, { client.movePlaylistItem(playlistId, item, index, previous) }) { }
+        mutate(T.playlists.errorReordering, before, { requireClient().movePlaylistItem(playlistId, item, index, previous) }) { }
     }
 
     /**
@@ -309,21 +309,25 @@ class PlaylistDetailStore(
         items.value = rows
     }
 
+    /** The server, or the failure a load or a change shows without it. */
+    private fun requireClient(): MediaBackend = client() ?: throw IllegalStateException(T.errors.noClientAvailable)
+
     private fun canMutate(): Boolean = playlist?.smart == false && pages.complete && !pending
 
     private fun publish(fresh: List<MediaItem> = shown, base: PlaylistDetailState = mutableState.value) {
         shown = fresh
         val options = cardOptions()
+        val client = client()
         // A row's 60 × 90 poster is an episode's series poster whatever the cards show; a smart playlist's grid follows them.
         val poster = if (playlist?.smart == true) options else options.copy(episodePosterMode = EpisodePosterMode.SERIES_POSTER)
         val keys = rowKeys(fresh)
         mutableState.value = base.copy(
-            rows = madeRows.cards(fresh, poster) { index, item -> item.row(keys[index], poster) },
+            rows = madeRows.cards(fresh, Pair(client, poster)) { index, item -> item.row(keys[index], client, poster) },
             editable = canMutate(),
         )
     }
 
-    private fun MediaItem.row(key: String, poster: CardOptions): PlaylistRow {
+    private fun MediaItem.row(key: String, client: MediaBackend?, poster: CardOptions): PlaylistRow {
         return PlaylistRow(
             key = key,
             card = toCardUi(client, poster).copy(id = key, title = displayTitle),

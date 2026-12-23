@@ -68,16 +68,17 @@ data class PersonUiState(
 
 class PersonStore(
     private val route: Route.Person,
-    private val client: MediaBackend?,
+    /** The server as connected now, null while it isn't. */
+    private val client: () -> MediaBackend?,
     private val cardOptions: () -> CardOptions,
     private val today: () -> CalendarDate,
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
     private var details = MediaPersonDetails.EMPTY
-    private var detailsSettled = client == null
+    private var detailsSettled = false
     private val pages = AppendPager(MediaItem::globalKey, { start ->
-        val c = client ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
+        val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchPersonMediaPage(route.personId, start, AppendPager.PAGE_SIZE)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
     }, ::render)
@@ -86,19 +87,17 @@ class PersonStore(
 
     init {
         scope.launch { pages.loadFirst() }
-        if (client != null) {
-            scope.launch {
-                details = try {
-                    client.fetchPersonDetails(route.personId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("Person", e) { "details of ${route.personId} failed" }
-                    MediaPersonDetails.EMPTY
-                }
-                detailsSettled = true
-                render()
+        scope.launch {
+            details = try {
+                client()?.fetchPersonDetails(route.personId) ?: MediaPersonDetails.EMPTY
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Person", e) { "details of ${route.personId} failed" }
+                MediaPersonDetails.EMPTY
             }
+            detailsSettled = true
+            render()
         }
     }
 
@@ -125,6 +124,7 @@ class PersonStore(
     }
 
     private fun state(): PersonUiState {
+        val client = client()
         val options = cardOptions()
         return PersonUiState(
             name = route.name,
@@ -214,7 +214,8 @@ interface OfflineCollectionSource {
 
 class CollectionStore(
     private val route: Route.CollectionDetail,
-    private val client: MediaBackend?,
+    /** The server as connected now, null while it isn't. */
+    private val client: () -> MediaBackend?,
     private val cardOptions: () -> CardOptions,
     /** Plays the collection, shuffled or in order, through the play-queue launcher. */
     private val launchQueue: (collection: MediaItem, shuffle: Boolean) -> PlayQueueLaunch,
@@ -242,7 +243,7 @@ class CollectionStore(
             val all = collection?.let(source::items).orEmpty().map { it.copy(serverId = it.serverId ?: route.serverId.value) }
             return@AppendPager LibraryPage(all.drop(start).take(AppendPager.PAGE_SIZE), all.size, start)
         }
-        val c = client ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
+        val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchCollectionPage(route.collectionId, start, AppendPager.PAGE_SIZE, collection?.libraryId, collection?.libraryTitle)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
     }, ::render)
@@ -252,7 +253,7 @@ class CollectionStore(
     init {
         scope.launch {
             collection = try {
-                if (offlineSource != null) offlineSource.metadata(route.serverId, route.collectionId) else client?.fetchItem(route.collectionId)
+                if (offlineSource != null) offlineSource.metadata(route.serverId, route.collectionId) else client()?.fetchItem(route.collectionId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -391,6 +392,7 @@ class CollectionStore(
     }
 
     private fun state(): CollectionUiState {
+        val client = client()
         val c = collection
         val options = cardOptions()
         val items = pages.items
@@ -421,7 +423,7 @@ class CollectionStore(
             summary = c?.summary?.takeIf { it.isNotBlank() },
             canPlay = offlineSource == null && items.isNotEmpty(),
             launching = launching?.title,
-            grid = PagedGridUi(pages.load, pages.error, items.map { card(it, options) }, pages.total, pages.moreError),
+            grid = PagedGridUi(pages.load, pages.error, items.map { card(it, client, options) }, pages.total, pages.moreError),
             offline = offlineSource?.let { OfflineCollectionUi(allWatched(), confirmingDelete) },
             settled = pages.settled,
             message = message,
@@ -430,7 +432,7 @@ class CollectionStore(
     }
 
     /** [item]'s card; in a downloads folder with its downloaded artwork. */
-    private fun card(item: MediaItem, options: CardOptions): MediaCardUi {
+    private fun card(item: MediaItem, client: MediaBackend?, options: CardOptions): MediaCardUi {
         val source = offlineSource ?: return item.toCardUi(client, options)
         val card = item.toCardUi(null, options)
         val server = ServerId.tryParse(item.serverId) ?: route.serverId

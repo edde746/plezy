@@ -47,7 +47,7 @@ class CollectionFocusTest {
 
     private fun store(items: List<MediaItem>) = CollectionStore(
         Route.CollectionDetail(ServerId(SERVER), COLLECTION),
-        collectionServer(items),
+        collectionServer(items).let { server -> { server } },
         { CardOptions() },
         launchQueue = { _, _ -> error("not played") },
         collectionsChanged = emptyFlow(),
@@ -96,7 +96,7 @@ class CollectionFocusTest {
         val items = (1..3).map { movie("m$it", "Movie $it") }
         val held = CollectionStore(
             Route.CollectionDetail(ServerId(SERVER), COLLECTION),
-            collectionServer(items) { pending = it },
+            collectionServer(items) { pending = it }.let { server -> { server } },
             { CardOptions() },
             launchQueue = { _, _ -> error("not played") },
             collectionsChanged = emptyFlow(),

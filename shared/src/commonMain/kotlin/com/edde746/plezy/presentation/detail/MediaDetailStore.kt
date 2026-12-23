@@ -220,7 +220,7 @@ class MediaDetailStore(
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
-    private val client: MediaBackend? = deps.client(route.serverId)
+    private val client: MediaBackend? get() = deps.client(route.serverId)
 
     /**
      * The item this screen shows: the route's, or the show of a season the route names, at that season
@@ -317,6 +317,7 @@ class MediaDetailStore(
 
     init {
         val source = offlineSource
+        val client = client
         when {
             source != null -> scope.launch { loadOffline(source) }
             client == null -> {

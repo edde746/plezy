@@ -293,7 +293,7 @@ class LibrariesScreenStore(
         if (tab !in mutableState.value.tabs) return null
         val context = LibraryTabContext(
             library = library,
-            client = clientFor(library),
+            client = { clientFor(library) },
             libraries = libraries,
             libraryEvents = libraryEvents,
             watchStates = watchStates,

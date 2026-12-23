@@ -74,7 +74,7 @@ class FolderTree internal constructor(
 
     /** Loads the root listing (again); true once it landed. */
     suspend fun loadRoot(): Boolean {
-        val client = context.client
+        val client = context.client()
         if (client == null) {
             load = LoadState.ERROR
             error = T.errors.noClientAvailable
@@ -135,7 +135,7 @@ class FolderTree internal constructor(
     }
 
     private fun loadChildren(id: String, item: MediaItem) {
-        val client = context.client ?: return
+        val client = context.client() ?: return
         loading[id] = scope.launch {
             try {
                 val list = client.fetchFolderChildren(item, library.id, library.title) { page ->
@@ -232,7 +232,7 @@ class FolderTree internal constructor(
                 item.durationMs?.let(::formatDurationTextual),
                 item.rating?.let { "★${formatRating(it)}" },
             ).joinToString(" · ").ifEmpty { null },
-            thumb = if (item.kind == MediaKind.FOLDER) null else Artwork.of(context.client, thumb, if (wide) ImageKind.THUMB else ImageKind.POSTER),
+            thumb = if (item.kind == MediaKind.FOLDER) null else Artwork.of(context.client(), thumb, if (wide) ImageKind.THUMB else ImageKind.POSTER),
             placeholder = placeholderKind(item.kind),
             wide = wide,
             watched = item.showsWatched(options),

@@ -50,7 +50,7 @@ class PlaylistDragTest {
     private val store = PlaylistDetailStore(
         client = playlistServer(
             listOf(track("a", "Short A"), episode("w", WIDE), track("b", "Short B"), track("c", "Short C")),
-        ) { item, index -> moves += item.title to index },
+        ) { item, index -> moves += item.title to index }.let { server -> { server } },
         playlistId = PLAYLIST,
         cardOptions = { CardOptions() },
         play = { _, _, _ -> },

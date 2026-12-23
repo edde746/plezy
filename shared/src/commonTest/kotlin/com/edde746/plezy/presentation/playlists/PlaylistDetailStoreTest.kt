@@ -324,7 +324,7 @@ class PlaylistDetailStoreTest {
     }
 
     private fun TestScope.store() = PlaylistDetailStore(
-        client = server,
+        client = { server },
         playlistId = "pl-1",
         cardOptions = { CardOptions() },
         play = { _, shuffle, startIndex -> plays += shuffle to startIndex },
