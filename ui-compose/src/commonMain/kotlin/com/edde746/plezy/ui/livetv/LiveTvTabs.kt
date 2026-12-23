@@ -18,6 +18,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -183,19 +184,22 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                 item(key = "rules") {
                     RowGroup {
                         body.rules.forEachIndexed { index, rule ->
-                            Box {
-                                GroupRow(
-                                    rule.title,
-                                    onClick = {
-                                        tappedRule = rule.id
-                                        store.tapRule(rule.id)
-                                    },
-                                    modifier = Modifier.layoutProbe("liveTv.recordings.rule.$index"),
-                                    shape = groupShape(index, body.rules.size),
-                                    subtitle = rule.subtitle,
-                                    trailing = if (rule.busy) ({ RowSpinner() }) else null,
-                                )
-                                if (tappedRule == rule.id) RuleMenu(store)
+                            // Keyed by the rule: a reload that moves it takes along the focus a question gives back.
+                            key(rule.id) {
+                                Box {
+                                    GroupRow(
+                                        rule.title,
+                                        onClick = {
+                                            tappedRule = rule.id
+                                            store.tapRule(rule.id)
+                                        },
+                                        modifier = Modifier.layoutProbe("liveTv.recordings.rule.$index"),
+                                        shape = groupShape(index, body.rules.size),
+                                        subtitle = rule.subtitle,
+                                        trailing = if (rule.busy) ({ RowSpinner() }) else null,
+                                    )
+                                    if (tappedRule == rule.id) RuleMenu(store)
+                                }
                             }
                         }
                     }

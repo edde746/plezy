@@ -6,6 +6,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -46,6 +47,19 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class RecordingsTabTest {
     private val back = DirectNavigationEventInput()
+    private val rules = mutableListOf(MediaSubscription("1", title = "Alpha"), MediaSubscription("2", title = "Bravo"))
+
+    /** One server whose DVR has [rules] and nothing scheduled. */
+    private val servers = object : LiveTvServers {
+        private val dvr = fake<LiveTvDvrSupport>("fetchScheduledRecordings" to emptyList<Any>(), "fetchRecordingRules" to rules)
+        private val client = fake<MediaBackend>(
+            "getServerId" to SERVER,
+            "getCapabilities" to ServerCapabilities(liveTv = true, liveTvDvr = true),
+            "getLiveTv" to fake<LiveTvSupport>("getDvr" to dvr),
+        )
+        override val entries = listOf(LiveTvServerEntry(ServerId(SERVER), "dvr"))
+        override fun client(serverId: ServerId): MediaBackend = client
+    }
 
     @BeforeTest
     fun setUp() {
@@ -54,7 +68,43 @@ class RecordingsTabTest {
     }
 
     @Test
-    fun `the menu the edit sheet and the delete question of a rule give focus back to it`() = runComposeUiTest {
+    fun `the menu the edit sheet and the delete question of a rule give focus back to it`() = recordings { _, bravo ->
+        press(Key.DirectionCenter)
+        onNodeWithText(T.liveTv.editRuleAction).assertIsFocused()
+        goBack()
+        bravo.assertIsFocused()
+
+        press(Key.DirectionCenter)
+        press(Key.DirectionCenter)
+        onNodeWithText(T.common.save).assertExists()
+        bravo.assertDoesNotExist()
+        goBack()
+        bravo.assertIsFocused()
+
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        bravo.assertDoesNotExist()
+        goBack()
+        bravo.assertIsFocused()
+    }
+
+    /** The rules reload on their own: focus goes to the rule the question was about, in its new place. */
+    @Test
+    fun `a rule that moved while its delete question was open gets focus back`() = recordings { store, bravo ->
+        press(Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
+        rules += MediaSubscription("3", title = "Able")
+        runOnIdle { store.reload() }
+        waitForIdle()
+        goBack()
+        onNode(hasText("Able") and hasClickAction()).assertExists()
+        bravo.assertIsFocused()
+    }
+
+    /** The tab over [servers] on TV, focus on the rule Bravo, which [test] gets with its store. */
+    private fun recordings(test: ComposeUiTest.(store: RecordingsStore, bravo: SemanticsNodeInteraction) -> Unit) = runComposeUiTest {
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
             val store = RecordingsStore(
                 servers,
@@ -68,27 +118,9 @@ class RecordingsTabTest {
                     TvFrame(back) { RecordingsTab(store, remember { FocusRequester() }) }
                 }
             }
-            val rule = onNode(hasText("Bravo") and hasClickAction())
-            rule.requestFocus()
-
-            press(Key.DirectionCenter)
-            onNodeWithText(T.liveTv.editRuleAction).assertIsFocused()
-            goBack()
-            rule.assertIsFocused()
-
-            press(Key.DirectionCenter)
-            press(Key.DirectionCenter)
-            onNodeWithText(T.common.save).assertExists()
-            rule.assertDoesNotExist()
-            goBack()
-            rule.assertIsFocused()
-
-            press(Key.DirectionCenter)
-            press(Key.DirectionDown)
-            press(Key.DirectionCenter)
-            rule.assertDoesNotExist()
-            goBack()
-            rule.assertIsFocused()
+            val bravo = onNode(hasText("Bravo") and hasClickAction())
+            bravo.requestFocus()
+            test(store, bravo)
         }
     }
 
@@ -104,21 +136,6 @@ class RecordingsTabTest {
 
     private companion object {
         const val SERVER = "server-1"
-
-        /** One server whose DVR has two recording rules and nothing scheduled. */
-        val servers = object : LiveTvServers {
-            private val dvr = fake<LiveTvDvrSupport>(
-                "fetchScheduledRecordings" to emptyList<Any>(),
-                "fetchRecordingRules" to listOf(MediaSubscription("1", title = "Alpha"), MediaSubscription("2", title = "Bravo")),
-            )
-            private val client = fake<MediaBackend>(
-                "getServerId" to SERVER,
-                "getCapabilities" to ServerCapabilities(liveTv = true, liveTvDvr = true),
-                "getLiveTv" to fake<LiveTvSupport>("getDvr" to dvr),
-            )
-            override val entries = listOf(LiveTvServerEntry(ServerId(SERVER), "dvr"))
-            override fun client(serverId: ServerId): MediaBackend = client
-        }
 
         /** A [T] whose methods answer by name with [answers]. */
         inline fun <reified T> fake(vararg answers: Pair<String, Any>): T =
