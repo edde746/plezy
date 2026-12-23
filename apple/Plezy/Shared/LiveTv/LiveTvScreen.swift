@@ -191,7 +191,7 @@ struct LiveTvScreenView: View {
                             // While its request runs, a spinner in the symbol's place (the button keeps its size).
                             Image(systemName: symbol(action))
                                 .opacity(action.busy ? 0 : 1)
-                                .overlay { if action.busy { ProgressView().controlSize(.small) } }
+                                .overlay { if action.busy { ProgressView().controlSize(.small).accessibilityHidden(true) } }
                         }
                     }
                     .accessibilityLabel(action.label)

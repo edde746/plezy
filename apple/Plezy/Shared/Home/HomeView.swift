@@ -214,7 +214,7 @@ private struct FailedServersNotice: View {
                 title: T.shared.common.retry, id: "home.failedServers.retry", fullWidth: false,
                 icon: Image(systemName: "arrow.clockwise")
                     .opacity(retrying ? 0 : 1)
-                    .overlay { if retrying { ProgressView().controlSize(.small) } },
+                    .overlay { if retrying { ProgressView().controlSize(.small).accessibilityHidden(true) } },
                 action: onRetry
             )
             .accessibilityValue(retrying ? T.shared.common.loading : "")

@@ -343,7 +343,7 @@ private struct TaskRow: View {
                     Group {
                         if cancelling {
                             // Gray: seen on the plain circle and on Apple TV's white focused one alike.
-                            ProgressView().controlSize(.small).tint(.gray)
+                            ProgressView().controlSize(.small).tint(.gray).accessibilityHidden(true)
                         } else {
                             Image(systemName: "xmark")
                                 .font(.system(size: 12 * unit, weight: .semibold))

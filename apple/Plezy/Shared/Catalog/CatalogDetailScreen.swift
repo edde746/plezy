@@ -318,7 +318,7 @@ private struct CatalogHeadline: View {
     private static func symbol(_ systemImage: String, busy: Bool) -> some View {
         Image(systemName: systemImage)
             .opacity(busy ? 0 : 1)
-            .overlay { if busy { ProgressView().controlSize(.small) } }
+            .overlay { if busy { ProgressView().controlSize(.small).accessibilityHidden(true) } }
     }
 }
 
