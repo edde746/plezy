@@ -605,7 +605,7 @@ class SimklCatalogSource internal constructor(
 
         private fun broadcastFor(airs: SimklAirs?): CatalogBroadcast? {
             if (airs == null) return null
-            val weekday = weekdayFor(airs.day)
+            val weekday = weekdayFor(airs.day?.trim())
             val time = broadcastTime(airs.time)
             if (weekday == null && time == null) return null
             return CatalogBroadcast(weekday = weekday, time = time, timezone = airs.timezone?.trim()?.takeIf(String::isNotEmpty))

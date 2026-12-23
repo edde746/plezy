@@ -101,7 +101,7 @@ data class CatalogBroadcast(
 }
 
 /** The ISO-8601 weekday (Monday = 1) an English day name means; null for anything else. */
-internal fun weekdayFor(raw: String?): Int? = when (raw?.trim()?.lowercase()) {
+internal fun weekdayFor(raw: String?): Int? = when (raw?.lowercase()) {
     "monday" -> 1
     "tuesday" -> 2
     "wednesday" -> 3
