@@ -44,15 +44,12 @@ final class ShellMenusTests: PlezyUITestCase {
         }
         #endif
         require("nav.profile", timeout: 30, "the sidebar's profile")
-        // Lets the sidebar finish showing before the shot.
-        sleep(2)
-        shot("home")
+        shot("home", settled: true)
         press(button)
         #if os(macOS)
         // The open menu shows to the eye but not to the accessibility tree: shot from the screen, its Log out picked by
         // typing its title, as AppKit's menus take.
-        sleep(1)
-        shot("profile menu", of: XCUIScreen.main)
+        shot("profile menu", of: XCUIScreen.main, settled: true)
         app.typeText("Log out")
         app.typeKey(.return, modifierFlags: [])
         #else
@@ -208,18 +205,14 @@ final class ShellMenusTests: PlezyUITestCase {
         try launchHome()
         let chip = require("home.userMenu", timeout: 30, "Home's profile chip")
         walkFocus(to: chip)
-        // Lets the focus animation finish before the shot.
-        sleep(1)
-        shot("home profile chip")
+        shot("home profile chip", settled: true)
         XCUIRemote.shared.press(.select)
         let settings = require("home.userMenu.settings", timeout: 10, "the menu's Settings")
         let manage = require("home.userMenu.manage", "the menu's Manage profiles")
         let logout = require("home.userMenu.logout", "the menu's Log out")
         XCTAssertLessThan(settings.frame.minY, manage.frame.minY, "Settings lists above Manage profiles")
         XCTAssertLessThan(manage.frame.minY, logout.frame.minY, "Log out lists last")
-        // Lets the menu finish opening before the shot.
-        sleep(1)
-        shot("home profile menu")
+        shot("home profile menu", settled: true)
         XCUIRemote.shared.press(.menu)
     }
     #endif
@@ -264,9 +257,7 @@ final class ShellMenusTests: PlezyUITestCase {
             _ = waitUntil(0.5) { row.hasFocus }
         }
         XCTAssertTrue(row.hasFocus, "the first row takes focus")
-        // Lets the focus animation finish before the shot.
-        sleep(2)
-        shot("playlist")
+        shot("playlist", settled: true)
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         require("menu.fileinfo", "the row's item menu")
         let downloads = app.descendants(matching: .any).matching(NSPredicate(format: "identifier CONTAINS[c] 'download' OR label CONTAINS[c] 'download'"))

@@ -202,9 +202,7 @@ final class MediaMenuTests: PlezyUITestCase {
         activate(element("menu.fileinfo"))
         require("menu.fileInfo", timeout: 20, "the file info sheet")
         let path = require("menu.fileInfo.path.0.0", timeout: 20, "the file's path")
-        // Lets the sheet's presentation finish before the screenshot.
-        sleep(1)
-        shot("file info")
+        shot("file info", settled: true)
         #if os(tvOS)
         XCTAssertTrue(path.exists)
         for index in 0..<8 {
@@ -231,9 +229,7 @@ final class MediaMenuTests: PlezyUITestCase {
             #else
             element("menu.fileInfo").swipeUp()
             #endif
-            // Lets the scroll settle before the screenshot: nothing signals its end.
-            sleep(1)
-            shot("file info scrolled \(index)")
+            shot("file info scrolled \(index)", settled: true)
         }
         #endif
         dismissMenu()
@@ -312,9 +308,7 @@ final class MediaMenuTests: PlezyUITestCase {
         #endif
         require("playlist.row.2", "the playlist's third row")
         require("playlist.play", "Play")
-        // The rows' artwork comes over the network before the screenshot; nothing signals it.
-        sleep(3)
-        shot("playlist")
+        shot("playlist", settled: true)
         requireLengthClear("at rest")
         #if os(tvOS)
         let restingWidth = row.frame.width

@@ -87,9 +87,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #else
         press(require("detail.more", "the movie's ⋯"))
         require("menu.fileinfo", "⋯ opens the movie's shared menu")
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("movie more menu")
+        shotOfMenu("movie more menu", settled: true)
         // Jellyfin keeps favorites, not ratings, and no tracker is connected: Rate's place holds Favorite.
         require("menu.favorite", "the menu's Favorite in Rate's place")
         XCTAssertFalse(element("menu.rate").exists, "the menu offers no Rate where Favorite is all a rating would hold")
@@ -100,9 +98,7 @@ final class DetailSearchTests: PlezyUITestCase {
             XCTAssertGreaterThanOrEqual(more.frame.height, 44, "More is a 44 pt target")
             #endif
             press(more)
-            // Settle: the overview finishes expanding before its screenshot.
-            Thread.sleep(forTimeInterval: 1)
-            shot("movie overview opened")
+            shot("movie overview opened", settled: true)
         }
         scrollDown()
         shot("movie detail scrolled")
@@ -144,9 +140,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #if os(iOS)
         require("menu.title", "the menu names the show it acts on")
         #endif
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("show more menu")
+        shotOfMenu("show more menu", settled: true)
         dismissMenu()
         require("detail.shuffle", "the show's Shuffle once ⋯'s menu closes")
         require("detail.season.0", "the show's season tabs")
@@ -171,9 +165,7 @@ final class DetailSearchTests: PlezyUITestCase {
         if !waitUntil(10, { info.label != showInfo && info.label.contains(title) }) {
             fail("the hero doesn't follow the focused episode \(card): it reads \(info.label)")
         }
-        // Settle: the hero's artwork comes in before its screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv hero follows episode")
+        shot("tv hero follows episode", settled: true)
         let screen = app.frame
         if info.frame.minY < screen.minY || focusedElement.frame.maxY > screen.maxY {
             fail("the hero's block (\(info.frame)) or the focused card (\(focusedElement.frame)) runs off the screen \(screen)")
@@ -190,9 +182,7 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("tv hero information focused")
         press(.select)
         require("detail.infoPanel", "Select on the information block (Up from the actions) opens the details sheet")
-        // Settle: the sheet finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("details sheet")
+        shot("details sheet", settled: true)
         press(.down)
         shot("details sheet down")
         press(.menu)
@@ -231,9 +221,7 @@ final class DetailSearchTests: PlezyUITestCase {
         }
         for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
             turn(to: orientation)
-            // Settle: the rotation and relayout finish before the screenshot.
-            Thread.sleep(forTimeInterval: 2)
-            shot("large text \(name) detail")
+            shot("large text \(name) detail", settled: true)
             requireEndClearsTabBar(detail, "\(title)'s detail in \(name) at large text")
             shot("large text \(name) detail end")
             for _ in 0..<6 { detail.swipeDown() }
@@ -251,9 +239,7 @@ final class DetailSearchTests: PlezyUITestCase {
         openDetail(of: Self.movie)
         openActor()
         require("person.name", "the actor's name")
-        // Settle: the portrait comes over the network before the screenshot.
-        Thread.sleep(forTimeInterval: 3)
-        shot("actor")
+        shot("actor", settled: true)
         let header = require("person.header", "the actor's header").frame
         let window = app.windows.firstMatch.frame
         XCTAssertTrue(window.contains(header), "the header \(header) inside the window \(window)")
@@ -286,9 +272,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'")).firstMatch
         if !entry.exists(within: 10) { fail("the actor's title opens no item menu") }
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("actor title menu")
+        shot("actor title menu", settled: true)
         dismissMenu()
         if !waitUntil(5, { !entry.exists }) { fail("the title's menu stays open") }
         require("person.screen", "the actor's screen once the menu closes")
@@ -321,9 +305,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'")).firstMatch
         if !entry.exists(within: 10) { fail("the related title opens no item menu") }
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("related title menu")
+        shot("related title menu", settled: true)
         dismissMenu()
         if !waitUntil(5, { !entry.exists }) { fail("the related title's menu stays open") }
         require("detail.screen", "the movie's detail once the menu closes")
@@ -348,9 +330,7 @@ final class DetailSearchTests: PlezyUITestCase {
         press(require("detail.more", "the movie's ⋯"))
         tapSettled(require("menu.delete_media", "⋯'s Delete"))
         let ok = require("menu.confirm.ok", "Delete's confirmation")
-        // Settle: the alert finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("delete confirmation")
+        shot("delete confirmation", settled: true)
         press(require("menu.confirm.cancel", "the confirmation's Cancel"))
         if !waitUntil(5, { !ok.exists }) { fail("Cancel leaves the confirmation up") }
         XCTAssertTrue(element("detail.screen").exists, "Cancel keeps the movie's detail")
@@ -431,17 +411,13 @@ final class DetailSearchTests: PlezyUITestCase {
         for _ in 0..<6 where !retry.isHittable {
             scrollDown()
         }
-        // Settle: the scroll and the error row finish before the screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("actor later page failed")
+        shot("actor later page failed", settled: true)
         let cards = app.descendants(matching: .any).matching(identifier: "grid.items").firstMatch
         XCTAssertTrue(cards.exists, "the loaded cards stay above the error")
         proxy.clearRules()
         press(retry)
         if !retry.waitForNonExistence(timeout: 30) { fail("Retry loaded the page") }
-        // Settle: the loaded page's artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("actor later page retried")
+        shot("actor later page retried", settled: true)
         XCTAssertTrue(cards.exists, "the cards still there")
         #endif
     }
@@ -499,18 +475,14 @@ final class DetailSearchTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let prompt = require("search.prompt", timeout: 30, "Search's prompt")
-        // Settle: the prompt finishes laying out before its screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("search idle")
+        shot("search idle", settled: true)
         // A state's texts: on screen as text, or its label where it reads as one element.
         let shows = { [self] (state: XCUIElement, text: String) in app.staticTexts[text].exists || state.label.contains(text) }
         if !shows(prompt, "Enter a title, actor, or keyword") { fail("the prompt doesn't say Enter a title, actor, or keyword") }
         if shows(prompt, "Search your media") { fail("a title shows over the prompt's message") }
         type("zzqxvj")
         let empty = require("search.empty", timeout: 30, "no results for a term nothing matches")
-        // Settle: the empty state finishes laying out before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("search empty")
+        shot("search empty", settled: true)
         if !shows(empty, "No results found") { fail("the empty state doesn't say No results found") }
         if shows(empty, "Try a different search term") { fail("a second line shows under No results found") }
     }
@@ -619,9 +591,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'")).firstMatch
         if !entry.exists(within: 10) { fail("the extra's menu doesn't open the shared media menu") }
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("extra menu")
+        shot("extra menu", settled: true)
         dismissMenu()
         if !waitUntil(5, { !entry.exists }) { fail("the extra's menu stays open") }
         #if os(tvOS)
@@ -692,9 +662,7 @@ final class DetailSearchTests: PlezyUITestCase {
         press(require("detail.versions", "Play's chevron"))
         #endif
         let second = require("detail.version.1", timeout: 10, "the versions list the second")
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("version menu")
+        shotOfMenu("version menu", settled: true)
         XCTAssertTrue(checked(element("detail.version.0")), "the version Play plays is checked")
         XCTAssertFalse(checked(second), "the other version isn't checked")
         let qualityMenu = require("detail.quality", "the versions' menu offers Quality")
@@ -704,9 +672,7 @@ final class DetailSearchTests: PlezyUITestCase {
         press(qualityMenu)
         #endif
         let original = submenuEntry("detail.quality.0", label: "label BEGINSWITH 'Original'", "Quality's submenu lists the original first")
-        // Settle: the submenu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("quality menu")
+        shotOfMenu("quality menu", settled: true)
         XCTAssertTrue(checked(original), "the quality Play plays at (the original by default) is checked")
         dismissMenu()
         #if os(tvOS)
@@ -732,9 +698,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         submenuEntry("menu.add_to_playlist", label: "label == 'Playlist'", "Add to… opens its submenu with Playlist")
         submenuEntry("menu.add_to_collection", label: "label == 'Collection'", "Add to…'s submenu offers Collection")
-        // Settle: the submenu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("add to submenu")
+        shotOfMenu("add to submenu", settled: true)
         dismissMenu()
         #if os(tvOS)
         dismissMenu()
@@ -751,9 +715,7 @@ final class DetailSearchTests: PlezyUITestCase {
         tapSettled(require("detail.quality", timeout: 10, "the versions' menu offers Quality"))
         let quality = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '720p 4'")).firstMatch
         if !quality.exists(within: 10) { fail("Quality's submenu lists no 720p 4 Mbps") }
-        // Settle: the submenu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("play version default quality")
+        shot("play version default quality", settled: true)
         XCTAssertTrue(checked(quality), "Quality's submenu checks the default quality, 720p 4 Mbps")
         dismissMenu()
     }
@@ -1081,9 +1043,7 @@ final class DetailSearchTests: PlezyUITestCase {
     func testAlbumResultOpensItsMusicScreen() {
         openResult("Sine Album")
         require("music.album", timeout: 30, "the album's music screen")
-        // Settle: the album's artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 3)
-        shot("album from search")
+        shot("album from search", settled: true)
     }
 
     /// A track among the results plays in its album's queue in the music player.
@@ -1110,9 +1070,7 @@ final class DetailSearchTests: PlezyUITestCase {
         let movie = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", Self.movie)).firstMatch
         if !movie.exists(within: 30) { fail("typing Maestro lists no \(Self.movie)") }
-        // Settle: the results' artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 3)
-        shot("search maestro")
+        shot("search maestro", settled: true)
         // Before moving: the list is lazy, so a heading scrolled far off is gone from the tree.
         require("search.group.0", "the first kind's heading")
         require("search.group.1", "the second kind's heading")
@@ -1141,8 +1099,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let titleFrame = title.frame
         let play = require("detail.play", "the result's Play").frame
-        Thread.sleep(forTimeInterval: 3)
-        shot("detail details failed")
+        shot("detail details failed", settled: true)
         let retry = require("detail.loadError.retry", "the missing details' Retry")
         XCTAssertTrue(
             app.staticTexts["Couldn't load all of this item's details: the server could not be reached"].exists,
@@ -1152,8 +1109,7 @@ final class DetailSearchTests: PlezyUITestCase {
         XCTAssertEqual(title.frame.minY, titleFrame.minY, accuracy: 1, "the notice moved the title as it came")
         pressDetailRetry(retry)
         if !waitUntil(30, { !self.element("detail.loadError").exists }) { fail("the notice stays after Retry") }
-        Thread.sleep(forTimeInterval: 3)
-        shot("detail details after retry")
+        shot("detail details after retry", settled: true)
     }
 
     /// A detail opened with no result to show (`--dev-open-item`) whose fetch failed as an expired sign-in
@@ -1161,8 +1117,7 @@ final class DetailSearchTests: PlezyUITestCase {
     func testDetailFailureWithoutAResultSaysWhy() {
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-item", Self.movie, "--dev-fail-detail", "expired"])
         require("detail.error", timeout: 90, "the detail's error")
-        Thread.sleep(forTimeInterval: 1)
-        shot("detail failed")
+        shot("detail failed", settled: true)
         // The error state takes the screen's identifier: its Retry is the button labelled so.
         let retry = app.buttons.matching(NSPredicate(format: "identifier == 'detail.error' AND label == 'Retry'")).firstMatch
         if !retry.exists(within: 20) { fail("the detail's error offers no Retry") }
@@ -1173,8 +1128,7 @@ final class DetailSearchTests: PlezyUITestCase {
         XCTAssertFalse(app.staticTexts["This content is no longer available."].exists, "not that the item is gone")
         pressDetailRetry(retry)
         require("detail.play", timeout: 60, "the movie's Play after Retry")
-        Thread.sleep(forTimeInterval: 3)
-        shot("detail after retry")
+        shot("detail after retry", settled: true)
     }
 
     /// Presses `retry`: on Apple TV with the remote, focus moved down to it first.
@@ -1231,9 +1185,7 @@ final class DetailSearchTests: PlezyUITestCase {
         let result = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
-        // Settle: the results' artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("search \(title)")
+        shot("search \(title)", settled: true)
         beforeOpening?()
         #if os(tvOS)
         moveFocus(label: title, with: .down, "Down moves focus from the keyboard to \(title)")

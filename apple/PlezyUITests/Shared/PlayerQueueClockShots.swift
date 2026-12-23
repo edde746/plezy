@@ -18,9 +18,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"])
         require("livetv.screen", timeout: 90, "the Live TV screen")
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels")
-        // The guide's programmes and artwork load before the shot; nothing signals it.
-        sleep(3)
-        shot("live tv guide")
+        shot("live tv guide", settled: true)
     }
 
     #if os(iOS)
@@ -63,9 +61,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         try launchAsNewAccount(["--dev-open", "search"])
         openShow(show)
         let play = require("detail.play", timeout: 30, "the show's Play")
-        // The show page's artwork loads before the shot.
-        sleep(2)
-        shot("\(name) show page")
+        shot("\(name) show page", settled: true)
         play.tap()
         capturePlayer(name)
     }
@@ -114,9 +110,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         shot("music playlists")
         mix.tap()
         let play = require("music.play", timeout: 30, "Plezy Mix's Play")
-        // The playlist's artwork loads before the shot.
-        sleep(2)
-        shot("plezy mix")
+        shot("plezy mix", settled: true)
         play.tap()
         _ = waitUntil(10) { self.element("player.video").exists || self.element("music.mini").exists || self.element("music.np.screen").exists }
         shot("plezy mix play")
@@ -125,9 +119,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         app.terminate()
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "album=Sine Album"])
         let albumPlay = require("music.play", timeout: 90, "Sine Album's Play")
-        // The album's artwork loads before the shot.
-        sleep(3)
-        shot("sine album")
+        shot("sine album", settled: true)
         albumPlay.tap()
         _ = waitUntil(10) { self.element("player.video").exists || self.element("music.mini").exists || self.element("music.np.screen").exists }
         shot("sine album play")
@@ -296,8 +288,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
     func testMusicPlaylistPlayOnMac() throws {
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-playlist", "\(Self.kind):Plezy Mix"])
         let play = require("music.play", timeout: 60, "Plezy Mix's Play")
-        sleep(2)
-        shot("plezy mix")
+        shot("plezy mix", settled: true)
         play.click()
         sleep(8)
         shot("plezy mix play")

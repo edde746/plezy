@@ -15,8 +15,7 @@ final class SyncRuleFailureTests: PlezyUITestCase {
         if !failed.firstMatch.exists(within: 60) { fail("no rule row says its last sync failed") }
         let unsynced = require("syncRules.unsynced", timeout: 30, "the refused watch changes")
         XCTAssertTrue(words(of: unsynced).contains("3 watch changes"), "the group counts the changes: \(words(of: unsynced))")
-        sleep(1)
-        shot("sync rules with a failed rule and refused watch changes")
+        shot("sync rules with a failed rule and refused watch changes", settled: true)
 
         press(require("syncRules.unsynced.retry", "Retry"))
         let message = require("syncRules.message", timeout: 30, "Retry's message")
@@ -27,8 +26,7 @@ final class SyncRuleFailureTests: PlezyUITestCase {
         press(require("syncRules.unsynced.discard", "Discard"))
         press(require("downloads.dialog.confirm", timeout: 10, "Discard's question"))
         if !waitUntil(20, { !unsynced.exists }) { fail("the refused watch changes stay after Discard") }
-        sleep(1)
-        shot("discard removed the refused watch changes")
+        shot("discard removed the refused watch changes", settled: true)
     }
 
     /// The Mac reports a text's string as its value, the others as its label.

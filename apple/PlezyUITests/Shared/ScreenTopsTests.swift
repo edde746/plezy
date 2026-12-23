@@ -139,9 +139,7 @@ final class ScreenTopsTests: PlezyUITestCase {
     func testExplore() {
         open("explore", screen: "explore.screen", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
         require("hub.explore:seerr:trending", timeout: 30, "Discover's Trending shelf")
-        // The shelves' artwork comes over the network.
-        sleep(3)
-        shot("explore")
+        shot("explore", settled: true)
         requireNothingUnderBar("Discover's shelves")
         scrollDown()
         scrollDown()
@@ -155,9 +153,7 @@ final class ScreenTopsTests: PlezyUITestCase {
     func testLiveTv() {
         open("live_tv", screen: "livetv.screen")
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels")
-        // The channels' logos come over the network.
-        sleep(3)
-        shot("live tv")
+        shot("live tv", settled: true)
         requireNoOverlap(["livetv.tab.guide", "livetv.tab.whatsOn", "livetv.tab.recordings", "livetv.action.search", "livetv.action.refresh"])
         #if !os(tvOS)
         // The header row: the tabs' switch, the time navigation and the actions; another tab leaves the switch and the
@@ -174,9 +170,7 @@ final class ScreenTopsTests: PlezyUITestCase {
         XCTAssertTrue(element("livetv.guide.day").exists, "the guide's day picker in the header row")
         hit(require("livetv.tab.recordings", "Scheduled's segment"))
         XCTAssertTrue(element("livetv.guide.day").waitForNonExistence(timeout: 10), "the time navigation goes with the guide")
-        // The tab's content swaps in.
-        sleep(2)
-        shot("live tv scheduled")
+        shot("live tv scheduled", settled: true)
         let after = (switcher.frame, trailing())
         XCTAssertEqual(after.0.minX, before.0.minX, accuracy: 1, "the switch stays put across the tabs")
         XCTAssertEqual(after.0.minY, before.0.minY, accuracy: 1, "the switch stays put across the tabs")
@@ -232,8 +226,7 @@ final class ScreenTopsTests: PlezyUITestCase {
             }
             hit(require("settings.row.appearance", "Settings' Appearance row"))
             require("settings.page.appearance", "the Appearance page")
-            sleep(1)
-            shot("settings appearance \(posture)")
+            shot("settings appearance \(posture)", settled: true)
             XCTAssertFalse(app.searchFields.firstMatch.exists, "Settings' Appearance page (\(posture)) shows no search field")
         }
         turn(to: .portrait)
@@ -250,9 +243,7 @@ final class ScreenTopsTests: PlezyUITestCase {
         let steps = LibrarySteps(test: self)
         steps.pickLibrary(title)
         steps.showLibraryTab("browse")
-        // The cards' artwork comes over the network.
-        sleep(3)
-        shot("libraries \(title)")
+        shot("libraries \(title)", settled: true)
         requireHeaderUnclipped()
         scrollDown()
         shot("libraries \(title) scrolled")

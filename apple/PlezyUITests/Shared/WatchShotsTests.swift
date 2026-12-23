@@ -26,9 +26,7 @@ final class WatchShotsTests: PlezyUITestCase {
             element("watch.screen").swipeUp(velocity: .slow)
         }
         if !choose.exists { fail("the screen's mismatch block: no watch.mismatchChoose") }
-        // Lets the swipes' momentum settle before the screenshot: nothing signals its end.
-        sleep(1)
-        shot("room-mismatch")
+        shot("room-mismatch", settled: true)
 
         choose.tap()
         let candidate = require("watch.candidate.0", timeout: 15, "the copies page's first copy")

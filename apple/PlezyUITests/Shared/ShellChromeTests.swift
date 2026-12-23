@@ -94,8 +94,7 @@ final class ShellChromeTests: PlezyUITestCase {
         let library = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nav.library.'")).firstMatch
         XCTAssertTrue(library.exists(within: 30), "the sidebar's libraries")
         resizeWindow(by: -440)
-        sleep(1)
-        shot("short window sidebar")
+        shot("short window sidebar", settled: true)
         let profile = require("nav.profile", "the sidebar's profile")
         let list = app.outlines.containing(.any, identifier: "nav.home").firstMatch
         XCTAssertTrue(list.exists, "the sidebar's list")
@@ -243,9 +242,7 @@ final class ShellChromeTests: PlezyUITestCase {
         let online = downloadsFrames()
         shot("downloads online")
         goOffline()
-        // Lets the chrome settle before the frames are read.
-        sleep(1)
-        shot("downloads offline")
+        shot("downloads offline", settled: true)
         requireSameFrames(online, "offline")
         let sidebar = openProfileMenu()
         #if os(macOS)
@@ -261,8 +258,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #endif
         closeProfileSidebar(sidebar)
         goOnline()
-        sleep(1)
-        shot("downloads online again")
+        shot("downloads online again", settled: true)
         requireSameFrames(online, "back online")
     }
 
@@ -291,20 +287,16 @@ final class ShellChromeTests: PlezyUITestCase {
         XCTAssertFalse(element("nav.settings").exists, "no Settings row in the sidebar")
         let profile = require("nav.profile", "the sidebar's profile")
         XCTAssertFalse(profile.isSelected, "the profile isn't selected on Home")
-        // Lets the sidebar's avatar load before the shot.
-        sleep(2)
-        shot("home")
+        shot("home", settled: true)
         profile.click()
         // The open menu shows to the eye but not to the accessibility tree: shot from the screen.
-        sleep(1)
-        shot("profile menu", of: XCUIScreen.main)
+        shot("profile menu", of: XCUIScreen.main, settled: true)
         app.typeText("Settings")
         app.typeKey(.return, modifierFlags: [])
         require("settings.screen", timeout: 20, "Settings from the profile's menu")
         _ = waitUntil(5) { self.element("nav.profile").isSelected }
         XCTAssertTrue(element("nav.profile").isSelected, "the profile is selected while Settings shows")
-        sleep(1)
-        shot("settings")
+        shot("settings", settled: true)
         hit(require("settings.row.general", timeout: 20, "Settings' General row"))
         require("settings.page.general", "General")
         XCTAssertTrue(element("nav.profile").isSelected, "the profile is selected on a page of Settings")
@@ -393,9 +385,7 @@ final class ShellChromeTests: PlezyUITestCase {
         XCTAssertFalse(element("nav.downloads").exists, "no Downloads tab with Explore: the profile's menu holds it")
         XCTAssertFalse(element("nav.settings").exists, "no Settings tab: the profile's menu holds it")
         requireSearchPastProfile("with Explore")
-        // The avatar's picture loads before the shot; nothing signals it.
-        sleep(3)
-        shot("home with explore")
+        shot("home with explore", settled: true)
 
         for (label, screen) in [("Downloads", "downloads.screen"), ("Explore", "explore.screen"), ("Settings", "settings.screen")] {
             hit(element("nav.profile"))
@@ -456,9 +446,7 @@ final class ShellChromeTests: PlezyUITestCase {
             let tab = require("nav.profile", timeout: 20, "the profile's tab in the \(theme) theme")
             XCTAssertEqual(name(of: tab), profileMenuName, "the profile's tab reads as the profile menu in the \(theme) theme")
             XCTAssertFalse(tab.isSelected, "the profile's tab isn't selected on Home in the \(theme) theme")
-            // The avatar's picture loads before the shot; nothing signals it.
-            sleep(3)
-            shot("home \(theme)")
+            shot("home \(theme)", settled: true)
             hit(tab)
             let settings = menuEntry("Settings")
             menuEntry("Manage profiles")
@@ -470,9 +458,7 @@ final class ShellChromeTests: PlezyUITestCase {
             require("settings.screen", "Settings from the profile menu in the \(theme) theme")
             _ = waitUntil(5) { self.element("nav.profile").isSelected }
             XCTAssertTrue(element("nav.profile").isSelected, "the profile's tab is selected on Settings in the \(theme) theme")
-            // Lets the tab's selection settle before the shot.
-            sleep(1)
-            shot("settings \(theme)")
+            shot("settings \(theme)", settled: true)
             app.terminate()
         }
     }
@@ -495,9 +481,7 @@ final class ShellChromeTests: PlezyUITestCase {
         if !waitUntil(10, { selected("nav.library.Music") }) { fail("the artist over Home leaves Music's row unhighlighted") }
         XCTAssertFalse(selected("nav.home"), "Home's row isn't highlighted over the artist")
         requireTabs("over the artist")
-        // Lets the highlight's animation finish before the shot.
-        sleep(2)
-        shot("artist over home highlights music")
+        shot("artist over home highlights music", settled: true)
         pick("nav.home")
         require("home.screen", "Home's root once Home is picked")
         let music = element("nav.library.Music")
@@ -522,9 +506,7 @@ final class ShellChromeTests: PlezyUITestCase {
         if !waitUntil(10, { selected("nav.library.Movies") }) { fail("the movie over Home leaves Movies' row unhighlighted") }
         XCTAssertFalse(selected("nav.home"), "Home's row isn't highlighted over the movie")
         requireTabs("over the movie")
-        // Lets the highlight's animation finish before the shot.
-        sleep(2)
-        shot("movie over home highlights movies")
+        shot("movie over home highlights movies", settled: true)
     }
 
     /// Downloads shown, the sidebar shown (iPad, the Mac): its own row is highlighted, no library's, not even the one
@@ -632,9 +614,7 @@ final class ShellChromeTests: PlezyUITestCase {
         shot("settings profile menu offline")
         #elseif os(macOS)
         row.click()
-        // Lets the menu open.
-        sleep(1)
-        shotOfMenu("settings profile menu offline")
+        shotOfMenu("settings profile menu offline", settled: true)
         #else
         row.tap()
         require("offline.reconnect", timeout: 10, "the row's Reconnect")

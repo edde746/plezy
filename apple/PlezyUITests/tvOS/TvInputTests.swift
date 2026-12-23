@@ -40,9 +40,7 @@ final class TvInputTests: PlezyUITestCase {
         if !opener.hasPrefix("card.") || inContinueWatching(opener) { fail("Down from Continue Watching: focus is on \(opener)") }
         press(.select)
         require("detail.screen", timeout: 30, "Select opens the card's detail")
-        // The detail's artwork comes over the network.
-        sleep(3)
-        shot("detail")
+        shot("detail", settled: true)
         press(.menu)
         if !element("detail.screen").waitForNonExistence(timeout: 10) { fail("Menu leaves the detail") }
         require("home.screen", "one Menu goes back to Home")

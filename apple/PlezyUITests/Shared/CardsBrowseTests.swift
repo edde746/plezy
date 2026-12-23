@@ -23,13 +23,10 @@ final class CardsBrowseTests: PlezyUITestCase {
         restoreContinueWatching()
         launch("home")
         var card = episodeCard()
-        // Lets the cards' artwork load before the shot; nothing signals it.
-        sleep(3)
-        shot("home cards")
+        shot("home cards", settled: true)
         #if os(macOS)
         point(at: card, line: .title).hover()
-        sleep(1)
-        shot("title link under the pointer", of: card)
+        shot("title link under the pointer", of: card, settled: true)
         #endif
         press(point(at: card, line: .caption))
         requireShowAtSeason1("the caption's S1")
@@ -63,14 +60,10 @@ final class CardsBrowseTests: PlezyUITestCase {
         type("Maestro")
         let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
         if !result.exists(within: 30) { fail("typing Maestro lists no result") }
-        // Lets the results' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("search list rows")
+        shot("search list rows", settled: true)
         #if !os(tvOS)
         scrollDown()
-        // Lets the scroll settle and the artwork load before the shot.
-        sleep(2)
-        shot("search list rows further")
+        shot("search list rows further", settled: true)
         #endif
     }
 
@@ -85,9 +78,7 @@ final class CardsBrowseTests: PlezyUITestCase {
         if !app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch.exists(within: 30) {
             fail("the list's rows")
         }
-        // Lets the rows' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("library list rows")
+        shot("library list rows", settled: true)
     }
 
     // MARK: - Hub headers
@@ -98,9 +89,7 @@ final class CardsBrowseTests: PlezyUITestCase {
         launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
-        // Lets the shelves' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("explore headers")
+        shot("explore headers", settled: true)
         #if !os(tvOS)
         // The count's text is its label on iPhone and iPad, its value on the Mac, whose tree takes minutes to give every
         // element's value: asked of the counts alone.
@@ -121,9 +110,7 @@ final class CardsBrowseTests: PlezyUITestCase {
         let statsText = "\(stats.label) \(stats.value as? String ?? "")"
         XCTAssertTrue(statsText.contains("votes"), "the stats line shows the votes: \(statsText)")
         XCTAssertFalse(statsText.contains("Available"), "the stats line repeats Request's Available: \(statsText)")
-        // Lets the detail's artwork load before the shot; nothing signals it.
-        sleep(2)
-        shot("catalog detail stat chip")
+        shot("catalog detail stat chip", settled: true)
         #endif
     }
 

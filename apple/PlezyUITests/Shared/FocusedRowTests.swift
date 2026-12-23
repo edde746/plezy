@@ -61,9 +61,7 @@ final class FocusedRowTests: PlezyUITestCase {
         requireReadableFocused(require("music.header.artist", timeout: 90, "the album's artist link"), "the album's artist link")
         // At rest, focus moved down to the actions: the link's words where they were focused.
         XCUIRemote.shared.press(.down)
-        // Lets focus's lift animation finish before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("the album's artist link at rest")
+        shot("the album's artist link at rest", settled: true)
     }
 
     /// The letter focus enters the index on, none of them current while no letter narrows the grid.
@@ -135,9 +133,7 @@ final class FocusedRowTests: PlezyUITestCase {
     /// Focuses `row` and checks its title stays readable there (`requireReadable`).
     private func requireReadableFocused(_ row: XCUIElement, _ what: String) {
         focus(row, what)
-        // Lets the focused platter finish animating before the shot and the colour check.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(what) focused")
+        shot("\(what) focused", settled: true)
         requireReadable(row, what)
     }
 }

@@ -39,16 +39,13 @@ final class SyncRuleTitleTests: PlezyUITestCase {
         let confirm = element("downloads.dialog.confirm")
         if confirm.exists(within: 3) { press(confirm) }
         openSyncRules()
-        // Lets the screen's rows settle before the shot.
-        sleep(1)
-        shot("sync rules after creating the rule")
+        shot("sync rules after creating the rule", settled: true)
         requireRule()
         app.terminate()
 
         launchDev(arguments: session + ["--dev-open", "downloads"])
         openSyncRules()
-        sleep(1)
-        shot("sync rules after a restart")
+        shot("sync rules after a restart", settled: true)
         requireRule()
     }
 

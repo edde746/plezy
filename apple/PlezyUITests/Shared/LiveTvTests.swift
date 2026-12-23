@@ -44,9 +44,7 @@ final class LiveTvTests: PlezyUITestCase {
         let first = element("livetv.guide.channel.0")
         if !waitUntil(10, { hasFocus(first) }) { fail("the first channel takes no focus once the programs are in") }
         #endif
-        // The logos come over the network.
-        Thread.sleep(forTimeInterval: 3)
-        shot("livetv loaded")
+        shot("livetv loaded", settled: true)
     }
 
     func testGuideDetailsAndRecordings() {
@@ -57,15 +55,11 @@ final class LiveTvTests: PlezyUITestCase {
         // The guide takes focus on the first channel once its channels load; Right moves to an airing.
         focus(element("livetv.guide.channel.0"), pressing: .left, limit: 2, "the first channel")
         XCUIRemote.shared.press(.right)
-        // Focus on an airing whose block isn't known ahead: the focus animation settles before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("livetv guide focused program")
+        shot("livetv guide focused program", settled: true)
         // A hold of Select opens the details.
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         require("livetv.details", timeout: 10, "the program details")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv program details")
+        shot("livetv program details", settled: true)
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(element("livetv.details").waitForNonExistence(timeout: 10), "the details close")
 
@@ -79,9 +73,7 @@ final class LiveTvTests: PlezyUITestCase {
         shot("livetv channel menu details focused")
         XCUIRemote.shared.press(.select)
         require("livetv.details", timeout: 10, "the details of what the channel airs")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv channel menu details")
+        shot("livetv channel menu details", settled: true)
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(element("livetv.details").waitForNonExistence(timeout: 10), "the channel's details close")
         _ = waitUntil(5) { hasFocus(channel) }
@@ -97,9 +89,7 @@ final class LiveTvTests: PlezyUITestCase {
         }
         activate(program)
         let details = require("livetv.details", timeout: 10, "the program details")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv program details")
+        shot("livetv program details", settled: true)
         XCTAssertTrue(element("livetv.details.title").exists, "the details' title")
         closeSheet("livetv.details.close")
         XCTAssertTrue(details.waitForNonExistence(timeout: 5), "the details close")
@@ -147,9 +137,7 @@ final class LiveTvTests: PlezyUITestCase {
             XCUIRemote.shared.press(.right)
             Thread.sleep(forTimeInterval: 0.4)
         }
-        // The scroll to the last block settles.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("livetv guide pill scrolled")
+        shot("livetv guide pill scrolled", settled: true)
         if !waitUntil(5, { day.label != "Now" }) { fail("the day pill still says Now with now out of view: \(day.label)") }
         #else
         throw XCTSkip("the remote walks the airings on Apple TV alone")
@@ -236,17 +224,13 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
         activate(day)
         let now = require("livetv.guide.menu.0", timeout: 10, "the day picker")
-        // The menu's opening animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv day picker")
+        shot("livetv day picker", settled: true)
         #if os(tvOS)
         let tomorrow = element("livetv.guide.menu.2")
         focus(tomorrow, pressing: .down, limit: 4, "Tomorrow")
         activate(tomorrow)
         let morning = require("livetv.guide.menu.2.2", timeout: 10, "Tomorrow's time slots")
-        // The submenu's opening animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv day slots")
+        shot("livetv day slots", settled: true)
         focus(morning, pressing: .down, limit: 4, "Morning")
         activate(morning)
         XCTAssertTrue(morning.waitForNonExistence(timeout: 5), "the slots close")
@@ -309,9 +293,7 @@ final class LiveTvTests: PlezyUITestCase {
         XCTAssertEqual(field.value as? String, "tone", "the search field holds the query")
         let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'livetv.search.program.'")).firstMatch
         if !result.exists(within: 15) { fail("a program found") }
-        // More results fill in after the first: the list settles before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv search tone")
+        shot("livetv search tone", settled: true)
         #endif
     }
 
@@ -363,9 +345,7 @@ final class LiveTvTests: PlezyUITestCase {
         // Select picks the first row up, Down moves it, Select puts it down.
         focus(row0, pressing: .up, "the first row")
         XCUIRemote.shared.press(.select)
-        // The row's pick-up animation: nothing signals it.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv reorder picked up")
+        shot("livetv reorder picked up", settled: true)
         XCUIRemote.shared.press(.down)
         // A gap between the presses so the focus engine takes both.
         Thread.sleep(forTimeInterval: 1)
@@ -384,9 +364,7 @@ final class LiveTvTests: PlezyUITestCase {
         _ = waitUntil(10) { shows(element("livetv.reorder.row.0"), names.1) }
         if !shows(element("livetv.reorder.row.0"), names.1) { fail("the second favourite moved first") }
         XCTAssertTrue(shows(element("livetv.reorder.row.1"), names.0), "the first favourite second")
-        // The rows' move animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv reorder moved")
+        shot("livetv reorder moved", settled: true)
 
         // Closed, the guide lists the favourites in the new order; reopened, so does the sheet.
         closeSheet("livetv.reorder.close")
@@ -475,9 +453,7 @@ final class LiveTvTests: PlezyUITestCase {
         if !anyTime.exists { fail("the rule's Record at any time") }
         #endif
         activate(anyTime)
-        // The switch's animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv record series")
+        shot("livetv record series", settled: true)
         saveRecordOptions()
         _ = waitUntil(20, every: 1) { (try? added().first) != nil }
         guard let rule = try added().first else { return fail("no series rule on the server") }
@@ -492,9 +468,7 @@ final class LiveTvTests: PlezyUITestCase {
         activate(tab)
         // The show's rule (the server may hold others), once the reload the tab starts as it's selected brings it.
         guard let ruleRow = recordingRule(show) else { return fail("the rule of \(show) in Recordings") }
-        // The list's scroll to the row settles before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv recordings rule")
+        shot("livetv recordings rule", settled: true)
 
         // Edit: Record new only flipped and saved.
         openRuleMenu(ruleRow)
@@ -510,9 +484,7 @@ final class LiveTvTests: PlezyUITestCase {
         focus(newOnly, pressing: .down, "Record new only")
         #endif
         activate(newOnly)
-        // The switch's animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv edit rule")
+        shot("livetv edit rule", settled: true)
         saveRecordOptions()
         waitForMessage("Recording rule updated")
         shot("livetv rule updated")
@@ -621,8 +593,7 @@ final class LiveTvTests: PlezyUITestCase {
         pressRetry()
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels after Retry")
         XCTAssertFalse(element("state.retry").exists, "the error gone with the guide")
-        Thread.sleep(forTimeInterval: 3)
-        shot("livetv guide after retry")
+        shot("livetv guide after retry", settled: true)
     }
 
     /// A show's schedule that couldn't load (`--dev-fail-live-tv schedule`) says so with Retry, not that nothing airs;
@@ -680,9 +651,7 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
         activate(record)
         let sheet = require("livetv.record.save", timeout: 15, "the Record Options sheet")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv schedule record options")
+        shot("livetv schedule record options", settled: true)
         #if os(tvOS)
         XCUIRemote.shared.press(.menu)
         #else
@@ -697,9 +666,7 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
         activate(laterRow)
         let details = require("livetv.details", timeout: 10, "the later airing's details")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv schedule details")
+        shot("livetv schedule details", settled: true)
         closeSheet("livetv.details.close")
         XCTAssertTrue(details.waitForNonExistence(timeout: 10), "the details close")
 

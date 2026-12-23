@@ -28,8 +28,8 @@ final class PlayerBrokenTests: PlezyUITestCase {
     private static var kind: String { String(testServer.prefix { $0 != "=" }) }
 
     /// Every shot named after its test (`testKey`), its failure shot too: the run keeps one file per name.
-    override func shot(_ name: String, of source: (any XCUIScreenshotProviding)? = nil) {
-        super.shot("\(testKey) \(name)", of: source)
+    override func shot(_ name: String, of source: (any XCUIScreenshotProviding)? = nil, settled: Bool = false) {
+        super.shot("\(testKey) \(name)", of: source, settled: settled)
     }
 
     /// The test's short name: `-[PlayerBrokenTests testSkipIntroShowsInTheIntroChapter]` → `intro`.

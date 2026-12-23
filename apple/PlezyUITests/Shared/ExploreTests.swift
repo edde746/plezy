@@ -20,9 +20,7 @@ final class ExploreTests: PlezyUITestCase {
         require("explore.search", "the header row's search field")
         #endif
         require("explore.refresh", "Refresh")
-        // The artwork comes over the network.
-        Thread.sleep(forTimeInterval: 3)
-        shot("explore")
+        shot("explore", settled: true)
 
         // A shelf with more opens its View all as a grid under its title, its Sort on the title's row.
         #if os(tvOS)
@@ -38,9 +36,7 @@ final class ExploreTests: PlezyUITestCase {
             let sort = require("exploreRow.sort", "View all's sort")
             XCTAssertGreaterThan(sort.frame.minX, title.frame.maxX, "the sort after the title")
             XCTAssertTrue(sort.frame.minY < title.frame.maxY && sort.frame.maxY > title.frame.minY, "the sort on the title's row")
-            // The grid's artwork comes over the network before the screenshot; nothing signals it.
-            Thread.sleep(forTimeInterval: 2)
-            shot("explore view all")
+            shot("explore view all", settled: true)
             goBack()
         }
         require("explore.screen", timeout: 20, "Explore again")
@@ -54,9 +50,7 @@ final class ExploreTests: PlezyUITestCase {
         if !available.exists(within: 15) { fail("Maestro Movie's Request doesn't say Available") }
         XCTAssertNotEqual(available.elementType, .button, "Available drawn as a button")
         if !(element("catalogDetail.title").exists || element("catalogDetail.logo").exists) { fail("the detail shows no title") }
-        // The backdrop comes over the network before the screenshot; nothing signals it.
-        Thread.sleep(forTimeInterval: 2)
-        shot("detail available")
+        shot("detail available", settled: true)
         #if os(iOS)
         // The bar keeps its height while the page scrolls past its own title, and names the page once that is under it.
         let hero = element("catalogDetail.title").exists ? element("catalogDetail.title") : element("catalogDetail.logo")
@@ -64,9 +58,7 @@ final class ExploreTests: PlezyUITestCase {
         shot("detail past title")
         app.swipeUp()
         app.swipeUp()
-        // Lets the swipes' momentum settle before the screenshot and the bar's check: nothing signals their end.
-        Thread.sleep(forTimeInterval: 2)
-        shot("detail scrolled")
+        shot("detail scrolled", settled: true)
         requireSteadyBar("Maestro Movie", hero: hero, height: barHeight, "the detail scrolled")
         #endif
         #if os(tvOS)
@@ -92,9 +84,7 @@ final class ExploreTests: PlezyUITestCase {
         XCTAssertTrue(app.navigationBars["Unrequested Utopia"].exists, "the sheet's bar names the title")
         XCTAssertFalse(app.navigationBars["Request"].exists, "Request is the bar's title as well as its button")
         #endif
-        // Lets the sheet's presentation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("request sheet")
+        shot("request sheet", settled: true)
         press(submit)
         if !element("seerrRequest.sheet").waitForNonExistence(timeout: 20) { fail("the request sheet stayed open") }
         let submitted = require("app.notice", "the Request submitted message")
@@ -141,9 +131,7 @@ final class ExploreTests: PlezyUITestCase {
         activate(require("seerrRequest.cancel", "the sheet's Cancel"))
         if !element("seerrRequest.sheet").waitForNonExistence(timeout: 20) { fail("the request sheet stayed open") }
         if !waitUntil(5, { steps.hasFocus(request) }) { fail("Request lost the focus as the sheet was cancelled") }
-        // Lets the sheet's dismissal finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("focus after cancel")
+        shot("focus after cancel", settled: true)
 
         // Menu closes it the same way.
         activate(request)
@@ -227,9 +215,7 @@ final class ExploreTests: PlezyUITestCase {
         require("catalogDetail.screen", "Maestro Movie's detail")
         let facts = ["catalogDetail.meta", "catalogDetail.genres", "catalogDetail.stats"].map { element($0) }.filter { $0.exists(within: 20) }
         if facts.isEmpty { return fail("Maestro Movie's detail shows no facts under its title") }
-        // The backdrop over the facts loaded and settled.
-        Thread.sleep(forTimeInterval: 3)
-        shot("light theme catalog facts")
+        shot("light theme catalog facts", settled: true)
         for fact in facts {
             guard let ratio = contrast(in: fact.frame, fact.identifier) else { return }
             if ratio < 4.5 { fail(String(format: "\(fact.identifier) \"\(fact.label)\" has a contrast of %.2f:1, under 4.5:1", ratio)) }
@@ -249,9 +235,7 @@ final class ExploreTests: PlezyUITestCase {
         require("explore.screen", timeout: 60, "Explore")
         let source = require("explore.source", timeout: 30, "the source switcher")
         require("explore.refresh", "Refresh")
-        // Lets the header row's switcher settle as the sources load before the screenshot; nothing signals it.
-        Thread.sleep(forTimeInterval: 3)
-        shot("explore header")
+        shot("explore header", settled: true)
         if !source.label.hasSuffix("Seerr") {
             press(source)
             let seerr = app.descendants(matching: .any)
@@ -298,9 +282,7 @@ final class ExploreTests: PlezyUITestCase {
             _ = waitUntil(0.5) { copy.isHittable }
         }
         #endif
-        // Lets the scroll settle before the screenshot: nothing signals its end.
-        Thread.sleep(forTimeInterval: 1)
-        shot("library copies")
+        shot("library copies", settled: true)
         activate(copy)
         require("detail.screen", timeout: 20, "the copy's own detail")
     }
@@ -401,9 +383,7 @@ final class ExploreTests: PlezyUITestCase {
         // A page shorter than the screen (an iPad's) doesn't scroll, and nothing goes under Back.
         guard header.frame.maxY < app.navigationBars.firstMatch.frame.maxY else { return }
         if !barTitle.exists(within: 5) { fail("the bar doesn't name the person once the header has scrolled under it") }
-        // Lets the scroll and the bar's fade settle before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("person page scrolled")
+        shot("person page scrolled", settled: true)
     }
     #endif
 

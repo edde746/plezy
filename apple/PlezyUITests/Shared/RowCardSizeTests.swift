@@ -53,9 +53,7 @@ final class RowCardSizeTests: PlezyUITestCase {
                 return width != nil
             }
             guard let width, let row = rows[library.name] else { return fail("\(library.name)'s grid of \(library.shape) cards") }
-            // Lets the cards' artwork load before the shot; nothing signals it.
-            sleep(2)
-            shot("\(library.name) grid density \(density)")
+            shot("\(library.name) grid density \(density)", settled: true)
             let sizes = "\(row) pt in Home's row (window \(homeWindow) pt), \(width) pt in \(library.name)'s grid (window \(windowWidth) pt)"
             print("density \(density) \(library.shape): \(sizes)")
             XCTAssertEqual(row, width, accuracy: 1, "density \(density): a \(library.shape) card is \(sizes)")

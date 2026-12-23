@@ -10,9 +10,7 @@ final class PrivacyNoticeTests: PlezyUITestCase {
         for _ in 0..<10 where !(crash.exists && crash.isHittable) { app.swipeUp() }
         let says = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sends crashes and errors")).firstMatch
         if !says.exists(within: 5) { fail("Crash Reporting doesn't say what a report holds") }
-        // A shot once the scroll has settled.
-        Thread.sleep(forTimeInterval: 1)
-        shot("crash reporting")
+        shot("crash reporting", settled: true)
     }
     #endif
 }

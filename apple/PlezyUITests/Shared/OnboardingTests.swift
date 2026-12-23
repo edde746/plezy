@@ -298,9 +298,7 @@ final class OnboardingTests: PlezyUITestCase {
         if !app.navigationBars.staticTexts["Manage profiles"].exists(within: 10) { fail("the picker from Manage profiles isn't titled Manage profiles") }
         XCTAssertFalse(app.staticTexts["Who's watching?"].exists, "the picker from Settings doesn't ask who's watching")
         require("picker.tile.1.manage", "Manage under the second profile")
-        // The push's animation settles before the shot.
-        sleep(1)
-        shot("picker from manage profiles")
+        shot("picker from manage profiles", settled: true)
         // Back to the hub where the picker covers it (iPhone); on iPad the hub's list stays beside it.
         if backButton.exists { backButton.tap() }
         // The hub keeps where it was scrolled to (down at Manage profiles); the card is its first row, which the list can
@@ -312,9 +310,7 @@ final class OnboardingTests: PlezyUITestCase {
         if !app.navigationBars.staticTexts["Switch Profile"].exists(within: 10) { fail("the picker from the profile card isn't titled Switch Profile") }
         XCTAssertFalse(app.navigationBars.staticTexts["Manage profiles"].exists, "the picker from the profile card isn't titled Manage profiles")
         require("picker.tile.1.manage", "Manage under the second profile")
-        // The push's animation settles before the shot.
-        sleep(1)
-        shot("picker from profile card")
+        shot("picker from profile card", settled: true)
         app.terminate()
 
         launchDev(arguments: Self.devServer + data + ["--dev-open", "settings"])
@@ -679,9 +675,7 @@ final class OnboardingTests: PlezyUITestCase {
         require("settings.screen", timeout: 60, "Settings")
         openProfiles()
         require("picker.tile.0", timeout: 20, "the picker's profile")
-        // The picker's animation settles before the shot.
-        sleep(1)
-        shot("picker")
+        shot("picker", settled: true)
         #if os(tvOS)
         requireFocus("picker.tile.0", "the picker's first tile takes focus")
         XCUIRemote.shared.press(.select, forDuration: 1.5)
@@ -691,9 +685,7 @@ final class OnboardingTests: PlezyUITestCase {
         openTileMenu()
         #endif
         if !menuEntry(of: "picker.tile.0.menu", "Show profile link").exists(within: 10) { fail("the tile's menu has no Show profile link") }
-        // The menu's opening animation settles before the shot.
-        sleep(1)
-        shot("picker menu", of: XCUIScreen.main)
+        shot("picker menu", of: XCUIScreen.main, settled: true)
         #if os(tvOS)
         pressAndSettle(.menu)
         walkFocus(to: element("picker.tile.0.manage"), "Manage under the tile")
@@ -709,9 +701,7 @@ final class OnboardingTests: PlezyUITestCase {
         activate("picker.tile.0.manage", "Manage under the tile")
         #endif
         require("profile.connection.0", timeout: 30, "the profile's detail")
-        // The push's animation settles before the shot.
-        sleep(1)
-        shot("profile detail")
+        shot("profile detail", settled: true)
         app.terminate()
 
         launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
@@ -719,14 +709,10 @@ final class OnboardingTests: PlezyUITestCase {
         openProfiles()
         activate("picker.add", "Add profile")
         require("addprofile.name", "Add profile")
-        // The push's animation settles before the shot.
-        sleep(1)
-        shot("add profile")
+        shot("add profile", settled: true)
         activate("profile.pin.set", "Set PIN")
         require("pin.dialog", "the PIN pad")
-        // The PIN pad's animation settles before the shot.
-        sleep(1)
-        shot("pin pad")
+        shot("pin pad", settled: true)
     }
 
     #if os(macOS)

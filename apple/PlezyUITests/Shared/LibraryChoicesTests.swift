@@ -37,9 +37,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         // Back to the row's start where a phone's filters scroll sideways.
         steps.pressInHeader("libraries.view", "the view menu")
         steps.dismissMenu()
-        // Lets the row scroll back to rest before the shot and the frames are read.
-        sleep(2)
-        shot("browse header")
+        shot("browse header", settled: true)
         let ids = [
             "libraries.library", "libraries.view", "libraries.options", "libraries.sort", "libraries.filters",
             "libraries.grouping", "libraries.shuffle", "libraries.more",
@@ -211,9 +209,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         let ids = ["libraries.shuffle", "libraries.manage", "libraries.refresh"]
         for id in ids { require(id, timeout: 30, "\(id) in the header") }
-        // Lets the header finish laying out before the shot and the frames are read.
-        sleep(2)
-        shot("header circles")
+        shot("header circles", settled: true)
         let frames = ids.map { element($0).frame }
         let report = zip(ids, frames).map { "\($0): \($1)" }.joined(separator: ", ")
         for (id, frame) in zip(ids, frames) {
@@ -288,9 +284,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
-        // Lets the header finish laying out before the shot and the frames are read.
-        sleep(2)
-        shot("ax3 header")
+        shot("ax3 header", settled: true)
         let strip = require("header.filters", "the header's filters").frame
         let order = ["libraries.shuffle", "libraries.options", "libraries.view"]
         let moved = order.filter { !element($0).exists }
@@ -366,9 +360,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         XCTAssertFalse(unfiltered.isEmpty, "the grid's cards")
 
         steps.openFilters()
-        // Lets the sheet finish sliding up before the shot.
-        sleep(1)
-        shot("filters sheet")
+        shot("filters sheet", settled: true)
         let favorites = stageFavorites()
         shot("filters staged")
         steps.press(require("libraries.filters.cancel", "the sheet's Cancel"))
@@ -386,9 +378,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         XCTAssertTrue(favorites.waitForNonExistence(timeout: 10), "Apply closes the sheet")
         XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(1)") }, "Apply commits the edit: \(filtersLabel())")
         XCTAssertTrue(waitUntil(15) { let titles = cardTitles(); return !titles.isEmpty && titles != unfiltered }, "the grid narrowed: \(cardTitles())")
-        // Lets the sheet finish closing before the shot.
-        sleep(1)
-        shot("applied")
+        shot("applied", settled: true)
         clearFilters(unfiltered)
 
         steps.openFilters()
@@ -396,9 +386,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         element("libraries.filters.sheet").swipeDown(velocity: .fast)
         XCTAssertTrue(favorites.waitForNonExistence(timeout: 10), "a swipe down closes the sheet")
         XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(1)") }, "a swipe down commits the edit: \(filtersLabel())")
-        // Lets the sheet finish closing before the shot.
-        sleep(1)
-        shot("swiped")
+        shot("swiped", settled: true)
         clearFilters(unfiltered)
     }
 
@@ -506,9 +494,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         let sort = require(id, "View all's sort")
         // The page's own order: Sort, or the order its hub names (a Recently Added hub's Date Added).
         let own = name(of: sort)
-        // Lets the items' artwork load before the shot; nothing signals it.
-        sleep(2)
-        shot("view all default")
+        shot("view all default", settled: true)
 
         openSort(id, "sort menu default")
         XCTAssertFalse(field(id, "Clear").exists, "no Clear while the page keeps its own order")
@@ -551,9 +537,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         XCTAssertEqual(name(of: option(id, 0)), "Ascending", "the directions stay once cleared")
         XCTAssertEqual(option(id, 2).identifier, "\(id).option.2", "Title not checked once cleared")
         steps.dismissMenu()
-        // Lets the menu finish closing before the shot.
-        sleep(1)
-        shot("view all cleared")
+        shot("view all cleared", settled: true)
     }
 
     /// The open menu `id`'s entry named `label`, by its name (the Mac gives a menu's items titles, not labels).
@@ -625,9 +609,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
 
     private func openSort(_ id: String, _ name: String) {
         steps.openFilterMenu(id)
-        // Lets the menu finish opening before the shot.
-        sleep(1)
-        shotOfMenu(name)
+        shotOfMenu(name, settled: true)
     }
 
     /// What an option reads: its label, or a Mac menu item's title.

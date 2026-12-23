@@ -24,9 +24,7 @@ final class ScrollEdgeTests: PlezyUITestCase {
         steps.showLibraryTab("browse")
         require("libraries.grid", timeout: 30, "the Browse grid")
         if !steps.card(prefix: "Alpha Archive").exists(within: 30) { fail("Movies lists no Alpha Archive") }
-        // Lets the posters' artwork load before the shot; nothing signals it.
-        sleep(3)
-        shot("library grid at rest")
+        shot("library grid at rest", settled: true)
 
         let window = app.windows.firstMatch
         let strip = topStrip(window.frame)

@@ -491,8 +491,10 @@ class PlezyUITestCase: XCTestCase {
     /// A screenshot of the app (or of `source`; on the Mac its window), kept in the result bundle as `NN name` (numbered
     /// in the order taken), and beside it the app's element tree as `NN name.tree.txt` (two shots' trees compare their
     /// controls). On iPhone and iPad a landscape screen comes from the simulator in its portrait
-    /// pixels: the shot is turned to the device's orientation.
-    func shot(_ name: String, of source: (any XCUIScreenshotProviding)? = nil) {
+    /// pixels: the shot is turned to the device's orientation. A `settled` one is taken once the screen has come to rest
+    /// (an animation over, the artwork in): two captures half a second apart alike, or after 5 s of a screen that keeps
+    /// moving.
+    func shot(_ name: String, of source: (any XCUIScreenshotProviding)? = nil, settled: Bool = false) {
         shots += 1
         #if os(macOS)
         // The pointer off the window's buttons, whose hover popover (the green button's Move & Resize) would cover the
@@ -501,12 +503,28 @@ class PlezyUITestCase: XCTestCase {
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.995)).hover()
             Thread.sleep(forTimeInterval: 0.5)
         }
-        let screenshot = (source ?? app.windows.firstMatch).screenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
+        let screen: any XCUIScreenshotProviding = source ?? app.windows.firstMatch
         #elseif os(iOS)
-        let attachment = XCTAttachment(image: Self.upright((source ?? XCUIScreen.main).screenshot().image))
+        let screen: any XCUIScreenshotProviding = source ?? XCUIScreen.main
         #else
-        let attachment = XCTAttachment(screenshot: (source ?? app).screenshot())
+        let screen: any XCUIScreenshotProviding = source ?? app
+        #endif
+        var screenshot = screen.screenshot()
+        if settled {
+            let deadline = Date(timeIntervalSinceNow: 5)
+            var last: [UInt8]
+            var pixels = Self.pixels(of: screenshot)
+            repeat {
+                last = pixels
+                Thread.sleep(forTimeInterval: 0.5)
+                screenshot = screen.screenshot()
+                pixels = Self.pixels(of: screenshot)
+            } while pixels != last && Date.now < deadline
+        }
+        #if os(iOS)
+        let attachment = XCTAttachment(image: Self.upright(screenshot.image))
+        #else
+        let attachment = XCTAttachment(screenshot: screenshot)
         #endif
         attachment.name = String(format: "%02d %@", shots, name)
         attachment.lifetime = .keepAlways
@@ -521,12 +539,37 @@ class PlezyUITestCase: XCTestCase {
 
     /// The open menu shot as `name`: on the Mac the screen (a menu is a window of its own, which may reach past the
     /// app's window, and the pointer stays where it is, off the menu's entries), elsewhere as `shot` takes it.
-    func shotOfMenu(_ name: String) {
+    func shotOfMenu(_ name: String, settled: Bool = false) {
         #if os(macOS)
-        shot(name, of: XCUIScreen.main)
+        shot(name, of: XCUIScreen.main, settled: settled)
         #else
-        shot(name)
+        shot(name, settled: settled)
         #endif
+    }
+
+    /// `screenshot`'s pixels drawn at a quarter of their size, to compare; only those in `part` of it (its unit square).
+    /// Empty when it can't be read.
+    static func pixels(of screenshot: XCUIScreenshot, in part: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> [UInt8] {
+        #if os(macOS)
+        let image = screenshot.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        let image = screenshot.image.cgImage
+        #endif
+        guard let image, let crop = image.cropping(to: CGRect(
+            x: Int(part.minX * CGFloat(image.width)), y: Int(part.minY * CGFloat(image.height)),
+            width: Int(part.width * CGFloat(image.width)), height: Int(part.height * CGFloat(image.height))
+        )) else { return [] }
+        let width = crop.width / 4, height = crop.height / 4
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? pixels : []
     }
 
     #if os(iOS)

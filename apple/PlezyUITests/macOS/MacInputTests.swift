@@ -43,9 +43,7 @@ final class MacInputTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         _ = firstCard()
-        // Home's artwork comes over the network.
-        sleep(3)
-        shot("home")
+        shot("home", settled: true)
 
         focusCard()
         let first = keyboardFocus
@@ -61,9 +59,7 @@ final class MacInputTests: PlezyUITestCase {
         focusOpeningCard()
         gamepad("press=a")
         require("detail.screen", timeout: 30, "A opens the focused card's detail")
-        // The detail's artwork comes over the network.
-        sleep(2)
-        shot("gamepad opened detail")
+        shot("gamepad opened detail", settled: true)
         gamepad("press=b")
         if !element("detail.screen").waitForNonExistence(timeout: 10) { fail("B leaves the detail") }
         require("home.screen", "B goes back to Home")
@@ -171,9 +167,7 @@ final class MacInputTests: PlezyUITestCase {
         let more = require("detail.more", timeout: 20, "the detail's More")
         _ = waitUntil(5) { more.isHittable }
         more.click()
-        // The open menu isn't in the element tree: its animation given time before the shot.
-        sleep(1)
-        shot("detail more menu")
+        shot("detail more menu", settled: true)
         app.typeKey(.escape, modifierFlags: [])
         // Gives Escape time to leave the detail too; checked after that it didn't.
         sleep(2)
@@ -192,9 +186,7 @@ final class MacInputTests: PlezyUITestCase {
         _ = waitUntil(5) { self.app.windows.firstMatch.buttons["_XCUI:FullScreenWindow"].isHittable }
         app.windows.firstMatch.buttons["_XCUI:FullScreenWindow"].click()
         if !waitUntil(10, { self.fullScreen }) { fail("the window's full screen button puts it in full screen") }
-        // Lets the full screen animation finish before the shot.
-        sleep(2)
-        shot("home full screen")
+        shot("home full screen", settled: true)
         app.typeKey(.escape, modifierFlags: [])
         if !waitUntil(10, { !self.fullScreen }) { fail("Escape at Home's root leaves full screen") }
         // Gives Escape time to arm the exit; checked after that it didn't.

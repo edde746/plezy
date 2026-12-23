@@ -20,9 +20,7 @@ final class RowScrollTests: PlezyUITestCase {
             format: "identifier BEGINSWITH 'hub.' AND NOT (identifier ENDSWITH '.viewAll') AND NOT (identifier ENDSWITH '.totalResults')"
         ))
         if !hubs.firstMatch.exists(within: 60) { fail("Home shows no row") }
-        // Home's rows settle as the rest of its content comes.
-        sleep(5)
-        shot("home with scroll bars always shown")
+        shot("home with scroll bars always shown", settled: true)
         let window = app.windows.firstMatch.frame
         let isCard = NSPredicate(format: "identifier BEGINSWITH 'card.'")
         let rows = hubs.allElementsBoundByIndex.filter { window.contains(CGPoint(x: $0.frame.midX, y: $0.frame.minY + 1)) }

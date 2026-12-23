@@ -26,15 +26,15 @@ final class TrackersTests: PlezyUITestCase {
         _ = waitUntil(10) { element("settings.seerr").label.contains("Maestro") }
         select("settings.seerr", "Seerr's row")
         require("seerrSettings.screen", "a connected Seerr's row opens its settings")
-        settledShot("seerr settings")
+        shot("seerr settings", settled: true)
         select("seerrSettings.disconnect", "Seerr's settings offer Disconnect")
         require("seerrSettings.confirm", timeout: 5, "Disconnect asks first")
-        settledShot("seerr disconnect asked")
+        shot("seerr disconnect asked", settled: true)
         press(answer: "seerrSettings.confirm")
         require("services.screen", timeout: 10, "the settings close once Seerr is disconnected")
         select("settings.seerr", "Seerr's row")
         require("seerrConnect.url", "the connect form asks for the address")
-        settledShot("seerr connect")
+        shot("seerr connect", settled: true)
         #if !os(tvOS)
         let field = element("seerrConnect.url")
         press(field)
@@ -55,7 +55,7 @@ final class TrackersTests: PlezyUITestCase {
         field.typeText(Self.testSeerr + "\n")
         #endif
         require("seerrConnect.change", timeout: 30, "the instance answers with its sign-in step")
-        settledShot("seerr sign in")
+        shot("seerr sign in", settled: true)
         #endif
     }
 
@@ -110,7 +110,7 @@ final class TrackersTests: PlezyUITestCase {
         typeAtOnce("someone@plezy.test", into: identifier)
         press(require("seerrConnect.method.jellyfin", "the local form offers Jellyfin's"))
         _ = waitUntil(5) { !((identifier.value as? String) ?? "").contains("someone") }
-        settledShot("seerr jellyfin form after local")
+        shot("seerr jellyfin form after local", settled: true)
         let shown = (identifier.value as? String) ?? ""
         XCTAssertFalse(shown.contains("someone"), "Jellyfin's username field still shows the local email: \(shown)")
         typeAtOnce("maestro\n", into: identifier)
@@ -181,7 +181,7 @@ final class TrackersTests: PlezyUITestCase {
         reach(require("catalogDetail.request", timeout: 20, "the Request action"))
         require("seerrRequest.sheet", timeout: 30, "the request sheet")
         require("seerrRequest.submit", timeout: 30, "the sheet's Request")
-        settledShot("seerr request")
+        shot("seerr request", settled: true)
         reach(require("seerrRequest.cancel", "the sheet's Cancel"))
         requireGone("seerrRequest.sheet", timeout: 10, "Cancel closes the request sheet")
     }
@@ -271,7 +271,7 @@ final class TrackersTests: PlezyUITestCase {
         require("ratingSheet", timeout: 15, "the rating sheet")
         require("ratingSheet.row.trakt", timeout: 15, "the sheet's Trakt row")
         require("ratingSheet.row.simkl", "the sheet's Simkl row")
-        settledShot("rating sheet")
+        shot("rating sheet", settled: true)
         dismissSheet(element("ratingSheet"), close: "ratingSheet.close")
         requireGone("ratingSheet", timeout: 10, "the sheet closes")
 
@@ -282,7 +282,7 @@ final class TrackersTests: PlezyUITestCase {
         reach(button)
         let simkl = require("detail.watchlist.option.1", timeout: 15, "the watchlist's second source")
         requireLabel(simkl, containing: "Simkl", "Simkl is the second source")
-        settledShot("watchlist sheet")
+        shot("watchlist sheet", settled: true)
         reach(simkl)
         #if os(tvOS)
         requireGone("detail.watchlist.option.1", timeout: 10, "the menu closes")
@@ -313,7 +313,7 @@ final class TrackersTests: PlezyUITestCase {
         #endif
         require("detail.screen", timeout: 30, "Yume Anime's detail")
         _ = waitUntil(20) { element("detail.more").isHittable }
-        settledShot("anime detail")
+        shot("anime detail", settled: true)
         press(require("detail.more", timeout: 20, "the detail's ⋯"))
         press(require("menu.rate", timeout: 10, "the menu's Rate"))
         require("ratingSheet", timeout: 15, "the rating sheet")
@@ -323,7 +323,7 @@ final class TrackersTests: PlezyUITestCase {
         if !waitUntil(30, { stars(mal).hasPrefix("4") && stars(anilist).hasPrefix("3.5") }) {
             fail("the anime lists' rows read no scores: \(mal.label) \(stars(mal)), \(anilist.label) \(stars(anilist))")
         }
-        settledShot("anime rating sheet")
+        shot("anime rating sheet", settled: true)
     }
     #endif
 
@@ -376,7 +376,7 @@ final class TrackersTests: PlezyUITestCase {
         require("services.dialog.code", "connecting Trakt shows its device code")
         backToApp()
         require("services.dialog.code", timeout: 10, "the code sheet is still up back in the app")
-        settledShot("trakt code")
+        shot("trakt code", settled: true)
         select("services.dialog.cancel", "the code sheet offers Cancel")
         requireGone("services.dialog", timeout: 10, "Cancel closes the code sheet")
         requireLabel(trakt, containing: "Not connected", "a cancelled sign-in leaves Trakt not connected")
@@ -393,14 +393,14 @@ final class TrackersTests: PlezyUITestCase {
         shotIfShown("services.dialog", "trakt code")
         requireGone("services.dialog", timeout: 90, "the fake approves the code and the sheet closes")
         requireLabel(trakt, containing: "Connected as @\(Self.fakeUser)", "Trakt's row says it is connected")
-        settledShot("trakt connected")
+        shot("trakt connected", settled: true)
 
         select("services.row.trakt", "Trakt's row")
         require("trackerSettings.screen", "a connected Trakt's row opens its settings")
-        settledShot("trakt settings")
+        shot("trakt settings", settled: true)
         select("trackerSettings.disconnect", "Trakt's settings offer Disconnect")
         require("trackerSettings.disconnect.confirm", timeout: 5, "Disconnect asks first")
-        settledShot("disconnect asked")
+        shot("disconnect asked", settled: true)
         confirmDisconnect()
         require("services.screen", timeout: 10, "the settings close once Trakt is disconnected")
         requireLabel(element("services.row.trakt"), containing: "Not connected", "Trakt's row says it is not connected")
@@ -414,7 +414,7 @@ final class TrackersTests: PlezyUITestCase {
         require("services.dialog", "connecting AniList shows the relay's link")
         require("services.dialog.qr", timeout: 5, "the link comes with its QR code")
         require("services.dialog.url", timeout: 5, "the link shows to type")
-        settledShot("anilist link")
+        shot("anilist link", settled: true)
         postToFake("/_config?approveAfter=2")
         #else
         // The link opens in the browser, where the relay may sign in before the test is back in the app.
@@ -423,7 +423,7 @@ final class TrackersTests: PlezyUITestCase {
         #endif
         requireGone("services.dialog", timeout: 90, "the relay signs in and the sheet closes")
         requireLabel(element("services.row.anilist"), containing: "Connected", "AniList's row says it is connected")
-        settledShot("anilist connected")
+        shot("anilist connected", settled: true)
     }
 
     #if os(macOS)
@@ -463,9 +463,7 @@ final class TrackersTests: PlezyUITestCase {
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)))
-        // The drag's deceleration ends with nothing to wait on before the shot.
-        sleep(1)
-        shot("home scrolled")
+        shot("home scrolled", settled: true)
 
         require("nav.search", "the Search tab").tap()
         require("search.screen", timeout: 30, "the Search screen")
@@ -513,9 +511,7 @@ final class TrackersTests: PlezyUITestCase {
         require("ratingSheet", timeout: 15, "Rate opens the rating sheet")
         let trakt = require("ratingSheet.row.trakt", "the sheet's Trakt row")
         require("ratingSheet.row.simkl", "the sheet's Simkl row")
-        // The sheet's presentation ends with nothing to wait on before the shot.
-        sleep(2)
-        shot("rating sheet")
+        shot("rating sheet", settled: true)
         let unrated = trakt.value as? String ?? ""
         trakt.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         _ = waitUntil(5) { (trakt.value as? String ?? "") != unrated }
@@ -606,12 +602,6 @@ final class TrackersTests: PlezyUITestCase {
         if !app.wait(for: .runningBackground, timeout: 15) { fail("the link opens no browser over the app") }
         app.activate()
         #endif
-    }
-
-    /// A shot once the screen's transition has ended.
-    private func settledShot(_ name: String) {
-        Thread.sleep(forTimeInterval: 1)
-        shot(name)
     }
 
     /// A shot of `id` while it is still up (a sign-in the fake approved while the test was in the browser has closed).

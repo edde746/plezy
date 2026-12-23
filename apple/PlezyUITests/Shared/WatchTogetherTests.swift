@@ -38,9 +38,7 @@ final class WatchTogetherTests: PlezyUITestCase {
             #endif
         }
         require("watch.create", "the lobby's Create Room")
-        // Lets the lobby's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("lobby")
+        shot("lobby", settled: true)
         #if os(tvOS)
         requireFocus("watch.create", "the lobby focuses Create Room")
         #endif
@@ -80,9 +78,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         // The Mac reports a text's string as its value, iOS and tvOS as its label.
         let text = shown.label.isEmpty ? shown.value as? String ?? "" : shown.label
         XCTAssertEqual(text, "\(code.prefix(3))-\(code.suffix(3))", "the code shows as K7M-Q2X")
-        // Lets the room's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("room-host")
+        shot("room-host", settled: true)
         reveal("watch.leave", "Leave Room")
         shot("room-host-bottom")
 
@@ -102,16 +98,12 @@ final class WatchTogetherTests: PlezyUITestCase {
         activate(confirm)
         require("watch.create", timeout: 20, "the lobby after leaving")
         require("watch.recent.\(code)", timeout: 10, "the room under Recent Rooms")
-        // Lets the lobby's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("lobby-recent")
+        shot("lobby-recent", settled: true)
 
         // Create Room: a room of its own, the user its host.
         activate("watch.create")
         require("watch.code", timeout: 60, "the created room's code")
-        // Lets the room's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("room-created")
+        shot("room-created", settled: true)
         #if os(tvOS)
         // The card is focusable, and reports its focus on one of its texts.
         let header = require("watch.header", "the code's card")

@@ -11,14 +11,12 @@ final class ShellFullScreenTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-server", server])
         require("home.screen", timeout: 60, "Home")
         let shows = require("nav.library.Shows", timeout: 30, "the sidebar's Shows")
-        sleep(2)
-        shot("window home")
+        shot("window home", settled: true)
 
         let window = app.windows.firstMatch.frame
         pointer(at: CGPoint(x: window.minX + 62, y: window.minY + 16)).click()
         if !waitUntil(10, { self.fullScreen }) { return fail("the green button at Home left the window as it was") }
-        sleep(2)
-        shot("full screen home", of: XCUIScreen.main)
+        shot("full screen home", of: XCUIScreen.main, settled: true)
         let resting = require("nav.home", "the sidebar's Home").frame.minY
 
         shows.click()

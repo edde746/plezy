@@ -19,9 +19,7 @@ final class LibraryGridColumnsTests: PlezyUITestCase {
         require("libraries.grid", timeout: 30, "the Browse grid")
         let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
         if !cards.firstMatch.exists(within: 30) { fail("the grid's cards") }
-        // Lets the cards' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("density \(density)")
+        shot("density \(density)", settled: true)
         let frames = cards.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty }
         guard let top = frames.map(\.minY).min() else { return fail("no card frames") }
         let row = frames.filter { abs($0.minY - top) < 1 }.sorted { $0.minX < $1.minX }

@@ -84,17 +84,13 @@ final class ShellScreens: PlezyUITestCase {
         open("home", screen: "home.screen", settings: ["theme_mode=light"])
         shot("\(device) home light")
         app.swipeUp()
-        // Lets the scroll come to rest and the rows' artwork arrive before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) home light rows")
+        shot("\(device) home light rows", settled: true)
     }
 
     func testHomeLandscapeEmber() {
         open("home", screen: "home.screen", settings: ["theme_mode=ember"])
         turn(to: .landscapeLeft)
-        // Lets the rotation's animation and the new layout finish before the shot.
-        Thread.sleep(forTimeInterval: 4)
-        shot("\(device) home landscape ember")
+        shot("\(device) home landscape ember", settled: true)
     }
 
     func testLibrariesOled() {
@@ -225,9 +221,7 @@ final class ShellScreens: PlezyUITestCase {
         LibrarySteps(test: self).showLibraryTab("browse")
         require("libraries.grid", timeout: 30, "the Browse grid")
         requireSortReachable()
-        // Lets the ⋯ menu, where the sort was looked for, finish closing before the shot.
-        sleep(2)
-        shot("header libraries browse")
+        shot("header libraries browse", settled: true)
         require("libraries.library", timeout: 30, "Libraries' library menu")
 
         open("downloads", screen: "downloads.screen", settings: ["theme_mode=dark"])
@@ -249,9 +243,7 @@ final class ShellScreens: PlezyUITestCase {
 
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", server, "--dev-open-music", "artist=Plezy Test Artist"])
         require("music.artist", timeout: 90, "the artist screen")
-        // The artist's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 4)
-        shot("header artist")
+        shot("header artist", settled: true)
 
         open("home", screen: "home.screen", settings: ["theme_mode=dark"])
         shot("header home")
@@ -282,13 +274,9 @@ final class ShellScreens: PlezyUITestCase {
         open("home", screen: "home.screen", settings: ["theme_mode=oled"])
         shot("tv home oled")
         XCUIRemote.shared.press(.right)
-        // Lets the focus animation finish before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv home oled next card")
+        shot("tv home oled next card", settled: true)
         XCUIRemote.shared.press(.menu)
-        // Lets the tab bar's animation finish before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv home tab bar oled")
+        shot("tv home tab bar oled", settled: true)
     }
 
     /// Light: the shortcut chips rest grey and only the focused one turns white.
@@ -296,9 +284,7 @@ final class ShellScreens: PlezyUITestCase {
         open("home", screen: "home.screen", settings: ["theme_mode=light"])
         shot("tv home light")
         XCUIRemote.shared.press(.down)
-        // Lets the focus animation finish before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv home light chip focused")
+        shot("tv home light chip focused", settled: true)
     }
 
     func testLibrariesGrid() {
@@ -336,8 +322,7 @@ final class ShellScreens: PlezyUITestCase {
     func testHomeHoldsItsScroll() {
         open("home", screen: "home.screen", settings: ["theme_mode=dark"])
         element("home.screen").scroll(byDeltaX: 0, deltaY: -600)
-        Thread.sleep(forTimeInterval: 2)
-        shot("mac home scrolled")
+        shot("mac home scrolled", settled: true)
         let top = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch.frame.minY
         Thread.sleep(forTimeInterval: 10)
         shot("mac home scrolled after 10 s")
@@ -391,8 +376,7 @@ final class ShellScreens: PlezyUITestCase {
         if !waitUntil(10, on) { fail("Force TV mode's switch stays off") }
         require("nav.home", "the sidebar's Home").click()
         require("home.screen", timeout: 20, "Home again")
-        Thread.sleep(forTimeInterval: 3)
-        shot("mac home force tv switched on live oled")
+        shot("mac home force tv switched on live oled", settled: true)
         XCTAssertEqual(firstCardWidth(poster: true), tv.poster, accuracy: 1, "switched on while running, Home lays out as at a Force TV launch")
     }
 

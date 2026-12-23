@@ -241,9 +241,7 @@ final class MusicTests: PlezyUITestCase {
         requireNoBarTitle("Plezy Test Artist", "the artist")
         press(require(label: "Sine Album", "the album card"))
         let album = require("music.album", "the album screen")
-        // The push and the header's artwork settle before the shot and the bar-title check; nothing signals their end.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) album header")
+        shot("\(device) album header", settled: true)
         requireNoBarTitle("Sine Album", "the album")
         press(require("music.track.0", "Morning Tone's row"))
         let mini = require("music.mini", timeout: 30, "the mini-player")
@@ -258,9 +256,7 @@ final class MusicTests: PlezyUITestCase {
         // The audio playlist opens its music page.
         press(require(label: "Plezy Mix", "the playlist Plezy Mix"))
         require("music.playlist", "Plezy Mix's music page")
-        // The header's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) playlist header")
+        shot("\(device) playlist header", settled: true)
 
         goTab("explore")
         require("hub.explore:seerr:popularMovies", timeout: 60, "Explore's Popular Movies")
@@ -280,9 +276,7 @@ final class MusicTests: PlezyUITestCase {
         for _ in 0..<4 where !chip.isHittable { app.swipeDown() }
         press(chip)
         require("watch.create", "the lobby's Create Room")
-        // The push settles before the shot and the bar-title check; nothing signals its end.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(device) watch together")
+        shot("\(device) watch together", settled: true)
         requireNoBarTitle("Watch Together", "Watch Together's lobby")
 
         pickSettings()
@@ -303,9 +297,7 @@ final class MusicTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 1)
         press(appearance)
         let page = require("settings.page.appearance", "Appearance")
-        // The push animation finishes before the shot; nothing signals its end.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(device) appearance")
+        shot("\(device) appearance", settled: true)
         requireEndClears(mini, page, "Appearance")
         shot("\(device) appearance end")
     }
@@ -382,9 +374,7 @@ final class MusicTests: PlezyUITestCase {
         shot("\(device) artist")
         press(require(label: "Sine Album", "the album card"))
         require("music.album", "the album screen")
-        // The album's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) album")
+        shot("\(device) album", settled: true)
         #if os(iOS)
         // The round glass ⋯ menu reads as one named button.
         requireSpokenNames(in: require("music.album.more", "the album's ⋯"), "the album's ⋯")
@@ -662,9 +652,7 @@ final class MusicTests: PlezyUITestCase {
         press(require(label: "Sine Album", "the album card"))
         require("music.album", "the album screen")
         let play = require("music.play", "the album's Play")
-        // The album's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) album large text")
+        shot("\(device) album large text", settled: true)
         let window = app.windows.firstMatch.frame
         let row = ["music.play", "music.shuffle", "music.instantMix", "detail.download", "music.album.more"]
             .map { element($0) }.filter(\.exists)
@@ -754,9 +742,7 @@ final class MusicTests: PlezyUITestCase {
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-playlist", "jellyfin:Plezy Mix"])
         require("music.playlist", timeout: 90, "Plezy Mix's music page")
         let first = require("music.track.0", timeout: 30, "Plezy Mix's first row")
-        // The artwork comes over the network.
-        Thread.sleep(forTimeInterval: 4)
-        shot("\(device) playlist")
+        shot("\(device) playlist", settled: true)
         XCTAssertFalse(element("music.track.0.remove").exists, "no × outside Edit mode")
         XCTAssertTrue(editControls(beside: first).isEmpty, "no edit controls outside Edit mode")
 
@@ -851,9 +837,7 @@ final class MusicTests: PlezyUITestCase {
         walkFocus(to: element("music.header.bio.toggle"), "the bio's More")
         XCUIRemote.shared.press(.select)
         let full = require("music.header.bio.full", timeout: 10, "the whole bio in its panel")
-        // The panel's slide-in finishes before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv bio panel")
+        shot("tv bio panel", settled: true)
         let top = full.frame.minY
         XCUIRemote.shared.press(.down)
         // The half-page scroll animates.
@@ -871,9 +855,7 @@ final class MusicTests: PlezyUITestCase {
         walkFocus(to: app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sine Album'")).firstMatch, "the album card")
         XCUIRemote.shared.press(.select)
         require("music.album", "the album screen")
-        // The album's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv album")
+        shot("tv album", settled: true)
         requireRowsAsTallAsTheirMenus()
 
         walkFocus(to: element("music.track.1"), "Low Hum's row")

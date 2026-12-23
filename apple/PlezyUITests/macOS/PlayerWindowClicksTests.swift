@@ -22,9 +22,7 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         raiseControls()
         pointerClick(at: CGPoint(x: window.minX + 62, y: window.minY + 16))
         if !waitUntil(10, { self.fullScreen }) { return fail("the green button over the player left the window as it was") }
-        // Lets the full screen animation finish before the shot.
-        sleep(2)
-        shot("window green to full screen")
+        shot("window green to full screen", settled: true)
         app.typeKey("f", modifierFlags: [])
         if !waitUntil(10, { !self.fullScreen }) { return fail("F didn't take the window out of full screen") }
         sleep(2)
