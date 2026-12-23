@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
+import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -420,6 +421,92 @@ class PlaybackSessionReloadTest {
             session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
             runCurrent()
             assertFalse(session.opensPlaying(), "a switch of a paused file")
+        }
+    }
+
+    @Test
+    fun aSeekWhileASwitchResolvesIsWhereTheNewFileOpens() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.engine.seek(200.0, exact = true)
+            runCurrent()
+            // A second pick replaces the switch, not the seek.
+            session.selectQuality(TranscodeQualityPreset.P480_1_5MBPS)
+            gate.complete(Unit)
+            idle()
+            assertEquals("https://srv/m1/transcode/P480_1_5MBPS", engine.loads.last().url)
+            assertEquals(200.0, engine.loads.last().startSeconds)
+            assertEquals(200_000, session.opened.value?.startMs)
+
+            engine.fail("Failed to open stream", kind = EngineErrorKind.OPEN)
+            idle()
+            session.retry()
+            idle()
+            assertEquals(200.0, engine.loads.last().startSeconds, "a retry goes there too")
+        }
+    }
+
+    @Test
+    fun aSeekWhileTheNextItemResolvesIsNotThatItems() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(1200.0)
+            at(600.0)
+            idle()
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.playNextEpisode()
+            runCurrent()
+            session.engine.seek(700.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals("https://srv/e2/v1080", engine.loads.last().url)
+            assertEquals(0.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekAndAPauseDuringASwitchHoldInEitherOrderWhetherItOpensOrFails() {
+        for (seekFirst in listOf(true, false)) for (fails in listOf("no", "resolve", "load")) runTest {
+            val case = "seek first $seekFirst, fails $fails"
+            with(rig()) {
+                play(movie())
+                open(600.0)
+                at(60.0)
+                val gate = CompletableDeferred<Unit>()
+                backend.initializationGate = gate
+                if (fails == "resolve") backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+                session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+                runCurrent()
+                if (seekFirst) session.engine.seek(200.0, exact = true)
+                session.engine.setPaused(true)
+                if (!seekFirst) session.engine.seek(200.0, exact = true)
+                runCurrent()
+                gate.complete(Unit)
+                idle()
+                when (fails) {
+                    "no" -> open(600.0)
+                    "load" -> engine.refuse("loadfile failed")
+                }
+                idle()
+                assertEquals(if (fails == "resolve") 1 else 2, engine.loads.size, case)
+                assertEquals(200.0, session.engineState.value.positionSeconds, case)
+                assertTrue(engine.state.paused, case)
+
+                session.engine.setPaused(false)
+                session.engine.seek(250.0, exact = true)
+                idle()
+                assertFalse(engine.state.paused, case)
+                assertEquals(250.0, session.engineState.value.positionSeconds, "$case: later ones reach the file")
+            }
         }
     }
 }

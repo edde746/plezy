@@ -508,6 +508,28 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aSeekIntoAnotherPartWhileASwitchResolvesKeepsTheSwitchAndPlays() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.engine.seek(4200.0, exact = false)
+            gate.complete(Unit)
+            idle()
+            assertEquals(4200.seconds, backend.initializations.last().startPosition)
+            assertEquals(TranscodeQualityPreset.P720_2MBPS, backend.initializations.last().qualityPreset)
+            assertEquals("https://srv/m1/part1", engine.loads.last().url)
+            assertEquals(1200.0, engine.loads.last().startSeconds)
+            assertEquals(false, engine.pauses.last(), "playing before, playing after")
+        }
+    }
+
+    @Test
     fun aDownloadOutranksTheSavedDefaultQualityAcrossReloads() = runTest {
         with(rig()) {
             settings.set(AppSettings.defaultQualityPreset, TranscodeQualityPreset.P720_2MBPS)

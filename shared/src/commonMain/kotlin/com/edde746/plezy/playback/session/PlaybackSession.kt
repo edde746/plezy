@@ -280,6 +280,9 @@ class PlaybackSession(
      */
     private var pauseAsked: Boolean? = null
 
+    /** Where the viewer last sought to while a switch of the item playing reloads: where its file opens. Null: nowhere. */
+    private var seekAsked: Double? = null
+
     /** Subtitle shortcut presses not applied yet ([cycleSourceSubtitles]), and the loop applying them. */
     private var pendingSubtitleCycles = 0
     private var subtitleCycleDrain: Job? = null
@@ -337,6 +340,7 @@ class PlaybackSession(
         check(!closed) { "the session is closed" }
         this.request = request
         pauseAsked = null
+        seekAsked = null
         transcodeFallbackUsed = false
         workingTarget = null
         mutablePlayingKey.value = request.globalKey
@@ -442,11 +446,13 @@ class PlaybackSession(
         )
         val timeline = result.mediaInfo?.partTimeline
         val partStart = timeline?.current?.start?.inWholeMilliseconds?.let { it / 1000.0 } ?: 0.0
-        val startAt = ((target.startPosition?.inWholeMilliseconds ?: 0L) / 1000.0 - partStart).coerceAtLeast(0.0)
         val options = PlaybackOptions.of(env.settings.settings(), hardwareDecoder)
         val sidecars = selection.sidecarsAtOpen
         beforeOpen?.invoke(context.serverStream)
 
+        val sought = seekAsked?.seconds?.takeIf { !target.itemChanged && timeline?.covers(it) != false }
+        if (sought != null) playing.target = target.copy(startPosition = sought)
+        val startAt = ((playing.target.startPosition?.inWholeMilliseconds ?: 0L) / 1000.0 - partStart).coerceAtLeast(0.0)
         val newFile = EngineFile(playing, partStart, startAt)
         file?.cancelSidecarFetches()
         endStall()
@@ -1044,12 +1050,20 @@ class PlaybackSession(
         if (seconds < itemDuration(state, file) - CompletionLatch.REARM_WINDOW_MILLIS / 1000.0) rearming { latch.rearmIfClear(promptVisible = false, countdownActive = false) }
     }
 
-    /** The store's seek, in the item's time ([engine]). */
+    /**
+     * The store's seek, in the item's time ([engine]). While a switch of the item reloads, its file opens there: a
+     * stacked item's switch resolves again, since the seek may be in another part than the one it opens.
+     */
     private fun seekItem(seconds: Double, exact: Boolean) {
         val file = file ?: return output.seek(seconds, exact)
         val timeline = file.playing.result.mediaInfo?.partTimeline
-        if (timeline == null || timeline.covers(seconds.seconds)) return output.seek(seconds - file.partStart, exact)
-        reload(file.playing.target.copy(startPosition = seconds.seconds, audioStreamId = null, autoStart = !mutableEngineState.value.paused), "part change")
+        val switching = reloading?.target?.takeUnless { it.itemChanged }
+        val covered = timeline == null || timeline.covers(seconds.seconds)
+        if (covered) output.seek(seconds - file.partStart, exact)
+        if (timeline == null && switching != null) seekAsked = seconds
+        if (covered && (timeline == null || switching == null)) return
+        val base = switching ?: file.playing.target.copy(autoStart = !mutableEngineState.value.paused)
+        reload(base.copy(startPosition = seconds.seconds, audioStreamId = null), "part change")
     }
 
     override fun onTrackSelected(kind: TrackKind, id: Long?) {
@@ -1581,7 +1595,10 @@ class PlaybackSession(
             replaced.job.cancel()
             replaced.outcome.complete(ReloadOutcome.SUPERSEDED)
         }
-        if (running == null) pauseAsked = null
+        if (running == null) {
+            pauseAsked = null
+            seekAsked = null
+        }
         val before = transition
         // A replaced reload that never began hasn't shown its pick yet: this one shows it under its own.
         val unshown = replaced?.takeIf { it.back == null }?.shows
@@ -2073,9 +2090,10 @@ class PlaybackSession(
 
     /**
      * What plays and how it was asked for: [target] the request (another version, quality, track, item or position
-     * reloads it), [context] what the server answered, [source] the effective selections.
+     * reloads it; a seek while it opened moved its position), [context] what the server answered, [source] the effective
+     * selections.
      */
-    private class Playing(val target: Target, val context: PlaybackContext, val source: PlaybackSource, val backend: MediaBackend?) {
+    private class Playing(var target: Target, val context: PlaybackContext, val source: PlaybackSource, val backend: MediaBackend?) {
         val item: MediaItem get() = context.item
         val result: PlaybackInitializationResult get() = context.result
 
