@@ -53,6 +53,7 @@ import dev.edde746.mpv.engine.PlayerEngineListener
 import dev.edde746.mpv.engine.ServerStream
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SkipSegments
 import dev.edde746.mpv.engine.SubtitleStyle
 import dev.edde746.mpv.engine.TrackKind
 import com.edde746.plezy.playback.source.QualityChoice as StartupQuality
@@ -1477,7 +1478,7 @@ class PlaybackSession(
     override fun finishesIfClosed(): Boolean {
         val file = file ?: return false
         return !closed && file.rendered && !mutableInfo.value.live &&
-            pastCredits(currentItemSeconds(), itemDuration(mutableEngineState.value, file), segmentsCreditsStart()?.let { it / 1000.0 })
+            pastCredits(currentItemSeconds(), itemDuration(mutableEngineState.value, file), creditsStart())
     }
 
     override fun opensPlaying(): Boolean {
@@ -1630,7 +1631,7 @@ class PlaybackSession(
             // past their own threshold (MediaBrowser's MaxResumePct, Plex's percent) and would keep a resume point.
             val leftAt = currentItemSeconds()
             val leftDuration = fileBefore?.let { itemDuration(mutableEngineState.value, it) } ?: 0.0
-            val finished = target.itemChanged && pastCredits(leftAt, leftDuration, segmentsCreditsStart()?.let { it / 1000.0 })
+            val finished = target.itemChanged && pastCredits(leftAt, leftDuration, creditsStart())
             val stoppedAt = if (finished) leftDuration else leftAt
             fileBefore?.let { trackStop(trackedNow(it)) }
             val leaving = tracker
@@ -2041,7 +2042,12 @@ class PlaybackSession(
         env.trackers?.onVideoStopped(at)
     }
 
-    private fun segmentsCreditsStart(): Long? = mutableInfo.value.segments?.lastOrNull { it.toEnd }?.let { millis(it.startSeconds) }
+    /** Where the credits that run to the end start: the server's, else by the file's own chapters, as up next takes them. */
+    private fun creditsStart(): Double? {
+        val state = mutableEngineState.value
+        val segments = mutableInfo.value.segments ?: SkipSegments.of(state.chapters, state.durationSeconds)
+        return segments.lastOrNull { it.toEnd }?.startSeconds
+    }
 
     /** Shows [text] as the player's toast ([SessionInfo.notice]): a fallback taken, a reload that failed. */
     private fun showNotice(text: String) {
