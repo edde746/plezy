@@ -2626,7 +2626,6 @@
     "menu": {
       "audio": "Аудио",
       "subtitles": "Субтитри",
-      "moreSubtitles": "Още субтитри",
       "reset": "Нулирай",
       "subtitleDelayEarlier": "Закъснение на субтитрите: по-рано",
       "subtitleDelayLater": "Закъснение на субтитрите: по-късно",
@@ -2644,7 +2643,6 @@
       "second": "Втори субтитри",
       "showAsSecond": "Покажи като втори субтитри",
       "removeSecond": "Премахни вторите субтитри",
-      "otherLanguage": "Друг",
       "mono": "Моно",
       "stereo": "Стерео",
       "channels": {

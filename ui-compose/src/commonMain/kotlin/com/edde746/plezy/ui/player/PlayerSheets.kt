@@ -180,7 +180,7 @@ private fun Thumbnail(url: String?, kind: PlaceholderKind, nowPlaying: Boolean, 
 }
 
 /**
- * The entries of a long list, scrolling, then [footer] (a track list's More subtitles, search and delay) after them,
+ * The entries of a long list, scrolling, then [footer] (a track list's search and delay) after them,
  * with the [current] one brought to about the middle of the list as it opens (or [current] changes), so what comes
  * before and after it shows around it, whether or not it takes focus (a touch screen focuses nothing). The list then
  * starts on a whole row, never on the second half of one (a detail line under the header without its title). Nothing

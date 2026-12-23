@@ -42,8 +42,6 @@ class PlayerRulesTest {
                 PlayerMenu.CUSTOM_SPEED to PlayerMenu.OPTIONS,
                 PlayerMenu.SUBTITLE_DELAY to PlayerMenu.SUBTITLES,
                 PlayerMenu.AUDIO_DELAY to PlayerMenu.AUDIO,
-                PlayerMenu.MORE_SUBTITLES to PlayerMenu.SUBTITLES,
-                PlayerMenu.SUBTITLE_LANGUAGE to PlayerMenu.SUBTITLES,
                 PlayerMenu.OPTIONS to PlayerMenu.OPTIONS,
                 PlayerMenu.VIDEO_FIT to PlayerMenu.OPTIONS,
                 PlayerMenu.ZOOM to PlayerMenu.OPTIONS,

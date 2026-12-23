@@ -30,7 +30,6 @@ import com.edde746.plezy.playback.AmbientLightingController
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.PlayerZoom
 import com.edde746.plezy.playback.queue.shouldRestartBeforePreviousItem
-import com.edde746.plezy.playback.session.ExternalSubtitle
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.PlayNextRetry
@@ -224,8 +223,6 @@ class PlayerStore(
     private var menu: PlayerMenu? = null
     /** [PlayerMenu.WATCH_TOGETHER] was opened from [PlayerMenu.OPTIONS]: Back returns there rather than closing it. */
     private var watchFromOptions = false
-    /** The language of [PlayerMenu.SUBTITLE_LANGUAGE]'s page ([SubtitleLanguage.key]). */
-    private var subtitleLanguage: String? = null
 
     // The subtitle search ([PlayerMenu.SUBTITLE_SEARCH]).
     /** The language searched (ISO 639-1) since the sheet opened; null before. */
@@ -490,7 +487,6 @@ class PlayerStore(
 
     private val audioItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.AUDIO, it.selected, it.second, it.locale) }
     private val subtitleItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.SUBTITLE, it.selected, it.second, it.locale) }
-    private val moreSubtitles = Memo<MoreKey, List<SubtitleLanguage>> { MoreSubtitles.languages(it.subtitles, it.tracks, it.locale) }
     private val customSpeed = Memo<Pair<Double, String>, SpeedControl> { PlayerStates.customSpeed(it.first) }
     private val chapterMarks = Memo<Pair<List<Chapter>, Double>, List<Float>> { PlayerStates.chapterMarks(it.first, it.second) }
     private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { session.chapterSegments(engineState) }
@@ -1333,15 +1329,6 @@ class PlayerStore(
             PlayerCommand.ExitFullscreen -> if (fullscreen) setFullscreen(false)
             is PlayerCommand.SelectTrack -> selectTrack(command.kind, command.id, announce = false)
             is PlayerCommand.ToggleSecondSubtitle -> toggleSecondSubtitle(command.id)
-            is PlayerCommand.OpenSubtitleLanguage -> if (info.failure == null) update {
-                subtitleLanguage = command.key
-                menu = PlayerMenu.SUBTITLE_LANGUAGE
-                show()
-            }
-            is PlayerCommand.AddSubtitle -> update {
-                session.addSubtitle(command.url)
-                if (menu?.parent == PlayerMenu.SUBTITLES) menu = null
-            }
             PlayerCommand.CycleAudio -> cycleAudio()
             PlayerCommand.CycleSubtitles -> cycleSubtitles()
             PlayerCommand.ToggleSubtitles -> toggleSubtitles()
@@ -3077,7 +3064,6 @@ class PlayerStore(
         // During a drift nudge the player plays a little off the room's speed; it shows the room's.
         val currentSpeed = roomSpeed ?: speed.resolve(engineState.speed)
         val next = info.nextEpisode
-        val more = moreSubtitles(MoreKey(info.moreSubtitles, engineState.tracks, locale))
         val window = rewindWindow()
         val versions = PlayerStates.versions(info)
         val chapterList = chapters()
@@ -3118,8 +3104,6 @@ class PlayerStore(
             menu = menu,
             audioTracks = audioItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.AUDIO), null, locale)),
             subtitleTracks = subtitleItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.SUBTITLE), selectedSecondSubtitle(), locale)),
-            moreSubtitles = more,
-            subtitleLanguage = if (menu == PlayerMenu.SUBTITLE_LANGUAGE) more.firstOrNull { it.key == subtitleLanguage } else null,
             customSpeed = customSpeed(currentSpeed to locale),
             speedLabel = PlayerText.speed(currentSpeed),
             subtitleDelay = PlayerStates.delay(TrackKind.SUBTITLE, subtitleDelay.resolve(engineState.subtitleDelaySeconds), config),
@@ -3284,8 +3268,6 @@ class PlayerStore(
         if (seconds < 60) "$seconds${T.settings.secondsShort}" else formatTimecode(seconds.toDouble())
 
     private data class TrackKey(val tracks: List<Track>, val selected: Long?, val second: Long?, val locale: String)
-
-    private data class MoreKey(val subtitles: List<ExternalSubtitle>, val tracks: List<Track>, val locale: String)
 
     private data class ChapterKey(val chapters: List<Chapter>, val images: List<String?>, val current: Int, val canSeek: Boolean, val locale: String)
 

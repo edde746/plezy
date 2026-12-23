@@ -2607,7 +2607,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Subtitrlar",
-      "moreSubtitles": "Yana subtitrlar",
       "reset": "Qayta oʻrnatish",
       "subtitleDelayEarlier": "Subtitr kechikishi: ertaroq",
       "subtitleDelayLater": "Subtitr kechikishi: kechroq",
@@ -2625,7 +2624,6 @@
       "second": "Ikkinchi subtitr",
       "showAsSecond": "Ikkinchi subtitr sifatida koʻrsatish",
       "removeSecond": "Ikkinchi subtitrni olib tashlash",
-      "otherLanguage": "Boshqa",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

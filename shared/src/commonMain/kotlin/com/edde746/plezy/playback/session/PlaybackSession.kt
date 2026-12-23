@@ -10,7 +10,6 @@ import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.PlaybackSubtitleSidecar
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitlePreference
-import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.classifyPlaybackFailure
 import com.edde746.plezy.data.settings.SkipMode
@@ -1119,10 +1118,6 @@ class PlaybackSession(
     override fun onSecondSubtitleSelected(id: Long?) {
         val track = mutableEngineState.value.tracks.firstOrNull { it.kind == TrackKind.SUBTITLE && it.id == id }
         secondarySubtitlePreference = track?.let { PreferredSubtitle.Native(it.toNativeSubtitleTrack(trackPlayer.uriOf(it.id))) } ?: PreferredSubtitle.Off
-    }
-
-    override fun addSubtitle(url: String) {
-        addSidecars(file ?: return, listOf(PlaybackSubtitleSidecar(null, SubtitleSidecar(url), preload = true)))
     }
 
     /**

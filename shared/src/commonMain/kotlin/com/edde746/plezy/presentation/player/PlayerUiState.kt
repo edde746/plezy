@@ -31,10 +31,6 @@ import kotlin.time.TimeMark
  * @param scan Apple TV's continuous fast forward or rewind running ([PlayerCommand.Scan]); null when none runs.
  * @param subtitleTracks starts with the "Off" entry; the subtitle's row is [TrackItem.selected], the second subtitle's
  *   [TrackItem.second] ([PlayerCommand.ToggleSecondSubtitle]).
- * @param moreSubtitles the subtitles found for the file but not added to it, by language ([PlayerMenu.MORE_SUBTITLES]):
- *   the languages the subtitle menu already has first, then the others by name, subtitles without a language code
- *   last. The subtitle menu offers them after its tracks while there are any.
- * @param subtitleLanguage the language whose page is open ([PlayerMenu.SUBTITLE_LANGUAGE]); null on any other menu.
  * @param speedLabel the current speed ("Normal", "1.5×").
  * @param customSpeed the custom speed's control ([PlayerMenu.CUSTOM_SPEED]) at the current speed.
  * @param episodes the controls' previous and next episode buttons, for an episode of a series; null for a movie.
@@ -122,8 +118,6 @@ data class PlayerUiState(
     val menu: PlayerMenu?,
     val audioTracks: List<TrackItem>,
     val subtitleTracks: List<TrackItem>,
-    val moreSubtitles: List<SubtitleLanguage> = emptyList(),
-    val subtitleLanguage: SubtitleLanguage? = null,
     val customSpeed: SpeedControl,
     val speedLabel: String,
     val subtitleDelay: DelayState,
@@ -175,10 +169,7 @@ data class PlayerUiState(
             options.firstOrNull { it.page == open } ?: audioOptions.firstOrNull { it.page == open } ?: videoFit?.takeIf { it.page == open }
         }
 
-    /**
-     * [menu]'s title, the same in every view: a delay's name ([DelayState.title]), the language of a subtitle
-     * language's page ([subtitleLanguage]; More subtitles while none is open), an option page's option's name.
-     */
+    /** [menu]'s title, the same in every view: a delay's name ([DelayState.title]), an option page's option's name. */
     fun menuTitle(menu: PlayerMenu): String = when (menu) {
         PlayerMenu.AUDIO -> T.player.menu.audio
         PlayerMenu.SUBTITLES -> T.player.menu.subtitles
@@ -186,8 +177,6 @@ data class PlayerUiState(
         PlayerMenu.CUSTOM_SPEED -> T.player.speed.customTitle
         PlayerMenu.SUBTITLE_DELAY -> subtitleDelay.title
         PlayerMenu.AUDIO_DELAY -> audioDelay.title
-        PlayerMenu.MORE_SUBTITLES -> T.player.menu.moreSubtitles
-        PlayerMenu.SUBTITLE_LANGUAGE -> subtitleLanguage?.label ?: T.player.menu.moreSubtitles
         PlayerMenu.OPTIONS -> T.videoControls.settingsButton
         PlayerMenu.VIDEO_FIT -> T.player.options.videoFit
         PlayerMenu.ZOOM -> T.player.options.zoom
@@ -213,14 +202,13 @@ data class PlayerUiState(
     }
 
     /**
-     * The entry [menu] opens on, by its index in its list: the selected audio or subtitle track, speed, language
-     * page's subtitle or option page's choice; 0 (the first) where none is selected, and in the other menus.
+     * The entry [menu] opens on, by its index in its list: the selected audio or subtitle track, speed or
+     * option page's choice; 0 (the first) where none is selected, and in the other menus.
      */
     val selectedEntry: Int
         get() = when (menu) {
             PlayerMenu.AUDIO -> sourceAudioTracks.ifEmpty { audioTracks }.indexOfFirst { it.selected }
             PlayerMenu.SUBTITLES -> sourceSubtitleTracks.ifEmpty { subtitleTracks }.indexOfFirst { it.selected }
-            PlayerMenu.SUBTITLE_LANGUAGE -> subtitleLanguage?.subtitles?.indexOfFirst { it.selected } ?: 0
             else -> openOption?.choices?.indexOfFirst { it.selected } ?: 0
         }.coerceAtLeast(0)
 
@@ -245,9 +233,9 @@ data class PlayerUiState(
     /** The audio menu's button shows: the video has an audio track. */
     val showsAudioMenu: Boolean get() = audioTracks.isNotEmpty() || sourceAudioTracks.isNotEmpty()
 
-    /** The subtitle menu's button shows: there is a track besides Off, the server's subtitles, or one to add or search for. */
+    /** The subtitle menu's button shows: there is a track besides Off, the server's subtitles, or a search for one. */
     val showsSubtitleMenu: Boolean
-        get() = subtitleTracks.size > 1 || sourceSubtitleTracks.isNotEmpty() || moreSubtitles.isNotEmpty() || subtitleSearch != null
+        get() = subtitleTracks.size > 1 || sourceSubtitleTracks.isNotEmpty() || subtitleSearch != null
 
     /**
      * The controls show more than the title and Back (where the platform's controls have them): the transport, the
@@ -256,9 +244,6 @@ data class PlayerUiState(
      * all there is to reach. Retry brings them back.
      */
     val showsPlaybackControls: Boolean get() = error == null
-
-    /** How many subtitles [moreSubtitles] holds in all, for the subtitle menu's More subtitles entry. */
-    val moreSubtitlesCount: String get() = moreSubtitles.sumOf { it.subtitles.size }.toString()
 
     /** What covers the middle of the video ([PlayerCentre]); null while nothing does. */
     val centre: PlayerCentre? = when {
@@ -543,13 +528,6 @@ data class TrackItem(
     val second: Boolean = false,
     val forced: Boolean = false,
 )
-
-/**
- * One language of [PlayerUiState.moreSubtitles]: its name ([label]; "Other" for subtitles that name no language by
- * code), how many subtitles it has ([count]) and those subtitles, each with the command that adds and selects it
- * ([PlayerCommand.AddSubtitle]). [key] opens its page ([PlayerCommand.OpenSubtitleLanguage]).
- */
-data class SubtitleLanguage(val key: String, val label: String, val count: String, val subtitles: List<OptionChoice>)
 
 /**
  * A level a swipe changed ([PlayerUiState.level]): the screen's brightness or the system's volume, at [fraction] (0 to

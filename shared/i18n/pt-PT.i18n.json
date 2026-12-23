@@ -2653,7 +2653,6 @@
     "menu": {
       "audio": "Áudio",
       "subtitles": "Legendas",
-      "moreSubtitles": "Mais legendas",
       "reset": "Repor",
       "subtitleDelayEarlier": "Atraso das legendas: adiantar",
       "subtitleDelayLater": "Atraso das legendas: atrasar",
@@ -2671,7 +2670,6 @@
       "second": "Segunda legenda",
       "showAsSecond": "Mostrar como segunda legenda",
       "removeSecond": "Remover segunda legenda",
-      "otherLanguage": "Outro",
       "mono": "Mono",
       "stereo": "Estéreo",
       "channels": {

@@ -62,12 +62,6 @@ interface PlayerSession {
     /** The subtitle shortcut hid the subtitles ([hidden]) or showed them again: no choice of track, none is kept. */
     fun onSubtitlesHidden(hidden: Boolean) {}
 
-    /**
-     * The user picked [SessionInfo.moreSubtitles]' subtitle at [url]: the session adds it to the file and selects it
-     * once the engine lists it, as a pick of the user's ([onTrackSelected]).
-     */
-    fun addSubtitle(url: String) {}
-
     /** The user turned auto-play of the next episode on or off in the player: [NextEpisode.autoplay] follows at once. */
     fun setAutoPlayNext(enabled: Boolean) {}
 
@@ -240,8 +234,6 @@ data class QueueEntry(
  * @param skipping what the player does with intros, recaps and credits ([SkipModes]); a change to the settings reaches
  *   it while the video plays.
  * @param videoClick what a click on the video does with a mouse, followed while the video plays as [skipping] is.
- * @param moreSubtitles the subtitles found for the open file and not added to it ([PlayerSession.addSubtitle]), in
- *   the order found; empty before the file opens and its subtitles are found.
  * @param local the video plays from a file on this device (a download): the info panel says so and shows no network.
  * @param live the playback is live: the title is, or the engine's reports say the open file is a live stream (while
  *   it can't seek in it, its duration grows past the first one reported or, without one, its position runs on; a
@@ -298,7 +290,6 @@ data class SessionInfo(
     val failure: PlaybackFailure? = null,
     val skipping: SkipModes = SkipModes(),
     val videoClick: VideoClickAction = VideoClickAction.PAUSE,
-    val moreSubtitles: List<ExternalSubtitle> = emptyList(),
     val live: Boolean = false,
     val liveWindow: LiveWindow? = null,
     val local: Boolean = false,
@@ -326,14 +317,6 @@ data class SessionInfo(
     val nextFailures: Int = 0,
     val connectionLost: Boolean = false,
 )
-
-/**
- * A subtitle file found for the open video and not part of it ([SessionInfo.moreSubtitles]): its [url] (which can
- * carry a key), its BCP 47 [language] when known and its [title] when it has one.
- */
-data class ExternalSubtitle(val url: String, val language: String?, val title: String?) {
-    override fun toString(): String = "ExternalSubtitle(url=<redacted>, language=$language, title=$title)"
-}
 
 /**
  * A live stream's rewind window: how far its HLS playlist reaches behind the live edge (the
