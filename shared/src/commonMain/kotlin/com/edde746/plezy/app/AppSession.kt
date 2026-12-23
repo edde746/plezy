@@ -1745,10 +1745,10 @@ class AppSession(
         deps = MetadataEditDeps(
             client = servers.manager::client,
             recentTags = { serverId, fieldId ->
-                profiles.active.value?.id?.ifEmpty { null }?.let { recentTags.recentTags(it, serverId, fieldId) }.orEmpty()
+                profiles.active.value?.let { recentTags.recentTags(it.id, serverId, fieldId) }.orEmpty()
             },
             addRecentTags = { tags, serverId, fieldId ->
-                profiles.active.value?.id?.ifEmpty { null }?.let { recentTags.addRecentTags(tags, it, serverId, fieldId) }
+                profiles.active.value?.let { recentTags.addRecentTags(tags, it.id, serverId, fieldId) }
             },
             notify = ::notify,
             close = { navigator.pop(it) },
