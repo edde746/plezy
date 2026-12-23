@@ -505,6 +505,31 @@ class DownloadsControllerTest {
     }
 
     @Test
+    fun deletingAShowWhoseEpisodeStillDownloadsLeavesItCancelledWhenAFileCannotBeDeleted() = runTest {
+        val dms = DmsHarness.create()
+        val downloader = FakeNativeDownloader()
+        val firstFile = "content://part-1.mkv"
+        val documents = DocumentTreeFake(failDeletes = setOf(firstFile))
+        documents.addEpisode(dms.storage, episode("e1", "show", "season"), firstFile, 2000)
+        val h = ControllerHarness(dms, downloader, managerOf = {
+            dms.manager(downloader = downloader, safStorage = documents, queueProcessorOverride = {})
+        }).also { harness = it }
+        h.controller.ensureInitialized()
+        // The first of its two files is stored, the second downloads.
+        h.seed(mapOf("srv:e1" to progress("srv:e1", DOWNLOADING)), mapOf("srv:e1" to episode("e1", "show", "season")))
+        dms.library.resetDownloadParts("srv:e1", 2)
+        dms.library.updateVideoFilePath("srv:e1", firstFile, stampDownloadedAt = false)
+        dms.library.updateBgTaskId("srv:e1", "t1")
+
+        val failure = runCatching { h.controller.deleteDownload("srv:show") }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException, "the refused document fails the deletion: $failure")
+        assertTrue("t1" in downloader.cancelledIds)
+        assertEquals(DownloadedMediaStatus.CANCELLED.code, dms.library.getDownloadedMedia("srv:e1")?.status)
+        until { h.controller.downloads["srv:e1"]?.status == DownloadedMediaStatus.CANCELLED }
+    }
+
+    @Test
     fun cancelDownloadIsANoOpWhenTheDownloadIsAbsent() = runTest {
         val c = harness().controller
         val before = c.changeCount()

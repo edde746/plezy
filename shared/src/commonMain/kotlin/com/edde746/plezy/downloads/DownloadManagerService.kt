@@ -1537,7 +1537,7 @@ class DownloadManagerService internal constructor(
                 val runtimeMs = ctx?.resolution?.transcode?.durationMs ?: metadata.metadataFor(globalKey)?.durationMs
                 val size = verifiedTranscodeSize(storedPath, runtimeMs)
                 if (size == null) {
-                    // A cancellation takes the file away while it is read.
+                    // A deletion takes the file away while it is read.
                     if (isCancelledOrDeleted(globalKey)) return
                     discardIncompleteTranscode(globalKey, storedPath, existingCheck)
                     return
@@ -2095,21 +2095,28 @@ class DownloadManagerService internal constructor(
     /**
      * Runs [body] with [globalKey] marked cancelling, after detaching and cancelling the row's task, ending its
      * supplementary downloads (no file lands behind a deletion) and discarding what its failed tasks kept and the file
-     * a completed one wrote that the row doesn't store yet.
+     * a completed one wrote that the row doesn't store yet. When that or [body] fails, an unfinished download is left
+     * cancelled, for the user to retry or delete: its task is gone.
      */
-    private suspend fun withCancellation(globalKey: String, reason: String, body: suspend () -> Unit) {
+    private suspend fun withCancellation(globalKey: String, body: suspend () -> Unit) {
         cancellingKeys += globalKey
         try {
             cancelDownloadTimers(globalKey)
             val taskId = database.getBgTaskId(globalKey)
             stopServerTranscode(globalKey, taskId)
             database.updateBgTaskId(globalKey, null)
-            cancelNativeTasksForGlobalKey(globalKey, includeTaskId = taskId, reason = reason)
+            cancelNativeTasksForGlobalKey(globalKey, includeTaskId = taskId, reason = "delete download")
             supplementaryDownloads[globalKey]?.cancelAndJoin()
             discardFailedTasks(globalKey, failedTasks(globalKey))
             if (taskId != null) discardUnrecordedFile(globalKey, taskId)
             pendingDownloadContext.remove(globalKey)
             body()
+        } catch (e: Throwable) {
+            withContext(NonCancellable) {
+                val status = database.getDownloadedMedia(globalKey)?.downloadStatus
+                if (status == QUEUED || status == DOWNLOADING || status == PAUSED) markCancelled(globalKey)
+            }
+            throw e
         } finally {
             cancellingKeys -= globalKey
         }
@@ -2117,7 +2124,7 @@ class DownloadManagerService internal constructor(
 
     /**
      * Deletes the file task [taskId] completed when the row doesn't store it: the completion was still on its way. A
-     * file that stays fails the cancellation with the task attached again, so another try finds it.
+     * file that stays fails the deletion with the task attached again, so another try finds it.
      */
     private suspend fun discardUnrecordedFile(globalKey: String, taskId: String) {
         val downloader = downloader ?: return
@@ -2133,25 +2140,16 @@ class DownloadManagerService internal constructor(
         }
     }
 
-    /** Cancels a download; it stays, out of the queue, for the user to retry or delete. */
-    suspend fun cancelDownload(globalKey: String) = withCancellation(globalKey, "user cancellation") { markCancelled(globalKey) }
-
     private suspend fun markCancelled(globalKey: String) {
         transitionStatus(globalKey, CANCELLED)
         database.removeFromQueue(globalKey)
-    }
-
-    /** Cancels the download, then deletes it with every file it wrote ([deleteDownload]). */
-    suspend fun cancelAndRemoveDownload(globalKey: String) {
-        cancelDownload(globalKey)
-        deleteDownload(globalKey)
     }
 
     /**
      * Deletes a download with its files, cached metadata and row. A file that stays fails it before the row goes, so a
      * retry finds the download.
      */
-    suspend fun deleteDownload(globalKey: String) = withCancellation(globalKey, "delete download") {
+    suspend fun deleteDownload(globalKey: String) = withCancellation(globalKey) {
         val parsed = parseGlobalKey(globalKey)
         if (parsed == null) {
             ledger.deleteDownloadRowAndRelease(globalKey)
