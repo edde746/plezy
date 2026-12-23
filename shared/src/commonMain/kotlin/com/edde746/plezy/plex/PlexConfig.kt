@@ -18,7 +18,6 @@ data class PlexConfig(
     val deviceName: String? = null,
     /** Hardware model identifier (`AppleTV11,1`), header-sanitized. */
     val model: String? = null,
-    val machineIdentifier: String? = null,
     val languageCode: String? = null,
 ) {
     val headers: Map<String, String>

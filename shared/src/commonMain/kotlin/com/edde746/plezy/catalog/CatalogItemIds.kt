@@ -2,6 +2,7 @@ package com.edde746.plezy.catalog
 
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.putOpt
 import com.edde746.plezy.trackers.ratings.TitleIds
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject

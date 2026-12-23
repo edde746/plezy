@@ -1078,7 +1078,7 @@ class PlexClientPlaybackTest {
 
     @Test
     fun `fetchInstantMix propagates a failed station play queue as a typed error issue 2141`() = runTest {
-        val client = testPlexClient({ respond("boom", HttpStatusCode.InternalServerError) }, machineIdentifier = "machine-1")
+        val client = testPlexClient({ respond("boom", HttpStatusCode.InternalServerError) })
 
         assertEquals(500, assertFailsWith<MediaServerHttpException> { client.fetchInstantMix("track-1", 100) }.statusCode)
     }
@@ -1178,22 +1178,6 @@ class PlexClientPlaybackTest {
         assertEquals("/library/metadata/track-1", refetch.url.encodedPath)
         assertEquals("1", refetch.query("checkFiles"))
         assertEquals("1", refetch.query("includeStreams"))
-    }
-
-    @Test
-    fun `offline lyrics read the cached row only and never refetch it`() = runTest {
-        val store = MemoryApiCacheStore().apply {
-            seed("""{"MediaContainer":{"Metadata":[{"ratingKey":"track-1","type":"track"}]}}""", "/library/metadata/track-1")
-        }
-        val requests = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ request ->
-            requests += request
-            jsonResponse("{}", 404)
-        }, store = store)
-        client.isOfflineMode = true
-
-        assertNull(client.fetchLyrics(item("track-1", MediaKind.TRACK)))
-        assertEquals(emptyList(), requests.map { it.url.encodedPath })
     }
 
     // Playback extras and credits detection.

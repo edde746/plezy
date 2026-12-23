@@ -431,7 +431,7 @@ class AppServers internal constructor(
     private fun <T> Flow<T>.current(initial: T): StateFlow<T> = stateIn(scope, SharingStarted.Eagerly, initial)
 
     /**
-     * Stops everything: the profiles' work, the stores and the push channels at once; the servers' clients drain in the
+     * Stops everything: the profiles' work, the stores and the push channels at once; the servers' clients close in the
      * background. Later calls do nothing.
      */
     fun close() {

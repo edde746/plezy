@@ -1243,10 +1243,9 @@ class MultiServerManager(
         return client
     }
 
-    /** Disconnects every server now; the clients drain for 2 s in the background. */
+    /** Disconnects every server now and closes its clients ([closeLater]). */
     fun disconnectAll() {
-        val detached = detachAllClients()
-        scope.launch { closeAll(detached, 2.seconds) }
+        detachAllClients().forEach(::closeLater)
     }
 
     private fun detachAllClients(): Set<MediaBackend> {
@@ -1285,16 +1284,16 @@ class MultiServerManager(
 
     /**
      * The app's exit: completes the flows without a last snapshot (an empty one would flip the still-visible UI to
-     * offline), stops the manager's work, then drains every client for up to [drainTimeout].
+     * offline), stops the manager's work, then closes every client ([closeLater]) and waits for that.
      */
-    suspend fun shutdown(drainTimeout: Duration = 5.seconds) {
+    suspend fun shutdown() {
         closeFlows()
         val detached = detachAllClients()
         work.cancel()
-        closeAll(detached, drainTimeout)
+        detached.map(::closeLater).joinAll()
     }
 
-    /** Disconnects every server (the clients drain in the background), stops the manager's work, completes the flows. */
+    /** Disconnects every server, stops the manager's work, completes the flows. */
     fun dispose() {
         disconnectAll()
         closeFlows()
@@ -1310,23 +1309,8 @@ class MultiServerManager(
         statusEvents.emit(LinkedHashMap(serverStatus))
     }
 
-    private fun closeLater(client: MediaBackend) {
-        scope.launch { closeClient(client) }
-    }
-
-    private suspend fun closeClient(client: MediaBackend, drainTimeout: Duration = 2.seconds) {
-        try {
-            client.closeGracefully(drainTimeout)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "Closing the client of ${client.serverId} failed" }
-        }
-    }
-
-    private suspend fun closeAll(detached: Collection<MediaBackend>, drainTimeout: Duration) = coroutineScope {
-        for (client in detached) launch { closeClient(client, drainTimeout) }
-    }
+    /** Closes [client] behind the work already queued, so that a playback's last report still goes out. */
+    private fun closeLater(client: MediaBackend): Job = scope.launch { client.close() }
 
     private data class PlexAccountRef(val id: String, val user: PlexTvUser)
 

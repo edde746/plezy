@@ -9,8 +9,8 @@ import com.edde746.plezy.plex.PlexClient
 import com.edde746.plezy.plex.PlexMetadataType
 import com.edde746.plezy.plex.PlexTagChange
 import com.edde746.plezy.plex.fetchEditableItem
+import com.edde746.plezy.plex.fetchFilterValues
 import com.edde746.plezy.plex.getAvailableArtwork
-import com.edde746.plezy.plex.getFilterValues
 import com.edde746.plezy.plex.getLibraryFilters
 import com.edde746.plezy.plex.getMetadataPrefs
 import com.edde746.plezy.plex.setArtworkFromUrl
@@ -104,7 +104,7 @@ class PlexMetadataEditAdapter(override val client: PlexClient) : MetadataEditAda
         return try {
             val filter = client.getLibraryFilters(sectionId.toString()).firstOrNull { it.filter == filterName }
             if (filter == null || filter.key.isEmpty()) return emptyList()
-            client.getFilterValues(filter.key).map { it.title }.filter { it.isNotEmpty() }
+            client.fetchFilterValues(filter.key).map { it.title }.filter { it.isNotEmpty() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

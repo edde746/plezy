@@ -11,9 +11,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
@@ -48,8 +46,7 @@ class ApiCacheRepositoryTest {
         cache.put("srv", "/b", body("b"))
         cache.pin("srv", "/a")
         cache.put("srv", "/a", body("a2"))
-        assertTrue(cache.isPinned("srv", "/a"))
-        assertFalse(cache.isPinned("srv", "/b"))
+        assertEquals(listOf("srv:/a"), cache.pinnedRows().map { it.key })
 
         cache.clearVolatile()
         assertEquals(body("a2"), cache.get("srv", "/a"))
@@ -59,7 +56,6 @@ class ApiCacheRepositoryTest {
     @Test
     fun pinningARowNotCachedDoesNothing() = runTest {
         cache.pin("srv", "/missing")
-        assertFalse(cache.isPinned("srv", "/missing"))
         assertEquals(emptyList(), cache.pinnedRows())
     }
 
@@ -79,15 +75,7 @@ class ApiCacheRepositoryTest {
     }
 
     @Test
-    fun clearAllRemovesPinnedRowsToo() = runTest {
-        cache.put("srv", "/a", body("a"))
-        cache.pin("srv", "/a")
-        cache.clearAll()
-        assertNull(cache.get("srv", "/a"))
-    }
-
-    @Test
-    fun pinnedRowsListsOnePrefixOrAll() = runTest {
+    fun pinnedRowsListsThePinnedRowsOfEveryServer() = runTest {
         cache.put("srv", "/library/metadata/1", body("1"))
         cache.put("srv", "/library/metadata/2", body("2"))
         cache.put("srv2", "/library/metadata/3", body("3"))
@@ -95,13 +83,12 @@ class ApiCacheRepositoryTest {
         cache.pin("srv2", "/library/metadata/3")
         clock.now += 1
 
-        val rows = cache.pinnedRows("srv")
-        assertEquals(listOf("srv:/library/metadata/1"), rows.map { it.key })
-        assertEquals("srv", rows.single().cacheServerId)
-        assertEquals("/library/metadata/1", rows.single().endpoint)
-        assertEquals(clock.now - 1, rows.single().cachedAt)
-        assertEquals(body("1"), Json.parseToJsonElement(rows.single().data))
-        assertEquals(setOf("srv:/library/metadata/1", "srv2:/library/metadata/3"), cache.pinnedRows().map { it.key }.toSet())
+        val rows = cache.pinnedRows()
+        assertEquals(setOf("srv:/library/metadata/1", "srv2:/library/metadata/3"), rows.map { it.key }.toSet())
+        val row = rows.first { it.cacheServerId == "srv" }
+        assertEquals("/library/metadata/1", row.endpoint)
+        assertEquals(clock.now - 1, row.cachedAt)
+        assertEquals(body("1"), Json.parseToJsonElement(row.data))
     }
 
     @Test

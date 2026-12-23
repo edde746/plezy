@@ -16,21 +16,19 @@ import kotlinx.coroutines.launch
 
 /**
  * One media server's external ids ([MediaBackend.fetchExternalIds]) for one signed-in user. An item's cached detail row
- * answers first ([cached], read anew at each ask and never kept here); while [offline] that is the only answer, the rest
- * have no ids and nothing is fetched or kept. Otherwise ids fetched in the last [PLAYBACK_METADATA_CACHE_FRESHNESS]
- * answer at once and an item already being fetched shares that fetch. Every other item goes out in one [fetch] in
- * [scope] with the rest asked by the time it starts, at most [BATCH_SIZE] items a fetch; items asked while it runs go
- * out together in the next one. A fetch that fails fails the items it carried and keeps nothing, so they are fetched
- * again when next asked. [forget] drops an item's answer, and that of a fetch of it still running. Once [scope] ends or
- * [close] (the client closed) every ask still waiting, and every later one, fails with a cancelled
- * [MediaServerHttpException], never cancelling its caller.
+ * answers first ([cached], read anew at each ask and never kept here). Ids fetched in the last
+ * [PLAYBACK_METADATA_CACHE_FRESHNESS] answer at once and an item already being fetched shares that fetch. Every other
+ * item goes out in one [fetch] in [scope] with the rest asked by the time it starts, at most [BATCH_SIZE] items a
+ * fetch; items asked while it runs go out together in the next one. A fetch that fails fails the items it carried and
+ * keeps nothing, so they are fetched again when next asked. [forget] drops an item's answer, and that of a fetch of it
+ * still running. Once [scope] ends or [close] (the client closed) every ask still waiting, and every later one, fails
+ * with a cancelled [MediaServerHttpException], never cancelling its caller.
  *
  * [fetch] answers the items it is given; an item missing from its answer has no ids.
  */
 internal class ExternalIdLookup(
     private val scope: CoroutineScope,
     private val cached: suspend (itemId: String) -> ExternalIds?,
-    private val offline: () -> Boolean,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
     private val fetch: suspend (itemIds: List<String>) -> Map<String, ExternalIds>,
 ) {
@@ -52,7 +50,6 @@ internal class ExternalIdLookup(
         val hit = cached(itemId)
         if (isClosed()) throw closedFailure(CancellationException(CLOSED))
         if (hit != null) return hit
-        if (offline()) return ExternalIds()
         return answers(listOf(itemId)).getValue(itemId).await()
     }
 
@@ -63,7 +60,6 @@ internal class ExternalIdLookup(
     suspend fun getAll(itemIds: Collection<String>): Map<String, ExternalIds> {
         val answers = HashMap<String, ExternalIds>(itemIds.size)
         val asked = ArrayList<String>()
-        val offline = offline()
         var failures = 0
         var failure: Exception? = null
         for (id in itemIds) {
@@ -77,11 +73,7 @@ internal class ExternalIdLookup(
                 failure = e
                 continue
             }
-            when {
-                hit != null -> answers[id] = hit
-                offline -> answers[id] = ExternalIds()
-                else -> asked += id
-            }
+            if (hit != null) answers[id] = hit else asked += id
         }
         if (isClosed()) return emptyMap()
         for ((id, answer) in answers(asked)) {

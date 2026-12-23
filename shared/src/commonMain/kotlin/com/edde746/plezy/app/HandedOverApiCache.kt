@@ -40,13 +40,7 @@ internal class HandedOverApiCache(private val clock: Clock) : ApiCacheStore {
         lock.withLock { rows[key(cacheServerId, endpoint)]?.pinned = true }
     }
 
-    override suspend fun isPinned(cacheServerId: String, endpoint: String): Boolean =
-        lock.withLock { rows[key(cacheServerId, endpoint)]?.pinned ?: false }
-
-    override suspend fun pinnedRows(cacheServerId: String?): List<ApiCacheRow> =
-        rowsWhere { row, key -> row.pinned && (cacheServerId == null || key.startsWith("$cacheServerId:")) }
-
-    override suspend fun clearAll() = lock.withLock { rows.clear() }
+    override suspend fun pinnedRows(): List<ApiCacheRow> = rowsWhere { row, _ -> row.pinned }
 
     override suspend fun rowsMatching(keyPrefix: String, keySuffix: String): List<ApiCacheRow> =
         rowsWhere { _, key -> key.startsWith(keyPrefix) && key.endsWith(keySuffix) }

@@ -24,7 +24,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -35,8 +34,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 
 class JellyfinClientTest {
     private val data = testData()
@@ -65,8 +62,8 @@ class JellyfinClientTest {
     // Both auth headers on every request, Content-Type exactly application/json.
     @Test fun everyRequestCarriesBothAuthHeaders() = runTest {
         val server = JellyfinTestServer { publicInfo() }
-        client(server).getMachineIdentifier()
-        val headers = server.single("/System/Info/Public").headers
+        client(server).checkHealth()
+        val headers = server.requests.single().headers
         assertEquals("MediaBrowser Client=\"Plezy%20Linux\", Device=\"Test%20Box\", DeviceId=\"dev-1\", Version=\"1.2.3\", Token=\"tok-abc\"", headers["Authorization"])
         assertEquals("tok-abc", headers["X-Emby-Token"])
         assertEquals("application/json", headers["Accept"])
@@ -92,13 +89,6 @@ class JellyfinClientTest {
         assertTrue(emby.capabilities.continueWatchingRemoval)
     }
 
-    // Machine identifier.
-    @Test fun machineIdentifierFallsBackToTheStoredId() = runTest {
-        assertEquals("srv-live", client(JellyfinTestServer { publicInfo("srv-live") }).getMachineIdentifier())
-        assertEquals("machine-1", client(JellyfinTestServer { FakeResponse(500) }).getMachineIdentifier())
-        assertEquals("machine-1", client(JellyfinTestServer { throw IOException("down") }).getMachineIdentifier())
-    }
-
     @Test fun theTokenAndEveryUrlAreRedactedBeforeTheFirstRequest() = runTest {
         val line = "token tok-redact-1 at https://primary.jf-redact.example/Items and https://lan.jf-redact.example:8096/Items"
         val secrets = listOf("tok-redact-1", "primary.jf-redact.example", "lan.jf-redact.example")
@@ -112,7 +102,7 @@ class JellyfinClientTest {
         LogRedaction.clear()
         try {
             assertTrue(secrets.all { it in LogRedaction.redactLiterals(line) }, "nothing is redacted before the client exists")
-            client(server, connection).getMachineIdentifier()
+            client(server, connection).checkHealth()
         } finally {
             LogRedaction.clear()
         }
@@ -284,26 +274,6 @@ class JellyfinClientTest {
     }
 
     // External ids.
-
-    @Test fun offlineOnlyCachedRowsAnswerExternalIdsAndNothingIsKeptForWhenTheServerIsBack() = runTest {
-        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[{"Id":"item-2","ProviderIds":{"Tmdb":"2"}}]}""") }
-        val jellyfin = client(server)
-        server.store.put(
-            jellyfin.cacheServerId,
-            "/Users/user-1/Items/item-1",
-            Json.parseToJsonElement("""{"Id":"item-1","Type":"Movie","ProviderIds":{"Tmdb":"1"}}""").jsonObject,
-        )
-        server.store.now = { 60.minutes.inWholeMilliseconds }
-        jellyfin.isOfflineMode = true
-
-        assertEquals(mapOf("item-1" to ExternalIds(tmdb = 1), "item-2" to ExternalIds()), jellyfin.fetchExternalIds(listOf("item-1", "item-2")))
-        assertFalse(jellyfin.fetchExternalIds("item-2").hasAny)
-        assertTrue(server.requests.isEmpty(), "offline asks the server nothing")
-
-        jellyfin.isOfflineMode = false
-        assertEquals(2, jellyfin.fetchExternalIds("item-2").tmdb)
-        assertEquals(listOf("/Items"), server.requests.map { it.path })
-    }
 
     @Test fun closingTheClientFailsItsExternalIdAsksWithoutCancellingTheirCallers() = runTest {
         val server = JellyfinTestServer { awaitCancellation() }

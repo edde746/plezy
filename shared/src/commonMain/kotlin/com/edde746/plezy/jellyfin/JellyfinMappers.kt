@@ -61,7 +61,7 @@ class JellyfinImageAbsolutizer(val baseUrl: String) {
 
         /** [url] with query parameter [name] set to [value] (replacing an existing one), the rest kept as written. */
         fun setQueryParam(url: String, name: String, value: String): String =
-            withQuery(url, name) { it + (UriComponent.encode(name) + "=" + JellyfinUrls.queryComponent(value)) }
+            withQuery(url, name) { it + (UriComponent.encode(name) + "=" + UriComponent.encodeForm(value)) }
 
         /** [url] without query parameter [name] (every occurrence), the rest kept as written; no `?` when none is left. */
         fun removeQueryParam(url: String, name: String): String = withQuery(url, name) { it }
@@ -119,20 +119,14 @@ internal data class JellyfinStreamFields(
             languageCode = s.str("Language"),
             title = s.str("Title"),
             displayTitle = s.str("DisplayTitle"),
-            isDefault = flexibleBool(s["IsDefault"]),
-            isForced = flexibleBool(s["IsForced"]),
+            isDefault = s["IsDefault"].flexibleBool() == true,
+            isForced = s["IsForced"].flexibleBool() == true,
             isExternalFile = s.bool("IsExternal") == true,
             usesExternalDelivery = s.str("DeliveryMethod")?.lowercase() == "external",
             deliveryUrl = s.str("DeliveryUrl"),
             channels = s["Channels"].flexibleLong()?.toInt(),
-            frameRate = flexibleDouble(s["RealFrameRate"]) ?: flexibleDouble(s["AverageFrameRate"]),
+            frameRate = s["RealFrameRate"].flexibleDouble() ?: s["AverageFrameRate"].flexibleDouble(),
         )
-
-        private fun flexibleBool(e: kotlinx.serialization.json.JsonElement?): Boolean =
-            (e as? JsonPrimitive)?.content?.lowercase().let { it == "true" || it == "1" }
-
-        private fun flexibleDouble(e: kotlinx.serialization.json.JsonElement?): Double? =
-            (e as? JsonPrimitive)?.content?.toDoubleOrNull()
     }
 }
 

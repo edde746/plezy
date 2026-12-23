@@ -223,7 +223,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
     )
 
     private fun intSetting(id: String, label: String, dto: JsonObject, summary: String? = null) =
-        SubscriptionSetting(id = id, label = label, summary = summary, type = "int", value = flexibleInt(dto[id]) ?: 0, minimum = 0)
+        SubscriptionSetting(id = id, label = label, summary = summary, type = "int", value = dto[id].flexibleInt() ?: 0, minimum = 0)
 
     private fun boolSetting(id: String, label: String, dto: JsonObject) =
         SubscriptionSetting(id = id, label = label, type = "bool", value = dto.bool(id) == true)

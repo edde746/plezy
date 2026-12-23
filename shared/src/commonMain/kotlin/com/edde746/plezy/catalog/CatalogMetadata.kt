@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog
 
+import com.edde746.plezy.model.putOpt
 import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.serialization.json.JsonObject

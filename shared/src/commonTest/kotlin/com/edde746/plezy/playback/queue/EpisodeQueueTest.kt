@@ -342,7 +342,6 @@ class EpisodeQueueTest {
                 if (request.url.encodedPath == "/playQueues") jsonResponse(showQueueJson) else jsonResponse(windowJson)
             },
             environment = PlexClientEnvironment(specialsOrdering = { SpecialsOrdering.AIR_DATE }),
-            machineIdentifier = "machine-1",
         )
         val stale = jfEpisode("other", seriesId = "series-A")
         playback.setPlaybackFromLocalQueue(LocalPlayQueue(listOf(stale), currentIndex = 0), contextKey = "series-A")
@@ -357,7 +356,7 @@ class EpisodeQueueTest {
         assertEquals("POST /playQueues", create)
         assertEquals("/library/metadata/ep-2", createParams["key"])
         assertEquals("0", createParams["shuffle"])
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", createParams["uri"])
+        assertEquals("server://server-1/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", createParams["uri"])
 
         // The queue's windows come from the server, around the playing entry.
         queue.onItemChanged(playback.loadedItems[2])
@@ -391,7 +390,7 @@ class EpisodeQueueTest {
 
     @Test
     fun aFailedPlexShowQueueClearsTheStaleQueueAndLeavesTheSeriesFallback() = runTest {
-        val client = testPlexClient({ jsonResponse("boom", status = 500) }, machineIdentifier = "machine-1")
+        val client = testPlexClient({ jsonResponse("boom", status = 500) })
         playback.setPlaybackFromLocalQueue(LocalPlayQueue(listOf(jfEpisode("other", seriesId = "series-A")), currentIndex = 0), contextKey = "series-A")
 
         queue(client).ensurePlexShowQueue(plexShowEpisode("ep-2"))
@@ -452,7 +451,7 @@ class EpisodeQueueTest {
      * `/allLeaves` with an episode as `key`. Any other request is a 404.
      */
     private fun recordedShowServer(ordering: SpecialsOrdering): MediaBackend {
-        val metadata = "server://machine-1/com.plexapp.plugins.library/library/metadata/"
+        val metadata = "server://server-1/com.plexapp.plugins.library/library/metadata/"
         var queued = emptyList<String>()
         var selected = 0
         fun queueJson() = """{"MediaContainer":{"playQueueID":42,"playQueueVersion":1,"playQueueSelectedItemID":${900 + selected},""" +
@@ -484,7 +483,6 @@ class EpisodeQueueTest {
                 }
             },
             environment = PlexClientEnvironment(specialsOrdering = { ordering }),
-            machineIdentifier = "machine-1",
         )
     }
 

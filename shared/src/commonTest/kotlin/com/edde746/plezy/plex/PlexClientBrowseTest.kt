@@ -630,23 +630,6 @@ class PlexClientBrowseTest {
     }
 
     @Test
-    fun `offline extras read the cache only and a miss is no extras`() = runTest {
-        val store = MemoryApiCacheStore()
-        store.seedExtras("cached")
-        var requests = 0
-        val client = testPlexClient({
-            requests++
-            jsonResponse(container(trailer("network", "Network")))
-        }, store)
-        client.isOfflineMode = true
-
-        assertEquals(listOf("cached"), client.fetchExtras("42").map { it.id })
-        assertEquals(emptyList(), client.fetchExtras("7"))
-        assertEquals(0, requests)
-        client.close()
-    }
-
-    @Test
     fun `a cancelled caller stops a long row mapping at the next row`() = runTest {
         val client = testPlexClient({ jsonResponse("{}") })
         fun movie(number: Int) = mapOf("ratingKey" to JsonPrimitive("$number"), "type" to JsonPrimitive("movie"), "title" to JsonPrimitive("Movie $number"))

@@ -9,7 +9,7 @@ import com.edde746.plezy.model.MediaReviewsVisibility
 import com.edde746.plezy.model.SubtitleAccessibilityPreference
 import com.edde746.plezy.model.SubtitlePlaybackMode
 import com.edde746.plezy.model.WatchedIndicatorScope
-import com.edde746.plezy.plex.flexBoolOrNull
+import com.edde746.plezy.model.flexBoolOrNull
 import com.edde746.plezy.plex.flexInt
 import com.edde746.plezy.plex.stringOrNull
 import kotlinx.serialization.json.JsonArray

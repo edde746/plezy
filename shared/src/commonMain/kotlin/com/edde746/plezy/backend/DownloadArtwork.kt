@@ -1,6 +1,7 @@
 package com.edde746.plezy.backend
 
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.net.UriComponent
 
 /**
  * The storage key of an artwork path or URL, made as Plezy's earlier releases made it so the artwork they saved keeps
@@ -25,7 +26,7 @@ fun artworkStorageKey(pathOrUrl: String): String {
     val hadToken = parameters.remove("api_key") != null
     if (parameters.isEmpty()) return uri.toString(if (hadToken) null else normalizeComponent(query, ::isQueryChar))
     val rebuilt = parameters.entries.joinToString("&") { (name, value) ->
-        if (value.isEmpty()) encodeQueryComponent(name) else "${encodeQueryComponent(name)}=${encodeQueryComponent(value)}"
+        if (value.isEmpty()) UriComponent.encodeForm(name) else "${UriComponent.encodeForm(name)}=${UriComponent.encodeForm(value)}"
     }
     return uri.toString(rebuilt)
 }
@@ -246,17 +247,6 @@ private fun decodeQueryComponent(value: String): String {
         i++
     }
     return output.decodeToString(0, size)
-}
-
-private fun encodeQueryComponent(value: String): String = buildString {
-    for (byte in value.encodeToByteArray()) {
-        val c = (byte.toInt() and 0xFF).toChar()
-        when {
-            c.code < 0x80 && isUnreserved(c) -> append(c)
-            c == ' ' -> append('+')
-            else -> appendEscape(byte.toInt() and 0xFF)
-        }
-    }
 }
 
 /**

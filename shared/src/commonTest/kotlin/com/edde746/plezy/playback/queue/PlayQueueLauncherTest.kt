@@ -47,7 +47,6 @@ class PlayQueueLauncherTest {
             requests += Request("${request.method.value} ${request.url.encodedPath}", request.url.parameters.names().associateWith { request.url.parameters[it] })
             handler(request)
         },
-        machineIdentifier = "machine-1",
     )
 
     private fun TestScope.launcher(
@@ -101,7 +100,7 @@ class PlayQueueLauncherTest {
         // The server expands a section's shows to their episodes; one URI covers movie and show libraries.
         val create = requests.single()
         assertEquals("POST /playQueues", create.call)
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/sections/2/all", create.params["uri"])
+        assertEquals("server://server-1/com.plexapp.plugins.library/library/sections/2/all", create.params["uri"])
         assertEquals("1", create.params["shuffle"])
         assertEquals(73, playback.playQueueId)
         assertEquals("ep-9", played.single().first.id)
@@ -319,7 +318,7 @@ class PlayQueueLauncherTest {
 
         assertEquals(PlayQueueResult.Success, result)
         assertEquals(listOf("POST /playQueues", "GET /playQueues/73"), requests.map { it.call })
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/sections/1/folder?parent=9", requests.first().params["uri"])
+        assertEquals("server://server-1/com.plexapp.plugins.library/library/sections/1/folder?parent=9", requests.first().params["uri"])
         assertEquals("late", played.single().first.id)
         assertEquals("/library/sections/1/folder?parent=9", playback.shuffleContextKey)
     }
@@ -357,7 +356,7 @@ class PlayQueueLauncherTest {
         val result = launcher(client).launchShuffledShow(season).await()
 
         assertEquals(PlayQueueResult.Success, result)
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", requests.single().params["uri"])
+        assertEquals("server://server-1/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", requests.single().params["uri"])
         assertEquals("1", requests.single().params["shuffle"])
         val item = played.single().first
         assertEquals(TEST_SERVER_ID, item.serverId)

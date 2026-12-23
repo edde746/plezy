@@ -26,6 +26,9 @@ import com.edde746.plezy.model.PersonCredit
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.classifyMediaDisplayColor
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
+import com.edde746.plezy.model.objectList
 import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException

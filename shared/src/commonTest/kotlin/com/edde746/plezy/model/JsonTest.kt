@@ -11,7 +11,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class JsonTest {
@@ -23,32 +22,32 @@ class JsonTest {
     private fun obj(vararg pairs: Pair<String, JsonElement>) = JsonObject(pairs.toMap())
 
     @Test
-    fun flexibleIntParsesIntsTruncatesDoublesAndParsesNumericStrings() {
-        assertEquals(42, flexibleInt(p(42)))
-        assertEquals(0, flexibleInt(p(0)))
-        assertEquals(-7, flexibleInt(p(-7)))
-        assertEquals(3, flexibleInt(p(3.9)))
-        assertEquals(-3, flexibleInt(p(-3.9)))
-        assertEquals(123, flexibleInt(p("123")))
-        assertEquals(-45, flexibleInt(p("-45")))
+    fun flexIntParsesIntsTruncatesDoublesAndParsesNumericStrings() {
+        assertEquals(42, p(42).flexibleInt())
+        assertEquals(0, p(0).flexibleInt())
+        assertEquals(-7, p(-7).flexibleInt())
+        assertEquals(3, p(3.9).flexibleInt())
+        assertEquals(-3, p(-3.9).flexibleInt())
+        assertEquals(123, p("123").flexibleInt())
+        assertEquals(-45, p("-45").flexibleInt())
     }
 
     @Test
-    fun flexibleIntReturnsNullForUnparseableOrUnsupported() {
-        assertNull(flexibleInt(p("abc")))
-        assertNull(flexibleInt(p("12abc")))
-        assertNull(flexibleInt(p("")))
-        assertNull(flexibleInt(null))
-        assertNull(flexibleInt(JsonNull))
-        assertNull(flexibleInt(p(true)))
-        assertNull(flexibleInt(arr(p(1))))
-        assertNull(flexibleInt(obj("a" to p(1))))
+    fun flexIntReturnsNullForUnparseableOrUnsupported() {
+        assertNull(p("abc").flexibleInt())
+        assertNull(p("12abc").flexibleInt())
+        assertNull(p("").flexibleInt())
+        assertNull(null.flexibleInt())
+        assertNull(JsonNull.flexibleInt())
+        assertNull(p(true).flexibleInt())
+        assertNull(arr(p(1)).flexibleInt())
+        assertNull(obj("a" to p(1)).flexibleInt())
     }
 
     @Test
-    fun flexibleLongKeepsValuesPastIntRange() {
-        assertEquals(4_000_000_000L, flexibleLong(p(4_000_000_000L)))
-        assertEquals(4_000_000_000L, flexibleLong(p("4000000000")))
+    fun flexLongKeepsValuesPastIntRange() {
+        assertEquals(4_000_000_000L, p(4_000_000_000L).flexibleLong())
+        assertEquals(4_000_000_000L, p("4000000000").flexibleLong())
     }
 
     @Test
@@ -61,56 +60,56 @@ class JsonTest {
     }
 
     @Test
-    fun flexibleBoolMapsBoolsOnesAndTrueStrings() {
-        assertTrue(flexibleBool(p(true)))
-        assertFalse(flexibleBool(p(false)))
-        assertTrue(flexibleBool(p(1)))
-        assertFalse(flexibleBool(p(0)))
-        assertFalse(flexibleBool(p(2)))
-        assertFalse(flexibleBool(p(-1)))
-        assertTrue(flexibleBool(p("1")))
-        assertTrue(flexibleBool(p("true")))
-        assertTrue(flexibleBool(p("TRUE")))
-        assertFalse(flexibleBool(p("0")))
-        assertFalse(flexibleBool(p("false")))
-        assertFalse(flexibleBool(p("")))
-        assertFalse(flexibleBool(null))
-        assertFalse(flexibleBool(p(1.0)))
-        assertFalse(flexibleBool(emptyObject))
+    fun flexBoolMapsBoolsOnesAndTrueStrings() {
+        assertTrue(p(true).flexBool())
+        assertFalse(p(false).flexBool())
+        assertTrue(p(1).flexBool())
+        assertFalse(p(0).flexBool())
+        assertFalse(p(2).flexBool())
+        assertFalse(p(-1).flexBool())
+        assertTrue(p("1").flexBool())
+        assertTrue(p("true").flexBool())
+        assertTrue(p("TRUE").flexBool())
+        assertFalse(p("0").flexBool())
+        assertFalse(p("false").flexBool())
+        assertFalse(p("").flexBool())
+        assertFalse(null.flexBool())
+        assertFalse(p(1.0).flexBool())
+        assertFalse(emptyObject.flexBool())
     }
 
     @Test
-    fun flexibleBoolNullableReturnsNullForMissingAndUnsupported() {
-        assertEquals(true, flexibleBoolNullable(p(true)))
-        assertEquals(false, flexibleBoolNullable(p(false)))
-        assertEquals(true, flexibleBoolNullable(p(1)))
-        assertEquals(false, flexibleBoolNullable(p(0)))
-        assertEquals(false, flexibleBoolNullable(p(2)))
-        assertEquals(true, flexibleBoolNullable(p("1")))
-        assertEquals(true, flexibleBoolNullable(p("true")))
-        assertEquals(true, flexibleBoolNullable(p("TRUE")))
-        assertEquals(false, flexibleBoolNullable(p("0")))
-        assertEquals(false, flexibleBoolNullable(p("false")))
-        assertEquals(false, flexibleBoolNullable(p("FALSE")))
-        assertNull(flexibleBoolNullable(null))
-        assertNull(flexibleBoolNullable(JsonNull))
-        assertNull(flexibleBoolNullable(p(1.0)))
-        assertNull(flexibleBoolNullable(emptyObject))
+    fun flexBoolOrNullReturnsNullForMissingAndUnsupported() {
+        assertEquals(true, p(true).flexBoolOrNull())
+        assertEquals(false, p(false).flexBoolOrNull())
+        assertEquals(true, p(1).flexBoolOrNull())
+        assertEquals(false, p(0).flexBoolOrNull())
+        assertEquals(false, p(2).flexBoolOrNull())
+        assertEquals(true, p("1").flexBoolOrNull())
+        assertEquals(true, p("true").flexBoolOrNull())
+        assertEquals(true, p("TRUE").flexBoolOrNull())
+        assertEquals(false, p("0").flexBoolOrNull())
+        assertEquals(false, p("false").flexBoolOrNull())
+        assertEquals(false, p("FALSE").flexBoolOrNull())
+        assertNull(null.flexBoolOrNull())
+        assertNull(JsonNull.flexBoolOrNull())
+        assertNull(p(1.0).flexBoolOrNull())
+        assertNull(emptyObject.flexBoolOrNull())
     }
 
     @Test
-    fun flexibleDoubleParsesNumbersAndNumericStrings() {
-        assertEquals(1.5, flexibleDouble(p(1.5)))
-        assertEquals(2.0, flexibleDouble(p(2)))
-        assertEquals(0.0, flexibleDouble(p(0)))
-        assertEquals(3.14, flexibleDouble(p("3.14")))
-        assertEquals(-2.5, flexibleDouble(p("-2.5")))
-        assertEquals(7.0, flexibleDouble(p("7")))
-        assertNull(flexibleDouble(p("abc")))
-        assertNull(flexibleDouble(p("")))
-        assertNull(flexibleDouble(null))
-        assertNull(flexibleDouble(p(true)))
-        assertNull(flexibleDouble(arr(p(1))))
+    fun flexDoubleParsesNumbersAndNumericStrings() {
+        assertEquals(1.5, p(1.5).flexibleDouble())
+        assertEquals(2.0, p(2).flexibleDouble())
+        assertEquals(0.0, p(0).flexibleDouble())
+        assertEquals(3.14, p("3.14").flexibleDouble())
+        assertEquals(-2.5, p("-2.5").flexibleDouble())
+        assertEquals(7.0, p("7").flexibleDouble())
+        assertNull(p("abc").flexibleDouble())
+        assertNull(p("").flexibleDouble())
+        assertNull(null.flexibleDouble())
+        assertNull(p(true).flexibleDouble())
+        assertNull(arr(p(1)).flexibleDouble())
     }
 
     @Test
@@ -120,17 +119,6 @@ class JsonTest {
         assertEquals("hello", readStringField(obj("x" to p("hello")), "x"))
         assertNull(readStringField(obj("x" to p(1)), "y"))
         assertNull(readStringField(obj("x" to JsonNull), "x"))
-    }
-
-    @Test
-    fun flexibleListWrapsSingleValues() {
-        val input = arr(p(1), p(2), p(3))
-        assertSame<List<JsonElement>?>(input, flexibleList(input))
-        val item = obj("key" to p("value"))
-        assertEquals(listOf<JsonElement>(item), flexibleList(item))
-        assertEquals(listOf<JsonElement>(p("solo")), flexibleList(p("solo")))
-        assertNull(flexibleList(null))
-        assertEquals(emptyList(), flexibleList(arr()))
     }
 
     private fun parseId(json: JsonObject): String = (json["id"] as JsonPrimitive).also { require(it.isString) }.content
