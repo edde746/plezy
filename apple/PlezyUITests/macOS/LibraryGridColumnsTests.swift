@@ -4,12 +4,6 @@ import XCTest
 /// columns as keep each poster at most 140, 210 and 280 points wide, the grid's width over that width with a gap after
 /// it, rounded up. Each density kept as a screenshot.
 final class LibraryGridColumnsTests: PlezyUITestCase {
-    // The Mac runs reach the test servers through loopback tunnels: the local network needs a prompt answered.
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://127.0.0.1:28096" : value
-    }
-
     func testDensityOne() { check(density: 1, most: 140) }
 
     func testDensityThree() { check(density: 3, most: 210) }
@@ -17,7 +11,7 @@ final class LibraryGridColumnsTests: PlezyUITestCase {
     func testDensityFive() { check(density: 5, most: 280) }
 
     private func check(density: Int, most: CGFloat) {
-        launchDev(settings: ["library_density=\(density)"], arguments: ["--dev-server", Self.server, "--dev-open", "libraries"])
+        launchDev(settings: ["library_density=\(density)"], arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         let steps = LibrarySteps(test: self)
         steps.pickLibrary("Movies")

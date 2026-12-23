@@ -1,19 +1,13 @@
 import XCTest
 
-/// A video playlist kept synced at a picked quality, against the server `PLEZY_SERVER` names (`--dev-server`'s
-/// `<kind>=<user>:<password>@<url>`, an administrator; the default Jellyfin without it): a new account's playlist Road
-/// Trip (Codec Remux, then Two Versions; its name ends in a run's own code, as the server lists other accounts'
-/// playlists too) from Movies' Playlists tab, its menu's Download, All episodes, Keep synced, then the quality question
-/// asked on the playlist's first video (Codec Remux, one version, so no version question): Original first, then the
-/// caps that make it smaller, with no sizes (the playlist's videos differ). Picking 320p makes the sync rule. The
-/// account and its playlist go as the test ends, by their Ids.
+/// A video playlist kept synced at a picked quality, on the test server (`testServer`, an administrator): a new
+/// account's playlist Road Trip (Codec Remux, then Two Versions; its name ends in a run's own code, as the server lists
+/// other accounts' playlists too) from Movies' Playlists tab, its menu's Download, All episodes, Keep synced, then the
+/// quality question asked on the playlist's first video (Codec Remux, one version, so no version question): Original
+/// first, then the caps that make it smaller, with no sizes (the playlist's videos differ). Picking 320p makes the sync
+/// rule. The account and its playlist go as the test ends, by their Ids.
 final class ListSyncQualityTests: PlezyUITestCase {
     private var account: PlaylistTestAccount?
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
 
     nonisolated override func tearDown() {
         MainActor.assumeIsolated {
@@ -28,7 +22,7 @@ final class ListSyncQualityTests: PlezyUITestCase {
 
     func testKeepingAPlaylistSyncedAsksItsQuality() throws {
         executionTimeAllowance = 300
-        let account = try PlaylistTestAccount.create(on: Self.server)
+        let account = try PlaylistTestAccount.create(on: Self.testServer)
         self.account = account
         let name = "Road Trip \(UUID().uuidString.prefix(4))"
         _ = try account.makeVideoPlaylist(name, of: ["Codec Remux", "Two Versions"])

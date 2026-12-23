@@ -13,6 +13,20 @@ class PlezyUITestCase: XCTestCase {
     lazy var app = XCUIApplication()
     private var shots = 0
 
+    /// Where the run's test servers answer: `PLEZY_TEST_HOST`, passed as `TEST_RUNNER_PLEZY_TEST_HOST`, else this machine.
+    nonisolated static let testHost = ProcessInfo.processInfo.environment["PLEZY_TEST_HOST"].flatMap { $0.isEmpty ? nil : $0 } ?? "127.0.0.1"
+    nonisolated static let testJellyfin = "http://\(testHost):28096"
+    nonisolated static let testEmby = "http://\(testHost):28097"
+    nonisolated static let testPlex = "http://\(testHost):32400"
+    /// The fake Seerr and the fake trackers; `/run/<id>` on each is a run of its own.
+    nonisolated static let testSeerr = "http://\(testHost):28099"
+    nonisolated static let testTrackers = "http://\(testHost):28100"
+
+    /// The media server a test signs in to, as `--dev-server` takes it (`<kind>=<user>:<password>@<url>`):
+    /// `PLEZY_DEV_SERVER`, else the test Jellyfin's administrator.
+    nonisolated static let testServer = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 }
+        ?? "jellyfin=maestro:maestro@\(testJellyfin)"
+
     #if os(iOS)
     /// Starts every test with the device upright: the simulator keeps the orientation a test turned it to (the player's
     /// landscape on a phone, an iPad's wide layout) into the tests after it, in its run and the next. On iPad without
@@ -1031,11 +1045,9 @@ class PlezyUITestCase: XCTestCase {
         return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
     }
 
-    /// Signed in to the run's Plex (`PLEZY_PLEX_SERVER`, the lab's by default) through its sign-in, on Home once a card
-    /// holds focus.
+    /// Signed in to the test Plex server through its sign-in, on Home once a card holds focus.
     func launchSignedInToPlex(settings: [String] = []) {
-        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
-        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", plex])
+        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", Self.testPlex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Plex button")
         if !waitUntil(20, { qr.isEnabled }) { fail("the Plex sign-in stays disabled") }
         if !focus("signin.qr", presses: 6) { fail("no focus on the Plex sign-in") }

@@ -15,11 +15,6 @@ import UIKit
 final class PlayerQueueClockShots: PlezyUITestCase {
     private var account: MediaBrowserTestAccount?
 
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
-
     private static var clock24: Bool { ProcessInfo.processInfo.environment["PLEZY_CLOCK"] == "24" }
 
     /// The base class's launch, on a 24-hour clock with `PLEZY_CLOCK=24`: the run's first language (English by
@@ -53,7 +48,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
     /// Signs in as a new account of the server and launches the app as it, with `arguments` after it.
     private func launchAsNewAccount(settings: [String] = [], _ arguments: [String], prepare: (MediaBrowserTestAccount) throws -> Void = { _ in }) throws {
         executionTimeAllowance = 600
-        let account = try MediaBrowserTestAccount.create(on: Self.server)
+        let account = try MediaBrowserTestAccount.create(on: Self.testServer)
         self.account = account
         try prepare(account)
         launchDev(settings: settings, arguments: ["--dev-server", account.spec] + arguments)
@@ -62,7 +57,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
     /// The Live TV guide: its times follow the system's clock (`DateFormatter`'s "j" template), so they show whether
     /// the app took the 24-hour setting.
     func testClockSettingInLiveTvGuide() throws {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"])
         require("livetv.screen", timeout: 90, "the Live TV screen")
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels")
         // The guide's programmes and artwork load before the shot; nothing signals it.
@@ -148,7 +143,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
     /// Music → Playlists → Plezy Mix → Play, then an album's Play: which player each opens. The server's own account,
     /// which holds the playlist.
     func testMusicPlaylistPlayAndAlbumPlay() throws {
-        launchDev(arguments: ["--dev-server", Self.server])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("nav.libraries", timeout: 90, "the Libraries tab")
         let tab = app.tabBars.buttons.matching(identifier: "nav.libraries").firstMatch
         (tab.exists(within: 5) ? tab : element("nav.libraries")).tap()
@@ -174,7 +169,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         }
 
         app.terminate()
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-music", "album=Sine Album"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "album=Sine Album"])
         let albumPlay = require("music.play", timeout: 90, "Sine Album's Play")
         // The album's artwork loads before the shot.
         sleep(3)
@@ -362,7 +357,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
 
     /// Plezy Mix (`--dev-playlist`, the server's own account, which holds it) and its Play: which player opens.
     func testMusicPlaylistPlayOnMac() throws {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-playlist", "\(Self.kind):Plezy Mix"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-playlist", "\(Self.kind):Plezy Mix"])
         let play = require("music.play", timeout: 60, "Plezy Mix's Play")
         sleep(2)
         shot("plezy mix")
@@ -439,7 +434,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
     #endif
 
     #if !os(iOS)
-    private static var kind: String { String(server.prefix { $0 != "=" }) }
+    private static var kind: String { String(testServer.prefix { $0 != "=" }) }
     #endif
 
     private var stateReading: String {

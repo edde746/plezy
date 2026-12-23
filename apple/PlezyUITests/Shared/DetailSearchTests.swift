@@ -17,17 +17,6 @@ final class DetailSearchTests: PlezyUITestCase {
     private static let movie = "Maestro Movie"
     private static let show = "Maestro Show"
 
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     func testMovieDetailFromSearch() {
         openDetail(of: Self.movie)
         require("detail.play", "the movie's Play")
@@ -190,7 +179,7 @@ final class DetailSearchTests: PlezyUITestCase {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone's floating tab bar") }
         let title = "Subtitled Movie"
         launchDev(arguments: [
-            "--dev-open", "search", "--dev-server", Self.server,
+            "--dev-open", "search", "--dev-server", Self.testServer,
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
         ])
         require("search.screen", timeout: 90, "the Search screen")
@@ -309,8 +298,8 @@ final class DetailSearchTests: PlezyUITestCase {
     /// server has said the item may be deleted: Cancel keeps the movie, Delete deletes it and its detail leaves. The
     /// test's proxy answers the deletion itself, passing nothing on to the server.
     func testDetailDeleteAsksFirst() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -320,7 +309,7 @@ final class DetailSearchTests: PlezyUITestCase {
             proxy.stop()
         }
         proxy.respondNoContent(method: "DELETE", pathContaining: "/Items/")
-        openDetail(of: Self.movie, server: proxy.server(for: Self.server))
+        openDetail(of: Self.movie, server: proxy.server(for: Self.testServer))
         tap(require("detail.more", "the movie's ⋯"))
         tapSettled(require("menu.delete_media", "⋯'s Delete"))
         let ok = require("menu.confirm.ok", "Delete's confirmation")
@@ -346,8 +335,8 @@ final class DetailSearchTests: PlezyUITestCase {
     /// The actor's screen shows its spinner alone until its titles are in (the test's proxy holds them), then
     /// the whole page at once, which stays where it first showed.
     func testActorShowsASpinnerUntilItsTitles() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -356,7 +345,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        openDetail(of: Self.movie, server: proxy.server(for: Self.server))
+        openDetail(of: Self.movie, server: proxy.server(for: Self.testServer))
         // The actor's titles: the one request of the bare items path the screen makes.
         proxy.hold(path: "/Items")
         openActor()
@@ -383,8 +372,8 @@ final class DetailSearchTests: PlezyUITestCase {
         #if os(tvOS)
         throw XCTSkip("Retry is reached by touch or click here")
         #else
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -393,7 +382,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        openDetail(of: Self.movie, server: proxy.server(for: Self.server))
+        openDetail(of: Self.movie, server: proxy.server(for: Self.testServer))
         try proxy.rewriteJSON(#""TotalRecordCount":\d+"#, with: #""TotalRecordCount":40"#)
         // The first page (held, then let through) and the next one (404) are the bare items path's requests.
         proxy.hold(path: "/Items")
@@ -426,8 +415,8 @@ final class DetailSearchTests: PlezyUITestCase {
     /// title at once, with no spinner, while its item loads (the test's proxy holds both); off Apple TV the facts and
     /// the actions wait for the item, so nothing it brings moves the page.
     func testSearchShowsASpinnerUntilItsResultsAndADetailItsResultAtOnce() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -436,7 +425,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", proxy.server(for: Self.server)])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", proxy.server(for: Self.testServer)])
         require("search.screen", timeout: 90, "the Search screen")
         // Paced: the screen's own startup requests go through before the proxy holds the items path.
         Thread.sleep(forTimeInterval: 3)
@@ -472,7 +461,7 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// Search's idle and empty states show their message alone under the magnifier.
     func testSearchStatesShowTheirMessageAlone() {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let prompt = require("search.prompt", timeout: 30, "Search's prompt")
         // Settle: the prompt finishes laying out before its screenshot.
@@ -494,7 +483,7 @@ final class DetailSearchTests: PlezyUITestCase {
     /// VoiceOver hears what each search found as it lands, its focus left in the field: how many results, then none
     /// once a term nothing matches is typed on.
     func testSearchSaysWhatItFound() {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let announcements = require("app.announcements", "the announcements probe")
         let said = { (matches: (String) -> Bool) in announcements.label.components(separatedBy: "\n").contains(where: matches) }
@@ -771,8 +760,8 @@ final class DetailSearchTests: PlezyUITestCase {
     ///   done;
     /// - hidden while the device is offline, back once online. The download is deleted again at the end.
     func testDownloadButtonStates() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -781,7 +770,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        let server = proxy.server(for: Self.server)
+        let server = proxy.server(for: Self.testServer)
         openDetail(of: Self.bigMovie, server: server)
         var film = require("detail.download", timeout: 30, "the film's download button")
         resetDownload(film)
@@ -867,11 +856,11 @@ final class DetailSearchTests: PlezyUITestCase {
     /// the test's own proxy), and takes no second press; a queue that then fails (its episodes answering 404) says so
     /// and leaves the button at Download.
     func testShowDownloadSpinsThroughTheVersionLookup() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
-        openDetail(of: Self.show, server: proxy.server(for: Self.server))
+        openDetail(of: Self.show, server: proxy.server(for: Self.testServer))
         let button = require("detail.download", timeout: 30, "the show's download button")
         guard button.label == "Download" else { return fail("the show's download button reads \(downloadState(button)), not Download") }
         shot("show download idle", of: button)
@@ -1080,7 +1069,7 @@ final class DetailSearchTests: PlezyUITestCase {
     /// A query that finds titles of several kinds and a person lists them under All in groups headed by their kind;
     /// on Apple TV Down walks from the keyboard into the results and on past a heading.
     func testResultsOfSeveralKindsShowUnderTheirKind() {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type("Maestro")
         let movie = app.descendants(matching: .any)
@@ -1135,7 +1124,7 @@ final class DetailSearchTests: PlezyUITestCase {
     /// A detail opened with no result to show (`--dev-open-item`) whose fetch failed as an expired sign-in
     /// (`--dev-fail-detail expired`) says so with Retry, not that the item is gone; Retry loads it.
     func testDetailFailureWithoutAResultSaysWhy() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-item", Self.movie, "--dev-fail-detail", "expired"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-item", Self.movie, "--dev-fail-detail", "expired"])
         require("detail.error", timeout: 90, "the detail's error")
         Thread.sleep(forTimeInterval: 1)
         shot("detail failed")
@@ -1166,7 +1155,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
     }
 
-    private func openDetail(of title: String, settings: [String] = [], server: String = DetailSearchTests.server) {
+    private func openDetail(of title: String, settings: [String] = [], server: String = DetailSearchTests.testServer) {
         openResult(title, settings: settings, server: server)
         waitForDetail(of: title)
     }
@@ -1174,7 +1163,7 @@ final class DetailSearchTests: PlezyUITestCase {
     #if os(macOS)
     /// Opens `title`'s detail from the Movies library's grid, typing nothing (`LibrarySteps.openCard`).
     private func openDetailFromLibrary(of title: String) {
-        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", Self.testServer])
         require("libraries.screen", timeout: 60, "Libraries")
         LibrarySteps(test: self).openCard(title, in: "Movies")
         waitForDetail(of: title)
@@ -1193,7 +1182,7 @@ final class DetailSearchTests: PlezyUITestCase {
     }
 
     /// Starts on Search, types `title` and selects its result.
-    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.server, arguments: [String] = []) {
+    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.testServer, arguments: [String] = []) {
         launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", server] + arguments)
         require("search.screen", timeout: 90, "the Search screen")
         pickResult(title)

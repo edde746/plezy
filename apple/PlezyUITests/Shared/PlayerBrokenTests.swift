@@ -20,19 +20,13 @@ import UIKit
 /// - Apple TV: Skip Intro goes while a panel is open and is back as it closes.
 /// - iPhone and the Mac: a shuffled movie library and Yume Anime's first episode from Continue Watching offer Next.
 ///
-/// Each episode test signs in as a new account of the test server (`PLEZY_SERVER`, `--dev-server`'s
-/// `<kind>=<user>:<password>@<url>`, an administrator; the default Jellyfin without it), on which nothing is played but
-/// what the test sets, and deletes it as it ends; Live TV signs in as the server's account itself.
+/// Each episode test signs in as a new account of the test server (`testServer`, an administrator), on which nothing is
+/// played but what the test sets, and deletes it as it ends; Live TV signs in as the server's account itself.
 final class PlayerBrokenTests: PlezyUITestCase {
     private var account: MediaBrowserTestAccount?
     private var notes = 0
 
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
-
-    private static var kind: String { String(server.prefix { $0 != "=" }) }
+    private static var kind: String { String(testServer.prefix { $0 != "=" }) }
 
     /// Every shot named after its test (`testKey`), its failure shot too: the run keeps one file per name.
     override func shot(_ name: String, of source: (any XCUIScreenshotProviding)? = nil) {
@@ -497,7 +491,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// The first channel tuned, its controls up: the top bar shows the channel's title and no "Plezy" (the window's
     /// title) under or beside it.
     func testLiveTopBarShowsNoGhostTitle() throws {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"])
         continueAfterFailure = true
         let channel = require("livetv.guide.channel.0", timeout: 90, "the guide's channels")
         sleep(3)
@@ -531,7 +525,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// The first channel tuned, the controls gone down: Down only shows the controls, the channel (the video's label)
     /// unchanged; the controls' Next then changes it.
     func testRemoteDownShowsLiveControlsAndNextZaps() throws {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"])
         continueAfterFailure = true
         let channel = require("livetv.guide.channel.0", timeout: 90, "the guide's channels")
         _ = waitUntil(5) { self.tvHasFocus(channel) }
@@ -723,7 +717,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// past a failed check (each check reports what it saw).
     private func launchAsNewAccount(settings: [String] = [], _ arguments: [String], prepare: (MediaBrowserTestAccount) throws -> Void = { _ in }) throws {
         executionTimeAllowance = 600
-        let account = try MediaBrowserTestAccount.create(on: Self.server)
+        let account = try MediaBrowserTestAccount.create(on: Self.testServer)
         self.account = account
         try prepare(account)
         launchDev(settings: settings, arguments: ["--dev-server", account.spec] + arguments)

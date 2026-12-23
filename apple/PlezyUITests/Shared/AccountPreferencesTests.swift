@@ -5,14 +5,9 @@ import XCTest
 /// configuration writes; the test flips both switches back at the end.
 final class AccountPreferencesTests: PlezyUITestCase {
     #if os(iOS)
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
-
     func testASwitchFlippedWhileAnotherSavesKeepsItsValue() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -21,7 +16,7 @@ final class AccountPreferencesTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        launchDev(arguments: ["--dev-server", proxy.server(for: Self.server), "--dev-open", "settings"])
+        launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "settings"])
         require("settings.screen", timeout: 30, "Settings")
         let row = element("settings.row.account_preferences")
         // The server's Account preferences row comes last in the hub, below the fold.

@@ -405,7 +405,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
     /// A text field's page, opened again, shows the staged text, and picking another match mode keeps it (Plex's Title,
     /// signed in to the run's `PLEX_SERVER` as its owner).
     func testATextFilterPageOpensOnItsStagedText() throws {
-        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
+        let plex = Self.testPlex
         launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
         XCTAssertTrue(waitUntil(20) { qr.isEnabled }, "Show QR Code stays disabled")

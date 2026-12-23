@@ -6,8 +6,8 @@ import XCTest
 /// from it says so too, and its Next plays the track the queue kept after it, the title where it was.
 final class MusicFailureTests: PlezyUITestCase {
     /// Parts the test Plex server (unclaimed: no token) doesn't have, then a track of its Sine Album.
-    private static let tracks = (1...3).map { "http://192.168.0.15:32400/library/parts/99999\($0)/1/file.flac" } + [
-        "http://192.168.0.15:32400/library/parts/121/1793975694/file.flac",
+    private static let tracks = (1...3).map { "\(testPlex)/library/parts/99999\($0)/1/file.flac" } + [
+        "\(testPlex)/library/parts/121/1793975694/file.flac",
     ]
 
     func testAQueueThatFailsStaysOnTheMiniPlayerWithRetry() {

@@ -7,20 +7,9 @@ import XCTest
 /// failed second for the third, then comes round to the first again, never showing the second. The backdrop reads the
 /// index of the background it shows (`backdrop`, debug builds).
 final class BackdropRotationTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     func testDetailBackdropTurnsAndSkipsAFailedOne() throws {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -32,7 +21,7 @@ final class BackdropRotationTests: PlezyUITestCase {
         try proxy.rewriteJSON(#"BackdropImageTags":\["([^"]+)"\]"#, with: #"BackdropImageTags":["$1","$1-second","$1-third"]"#)
         proxy.respondNotFound(pathContaining: "/Images/Backdrop/1")
         proxy.redirect(pathContaining: "/Images/Backdrop/2", to: "/Images/Backdrop/0")
-        launchDev(arguments: ["--dev-server", proxy.server(for: Self.server), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         let steps = LibrarySteps(test: self)
         steps.pickLibrary("Shows")

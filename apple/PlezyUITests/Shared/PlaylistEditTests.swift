@@ -4,8 +4,7 @@ import UIKit
 #endif
 
 /// Editing a playlist end to end on both of its pages: an audio playlist's music page and a video playlist's page.
-/// Each test signs in as a new account of the test server (`PLEZY_SERVER`, `--dev-server`'s
-/// `<kind>=<user>:<password>@<url>`, an administrator; the default Jellyfin without it) that owns a playlist of four
+/// Each test signs in as a new account of the test server (`testServer`, an administrator) that owns a playlist of four
 /// items made for it, opens it (`--dev-playlist`), enters Edit mode, moves the first row down (iPhone and iPad: the
 /// list's grip dragged; the Mac: the handle dragged onto the third row; Apple TV: the handle selected, Down, the
 /// handle again), removes the first row (the list's minus and Delete; the Mac and Apple TV: its ✕), each change checked
@@ -13,11 +12,6 @@ import UIKit
 /// whatever of its playlists is left go as the test ends, by their Ids.
 final class PlaylistEditTests: PlezyUITestCase {
     private var account: PlaylistTestAccount?
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
 
     nonisolated override func tearDown() {
         MainActor.assumeIsolated {
@@ -41,7 +35,7 @@ final class PlaylistEditTests: PlezyUITestCase {
     #if os(tvOS)
     /// An episode's row names the show and the episode, its handle the entry itself: the episode.
     func testAnEpisodesHandleNamesTheEpisodeNotItsShow() throws {
-        let account = try PlaylistTestAccount.create(on: Self.server)
+        let account = try PlaylistTestAccount.create(on: Self.testServer)
         self.account = account
         let playlist = try account.makeVideoPlaylist("Edit Test Episodes", of: ["Maestro Episode 1", "Maestro Episode 2"], type: "Episode")
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", account.spec, "--dev-playlist", "jellyfin:\(playlist)"])
@@ -59,7 +53,7 @@ final class PlaylistEditTests: PlezyUITestCase {
 
     private func edit(audio: Bool, page: String, edit editId: String, row: String, more: String, delete: String) throws {
         executionTimeAllowance = 600
-        let account = try PlaylistTestAccount.create(on: Self.server)
+        let account = try PlaylistTestAccount.create(on: Self.testServer)
         self.account = account
         let kind = audio ? "audio" : "video"
         let playlist = try account.makePlaylist(audio: audio)

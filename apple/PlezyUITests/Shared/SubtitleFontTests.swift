@@ -3,9 +3,8 @@ import XCTest
 import UIKit
 #endif
 
-/// Subtitle Styling's Font page and subtitles drawn in the font it picks, in `--dev` sessions signed into the test server
-/// (`PLEZY_SERVER`, `--dev-server`'s `<kind>=<user>:<password>@<url>`). Each test shoots what it reaches; the subtitles'
-/// shots are the evidence of the font, looked at by eye.
+/// Subtitle Styling's Font page and subtitles drawn in the font it picks, in `--dev` sessions signed into the test
+/// server. Each test shoots what it reaches; the subtitles' shots are the evidence of the font, looked at by eye.
 /// - `PLEZY_SYSTEM_FONT`: a system family the page lists (on Apple TV, without it, the first one listed).
 /// - `PLEZY_FONT_FILE` and `PLEZY_FONT_FAMILY` (iPhone, iPad and Mac): a font file on the Mac running the tests and its
 ///   family, which Add Font File… imports. The Mac's open dialog goes to the file by its path; on a simulator the file is
@@ -29,7 +28,7 @@ final class SubtitleFontTests: PlezyUITestCase {
     /// The page lists Default, the system's families and, but on Apple TV, Add Font File…; a family picked is checked and
     /// shows as Subtitle Styling's Font.
     func testFontPageListsTheSystemFontsAndPicksOne() throws {
-        let server = try required("SERVER")
+        let server = Self.testServer
         launchDev(arguments: ["--dev-open", "settings", "--dev-server", server])
         openFontPage()
         shot("font page")
@@ -55,7 +54,7 @@ final class SubtitleFontTests: PlezyUITestCase {
     /// Add Font File… copies the picked file into the app, lists it under Imported Fonts and picks it; its Delete asks
     /// first, and Cancel keeps it.
     func testAddFontFileImportsAndPicksTheFont() throws {
-        let server = try required("SERVER")
+        let server = Self.testServer
         let file = try required("FONT_FILE")
         let family = try required("FONT_FAMILY")
         launchDev(arguments: ["--dev-open", "settings", "--dev-server", server])
@@ -81,7 +80,7 @@ final class SubtitleFontTests: PlezyUITestCase {
 
     /// A system family picked before the playback draws the subtitles.
     func testSubtitlesDrawInASystemFont() throws {
-        let server = try required("SERVER")
+        let server = Self.testServer
         let play = try required("SENTENCE_PLAY")
         let family = try required("SYSTEM_FONT")
         try playSentence(server, play, settings: ["subtitle_font=\(family)"], name: family)
@@ -90,7 +89,7 @@ final class SubtitleFontTests: PlezyUITestCase {
     #if !os(tvOS)
     /// An imported font picked before the playback draws the subtitles.
     func testSubtitlesDrawInAnImportedFont() throws {
-        let server = try required("SERVER")
+        let server = Self.testServer
         let play = try required("SENTENCE_PLAY")
         let family = try required("FONT_FAMILY")
         try ensureImported(server: server, family: family)
@@ -100,7 +99,7 @@ final class SubtitleFontTests: PlezyUITestCase {
     /// The font changed while a subtitle plays: the first cue in the default font, the second after the change (a system
     /// family, then on a second playback an imported one), shot to show when the change shows.
     func testFontChangedWhilePlaying() throws {
-        let server = try required("SERVER")
+        let server = Self.testServer
         let play = try required("SENTENCE_PLAY")
         let system = try required("SYSTEM_FONT")
         try playSentence(server, play, settings: [], name: "live \(system)", change: "subtitle_font=\(system)")
@@ -113,7 +112,7 @@ final class SubtitleFontTests: PlezyUITestCase {
 
     /// With Default, a subtitle in Chinese, Japanese and Korean (and six more scripts) draws every line.
     func testChineseJapaneseAndKoreanDrawWithTheDefaultFont() throws {
-        let server = try required("SERVER")
+        let server = Self.testServer
         let play = try required("SCRIPTS_PLAY")
         try playAndShoot(server, play, settings: [], windows: [(2.0...8.0, "scripts default font")])
     }
@@ -121,7 +120,7 @@ final class SubtitleFontTests: PlezyUITestCase {
     /// With a Latin family picked (`PLEZY_SYSTEM_FONT`), the scripts it lacks still draw, in the app's own font: picked
     /// before the playback, then on a second playback changed while the cue shows.
     func testChineseJapaneseAndKoreanDrawWithALatinFont() throws {
-        let server = try required("SERVER")
+        let server = Self.testServer
         let play = try required("SCRIPTS_PLAY")
         let family = try required("SYSTEM_FONT")
         try playAndShoot(server, play, settings: ["subtitle_font=\(family)"], windows: [(2.0...8.0, "scripts \(family)")])

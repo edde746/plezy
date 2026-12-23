@@ -5,7 +5,7 @@ import XCTest
 /// the playback published to `MPNowPlayingInfoCenter`) shows the video with its duration, playing at normal speed once
 /// it no longer buffers (the rate is 0 while it does), and a pause as paused; the idle timer (`player.keepAwake`) is off
 /// while it plays and on again while it is paused. The video is `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`,
-/// percent-encoded) on `PLEZY_SERVER` (`--dev-server`'s value) when both are set, else `PLEZY_MEDIA_URL` (TEST_ENV
+/// percent-encoded) on the test server where it is set, else `PLEZY_MEDIA_URL` (TEST_ENV
 /// MEDIA_URL=…), else Apple's public HLS sample. The Mac's accessibility doesn't report the Now Playing probe's value,
 /// and it keeps the display awake by an assertion the probes don't read.
 final class NowPlayingTests: PlezyUITestCase {
@@ -19,8 +19,8 @@ final class NowPlayingTests: PlezyUITestCase {
         if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         let env = ProcessInfo.processInfo.environment
-        if let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
-            launchDev(arguments: ["--dev-server", server, "--dev-play", play])
+        if let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
+            launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", play])
         } else {
             launchDev(arguments: ["--url", mediaUrl])
         }
@@ -62,8 +62,8 @@ final class NowPlayingTests: PlezyUITestCase {
         if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         let env = ProcessInfo.processInfo.environment
-        if let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
-            launchDev(settings: ["seek_time_small=15"], arguments: ["--dev-server", server, "--dev-play", play])
+        if let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
+            launchDev(settings: ["seek_time_small=15"], arguments: ["--dev-server", Self.testServer, "--dev-play", play])
         } else {
             launchDev(settings: ["seek_time_small=15"], arguments: ["--url", mediaUrl])
         }

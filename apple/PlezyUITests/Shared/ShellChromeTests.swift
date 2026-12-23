@@ -379,8 +379,8 @@ final class ShellChromeTests: PlezyUITestCase {
     /// What iPhone's profile tab reads as: the running profile's name and that it is the profile menu.
     private var profileMenuName: String { "\(profileUser), profile menu" }
 
-    /// The fake Seerr (`PLEZY_SEERR_URL`, else the lab's), a run of its own: connected, it shows Explore.
-    private let seerrUrl = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
+    /// A run of its own on the fake Seerr: connected, it shows Explore.
+    private let seerrUrl = "\(testSeerr)/run/\(UUID().uuidString)"
 
     /// iPhone with Live TV (the server has it) and Explore shown (a Seerr connected), seven destinations: the bar holds
     /// Home, Libraries, Live TV and the profile's tab beside Search; its menu lists Downloads, Explore, then Settings,

@@ -4,7 +4,6 @@ import XCTest
 /// Error wording reads at least 4.5:1 in the light and the dark theme: the sign-in form's error line on its row, and an
 /// error toast's text on its red (Home's failed Refresh, every request answered 404 by the test's proxy).
 final class ErrorContrastTests: PlezyUITestCase {
-    private static let server = "jellyfin=maestro:maestro@http://192.168.0.15:28096"
 
     func testSignInErrorReadsInTheLightTheme() { requireSignInErrorReads("light") }
     func testSignInErrorReadsInTheDarkTheme() { requireSignInErrorReads("dark") }
@@ -14,7 +13,7 @@ final class ErrorContrastTests: PlezyUITestCase {
     private func requireSignInErrorReads(_ theme: String) {
         launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-entry", "boot"])
         require("signin.jellyfin", timeout: 60, "Connect to Jellyfin").tap()
-        type(String(Self.server.split(separator: "@").last!) + "\n", into: "addserver.url")
+        type(Self.testJellyfin + "\n", into: "addserver.url")
         if !element("addserver.username").exists(within: 30) {
             if element("addserver.find").exists { element("addserver.find").tap() }
             if !element("addserver.username").exists(within: 30) { return fail("Find server finds no server") }
@@ -31,11 +30,11 @@ final class ErrorContrastTests: PlezyUITestCase {
     }
 
     private func requireErrorToastReads(_ theme: String) {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
-        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-server", proxy.server(for: Self.server)])
+        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-server", proxy.server(for: Self.testServer)])
         let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         if !hub.exists(within: 60) { return fail("Home shows none of the server's hubs") }
         proxy.respondNotFound(pathContaining: "/")

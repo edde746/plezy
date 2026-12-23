@@ -4,20 +4,8 @@ import XCTest
 /// Settings → Manage profiles, the tile's context menu (a long press, a right click on the Mac, a long press of Select
 /// on Apple TV), Show profile link: the link sheet (`picker.link`) with its code, the link and what opening it does.
 final class ProfileLinkTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac runs reach the test servers through loopback tunnels.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://\(host):28096" : value
-    }
-
     func testShowProfileLink() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "settings"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "settings"])
         // The hub fills in as the session loads, rows coming in above Manage profiles: the server's Account preferences
         // comes last; a click while rows move goes nowhere.
         require("settings.row.account_preferences", timeout: 30, "Settings' Account preferences row")

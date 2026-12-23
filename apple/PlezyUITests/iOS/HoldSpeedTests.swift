@@ -2,7 +2,7 @@ import XCTest
 
 /// A finger held on the playing video: 2× while it is held, the speed it had once it lifts, and no loading spinner at
 /// either change, read from the player's probes (`player.gestures`, `player.engine`). The video is `PLEZY_PLAY`
-/// (`--dev-play`'s `<server>:<item>`, percent-encoded) on `PLEZY_SERVER` (`--dev-server`'s value) when both are set,
+/// (`--dev-play`'s `<server>:<item>`, percent-encoded) on the test server where it is set,
 /// else `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…), else Apple's public HLS sample.
 final class HoldSpeedTests: PlezyUITestCase {
     private var mediaUrl: String {
@@ -12,8 +12,8 @@ final class HoldSpeedTests: PlezyUITestCase {
 
     private var playArguments: [String] {
         let env = ProcessInfo.processInfo.environment
-        if let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
-            return ["--dev-server", server, "--dev-play", play]
+        if let play = env["PLEZY_PLAY"]?.removingPercentEncoding {
+            return ["--dev-server", Self.testServer, "--dev-play", play]
         }
         return ["--url", mediaUrl]
     }

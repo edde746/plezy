@@ -313,7 +313,7 @@ class AddMediaBrowserStoreTest {
         store.findServer()
         assertTrue(store.state.value.urlRequired)
 
-        store.setUrls("http://192.168.0.15:28096")
+        store.setUrls("http://192.168.1.10:8096")
         store.findServer()
         advanceTimeBy(5_000)
         val state = store.state.value
@@ -327,7 +327,7 @@ class AddMediaBrowserStoreTest {
     @Test
     fun `signing in again probes the expired server at once and focuses the password`() = profileTest { h ->
         h.server(quickConnect = false)
-        val route = Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null, url = "http://192.168.0.15:28096", username = "maestro")
+        val route = Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null, url = "http://192.168.1.10:8096", username = "maestro")
         val store = AddMediaBrowserStore(route, h.services, h.connections, FakeHost(), h.test.backgroundScope) { error("no LAN search") }
         advanceTimeBy(5_000)
         val state = store.state.value
@@ -344,7 +344,7 @@ class AddMediaBrowserStoreTest {
     fun `on TV a server with Quick Connect starts it after the probe and cancel shows the form`() = profileTest { h ->
         h.server(quickConnect = true)
         val store = h.store(FakeHost(tv = true))
-        store.setUrls("http://192.168.0.15:28096")
+        store.setUrls("http://192.168.1.10:8096")
         store.findServer()
         advanceTimeBy(500)
         assertEquals("123456", store.state.value.quickConnectCode)
@@ -360,7 +360,7 @@ class AddMediaBrowserStoreTest {
     fun `Emby never offers Quick Connect`() = profileTest { h ->
         h.server(quickConnect = true, product = "Emby Server")
         val store = h.store(FakeHost(tv = true), MediaBrowserDialect.EMBY)
-        store.setUrls("http://192.168.0.15:28097")
+        store.setUrls("http://192.168.1.10:8097")
         store.findServer()
         advanceTimeBy(5_000)
         assertFalse(store.state.value.quickConnectAvailable)
@@ -373,7 +373,7 @@ class AddMediaBrowserStoreTest {
         h.services.start()
         val host = FakeHost()
         val store = h.store(host)
-        store.setUrls("http://192.168.0.15:28096")
+        store.setUrls("http://192.168.1.10:8096")
         store.findServer()
         advanceTimeBy(5_000)
         store.signIn()
@@ -395,7 +395,7 @@ class AddMediaBrowserStoreTest {
         h.jellyfinServer = { req -> if (req.url.encodedPath == "/Users/AuthenticateByName") respond("", HttpStatusCode.Unauthorized) else base(req) }
         val host = FakeHost()
         val store = h.store(host)
-        store.setUrls("http://192.168.0.15:28096")
+        store.setUrls("http://192.168.1.10:8096")
         store.findServer()
         advanceTimeBy(5_000)
         store.setUsername("maestro")
@@ -412,7 +412,7 @@ class AddMediaBrowserStoreTest {
         val base = h.jellyfinServer
         h.jellyfinServer = { req -> if (req.url.encodedPath == "/Users/AuthenticateByName") awaitCancellation() else base(req) }
         val store = h.store(FakeHost())
-        store.setUrls("http://192.168.0.15:28096")
+        store.setUrls("http://192.168.1.10:8096")
         store.findServer()
         advanceTimeBy(5_000)
         store.setUsername("maestro")
@@ -745,7 +745,9 @@ class ProfilePickerStoreTest {
         h.services.addMediaBrowserConnection(jellyfin())
         val store = ProfilePickerStore(Route.ProfilePicker(required = true), h.services, h.removal, h.connections, h.bindings, PinPrompter(), FakeHost(), backgroundScope)
         advanceTimeBy(5_000)
-        assertTrue(store.state.value.tiles.all { it.actions.isEmpty() })
+        val tiles = store.state.value.tiles
+        assertTrue(tiles.isNotEmpty())
+        assertTrue(tiles.all { it.actions.isEmpty() })
     }
 
     @Test

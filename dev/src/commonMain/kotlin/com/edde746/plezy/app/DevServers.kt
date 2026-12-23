@@ -16,7 +16,7 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * A media server a development session signs into (`--dev-server`, [DevLaunch]), as given on the command line:
  * `<kind>=<user>:<password>@<url>` ([parse]), the kind `jellyfin` or `emby`
- * (`jellyfin=maestro:maestro@http://192.168.0.15:28096`). The password may be empty (`guest:@http://…`); the URL is
+ * (`jellyfin=maestro:maestro@http://server.local:8096`). The password may be empty (`guest:@http://…`); the URL is
  * everything after the last `@`, an `http(s)` one. A Plex server signs in through a plex.tv account, which no
  * development option holds: `plex=…` fails the launch saying so.
  *
