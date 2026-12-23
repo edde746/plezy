@@ -38,6 +38,26 @@ class PlexClientBrowseTest {
     // Libraries.
 
     @Test
+    fun `a refresh lists a library added since the connect and nothing else asks the server again`() = runTest {
+        var libraries = """{"id":"1","type":"movie","title":"Movies"}"""
+        val requests = mutableListOf<String>()
+        val client = testPlexClient({ request ->
+            requests += request.url.encodedPath
+            jsonResponse("""{"MediaContainer":{"MediaProvider":[{"identifier":"com.plexapp.plugins.library","Feature":[{"type":"content","Directory":[$libraries]}]}]}}""")
+        })
+        client.initMediaProviders()
+        libraries += """,{"id":"2","type":"show","title":"TV"}"""
+
+        assertEquals(listOf("1"), client.fetchLibraries().map { it.id })
+        assertEquals(listOf("/media/providers"), requests)
+
+        assertEquals(listOf("1", "2"), client.fetchLibraries(refresh = true).map { it.id })
+        assertEquals(listOf("1", "2"), client.fetchLibraries().map { it.id })
+        assertEquals(listOf("/media/providers", "/media/providers"), requests)
+        client.close()
+    }
+
+    @Test
     fun `media providers yield libraries hub keys and EPG providers`() = runTest {
         val client = pathClient(
             "/media/providers" to """{"MediaContainer":{"MediaProvider":[

@@ -277,7 +277,7 @@ class AppServers internal constructor(
             isProfileBinding = { profiles.bindState.value.binding },
             serverOrder = { manager.serverOrder },
         )
-        libraries.initialize(LibrariesFetcher { aggregation.getMediaLibrariesFromAllServers(it) })
+        libraries.initialize(LibrariesFetcher(aggregation::getMediaLibrariesFromAllServers))
         start()
     }
 

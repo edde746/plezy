@@ -156,7 +156,7 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
 suspend fun loadedLibraries(prefs: LibraryPreferences, scope: CoroutineScope, events: Flow<LibraryChangeEvent>, libraries: () -> List<MediaLibrary>): LibrariesStore {
     val store = LibrariesStore(prefs, scope, events)
     store.initialize(
-        LibrariesFetcher {
+        LibrariesFetcher { _, _ ->
             val list = libraries()
             LibraryAggregationResult(list, list.mapNotNull { ServerId.tryParse(it.serverId) }.toSet(), emptySet(), emptySet())
         },

@@ -92,6 +92,22 @@ class LibrariesStoreTest {
     }
 
     @Test
+    fun `only a refresh of a loaded list asks the servers again`() = runTest {
+        val servers = FakeLibraryServers()
+        val p = store()
+        p.initialize(servers)
+        servers.add(server("a", "1" to "Movies"))
+        p.syncToOnlineServers(ids("a"))
+        servers.add(server("b", "1" to "Shows"))
+        p.syncToOnlineServers(ids("a", "b"))
+        p.refresh()
+        p.clear()
+        p.loadLibraries()
+
+        assertEquals(listOf(false, false, true, false), servers.refreshes)
+    }
+
+    @Test
     fun `updateLibraryOrder updates the list and notifies and persists the order`() = runTest {
         val p = store()
         val notified = updates(p)
@@ -513,7 +529,7 @@ class LibrariesStoreTest {
     fun `a failed first load shows an error and an in place one keeps the list`() = runTest {
         var fail = true
         val p = store()
-        p.initialize { _ ->
+        p.initialize { _, _ ->
             if (fail) throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "down")
             LibraryAggregationResult(listOf(serverLib("A", "1", "Movies A")), ids("A"), emptySet(), emptySet())
         }

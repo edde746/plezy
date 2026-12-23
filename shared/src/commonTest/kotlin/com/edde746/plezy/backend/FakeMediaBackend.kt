@@ -115,7 +115,7 @@ open class FakeMediaBackend(
 
     override suspend fun getMachineIdentifier(): String? = record("getMachineIdentifier") { machineIdentifier() }
 
-    override suspend fun fetchLibraries(): List<MediaLibrary> = record("fetchLibraries") { libraries() }
+    override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = record("fetchLibraries") { libraries() }
 
     override suspend fun fetchContinueWatching(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> =
         record("fetchContinueWatching") { continueWatching(count, excludedLibraryIds) }

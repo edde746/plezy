@@ -160,7 +160,8 @@ interface MediaBackend {
 
     // Libraries and browse.
 
-    suspend fun fetchLibraries(): List<MediaLibrary>
+    /** The server's libraries. Plex keeps the list it connected with and asks the server again only with [refresh]. */
+    suspend fun fetchLibraries(refresh: Boolean = false): List<MediaLibrary>
 
     /** One page of a library ([LibraryQuery.offset], [LibraryQuery.limit]). [libraryKind] disambiguates a Jellyfin shows library. */
     suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem>

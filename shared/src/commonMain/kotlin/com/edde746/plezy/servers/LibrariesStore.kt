@@ -36,9 +36,12 @@ data class LibrariesState(
     val hasLibraries: Boolean get() = libraries.isNotEmpty()
 }
 
-/** Fetches the libraries of the given servers, or of every connected server for null. */
+/**
+ * Fetches the libraries of the given servers, or of every connected server for null; with `refresh` a server that
+ * answers from the list it connected with is asked again ([com.edde746.plezy.backend.MediaBackend.fetchLibraries]).
+ */
 fun interface LibrariesFetcher {
-    suspend fun fetch(serverIds: Set<ServerId>?): LibraryAggregationResult
+    suspend fun fetch(serverIds: Set<ServerId>?, refresh: Boolean): LibraryAggregationResult
 }
 
 /**
@@ -194,7 +197,7 @@ class LibrariesStore(
         if (ids.isEmpty()) return
         val fetch = fetcher ?: return
         try {
-            val result = fetch.fetch(ids)
+            val result = fetch.fetch(ids, false)
             if (disposed) return
             val succeeded = result.succeededServerIds
             if (succeeded.isEmpty()) {
@@ -231,7 +234,7 @@ class LibrariesStore(
         if (!reloadInPlace) _state.value = current.copy(loadState = LibrariesLoadState.LOADING, errorMessage = null)
 
         try {
-            val result = fetch.fetch(null)
+            val result = fetch.fetch(null, reloadInPlace)
             if (disposed) return
             // A pass where no server succeeded never replaces data, and commits "loaded, empty" only when settled.
             if (result.succeededServerIds.isEmpty()) {

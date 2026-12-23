@@ -54,13 +54,17 @@ class FakeLibraryServer(
 class FakeLibraryServers : LibrariesFetcher {
     private val servers = linkedMapOf<ServerId, FakeLibraryServer>()
 
+    /** Whether each fetch asked the servers again. */
+    val refreshes = mutableListOf<Boolean>()
+
     fun add(server: FakeLibraryServer) = server.also { servers[it.id] = it }
 
     fun remove(id: ServerId) {
         servers.remove(id)
     }
 
-    override suspend fun fetch(serverIds: Set<ServerId>?): LibraryAggregationResult {
+    override suspend fun fetch(serverIds: Set<ServerId>?, refresh: Boolean): LibraryAggregationResult {
+        refreshes += refresh
         val libraries = mutableListOf<MediaLibrary>()
         val succeeded = mutableSetOf<ServerId>()
         val failed = mutableSetOf<ServerId>()

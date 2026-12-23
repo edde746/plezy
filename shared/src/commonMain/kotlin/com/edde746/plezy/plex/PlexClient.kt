@@ -430,6 +430,13 @@ class PlexClient internal constructor(
 
     // Server state.
 
+    /** Reads the providers again; an answer read under a token or profile replaced meanwhile is dropped. */
+    internal suspend fun refreshMediaProviders() {
+        val session = state.authSession
+        val found = fetchMediaProviders()
+        if (state.authSession === session) state = state.copy(providers = found)
+    }
+
     /** Discovers libraries, hub keys and EPG providers; a failure leaves the `/library/sections` fallback. */
     internal suspend fun initMediaProviders() = onRequests {
         val found = try {
@@ -503,7 +510,7 @@ class PlexClient internal constructor(
 
     override fun createLibraryEventChannel(): LibraryEventChannel? = createLibraryEventChannelImpl()
 
-    override suspend fun fetchLibraries(): List<MediaLibrary> = onRequests { fetchLibrariesImpl() }
+    override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = onRequests { fetchLibrariesImpl(refresh) }
 
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
         onRequests { fetchLibraryPagedContentImpl(libraryId, query, libraryKind) }

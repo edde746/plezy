@@ -229,7 +229,7 @@ class JellyfinClient(
     }
 
     // Libraries and browse.
-    override suspend fun fetchLibraries(): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
+    override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
         core.onRequests { browse.fetchLibraryPagedContent(libraryId, query, libraryKind) }
     /** Emby's alphabet bar for [query]: the initials its titles start with ([JellyfinBrowse.fetchNamePrefixes]). */

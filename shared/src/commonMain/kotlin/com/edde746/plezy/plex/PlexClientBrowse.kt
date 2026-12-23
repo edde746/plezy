@@ -264,7 +264,9 @@ internal suspend fun PlexClient.fetchServerPrefs() {
 
 // Libraries.
 
-internal suspend fun PlexClient.fetchLibrariesImpl(): List<MediaLibrary> {
+/** The providers' libraries, read again with [refresh]; a server that advertises none is asked for its sections each time. */
+internal suspend fun PlexClient.fetchLibrariesImpl(refresh: Boolean = false): List<MediaLibrary> {
+    if (refresh && providers.libraries.isNotEmpty()) refreshMediaProviders()
     if (providers.libraries.isNotEmpty()) return providers.libraries
     val container = getWithFailover("/library/sections").data.mediaContainer()
     return container?.get("Directory").objectList().map { PlexMappers.mediaLibrary(it, serverId, serverName) }
