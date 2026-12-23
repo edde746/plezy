@@ -106,6 +106,20 @@ class DetailDownloadTest {
     }
 
     @Test
+    fun aFailedShowBlockedOnCellularStaysFailed() = runTest {
+        val h = queueingHarness()
+        h.seedShow(DownloadedMediaStatus.FAILED, DownloadedMediaStatus.FAILED)
+        h.dms.data.deviceSettings.set(AppSettings.downloadOnWifiOnly, true)
+        h.connectivity = Connectivity.of(ConnectivityLink.MOBILE)
+
+        val feedback = detailOf(h.controller).press(show, FakeMediaBackend("srv"))
+        h.dms.idle()
+
+        assertEquals(DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true), feedback)
+        assertEquals(listOf(DownloadedMediaStatus.FAILED.code, DownloadedMediaStatus.FAILED.code), h.dms.library.getAllDownloads().map { it.status })
+    }
+
+    @Test
     fun aPausedShowOffersToResumeItsPausedEpisodes() = runTest {
         val h = queueingHarness()
         val c = h.controller

@@ -198,23 +198,30 @@ class DetailDownload(
     /** A show, season, album or artist: several downloads behind one button. */
     private val MediaItem.isContainer: Boolean get() = !(isMovie || isEpisode || isTrack)
 
+    /** Why no download may start now (Wi-Fi only on a cellular network); null when one may. */
+    private suspend fun cellularBlock(): DownloadFeedback? = try {
+        controller.ensureNotCellularBlocked()
+        null
+    } catch (_: CellularDownloadBlockedException) {
+        DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true)
+    }
+
     private suspend fun retry(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
         // A failure is the likeliest moment for a background restriction to be the cause: check before trying again.
         if (!warning.confirmBeforeDownload()) return null
         if (item.isContainer) {
+            cellularBlock()?.let { return it }
             val keys = controller.leafKeys(item.globalKey, DownloadedMediaStatus.FAILED, DownloadedMediaStatus.CANCELLED)
-            controller.retryDownloads(keys) { client }
-            return DownloadFeedback(DownloadResult(keys.size, unit = QueuedUnit.of(item.kind)).toSnackBarMessage(), isError = false)
+            val retried = controller.retryDownloads(keys) { client }.retried
+            return DownloadFeedback(DownloadResult(retried, unit = QueuedUnit.of(item.kind)).toSnackBarMessage(), isError = false).takeIf { retried > 0 }
         }
         return controller.whileQueueing(item.globalKey) {
             val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
+            cellularBlock()?.let { return@whileQueueing it }
             try {
-                controller.ensureNotCellularBlocked()
                 controller.deleteDownload(item.globalKey)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: CellularDownloadBlockedException) {
-                return@whileQueueing DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true)
             } catch (e: Exception) {
                 return@whileQueueing deletionFailed(item.globalKey, e)
             }
