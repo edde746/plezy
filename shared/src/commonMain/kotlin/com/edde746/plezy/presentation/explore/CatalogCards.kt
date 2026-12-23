@@ -7,7 +7,6 @@ import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogNextEpisode
 import com.edde746.plezy.catalog.CatalogRequestState
 import com.edde746.plezy.catalog.CatalogServerState
-import com.edde746.plezy.catalog.catalogItem
 import com.edde746.plezy.catalog.label
 import com.edde746.plezy.format.compactPluralCount
 import com.edde746.plezy.format.formatCompactNumber

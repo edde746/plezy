@@ -1,5 +1,6 @@
 package com.edde746.plezy.model
 
+import com.edde746.plezy.catalog.CatalogItem
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -93,6 +94,8 @@ data class MediaItem(
     /** Plex only: the folder listing a [MediaKind.FOLDER] row opens; Jellyfin folders open by [id]. */
     val backendFolderKey: String? = null,
     val raw: JsonObject? = null,
+    /** The catalog entry a rendering-only stand-in shows ([CatalogItem.toMediaItem]); it has no server and is never stored. */
+    val catalogItem: CatalogItem? = null,
 ) {
     val dialect: MediaBrowserDialect? get() = backend.dialect
 

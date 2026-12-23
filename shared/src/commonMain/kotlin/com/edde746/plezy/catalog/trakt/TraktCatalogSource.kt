@@ -274,12 +274,12 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
         /** Directors, writers and producers in that order, each person once per role. */
         private fun creditsFrom(crew: List<TraktCastEntry>): List<CatalogCredit> {
             val credits = ArrayList<CatalogCredit>()
-            val seen = HashSet<String>()
+            val seen = HashSet<Pair<CatalogCreditRole, String>>()
             for (role in listOf(CatalogCreditRole.DIRECTOR, CatalogCreditRole.WRITER, CatalogCreditRole.PRODUCER)) {
                 for (entry in crew) {
                     val name = entry.person?.name?.takeIf { it.isNotEmpty() } ?: continue
                     if (!hasCreditRole(entry, role)) continue
-                    if (seen.add("${role.id}/${name.lowercase()}")) credits += CatalogCredit(name, role)
+                    if (seen.add(role to name.lowercase())) credits += CatalogCredit(name, role)
                 }
             }
             return credits

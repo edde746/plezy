@@ -5,7 +5,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.Flow
 
-/** Content rows a catalog source can serve on the Explore tab. [id] is the JSON and persisted name. */
+/** Content rows a catalog source can serve on the Explore tab. [id] is the persisted name. */
 enum class CatalogRowId(override val id: String) : CatalogWireEnum {
     WATCHLIST("watchlist"),
     RECOMMENDED_MOVIES("recommendedMovies"),
@@ -67,16 +67,16 @@ data class CatalogDetail(
 )
 
 /** How a group of titles relates to the item they were fetched from. */
-enum class CatalogRelationType(override val id: String) : CatalogWireEnum {
-    PREQUEL("prequel"),
-    SEQUEL("sequel"),
-    SIDE_STORY("sideStory"),
-    SPIN_OFF("spinOff"),
-    ALTERNATIVE_VERSION("alternativeVersion"),
-    SUMMARY("summary"),
-    PARENT_STORY("parentStory"),
-    ADAPTATION("adaptation"),
-    OTHER("other"),
+enum class CatalogRelationType {
+    PREQUEL,
+    SEQUEL,
+    SIDE_STORY,
+    SPIN_OFF,
+    ALTERNATIVE_VERSION,
+    SUMMARY,
+    PARENT_STORY,
+    ADAPTATION,
+    OTHER,
 }
 
 /** One labelled group of franchise relations. */

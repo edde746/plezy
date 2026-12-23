@@ -9,10 +9,8 @@ import com.edde746.plezy.catalog.CatalogRecommendationReason
 import com.edde746.plezy.catalog.CatalogRecommender
 import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSourceId
-import com.edde746.plezy.catalog.catalogItem
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.model.isCatalogItem
 import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.trackers.Answer
 import com.edde746.plezy.trackers.FakeCredentials
@@ -124,11 +122,7 @@ class TraktCatalogSourceTest {
         val rendered = movie.toMediaItem()
         assertNull(rendered.serverId)
         assertEquals("The Matrix", rendered.title)
-        assertTrue(rendered.isCatalogItem)
-        val roundTripped = rendered.catalogItem
-        assertEquals("The Matrix", roundTripped?.title)
-        assertEquals("tt0133093", roundTripped?.ids?.imdb)
-        assertEquals(MediaKind.MOVIE, roundTripped?.kind)
+        assertEquals(movie, rendered.catalogItem)
     }
 
     @Test

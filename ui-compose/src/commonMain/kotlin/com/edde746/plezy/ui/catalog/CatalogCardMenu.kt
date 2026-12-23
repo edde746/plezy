@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.catalog.CatalogItem
-import com.edde746.plezy.catalog.catalogItem
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.presentation.catalog.CatalogDetailHost
 import com.edde746.plezy.presentation.catalog.CatalogItemMenu
