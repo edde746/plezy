@@ -29,7 +29,6 @@ import com.edde746.plezy.seerr.SeerrMediaInfo
 import com.edde746.plezy.seerr.SeerrMediaStatus
 import com.edde746.plezy.seerr.SeerrNamedValue
 import com.edde746.plezy.seerr.SeerrPage
-import com.edde746.plezy.seerr.SeerrPermission
 import com.edde746.plezy.seerr.SeerrRelatedVideo
 import com.edde746.plezy.seerr.SeerrRequestStatus
 import kotlin.coroutines.cancellation.CancellationException
@@ -58,9 +57,6 @@ class SeerrCatalogSource(val client: SeerrClient) : CatalogSource {
     override val supportsWatchlist: Boolean get() = false
 
     override val watchlistChanges: Flow<Unit> = emptyFlow()
-
-    /** Whether the signed-in user may request titles of [kind], read from the live permission mask. */
-    fun canRequest(kind: MediaKind): Boolean = SeerrPermission.canRequest(client.session.permissions, movie = kind == MediaKind.MOVIE)
 
     /** Seerr pages hold a fixed 20 items: [limit] is ignored and [CatalogPage.hasMore] follows `totalPages`. */
     override suspend fun fetchRow(row: CatalogRowId, page: Int, limit: Int): CatalogPage = coroutineScope {

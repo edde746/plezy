@@ -12,7 +12,6 @@ import com.edde746.plezy.catalog.CatalogServerState
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.seerr.SeerrPermission
 import com.edde746.plezy.seerr.SeerrProduct
 import com.edde746.plezy.seerr.json
 import com.edde746.plezy.seerr.path
@@ -41,7 +40,6 @@ class SeerrCatalogSourceTest {
      */
     private fun TestScope.source(
         product: SeerrProduct = SeerrProduct.UNKNOWN,
-        permissions: Int = SeerrPermission.ADMIN,
         baseUrl: String = "https://seerr.example.com",
         publicSettings: String? = null,
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { json("{}") },
@@ -53,7 +51,7 @@ class SeerrCatalogSourceTest {
                 handler(request)
             }
         }
-        val stored = session(product = product).copy(baseUrl = baseUrl, permissions = permissions)
+        val stored = session(product = product).copy(baseUrl = baseUrl)
         return SeerrCatalogSource(seerrClient(server, stored))
     }
 
@@ -462,18 +460,6 @@ class SeerrCatalogSourceTest {
         assertTrue(detail.cast.isEmpty())
         assertEquals("The Matrix Reloaded", detail.related.single().title)
         assertEquals(MediaKind.MOVIE, detail.related.single().kind)
-    }
-
-    @Test
-    fun canRequestHonorsThePerKindPermissionSplit() = runTest {
-        // Only the per-kind bits tell the kinds apart: ADMIN and the generic REQUEST bit both grant everything.
-        val movieOnly = source(permissions = SeerrPermission.REQUEST_MOVIE)
-        assertTrue(movieOnly.canRequest(MediaKind.MOVIE))
-        assertFalse(movieOnly.canRequest(MediaKind.SHOW))
-
-        val admin = source()
-        assertTrue(admin.canRequest(MediaKind.MOVIE))
-        assertTrue(admin.canRequest(MediaKind.SHOW))
     }
 
     @Test

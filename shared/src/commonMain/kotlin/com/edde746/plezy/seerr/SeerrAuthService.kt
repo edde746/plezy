@@ -21,11 +21,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** A reachable, initialized Seerr: the URL that answered and the public settings it reported. */
-data class SeerrReachableInstance(val baseUrl: String, val settings: SeerrPublicSettings) {
-    /** [signedIn], a session signed in at this instance, named and typed by its settings: what the connect flow keeps. */
-    fun complete(signedIn: SeerrSession): SeerrSession =
-        signedIn.copy(instanceLabel = settings.instanceLabel, product = settings.product)
-}
+data class SeerrReachableInstance(val baseUrl: String, val settings: SeerrPublicSettings)
 
 /**
  * A started Jellyfin Quick Connect: the user approves [code] inside Jellyfin, [secret] drives the poll and the final

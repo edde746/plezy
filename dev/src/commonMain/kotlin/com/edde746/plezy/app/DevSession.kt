@@ -230,7 +230,7 @@ private suspend fun AppSession.signInToSeerr(seerr: DevSeerr) {
     awaitAccounts(activeDevProfile().id)
     val instance = this.seerr.auth.probeFirstReachable(seerr.url)
     val signedIn = this.seerr.auth.signInWithLocal(instance.baseUrl, seerr.email, seerr.password)
-    this.seerr.adoptSession(instance.complete(signedIn))
+    this.seerr.adoptSession(signedIn.copy(instanceLabel = instance.settings.instanceLabel, product = instance.settings.product))
 }
 
 /**

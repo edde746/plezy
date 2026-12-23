@@ -1,14 +1,10 @@
 package com.edde746.plezy.seerr
 
 /**
- * A Seerr failure. [message] is English, for logs; [display] is the localized text a screen shows, when there is one
- * ([text] falls back to [message]).
+ * A Seerr failure. [message] is English, for logs; [display] is the localized text a screen shows, when there is one.
  */
 sealed class SeerrException(override val message: String, cause: Throwable? = null) : Exception(message, cause) {
     abstract val display: String?
-
-    /** What a screen shows: [display], else [message]. */
-    val text: String get() = display ?: message
 
     /**
      * The address doesn't lead to a reachable, initialized Seerr. [statusCode] is the status of the answer that
