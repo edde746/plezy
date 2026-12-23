@@ -63,18 +63,10 @@ internal class JellyfinWatchState(private val core: JellyfinCore) {
 
     /**
      * The user data of [item] as a playback left at [position] leaves it, written directly: no session, so no play is
-     * counted and nothing is announced. Emby resets `Played` when it is left out, so it is always sent.
+     * counted and nothing is announced.
      */
     suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) {
-        core.post(
-            core.paths.userItemData(item.id),
-            userQuery,
-            buildJsonObject {
-                put("PlaybackPositionTicks", JsonPrimitive(if (played) 0L else JellyfinTime.msToTicks(position.inWholeMilliseconds)))
-                put("Played", JsonPrimitive(played))
-                put("LastPlayedDate", JsonPrimitive(lastPlayedAt.toString()))
-            },
-        ).throwIfError()
+        postUserData(item, if (played) 0L else JellyfinTime.msToTicks(position.inWholeMilliseconds), played, lastPlayedAt)
     }
 
     /**
@@ -88,10 +80,19 @@ internal class JellyfinWatchState(private val core: JellyfinCore) {
         val positionMs = JellyfinTime.ticksToMs(response.obj?.long("PlaybackPositionTicks"))
         if (positionMs == null || positionMs <= 0) return
         Log.d(TAG) { "Item stayed resumable after mark-played; clearing its resume position" }
+        postUserData(item, positionTicks = 0, played = true)
+    }
+
+    /** Emby marks an item unplayed when `Played` is left out, so it is always sent. */
+    private suspend fun postUserData(item: MediaItem, positionTicks: Long, played: Boolean, lastPlayedAt: Instant? = null) {
         core.post(
             core.paths.userItemData(item.id),
             userQuery,
-            buildJsonObject { put("PlaybackPositionTicks", JsonPrimitive(0)) },
+            buildJsonObject {
+                put("PlaybackPositionTicks", JsonPrimitive(positionTicks))
+                put("Played", JsonPrimitive(played))
+                if (lastPlayedAt != null) put("LastPlayedDate", JsonPrimitive(lastPlayedAt.toString()))
+            },
         ).throwIfError()
     }
 
