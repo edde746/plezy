@@ -269,6 +269,51 @@ class DeepLinksTest {
         assertTrue(reports.isEmpty())
     }
 
+    /** A session of [profileId] whose links to the server `slow` take until [slow] completes. */
+    private class SlowSession(profileId: String) {
+        val slow = CompletableDeferred<Unit>()
+        val played = mutableListOf<String>()
+        val session = LinkSession(profileId) { link ->
+            if ("server=slow" in link.toUrl()) slow.await()
+            played += link.toUrl()
+        }
+    }
+
+    @Test
+    fun `a newer link stops the one still looking for its title`() = runTest {
+        val links = links()
+        links.host = host("parents")
+        val session = SlowSession("parents")
+        links.attach(session.session)
+        links.receive("plezy://play?server=slow&id=1")
+        runCurrent()
+
+        links.receive("plezy://play?server=s1&id=2")
+        runCurrent()
+        session.slow.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("plezy://play?server=s1&id=2"), session.played)
+    }
+
+    @Test
+    fun `a play started by hand stops the link still looking for its title`() = runTest {
+        val links = links()
+        links.host = host("parents")
+        val session = SlowSession("parents")
+        links.attach(session.session)
+        links.receive("plezy://play?server=slow&id=1")
+        runCurrent()
+
+        links.cancel()
+        session.slow.complete(Unit)
+        runCurrent()
+        assertEquals(emptyList(), session.played)
+
+        links.receive("plezy://play?server=s1&id=2")
+        runCurrent()
+        assertEquals(listOf("plezy://play?server=s1&id=2"), session.played)
+    }
+
     @Test
     fun anInvalidLinkIsReported() = runTest {
         val links = links()

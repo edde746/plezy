@@ -986,9 +986,11 @@ class AppSession(
     /**
      * Plays [request] in the player ([Route.Player]): the playback before it ends, and a play of what already plays
      * only shows the player ([PlaybackController]). A Watch Together host's play opens paused, for the room to start.
-     * While this device casts, the cast target plays it instead ([castSender]).
+     * While this device casts, the cast target plays it instead ([castSender]). A link still looking for its title
+     * no longer plays.
      */
     fun play(request: PlayRequest) {
+        links.cancel()
         if (cast.takes(request)) return
         playbacks.play(watch.roomOwned(request))
     }
@@ -1621,7 +1623,15 @@ class AppSession(
                     play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
                 }
                 // The queue reports its own failures, as a shuffle from the show's page does.
-                is PlayLinkResolution.Shuffle -> playQueues.launchShuffledShow(resolution.item).await().message?.let(links::report)
+                is PlayLinkResolution.Shuffle -> {
+                    val launch = playQueues.launchShuffledShow(resolution.item)
+                    try {
+                        launch.await().message?.let(links::report)
+                    } finally {
+                        // The link dropped while its queue loads: nothing once it played.
+                        launch.cancel()
+                    }
+                }
             }
             // Replaces whatever plays, as tuning from the guide does.
             is DeepLink.Live -> when (val result = link.channelLink.resolve(servers.store, isOffline = offline)) {

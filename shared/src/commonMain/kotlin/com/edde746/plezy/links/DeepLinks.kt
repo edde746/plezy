@@ -41,7 +41,8 @@ class LinkSession(val profileId: String?, val launch: suspend (DeepLink) -> Unit
  * Receives `plezy://` links from every platform ([receive]) and hands each to its owner: one queue for all of them.
  *
  * The same URL again within [DUPLICATE_WINDOW] is the same delivery (a platform that hands the launch link over twice).
- * One link is pending at a time; a newer link replaces it. A link that names a profile is applied first: at startup by
+ * One link is pending or being acted on at a time; a newer link replaces it, and a play started by hand drops it
+ * ([cancel]). A link that names a profile is applied first: at startup by
  * the profile start, which activates that profile instead of the previous one and the picker
  * ([claimStartupProfile]/[settleStartupProfile]), and later through [host], which switches (a PIN still asked; backing
  * out drops the link). Only then does the attached [LinkSession] of that profile get the link. An unknown profile and
@@ -68,6 +69,9 @@ class DeepLinks(
 
     /** The attached session's links: cancelled when it detaches, so a link never acts in the next profile. */
     private var sessionJob: Job? = null
+
+    /** The link the session acts on: looking for its title, or for a server to answer. */
+    private var launched: Job? = null
     private var switching = false
     private var lastUrl: String? = null
     private var lastUrlAt: TimeMark? = null
@@ -101,8 +105,16 @@ class DeepLinks(
             }
             return
         }
+        cancel()
         pending = PendingLink(link)
         pump()
+    }
+
+    /** Drops the link waiting or still being acted on: the viewer started something else. */
+    fun cancel() {
+        pending = null
+        launched?.cancel()
+        launched = null
     }
 
     /**
@@ -170,7 +182,7 @@ class DeepLinks(
         // A session about to be replaced by a profile switch must not act.
         if (session.profileId != host.activeProfileId) return
         this.pending = null
-        scope.launch(sessionJob!!) {
+        launched = scope.launch(sessionJob!!) {
             try {
                 session.profileId?.let { host.awaitScreens(it) }
                 session.launch(pending.link)

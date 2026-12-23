@@ -41,6 +41,9 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
     /** Takes a link the OS handed the app. */
     fun open(url: String) = queue.receive(url)
 
+    /** The viewer starts a playback by hand: a link still on its way there no longer plays over it. */
+    internal fun cancel() = queue.cancel()
+
     /** Clears [message] once the UI has shown [shown]. */
     fun dismissMessage(shown: String) {
         mutableMessage.compareAndSet(shown, null)
