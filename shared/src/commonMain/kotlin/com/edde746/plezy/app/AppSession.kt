@@ -1726,7 +1726,9 @@ class AppSession(
                 is PlayRequest.Url, null -> null
             }
         }
-        val track = music.state.map { it.currentTrack?.takeUnless { _ -> it.status == MusicPlaybackStatus.PAUSED }?.serverId }.distinctUntilChanged()
+        val track = music.state.map { state ->
+            state.currentTrack?.serverId.takeIf { state.status == MusicPlaybackStatus.LOADING || state.status == MusicPlaybackStatus.PLAYING }
+        }.distinctUntilChanged()
         val casting = cast.sender.state.map { it.casting }.distinctUntilChanged()
         return combine(video, track, downloads?.serversInUse ?: flowOf(emptySet()), casting) { shown, heard, downloading, casts ->
             if (casts) null else downloading + setOfNotNull(shown, ServerId.tryParse(heard))

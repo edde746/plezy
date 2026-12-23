@@ -26,6 +26,10 @@ import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.music.MusicPlayContext
+import com.edde746.plezy.music.MusicPlayContextKind
+import com.edde746.plezy.music.MusicPlaybackStatus
+import com.edde746.plezy.music.track
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.browse.MenuMessage
 import com.edde746.plezy.presentation.browse.UNWATCH
@@ -149,6 +153,27 @@ class AppServersTest {
         app.graph.setForeground(true)
         runCurrent()
         assertTrue(probes() > before)
+        app.close()
+    }
+
+    @Test
+    fun aTrackParkedOnAFailureDoesNotKeepItsServerCheckedInTheBackgroundButAPlaybackDoes() = runTest {
+        val app = appWithJellyfin(frontAfterStart = true)
+        server.handler = { FakeResponse(500) }
+        app.servers.manager.checkServerHealth()
+        app.music.playFromList(listOf(track("t1", serverId = "machine-1")), null, MusicPlayContext("Album", MusicPlayContextKind.ALBUM), false)
+        app.music.state.first { it.status == MusicPlaybackStatus.ERROR }
+        fun probes() = server.requests.count { it.path == "/Users/user-1" || it.path == "/Users/Me" }
+
+        app.graph.setForeground(false)
+        advanceTimeBy(1.minutes)
+        val parked = probes()
+        advanceTimeBy(30.minutes)
+        assertEquals(parked, probes())
+
+        app.play(PlayRequest.Item(ServerId("machine-1"), "movie-1"))
+        advanceTimeBy(1.minutes)
+        assertTrue(probes() > parked)
         app.close()
     }
 
