@@ -228,8 +228,7 @@ private fun HostedOverlay(open: () -> Boolean = { true }, overlay: @Composable (
     val colors = rememberUpdatedState(LocalPlezyColors.current)
     val pass = rememberOverlayPass()
     DisposableEffect(host) {
-        lateinit var entry: OverlayHost.Entry
-        entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value(pass.value) } }
+        val entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value(pass.value) } }
         host.entries += entry
         onDispose { host.entries -= entry }
     }
@@ -595,7 +594,7 @@ private fun SheetFrame(
         transition.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
             Box(Modifier.fillMaxSize().background(PlezyColors.Scrim).pointerInput(onDismiss) { detectTapGestures { onDismiss() } })
         }
-        val trap = Modifier
+        val sheetBody = Modifier
             // Clicks on the sheet stay on it.
             .pointerInput(Unit) { detectTapGestures { } }
             .semantics {
@@ -621,7 +620,7 @@ private fun SheetFrame(
                 val top = if (tv) 32.dp else 16.dp
                 // The header line can stand taller than the button (the music queue's icons): the button centres on it.
                 var headerHeight by remember { mutableStateOf(0.dp) }
-                Box(modifier.sidePanel().then(trap).background(PlezyColors.Surface)) {
+                Box(modifier.sidePanel().then(sheetBody).background(PlezyColors.Surface)) {
                     Column(
                         Modifier.fillMaxSize().padding(start = start, end = end + after, top = top + above, bottom = (if (tv) TvSafeVertical else 16.dp) + below),
                         verticalArrangement = Arrangement.spacedBy(if (tv) 16.dp else 8.dp),
@@ -669,7 +668,7 @@ private fun SheetFrame(
                         .widthIn(max = 640.dp)
                         .fillMaxWidth()
                         .heightIn(max = limit)
-                        .then(trap),
+                        .then(sheetBody),
                     title = title,
                     contentTitle = contentTitle,
                     header = header,
