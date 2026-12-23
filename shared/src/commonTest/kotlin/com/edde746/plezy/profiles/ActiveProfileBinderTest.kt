@@ -419,6 +419,22 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun plexTvListingTheStoredServersUnchangedStoresAndBindsNothing() = profileTest { h ->
+        h.plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        h.activePlexHome()
+        suspend fun row() = h.data.db.read { connectionQueries.selectById("plex.account").executeAsOne() }
+        val stored = row()
+
+        assertTrue(h.startAndSettle())
+        eventually { h.requestsTo("/resources").size == 1 }
+        h.services.refreshPlexServers("plex.account")
+
+        assertEquals(stored, row())
+        assertFalse("applyProfileUpdate" in h.plex.clients.getValue(srv1).calls)
+        assertEquals(listOf(srv1), h.manager.onlineServerIds)
+    }
+
+    @Test
     fun plexTvAnsweringAfterSignOutDoesNotStoreTheAccountAgain() = profileTest { h ->
         val gate = CompletableDeferred<Unit>()
         h.plexTv = {

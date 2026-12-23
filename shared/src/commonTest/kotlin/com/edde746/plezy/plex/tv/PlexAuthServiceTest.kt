@@ -46,13 +46,12 @@ internal fun TestScope.authWith(
 private fun serverJson(
     owned: String = "true",
     product: String? = null,
-    lastSeenAt: String? = null,
     port: String = "32400",
     local: String = "true",
     relay: String = "false",
     ipv6: String = "false",
 ) = """{"name":"Home Server","clientIdentifier":"srv-1","accessToken":"server-token","owned":$owned,"provides":"server",
-    ${product?.let { "\"product\":$it," }.orEmpty()}${lastSeenAt?.let { "\"lastSeenAt\":$it," }.orEmpty()}
+    ${product?.let { "\"product\":$it," }.orEmpty()}
     "connections":[{"protocol":"https","address":"192.168.1.3","port":$port,"uri":"https://192-168-1-3.machine.plex.direct:32400",
     "local":$local,"relay":$relay,"IPv6":$ipv6}]}"""
 
@@ -251,7 +250,6 @@ class PlexAuthServiceTest {
                 "[" + serverJson(
                     owned = "\"1\"",
                     product = "42",
-                    lastSeenAt = "123",
                     port = "\"32400\"",
                     local = "\"1\"",
                     relay = "0",
@@ -264,7 +262,6 @@ class PlexAuthServiceTest {
 
         assertTrue(server.owned)
         assertEquals("42", server.product)
-        assertNull(server.lastSeenAt)
         assertEquals(32400, server.connections.first().port)
         assertTrue(server.connections.first().local)
         assertFalse(server.connections.first().relay)

@@ -643,8 +643,12 @@ class ActiveProfileBinder(
         FetchOutcome(status, emptyList(), e)
     }
 
-    /** Stores [fresh] on the account, unless the account changed or went meanwhile (a sign-out, a new sign-in). */
+    /**
+     * Stores [fresh] on the account when it differs, unless the account changed or went meanwhile (a sign-out, a new
+     * sign-in).
+     */
     private suspend fun persistRefreshedServers(stored: StoredConnection, account: PlexAccountConnection, fresh: List<PlexServer>) {
+        if (fresh == account.servers) return
         try {
             connections.upsert(account.copy(servers = fresh).stored(), expected = stored)
         } catch (e: CancellationException) {
@@ -682,8 +686,8 @@ class ActiveProfileBinder(
 
     /**
      * Applies a server list fetched outside a bind: stores it, then binds again when the servers changed, or moves the
-     * bound servers to its tokens and addresses. A refused token is dropped (whatever profile is active now) and, while
-     * the profile is active, its account flagged; a failure or an empty answer keeps the stored servers.
+     * bound servers to its tokens and addresses when those did. A refused token is dropped (whatever profile is active
+     * now) and, while the profile is active, its account flagged; a failure or an empty answer keeps the stored servers.
      */
     private suspend fun applyResourceRefresh(
         outcome: FetchOutcome,
@@ -718,7 +722,7 @@ class ActiveProfileBinder(
         }
         val fresh = outcome.servers
         persistRefreshedServers(stored, account, fresh)
-        if (!isCurrentBind(profileId, generation)) return
+        if (!isCurrentBind(profileId, generation) || fresh == account.servers) return
         if (fresh.map { it.serverId }.toSet() != account.servers.map { it.serverId }.toSet()) {
             Log.i(TAG) { "The servers of $profileLabel changed: binding again" }
             // plex.tv just accepted the token: the new bind may use it without a switch.
