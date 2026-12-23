@@ -1236,6 +1236,28 @@ final class LibraryOptionsTests: PlezyUITestCase {
         }
     }
 
+    /// Left from the alphabet index while its letter's films load goes to them once they are in.
+    func testLeftFromTheIndexWhileItsLetterLoads() throws {
+        let server = try steps.libraryServer()
+        guard let upstream = ServerProxy.upstream(of: server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(server)")
+        }
+        addTeardownBlock { proxy.stop() }
+        try launch(server: proxy.server(for: server))
+        steps.pickLibrary("Movies")
+        require("libraries.alpha.Z", timeout: 30, "the alphabet index")
+        steps.tvFocus([(.down, 2), (.right, 12)]) { steps.focused(prefix: "libraries.alpha.") }
+        proxy.hold(everyPathContaining: "NameStartsWith=")
+        XCUIRemote.shared.press(.down)
+        XCTAssertNotNil(proxy.heldPath(within: 10), "the letter's films asked for")
+        XCUIRemote.shared.press(.left)
+        // Gives a stray focus move time to show before the films come in.
+        sleep(1)
+        XCTAssertTrue(steps.focused(prefix: "libraries.alpha."), "focus stays on the index while the films load")
+        proxy.release()
+        XCTAssertNotNil(steps.focusedCard(within: 10), "focus on a film once they are in")
+    }
+
     /// An item that a later page lists again shows and takes focus in both places. The proxy gives the last film the first
     /// one's id, read in a launch before.
     func testAnItemListedTwiceShowsInBothPlaces() throws {
@@ -1248,7 +1270,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         let first = steps.card(prefix: "Alpha Archive")
         XCTAssertTrue(first.exists(within: 30), "the first film")
-        let id = first.identifier.split(separator: ":")[1]
+        let identifier = first.identifier
+        let id = try XCTUnwrap(identifier.split(separator: ":").last, "the first film's id")
         try proxy.rewriteJSON(#""Name":"Zulu Zone 4"([^{}]*?)"Id":"[^"]+""#, with: #""Name":"Zulu Zone 4"$1"Id":"\#(id)""#)
         try launch(server: proxy.server(for: server))
         steps.pickLibrary("Movies")
@@ -1256,6 +1279,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
         while move(.down) {}
         while focusedCard()?.hasPrefix("Zulu Zone 4") != true, move(.right) {}
         XCTAssertEqual(focusedCard()?.hasPrefix("Zulu Zone 4"), true, "focus on the last film, listed under the first one's id")
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH 'card.'")).firstMatch
+        XCTAssertEqual(focused.identifier, identifier, "the last film listed under the first one's id")
         shot("the item's second place")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(waitUntil(5) { focusedCard()?.hasPrefix("Alpha Archive") == true }, "Menu goes back to its first place")

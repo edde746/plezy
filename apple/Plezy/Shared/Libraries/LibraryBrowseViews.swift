@@ -18,6 +18,8 @@ struct BrowseTab: View {
     @State private var indexFocused = false
     /// Asks the grid to take focus back on a visible item (Left or Back from the index on Apple TV).
     @State private var gridFocusRequest = 0
+    /// Left the index while a reload had no grid to take focus: the next grid takes it, as without the index.
+    @State private var leftIndex = false
     /// The index's letters as last shown: a reload empties the items (and the store's letters with them), and the index
     /// stays through it so focus on it does too.
     @State private var heldLetters: [String] = []
@@ -55,7 +57,7 @@ struct BrowseTab: View {
                         shape: current.shape,
                         // The collection's cards on Apple TV can't be an artist's circle (`PosterCell`).
                         reusesCells: current.grouping != .artists,
-                        jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
+                        jump: jump, jumps: browse, claimsFocus: !indexFocused || leftIndex, focusRequest: gridFocusRequest,
                         trailingRoom: index ? AlphabetIndex.room(side: sides.trailing) : 0,
                         onLayout: { browse.setLayout(columns: Int32($0), visibleRows: Int32($1)) },
                         onVisible: { browse.visibleRange(first: Int32($0), count: Int32($1)) },
@@ -89,6 +91,7 @@ struct BrowseTab: View {
                     browse: browse, letters: letters, pinned: pinned ?? current.filterLetter, focused: $indexFocused, onLetter: pick
                 ) {
                     gridFocusRequest += 1
+                    leftIndex = current.load == .loading
                 }
                     .padding(.trailing, AlphabetIndex.gap(side: sides.trailing))
                     #if os(macOS)
@@ -101,6 +104,7 @@ struct BrowseTab: View {
         // The index's margin is the safe area past the grid's trailing edge.
         .ignoresSafeArea(.container, edges: index ? .trailing : [])
         #endif
+        .onChange(of: indexFocused) { leftIndex = false }
         .onChange(of: current.alphaLetters, initial: true) { _, letters in
             if !letters.isEmpty || current.load != .loading { heldLetters = letters }
         }
@@ -112,6 +116,7 @@ struct BrowseTab: View {
 
     /// A letter of the index: Plex scrolls to its first item, loading its page; Jellyfin and Emby filter (the store).
     private func pick(_ letter: String) {
+        leftIndex = false
         guard let index = browse.selectLetter(letter: letter).map({ Int(truncating: $0) }) else { return }
         browse.ensureIndexLoaded(index: Int32(index))
         jump = GridJump(index: index, serial: (jump?.serial ?? 0) + 1)
@@ -456,7 +461,7 @@ struct LibraryPagedGrid: View {
         }
         .onChange(of: focusRequest) {
             if collects {
-                if collection.focusFirstShown() { cellFocus = Self.collectionFocus }
+                if collection.focusShown() { cellFocus = Self.collectionFocus }
             } else if let first = shown.indices.min(), let item = card(first) {
                 cellFocus = item.id
             }

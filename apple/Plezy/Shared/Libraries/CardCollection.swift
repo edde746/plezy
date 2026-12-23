@@ -130,9 +130,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var focusedCell: CardCellID?
     /// The cell that had focus last.
     private var lastFocused: CardCellID?
-    /// The first card gets focus once it has loaded (`backToTop`), while the user's moves (`FocusRestore.userMoves`) are
-    /// still these.
-    private var firstAwaited: Int?
+    /// Focus waits for a card to load: the grid's first (`backToTop`) or any that shows (`focusShown`), while the user's
+    /// moves (`FocusRestore.userMoves`) are still these.
+    private var awaited: (first: Bool, moves: Int)?
     /// The user moved focus out of the grid, not a menu or an alert that took it.
     private var movedOut = false
     /// The place of the card focus goes to as it is next given to the grid: asked for (`focus`), the row jumped to, or
@@ -325,10 +325,6 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             if let place, reload || place != old || ids[place] != last { focusTarget = place }
             if let place, kept == nil, !movedOut, let next = ids[place].item { props.onFocus?(next) }
         }
-        if let moves = firstAwaited, let first = ids.first?.item {
-            firstAwaited = nil
-            if moves == FocusRestore.userMoves { props.onFocus?(first) }
-        }
         #endif
         self.ids = ids
         var snapshot = NSDiffableDataSourceSnapshot<Int, CardCellID>()
@@ -341,6 +337,16 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             snapshot.reloadItems(remade)
             dataSource.apply(snapshot, animatingDifferences: false)
         }
+        #if os(tvOS)
+        if let awaited {
+            if awaited.moves != FocusRestore.userMoves {
+                self.awaited = nil
+            } else if let next = (awaited.first ? 0 : shownPlace).flatMap({ ids[$0].item }) {
+                self.awaited = nil
+                props.onFocus?(next)
+            }
+        }
+        #endif
     }
 
     /// The grid's cards are UIKit cells (`PosterCell`): on Apple TV all of them, on iPhone and iPad but those it doesn't
@@ -432,6 +438,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         #if os(tvOS)
         // Focus comes back to what shows, not to the card it left before the jump.
         if focused == nil { focusTarget = index }
+        // A letter picked after leaving the index: focus is there.
+        if animated { awaited = nil }
         #endif
         view.layoutIfNeeded()
         let path = IndexPath(item: index, section: 0)
@@ -485,7 +493,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         missing = []
         #if os(tvOS)
         focusedCell = nil
-        firstAwaited = nil
+        awaited = nil
         #endif
     }
 
@@ -739,9 +747,22 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         return true
     }
 
-    /// Focus onto the first card that shows (`focus(_:)`).
-    func focusFirstShown() -> Bool {
-        view?.indexPathsForVisibleItems.map(\.item).min().map(focus(at:)) ?? false
+    /// Focus onto a card that shows (`shownPlace`), as soon as one has loaded, unless the user moves focus first. False
+    /// where none has yet.
+    func focusShown() -> Bool {
+        if let place = shownPlace { return focus(at: place) }
+        awaited = (false, FocusRestore.userMoves)
+        return false
+    }
+
+    /// The place of a loaded card that shows: the one jumped to, else the first in full view, else the first.
+    private var shownPlace: Int? {
+        guard let view else { return nil }
+        let shown = view.indexPathsForVisibleItems.sorted().filter { ids.indices.contains($0.item) && ids[$0.item].item != nil }
+        let top = view.contentOffset.y + view.adjustedContentInset.top
+        let place = shown.first { $0.item == focusTarget }
+            ?? shown.first { (view.layoutAttributesForItem(at: $0)?.frame.minY ?? top) >= top } ?? shown.first
+        return place?.item
     }
 
     /// Back to the grid's top. Focus on a card goes to the first one, once it has loaded where its page isn't (dropped as
@@ -753,7 +774,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         scrollToTop()
         guard props?.card(0) == nil else { return }
         ask(missing: 0)
-        if focusedCell != nil { firstAwaited = FocusRestore.userMoves }
+        if focusedCell != nil { awaited = (true, FocusRestore.userMoves) }
     }
 
     /// Where the grid holds `id`'s card: of its copies, the one that had focus last, else the first.
@@ -784,8 +805,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         with coordinator: UIFocusAnimationCoordinator
     ) {
         guard let props else { return }
-        let card = context.nextFocusedIndexPath.flatMap { props.card($0.item) }
-        focusedCell = card == nil ? nil : context.nextFocusedIndexPath.map { ids[$0.item] }
+        // A path from before the grid shrank can lie past its end.
+        focusedCell = context.nextFocusedIndexPath.flatMap { ids.indices.contains($0.item) && ids[$0.item].item != nil ? ids[$0.item] : nil }
+        let card = focusedCell.flatMap { cards[$0] }
         movedOut = card == nil && !context.focusHeading.isEmpty
         guard let card else { return }
         lastFocused = focusedCell
