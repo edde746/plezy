@@ -1370,6 +1370,7 @@ class PlayerStore(
             PlayerCommand.GoToLive -> rewindWindow()?.let { window ->
                 abandonBurst()
                 seekFromControls(window.windowSeconds)
+                if (host.playbackAllowed) setPaused(false)
             }
             PlayerCommand.Retry -> if (info.failure != null) update { session.retry() }
             is PlayerCommand.SetVideoFit -> update {

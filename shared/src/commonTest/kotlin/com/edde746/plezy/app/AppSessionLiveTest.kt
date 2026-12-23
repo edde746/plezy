@@ -33,11 +33,14 @@ import kotlin.time.Duration.Companion.seconds
 class AppSessionLiveTest {
     private val tuned = FakeLivePlaybackSession("ch-1")
 
-    /** [app] plays a channel, tuned as [tuned]. */
-    private fun play(app: AppSession) {
+    /** [app] plays a channel, tuned as [tuned] once [tune] is done. */
+    private fun play(app: AppSession, tune: CompletableDeferred<Unit> = CompletableDeferred(Unit)) {
         val backend = FakeMediaBackend("srv-1").also {
             it.liveTv = FakeLiveTv().apply {
-                start = { _, _, _ -> tuned }
+                start = { _, _, _ ->
+                    tune.await()
+                    tuned
+                }
                 schedule = { _, _ -> emptyList() }
             }
         }
@@ -74,6 +77,30 @@ class AppSessionLiveTest {
         tuned.completeReport(1, null)
         runCurrent()
         assertTrue(quit.isCompleted)
+        app.close()
+    }
+
+    @Test
+    fun aChannelStillTuningAsAPhoneAppLeavesOpensPausedAndPlaysOnReturn() = runTest {
+        val tune = CompletableDeferred<Unit>()
+        val platform = FakeAppPlatform(formFactor = FormFactor.HANDHELD)
+        val graph = testGraph()
+        val app = AppSession(graph, platform)
+        graph.setForeground(true)
+        play(app, tune)
+        runCurrent()
+        graph.setForeground(false)
+        runCurrent()
+        tune.complete(Unit)
+        runCurrent()
+        val engine = platform.playbacks.single().scripted
+        engine.open(0.0)
+        runCurrent()
+        assertTrue(engine.state.paused)
+
+        graph.setForeground(true)
+        runCurrent()
+        assertFalse(engine.state.paused, "back: it was about to play")
         app.close()
     }
 

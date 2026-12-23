@@ -872,18 +872,17 @@ class PlaybackSession(
         if (fatal || this.file !== file) return
         val playing = file.playing
         val transcodeOffered = offersTranscode(
-            live = false,
             capabilities = playing.backend?.capabilities,
             directPlay = !playing.context.usesLocalMedia && !playing.result.isTranscoding,
             fallbackAlreadyUsed = transcodeFallbackUsed || playing.target.forceTranscode,
         )
-        val failure = when (resolvePlaybackFailureAction(cause, file.latchedStatuses.toSet() + listOfNotNull(error.httpStatus?.takeIf { it == 403 }), live = false)) {
+        val failure = when (resolvePlaybackFailureAction(cause, file.latchedStatuses.toSet() + listOfNotNull(error.httpStatus?.takeIf { it == 403 }))) {
             PlaybackFailureAction.PLAYBACK_NOT_ALLOWED -> PlaybackFailure.Server(PlaybackFailureReason.PLAYBACK_NOT_ALLOWED, T.messages.playbackNotAllowedBody)
             PlaybackFailureAction.SERVER_LIMIT -> PlaybackFailure.ServerLimit(transcodeOffered)
             PlaybackFailureAction.MEDIA_UNREADABLE -> PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.mediaUnreadableBody)
             PlaybackFailureAction.SERVER_BUSY -> PlaybackFailure.Server(PlaybackFailureReason.SERVER_UNAVAILABLE, T.messages.serverBusyBody)
             PlaybackFailureAction.UNPLAYABLE -> PlaybackFailure.Engine(error, transcodeOffered)
-            else -> PlaybackFailure.Engine(error)
+            PlaybackFailureAction.FATAL -> PlaybackFailure.Engine(error)
         }
         fail(failure)
     }

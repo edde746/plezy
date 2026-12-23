@@ -17,8 +17,6 @@ import com.edde746.plezy.livetv.LiveTvWhatsOn
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.net.UriComponent
 import com.edde746.plezy.servers.OperationTimeoutException
-import com.edde746.plezy.servers.calledOn
-import com.edde746.plezy.servers.callerContext
 import com.edde746.plezy.servers.timeoutReleasingLate
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
@@ -123,28 +121,15 @@ internal class JellyfinLiveTvSupport(
 
     override val favoritePersistenceMode: FavoriteChannelPersistenceMode get() = FavoriteChannelPersistenceMode.SERVER_SLICE
 
-    /** The local list; the first-launch import already moved an earlier release's favourites into it, so [migrate] has nothing to do. */
-    override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> {
-        val check = checkCurrent?.calledOn(callerContext())
-        return core.onRequests {
-            val favorites = readFavorites(core.connection.id)
-            check?.invoke()
-            favorites
-        }
-    }
+    /** The local list. */
+    override suspend fun fetchFavoriteChannels(): List<FavoriteChannel> = core.onRequests { readFavorites(core.connection.id) }
 
     /**
      * Flags additions and unflags removals on the server, then stores the confirmed projection: the requested order
      * for every id the server holds as favourite, followed by earlier favourites whose removal failed. The first
      * server failure is rethrown after that store; a failed baseline read stops before any request.
      */
-    override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)?) {
-        val check = checkCurrent?.calledOn(callerContext())
-        core.onRequests { storeFavoriteChannels(channels, check) }
-    }
-
-    private suspend fun storeFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (suspend () -> Unit)?) {
-        checkCurrent?.invoke()
+    override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>): Unit = core.onRequests {
         val connectionId = core.connection.id
         val previous = readFavorites(connectionId)
         val previousIds = previous.mapTo(LinkedHashSet()) { it.id }
@@ -153,7 +138,6 @@ internal class JellyfinLiveTvSupport(
         var firstError: Exception? = null
 
         suspend fun mutate(id: String, isFavorite: Boolean) {
-            checkCurrent?.invoke()
             try {
                 setItemFavorite(id, isFavorite)
                 if (isFavorite) confirmedIds += id else confirmedIds -= id
@@ -169,7 +153,6 @@ internal class JellyfinLiveTvSupport(
         for (id in previousIds - requestedIds) mutate(id, false)
 
         val confirmed = channels.filter { it.id in confirmedIds } + previous.filter { it.id !in requestedIds && it.id in confirmedIds }
-        checkCurrent?.invoke()
         writeFavorites(connectionId, confirmed)
         firstError?.let { throw it }
     }

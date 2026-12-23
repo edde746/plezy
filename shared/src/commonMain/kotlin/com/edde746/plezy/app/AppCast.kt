@@ -378,7 +378,11 @@ internal class AppCast(
         }
 
         private fun videoState(active: ActivePlayback, ui: PlayerUiState, timeline: TimelineState, senderName: String): CastState {
-            val item = (active.session as? PlaybackSession)?.opened?.value?.item ?: (active.request as? PlayRequest.Live)?.launch?.item
+            val item = when (val session = active.session) {
+                is PlaybackSession -> session.opened.value?.item
+                is LivePlayerSession -> session.playing.item
+                else -> null
+            }
             val sourceAudio = ui.sourceAudioTracks.isNotEmpty()
             val sourceSubtitles = ui.sourceSubtitleTracks.isNotEmpty()
             return CastState(
@@ -386,7 +390,7 @@ internal class AppCast(
                 title = ui.title,
                 subtitle = ui.subtitle,
                 serverId = item?.serverId,
-                thumb = item?.thumbPath?.takeUnless { it.startsWith("http") },
+                thumb = item?.castThumb,
                 paused = ui.paused,
                 buffering = ui.status.isLoading,
                 positionMs = (timeline.positionSeconds * 1000).toLong(),
@@ -447,7 +451,7 @@ internal class AppCast(
                     title = track.title.orEmpty(),
                     subtitle = track.grandparentTitle,
                     serverId = track.serverId,
-                    thumb = track.thumbPath?.takeUnless { it.startsWith("http") },
+                    thumb = track.castThumb,
                     paused = !state.isPlaying,
                     buffering = state.status == MusicPlaybackStatus.LOADING,
                     positionMs = position.inWholeMilliseconds,
@@ -593,3 +597,14 @@ internal class AppCast(
         val ARTWORK = PixelSize(240, 360)
     }
 }
+
+/**
+ * The poster's path on its server, which a sender asks through its own access: a Jellyfin or Emby image address loses the
+ * server's, as this device reaches it. Null for an image elsewhere.
+ */
+private val MediaItem.castThumb: String?
+    get() {
+        val path = thumbPath ?: return null
+        if (!path.startsWith("http")) return path
+        return if (backend.usesMediaBrowserApi) path.indexOf("/Items/").takeIf { it >= 0 }?.let(path::substring) else null
+    }

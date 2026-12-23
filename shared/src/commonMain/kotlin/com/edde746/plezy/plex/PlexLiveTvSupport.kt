@@ -167,7 +167,7 @@ internal class PlexLiveTvSupport(
      * The plex.tv user's favourites. Never fails the media server over: plex.tv's health says nothing about the
      * server's endpoints. A missing container or a non-list `FavoriteChannel` throws; a missing list is empty.
      */
-    override suspend fun fetchFavoriteChannels(migrate: Boolean, checkCurrent: (() -> Unit)?): List<FavoriteChannel> = client.onRequests {
+    override suspend fun fetchFavoriteChannels(): List<FavoriteChannel> = client.onRequests {
         val response = client.http.get(FAVORITE_CHANNELS_URL, headers = plexTvHeaders(), allowEndpointFailover = false)
         throwIfHttpError(response)
         val container = response.data.mediaContainer() ?: error("Plex favorite-channel response is missing MediaContainer")
@@ -178,11 +178,8 @@ internal class PlexLiveTvSupport(
     }
 
     /** Replaces the plex.tv user's list with [channels], sent as JSON. */
-    override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)?) {
-        checkCurrent?.invoke()
-        client.onRequests {
-            throwIfHttpError(client.http.put(FAVORITE_CHANNELS_URL, headers = plexTvHeaders(), body = JsonArray(channels.map { it.toJson() })))
-        }
+    override suspend fun setFavoriteChannels(channels: List<FavoriteChannel>): Unit = client.onRequests {
+        throwIfHttpError(client.http.put(FAVORITE_CHANNELS_URL, headers = plexTvHeaders(), body = JsonArray(channels.map { it.toJson() })))
     }
 
     /** plex.tv's provider API takes the bound plex.tv user's token, when the client has one. */
@@ -237,13 +234,10 @@ internal class PlexLiveTvSupport(
     }
 
     /** `PUT /media/subscriptions/{id}?prefs[{id}]=…`. */
-    override suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>, checkCurrent: (() -> Unit)?): MediaSubscription? {
-        checkCurrent?.invoke()
-        return client.onRequests {
-            val response = client.http.put("/media/subscriptions/$subscriptionId", prefs.mapKeys { (id, _) -> "prefs[$id]" })
-            throwIfHttpError(response)
-            response.containerRows("MediaSubscription").firstOrNull()?.let(MediaSubscription::fromJson)
-        }
+    override suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>): MediaSubscription? = client.onRequests {
+        val response = client.http.put("/media/subscriptions/$subscriptionId", prefs.mapKeys { (id, _) -> "prefs[$id]" })
+        throwIfHttpError(response)
+        response.containerRows("MediaSubscription").firstOrNull()?.let(MediaSubscription::fromJson)
     }
 
     override suspend fun deleteRecordingRule(subscriptionId: String): Unit = client.onRequests {

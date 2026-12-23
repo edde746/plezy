@@ -15,10 +15,9 @@ import kotlin.time.Instant
  * ladder. [LivePlayerSession] owns the logic and reads and writes through this, so the state has one boundary.
  *
  * The live clock: [streamStartEpoch] is the epoch of player position zero for the open stream. An open at the edge
- * anchors it provisionally ([markStreamRestartedAtLiveEdge]); an offset open registers its target epoch
- * ([beginClockOpen]) and calibrates it against the first rendered position of the source the load reported
- * ([bindClockOpen], [calibrateClockSource]); a heartbeat then re-anchors it on the server's own origin for the playback
- * transcode ([adoptPlaybackStreamOrigin]).
+ * anchors it provisionally ([markStreamRestartedAtLiveEdge]); an offset open puts its target epoch at the first
+ * position its load renders ([beginClockOpen], [calibrateClock]); a heartbeat then re-anchors it on the server's own
+ * origin for the playback transcode ([adoptPlaybackStreamOrigin]).
  */
 class LiveSessionState(private val clock: Clock = Clock.System) {
     /** The session playing. Null until the first start adopts one. */
@@ -50,17 +49,11 @@ class LiveSessionState(private val clock: Clock = Clock.System) {
     /** Bumped on every stream open: a heartbeat dispatched before cannot re-anchor its replacement's clock. */
     var streamGeneration = 0
 
-    /** The target epoch of an offset open still calibrating; the clock reads it until then. */
-    var pendingStreamEpoch: Double? = null
-        private set
+    /** The last open with a target epoch, until its load renders ([calibrateClock]) or fails. */
+    private var clockOpen: ClockOpen? = null
 
-    private var nextClockGeneration = 0
-    private var latestClockGeneration: Int? = null
-    private val clockOpensBySource = mutableMapOf<Long, ClockOpen>()
-    private val clockOpensByGeneration = mutableMapOf<Int, ClockOpen>()
-
-    /** Recent source reports no open has claimed, in arrival order, bounded: opens that never register can't grow it. */
-    private val unclaimedSources = LinkedHashMap<Long, UnclaimedSource>()
+    /** Whether an open's clock still calibrates: the clock reads its target epoch until then. */
+    val calibrating: Boolean get() = clockOpen != null
 
     /** The retry ladder: 0 direct stream and direct stream audio, 1 no direct stream, 2 neither. */
     var fallbackLevel = 0
@@ -109,100 +102,35 @@ class LiveSessionState(private val clock: Clock = Clock.System) {
     }
 
     /**
-     * Registers an offset open before its load: the returned generation is bound to the source the load reports
-     * ([bindClockOpen]); until then no source report reaches it. Supersedes every earlier open.
+     * The open of [loadId] at [targetEpoch] supersedes every earlier one. The result: true once the load's clock is
+     * calibrated, false when the load failed or a later open superseded it.
      */
-    fun beginClockOpen(targetEpoch: Long): Int {
-        (clockOpensByGeneration.values + clockOpensBySource.values).toSet().forEach { open ->
-            open.canceled = true
-            open.result.complete(false)
-        }
-        clockOpensByGeneration.clear()
-        clockOpensBySource.clear()
-        val open = ClockOpen(++nextClockGeneration, targetEpoch)
-        clockOpensByGeneration[open.generation] = open
-        latestClockGeneration = open.generation
-        pendingStreamEpoch = targetEpoch.toDouble()
-        return open.generation
+    fun beginClockOpen(loadId: Long, targetEpoch: Long): Deferred<Boolean> {
+        endClockOpen()
+        return ClockOpen(loadId, targetEpoch).also { clockOpen = it }.result
     }
 
-    /**
-     * Binds [generation] to the source its load reported. Reports that already came for [sourceId] apply now, so a
-     * readiness or failure that beat the load's reply isn't lost. Whether the open is still live and keyed by the source.
-     */
-    fun bindClockOpen(generation: Int, sourceId: Long): Boolean {
-        val open = clockOpensByGeneration[generation] ?: return false
-        open.sourceId = sourceId
-        if (open.canceled) {
-            unclaimedSources.remove(sourceId)
-            return false
-        }
-        clockOpensBySource[sourceId] = open
-        val observed = unclaimedSources.remove(sourceId) ?: return true
-        if (observed.failed) {
-            failClockOpen(open)
-            return false
-        }
-        observed.readyPositionSeconds?.let { calibrateClockSource(sourceId, it) }
-        return true
-    }
-
-    /**
-     * Calibrates the clock against the first rendered position of source [sourceId]. The readiness of a source no open
-     * claimed yet is kept for a later [bindClockOpen].
-     */
-    fun calibrateClockSource(sourceId: Long, positionSeconds: Double): Boolean {
-        val open = clockOpensBySource.remove(sourceId)
-        if (open == null) {
-            unclaimedSource(sourceId).readyPositionSeconds = positionSeconds
-            return false
-        }
-        if (open.canceled || open.generation != latestClockGeneration) return false
+    /** Calibrates the clock against [positionSeconds], the first load [loadId] rendered; false unless the last open is its. */
+    fun calibrateClock(loadId: Long, positionSeconds: Double): Boolean {
+        val open = clockOpen?.takeIf { it.loadId == loadId } ?: return false
         streamStartEpoch = open.targetEpoch - positionSeconds
-        pendingStreamEpoch = null
-        clockOpensByGeneration.remove(open.generation)
+        clockOpen = null
         open.result.complete(true)
         return true
     }
 
-    fun failClockSource(sourceId: Long) {
-        val open = clockOpensBySource.remove(sourceId)
-        if (open == null) {
-            unclaimedSource(sourceId).failed = true
-            return
-        }
-        failClockOpen(open)
+    fun failClock(loadId: Long) {
+        if (clockOpen?.loadId == loadId) endClockOpen()
     }
 
-    fun failClockOpen(generation: Int) {
-        clockOpensByGeneration[generation]?.let(::failClockOpen)
-    }
-
-    /** Releases an awaiter while the requested epoch stays authoritative: a late readiness can still calibrate. */
-    fun timeoutClockOpen(generation: Int) {
-        val open = clockOpensByGeneration[generation] ?: return
-        if (open.canceled || generation != latestClockGeneration) return
-        pendingStreamEpoch = open.targetEpoch.toDouble()
-        open.result.complete(false)
-    }
-
-    /**
-     * True once the open's source is calibrated, false when it was superseded, failed or timed out. A timed-out open
-     * stays registered, so a late load reply or readiness can still bind and calibrate it.
-     */
-    fun clockOpenResult(generation: Int): Deferred<Boolean> =
-        clockOpensByGeneration[generation]?.result ?: CompletableDeferred(false)
-
-    fun cancelClockOpens() {
-        clockOpensByGeneration.keys.toList().forEach(::failClockOpen)
-        clockOpensBySource.clear()
-        unclaimedSources.clear()
-        latestClockGeneration = null
-        pendingStreamEpoch = null
+    /** The last open can't calibrate any more: its load failed or another replaced it. */
+    fun endClockOpen() {
+        clockOpen?.result?.complete(false)
+        clockOpen = null
     }
 
     fun epochForPosition(positionSeconds: Double): Long =
-        pendingStreamEpoch?.roundToLong() ?: (streamStartEpoch + positionSeconds).roundToLong()
+        clockOpen?.targetEpoch ?: (streamStartEpoch + positionSeconds).roundToLong()
 
     /**
      * Re-anchors the clock on the playback transcode's origin: its `timeStamp` is the epoch of stream position zero,
@@ -211,7 +139,7 @@ class LiveSessionState(private val clock: Clock = Clock.System) {
      * for a heartbeat dispatched before the stream's last open. Whether the anchor moved.
      */
     fun adoptPlaybackStreamOrigin(playbackStream: CaptureBuffer, generation: Int): Boolean {
-        if (generation != streamGeneration || pendingStreamEpoch != null) return false
+        if (generation != streamGeneration || calibrating) return false
         if (streamStartEpoch == playbackStream.startedAt) return false
         streamStartEpoch = playbackStream.startedAt
         return true
@@ -238,42 +166,11 @@ class LiveSessionState(private val clock: Clock = Clock.System) {
         atLiveEdge = true
     }
 
-    private fun failClockOpen(open: ClockOpen) {
-        open.canceled = true
-        val sourceId = open.sourceId
-        if (sourceId != null && clockOpensBySource[sourceId] === open) clockOpensBySource.remove(sourceId)
-        if (clockOpensByGeneration[open.generation] === open) clockOpensByGeneration.remove(open.generation)
-        if (latestClockGeneration == open.generation) {
-            latestClockGeneration = null
-            pendingStreamEpoch = null
-        }
-        open.result.complete(false)
-    }
-
-    private fun unclaimedSource(sourceId: Long): UnclaimedSource {
-        unclaimedSources.remove(sourceId)?.let { existing ->
-            unclaimedSources[sourceId] = existing
-            return existing
-        }
-        if (unclaimedSources.size >= MAX_UNCLAIMED_SOURCES) unclaimedSources.remove(unclaimedSources.keys.first())
-        return UnclaimedSource().also { unclaimedSources[sourceId] = it }
-    }
-
-    private class ClockOpen(val generation: Int, val targetEpoch: Long) {
+    private class ClockOpen(val loadId: Long, val targetEpoch: Long) {
         val result = CompletableDeferred<Boolean>()
-        var sourceId: Long? = null
-        var canceled = false
-    }
-
-    /** What the player reported of a source no open has claimed yet: the load's reply and its events race. */
-    private class UnclaimedSource {
-        var readyPositionSeconds: Double? = null
-        var failed = false
     }
 
     companion object {
-        private const val MAX_UNCLAIMED_SOURCES = 8
-
         /**
          * Re-maps a subtitle choice onto a replacement session's tracks. Stream ids belong to one tune, so the
          * equivalent track is found by the same id, else the same language and stream index, else the first track of

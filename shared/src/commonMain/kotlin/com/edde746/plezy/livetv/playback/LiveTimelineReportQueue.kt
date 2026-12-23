@@ -1,38 +1,11 @@
 package com.edde746.plezy.livetv.playback
 
-import com.edde746.plezy.livetv.LiveTimelineState
-import com.edde746.plezy.livetv.LiveTimelineUpdate
-import com.edde746.plezy.livetv.LiveTvPlaybackSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
-
-/**
- * Sends one heartbeat of [requestSession] and commits what it learned only while that session and the heartbeat
- * generation it was sent under still own the player ([isCurrent] covers the player still playing it). A 'stopped'
- * report is sent and never commits.
- */
-suspend fun runLiveTimelineReport(
-    requestSession: LiveTvPlaybackSession,
-    requestGeneration: Int,
-    state: LiveTimelineState,
-    positionMs: Long,
-    currentSession: () -> LiveTvPlaybackSession?,
-    currentGeneration: () -> Int,
-    isCurrent: () -> Boolean,
-    commit: (LiveTimelineUpdate) -> Unit,
-) {
-    val update = requestSession.reportTimeline(state, positionMs, requestSession.program.durationMs ?: 0) ?: return
-    if (state == LiveTimelineState.STOPPED || !isCurrent() || currentGeneration() != requestGeneration ||
-        currentSession() !== requestSession
-    ) {
-        return
-    }
-    commit(update)
-}
 
 /**
  * Orders the reports of one tuned session. Once a 'stopped' report is sent, every later report gets that one's result

@@ -74,7 +74,6 @@ class DevLiveHistory(private val minutes: Int) {
         private val startedAt = Clock.System.now().epochSeconds - minutes * 60L
         override val captureBuffer = CaptureBuffer(startedAt.toDouble(), 0.0, minutes * 60.0)
         override val program: LiveProgramInfo = session.program.copy(beginsAt = startedAt)
-        override val canTimeShift: Boolean get() = true
         override suspend fun streamUrlAt(offsetSeconds: Long?, subtitleTrack: MediaSubtitleTrack?): String? = session.streamUrlAt()
     }
 }

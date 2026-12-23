@@ -227,7 +227,7 @@ sealed interface PlayerCommand {
      */
     data object SkipSegment : PlayerCommand
 
-    /** A live playback behind its live edge ([com.edde746.plezy.playback.session.LiveWindow]): back to the edge. */
+    /** A live playback with a rewind window ([com.edde746.plezy.playback.session.LiveWindow]): to its live edge, playing. */
     data object GoToLive : PlayerCommand
 
     /** After an error: try the same video again. */
