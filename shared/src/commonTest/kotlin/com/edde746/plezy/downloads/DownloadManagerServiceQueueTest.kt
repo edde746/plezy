@@ -20,9 +20,11 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -387,6 +389,58 @@ class DownloadManagerServiceQueueTest {
         }
 
         repair.await()
+    }
+
+    @Test
+    fun `a download deleted while its completion looks its item up is never reported complete`() = runTest {
+        fixture()
+        seedCompleting(downloadSubtitles = false)
+        val downloader = FakeNativeDownloader()
+        lateinit var manager: DownloadManagerService
+        var completing = false
+        var deletion: Job? = null
+        manager = harness.manager({ _, _ ->
+            // No client for the server; the deletion runs from the lookup's next suspension on.
+            if (completing && deletion == null) deletion = harness.scope.launch { manager.deleteDownload(globalKey) }
+            null
+        }, downloader)
+        val task = downloadTask("current-task", globalKey)
+        downloader.holds(task)
+        harness.start(manager, downloader)
+        val log = manager.progressLog(backgroundScope)
+
+        completing = true
+        real { harness.report(downloader, TaskStatusUpdate(task, TaskStatus.COMPLETE)) }
+        assertNotNull(deletion).join()
+
+        assertNull(row())
+        assertTrue(queueRows().isEmpty())
+        assertFalse(COMPLETED in log.events.map { it.status })
+    }
+
+    @Test
+    fun `a download deleted while its artwork is repaired stays gone`() = runTest {
+        fixture(thumbPath = "/thumb.jpg")
+        val requestStarted = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val http = DmsHarness.httpClient {
+            requestStarted.complete(Unit)
+            gate.await()
+            respond("artwork", HttpStatusCode.OK)
+        }
+        seedCompletedPending(downloadSubtitles = false)
+        val client = backend(::plainVideo)
+        val manager = harness.manager({ _, _ -> client }, http = http)
+        val log = manager.progressLog(backgroundScope)
+        val repair = harness.scope.launch { manager.repairMissingArtworkForDownloads() }
+        requestStarted.await()
+
+        real { manager.deleteDownload(globalKey) }
+        gate.complete(Unit)
+        repair.join()
+
+        assertNull(row())
+        assertEquals(emptyList(), log.events, "nothing reports the deleted download again")
     }
 
     @Test

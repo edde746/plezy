@@ -1590,6 +1590,8 @@ class DownloadManagerService internal constructor(
                 Log.w(TAG, e) { "Supplementary downloads failed for $globalKey (video is saved)" }
             }
 
+            // Cancelled or deleted during the lookups above, which no cancellation ends.
+            if (downloadForCurrentTaskSession(globalKey, task.taskId, "settlement") == null || globalKey in cancellingKeys) return
             // The video is done whatever became of the supplementary files.
             transitionStatus(globalKey, COMPLETED)
             try {
@@ -1911,11 +1913,13 @@ class DownloadManagerService internal constructor(
         artwork.ensureArtworkForMetadata(if (resolved.serverId == null) resolved.copy(serverId = serverId.value) else resolved, client)
     }
 
-    private suspend fun backfillArtworkPath(row: Downloaded_media, item: MediaItem) {
+    private suspend fun backfillArtworkPath(stored: Downloaded_media, item: MediaItem) {
         val thumb = item.thumbPath?.takeIf { it.isNotEmpty() } ?: return
         val normalized = artworkStorageKey(thumb)
-        if (row.thumb_path == normalized) return
-        database.updateArtworkPaths(row.global_key, normalized)
+        if (stored.thumb_path == normalized) return
+        database.updateArtworkPaths(stored.global_key, normalized)
+        // The row as it is now: the download can have been deleted while its artwork was fetched.
+        val row = database.getDownloadedMedia(stored.global_key) ?: return
         val status = row.downloadStatus ?: return
         emit(
             DownloadProgress(
