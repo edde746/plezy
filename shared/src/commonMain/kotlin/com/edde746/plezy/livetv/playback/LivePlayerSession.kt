@@ -190,7 +190,7 @@ class LivePlayerSession(
     private val subtitleSwitches = Mutex()
     private var noticeSerial = 0
 
-    /** The session left the player ([leaveWith]): what is still on its way is ignored. */
+    /** The session or its player is leaving ([leaving]): what is still on its way is ignored. */
     private var leaving = false
     private var closed = false
 
@@ -361,9 +361,8 @@ class LivePlayerSession(
         timeShifted: Boolean = false,
         title: String = channel.displayName,
     ): Boolean {
-        if (closed) return false
         val options = playbackOptions()
-        if (closed) return false
+        if (closed || leaving) return false
         live.streamGeneration++
         val request = LoadRequest(
             url = url,
@@ -799,9 +798,13 @@ class LivePlayerSession(
     /** Leaves the player with [notice] shown over the app, once; the heartbeats stop first. */
     private fun leaveWith(notice: String) {
         if (closed || leaving) return
+        leaving()
+        leave(notice)
+    }
+
+    override fun leaving() {
         leaving = true
         stopHeartbeat()
-        leave(notice)
     }
 
     override fun retry() {

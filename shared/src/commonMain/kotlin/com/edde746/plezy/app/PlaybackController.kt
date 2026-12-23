@@ -119,6 +119,7 @@ class ActivePlayback internal constructor(
     val exiting: StateFlow<Boolean> = mutableExiting.asStateFlow()
 
     internal fun exit() {
+        session.leaving()
         mutableExiting.value = true
     }
 
