@@ -36,7 +36,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
@@ -59,6 +58,7 @@ import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.NAVIGATION
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.catalog.CatalogCardActions
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.PlezyButton
@@ -285,11 +285,7 @@ class ExploreScreenTest {
      * in use.
      */
     private fun ComposeUiTest.exploreOnView(state: () -> ExploreUiState) = setContent {
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = dispatcher
-            }
-        }
+        val owner = remember { backOwner(dispatcher) }
         CompositionLocalProvider(
             LocalNavigationEventDispatcherOwner provides owner,
             LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.HANDHELD, supporterUnlocked = false),
@@ -349,11 +345,7 @@ class ExploreScreenTest {
     )
 
     private fun ComposeUiTest.explore(formFactor: FormFactor, frame: Modifier = Modifier, state: () -> ExploreUiState) = setContent {
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = dispatcher
-            }
-        }
+        val owner = remember { backOwner(dispatcher) }
         val size = if (formFactor == FormFactor.TV) DpSize(960.dp, 540.dp) else DpSize(411.dp, 900.dp)
         CompositionLocalProvider(
             LocalNavigationEventDispatcherOwner provides owner,

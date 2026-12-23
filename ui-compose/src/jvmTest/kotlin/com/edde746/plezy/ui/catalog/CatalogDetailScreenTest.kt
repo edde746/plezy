@@ -15,7 +15,6 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
-import com.edde746.plezy.presentation.catalog.CatalogRelationEntry
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -41,7 +40,6 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
@@ -64,6 +62,7 @@ import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.probe.FocusedProbe
@@ -375,11 +374,7 @@ class CatalogDetailScreenTest {
             focus = LocalFocusManager.current
             val inputModes = LocalInputModeManager.current
             if (touch) SideEffect { inputModes.requestInputMode(InputMode.Touch) }
-            val owner = remember {
-                object : NavigationEventDispatcherOwner {
-                    override val navigationEventDispatcher = dispatcher
-                }
-            }
+            val owner = remember { backOwner(dispatcher) }
             val size = if (formFactor == FormFactor.TV) DpSize(960.dp, 540.dp) else DpSize(411.dp, 900.dp)
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,

@@ -92,7 +92,7 @@ internal class TestDesktop(directory: String, folderPicker: FolderPicker = NoFol
     }
 }
 
-private object NoFolderPicker : FolderPicker {
+internal object NoFolderPicker : FolderPicker {
     override val available = false
 
     override suspend fun pick(title: String): PickedFolder? = null

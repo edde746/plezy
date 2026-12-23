@@ -43,7 +43,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.data.livetv.FavoriteChannel
@@ -66,6 +65,7 @@ import com.edde746.plezy.presentation.livetv.guide.GuideZone
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezySheet
@@ -128,7 +128,7 @@ class GuideTabTest {
         lateinit var guide: GuideStore
         val dispatcher = NavigationEventDispatcher()
         setContent {
-            val owner = remember { object : NavigationEventDispatcherOwner { override val navigationEventDispatcher = dispatcher } }
+            val owner = remember { backOwner(dispatcher) }
             val scope = rememberCoroutineScope()
             guide = remember {
                 GuideStore(FakeServers(airings, schedule), scope, MutableStateFlow(true), isTv = formFactor == FormFactor.TV, use24HourClock = true, now = { now }, utcOffset = { 0 }).also {

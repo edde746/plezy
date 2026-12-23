@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.input.WatchCommand
 import com.edde746.plezy.model.FormFactor
@@ -48,6 +47,7 @@ import com.edde746.plezy.presentation.watch.WatchTogetherUiState
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.app.LaunchFocusTest.TestPlatform
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.SystemBackHandler
 import dev.edde746.focus.arrowKeyFocus
@@ -321,11 +321,7 @@ internal fun ComposeUiTest.watchScreen(
 /** The app's frame for a watch view: theme, layout, overlay host, the window's back and the app's own back handler. */
 @Composable
 internal fun WatchFrame(formFactor: FormFactor, back: SystemBack, probe: LayoutProbe?, clipboard: TestClipboard, content: @Composable () -> Unit) {
-    val owner = remember {
-        object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = back.dispatcher
-        }
-    }
+    val owner = remember { backOwner(back.dispatcher) }
     val size = if (formFactor == FormFactor.HANDHELD) DpSize(411.dp, 900.dp) else DpSize(960.dp, 540.dp)
     CompositionLocalProvider(
         LocalNavigationEventDispatcherOwner provides owner,

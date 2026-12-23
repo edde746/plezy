@@ -29,13 +29,13 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -122,9 +122,7 @@ class DropdownMenuFocusTest {
     private fun ComposeUiTest.menuBesideNavigation(
         menu: @Composable () -> Unit = { ItemMenu(open, { open = false }, listOf(ItemMenuEntry("Entry") { picked++ }), probe = "menu") },
     ) = setContent {
-        val owner = object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher
-        }
+        val owner = backOwner(dispatcher)
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
             PlezyTheme {
                 AdaptiveLayout(FormFactor.DESKTOP) {

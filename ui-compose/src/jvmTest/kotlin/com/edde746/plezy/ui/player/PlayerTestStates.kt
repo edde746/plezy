@@ -15,7 +15,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputProfile
@@ -45,6 +44,7 @@ import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.app.LaunchFocusTest.TestPlatform
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.app.PlezyPlatform
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.focus.LocalKeyboardWaitsForSelect
 import dev.edde746.focus.arrowKeyFocus
@@ -262,11 +262,7 @@ internal fun ComposeUiTest.player(
     keyboardWaitsForSelect: Boolean = false,
     state: () -> PlayerUiState,
 ) = setContent {
-    val owner = remember {
-        object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher ?: NavigationEventDispatcher()
-        }
-    }
+    val owner = remember { backOwner(dispatcher ?: NavigationEventDispatcher()) }
     val locals = listOfNotNull(
         LocalNavigationEventDispatcherOwner provides owner,
         LocalLayoutProbe provides probe,
