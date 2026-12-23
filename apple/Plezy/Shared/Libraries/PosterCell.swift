@@ -530,17 +530,18 @@ private final class ArtworkFace: UIView {
 /// view it is in, as the page's hosting view, the cards' own ancestor, is the focused view of a SwiftUI button (a letter
 /// of the alphabet index): the cell then has it `drop`.
 final class FocusedCard: TVCardView {
-    private var dropping = false
+    /// The focused view the card is in, while it drops.
+    private weak var focusedAncestor: UIView?
 
     func drop(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
-        dropping = true
+        focusedAncestor = context.nextFocusedView
         didUpdateFocus(in: context, with: coordinator)
-        dropping = false
+        focusedAncestor = nil
     }
 
-    /// While it drops, in no view: the system asks whether it is in the focused one.
+    /// While it drops, not in the focused view: the system asks.
     override func isDescendant(of view: UIView) -> Bool {
-        !dropping && super.isDescendant(of: view)
+        view !== focusedAncestor && super.isDescendant(of: view)
     }
 }
 #endif
