@@ -250,6 +250,16 @@ data class PlayerUiState(
         get() = subtitleTracks.size > 1 || sourceSubtitleTracks.isNotEmpty() || moreSubtitles.isNotEmpty() || subtitleSearch != null
 
     /**
+     * The name of what [PlayerCommand.ToggleSecondSubtitle] does with [track]'s row in the subtitle menu: shows it as the
+     * second subtitle, or removes the second (its own row's, or Off's while there is one). Null where it does nothing.
+     */
+    fun secondSubtitleAction(track: TrackItem): String? = when {
+        track.second || (track.id == null && subtitleTracks.any { it.second }) -> T.player.track.removeSecond
+        track.id == null || track.selected -> null
+        else -> T.player.track.showAsSecond
+    }
+
+    /**
      * The controls show more than the title and Back (where the platform's controls have them): the transport, the
      * timeline (live, the live label in its place), the menus, the playback info, picture in picture and a room's
      * indicator. Not over the error: a failed playback has nothing for them to act on, and the error's own buttons are

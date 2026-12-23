@@ -163,10 +163,10 @@ struct PlayerMenuContent {
         title = state.menuTitle(menu: menu)
         switch menu {
         case .audio:
-            entries = Self.tracks(Self.audioTracks(state), kind: .audio, source: !state.sourceAudioTracks.isEmpty, store: store)
+            entries = Self.tracks(Self.audioTracks(state), kind: .audio, source: !state.sourceAudioTracks.isEmpty, state: state, store: store)
             delay = state.audioDelay
         case .subtitles:
-            entries = Self.tracks(Self.subtitleTracks(state), kind: .subtitle, source: !state.sourceSubtitleTracks.isEmpty, store: store)
+            entries = Self.tracks(Self.subtitleTracks(state), kind: .subtitle, source: !state.sourceSubtitleTracks.isEmpty, state: state, store: store)
             more = state.moreSubtitles.isEmpty ? nil : state.moreSubtitlesCount
             search = state.subtitleSearch != nil
             delay = state.subtitleDelay
@@ -213,22 +213,12 @@ struct PlayerMenuContent {
     }
 
     /// Tracks as entries, a pick of which selects its track (`source`: the server's, which reopens the video). A
-    /// subtitle row's hold toggles the second subtitle (`PlayerCommandToggleSecondSubtitle`): a track's other than the
-    /// subtitle's shows it as the second, the second's own or Off's removes it; the subtitle's row's, and Off's without
-    /// a second subtitle, does nothing.
-    private static func tracks(_ tracks: [TrackItem], kind: TrackKind, source: Bool, store: PlayerStore) -> [Entry] {
-        let hasSecond = tracks.contains(where: \.second)
-        return tracks.map { track in
+    /// subtitle row's hold toggles the second subtitle (`PlayerUiState.secondSubtitleAction`).
+    private static func tracks(_ tracks: [TrackItem], kind: TrackKind, source: Bool, state: PlayerUiState, store: PlayerStore) -> [Entry] {
+        tracks.map { track in
             var hold: Hold?
             if kind == .subtitle && !source {
-                let name: String? = if track.second || (track.id == nil && hasSecond) {
-                    T.shared.player.track.removeSecond
-                } else if track.id != nil && !track.selected {
-                    T.shared.player.track.showAsSecond
-                } else {
-                    nil
-                }
-                hold = Hold(name: name) { store.dispatch(command: PlayerCommandToggleSecondSubtitle(id: track.id)) }
+                hold = Hold(name: state.secondSubtitleAction(track: track)) { store.dispatch(command: PlayerCommandToggleSecondSubtitle(id: track.id)) }
             }
             let command: any PlayerCommand = source
                 ? PlayerCommandSelectSourceTrack(kind: kind, id: track.id.map { KotlinInt(int: $0.int32Value) })
