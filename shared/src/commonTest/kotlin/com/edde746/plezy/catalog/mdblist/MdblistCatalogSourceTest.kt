@@ -13,6 +13,7 @@ import com.edde746.plezy.trackers.Recorded
 import com.edde746.plezy.trackers.ScriptedService
 import com.edde746.plezy.trackers.json
 import com.edde746.plezy.trackers.parse
+import dev.edde746.trackers.TrackerException
 import dev.edde746.trackers.mdblist.MdblistProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -116,8 +117,21 @@ class MdblistCatalogSourceTest {
     }
 
     @Test
+    fun anAddMdblistCountsAsNotFoundFails() = runTest {
+        val h = harness()
+        h.source.ensureWatchlistLoaded()
+        h.handlers += { json("""{"added":{"movies":0,"shows":0},"existing":{"movies":0,"shows":0},"not_found":{"movies":1,"shows":0}}""") }
+
+        assertFailsWith<TrackerException.Unsupported> { h.source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)) }
+
+        assertEquals(false, h.source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)))
+    }
+
+    @Test
     fun mutationsNeedAMovieOrShowWithAnExternalId() = runTest {
         val h = harness()
+        h.source.ensureWatchlistLoaded()
+        h.requests.clear()
         assertFailsWith<IllegalArgumentException> { h.source.addToWatchlist(MediaKind.EPISODE, CatalogItemIds(imdb = "tt0959621")) }
         assertFailsWith<IllegalArgumentException> { h.source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(slug = "the-matrix")) }
         assertTrue(h.requests.isEmpty())

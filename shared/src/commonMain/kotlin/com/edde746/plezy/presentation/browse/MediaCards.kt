@@ -39,6 +39,10 @@ data class CardOptions(
     val showTitleImplied: Boolean = false,
 )
 
+/** Whether [this] item is drawn with the watched mark. Music never is: a played track or album is no video seen. */
+internal fun MediaItem.showsWatched(options: CardOptions): Boolean =
+    options.showWatchedIndicators && !kind.isMusic && isWatched && !hasActiveProgress
+
 /**
  * [this] item as a card shows it, its id the item's global key. [client] is the item's server, which sizes its images
  * to where the UIs draw them; without one the card draws its icon.
@@ -65,8 +69,7 @@ fun MediaItem.toCardUi(client: MediaBackend?, options: CardOptions = CardOptions
         logo = Artwork.of(client, clearLogoPath, ImageKind.HERO_LOGO),
         summary = if (spoiler) null else summary?.takeIf { it.isNotBlank() },
         metadata = heroMetadata(),
-        // Music shows no watched marks: a played track or album is no video seen.
-        watched = options.showWatchedIndicators && !kind.isMusic && isWatched && !hasActiveProgress,
+        watched = showsWatched(options),
         progress = if (hasActiveProgress && offset != null && duration != null && duration > 0) offset.toDouble() / duration else null,
         unwatchedCount = if (options.showUnwatchedCount && !kind.isMusic) unwatchedCount ?: 0 else 0,
         minutesLeft = if (hasActiveProgress && offset != null && duration != null) ((duration - offset) / 60_000.0).roundToInt() else null,

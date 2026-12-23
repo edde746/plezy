@@ -140,6 +140,8 @@ struct DetailTvPage: View {
             focus = key
             askSystemFocus()
         }
+        .onChange(of: episodeKeys) { old, new in keepFocus(from: old, to: new) }
+        .onChange(of: seasonKeys) { old, new in keepFocus(from: old, to: new) }
         .appSheet(isPresented: $showingDetails, id: "detail.infoPanel", size: .panel) {
             DetailInfoSheet(hero: hero) { showingDetails = false }
         }
@@ -244,6 +246,23 @@ struct DetailTvPage: View {
 
     /// An overlay over the app takes focus from the page: the shared menu, its question, the details sheet.
     private var overlayShown: Bool { menuShown || showingDetails }
+
+    /// The focus keys of the episode cards and of the season chips shown, in their order.
+    private var episodeKeys: [String] { state.episodes?.rows.map { Self.episodePrefix + $0.id } ?? [] }
+    private var seasonKeys: [String] { state.seasons.count > 1 ? state.seasons.map { "season/\($0.id)" } : [] }
+
+    /// A deletion took the card or chip that had focus out of its row, whose keys were `old` and are now `new`: focus
+    /// goes to the one now in its place, else the row's last, else Play. Under an overlay it goes there as that closes;
+    /// focus the user moved elsewhere meanwhile stays.
+    private func keepFocus(from old: [String], to new: [String]) {
+        guard let key = lastFocus, let index = old.firstIndex(of: key), !new.contains(key) else { return }
+        let next = old[index...].first(where: new.contains) ?? new.last ?? DetailActionRow.playKey
+        lastFocus = next
+        guard !overlayShown, returning == key || FocusRestore.userMoves == movesOnPage else { return }
+        returning = next
+        moves = FocusRestore.userMoves
+        Task { await FocusRestore.restore($focus, to: next, hold: 1, replacing: true) }
+    }
 
     /// Asks the system for the page's default focus (Apple TV): given as soon as it can, as a push or an overlay's
     /// dismissal ends, also where focus stayed on the hidden tab bar.

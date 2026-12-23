@@ -17,10 +17,13 @@ import com.edde746.plezy.model.rankMediaSearchResults
 import com.edde746.plezy.model.rankPeopleSearchResults
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.RemovedItems
 import com.edde746.plezy.presentation.browse.seasonRoute
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.servers.WatchStateChangeType
@@ -148,6 +151,10 @@ class SearchDeps(
     val watchStates: Flow<WatchStateEvent>,
     /** Titles whose metadata was edited: a shown one is fetched again from its server. */
     val edited: Flow<EditedItem> = emptyFlow(),
+    /** The removals the user makes: a title being deleted leaves the results at once. */
+    val removals: Flow<RemovalEvent> = emptyFlow(),
+    /** The titles deleted, here or by another app. */
+    val deletions: Flow<DeletionEvent> = emptyFlow(),
     /** A title fetched from its own server, null when it has none. */
     val fetchItem: suspend (ServerId, String) -> MediaItem?,
     /** The names of the servers the profile sees that refused its sign-in (the session expired), as they change. */
@@ -199,6 +206,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     /** The submitted query whose results take focus when they land; null when none is waiting. */
     private var focusQuery: String? = null
     private var result: SearchAggregationResult? = null
+    private val removed = RemovedItems()
     private var hiddenWatch: Job? = null
 
     /** The sentence for the servers whose sign-in has expired ([SearchDeps.sessionExpired]); null while none has. */
@@ -207,6 +215,19 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     init {
         scope.launch { deps.watchStates.collect(::onWatchState) }
         scope.launch { deps.edited.collect { edit -> refetch(edit.serverId) { it.id == edit.itemId } } }
+        scope.launch {
+            deps.removals.collect {
+                removed.onRemoval(it)
+                publish(searching = mutableState.value.searching)
+            }
+        }
+        scope.launch {
+            deps.deletions.collect {
+                if (it.isDownloadOnly) return@collect
+                removed.onDeletion(it)
+                publish(searching = mutableState.value.searching)
+            }
+        }
         scope.launch {
             deps.sessionExpired.collect {
                 expired = sessionExpiredMessage(it)
@@ -227,7 +248,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         // Text diverging from the running search invalidates it.
         if (inFlightQuery != null && inFlightQuery != query) cancelSearch()
         debounceJob?.cancel()
-        if (query == lastSearched && inFlightQuery == null) {
+        if (query == lastSearched && inFlightQuery == null && result != null) {
             publish(searching = false)
             return
         }
@@ -386,6 +407,12 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         }
     }
 
+    /** [answer] without the titles deleted or being deleted, nor what they hold. */
+    private fun withoutRemoved(answer: SearchAggregationResult): SearchAggregationResult = answer.copy(
+        hits = answer.hits.filterNot { it is SearchHit.Media && it.item in removed },
+        candidates = removed.shown(answer.candidates),
+    )
+
     /** Puts [fresh] in place of the title [key] in the ranked list and the pool the chips filter, keeping their order. */
     private fun replace(key: String, fresh: MediaItem) {
         val shown = result ?: return
@@ -408,7 +435,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     }
 
     private fun publish(searching: Boolean) {
-        val answer = result
+        val answer = result?.let(::withoutRemoved)
         val query = lastSearched ?: text.trim()
         val filters = answer?.let(::filtersOf).orEmpty()
         val filter = mutableState.value.filter.takeIf { it in filters } ?: SearchFilter.All

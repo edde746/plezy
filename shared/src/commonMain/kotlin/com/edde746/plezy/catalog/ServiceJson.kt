@@ -77,3 +77,12 @@ internal fun ApiResponse.bodyObject(service: TrackerService): JsonObject =
 
 /** The fields of an answer's body; none when it isn't a JSON object. */
 internal val ApiResponse.fields: JsonObject get() = json as? JsonObject ?: JsonObject(emptyMap())
+
+/**
+ * Fails a watchlist add whose answer says [service] doesn't know the title: a `not_found` group listing it (Trakt,
+ * Simkl) or counting it (MDBList).
+ */
+internal fun ApiResponse.requireFound(service: TrackerService) {
+    val missing = fields["not_found"].obj?.values.orEmpty().any { !it.arr.isNullOrEmpty() || (it.flexibleLong ?: 0) > 0 }
+    if (missing) throw TrackerException.Unsupported(service, "watchlist add of a title ${service.id} doesn't know")
+}

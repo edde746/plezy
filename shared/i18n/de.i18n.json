@@ -1445,6 +1445,7 @@
     "addedToWatchlist": "Zur Watchlist hinzugefügt",
     "removedFromWatchlist": "Von der Watchlist entfernt",
     "watchlistUpdateFailed": "Merkliste konnte nicht aktualisiert werden",
+    "alreadyOnList": "Bereits auf deiner Liste",
     "watchlistNoMatch": "Dieser Eintrag konnte keiner Watchlist zugeordnet werden",
     "watchlistLookupFailed": "Deine Merklisten konnten nicht geprüft werden. Prüfe deine Verbindung und versuche es erneut.",
     "notInLibrary": "Nicht in deiner Mediathek",

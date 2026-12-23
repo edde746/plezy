@@ -569,6 +569,7 @@ class AppSession(
                 last = id
                 // One Plex Home user's cached answers never serve the next.
                 graph.data.apiCache.clearVolatile()
+                closeRatingSheet()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
@@ -638,10 +639,16 @@ class AppSession(
         }
     }
 
-    /** Stops the video playing, if any, and closes the player (a link switching the profile, before the switch). */
-    private fun stopVideo() {
+    /**
+     * Stops the video playing, if any, and closes the player and the rating sheet (a link switching the profile, before
+     * the switch): their last report and rating go out as the profile that made them.
+     */
+    private suspend fun leaveProfile() {
         playbacks.stop()
         navigator.remove(Route.Player)
+        val sheet = ratingSheet.value?.store
+        closeRatingSheet()
+        sheet?.awaitSaves()
     }
 
     /** The navigation chrome: the destinations it shows, the selected one, back at a root. */
@@ -759,6 +766,7 @@ class AppSession(
             clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client)?.let(libraryClient) },
             libraryEvents = servers.libraryContent.events,
             watchStates = servers.watchStates.events,
+            watchState = servers.watchState,
             deletions = servers.deletions.events,
             removals = servers.removals.events,
             refreshes = servers.libraryRefresh.events,
@@ -1054,7 +1062,7 @@ class AppSession(
             downloadedItems,
             isOffline = { offline },
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
-            stopPlayback = ::stopVideo,
+            beforeSwitch = ::leaveProfile,
             screensFor = ::awaitScreensFor,
             entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it == Route.ProfilePicker(required = true) } },
             enteredChanges = merge(mutablePrimed, navigator.backStack),
@@ -1295,6 +1303,8 @@ class AppSession(
                     onServerRatingChanged = { itemUpdated(item) },
                     onServerFavoriteChanged = { itemUpdated(item) },
                 )
+                // The profile switched while the sheet opened: it was the last one's.
+                if (profiles.active.value?.id != profileId) return@RateMenuEntries store.release()
                 closeRatingSheet()
                 mutableRatingSheet.value = OpenRatingSheet(store, item.backend)
             },
@@ -1320,11 +1330,11 @@ class AppSession(
     /** A playlist's screen ([Route.PlaylistDetail]), kept while its route is on a stack; null for another route. */
     fun playlistDetail(route: Route): PlaylistDetailStore? {
         if (route !is Route.PlaylistDetail) return null
-        val client = servers.manager.client(route.serverId) ?: return navigator.retained(route, PLAYLIST) as PlaylistDetailStore?
         val menu = mediaActions.menu
         return navigator.retain(route, PLAYLIST, {
             PlaylistDetailStore(
-                client = client,
+                client = { servers.manager.client(route.serverId) },
+                serverId = route.serverId,
                 playlistId = route.playlistId,
                 cardOptions = { cardOptions.value },
                 fresh = servers.watchState::freshWatchState,
@@ -1334,6 +1344,9 @@ class AppSession(
                 back = navigator::back,
                 message = menu::show,
                 parentScope = scope,
+                removals = servers.removals.events,
+                edited = metadata.edited,
+                deletions = servers.deletions.events,
             )
         }, PlaylistDetailStore::close)
     }
@@ -1412,7 +1425,7 @@ class AppSession(
             {
                 HubDetailStore(
                     HomeStore.continueWatchingHub(data.onDeck, data.hasMoreContinueWatching),
-                    client = null,
+                    client = { null },
                     loadItems = discover::loadAllContinueWatching,
                     toCard = toCard,
                     parentScope = scope,
@@ -1420,6 +1433,7 @@ class AppSession(
                     edited = metadata.edited,
                     clientOf = { item -> ServerId.tryParse(item.serverId)?.let(servers.store::client) },
                     removals = servers.removals.events,
+                    deletions = servers.deletions.events,
                 )
             }
         } else {
@@ -1429,13 +1443,14 @@ class AppSession(
             {
                 HubDetailStore(
                     hub,
-                    hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client),
+                    { hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client) },
                     null,
                     toCard,
                     scope,
                     watchStates = servers.watchStates.events,
                     edited = metadata.edited,
                     removals = servers.removals.events,
+                    deletions = servers.deletions.events,
                 )
             }
         }
@@ -1917,7 +1932,19 @@ class AppSession(
     fun person(route: Route.Person): PersonStore? = navigator.retain(
         route,
         DETAIL,
-        { PersonStore(route, servers.manager.client(route.serverId), { cardOptions.value }, ::localToday, scope) },
+        {
+            PersonStore(
+                route,
+                { servers.manager.client(route.serverId) },
+                { cardOptions.value },
+                ::localToday,
+                scope,
+                servers.watchState,
+                servers.removals.events,
+                metadata.edited,
+                servers.deletions.events,
+            )
+        },
         PersonStore::close,
     )
 
@@ -1928,13 +1955,16 @@ class AppSession(
         {
             CollectionStore(
                 route,
-                servers.manager.client(route.serverId),
+                { servers.manager.client(route.serverId) },
                 { cardOptions.value },
                 playQueues::launchCollection,
                 servers.libraryRefresh.collectionsChanged,
                 scope,
                 offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions) { servers.offlineMode.isOffline.value } },
                 removals = servers.removals.events,
+                watchState = servers.watchState,
+                edited = metadata.edited,
+                deletions = servers.deletions.events,
             )
         },
         CollectionStore::close,
@@ -1958,6 +1988,8 @@ class AppSession(
             menu = { mediaActions.menu.open(it) },
             watchStates = servers.watchStates.events,
             edited = metadata.edited,
+            removals = servers.removals.events,
+            deletions = servers.deletions.events,
             fetchItem = { serverId, id -> servers.manager.client(serverId)?.fetchItem(id) },
             sessionExpired = servers.store.state.map { state -> state.authErrorServers.map { it.displayName } },
         )

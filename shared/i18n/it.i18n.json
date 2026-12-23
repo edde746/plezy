@@ -1458,6 +1458,7 @@
     "addedToWatchlist": "Aggiunto alla lista titoli",
     "removedFromWatchlist": "Rimosso dalla lista titoli",
     "watchlistUpdateFailed": "Impossibile aggiornare la lista da guardare",
+    "alreadyOnList": "Già nella tua lista",
     "watchlistNoMatch": "Impossibile associare questo elemento a una lista titoli",
     "watchlistLookupFailed": "Impossibile controllare le tue liste da guardare. Controlla la connessione e riprova.",
     "notInLibrary": "Non è nella tua libreria",

@@ -10,6 +10,11 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.rankSearchHits
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.metadata.EditedItem
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionNotifier
+import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
@@ -39,6 +44,8 @@ class SearchStoreTest {
     private val menus = mutableListOf<MediaItem>()
     private val watchStates = MutableSharedFlow<WatchStateEvent>()
     private val edits = MutableSharedFlow<EditedItem>()
+    private val removals = RemovalNotifier()
+    private val deletions = DeletionNotifier()
     private var fetched: (String) -> MediaItem? = { null }
     private val expired = MutableStateFlow(emptyList<String>())
 
@@ -72,6 +79,8 @@ class SearchStoreTest {
             menu = { menus += it },
             watchStates = watchStates,
             edited = edits,
+            removals = removals.events,
+            deletions = deletions.events,
             fetchItem = { _, id -> fetched(id) },
             sessionExpired = expired,
         ),
@@ -171,6 +180,60 @@ class SearchStoreTest {
         advanceTimeBy(501)
         runCurrent()
         assertEquals(SearchPhase.FAILED, store.state.value.phase)
+    }
+
+    @Test
+    fun `a title being deleted leaves the results and comes back when refused`() = runTest {
+        val gone = movie("1", "X")
+        answer = { ok(it, listOf(gone, movie("2", "X two"))) }
+        val store = store()
+        store.setQuery("x")
+        advanceTimeBy(501)
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(gone, RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertEquals(listOf("a:2"), store.state.value.results.map { it.key })
+        gate.complete(false)
+        runCurrent()
+        assertEquals(listOf("a:1", "a:2"), store.state.value.results.map { it.key })
+    }
+
+    @Test
+    fun `a title another app deleted leaves the results`() = runTest {
+        answer = { ok(it, listOf(movie("1", "X"), movie("2", "X two"))) }
+        val store = store()
+        store.setQuery("x")
+        advanceTimeBy(501)
+        runCurrent()
+        deletions.notify(DeletionEvent("1", ServerId("a"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        runCurrent()
+        assertEquals(listOf("a:2"), store.state.value.results.map { it.key })
+    }
+
+    @Test
+    fun `going back to a query that failed searches it again`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var failing = true
+        answer = { query ->
+            if (query == "xy") gate.await()
+            if (failing) error("offline")
+            ok(query, listOf(movie("1", "X")))
+        }
+        val store = store()
+        store.setQuery("x")
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(SearchPhase.FAILED, store.state.value.phase)
+        failing = false
+        store.setQuery("xy")
+        advanceTimeBy(501)
+        runCurrent()
+        store.setQuery("x")
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(SearchPhase.RESULTS, store.state.value.phase)
+        assertEquals(listOf("x", "xy", "x"), queries)
     }
 
     /** The failure names the server whose sign-in expired, or lists several, instead of a snackbar. */

@@ -1445,6 +1445,7 @@
     "addedToWatchlist": "Added to watchlist",
     "removedFromWatchlist": "Removed from watchlist",
     "watchlistUpdateFailed": "Couldn't update watchlist",
+    "alreadyOnList": "Already on your list",
     "watchlistNoMatch": "Couldn't match this item to a watchlist",
     "watchlistLookupFailed": "Couldn't check your watchlists. Check your connection and try again.",
     "notInLibrary": "Not in your library",

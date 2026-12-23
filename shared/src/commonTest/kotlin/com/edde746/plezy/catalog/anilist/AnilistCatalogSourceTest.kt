@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.anilist
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogCastMember
 import com.edde746.plezy.catalog.CatalogCreditRole
@@ -490,11 +491,11 @@ class AnilistCatalogSourceTest {
     @Test
     fun aMalOnlyItemMutatesThroughItsMappedAniListId() = runTest {
         val h = harness()
-        h.respond = { data(buildJsonObject { put("SaveMediaListEntry", buildJsonObject { put("id", 1) }) }) }
+        h.respond = addResponder()
 
         h.source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(mal = 32281))
 
-        assertEquals("21519", h.requests.single().variables["mediaId"]?.jsonPrimitive?.content)
+        assertEquals("21519", h.requests.last().variables["mediaId"]?.jsonPrimitive?.content)
     }
 
     @Test
@@ -507,16 +508,34 @@ class AnilistCatalogSourceTest {
     @Test
     fun addWritesPlanningWithoutAProgressField() = runTest {
         val h = harness()
-        h.respond = { request ->
-            assertTrue("SaveMediaListEntry" in request.query)
-            assertFalse("progress" in request.query)
-            assertEquals(Json.parse("""{"mediaId":16498,"status":"PLANNING"}"""), request.variables)
-            data(buildJsonObject { put("SaveMediaListEntry", buildJsonObject { put("id", 1) }) })
-        }
+        h.respond = addResponder()
 
         h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498))
 
-        assertEquals(1, h.requests.size)
+        val save = h.requests.single { "SaveMediaListEntry" in it.query }
+        assertFalse("progress" in save.query)
+        assertEquals(Json.parse("""{"mediaId":16498,"status":"PLANNING"}"""), save.variables)
+    }
+
+    @Test
+    fun addLeavesAnEntryWithAnotherStatusAlone() = runTest {
+        val h = harness()
+        h.respond = listResponder(planned = emptyList(), entry = """{"id":99,"status":"COMPLETED"}""")
+
+        assertFailsWith<AlreadyOnListException> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)) }
+        h.respond = listResponder(planned = emptyList(), entry = """{"id":99,"status":null}""")
+        assertFailsWith<AlreadyOnListException> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)) }
+
+        assertTrue(h.requests.none { "SaveMediaListEntry" in it.query })
+        assertEquals(false, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)))
+    }
+
+    /** An empty Planning list and no entry of the title; the save succeeds. */
+    private fun addResponder(): (Recorded) -> Answer {
+        val lookups = listResponder(planned = emptyList(), entry = "null")
+        return { request ->
+            if ("SaveMediaListEntry" in request.query) data(buildJsonObject { put("SaveMediaListEntry", buildJsonObject { put("id", 1) }) }) else lookups(request)
+        }
     }
 
     /** The snapshot load answers [planned] on Planning and the entry lookup [entry]; a delete fails the test. */

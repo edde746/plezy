@@ -1445,6 +1445,7 @@
     "addedToWatchlist": "Aan kijklijst toegevoegd",
     "removedFromWatchlist": "Uit kijklijst verwijderd",
     "watchlistUpdateFailed": "Kon kijklijst niet bijwerken",
+    "alreadyOnList": "Staat al op je lijst",
     "watchlistNoMatch": "Kon dit item niet aan een kijklijst koppelen",
     "watchlistLookupFailed": "Je kijklijsten konden niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.",
     "notInLibrary": "Niet in je bibliotheek",

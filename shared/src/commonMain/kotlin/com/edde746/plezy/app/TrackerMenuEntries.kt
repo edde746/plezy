@@ -2,9 +2,11 @@ package com.edde746.plezy.app
 
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.catalog.matching.WatchlistCandidate
+import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
@@ -138,7 +140,7 @@ internal class WatchlistMenuEntries(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Watchlist candidates of ${item.id} failed" }
-            return failed()
+            return MenuMessage(T.explore.watchlistUpdateFailed, isError = true)
         }
         val (candidate, add) = when (found.size) {
             0 -> return MenuMessage(T.explore.watchlistNoMatch)
@@ -166,7 +168,7 @@ internal class WatchlistMenuEntries(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Watchlist ${if (add) "add" else "removal"} on ${candidate.source.id.id} failed" }
-            return failed()
+            return MenuMessage(watchlistFailureText(e), isError = e !is AlreadyOnListException)
         }
         // The same change already running: nothing ran, nothing to say.
         if (!ran) return null
@@ -215,8 +217,6 @@ internal class WatchlistMenuEntries(
     }
 
     private fun WatchlistCandidate.isMember(kind: MediaKind): Boolean? = source.isOnWatchlist(kind, ids)
-
-    private fun failed() = MenuMessage(T.explore.watchlistUpdateFailed, isError = true)
 
     companion object {
         const val ADD = "watchlist_add"

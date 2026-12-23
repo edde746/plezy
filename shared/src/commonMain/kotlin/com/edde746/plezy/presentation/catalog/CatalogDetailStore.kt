@@ -12,6 +12,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.label
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.uncheckedServerIds
+import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.catalog.youTubeAppUrl
 import com.edde746.plezy.format.clockTime
 import com.edde746.plezy.format.compactPluralCount
@@ -255,7 +256,7 @@ class CatalogDetailStore internal constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Catalog watchlist update failed for ${current.identityKey}" }
-                message = T.explore.watchlistUpdateFailed
+                message = watchlistFailureText(e)
             } finally {
                 wantedOnWatchlist = null
                 publish()

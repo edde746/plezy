@@ -472,7 +472,7 @@ class AppServersTest {
             NothingDownloaded,
             isOffline = { false },
             plexCatalog = { plex },
-            stopPlayback = {},
+            beforeSwitch = {},
             screensFor = {},
             entered = { true },
             enteredChanges = emptyFlow<Unit>(),

@@ -376,7 +376,7 @@ class ActionRowTest {
             }
             return CollectionStore(
                 Route.CollectionDetail(ServerId(SERVER), COLLECTION_ID, offline = offline),
-                server,
+                { server },
                 { CardOptions() },
                 launchQueue = { _, _ -> error("not played") },
                 collectionsChanged = emptyFlow(),
@@ -394,7 +394,8 @@ class ActionRowTest {
                     "getServerId" -> SERVER
                     else -> null
                 }
-            },
+            }.let { server -> { server } },
+            serverId = ServerId(SERVER),
             playlistId = PLAYLIST,
             cardOptions = { CardOptions() },
             play = { _, _, _ -> },

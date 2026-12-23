@@ -1445,6 +1445,7 @@
     "addedToWatchlist": "Hozzáadva a figyelőlistához",
     "removedFromWatchlist": "Eltávolítva a figyelőlistáról",
     "watchlistUpdateFailed": "Nem sikerült a Néznivalók frissítése",
+    "alreadyOnList": "Már a listádon van",
     "watchlistNoMatch": "Nem sikerült ezt az elemet figyelőlistához társítani",
     "watchlistLookupFailed": "Nem sikerült ellenőrizni a Néznivalók listáit. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "notInLibrary": "Nincs a könyvtáradban",
