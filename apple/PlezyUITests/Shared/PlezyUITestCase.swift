@@ -1156,13 +1156,13 @@ class PlezyUITestCase: XCTestCase {
 
 /// Whether `condition` holds within `timeout` seconds, looked at every `interval` seconds and once more at the end.
 @MainActor
-func waitUntil(_ timeout: TimeInterval, every interval: TimeInterval = 0.25, _ condition: () -> Bool) -> Bool {
+func waitUntil(_ timeout: TimeInterval, every interval: TimeInterval = 0.25, _ condition: () throws -> Bool) rethrows -> Bool {
     let end = Date().addingTimeInterval(timeout)
     while Date() < end {
-        if condition() { return true }
+        if try condition() { return true }
         Thread.sleep(forTimeInterval: interval)
     }
-    return condition()
+    return try condition()
 }
 
 @MainActor

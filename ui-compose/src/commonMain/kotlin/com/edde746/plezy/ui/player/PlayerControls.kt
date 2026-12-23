@@ -1036,7 +1036,7 @@ private fun TimeLabel(text: String, style: TextStyle, color: Color, probe: Strin
 
 /**
  * A live window's go-to-live button ([onGoToLive]): `● LIVE`, a red dot ([PlezyColors.Live]) then the live text
- * ([TimelineState.liveLabel]) in the timeline's time style, read as "Go to live" and [TimelineState.positionLabel], as
+ * ([TimelineState.liveLabel]) in the timeline's time style, read as "Go to Live" and [TimelineState.positionLabel], as
  * [timeline] has them now; a pill focused and pressed as every control is. Behind the live edge the dot is the text's
  * colour muted and the label has the time behind (`● LIVE · −0:40`). Harness name `player.live`.
  */

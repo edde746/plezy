@@ -2574,8 +2574,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} behind",
-      "goToLive": "Go to live"
+      "behind": "Live · ${time} behind"
     },
     "nextEpisode": "Next episode",
     "previousEpisode": "Previous episode",
@@ -2603,9 +2602,7 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Muted",
-      "mute": "Mute",
-      "unmute": "Unmute"
+      "muted": "Muted"
     },
     "menu": {
       "audio": "Audio",
@@ -2833,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Back",
-    "retry": "Retry",
-    "close": "Close",
     "dismiss": "Dismiss",
     "qrFailed": "This link can't be shown as a QR code.",
     "player": {
       "close": "Close player",
-      "fullscreen": "Full screen",
-      "exitFullscreen": "Exit full screen",
       "rewind": "Rewind",
-      "fastForward": "Fast forward",
-      "pictureInPicture": "Picture in picture"
+      "fastForward": "Fast forward"
     },
     "menu": {
       "playback": "Playback",

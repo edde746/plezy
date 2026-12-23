@@ -352,6 +352,13 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         }
     }
 
+    /// The next plan for the display came before the hold was over: it ends, a playing video running on.
+    func endDisplaySwitchHold() {
+        queue.async { [self] in
+            if let displayHold { endDisplayHold(displayHold) }
+        }
+    }
+
     private func endDisplayHold(_ hold: UInt64) {
         guard displayHold == hold else { return }
         displayHold = nil

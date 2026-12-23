@@ -2574,8 +2574,7 @@
     "live": {
       "badge": "CANLI",
       "atEdge": "Canlı",
-      "behind": "Canlı · ${time} geride",
-      "goToLive": "Canlıya git"
+      "behind": "Canlı · ${time} geride"
     },
     "nextEpisode": "Sonraki bölüm",
     "previousEpisode": "Önceki bölüm",
@@ -2603,9 +2602,7 @@
     "volume": {
       "title": "Ses düzeyi",
       "level": "%${percent}",
-      "muted": "Sessiz",
-      "mute": "Sesi kapat",
-      "unmute": "Sesi aç"
+      "muted": "Sessiz"
     },
     "menu": {
       "audio": "Ses",
@@ -2833,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Geri",
-    "retry": "Tekrar dene",
-    "close": "Kapat",
     "dismiss": "Yoksay",
     "qrFailed": "Bu bağlantı QR kodu olarak gösterilemiyor.",
     "player": {
       "close": "Oynatıcıyı kapat",
-      "fullscreen": "Tam ekran",
-      "exitFullscreen": "Tam ekrandan çık",
       "rewind": "Geri sar",
-      "fastForward": "İleri sar",
-      "pictureInPicture": "Resim içinde resim"
+      "fastForward": "İleri sar"
     },
     "menu": {
       "playback": "Oynatma",

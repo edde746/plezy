@@ -263,6 +263,10 @@ struct AppShell: View {
                 .verticalBarDisabled()
             }
             .onChange(of: playerShown, initial: true) { _, shown in
+                #if os(iOS)
+                // Here, not in the player's screen, which a playback replacing another makes anew.
+                PlayerOrientation.playerShown(shown)
+                #endif
                 coverWait?.cancel()
                 if shown, Self.sheetUp {
                     coverWait = Task { await showCoverAfterSheets() }

@@ -240,7 +240,7 @@ struct WatchSessionSheet: View {
             }
             .formStyle(.grouped)
             .pageTitle(room.title)
-            .sheetToolbar(close: SheetAction(title: T.shared.nav.close, id: "watch.sheet.close") {
+            .sheetToolbar(close: SheetAction(title: T.shared.common.close, id: "watch.sheet.close") {
                 store.dispatch(command: PlayerCommandCloseMenu.shared)
             })
             .navigationDestination(for: WatchPage.self) { page in
@@ -565,11 +565,11 @@ private struct WatchMismatchSheet: View {
                     WatchMismatchBlock(mismatch: mismatch, actions: actions, showsTitle: false, playFocus: $playFocused)
                         .padding(.vertical, 4)
                 }
-                SheetActionsSection(actions: [SheetAction(title: T.shared.nav.close, id: "watch.mismatch.close", action: close)])
+                SheetActionsSection(actions: [SheetAction(title: T.shared.common.close, id: "watch.mismatch.close", action: close)])
             }
             .formStyle(.grouped)
             .pageTitle(mismatch.title)
-            .sheetToolbar(close: SheetAction(title: T.shared.nav.close, id: "watch.mismatch.close", action: close))
+            .sheetToolbar(close: SheetAction(title: T.shared.common.close, id: "watch.mismatch.close", action: close))
             .navigationDestination(for: WatchPage.self) { page in
                 Form {
                     WatchPageForm(page: page, room: watch.room, actions: actions) { if !path.isEmpty { path.removeLast() } }

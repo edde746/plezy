@@ -2593,8 +2593,7 @@
     "live": {
       "badge": "НА ЖИВО",
       "atEdge": "На живо",
-      "behind": "На живо · с ${time} назад",
-      "goToLive": "Към живото предаване"
+      "behind": "На живо · с ${time} назад"
     },
     "nextEpisode": "Следващ епизод",
     "previousEpisode": "Предишен епизод",
@@ -2622,9 +2621,7 @@
     "volume": {
       "title": "Сила на звука",
       "level": "${percent}%",
-      "muted": "Звукът е заглушен",
-      "mute": "Заглуши",
-      "unmute": "Включи звука"
+      "muted": "Звукът е заглушен"
     },
     "menu": {
       "audio": "Аудио",
@@ -2852,18 +2849,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Назад",
-    "retry": "Опитай отново",
-    "close": "Затвори",
     "dismiss": "Отхвърли",
     "qrFailed": "Тази връзка не може да бъде показана като QR код.",
     "player": {
       "close": "Затвори плеъра",
-      "fullscreen": "Цял екран",
-      "exitFullscreen": "Излез от цял екран",
       "rewind": "Превърти назад",
-      "fastForward": "Превърти напред",
-      "pictureInPicture": "Картина в картина"
+      "fastForward": "Превърти напред"
     },
     "menu": {
       "playback": "Възпроизвеждане",

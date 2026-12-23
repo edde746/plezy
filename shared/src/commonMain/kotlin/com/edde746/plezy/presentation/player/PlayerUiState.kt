@@ -88,7 +88,8 @@ import kotlin.time.TimeMark
  *   while the controls are hidden.
  * @param skipBadge the double-tap or hidden-controls seek's badge: the seconds moved in one direction, summed while it
  *   shows.
- * @param rotationLocked the rotation lock button's state on a phone or tablet (locked to landscape); null elsewhere.
+ * @param rotationLocked the rotation lock button's state on a phone or tablet (locked to landscape), null until the
+ *   setting is read; null elsewhere.
  * @param alwaysOnTop the always-on-top button's state on Windows and Linux; null elsewhere.
  * @param settingsHighlighted the settings button is drawn amber: the picture is zoomed or a shader runs.
  * @param sleepTimer the active sleep timer's banner in its sheet; null while none runs.

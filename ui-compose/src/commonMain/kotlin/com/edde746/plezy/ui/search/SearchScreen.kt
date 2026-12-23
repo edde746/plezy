@@ -220,7 +220,7 @@ internal fun SearchBody(state: SearchUiState, store: SearchStore, memory: FocusM
             PlezyButton(T.connections.signInAgain, signInAgain, Modifier.layoutProbe("search.signInAgain"), style = ButtonStyle.PRIMARY)
         }
         state.phase == SearchPhase.FAILED -> EmptyState(T.explore.searchFailed, icon = PlezyIcons.Error) {
-            PlezyButton(T.nav.retry, store::refresh, Modifier.layoutProbe("search.retry"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.Refresh)
+            PlezyButton(T.common.retry, store::refresh, Modifier.layoutProbe("search.retry"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.Refresh)
         }
         state.phase == SearchPhase.EMPTY -> EmptyState(T.search.tryDifferentTerm, title = T.messages.noResultsFound, icon = PlezyIcons.Search)
         state.results.isEmpty() -> LoadingState()

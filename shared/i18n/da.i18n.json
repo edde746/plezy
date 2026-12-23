@@ -2574,8 +2574,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} bagud",
-      "goToLive": "Gå til live"
+      "behind": "Live · ${time} bagud"
     },
     "nextEpisode": "Næste episode",
     "previousEpisode": "Forrige episode",
@@ -2603,9 +2602,7 @@
     "volume": {
       "title": "Lydstyrke",
       "level": "${percent}%",
-      "muted": "Lydløs",
-      "mute": "Slå lyden fra",
-      "unmute": "Slå lyden til"
+      "muted": "Lydløs"
     },
     "menu": {
       "audio": "Lyd",
@@ -2833,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Tilbage",
-    "retry": "Prøv igen",
-    "close": "Luk",
     "dismiss": "Afvis",
     "qrFailed": "Dette link kan ikke vises som QR-kode.",
     "player": {
       "close": "Luk afspiller",
-      "fullscreen": "Fuldskærm",
-      "exitFullscreen": "Forlad fuldskærm",
       "rewind": "Spol tilbage",
-      "fastForward": "Spol frem",
-      "pictureInPicture": "Billede-i-billede"
+      "fastForward": "Spol frem"
     },
     "menu": {
       "playback": "Afspilning",

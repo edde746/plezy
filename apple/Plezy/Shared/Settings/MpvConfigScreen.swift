@@ -117,7 +117,7 @@ private struct MpvConfigContent: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button(action: leave) { Image(systemName: "chevron.backward") }
-                    .accessibilityLabel(T.shared.nav.back)
+                    .accessibilityLabel(T.shared.common.back)
                     .accessibilityIdentifier("settings.mpv.back")
             }
         }

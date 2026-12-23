@@ -2636,8 +2636,7 @@
     "live": {
       "badge": "В ЭФИРЕ",
       "atEdge": "ЭФИР",
-      "behind": "Прямой эфир · отставание ${time}",
-      "goToLive": "Перейти к прямому эфиру"
+      "behind": "Прямой эфир · отставание ${time}"
     },
     "nextEpisode": "Следующая серия",
     "previousEpisode": "Предыдущая серия",
@@ -2665,9 +2664,7 @@
     "volume": {
       "title": "Громкость",
       "level": "${percent}%",
-      "muted": "Без звука",
-      "mute": "Выключить звук",
-      "unmute": "Включить звук"
+      "muted": "Без звука"
     },
     "menu": {
       "audio": "Аудио",
@@ -2903,18 +2900,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Назад",
-    "retry": "Повторить",
-    "close": "Закрыть",
     "dismiss": "Закрыть",
     "qrFailed": "Эту ссылку нельзя показать в виде QR-кода.",
     "player": {
       "close": "Закрыть плеер",
-      "fullscreen": "Во весь экран",
-      "exitFullscreen": "Выйти из полноэкранного режима",
       "rewind": "Перемотать назад",
-      "fastForward": "Перемотать вперёд",
-      "pictureInPicture": "Картинка в картинке"
+      "fastForward": "Перемотать вперёд"
     },
     "menu": {
       "playback": "Воспроизведение",

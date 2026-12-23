@@ -17,7 +17,7 @@ struct PlayerSheets: ViewModifier {
         content
             .appSheet(isPresented: store.menuPresentation(.chapters, shown: state.menu == .chapters && !state.chapters.isEmpty), id: "player.chapters.sheet", size: .list) {
                 let state = playback.state.state
-                PlayerListPage(id: "player.chapters.sheet", title: T.shared.videoControls.chapters, current: state.chapters.firstIndex(where: \.current), store: store) {
+                PlayerListPage(id: "player.chapters.sheet", title: T.shared.videoControls.chapters, count: state.chapters.count, current: state.chapters.firstIndex(where: \.current), store: store) {
                     ForEach(Array(state.chapters.enumerated()), id: \.offset) { index, chapter in
                         PlayerListRow(
                             title: chapter.title,
@@ -37,7 +37,7 @@ struct PlayerSheets: ViewModifier {
             }
             .appSheet(isPresented: store.menuPresentation(.queue, shown: state.menu == .queue && !state.queue.isEmpty), id: "player.queue.sheet", size: .list) {
                 let state = playback.state.state
-                PlayerListPage(id: "player.queue.sheet", title: T.shared.videoControls.queue, current: state.queue.firstIndex(where: \.current), store: store) {
+                PlayerListPage(id: "player.queue.sheet", title: T.shared.videoControls.queue, count: state.queue.count, current: state.queue.firstIndex(where: \.current), store: store) {
                     ForEach(Array(state.queue.enumerated()), id: \.offset) { index, item in
                         PlayerListRow(
                             title: item.title,
@@ -98,12 +98,15 @@ extension View {
 private struct PlayerListPage<Rows: View>: View {
     let id: String
     let title: String
+    let count: Int
     let current: Int?
     let store: PlayerStore
     @ViewBuilder let rows: () -> Rows
     #if os(macOS)
     /// The sheet is as tall as the rows, up to its cap (`SheetSize.list`).
     @Environment(\.formSetsSheetHeight) private var listSetsHeight
+    /// A row's thumbnail with the list's insets; a title on two lines makes its row taller.
+    private static var rowHeight: CGFloat { 44 }
     #endif
 
     var body: some View {
@@ -121,7 +124,7 @@ private struct PlayerListPage<Rows: View>: View {
                     List { rows() }
                         .listStyle(.plain)
                         .scrollContentBackground(.hidden)
-                        .modifier(SheetHeightFromForm(active: listSetsHeight))
+                        .modifier(SheetHeightFromForm(active: listSetsHeight, estimate: CGFloat(count) * Self.rowHeight))
                         .onAppear { scrollToCurrent(scroller) }
                 }
             }
@@ -157,7 +160,7 @@ private struct PlayerListPage<Rows: View>: View {
     }
 
     private var close: SheetAction {
-        SheetAction(title: T.shared.nav.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
+        SheetAction(title: T.shared.common.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
     }
 }
 
@@ -228,7 +231,7 @@ private struct FileInfoPage: View {
     }
 
     private var close: SheetAction {
-        SheetAction(title: T.shared.nav.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
+        SheetAction(title: T.shared.common.close, id: "player.menu.close") { store.dispatch(command: PlayerCommandCloseMenu.shared) }
     }
 }
 
@@ -241,7 +244,7 @@ private struct SubtitleSearchForm: View {
     @State private var title: String?
 
     var body: some View {
-        SheetPage(id: "player.search.sheet", title: InterfaceLocale.shared.menuTitle(text: T.shared.videoControls.searchSubtitles), close: SheetAction(title: T.shared.nav.close, id: "player.menu.close") {
+        SheetPage(id: "player.search.sheet", title: InterfaceLocale.shared.menuTitle(text: T.shared.videoControls.searchSubtitles), close: SheetAction(title: T.shared.common.close, id: "player.menu.close") {
             store.dispatch(command: PlayerCommandCloseMenu.shared)
         }) {
             Form {

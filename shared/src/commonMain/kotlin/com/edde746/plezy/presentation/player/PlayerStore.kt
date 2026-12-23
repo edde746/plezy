@@ -383,8 +383,8 @@ class PlayerStore(
     private var pinchToZoom = true
     /** The volume's top, in percent ([PlayerChoices.maxVolume]). */
     private var maxVolume = 100
-    /** The rotation lock ([PlayerChoices.rotationLocked]); the platform's player follows the setting. */
-    private var rotationLocked = true
+    /** The rotation lock ([PlayerChoices.rotationLocked]), null until the choices came; the platform's player follows the setting. */
+    private var rotationLocked: Boolean? = null
     /** Always on top ([PlayerChoices.alwaysOnTop]); null until the stored value came, then as the host was last told. */
     private var alwaysOnTop: Boolean? = null
     /** Playback opens at the brightness a swipe last settled on ([PlayerChoices.rememberBrightness]), null for none. */
@@ -1522,8 +1522,9 @@ class PlayerStore(
             }
             is PlayerCommand.AnswerChoice -> if (info.choice != null) session.answerChoice(command.index)
             PlayerCommand.ToggleRotationLock -> if (config.profile == InputProfile.TOUCH) update {
-                rotationLocked = !rotationLocked
-                preferences.setRotationLocked(rotationLocked)
+                val locked = rotationLocked != true
+                rotationLocked = locked
+                preferences.setRotationLocked(locked)
             }
             PlayerCommand.ToggleAlwaysOnTop -> if (host.keepsOnTop) update {
                 val onTop = alwaysOnTop != true

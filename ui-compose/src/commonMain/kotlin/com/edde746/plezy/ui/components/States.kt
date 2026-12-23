@@ -60,7 +60,7 @@ fun ErrorState(
     modifier: Modifier = Modifier,
     title: String? = null,
     onRetry: (() -> Unit)? = null,
-    retryLabel: String = T.nav.retry,
+    retryLabel: String = T.common.retry,
 ) {
     val retryFocus = remember { FocusRequester() }
     MessageState(icon = PlezyIcons.ErrorOutline, title = title, message = message, modifier = modifier) {

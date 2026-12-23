@@ -2597,8 +2597,7 @@
     "live": {
       "badge": "ŽIVĚ",
       "atEdge": "Živě",
-      "behind": "Živě · zpoždění ${time}",
-      "goToLive": "Přejít na živé vysílání"
+      "behind": "Živě · zpoždění ${time}"
     },
     "nextEpisode": "Další epizoda",
     "previousEpisode": "Předchozí epizoda",
@@ -2626,9 +2625,7 @@
     "volume": {
       "title": "Hlasitost",
       "level": "${percent} %",
-      "muted": "Ztlumeno",
-      "mute": "Ztlumit",
-      "unmute": "Zrušit ztlumení"
+      "muted": "Ztlumeno"
     },
     "menu": {
       "audio": "Zvuk",
@@ -2864,18 +2861,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Zpět",
-    "retry": "Zkusit znovu",
-    "close": "Zavřít",
     "dismiss": "Zavřít",
     "qrFailed": "Tento odkaz nelze zobrazit jako QR kód.",
     "player": {
       "close": "Zavřít přehrávač",
-      "fullscreen": "Celá obrazovka",
-      "exitFullscreen": "Ukončit celou obrazovku",
       "rewind": "Přetočit zpět",
-      "fastForward": "Přetočit vpřed",
-      "pictureInPicture": "Obraz v obraze"
+      "fastForward": "Přetočit vpřed"
     },
     "menu": {
       "playback": "Přehrávání",

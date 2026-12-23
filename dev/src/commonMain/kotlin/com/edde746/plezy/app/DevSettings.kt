@@ -34,9 +34,10 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * A device setting a development session starts with (`--dev-setting`, [DevLaunch]), as given on the command line:
  * [parse] reads `<key>=<value>` by [DeviceSetting.key]. The switches
- * (`enable_hardware_decoding`, `enable_hdr`, `match_content_frame_rate`, `match_content_resolution`, `audio_passthrough`,
+ * (`enable_hardware_decoding`, `enable_hdr`, `match_content_frame_rate`, `match_content_resolution`,
+ * `match_refresh_rate`, `audio_passthrough`,
  * `audio_normalization`,
- * `enable_discord_rpc`, `crash_reporting`, `ambient_lighting`, `require_profile_selection_on_open`,
+ * `rotation_locked`, `enable_discord_rpc`, `crash_reporting`, `ambient_lighting`, `require_profile_selection_on_open`,
  * the playback info's `show_performance_overlay` and `auto_hide_performance_overlay`, `start_in_fullscreen`,
  * `force_skip_marker_fallback`) take
  * `true` or `false`, the Buffer Size (`playback.cacheSizeMegabytes`) a size in MB within its range, or `auto`, the
@@ -48,7 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  * (`subtitle_text_color=#FFFF00`, `sub_ass_override=force`), the font a family as given, nothing for the default
  * (`subtitle_font=Comic Sans MS`), Deinterlacing (`deinterlace_mode=film`), the skip modes
  * (`skip_intro_mode`, `skip_credits_mode`) `off`, `button` or `auto`, the Small Skip Duration (`seek_time_small`)
- * seconds from 1 to 120, the
+ * seconds from 1 to 120, the Display Switch Delay (`display_switch_delay`) seconds from 0 to 10, the
  * watch-together relay (`watch_party_relay_url`) a relay's
  * `http(s)` URL, stored canonical, or `public` (or nothing) for
  * Open Watch Party's public relays, and the external player (`selected_external_player`) a known player's id
@@ -227,10 +228,12 @@ private val DEV_SWITCHES: List<DeviceSetting<Boolean>> = listOf(
     AppSettings.enableHdr,
     AppSettings.matchContentFrameRate,
     AppSettings.matchContentResolution,
+    AppSettings.matchRefreshRate,
     AppSettings.audioNormalization,
     AppSettings.gestureBrightnessSwipe,
     AppSettings.gestureVolumeSwipe,
     AppSettings.gesturePinchToZoom,
+    AppSettings.rotationLocked,
     AppSettings.enableDiscordRpc,
     AppSettings.crashReporting,
     AppSettings.showPlaybackInfo,
@@ -251,6 +254,7 @@ private val DEV_VALUE_KEYS: List<String> = listOf(
     AppSettings.dvConversionMode, AppSettings.appLocale,
     AppSettings.enableDebugLogging, AppSettings.maxVolume, AppSettings.subtitleRenderResolution, AppSettings.mpvConfigText,
     AppSettings.skipIntroMode, AppSettings.skipCreditsMode, AppSettings.seekTimeSmall,
+    AppSettings.displaySwitchDelay,
 ).map { it.key }
 
 /** `watch_party_relay_url`'s value for Open Watch Party's public relays (stored as no override). */
@@ -302,6 +306,7 @@ private fun valueSetting(key: String, value: String, spec: String): DevSetting? 
         AppSettings.enableDebugLogging.key -> switch(AppSettings.enableDebugLogging)
         AppSettings.maxVolume.key -> number(AppSettings.maxVolume, SettingRange(100, 300))
         AppSettings.seekTimeSmall.key -> number(AppSettings.seekTimeSmall, SettingRange(1, 120))
+        AppSettings.displaySwitchDelay.key -> number(AppSettings.displaySwitchDelay, SettingRange(0, 10))
         AppSettings.subtitleRenderResolution.key -> named(AppSettings.subtitleRenderResolution, SubtitleRenderResolution.entries)
         // A family as given (none stored: the default), on this device or not.
         AppSettings.subtitleFont.key -> DevSetting.Value(AppSettings.subtitleFont, value.trim().takeIf(String::isNotEmpty), value)

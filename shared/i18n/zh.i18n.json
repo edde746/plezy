@@ -2535,8 +2535,7 @@
     "live": {
       "badge": "直播",
       "atEdge": "直播",
-      "behind": "直播 · 落后 ${time}",
-      "goToLive": "回到直播"
+      "behind": "直播 · 落后 ${time}"
     },
     "nextEpisode": "下一集",
     "previousEpisode": "上一集",
@@ -2564,9 +2563,7 @@
     "volume": {
       "title": "音量",
       "level": "${percent}%",
-      "muted": "已静音",
-      "mute": "静音",
-      "unmute": "取消静音"
+      "muted": "已静音"
     },
     "menu": {
       "audio": "音频",
@@ -2790,18 +2787,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "返回",
-    "retry": "重试",
-    "close": "关闭",
     "dismiss": "忽略",
     "qrFailed": "此链接无法显示为二维码。",
     "player": {
       "close": "关闭播放器",
-      "fullscreen": "全屏",
-      "exitFullscreen": "退出全屏",
       "rewind": "倒回",
-      "fastForward": "快进",
-      "pictureInPicture": "画中画"
+      "fastForward": "快进"
     },
     "menu": {
       "playback": "播放",

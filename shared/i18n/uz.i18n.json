@@ -2574,8 +2574,7 @@
     "live": {
       "badge": "JONLI EFIR",
       "atEdge": "Jonli efir",
-      "behind": "Jonli efir · ${time} orqada",
-      "goToLive": "Jonli efirga oʻtish"
+      "behind": "Jonli efir · ${time} orqada"
     },
     "nextEpisode": "Keyingi qism",
     "previousEpisode": "Oldingi qism",
@@ -2603,9 +2602,7 @@
     "volume": {
       "title": "Ovoz",
       "level": "${percent}%",
-      "muted": "Ovoz oʻchirilgan",
-      "mute": "Ovozni oʻchirish",
-      "unmute": "Ovozni yoqish"
+      "muted": "Ovoz oʻchirilgan"
     },
     "menu": {
       "audio": "Audio",
@@ -2833,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Orqaga",
-    "retry": "Qaytadan urinish",
-    "close": "Yopish",
     "dismiss": "Yopib yuborish",
     "qrFailed": "Bu havolani QR kod sifatida koʻrsatib boʻlmaydi.",
     "player": {
       "close": "Pleyerni yopish",
-      "fullscreen": "Toʻliq ekran",
-      "exitFullscreen": "Toʻliq ekrandan chiqish",
       "rewind": "Orqaga oʻtkazish",
-      "fastForward": "Oldinga oʻtkazish",
-      "pictureInPicture": "Rasm ichida rasm"
+      "fastForward": "Oldinga oʻtkazish"
     },
     "menu": {
       "playback": "Ijro",

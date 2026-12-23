@@ -2535,8 +2535,7 @@
     "live": {
       "badge": "실시간",
       "atEdge": "실시간",
-      "behind": "실시간 · ${time} 늦음",
-      "goToLive": "실시간으로 이동"
+      "behind": "실시간 · ${time} 늦음"
     },
     "nextEpisode": "다음 에피소드",
     "previousEpisode": "이전 에피소드",
@@ -2564,9 +2563,7 @@
     "volume": {
       "title": "볼륨",
       "level": "${percent}%",
-      "muted": "음소거됨",
-      "mute": "음소거",
-      "unmute": "음소거 해제"
+      "muted": "음소거됨"
     },
     "menu": {
       "audio": "오디오",
@@ -2790,18 +2787,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "뒤로",
-    "retry": "다시 시도",
-    "close": "닫기",
     "dismiss": "닫기",
     "qrFailed": "이 링크는 QR 코드로 표시할 수 없습니다.",
     "player": {
       "close": "플레이어 닫기",
-      "fullscreen": "전체 화면",
-      "exitFullscreen": "전체 화면 종료",
       "rewind": "되감기",
-      "fastForward": "빨리 감기",
-      "pictureInPicture": "PIP 모드"
+      "fastForward": "빨리 감기"
     },
     "menu": {
       "playback": "재생",

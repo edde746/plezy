@@ -2535,8 +2535,7 @@
     "live": {
       "badge": "ライブ",
       "atEdge": "ライブ",
-      "behind": "ライブ · ${time}遅れ",
-      "goToLive": "ライブに戻る"
+      "behind": "ライブ · ${time}遅れ"
     },
     "nextEpisode": "次のエピソード",
     "previousEpisode": "前のエピソード",
@@ -2564,9 +2563,7 @@
     "volume": {
       "title": "音量",
       "level": "${percent}%",
-      "muted": "ミュート中",
-      "mute": "ミュート",
-      "unmute": "ミュート解除"
+      "muted": "ミュート中"
     },
     "menu": {
       "audio": "音声",
@@ -2790,18 +2787,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "戻る",
-    "retry": "再試行",
-    "close": "閉じる",
     "dismiss": "閉じる",
     "qrFailed": "このリンクはQRコードとして表示できません。",
     "player": {
       "close": "プレーヤーを閉じる",
-      "fullscreen": "フルスクリーン",
-      "exitFullscreen": "フルスクリーンを終了",
       "rewind": "巻き戻し",
-      "fastForward": "早送り",
-      "pictureInPicture": "ピクチャ・イン・ピクチャ"
+      "fastForward": "早送り"
     },
     "menu": {
       "playback": "再生",

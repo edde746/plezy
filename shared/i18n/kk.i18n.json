@@ -2574,8 +2574,7 @@
     "live": {
       "badge": "ТІКЕЛЕЙ ЭФИР",
       "atEdge": "Тікелей эфир",
-      "behind": "Тікелей эфир · ${time} артта",
-      "goToLive": "Тікелей эфирге өту"
+      "behind": "Тікелей эфир · ${time} артта"
     },
     "nextEpisode": "Келесі бөлім",
     "previousEpisode": "Алдыңғы бөлім",
@@ -2603,9 +2602,7 @@
     "volume": {
       "title": "Дыбыс деңгейі",
       "level": "${percent}%",
-      "muted": "Дыбыс өшірілген",
-      "mute": "Дыбысты өшіру",
-      "unmute": "Дыбысты қосу"
+      "muted": "Дыбыс өшірілген"
     },
     "menu": {
       "audio": "Аудио",
@@ -2833,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Артқа",
-    "retry": "Қайталау",
-    "close": "Жабу",
     "dismiss": "Жасыру",
     "qrFailed": "Бұл сілтемені QR код ретінде көрсету мүмкін емес.",
     "player": {
       "close": "Ойнатқышты жабу",
-      "fullscreen": "Толық экран",
-      "exitFullscreen": "Толық экраннан шығу",
       "rewind": "Артқа айналдыру",
-      "fastForward": "Алға айналдыру",
-      "pictureInPicture": "Суреттегі сурет"
+      "fastForward": "Алға айналдыру"
     },
     "menu": {
       "playback": "Ойнату",

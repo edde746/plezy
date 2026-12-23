@@ -46,6 +46,7 @@ class PlaybackOutputTest {
 
         /** The applies cancelled while they waited for [settle]. */
         var abandoned = 0
+        override var settleSeconds = 0
         var switchesFirst = false
         /** What the engine answers the next plans' HDR output: taken unless a test refuses it. */
         var hdrTaken = true
@@ -295,6 +296,28 @@ class PlaybackOutputTest {
         settle.complete(Unit)
         scope.runCurrent()
         assertFalse(output.negotiating.value)
+    }
+
+    @Test
+    fun theFirstFrameIsHeldForTheHostsSettleTime() = outputTest { scope ->
+        host.settleSeconds = 5
+        firstFrame(1, 23.976)
+        scope.advanceTimeBy(4_900)
+        assertTrue(output.negotiating.value)
+        scope.advanceTimeBy(200)
+        assertFalse(output.negotiating.value)
+    }
+
+    @Test
+    fun aNewerPlanDoesNotWaitOutTheHostsSettleTime() = outputTest { scope ->
+        host.settleSeconds = 10
+        firstFrame(1, 23.976)
+        scope.runCurrent()
+        val plans = host.plans.size
+        load(2)
+        firstFrame(2, 50.0)
+        scope.runCurrent()
+        assertEquals(plans + 1, host.plans.size)
     }
 
     @Test

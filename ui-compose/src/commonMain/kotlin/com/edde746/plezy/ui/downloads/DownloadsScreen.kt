@@ -423,7 +423,7 @@ private fun FiltersMenu(tab: DownloadsTab, options: DownloadsOptionsState, choic
     Column(Modifier.width(380.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (library != null) {
-                PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, { libraryPage = false }, Modifier.layoutProbe("downloads.filters.back"), style = IconButtonStyle.PLAIN)
+                PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, { libraryPage = false }, Modifier.layoutProbe("downloads.filters.back"), style = IconButtonStyle.PLAIN)
             } else {
                 androidx.compose.material3.Icon(PlezyIcons.FilterAlt, contentDescription = null, Modifier.padding(horizontal = 12.dp).size(20.dp))
             }
@@ -487,7 +487,7 @@ private fun OptionsSheet(
         header = if (pageHeader) {
             {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, { back?.let { page = it } }, style = IconButtonStyle.PLAIN)
+                    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, { back?.let { page = it } }, style = IconButtonStyle.PLAIN)
                     Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

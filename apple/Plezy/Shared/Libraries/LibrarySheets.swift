@@ -656,7 +656,7 @@ struct FiltersPopover<Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let pageTitle {
-                    Button(T.shared.nav.back, systemImage: "chevron.backward", action: onBack)
+                    Button(T.shared.common.back, systemImage: "chevron.backward", action: onBack)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier(ids.back)

@@ -6,7 +6,7 @@ import PlezyKit
 /// and later (an ✕), `title` (Close) before. Escape presses it, with or without focus in the sheet; Return doesn't.
 /// `id` is its accessibility identifier. Apple TV has the remote's Menu.
 struct SheetCloseButton: View {
-    var title = T.shared.nav.close
+    var title = T.shared.common.close
     let id: String
     let action: () -> Void
 

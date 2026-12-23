@@ -349,7 +349,7 @@ internal fun AccountPage(
             val group: @Composable (Modifier) -> Unit = { groupModifier ->
                 Column(groupModifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (onBack != null) {
-                        PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, Modifier.focusRequester(back).layoutProbe(backProbe))
+                        PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onBack, Modifier.focusRequester(back).layoutProbe(backProbe))
                     }
                     header?.invoke()
                     Text(title, style = MaterialTheme.typography.headlineMedium)

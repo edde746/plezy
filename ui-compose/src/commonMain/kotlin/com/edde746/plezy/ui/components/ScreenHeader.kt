@@ -94,7 +94,7 @@ fun ScreenHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (onBack != null && !LocalPaneRoot.current && !LocalAppearance.current.tv) {
-            PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, onBack, Modifier.layoutProbe("header.back"))
+            PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, onBack, Modifier.layoutProbe("header.back"))
         }
         Column(Modifier.weight(1f)) {
             val titleStyle = MaterialTheme.typography.titleLarge

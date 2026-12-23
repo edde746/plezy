@@ -2620,8 +2620,7 @@
     "live": {
       "badge": "EM DIRETO",
       "atEdge": "Em direto",
-      "behind": "Em direto · ${time} atrás",
-      "goToLive": "Ir para o direto"
+      "behind": "Em direto · ${time} atrás"
     },
     "nextEpisode": "Episódio seguinte",
     "previousEpisode": "Episódio anterior",
@@ -2649,9 +2648,7 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Sem som",
-      "mute": "Silenciar",
-      "unmute": "Repor som"
+      "muted": "Sem som"
     },
     "menu": {
       "audio": "Áudio",
@@ -2879,18 +2876,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Voltar",
-    "retry": "Tentar novamente",
-    "close": "Fechar",
     "dismiss": "Dispensar",
     "qrFailed": "Esta ligação não pode ser mostrada como código QR.",
     "player": {
       "close": "Fechar reprodutor",
-      "fullscreen": "Ecrã inteiro",
-      "exitFullscreen": "Sair do ecrã inteiro",
       "rewind": "Recuar",
-      "fastForward": "Avançar rapidamente",
-      "pictureInPicture": "Picture-in-picture"
+      "fastForward": "Avançar rapidamente"
     },
     "menu": {
       "playback": "Reprodução",

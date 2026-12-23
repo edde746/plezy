@@ -732,7 +732,7 @@ struct LiveLabel: View {
         .buttonStyle(PlayerPressStyle())
         #endif
         .modifier(OptionalPlayerFocus(focus: focus, target: .goToLive))
-        .accessibilityLabel(T.shared.player.live.goToLive)
+        .accessibilityLabel(T.shared.liveTv.goToLive)
         .accessibilityValue(now.positionLabel)
         .accessibilityIdentifier("player.live")
     }
@@ -876,7 +876,7 @@ struct PictureInPictureButton: View {
     var body: some View {
         PlayerIconButton(
             systemImage: pictureInPicture.active ? "pip.exit" : "pip.enter",
-            label: T.shared.nav.player.pictureInPicture,
+            label: T.shared.videoControls.pipButton,
             id: "player.pip"
         ) {
             pictureInPicture.toggle()

@@ -2574,8 +2574,7 @@
     "live": {
       "badge": "DIREKTE",
       "atEdge": "Direkte",
-      "behind": "Direkte · ${time} bak",
-      "goToLive": "Gå til direkte"
+      "behind": "Direkte · ${time} bak"
     },
     "nextEpisode": "Neste episode",
     "previousEpisode": "Forrige episode",
@@ -2603,9 +2602,7 @@
     "volume": {
       "title": "Volum",
       "level": "${percent} %",
-      "muted": "Dempet",
-      "mute": "Demp",
-      "unmute": "Slå på lyden"
+      "muted": "Dempet"
     },
     "menu": {
       "audio": "Lyd",
@@ -2833,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Tilbake",
-    "retry": "Prøv igjen",
-    "close": "Lukk",
     "dismiss": "Avvis",
     "qrFailed": "Denne lenken kan ikke vises som QR-kode.",
     "player": {
       "close": "Lukk spiller",
-      "fullscreen": "Fullskjerm",
-      "exitFullscreen": "Avslutt fullskjerm",
       "rewind": "Spol tilbake",
-      "fastForward": "Spol frem",
-      "pictureInPicture": "Bilde-i-bilde"
+      "fastForward": "Spol frem"
     },
     "menu": {
       "playback": "Avspilling",

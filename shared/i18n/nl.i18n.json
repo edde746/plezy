@@ -2574,8 +2574,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} achter",
-      "goToLive": "Naar live"
+      "behind": "Live · ${time} achter"
     },
     "nextEpisode": "Volgende aflevering",
     "previousEpisode": "Vorige aflevering",
@@ -2603,9 +2602,7 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Gedempt",
-      "mute": "Dempen",
-      "unmute": "Dempen opheffen"
+      "muted": "Gedempt"
     },
     "menu": {
       "audio": "Audio",
@@ -2833,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Terug",
-    "retry": "Opnieuw",
-    "close": "Sluiten",
     "dismiss": "Negeren",
     "qrFailed": "Deze link kan niet als QR-code worden getoond.",
     "player": {
       "close": "Speler sluiten",
-      "fullscreen": "Volledig scherm",
-      "exitFullscreen": "Volledig scherm sluiten",
       "rewind": "Terugspoelen",
-      "fastForward": "Vooruitspoelen",
-      "pictureInPicture": "Beeld-in-beeld"
+      "fastForward": "Vooruitspoelen"
     },
     "menu": {
       "playback": "Afspelen",
