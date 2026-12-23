@@ -1353,6 +1353,22 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aConnectionChangedWhileItsClientWasBuiltIsStored() = runTest {
+        val h = ManagerHarness(this)
+        val stored = FakeMediaBrowserConnection("jf-machine", "user-a")
+        val reconciled = stored.copy(serverName = "Renamed")
+        h.mediaBrowser.configure = { it.connection = reconciled }
+
+        h.manager.addMediaBrowserConnection(stored)
+
+        assertEquals(listOf<MediaBrowserConnection>(reconciled), h.mediaBrowser.persisted)
+
+        h.mediaBrowser.configure = {}
+        h.manager.addMediaBrowserConnection(reconciled.copy(accessToken = "new-token"))
+        assertEquals(1, h.mediaBrowser.persisted.size, "an unchanged connection is not written")
+    }
+
+    @Test
     fun healthStaysOnlineWhenPersistingAConnectionUpdateFails() = runTest {
         val h = ManagerHarness(this)
         h.mediaBrowser.persist = { throw IllegalStateException("disk full") }

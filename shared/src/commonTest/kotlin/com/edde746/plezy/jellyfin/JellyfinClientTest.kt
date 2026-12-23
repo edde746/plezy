@@ -367,7 +367,7 @@ class JellyfinConnectorTest {
         assertFalse(c.canReuse(base, base.copy(baseUrls = base.baseUrls + "https://third.example.com")))
     }
 
-    @Test fun racesStoredUrlsAndPersistsThePromotion() = runTest {
+    @Test fun racesStoredUrlsAndRunsOnTheOneThatAnswered() = runTest {
         val server = JellyfinTestServer { req ->
             if (req.url.host == "jf.local") throw IOException("lan unreachable")
             FakeResponse(body = """{"Id":"machine-1","ServerName":"Home 2","Version":"10.10.7"}""")
@@ -377,7 +377,7 @@ class JellyfinConnectorTest {
         assertEquals("https://jf.example.com", client.connection.baseUrl)
         assertEquals(listOf("https://jf.example.com", "http://jf.local:8096"), client.connection.baseUrls)
         assertEquals("Home 2", client.connection.serverName)
-        assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
+        assertTrue(events.updates.isEmpty(), "the manager stores a reconciled connection once the client is its own")
     }
 
     @Test fun aStoredUrlThatCannotBeReachedIsNotWaitedForOnceAnotherAnswered() = runTest {
@@ -410,26 +410,21 @@ class JellyfinConnectorTest {
         assertTrue("https://offline.example.com" in client.connection.baseUrls)
     }
 
-    @Test fun aFailedPersistKeepsTheReconciledClient() = runTest {
+    @Test fun aServerDownAtTheStartIsFoundOnAnyStoredUrlOnceItAnswers() = runTest {
+        var awayFromHome = false
         val server = JellyfinTestServer { req ->
-            if (req.url.host == "jf.local") FakeResponse(body = """{"Id":"srv-other","ServerName":"Other"}""")
-            else FakeResponse(body = """{"Id":"machine-1","ServerName":"Home"}""")
+            if (!awayFromHome || req.url.host == "jf.local") throw IOException("unreachable")
+            FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
         }
-        val failing = object : MediaBrowserClientEvents {
-            override fun onAllEndpointsExhausted() = Unit
-            override fun onRequestRefused() = Unit
-            override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) = throw IllegalStateException("disk full")
-        }
-        val client = connector(server, this).createClient(base, failing)
-        assertEquals(listOf("https://jf.example.com"), client.connection.baseUrls)
-    }
-
-    @Test fun aFailedRaceRunsOnTheStoredActiveUrlAndKeepsTheAlternatesStored() = runTest {
-        val server = JellyfinTestServer { throw IOException("everything down") }
         val events = Events()
         val client = connector(server, this).createClient(base, events)
-        assertEquals("http://jf.local:8096", client.connection.baseUrl)
-        assertEquals(listOf("http://jf.local:8096"), client.connection.baseUrls)
-        assertTrue(events.updates.isEmpty())
+        assertEquals(base, client.connection)
+        assertEquals(HealthStatus.OFFLINE, client.checkHealth())
+
+        awayFromHome = true
+
+        assertEquals(HealthStatus.ONLINE, client.checkHealth())
+        assertEquals("https://jf.example.com", client.connection.baseUrl)
+        assertEquals(client.connection, events.updates.last())
     }
 }

@@ -598,6 +598,7 @@ class MultiServerManager(
             mediaBrowserByScope[connectionId] = client
             clients[machineId] = client
             activeMediaBrowser[machineId] = connectionId
+            if (client.connection != connection) applyConnectionUpdate(client, client.connection)
 
             val health = client.checkHealth()
             val healthy = health == HealthStatus.ONLINE

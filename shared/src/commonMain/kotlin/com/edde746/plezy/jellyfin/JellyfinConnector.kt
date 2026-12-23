@@ -45,14 +45,12 @@ class JellyfinConnector(
 
     /**
      * With several stored URLs the fastest one reporting this server's machine id becomes active, the others having a
-     * short time to answer once one did; stored URLs that didn't answer stay as fallbacks and a changed list is
-     * persisted. When the race fails the stored active URL is used alone (its stored alternates are kept for the next
-     * persist).
+     * short time to answer once one did; stored URLs that didn't answer stay as fallbacks. When none answered the client
+     * keeps them all, the stored active one first: it moves to the first that answers.
      */
     override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): JellyfinClient {
         val stored = connection as JellyfinConnection
         var resolved = stored
-        var raceValidated = false
         if (stored.baseUrls.size > 1) {
             try {
                 val race = JellyfinEndpointDiscovery(http, stored.dialect).raceEndpoints(
@@ -67,15 +65,13 @@ class JellyfinConnector(
                     baseUrls = race.reconcilePreviouslyStoredBaseUrls(stored.baseUrls),
                     serverName = race.serverInfo.serverName,
                 )
-                raceValidated = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, e) { "${stored.dialect.productName} endpoint race failed; using only the stored active endpoint" }
-                resolved = stored.copy(baseUrls = listOf(stored.baseUrl))
+                Log.w(TAG, e) { "${stored.dialect.productName} endpoint race failed; starting on the stored active endpoint" }
             }
         }
-        val client = JellyfinClient(
+        return JellyfinClient(
             connection = resolved,
             http = http,
             identity = identity(resolved),
@@ -85,24 +81,12 @@ class JellyfinConnector(
             codecs = codecs(),
             specialsOrdering = specialsOrdering,
             warmImage = warmImage,
-            // Without a validated race the client runs on the active URL alone; the stored alternates must survive its
-            // updates.
-            onConnectionUpdated = { updated -> events.onConnectionUpdated(if (raceValidated) updated else updated.copy(baseUrls = stored.baseUrls)) },
+            onConnectionUpdated = events::onConnectionUpdated,
             onAllEndpointsExhausted = events::onAllEndpointsExhausted,
             onRequestRefused = events::onRequestRefused,
             requests = requests(),
             mapping = mapping,
         )
-        if (raceValidated && (resolved.baseUrl != stored.baseUrl || resolved.baseUrls != stored.baseUrls)) {
-            try {
-                events.onConnectionUpdated(resolved)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Failed to persist reconciled Jellyfin endpoints" }
-            }
-        }
-        return client
     }
 
     override suspend fun persistConnection(connection: MediaBrowserConnection) = persist(connection as JellyfinConnection)

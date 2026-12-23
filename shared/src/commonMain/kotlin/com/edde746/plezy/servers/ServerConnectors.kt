@@ -171,9 +171,9 @@ interface MediaBrowserConnector {
     fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean
 
     /**
-     * A client for [connection] reporting to [events]: with several base URLs it races them (keeping the stored ones as
-     * fallbacks, persisting a reconciled connection); when the race fails it uses the stored active URL alone. Throws
-     * when no client can be built.
+     * A client for [connection] reporting to [events]: with several base URLs it races them, keeping the stored ones as
+     * fallbacks. Its [MediaBrowserServerClient.connection] is what the race made of [connection], for the caller to
+     * store. Throws when no client can be built.
      */
     suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient
 
