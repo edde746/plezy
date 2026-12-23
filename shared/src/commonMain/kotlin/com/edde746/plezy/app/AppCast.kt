@@ -18,6 +18,9 @@ import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.connectCast
 import com.edde746.plezy.cast.ServerLimits
 import com.edde746.plezy.cast.CastDiscovery
+import com.edde746.plezy.livetv.inChannelOrder
+import com.edde746.plezy.livetv.liveTvEntryChannels
+import com.edde746.plezy.livetv.liveTvServerEntries
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
 import dev.edde746.mpv.engine.TrackKind
@@ -321,18 +324,18 @@ internal class AppCast(
         }
 
         private suspend fun liveRequest(item: CastItem.Live, server: MediaBackend): PlayRequest.Live {
-            val entry = LiveTvServerEntry(server.serverId, item.dvrKey, item.lineup)
-            val liveServers = object : LiveTvServers {
-                override val entries: List<LiveTvServerEntry> = listOf(entry)
-
-                override fun client(serverId: ServerId): MediaBackend? = server.takeIf { it.serverId == serverId }
-            }
-            val channels = try {
-                server.liveTv.fetchChannels(item.lineup).map { it.copy(serverId = server.serverId.value, liveDvrKey = item.dvrKey) }
+            val (entry, channels) = try {
+                val entry = checkNotNull(liveTvServerEntries(server).firstOrNull { it.dvrKey == item.dvrKey }) { "No DVR ${item.dvrKey}" }
+                entry to liveTvEntryChannels(server, entry).inChannelOrder()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "Couldn't list the channels", e)
+            }
+            val liveServers = object : LiveTvServers {
+                override val entries: List<LiveTvServerEntry> = listOf(entry)
+
+                override fun client(serverId: ServerId): MediaBackend? = server.takeIf { it.serverId == serverId }
             }
             val channel = channels.firstOrNull { it.key == item.channelKey }
                 ?: throw CastLoadException(CastFailure.PLAYBACK_FAILED, "No channel ${item.channelKey}")

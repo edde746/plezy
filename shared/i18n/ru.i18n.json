@@ -1673,8 +1673,6 @@
     "live": "ЭФИР",
     "premiereBadge": "НОВОЕ",
     "endedBadge": "ЗАВЕРШЕНО",
-    "durationHours": "${n}ч",
-    "durationMinutes": "${n}м",
     "reloadGuide": "Перезагрузить программу",
     "searchGuide": "Поиск в программе",
     "searchHint": "Поиск каналов и программ",

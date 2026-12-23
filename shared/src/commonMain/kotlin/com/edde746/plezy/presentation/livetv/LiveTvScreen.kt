@@ -12,13 +12,19 @@ import com.edde746.plezy.presentation.livetv.guide.GuideEvent
 import com.edde746.plezy.presentation.livetv.guide.GuideStore
 import com.edde746.plezy.presentation.livetv.recordings.RecordingsStore
 import com.edde746.plezy.presentation.livetv.whatson.WhatsOnStore
+import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.ServerSettingsRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -29,6 +35,7 @@ import kotlinx.coroutines.launch
  *
  * Main thread only; [close] when the destination's route leaves every stack.
  *
+ * @param serverEntries [servers]' entries as they change: a server that connects later is loaded too.
  * @param play opens the player on a channel.
  * @param loadFavoriteOrder the favourites' order kept on this device ([LiveTvStore]), stored by [saveFavoriteOrder].
  * @param openShowSchedule opens a show's upcoming airings on one server.
@@ -36,6 +43,7 @@ import kotlinx.coroutines.launch
  */
 class LiveTvScreen(
     private val servers: LiveTvServers,
+    serverEntries: Flow<List<LiveTvServerEntry>>,
     private val serverSettings: ServerSettingsRepository,
     private val play: (LiveTvLaunch) -> Unit,
     openShowSchedule: (showTitle: String, serverId: ServerId) -> Unit,
@@ -65,6 +73,12 @@ class LiveTvScreen(
     val focus: StateFlow<LiveTvScreenFocus?> = mutableFocus.asStateFlow()
 
     init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            serverEntries.map { entries -> entries.map { it.serverId to it.dvrKey } }.distinctUntilChanged().drop(1).collect { sources ->
+                // With no source left the destination goes.
+                if (sources.isNotEmpty()) serversChanged()
+            }
+        }
         scope.launch {
             guide.events.collect { event ->
                 when (event) {
@@ -76,6 +90,13 @@ class LiveTvScreen(
                 }
             }
         }
+    }
+
+    private fun serversChanged() {
+        screen.serversChanged()
+        guide.serversChanged()
+        whatsOn.reload()
+        recordings.reload()
     }
 
     fun focusHandled() {

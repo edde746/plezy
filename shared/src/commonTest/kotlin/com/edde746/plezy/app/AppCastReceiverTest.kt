@@ -19,6 +19,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicPlaybackStatus
+import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
 import com.edde746.plezy.presentation.player.MediaCommand
@@ -165,6 +166,19 @@ class AppCastReceiverTest {
         runCurrent()
 
         assertEquals(2, announced.made, "one new announcement, the old one closed")
+    }
+
+    @Test
+    fun `elsewhere the receiver announces itself anew once the network is back`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        AppSession(graph, FakeAppPlatform(castDiscovery = announced))
+        val first = announced.live.first { it.size == 1 }.single()
+
+        graph.setNetwork(NetworkState.OFFLINE)
+        val offline = announced.live.first { it.size == 1 && it.single() !== first }.single()
+        graph.setNetwork(NetworkState.ONLINE)
+        announced.live.first { it.size == 1 && it.single() !== offline }
     }
 
     @Test

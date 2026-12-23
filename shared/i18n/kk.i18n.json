@@ -1645,8 +1645,6 @@
     "live": "ТІКЕЛЕЙ ЭФИР",
     "premiereBadge": "ЖАҢА",
     "endedBadge": "АЯҚТАЛДЫ",
-    "durationHours": "${n} сағ",
-    "durationMinutes": "${n} мин",
     "reloadGuide": "Бағдарламаны жаңарту",
     "searchGuide": "Телебағдарламадан іздеу",
     "searchHint": "Арналар мен бағдарламаларды іздеу",

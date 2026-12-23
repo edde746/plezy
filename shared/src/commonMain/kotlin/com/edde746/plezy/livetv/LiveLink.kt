@@ -68,17 +68,18 @@ data class LiveLink(
             Log.w(TAG) { "No Live TV server${serverId?.let { " $it" }.orEmpty()}" }
             return LiveTvLaunchResult.Failed(T.deepLinks.noLiveTv)
         }
-        val channels = mutableListOf<LiveTvChannel>()
+        val loaded = mutableListOf<LiveTvChannel>()
         for (source in found) {
             val client = servers.client(source.serverId) ?: continue
             try {
-                client.liveTv.fetchChannels(source.lineup).mapTo(channels) { it.copy(serverId = source.serverId.value, liveDvrKey = source.dvrKey) }
+                loaded += liveTvEntryChannels(client, source)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Channels of ${source.serverId} failed" }
             }
         }
+        val channels = loaded.inChannelOrder()
         val match = selectChannel(channels)
         if (match == null) {
             Log.w(TAG) { "Channel \"$channel\" not found" }

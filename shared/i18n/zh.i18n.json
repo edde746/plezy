@@ -1622,8 +1622,6 @@
     "live": "直播",
     "premiereBadge": "新",
     "endedBadge": "已结束",
-    "durationHours": "${n}小时",
-    "durationMinutes": "${n}分",
     "reloadGuide": "重新加载节目指南",
     "searchGuide": "搜索节目指南",
     "searchHint": "搜索频道和节目",

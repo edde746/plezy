@@ -1645,8 +1645,6 @@
     "live": "JONLI EFIR",
     "premiereBadge": "YANGI",
     "endedBadge": "TUGADI",
-    "durationHours": "${n} soat",
-    "durationMinutes": "${n} daq",
     "reloadGuide": "Jadvalni yangilash",
     "searchGuide": "Dasturlar jadvalidan qidirish",
     "searchHint": "Kanal va dasturlarni qidirish",

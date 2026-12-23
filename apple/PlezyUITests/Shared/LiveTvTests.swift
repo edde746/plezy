@@ -6,8 +6,8 @@ import XCTest
 /// rule) its teardown takes away through the server's API.
 final class LiveTvTests: PlezyUITestCase {
     /// Starts a dev session signed in to the test server on Live TV and waits for its guide.
-    private func openGuide() {
-        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"])
+    private func openGuide(_ extra: [String] = []) {
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"] + extra)
         require("livetv.screen", timeout: 90, "the Live TV screen")
         // The guide's channels, then the first channel's blocks.
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels")
@@ -187,6 +187,39 @@ final class LiveTvTests: PlezyUITestCase {
         closePlayer()
         require("livetv.guide.channel.0", timeout: 15, "the guide again")
         shot("livetv back from player")
+    }
+
+    /// A channel that already has history asks where to join before its stream opens: from the programme's start, which
+    /// has focus on Apple TV and takes Return on the Mac, or live, which Back means too.
+    func testAChannelWithHistoryAsksWhereToJoin() {
+        openGuide(["--dev-live-history", "10"])
+        let channel = element("livetv.guide.channel.0")
+        #if os(tvOS)
+        focus(channel, pressing: .left, limit: 2, "the first channel")
+        #endif
+        activate(channel)
+        let fromStart = require("player.choice.0", timeout: 30, "the question")
+        let live = require("player.choice.1", "the question's second answer")
+        // The card's fade in.
+        Thread.sleep(forTimeInterval: 1)
+        shot("live question")
+        #if os(tvOS)
+        if !waitUntil(5, { hasFocus(fromStart) }) { fail("the question's first answer takes no focus") }
+        XCUIRemote.shared.press(.down)
+        if !waitUntil(5, { hasFocus(live) }) { fail("Down doesn't reach the second answer") }
+        shot("live question second answer")
+        XCUIRemote.shared.press(.menu)
+        #elseif os(macOS)
+        app.typeKey(.return, modifierFlags: [])
+        #else
+        live.tap()
+        #endif
+        XCTAssertTrue(fromStart.waitForNonExistence(timeout: 10), "the question goes with its answer")
+        require("player.video", timeout: 30, "the player plays on")
+        // The video's first frames: nothing signals them.
+        Thread.sleep(forTimeInterval: 5)
+        shot("live question answered")
+        closePlayer()
     }
 
     /// The day picker (the system's menu, whose days are submenus of their time slots), a channel made a favourite (and

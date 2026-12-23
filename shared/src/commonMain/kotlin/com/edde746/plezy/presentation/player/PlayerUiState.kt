@@ -262,7 +262,7 @@ data class PlayerUiState(
     /** What covers the middle of the video ([PlayerCentre]); null while nothing does. */
     val centre: PlayerCentre? = when {
         error != null -> PlayerCentre.Error(error)
-        status.isLoading -> PlayerCentre.Loading(loadingText)
+        status.isLoading && choice == null -> PlayerCentre.Loading(loadingText)
         else -> null
     }
 
@@ -371,7 +371,8 @@ data class SkipBadge(val forward: Boolean, val label: String, val serial: Int) {
 data class SleepTimerBanner(val text: String, val extend: String?)
 /**
  * What covers the middle of the video, one at a time, the first that applies: the error panel ([PlayerUiState.error]),
- * the loading spinner with [PlayerUiState.loadingText] while the playback loads ([PlaybackStatus.isLoading]).
+ * the loading spinner with [PlayerUiState.loadingText] while the playback loads ([PlaybackStatus.isLoading]), but not
+ * while the session's question ([PlayerUiState.choice]) waits for its answer.
  */
 sealed interface PlayerCentre {
     data class Error(val error: ErrorState) : PlayerCentre

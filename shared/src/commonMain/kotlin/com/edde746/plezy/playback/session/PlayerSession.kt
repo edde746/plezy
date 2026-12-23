@@ -123,6 +123,9 @@ interface PlayerSession {
     /** The user changed the speed: kept for the title's scope. */
     fun onSpeedChanged(speed: Double) {}
 
+    /** The player is on its way out and only waits for the display: a live session opens nothing more. [close] follows. */
+    fun leaving() {}
+
     /**
      * Leaves the video (its last progress saved and reported stopped), releases the engine and ends the session; the
      * last reports complete in the background. The app calls it once, as the player closes.

@@ -1645,8 +1645,6 @@
     "live": "CANLI",
     "premiereBadge": "YENİ",
     "endedBadge": "BİTTİ",
-    "durationHours": "${n}s",
-    "durationMinutes": "${n}d",
     "reloadGuide": "Rehberi Yeniden Yükle",
     "searchGuide": "Rehberde Ara",
     "searchHint": "Kanal ve program ara",

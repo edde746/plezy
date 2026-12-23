@@ -1673,8 +1673,6 @@
     "live": "NA ŻYWO",
     "premiereBadge": "NOWOŚĆ",
     "endedBadge": "ZAKOŃCZONY",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Odśwież przewodnik",
     "searchGuide": "Szukaj w przewodniku",
     "searchHint": "Szukaj kanałów i programów",

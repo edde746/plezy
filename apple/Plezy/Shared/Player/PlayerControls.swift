@@ -278,7 +278,7 @@ struct PlayerOverlay: View {
             }
             .animation(.easeInOut(duration: 0.16), value: state.level?.kind)
             PlayerWatchStatus(state: state)
-            if (state.stillWatching != nil || state.prompt != nil || state.watch?.playBlocked != nil) && cornerPlaced {
+            if (state.stillWatching != nil || state.choice != nil || state.prompt != nil || state.watch?.playBlocked != nil) && cornerPlaced {
                 #if os(iOS)
                 // Beside the title lines where it fits there, else above them.
                 ViewThatFits(in: .horizontal) {
@@ -432,6 +432,9 @@ struct PlayerOverlay: View {
             if let stillWatching = state.stillWatching {
                 PlayerStillWatchingCard(stillWatching: stillWatching, store: playback.store, focus: focus)
             }
+            if let choice = state.choice {
+                PlayerChoiceCard(choice: choice, store: playback.store, focus: focus)
+            }
             // Apple TV: not over an open panel or card (Watch Together, the options, the tracks); back as it closes.
             if let prompt = state.prompt, !tvPanelOpen {
                 PlayerPromptButton(prompt: prompt, store: playback.store, focus: focus)
@@ -445,7 +448,7 @@ struct PlayerOverlay: View {
         .glassGroup(spacing: PlayerMetrics.overlayGap)
         .playbackInfoObstacle()
         // A card's width at most: the card fills it, the prompt button hugs its label within it.
-        .frame(maxWidth: min(PlayerMetrics.cardWidth, cornerMaxWidth(bottom: bottom) ?? .infinity), alignment: .trailing)
+        .frame(maxWidth: min(state.choice != nil ? PlayerMetrics.choiceWidth : PlayerMetrics.cardWidth, cornerMaxWidth(bottom: bottom) ?? .infinity), alignment: .trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, cornerTrailing)
         .padding(.bottom, bottom)
@@ -510,6 +513,8 @@ struct PlayerOverlay: View {
     /// takes the transport's place at its whole width. Judged on the transport's last frame, which stays while it is
     /// hidden.
     private var cardHidesTransport: Bool {
+        // The session's question: nothing plays until its answer.
+        if state.choice != nil { return true }
         guard state.stillWatching != nil || state.watch?.playBlocked != nil, let lastTransport, bounds.width > 0 else { return false }
         let cornerTop = bounds.maxY - cornerBottom - cornerHeight
         guard cornerTop < lastTransport.maxY + PlayerMetrics.overlayGap else { return false }

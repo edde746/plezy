@@ -1,6 +1,8 @@
 package com.edde746.plezy.livetv.playback
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 enum class LiveStreamRetryResult { SUCCEEDED, FAILED, STALE }
 
@@ -25,15 +27,16 @@ suspend fun <S : Any> runLiveStreamRetry(
     var recovered: S? = null
     var adopted = false
     try {
-        recovered = recover()
+        // Never cut short: a tuner the server opened is known here, to be let go.
+        withContext(NonCancellable) { recovered = recover() }
         if (!isCurrent()) return LiveStreamRetryResult.STALE
-        checkNotNull(recovered) { "live stream recovery returned no session" }
-        val streamUrl = lookupStreamUrl(recovered)
+        val session = checkNotNull(recovered) { "live stream recovery returned no session" }
+        val streamUrl = lookupStreamUrl(session)
         if (!isCurrent()) return LiveStreamRetryResult.STALE
         checkNotNull(streamUrl) { "live stream recovery returned no URL" }
         open(streamUrl)
         if (!isCurrent()) return LiveStreamRetryResult.STALE
-        adoptSession(recovered)
+        adoptSession(session)
         adopted = true
         return LiveStreamRetryResult.SUCCEEDED
     } catch (cancelled: CancellationException) {

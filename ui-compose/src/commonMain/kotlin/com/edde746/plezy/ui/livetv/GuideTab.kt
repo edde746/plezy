@@ -1,6 +1,7 @@
 package com.edde746.plezy.ui.livetv
 
 
+import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.ui.components.ArtworkPlaceholder
 import com.edde746.plezy.presentation.browse.PlaceholderKind
 import androidx.compose.animation.Animatable
@@ -148,6 +149,7 @@ import com.edde746.plezy.ui.theme.LocalPlezyColors
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.launch
 
 /**
@@ -368,7 +370,7 @@ private fun TimeChoices(state: State<GuideUiState>, guide: GuideStore, modifier:
 private fun ShiftButton(focused: GuideTimeNavItem?, guide: GuideStore, item: GuideTimeNavItem, icon: androidx.compose.ui.graphics.vector.ImageVector, sign: String, modifier: Modifier) {
     PlezyIconButton(
         icon,
-        sign + T.liveTv.durationHours(n = GuideLayout.SHIFT_HOURS.toString()),
+        sign + formatDurationTextual(GuideLayout.SHIFT_HOURS.hours),
         { guide.selectTimeNav(item) },
         modifier,
         drawnFocused = focused == item,
