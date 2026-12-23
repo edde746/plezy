@@ -536,7 +536,7 @@ class FailoverHttpClientTest {
         assertFailsWith<MediaServerHttpException> { h.client.get("/path") }
 
         assertEquals(1, h.server.requests.size)
-        assertEquals(emptyList(), h.switches) // already on the first endpoint: nothing to reset
+        assertEquals(emptyList(), h.switches)
         assertEquals(1, h.exhausted)
     }
 
@@ -586,11 +586,41 @@ class FailoverHttpClientTest {
         assertEquals(503, h.client.get("/first").statusCode)
         assertEquals(503, h.client.get("/second").statusCode)
 
-        assertEquals(listOf(FALLBACK, TERTIARY, FALLBACK, TERTIARY), validations)
+        assertEquals(listOf(FALLBACK, TERTIARY, PRIMARY, FALLBACK, TERTIARY, PRIMARY), validations)
         assertEquals(listOf("fallback.example.com", "fallback.example.com"), h.hosts)
         assertEquals(emptyList(), h.switches)
         assertEquals(FALLBACK, h.client.baseUrl)
         assertEquals(2, h.exhausted)
+    }
+
+    @Test
+    fun anEndpointLeftEarlierIsTakenBackWhenTheLaterOnesAreDead() = runTest {
+        val validations = mutableListOf<String>()
+        val h = harness(listOf(PRIMARY, FALLBACK, TERTIARY), validateCandidate = { validations += it; it == PRIMARY }) { request ->
+            if (request.url.host == "primary.example.com") ok() else timeout()
+        }
+        h.client.resetEndpoints(listOf(PRIMARY, FALLBACK, TERTIARY), currentBaseUrl = FALLBACK)
+        h.client.baseUrl = FALLBACK
+
+        assertEquals(200, h.client.get("/path").statusCode)
+
+        assertEquals(listOf(FALLBACK, TERTIARY, PRIMARY), validations)
+        assertEquals(listOf("fallback.example.com", "primary.example.com"), h.hosts)
+        assertEquals(persisted(PRIMARY), h.switches)
+        assertEquals(0, h.exhausted)
+    }
+
+    @Test
+    fun aFailedResendGoesBackToTheLastAcceptedEndpointNotAnUncheckedOne() = runTest {
+        val h = harness(listOf(PRIMARY, FALLBACK, TERTIARY), validateCandidate = { it == TERTIARY }) { timeout() }
+        h.client.resetEndpoints(listOf(PRIMARY, FALLBACK, TERTIARY), currentBaseUrl = FALLBACK)
+        h.client.baseUrl = FALLBACK
+
+        assertFailsWith<MediaServerHttpException> { h.client.get("/path") }
+
+        assertEquals(listOf(TERTIARY to false, FALLBACK to false), h.switches)
+        assertEquals(FALLBACK, h.client.baseUrl)
+        assertEquals(1, h.exhausted)
     }
 
     @Test
@@ -644,14 +674,14 @@ class FailoverHttpClientTest {
         val manager = EndpointFailoverManager(listOf(PRIMARY, FALLBACK))
         val start = manager.generation
 
-        assertEquals(FALLBACK, manager.moveToNext())
+        assertTrue(manager.moveTo(FALLBACK))
+        assertEquals(FALLBACK, manager.current)
         assertEquals(start + 1, manager.generation)
-        assertEquals(null, manager.moveToNext(), "no fallback past the last endpoint")
+        assertFalse(manager.moveTo(FALLBACK), "already there")
+        assertFalse(manager.moveTo(TERTIARY), "not in the list")
         assertEquals(start + 1, manager.generation)
 
-        assertEquals(PRIMARY, manager.resetToFirst())
-        assertEquals(start + 2, manager.generation)
-        assertEquals(null, manager.resetToFirst(), "already on the first endpoint")
+        assertTrue(manager.moveTo(PRIMARY))
         assertEquals(start + 2, manager.generation)
 
         manager.reset(listOf(PRIMARY, FALLBACK))
@@ -664,7 +694,6 @@ class FailoverHttpClientTest {
 
         manager.reset(listOf(PRIMARY, FALLBACK, TERTIARY), currentBaseUrl = FALLBACK)
         assertEquals(FALLBACK, manager.current)
-        assertTrue(manager.hasFallback)
 
         manager.reset(listOf(PRIMARY, TERTIARY), currentBaseUrl = FALLBACK)
         assertEquals(PRIMARY, manager.current)
