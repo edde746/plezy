@@ -345,11 +345,36 @@ class PlaylistDetailStoreTest {
         advanceUntilIdle()
         runCurrent()
         assertEquals(listOf("e-2", "e-3"), ids(store))
-        assertTrue(store.state.value.editable)
+        // The server still lists it: rows play from their place there, and none moves until the deletion settles.
+        store.playFrom(0)
+        assertEquals(false to 1, plays.last())
+        assertFalse(store.state.value.editable)
         gate.complete(false)
         runCurrent()
         advanceUntilIdle()
         assertEquals(listOf("e-1", "e-2", "e-3"), ids(store))
+    }
+
+    @Test
+    fun aMoveAndADeletionBothRefusedPutTheRowsBackInOrder() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val move = CompletableDeferred<Boolean>()
+        val deletion = CompletableDeferred<Boolean>()
+        server.moveAnswer = { move.await() }
+        store.move(1, 2)
+        backgroundScope.launch { removals.remove(server.entries[0], RemovedFrom.Server) { deletion.await() } }
+        runCurrent()
+        advanceUntilIdle()
+        move.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf("e-2", "e-3"), ids(store))
+        deletion.complete(false)
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(listOf("e-1", "e-2", "e-3"), ids(store))
+        assertTrue(store.state.value.editable)
     }
 
     @Test

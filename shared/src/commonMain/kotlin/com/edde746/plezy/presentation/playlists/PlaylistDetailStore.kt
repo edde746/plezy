@@ -207,7 +207,7 @@ class PlaylistDetailStore(
     fun playFrom(index: Int) {
         val metadata = playlist ?: return
         if (index !in items.value.indices) return
-        play(metadata, false, index)
+        play(metadata, false, pages.serverIndex(index))
     }
 
     /** Opens the item menu of the row at [index]. */
@@ -352,13 +352,13 @@ class PlaylistDetailStore(
     /** [rows] are the playlist's rows now (a move, a removal, one put back). */
     private fun setRows(rows: List<MediaItem>) {
         pages.items = rows
-        items.value = rows
+        items.value = pages.items
     }
 
     /** The server, or the failure a load or a change shows without it. */
     private fun requireClient(): MediaBackend = client() ?: throw IllegalStateException(T.errors.noClientAvailable)
 
-    private fun canMutate(): Boolean = playlist?.smart == false && pages.complete && !pages.reading && !pending
+    private fun canMutate(): Boolean = playlist?.smart == false && pages.complete && pages.wholeListed && !pages.reading && !pending
 
     private fun publish(fresh: List<MediaItem> = shown, base: PlaylistDetailState = mutableState.value) {
         shown = fresh

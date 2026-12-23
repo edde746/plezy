@@ -36,11 +36,14 @@ internal class AppendPager<T>(
     /** Every row read, the hidden ones among them. */
     private var rows: List<T> = emptyList()
 
-    /** The items so far, without the [hidden] ones; the owner may put them in another order or take some out. */
+    /**
+     * The items so far, without the [hidden] ones; the owner may put them in another order or take some out, while none
+     * is hidden ([wholeListed]).
+     */
     var items: List<T>
         get() = listed
         set(value) {
-            rows = value + rows.filter(hidden)
+            rows = value
             listed = value.filterNot(hidden)
         }
     private var listed: List<T> = emptyList()
@@ -87,6 +90,12 @@ internal class AppendPager<T>(
     private val position: Int get() = rows.size + repeats
 
     val hasMore: Boolean get() = items.size < total
+
+    /** Every row read is listed: an item's place among the [items] is its place on the server. */
+    val wholeListed: Boolean get() = rows.size == items.size
+
+    /** The place among the rows on the server of the listed item at [index]. */
+    fun serverIndex(index: Int): Int = if (wholeListed) index else rows.indexOfFirst { it === items[index] }
 
     /** Every page is in. */
     val complete: Boolean get() = load != SectionLoad.LOADING && !hasMore
