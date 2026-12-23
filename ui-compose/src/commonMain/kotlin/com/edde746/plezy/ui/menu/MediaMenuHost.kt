@@ -162,11 +162,14 @@ private class Placed {
     var coordinates: LayoutCoordinates? = null
 }
 
-/** Lays this element out over [anchor]'s bounds, so a menu in it opens there. */
-fun Modifier.atMenuAnchor(anchor: MenuAnchor): Modifier = layout { measurable, _ ->
+/**
+ * Lays this element out over [anchor]'s bounds, so a menu in it opens there. It takes its parent's whole width: the
+ * bounds count from the left, and a right-to-left parent would start a narrower element at its right.
+ */
+fun Modifier.atMenuAnchor(anchor: MenuAnchor): Modifier = layout { measurable, constraints ->
     val bounds = anchor.bounds
     val placeable = measurable.measure(Constraints.fixed(bounds.width.roundToInt(), bounds.height.roundToInt()))
-    layout(placeable.width, placeable.height) { placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
+    layout(constraints.maxWidth, placeable.height) { placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
 }
 
 /**
