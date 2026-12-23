@@ -20,9 +20,26 @@ final class WatchlistPressTests: PlezyUITestCase {
     /// Maestro Movie is on the fake Trakt's watchlist from the start.
     func testCatalogCardMenuCorrectsItsWatchlistEntryWhileOpen() throws {
         try launch(open: "explore")
-        let card = app.descendants(matching: .any)
+        checkOpenMenuCorrectsItself()
+    }
+
+    #if os(iOS)
+    /// The same in a shelf's View All, whose grid is a collection view with menus of its own.
+    func testViewAllCardMenuCorrectsItsWatchlistEntryWhileOpen() throws {
+        try launch(open: "explore")
+        let viewAll = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.explore:' AND identifier ENDSWITH '.viewAll'")).firstMatch
+        if !viewAll.exists(within: 120) { return fail("Explore shows no View All") }
+        viewAll.tap()
+        require("exploreRow.grid", "the shelf's View All")
+        checkOpenMenuCorrectsItself(in: element("exploreRow.grid"))
+    }
+    #endif
+
+    private func checkOpenMenuCorrectsItself(in container: XCUIElement? = nil) {
+        let card = (container ?? app).descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label BEGINSWITH 'Maestro Movie'")).firstMatch
-        if !card.exists(within: 120) { return fail("Explore shows no Maestro Movie") }
+        if !card.exists(within: 120) { return fail("no Maestro Movie shows") }
         #if os(macOS)
         card.rightClick()
         #elseif os(iOS)

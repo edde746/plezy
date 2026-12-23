@@ -113,9 +113,12 @@ final class CatalogActions {
     }
 
     private func read(_ titles: [(String, CatalogItem)], loaded: Bool) async throws {
+        // In one change: an open menu is made again on each.
+        var read: [String: [CatalogMenuEntry]] = [:]
         for (id, item) in titles {
-            entries[id] = try await Self.entries(UncheckedBox(menu), UncheckedBox(item), loaded: loaded).value
+            read[id] = try await Self.entries(UncheckedBox(menu), UncheckedBox(item), loaded: loaded).value
         }
+        entries.merge(read) { $1 }
     }
 
     private func run(_ id: String, _ item: CatalogItem, _ action: CatalogMenuAction) {
