@@ -137,11 +137,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
 
     override val appleTv = false
 
-    override val lowEndHardware: Boolean by lazy {
-        val activities = this.context.getSystemService(ActivityManager::class.java)
-        val memory = ActivityManager.MemoryInfo().also(activities::getMemoryInfo)
-        activities.isLowRamDevice || !Process.is64Bit() || memory.totalMem <= LOW_END_MEMORY_BYTES
-    }
+    override val lowEndHardware: Boolean by lazy { artworkDevice.lowEndHardware }
 
     override val automotive: Boolean = this.context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE)
 
@@ -576,9 +572,6 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
 
         /** Where the viewer's imported subtitle fonts are kept, in the app's files. */
         const val IMPORTED_FONTS = "subtitle_fonts"
-
-        /** Total memory at or under which the device counts as low-end: below 3 GB Shield-class devices. */
-        const val LOW_END_MEMORY_BYTES = 2252L * 1024 * 1024
 
         /** The asset folder of the shaders the app ships, by preset (`nvscaler/`, `artcnn/`, `anime4k/`). */
         const val SHADER_ASSETS = "shaders"

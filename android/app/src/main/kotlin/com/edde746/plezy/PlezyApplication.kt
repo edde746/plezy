@@ -6,6 +6,7 @@ import android.os.Process
 import com.edde746.plezy.crash.MemoryPressure
 import com.edde746.plezy.crash.RssPolicy
 import com.edde746.plezy.crash.RssWatchdog
+import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.ui.image.ImageMemory
 import dev.edde746.mpv.engine.CaptionEdge
 import dev.edde746.mpv.engine.SystemCaptionStyle
@@ -110,7 +111,7 @@ class PlezyApplication : Application() {
     internal val memoryWatchdog: RssWatchdog by lazy {
         val activities = getSystemService(ActivityManager::class.java)
         val total = ActivityManager.MemoryInfo().also(activities::getMemoryInfo).totalMem.takeIf { it > 0 }
-        val lowEnd = RssPolicy.lowEndAndroid(Process.is64Bit(), activities.isLowRamDevice, total)
+        val lowEnd = ArtworkDevice(is64Bit = Process.is64Bit(), lowRamDevice = activities.isLowRamDevice, totalMemoryBytes = total).lowEndHardware
         RssWatchdog(RssPolicy.android(total, lowEnd), { procStatusKb("VmRSS")?.let { it * 1024 } }, { ImageMemory.bytes }, ImageMemory::evict)
     }
     private var memoryWatchdogArmed = false
