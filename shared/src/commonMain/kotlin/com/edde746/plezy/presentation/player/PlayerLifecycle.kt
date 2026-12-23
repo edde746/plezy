@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.crash.Breadcrumb
 import com.edde746.plezy.crash.CrashCapture
+import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.playback.output.PlaybackOutput
@@ -44,7 +45,7 @@ data class BackgroundPolicy(val pauses: Boolean, val tv: Boolean, val suspends: 
  *   Otherwise a video that plays, or is about to, pauses, remembered until it plays again on the way back (a car's
  *   pause and stop both arrive; the first one's playing counts); the OS media controls go until then ([MediaControls.suspend]).
  *   Nothing starts the video by itself meanwhile ([holdsPlayback]): the session's playback gate pauses any start but,
- *   off a TV, a linked cast sender's ([onSenderTransport]). On an
+ *   off a TV, one asked for from outside the app ([onAsked]). On an
  *   Android TV an on-demand video still in the background after [SUSPEND_GRACE] gives the engine's decoders back and
  *   ends its server session ([PlayerSession.suspendInBackground]), the display back in its own mode; while a reload or
  *   the first frame is on its way, it waits another grace. A video left playing because an external screen showed it
@@ -71,9 +72,9 @@ internal class PlayerLifecycle(
     /** A linked cast sender started the video with the app away. */
     startedBySender: Boolean = false,
 ) {
-    /** Away with the video out of sight: whatever starts it is paused again at once, but for a linked sender. */
+    /** Away with the video out of sight: whatever starts it is paused again at once, unless someone asked for it. */
     val holdsPlayback: Boolean
-        get() = awaySince != null && !senderPlays && !store.inPictureInPicture.value && !store.videoOnExternalScreen.value
+        get() = awaySince != null && !asked && !store.inPictureInPicture.value && !store.videoOnExternalScreen.value
 
     /** In the background since the leaving's decision ([onBackground]), until back. */
     private var left = false
@@ -82,12 +83,13 @@ internal class PlayerLifecycle(
     private var awaySince: Instant? = null
     private var wasPlaying = false
 
-    /** A linked sender's play goes on while away ([onSenderTransport]). */
-    private var senderPlays = startedBySender && !policy.tv
+    /** Someone asked for it to play while away ([onAsked]). */
+    private var asked = startedBySender && !policy.tv
     private var grace: Job? = null
     private var suspended = false
 
     init {
+        controls?.onAsked = ::onAsked
         scope.launch {
             foreground.collect { inFront -> if (inFront) onForeground() else onBackground() }
         }
@@ -105,7 +107,7 @@ internal class PlayerLifecycle(
             return close()
         }
         awaySince = awaySince ?: clock.now()
-        if (senderPlays) return breadcrumb("hidden", "skipped, a linked sender plays it here")
+        if (asked) return breadcrumb("hidden", "skipped, a linked sender plays it here")
         wasPlaying = store.pauseForBackground() || wasPlaying
         controls?.suspend()
         if (policy.suspends && !session.info.value.live && !suspended) armGrace()
@@ -113,12 +115,23 @@ internal class PlayerLifecycle(
     }
 
     /**
-     * A linked sender plays the video ([plays]) or pauses it. Away, off a TV, someone asked for that on purpose: a play
-     * goes through until the sender's pause or the return, which leaves the video as the sender had it.
+     * Someone asks for [command] on purpose from outside the app: a linked cast sender, or the OS media controls where
+     * they are up. Away, off a TV, one that plays goes through until a pause or the return, which leaves the video as
+     * it was last asked for.
      */
-    fun onSenderTransport(plays: Boolean) {
+    fun onAsked(command: PlayerCommand) {
         if (awaySince == null || policy.tv) return
-        senderPlays = plays
+        val ui = store.state.value
+        val info = session.info.value
+        asked = when (command) {
+            PlayerCommand.Play -> true
+            PlayerCommand.Pause -> false
+            PlayerCommand.TogglePause -> ui.paused
+            PlayerCommand.NextEpisode if ui.episodes?.next == true || info.live && info.nextEpisode != null -> true
+            // Past the first seconds Previous only goes back to the start.
+            PlayerCommand.PreviousEpisode if ui.episodes?.let { it.previous && !it.previousRestarts } == true || info.live && info.hasPreviousEpisode -> true
+            else -> return
+        }
         wasPlaying = false
     }
 
@@ -138,7 +151,7 @@ internal class PlayerLifecycle(
         grace?.cancel()
         grace = null
         left = false
-        senderPlays = false
+        asked = false
         val since = awaySince ?: return
         awaySince = null
         val staysPaused = policy.tv && clock.now() - since > SUSPEND_GRACE

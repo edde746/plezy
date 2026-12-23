@@ -21,6 +21,7 @@ import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
+import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -36,6 +37,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -288,6 +290,42 @@ class AppCastReceiverTest {
             graph.setForeground(false)
             runCurrent()
             assertTrue(engine.state.paused, "the next leaving pauses it")
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a video cast to a phone in the background plays from its own media controls too`() = runTest {
+        with(casting("movie-1", away = true)) {
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused)
+            val controls = assertNotNull(platform.playbacks.single().systemControls)
+            controls.perform(MediaCommand.SystemResume)
+            runCurrent()
+            assertTrue(engine.state.paused, "nobody asked for that one")
+            controls.perform(MediaCommand.Play)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            controls.perform(MediaCommand.TogglePause)
+            runCurrent()
+            assertTrue(engine.state.paused)
+            controls.perform(MediaCommand.TogglePause)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a linked senders Previous that only goes back to the start leaves the video paused in the background`() = runTest {
+        with(casting("episode-2")) {
+            engine.play(100.0)
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.Previous)
+            assertEquals(0.0, engine.state.positionSeconds)
+            startsByItself(this)
+            assertTrue(engine.state.paused)
             app.close()
         }
     }

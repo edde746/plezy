@@ -476,14 +476,7 @@ internal class AppCast(
         }
 
         private fun videoControl(active: ActivePlayback, command: CastCommand) {
-            val store = active.store
-            val ui = store.state.value
-            when (command) {
-                CastCommand.TogglePause -> active.lifecycle.onSenderTransport(plays = ui.paused)
-                CastCommand.Next -> if (ui.episodes?.next == true) active.lifecycle.onSenderTransport(plays = true)
-                CastCommand.Previous -> if (ui.episodes?.previous == true) active.lifecycle.onSenderTransport(plays = true)
-                else -> Unit
-            }
+            val ui = active.store.state.value
             val dispatched = when (command) {
                 CastCommand.TogglePause -> PlayerCommand.TogglePause
                 is CastCommand.SeekTo -> PlayerCommand.SeekTo(command.ms / 1000.0)
@@ -503,7 +496,8 @@ internal class AppCast(
                 is CastCommand.Volume -> PlayerCommand.SetVolume(command.percent.toDouble())
             }
             if (dispatched == null) return Log.w(TAG) { "No player command for $command" }
-            store.dispatch(dispatched)
+            active.lifecycle.onAsked(dispatched)
+            active.store.dispatch(dispatched)
         }
 
         private suspend fun musicControl(command: CastCommand) {

@@ -319,7 +319,7 @@ internal class PlaybackController(
      * [access] is a server this device isn't signed into, handed over by a cast for a [PlayRequest.Item] of it: the
      * playback resolves, queues and reports on it alone ([handedOverEnvironment]), and nothing of it outlives the
      * playback. Such a play always opens anew. [bySender]: a linked cast sender asked for it, so with the app away it
-     * plays there ([PlayerLifecycle.onSenderTransport]).
+     * plays there ([PlayerLifecycle.onAsked]).
      */
     fun play(request: PlayRequest, access: MediaBackend? = null, bySender: Boolean = false) {
         if (closed) return
