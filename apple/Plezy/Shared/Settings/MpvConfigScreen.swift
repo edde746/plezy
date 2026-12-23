@@ -41,7 +41,7 @@ private struct MpvConfigContent: View {
     @State private var addedLine: Int?
 
     var body: some View {
-        let state = model.state.state
+        let state = model.state.now
         let store = model.store
         let mpv = T.shared.mpvConfig
         SettingsPageFrame(title: mpv.title, id: SettingsPageId.mpvConfig.probe) {
