@@ -1,14 +1,12 @@
 package com.edde746.plezy.presentation.livetv.guide
 
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.livetv.FakeLiveTv
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.groupLiveTvChannelsBySource
-import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.presentation.livetv.LiveTvServers
+import com.edde746.plezy.presentation.livetv.FakeLiveTvServers
 import com.edde746.plezy.servers.LiveTvServerEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,11 +72,6 @@ internal class GuideServer(val id: String, val stationId: String, hasDvr: Boolea
     }
 }
 
-internal class FakeLiveTvServers(private val servers: List<GuideServer>) : LiveTvServers {
-    override val entries: List<LiveTvServerEntry> get() = servers.map { LiveTvServerEntry(it.backend.serverId, "dvr-${it.id}") }
-    override fun client(serverId: ServerId): MediaBackend? = servers.firstOrNull { it.backend.serverId == serverId }?.backend
-}
-
 internal fun guideChannel(serverId: String, stationId: String, callSign: String, number: String? = null) = LiveTvChannel(
     key = "channel-$stationId",
     identifier = stationId,
@@ -99,7 +92,7 @@ internal class GuideHarness(
 ) {
     val foreground = MutableStateFlow(true)
     val store = GuideStore(
-        servers = FakeLiveTvServers(servers),
+        servers = FakeLiveTvServers(servers.map { LiveTvServerEntry(it.backend.serverId, "dvr-${it.id}") }, servers.map { it.backend }),
         parentScope = test.backgroundScope,
         appForeground = foreground,
         isTv = isTv,

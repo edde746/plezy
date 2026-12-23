@@ -4,13 +4,17 @@ import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.model.ServerId
 import kotlinx.coroutines.flow.MutableSharedFlow
 
-/** Registered clients, which of them are online, and the visible subset (null: all). [emit] signals a change. */
-class FakeOnlineServers : OnlineServers {
+/** Registered [clients], which of them are online (all at first), and the visible subset (null: all). [emit] signals a change. */
+class FakeOnlineServers(vararg clients: MediaBackend) : OnlineServers {
     private val registered = LinkedHashMap<ServerId, MediaBackend>()
     private val online = LinkedHashSet<ServerId>()
     var visible: Set<ServerId>? = null
 
     override val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 16)
+
+    init {
+        clients.forEach { register(it) }
+    }
 
     /** Registers (or replaces) [client]. */
     fun register(client: MediaBackend, isOnline: Boolean = true) {

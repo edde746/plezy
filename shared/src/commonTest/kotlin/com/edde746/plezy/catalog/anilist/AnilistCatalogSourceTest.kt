@@ -18,6 +18,7 @@ import com.edde746.plezy.catalog.FixedAnimeMappings
 import com.edde746.plezy.catalog.aotSeason1
 import com.edde746.plezy.catalog.aotSeason3
 import com.edde746.plezy.catalog.yourNameMovie
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.ExternalSeasonRef
@@ -38,7 +39,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -182,7 +182,7 @@ class AnilistCatalogSourceTest {
     private val Recorded.variables: JsonObject get() = json()["variables"]?.jsonObject ?: JsonObject(emptyMap())
 
     /** An AniList service answering with [respond] (default: the viewer, a planning list and a page of AoT). */
-    private inner class Harness(scope: TestScope, rows: List<FribbRow>, clock: Clock) {
+    private inner class Harness(scope: TestScope, rows: List<FribbRow>) {
         var respond: (Recorded) -> Answer = { request ->
             when {
                 "Viewer { id }" in request.query -> viewer
@@ -195,19 +195,12 @@ class AnilistCatalogSourceTest {
         val source = AnilistCatalogSource(
             AnilistProvider(service.setup()).client(FakeCredentials(TrackerService.ANILIST)),
             mappings,
-            clock,
+            TestClock(Instant.parse("2026-04-15T12:00:00Z").toEpochMilliseconds()),
         )
         val requests get() = service.requests
     }
 
-    private fun TestScope.harness(
-        rows: List<FribbRow> = listOf(aotSeason1, aotSeason3, yourNameMovie),
-        clock: Clock = fixedClock("2026-04-15T12:00:00Z"),
-    ) = Harness(this, rows, clock)
-
-    private fun fixedClock(at: String) = object : Clock {
-        override fun now(): Instant = Instant.parse(at)
-    }
+    private fun TestScope.harness(rows: List<FribbRow> = listOf(aotSeason1, aotSeason3, yourNameMovie)) = Harness(this, rows)
 
     @Test
     fun trendingRowMapsRichMetadataWhileClampingThePageSize() = runTest {
@@ -320,7 +313,7 @@ class AnilistCatalogSourceTest {
 
     @Test
     fun airingRowSendsTheCurrentSeasonAndYear() = runTest {
-        val h = harness(clock = fixedClock("2026-04-15T12:00:00Z"))
+        val h = harness()
 
         h.source.fetchRow(CatalogRowId.AIRING_ANIME)
 

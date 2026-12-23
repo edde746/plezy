@@ -2,15 +2,14 @@ package com.edde746.plezy.presentation.livetv.recordings
 
 import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.livetv.FakeLiveTv
 import com.edde746.plezy.livetv.MediaGrabOperation
 import com.edde746.plezy.livetv.MediaSubscription
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.livetv.FakeLiveTvServers
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
-import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -35,13 +34,8 @@ class RecordingsStoreTest {
         val entry = LiveTvServerEntry(ServerId(id), "dvr-$id")
     }
 
-    private fun servers(vararg servers: Server) = object : LiveTvServers {
-        override val entries = servers.map { it.entry }
-        override fun client(serverId: ServerId): MediaBackend? = servers.firstOrNull { it.entry.serverId == serverId }?.client
-    }
-
     private fun TestScope.store(vararg servers: Server) = RecordingsStore(
-        servers = servers(*servers),
+        servers = FakeLiveTvServers(servers.map { it.entry }, servers.map { it.client }),
         serverSettings = testData().serverSettings,
         use24HourClock = true,
         appForeground = MutableStateFlow(true),

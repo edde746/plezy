@@ -1,6 +1,7 @@
 package com.edde746.plezy.updates
 
 import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.settings.AppSettings
 import io.ktor.client.HttpClient
@@ -27,15 +28,12 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 class AppUpdatesTest {
-    private val clock = object : Clock {
-        override fun now(): Instant = Instant.fromEpochMilliseconds(1_790_000_000_000)
-    }
+    private val clock = TestClock()
     private val data: LocalData = testData()
     private val scope = CoroutineScope(Dispatchers.Default + Job())
     private var requests = 0

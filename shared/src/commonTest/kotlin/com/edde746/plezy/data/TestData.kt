@@ -1,5 +1,7 @@
 package com.edde746.plezy.data
 
+import kotlin.time.Clock
+import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 
@@ -7,7 +9,9 @@ import kotlinx.coroutines.Dispatchers
 internal expect fun inMemoryDatabase(): DatabaseFactory
 
 /** A wall clock the test moves by hand, in epoch milliseconds. */
-internal class TestClock(var now: Long = 1_790_000_000_000L)
+class TestClock(var now: Long = 1_790_000_000_000L) : Clock {
+    override fun now(): Instant = Instant.fromEpochMilliseconds(now)
+}
 
 /** Local data in [factory]'s database, its work on [dispatcher]. */
 internal fun testData(

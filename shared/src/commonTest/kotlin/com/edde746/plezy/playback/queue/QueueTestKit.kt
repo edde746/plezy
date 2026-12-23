@@ -2,7 +2,6 @@ package com.edde746.plezy.playback.queue
 
 import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinApiCache
 import com.edde746.plezy.jellyfin.JellyfinCacheResolver
@@ -13,20 +12,8 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
-import com.edde746.plezy.servers.OnlineServers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
-
-/** Online servers serving [clients], in order. */
-internal class FakeServers(vararg clients: MediaBackend) : OnlineServers {
-    override val onlineClients: Map<ServerId, MediaBackend> = clients.associateBy { it.serverId }
-    override val visibleOnlineClients: Map<ServerId, MediaBackend> get() = onlineClients
-    override fun client(serverId: ServerId): MediaBackend? = onlineClients[serverId]
-    override val changes: Flow<Unit> = emptyFlow()
-}
 
 /** A backend whose series' episodes are [seriesEpisodes] (or [fetchError]); each series asked for lands in [seriesQueueCalls]. */
 internal class SeriesBackend(

@@ -13,6 +13,7 @@ import com.edde746.plezy.plex.PlexClient
 import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.servers.FakeOnlineServers
 import com.edde746.plezy.servers.PlaybackStateStore
 import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -55,7 +56,7 @@ class PlayQueueLauncherTest {
         readStartsFromBeginning: suspend () -> Boolean = { startsFromBeginning },
         play: suspend (MediaItem, Boolean) -> Unit = { item, resolve -> played += item to resolve },
         mediaBrowserQueues: (MediaBackend) -> JellyfinSequentialLauncher? = { null },
-    ) = PlayQueueLauncher(this, FakeServers(*clients), playback, readStartsFromBeginning, play, mediaBrowserQueues)
+    ) = PlayQueueLauncher(this, FakeOnlineServers(*clients), playback, readStartsFromBeginning, play, mediaBrowserQueues)
 
     private fun entry(id: String, queueItemId: Int = 41, type: String = "movie", viewOffset: Long? = null) =
         """{"playQueueItemID":$queueItemId,"ratingKey":"$id","type":"$type"${viewOffset?.let { ",\"viewOffset\":$it" }.orEmpty()}}"""

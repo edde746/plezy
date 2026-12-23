@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
@@ -49,8 +50,6 @@ import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.resume
 import kotlin.math.floor
 import kotlin.time.Duration
-import kotlin.time.Clock
-import kotlin.time.Instant
 import kotlin.time.TimeSource
 import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversion
 
@@ -582,11 +581,6 @@ class FakeHost : PlayerHost {
     }
 }
 
-/** A wall clock that stands at [nowMillis] until a test moves it. */
-class FakeClock(var nowMillis: Long) : Clock {
-    override fun now(): Instant = Instant.fromEpochMilliseconds(nowMillis)
-}
-
 /**
  * A store on the test's virtual clock, with fakes around it; the device had [stored] as its player choices. The store
  * measures time with [timeSource], the virtual clock's unless the test gives its own. Every action runs what it
@@ -615,7 +609,7 @@ class PlayerHarness(
     val host = FakeHost().also { it.levels = levels }
     val preferences = FakePreferences(stored, picture)
     /** The wall clock: 2026-01-01 20:00:00 UTC until a test moves it. */
-    val clock = FakeClock(1_767_297_600_000L)
+    val clock = TestClock(1_767_297_600_000L)
     val ambient = if (ambientLighting && shaderFiles != null) {
         AmbientLightingController(engine, shaderFiles, preferences::setAmbientLighting, scope.backgroundScope)
     } else {

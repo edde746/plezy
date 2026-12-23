@@ -2,7 +2,6 @@ package com.edde746.plezy.presentation.livetv.whatson
 
 import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.livetv.FakeLiveTv
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvHub
@@ -13,7 +12,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.presentation.livetv.LiveTvServers
+import com.edde746.plezy.presentation.livetv.FakeLiveTvServers
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
 import kotlin.test.assertNull
@@ -38,14 +37,14 @@ class WhatsOnStoreTest {
     private val schedules = mutableListOf<Pair<String, ServerId>>()
     private val channel = LiveTvChannel(key = "ch-1", identifier = "station-a", serverId = "plex-a", liveDvrKey = "dvr-1")
 
-    private val servers = object : LiveTvServers {
-        override val entries = listOf(
+    private val servers = FakeLiveTvServers(
+        listOf(
             LiveTvServerEntry(ServerId("plex-a"), "dvr-1"),
             LiveTvServerEntry(ServerId("plex-a"), "dvr-2"),
             LiveTvServerEntry(ServerId("jf-a"), "jellyfin"),
-        )
-        override fun client(serverId: ServerId): MediaBackend? = listOf(plex, jellyfin).firstOrNull { it.serverId == serverId }
-    }
+        ),
+        listOf(plex, jellyfin),
+    )
 
     private fun TestScope.open(): WhatsOnStore {
         val store = WhatsOnStore(
