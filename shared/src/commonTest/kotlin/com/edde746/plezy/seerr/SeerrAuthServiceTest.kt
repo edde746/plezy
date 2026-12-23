@@ -189,13 +189,11 @@ class SeerrAuthServiceTest {
     }
 
     @Test
-    fun theConnectFlowKeepsTheSessionNamedAndTypedByTheInstanceThatAnswered() = runTest {
+    fun theInstanceThatAnsweredSaysItsNameAndProduct() = runTest {
         val auth = authService(MockServer(this) { json("""{"initialized":true,"applicationTitle":"Requests","mediaServerType":2}""") })
-        val instance = auth.probeFirstReachable("https://seerr.example.com/")
-        val kept = instance.complete(session())
-        assertEquals("Requests", kept.instanceLabel)
-        assertEquals(SeerrProduct.JELLYSEERR, kept.product)
-        assertEquals(session().copy(instanceLabel = "Requests", product = SeerrProduct.JELLYSEERR), kept)
+        val settings = auth.probeFirstReachable("https://seerr.example.com/").settings
+        assertEquals("Requests", settings.instanceLabel)
+        assertEquals(SeerrProduct.JELLYSEERR, settings.product)
     }
 
     // ---- Sign-in ----

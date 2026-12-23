@@ -1,11 +1,10 @@
 package com.edde746.plezy.presentation.ratings
 
 import com.edde746.plezy.format.compactPluralCount
+import com.edde746.plezy.format.formatCompactNumber
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.strings.T
-import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.log10
 import kotlin.math.pow
 
 /**
@@ -118,35 +117,9 @@ fun ratingChips(ratings: List<MediaRatingSource>): List<RatingChip> = ratings.ma
     val badge = ratingBadgeInfo(rating.source, rating.value)
     if (source == null && badge == null) return@mapNotNull null
     val value = badge?.value ?: "$source ${fixed(rating.value, 1)}"
-    val label = rating.votes?.let { "$value (${T.explore.stats.votes(compactPluralCount(it.toLong()), formatCompactCount(it.toLong()))})" } ?: value
+    val label = rating.votes?.let { "$value (${T.explore.stats.votes(compactPluralCount(it.toLong()), formatCompactNumber(it.toLong(), T.locale))})" } ?: value
     RatingChip(badge?.icon, source, label)
 }
-
-/** [count] in short form, to three significant digits: 950, 1.23K, 12.3K, 123K, 3.21M, 1M for 999,999. */
-fun formatCompactCount(count: Long): String {
-    if (abs(count) < 1000) return count.toString()
-    val sign = if (count < 0) "-" else ""
-    val magnitude = abs(count).toDouble()
-    var tier = 1
-    while (tier < COMPACT_SUFFIXES.lastIndex && magnitude >= 1000.0.pow(tier + 1)) tier++
-    var (value, decimals) = threeDigits(magnitude / 1000.0.pow(tier))
-    if (value >= 1000 && tier < COMPACT_SUFFIXES.lastIndex) {
-        tier++
-        threeDigits(magnitude / 1000.0.pow(tier)).let { (v, d) -> value = v; decimals = d }
-    }
-    val text = fixed(value, decimals).let { if (decimals > 0) it.trimEnd('0').trimEnd('.') else it }
-    return sign + text + COMPACT_SUFFIXES[tier]
-}
-
-/** [value] rounded to three significant digits (all of its whole part), and the decimals that leaves. */
-private fun threeDigits(value: Double): Pair<Double, Int> {
-    val digits = if (value < 1) 1 else floor(log10(value)).toInt() + 1
-    val decimals = (3 - digits).coerceAtLeast(0)
-    val factor = 10.0.pow(decimals)
-    return floor(value * factor + 0.5) / factor to decimals
-}
-
-private val COMPACT_SUFFIXES = listOf("", "K", "M", "B", "T")
 
 /** Ratings are 0–10; the Tomatometer's 60 % is 6. */
 private const val ROTTEN_TOMATOES_FRESH = 6.0

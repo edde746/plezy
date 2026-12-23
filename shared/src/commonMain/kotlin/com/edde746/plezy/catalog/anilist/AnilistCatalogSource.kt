@@ -333,7 +333,7 @@ internal class AnilistCatalogSource(
             credits = creditsFor(anime.staffCredits),
             tags = anime.tags?.map { CatalogTag(name = it.name, rank = it.rank, isSpoiler = it.isMediaSpoiler) },
             links = linksFor(anime.externalLinks, anime.streamingEpisodes),
-            cast = anime.characters?.map { CatalogCastMember(name = it.name, secondary = it.role, imageUrl = it.imageUrl) },
+            cast = anime.characters?.map { CatalogCastMember(name = it.name, secondary = it.role, imageUrl = it.imageUrl) }?.ifEmpty { null },
         )
     }
 

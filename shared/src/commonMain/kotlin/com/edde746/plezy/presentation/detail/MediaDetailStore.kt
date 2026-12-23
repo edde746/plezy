@@ -42,7 +42,6 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.RemovedItems
-import com.edde746.plezy.presentation.browse.formatRating
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.browse.hubKey
 import com.edde746.plezy.presentation.browse.showsWatched
@@ -51,6 +50,7 @@ import com.edde746.plezy.presentation.downloads.DownloadButtonSpec
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlayerStates
+import com.edde746.plezy.presentation.ratings.formatRating
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.ObservedRow

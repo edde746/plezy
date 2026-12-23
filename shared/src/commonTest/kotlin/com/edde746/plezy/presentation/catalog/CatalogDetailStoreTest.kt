@@ -30,6 +30,7 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogSourceMaterial
 import com.edde746.plezy.catalog.CatalogTag
+import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
@@ -680,7 +681,7 @@ class CatalogDetailStoreTest {
     }
 
     @Test
-    fun pressesDuringAWatchlistChangeEndWhereTheLastOneAsked() = runTest {
+    fun aPressDuringAWatchlistChangeDoesNothing() = runTest {
         val source = FakeCatalogSource()
         val gate = CompletableDeferred<Unit>()
         source.addGate = gate
@@ -691,18 +692,18 @@ class CatalogDetailStoreTest {
         runCurrent()
         harness.store.toggleWatchlist()
         runCurrent()
-        assertEquals(CatalogWatchlistAction(false, T.explore.addToWatchlist), harness.state.watchlist, "the undo shows at once")
-        assertEquals(0, source.removeCalls, "nothing more while the change runs")
+        val on = CatalogWatchlistAction(true, T.explore.removeFromWatchlist)
+        assertEquals(on, harness.state.watchlist, "the running change's state")
         gate.complete(Unit)
         runCurrent()
 
         assertEquals(1, source.addCalls)
-        assertEquals(1, source.removeCalls)
-        assertEquals(CatalogWatchlistAction(false, T.explore.addToWatchlist), harness.state.watchlist)
+        assertEquals(0, source.removeCalls)
+        assertEquals(on, harness.state.watchlist)
     }
 
     @Test
-    fun pressesAfterTheAccountIsReplacedDuringAChangeGoToTheNewAccount() = runTest {
+    fun aPressStaysWithTheAccountItWasMadeOn() = runTest {
         val source = FakeCatalogSource()
         val gate = CompletableDeferred<Unit>()
         source.addGate = gate
@@ -714,13 +715,16 @@ class CatalogDetailStoreTest {
         val replaced = FakeCatalogSource()
         harness.sources.value = CatalogSourcesState(connected = listOf(replaced))
         runCurrent()
-        harness.store.toggleWatchlist()
-        harness.store.toggleWatchlist()
+        val off = CatalogWatchlistAction(false, T.explore.addToWatchlist)
+        assertEquals(off, harness.state.watchlist, "the new account's own")
         gate.complete(Unit)
         runCurrent()
-
         assertEquals(1, source.addCalls)
-        assertEquals(0, source.removeCalls)
+        assertEquals(0, replaced.addCalls)
+        assertEquals(off, harness.state.watchlist)
+
+        harness.store.toggleWatchlist()
+        runCurrent()
         assertEquals(1, replaced.addCalls)
         assertEquals(CatalogWatchlistAction(true, T.explore.removeFromWatchlist), harness.state.watchlist)
     }
@@ -1144,6 +1148,7 @@ class CatalogDetailStoreTest {
         val store = CatalogDetailStore(
             opening = item,
             sources = sources,
+            watchlistCandidates = LibraryWatchlistCandidates { sources.value.connected },
             seerrPermissions = permissions,
             matchLibrary = { lookupItem ->
                 val pass = passes[minOf(matchCalls.size, passes.size - 1)]

@@ -1,6 +1,5 @@
 package com.edde746.plezy.presentation.catalog
 
-import com.edde746.plezy.catalog.CatalogAudiencePeriod
 import com.edde746.plezy.catalog.CatalogAvailability
 import com.edde746.plezy.catalog.CatalogCastMember
 import com.edde746.plezy.catalog.CatalogCreditRole
@@ -11,6 +10,8 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.label
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
+import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
+import com.edde746.plezy.catalog.matching.WatchlistCandidate
 import com.edde746.plezy.catalog.matching.uncheckedServerIds
 import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.catalog.youTubeAppUrl
@@ -35,6 +36,7 @@ import com.edde746.plezy.model.libraryCopyQualityLabel
 import com.edde746.plezy.model.mergeLibraryCopies
 import com.edde746.plezy.model.primaryTrailer
 import com.edde746.plezy.presentation.explore.CatalogSourcesState
+import com.edde746.plezy.presentation.explore.viewersLabel
 import com.edde746.plezy.presentation.seerr.SeerrBlock
 import com.edde746.plezy.seerr.SeerrPermission
 import com.edde746.plezy.servers.childScope
@@ -98,7 +100,7 @@ interface CatalogDetailHost {
  *   another app.
  * - The watchlist toggle binds to the item's own source ([CatalogSourcesState.watchlistSourceFor]). A press shows what
  *   it asked for at once; one while membership is unknown is applied once it has loaded (busy meanwhile), one while a
- *   change runs after it, so the title ends as the last press asked; a failed change says so ([message]).
+ *   change runs does nothing; a failed change says so ([message]).
  * - The Seerr Request action follows the connected Seerr source and its permission mask live. Seerr is asked where the
  *   title stands ([seerrRequestBlock]): one available, or already requested, shows that state, disabled, in its place.
  *   The detail [settles][CatalogDetailUiState.settled] once that answer is in too. A request sent from the sheet
@@ -118,6 +120,7 @@ interface CatalogDetailHost {
 class CatalogDetailStore internal constructor(
     private val opening: CatalogItem,
     private val sources: StateFlow<CatalogSourcesState>,
+    private val watchlistCandidates: LibraryWatchlistCandidates,
     seerrPermissions: Flow<Int?>,
     private val seerrRequestBlock: suspend (MediaKind, Int) -> SeerrBlock?,
     seerrRequested: Flow<Int>,
@@ -155,8 +158,8 @@ class CatalogDetailStore internal constructor(
     private var watchlistSource: CatalogSource? = null
     private var watchlistJob: Job? = null
 
-    /** Where the title's watchlist membership ends, while a press's change runs or waits. */
-    private var wantedOnWatchlist: Boolean? = null
+    /** The membership a press asked of each account, while its change runs or waits. */
+    private val wantedOnWatchlist = mutableMapOf<CatalogSource, Boolean>()
     private var seerrMask: Int? = null
     private var showSpoilerTags = false
     private var message: String? = null
@@ -220,37 +223,20 @@ class CatalogDetailStore internal constructor(
 
     /**
      * Adds the item to its watchlist or removes it, as the button shows it now. While membership is unknown the change
-     * waits for it to load (still unknown: it is sent as asked); during a change it moves where the change ends. Each
-     * request goes through the watchlist source bound when it is sent: after a rebind, the new one's.
+     * waits for it to load (still unknown: it is sent as asked); a press while the change runs does nothing.
      */
     fun toggleWatchlist() {
         val source = watchlistSource ?: return
+        if (source in wantedOnWatchlist) return
         val current = item
-        val running = wantedOnWatchlist != null
-        wantedOnWatchlist = (wantedOnWatchlist ?: source.isOnWatchlist(current.kind, current.ids)) != true
+        val add = source.isOnWatchlist(current.kind, current.ids) != true
+        wantedOnWatchlist[source] = add
         publish()
-        if (running) return
         scope.launch {
             try {
                 // The change goes ahead when the screen is left meanwhile.
                 withContext(NonCancellable) {
-                    var bound: CatalogSource? = null
-                    var applied: Boolean? = null
-                    while (true) {
-                        val target = wantedOnWatchlist ?: break
-                        val now = watchlistSource ?: break
-                        if (now !== bound) {
-                            bound = now
-                            applied = null
-                            if (now.isOnWatchlist(current.kind, current.ids) == null) now.ensureWatchlistLoaded()
-                            continue
-                        }
-                        if (target == applied) break
-                        if ((now.isOnWatchlist(current.kind, current.ids) ?: !target) != target) {
-                            if (target) now.addToWatchlist(current.kind, current.ids) else now.removeFromWatchlist(current.kind, current.ids)
-                        }
-                        applied = target
-                    }
+                    watchlistCandidates.mutateWatchlistMembership(current.kind, WatchlistCandidate(source, current.ids), add)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -258,7 +244,7 @@ class CatalogDetailStore internal constructor(
                 Log.w(TAG, e) { "Catalog watchlist update failed for ${current.identityKey}" }
                 message = watchlistFailureText(e)
             } finally {
-                wantedOnWatchlist = null
+                wantedOnWatchlist.remove(source)
                 publish()
             }
         }
@@ -470,11 +456,12 @@ class CatalogDetailStore internal constructor(
         val locale = T.locale
         val watchlist = watchlistSource?.let { source ->
             val member = source.isOnWatchlist(item.kind, item.ids)
-            val onWatchlist = wantedOnWatchlist ?: member
+            val wanted = wantedOnWatchlist[source]
+            val onWatchlist = wanted ?: member
             CatalogWatchlistAction(
                 onWatchlist,
                 if (onWatchlist == true) T.explore.removeFromWatchlist else T.explore.addToWatchlist,
-                busy = wantedOnWatchlist != null && member == null,
+                busy = wanted != null && member == null,
             )
         }
         val tmdbId = item.ids.tmdb
@@ -556,15 +543,7 @@ class CatalogDetailStore internal constructor(
             val viewers = audience.viewers
             val period = audience.viewersPeriod
             if (viewers != null && period != null) {
-                chip(
-                    when (period) {
-                        CatalogAudiencePeriod.DAY -> compact(viewers, T.explore.stats::viewersDay)
-                        CatalogAudiencePeriod.WEEK -> compact(viewers, T.explore.stats::viewersWeek)
-                        CatalogAudiencePeriod.MONTH -> compact(viewers, T.explore.stats::viewersMonth)
-                        CatalogAudiencePeriod.YEAR -> compact(viewers, T.explore.stats::viewersYear)
-                        CatalogAudiencePeriod.ALL_TIME -> compact(viewers, T.explore.stats::viewersAllTime)
-                    },
-                )
+                chip(viewersLabel(viewers, period, locale))
             }
             audience.planning?.let { chip(compact(it, T.explore.stats::planning)) }
             audience.watching?.let { chip(compact(it, T.explore.stats::watching)) }

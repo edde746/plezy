@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.ratings
 
+import com.edde746.plezy.format.formatCompactNumber
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.strings.T
 import kotlin.test.Test
@@ -126,17 +127,14 @@ class RatingBadgesTest {
     }
 
     @Test
-    fun voteCountsAreWrittenShortToThreeSignificantDigits() {
-        val cases = mapOf(
-            950L to "950",
-            1000L to "1K",
-            1234L to "1.23K",
-            12345L to "12.3K",
-            123456L to "123K",
-            999999L to "1M",
-            3207270L to "3.21M",
-            2_500_000_000L to "2.5B",
-        )
-        for ((count, written) in cases) assertEquals(written, formatCompactCount(count), "$count")
+    fun voteCountsAreWrittenShortInTheInterfaceLanguage() {
+        fun votes(count: Int) = ratingChips(listOf(MediaRatingSource("imdb", 9.3, count))).single().label
+        assertEquals("9.3 (3.21M votes)", votes(3_207_270))
+        T.locale = "de"
+        try {
+            assertEquals("9.3 (${T.explore.stats.votes(3_210_000, formatCompactNumber(3_207_270, "de"))})", votes(3_207_270))
+        } finally {
+            T.locale = "en"
+        }
     }
 }

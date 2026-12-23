@@ -22,6 +22,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
+import com.edde746.plezy.catalog.weekdayFor
 import com.edde746.plezy.catalog.youTubeTrailerUrl
 import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
@@ -31,7 +32,7 @@ import com.edde746.plezy.catalog.body
 import com.edde746.plezy.catalog.objects
 import com.edde746.plezy.catalog.requireFound
 import com.edde746.plezy.catalog.string
-import com.edde746.plezy.trackers.ids.KeyedLoads
+import com.edde746.plezy.servers.KeyedLoads
 import dev.edde746.trackers.ApiBody
 import dev.edde746.trackers.SimklApiClient
 import io.ktor.http.encodeURLParameter
@@ -604,21 +605,10 @@ class SimklCatalogSource internal constructor(
 
         private fun broadcastFor(airs: SimklAirs?): CatalogBroadcast? {
             if (airs == null) return null
-            val weekday = weekdayFor(airs.day)
+            val weekday = weekdayFor(airs.day?.trim())
             val time = broadcastTime(airs.time)
             if (weekday == null && time == null) return null
             return CatalogBroadcast(weekday = weekday, time = time, timezone = airs.timezone?.trim()?.takeIf(String::isNotEmpty))
-        }
-
-        private fun weekdayFor(raw: String?): Int? = when (raw?.trim()?.lowercase()) {
-            "monday" -> 1
-            "tuesday" -> 2
-            "wednesday" -> 3
-            "thursday" -> 4
-            "friday" -> 5
-            "saturday" -> 6
-            "sunday" -> 7
-            else -> null
         }
 
         private val BROADCAST_TIME = Regex("""^(\d{1,2}):(\d{2})\s*([AP]M)?$""", RegexOption.IGNORE_CASE)

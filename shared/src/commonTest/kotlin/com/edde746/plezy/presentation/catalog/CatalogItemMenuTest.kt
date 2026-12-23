@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.catalog
 import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.CatalogLink
 import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.explore.CatalogSourcesState
@@ -77,9 +78,10 @@ class CatalogItemMenuTest {
     }
 
     private val source = WatchlistSource()
+    private val candidates = LibraryWatchlistCandidates { listOf(source) }
 
     private fun TestScope.menu(host: CatalogDetailHost = Host) =
-        CatalogItemMenu(MutableStateFlow(CatalogSourcesState(connected = listOf(source))), host, backgroundScope)
+        CatalogItemMenu(MutableStateFlow(CatalogSourcesState(connected = listOf(source))), candidates, host, backgroundScope)
 
     /** The test's scheduler (`runTest(scheduler)`) and its main dispatcher's: the test's clock runs both. */
     private val scheduler = TestCoroutineScheduler()
@@ -119,7 +121,7 @@ class CatalogItemMenuTest {
     }
 
     @Test
-    fun aPickDuringTheTitlesChangeMovesWhereItEndsAndAFailureSaysSo() = runTest(scheduler) {
+    fun aPickDuringTheTitlesChangeDoesNothingAndAFailureSaysSo() = runTest(scheduler) {
         val menu = menu()
         val matrix = source.item("Matrix")
         val other = source.item("Other")
@@ -128,19 +130,19 @@ class CatalogItemMenuTest {
         source.gate = gate
         val first = backgroundScope.async { menu.run(matrix, CatalogMenuAction.Watchlist(add = true)) }
         runCurrent()
-        assertNull(menu.run(matrix, CatalogMenuAction.Watchlist(add = false)), "the running change takes the undo over")
+        assertNull(menu.run(matrix, CatalogMenuAction.Watchlist(add = false)), "nothing while the change runs")
         val second = backgroundScope.async { menu.run(other, CatalogMenuAction.Watchlist(add = true)) }
         runCurrent()
         assertEquals(listOf("add:${matrix.ids.tmdb}", "add:${other.ids.tmdb}"), source.changes, "other titles don't wait")
         source.gate = null
         gate.complete(Unit)
-        assertEquals(T.explore.removedFromWatchlist, first.await())
+        assertEquals(T.explore.addedToWatchlist, first.await())
         assertEquals(T.explore.addedToWatchlist, second.await())
-        assertEquals(listOf("add:${matrix.ids.tmdb}", "add:${other.ids.tmdb}", "remove:${matrix.ids.tmdb}"), source.changes)
+        assertEquals(2, source.changes.size)
 
         source.fails = true
-        assertEquals(T.explore.watchlistUpdateFailed, menu.run(matrix, CatalogMenuAction.Watchlist(add = true)))
-        assertEquals(4, source.changes.size, "the title is free again once its change ended")
+        assertEquals(T.explore.watchlistUpdateFailed, menu.run(matrix, CatalogMenuAction.Watchlist(add = false)))
+        assertEquals(3, source.changes.size, "the title is free again once its change ended")
     }
 
     /** A host that records whether each read of [hasBrowser] ran on [main]. */
@@ -218,10 +220,10 @@ class CatalogItemMenuTest {
             links = listOf(CatalogLink("IMDb", "https://imdb.com/title/tt1")),
         )
 
-        val noApp = CatalogItemMenu(state, BrowserHost(hasBrowser = false, youTube = false), backgroundScope).entries(item)
+        val noApp = CatalogItemMenu(state, candidates, BrowserHost(hasBrowser = false, youTube = false), backgroundScope).entries(item)
         assertEquals(listOf(CatalogMenuAction.ViewDetails, CatalogMenuAction.Watchlist(add = false)), noApp.map { it.action })
 
-        val withApp = CatalogItemMenu(state, BrowserHost(hasBrowser = false, youTube = true), backgroundScope).entries(item)
+        val withApp = CatalogItemMenu(state, candidates, BrowserHost(hasBrowser = false, youTube = true), backgroundScope).entries(item)
         assertEquals(
             listOf(CatalogMenuAction.ViewDetails, CatalogMenuAction.Trailer("youtube://www.youtube.com/watch?v=dQw4w9WgXcQ"), CatalogMenuAction.Watchlist(add = false)),
             withApp.map { it.action },

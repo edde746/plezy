@@ -15,6 +15,7 @@ import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.layout.hubShape
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.ratings.formatRating
 import com.edde746.plezy.presentation.ratings.inlineRatingBadge
 import com.edde746.plezy.strings.T
 import kotlin.math.roundToInt
@@ -212,13 +213,6 @@ fun MediaItem.heroMetadata(): String? {
         contentRating?.let(::formatContentRating),
         year?.toString(),
     ).joinToString(" • ")
-}
-
-/** A rating as cards write it: whole numbers bare, others with one decimal. */
-fun formatRating(value: Double): String {
-    if (value == kotlin.math.truncate(value)) return value.toLong().toString()
-    val tenths = (value * 10).roundToInt()
-    return "${tenths / 10}.${kotlin.math.abs(tenths % 10)}"
 }
 
 private fun ItemShape.toCardShape(): CardShape = when (this) {

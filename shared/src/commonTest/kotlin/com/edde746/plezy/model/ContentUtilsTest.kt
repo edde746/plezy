@@ -1,13 +1,8 @@
 package com.edde746.plezy.model
 
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ContentUtilsTest {
@@ -82,21 +77,5 @@ class ContentUtilsTest {
         assertEquals(listOf(MediaKind.MOVIE, MediaKind.SHOW, MediaKind.SEASON, MediaKind.EPISODE), kinds)
         assertTrue(episode().isEpisode)
         assertFalse(episode().isMovie)
-    }
-
-    @Test
-    fun catalogStandInsAreRecognizedByTheirRawKey() {
-        val plain = episode()
-        assertFalse(plain.isCatalogItem)
-        assertNull(plain.catalogItemJson)
-        val entry = buildJsonObject { put("id", "tmdb:1") }
-        val standIn = plain.copy(raw = buildJsonObject { put(CATALOG_ITEM_RAW_KEY, entry) })
-        assertTrue(standIn.isCatalogItem)
-        assertEquals(entry, standIn.catalogItemJson)
-        val notAMap = plain.copy(raw = buildJsonObject { put(CATALOG_ITEM_RAW_KEY, "x") })
-        assertTrue(notAMap.isCatalogItem)
-        assertNull(notAMap.catalogItemJson)
-        assertFalse(plain.copy(raw = buildJsonObject { put(CATALOG_ITEM_RAW_KEY, JsonNull) }).isCatalogItem)
-        assertFalse(plain.copy(raw = buildJsonObject { putJsonObject("other") { } }).isCatalogItem)
     }
 }

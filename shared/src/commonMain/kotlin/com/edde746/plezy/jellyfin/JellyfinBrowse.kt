@@ -26,14 +26,13 @@ import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.drainPages
 import com.edde746.plezy.model.fallbackPageTotal
 import com.edde746.plezy.model.sortEpisodesByWatchOrder
+import com.edde746.plezy.servers.KeyedLoads
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -41,7 +40,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -57,8 +55,8 @@ internal class JellyfinBrowse(
     private val core: JellyfinCore,
     private val specialsOrdering: () -> SpecialsOrdering,
 ) {
-    private val libraryFlight = SingleFlight<Unit, List<MediaLibrary>>()
-    private val itemFlight = SingleFlight<String, MediaItem?>()
+    private val libraryFlight = KeyedLoads<Unit, List<MediaLibrary>>(memoize = false)
+    private val itemFlight = KeyedLoads<String, MediaItem?>(memoize = false)
     /** Item rows are written one at a time, in the order their items landed ([fetchItem]). */
     private val itemWrites = Mutex()
 
@@ -892,45 +890,5 @@ internal class JellyfinBrowse(
         val FILTERS_TIMEOUT = 8.seconds
 
         fun seg(value: String) = JellyfinCore.segment(value)
-    }
-}
-
-/**
- * Concurrent [run]s for one key share the first caller's result or failure; a settled key starts afresh. When the
- * first caller is cancelled the waiters run the block themselves rather than inherit the cancellation.
- */
-private class SingleFlight<K, V> {
-    private val mutex = Mutex()
-    private val inFlight = mutableMapOf<K, CompletableDeferred<V>>()
-
-    private class OwnerCancelled : Exception()
-
-    suspend fun run(key: K, block: suspend () -> V): V {
-        while (true) {
-            var owner = false
-            val deferred = mutex.withLock {
-                inFlight[key] ?: CompletableDeferred<V>().also { inFlight[key] = it; owner = true }
-            }
-            if (!owner) {
-                try {
-                    return deferred.await()
-                } catch (_: OwnerCancelled) {
-                    continue
-                }
-            }
-            val result = try {
-                block()
-            } catch (e: Throwable) {
-                settle(key) { deferred.completeExceptionally(if (e is CancellationException) OwnerCancelled() else e) }
-                throw e
-            }
-            settle(key) { deferred.complete(result) }
-            return result
-        }
-    }
-
-    private suspend fun settle(key: K, complete: () -> Unit) = withContext(NonCancellable) {
-        mutex.withLock { inFlight.remove(key) }
-        complete()
     }
 }

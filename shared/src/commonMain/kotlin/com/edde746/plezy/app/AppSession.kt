@@ -812,6 +812,7 @@ class AppSession(
             CatalogDetailStore(
                 opening = route.item,
                 sources = catalog.state,
+                watchlistCandidates = catalog.watchlistCandidates,
                 seerrPermissions = seerr.permissions,
                 seerrRequestBlock = { kind, tmdbId -> seerr.client.value?.let { seerrRequestBlock(it, kind, tmdbId) } },
                 seerrRequested = seerrRequested,
@@ -860,7 +861,7 @@ class AppSession(
     }
 
     /** A catalog card's menu around [host]; an entry's work runs in the session, outliving the menu it was picked in. */
-    fun catalogMenu(host: CatalogDetailHost): CatalogItemMenu = CatalogItemMenu(catalog.state, host, scope)
+    fun catalogMenu(host: CatalogDetailHost): CatalogItemMenu = CatalogItemMenu(catalog.state, catalog.watchlistCandidates, host, scope)
 
     /** The TMDB ids of the requests sent from the request sheet: the details showing them ask Seerr again. */
     private val seerrRequested = MutableSharedFlow<Int>(extraBufferCapacity = 8)

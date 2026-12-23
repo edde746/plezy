@@ -2,10 +2,7 @@ package com.edde746.plezy.catalog
 
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.model.putOpt
 import com.edde746.plezy.trackers.ratings.TitleIds
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
 
 /**
  * Ids naming a catalog item across providers and media servers: the public catalog ids of [ExternalIds] plus
@@ -99,31 +96,7 @@ data class CatalogItemIds(
         tvdb = tvdb ?: other.tvdb,
     )
 
-    fun toJson(): JsonObject = buildJsonObject {
-        putOpt("plex", plex)
-        putOpt("trakt", trakt)
-        putOpt("slug", slug)
-        putOpt("mal", mal)
-        putOpt("anilist", anilist)
-        putOpt("simkl", simkl)
-        putOpt("imdb", imdb)
-        putOpt("tmdb", tmdb)
-        putOpt("tvdb", tvdb)
-    }
-
     companion object {
         fun fromExternal(ids: ExternalIds): CatalogItemIds = CatalogItemIds(imdb = ids.imdb, tmdb = ids.tmdb, tvdb = ids.tvdb)
-
-        fun fromJson(json: JsonObject): CatalogItemIds = CatalogItemIds(
-            plex = json.catalogString("plex"),
-            trakt = json.catalogInt("trakt"),
-            slug = json.catalogString("slug"),
-            mal = json.catalogInt("mal"),
-            anilist = json.catalogInt("anilist"),
-            simkl = json.catalogInt("simkl"),
-            imdb = json.catalogString("imdb"),
-            tmdb = json.catalogInt("tmdb"),
-            tvdb = json.catalogInt("tvdb"),
-        )
     }
 }

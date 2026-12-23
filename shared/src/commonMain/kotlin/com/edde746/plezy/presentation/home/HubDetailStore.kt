@@ -3,18 +3,20 @@ package com.edde746.plezy.presentation.home
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.SortMenu
+import com.edde746.plezy.presentation.detail.AppendPager
+import com.edde746.plezy.presentation.detail.onDeletion
+import com.edde746.plezy.presentation.detail.onRemoval
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.plex.plexLibrarySectionIdFromString
 import com.edde746.plezy.presentation.browse.RemovedItems
 import com.edde746.plezy.servers.childScope
-import com.edde746.plezy.servers.ContinuationPage
-import com.edde746.plezy.servers.ContinuationPaginationCoordinator
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
@@ -56,8 +58,8 @@ data class HubDetailState(
 )
 
 /**
- * A hub's every item, from its preview: a hub with more loads the rest at once (pages of [PAGE_SIZE]). A custom
- * [loadItems] (Continue Watching's unlimited list) is one call. A Jellyfin or Emby server's Recently Added ("….recent")
+ * A hub's every item, from its preview: a hub with more loads the rest at once, page by page. A custom [loadItems]
+ * (Continue Watching's unlimited list) is one call. A Jellyfin or Emby server's Recently Added ("….recent")
  * loads one page at a time as the user reaches the end ([nearEnd]). A hub of one library drops other libraries' items.
  * Sorting is client-side: a Plex library hub offers its section's sorts the items can honour, every other hub Title,
  * Release Year, Date Added and Rating. An item removed from Continue Watching leaves that list, which loads again; an
@@ -83,8 +85,6 @@ class HubDetailStore(
     deletions: Flow<DeletionEvent> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
-    /** The items loaded, the [removed] ones among them. */
-    private var items: List<MediaItem> = hub.items
     private val removed = RemovedItems { event, item ->
         when (event.from) {
             RemovedFrom.Server -> event.isOrHolds(item)
@@ -95,9 +95,8 @@ class HubDetailStore(
 
     /** The hub loads a page at a time as the user reaches the end: known with its first page. */
     private var lazyPages = false
-    private var lazyTotal = 0
-    private var lazyLoading = false
-    private var lazyFailed = false
+    /** The hub's items: the preview until its first page is in. */
+    private val pages = AppendPager(MediaItem::globalKey, ::fetchPage, ::publish, removed::contains).apply { items = hub.items }
     /** The first load has ended (none to make: the preview is every item). */
     private var loadEnded = !hub.more
     private var sortsLoaded = false
@@ -105,13 +104,8 @@ class HubDetailStore(
 
     val state: StateFlow<HubDetailState> = mutableState.asStateFlow()
 
-    private val continuation = ContinuationPaginationCoordinator(
-        scope,
-        loadPage = ::continuationPage,
-        onPage = { page -> replaceItems(items + page.items) },
-        onStateChanged = ::publishPaging,
-        onError = { Log.w(TAG, it) { "Loading the rest of ${hub.id} failed" } },
-    )
+    /** The [pages]' items the state shows. */
+    private var shown = pages.items
 
     init {
         if (hub.more) load()
@@ -121,10 +115,10 @@ class HubDetailStore(
                 val key = event.globalKey
                 when (event.changeType) {
                     WatchStateChangeType.WATCHED, WatchStateChangeType.UNWATCHED ->
-                        items.filter { it.serverId == event.serverId.value && event.affectsItem(it.id) }.forEach { refreshItem(it) }
-                    WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> if (loadItems != null && items.any { it.globalKey == key }) {
+                        pages.items.filter { it.serverId == event.serverId.value && event.affectsItem(it.id) }.forEach { refreshItem(it) }
+                    WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> if (loadItems != null && pages.holds { it.globalKey == key }) {
                         removed.settle(RemovedFrom.ContinueWatching)
-                        replaceItems(items.filterNot { it.globalKey == key })
+                        pages.drop { it.globalKey == key }
                         load()
                     }
                     WatchStateChangeType.PROGRESS_UPDATE -> Unit
@@ -134,27 +128,21 @@ class HubDetailStore(
         scope.launch {
             edited.collect { edit ->
                 val key = buildGlobalKey(edit.serverId, edit.itemId)
-                items.firstOrNull { it.globalKey == key }?.let { refreshItem(it) }
+                pages.items.firstOrNull { it.globalKey == key }?.let { refreshItem(it) }
             }
         }
-        scope.launch {
-            removals.collect {
-                removed.onRemoval(it)
-                replaceItems(items)
-            }
-        }
+        scope.launch { removals.collect { pages.onRemoval(removed, it) } }
         scope.launch { deletions.collect(::onDeletion) }
     }
 
-    /** Takes a deleted item, and what it held, out; the pages still to load start anew, their rows having moved up. */
+    /** Takes a deleted item, and what it held, out; a page on its way starts anew, its rows having moved up. */
     private fun onDeletion(event: DeletionEvent) {
-        if (event.isDownloadOnly) return
-        removed.onDeletion(event)
-        val kept = items.filterNot(event::isOrHolds)
-        if (kept.size == items.size) return
-        lazyTotal -= items.size - kept.size
-        replaceItems(kept)
-        if (continuation.isLoading || continuation.error != null) load()
+        if (!pages.onDeletion(removed, event)) return
+        if (pages.reading || lazyPages) {
+            if (pages.reading || pages.loadingMore) scope.launch { pages.refresh() }
+        } else if (pages.loadingMore || pages.moreError != null) {
+            load()
+        }
     }
 
     /** The hub's server, or the failure a load shows without it. */
@@ -170,17 +158,18 @@ class HubDetailStore(
             Log.w(TAG, e) { "Refreshing ${source.globalKey} failed" }
             null
         } ?: return
-        replaceItems(items.map { if (it.globalKey == source.globalKey) updated else it })
+        pages.update { rows -> rows.map { if (it.globalKey == source.globalKey) updated else it } }
+        publish()
     }
 
     /** The item a card shows, by its id (the item's global key). */
-    fun item(cardId: String): MediaItem? = items.firstOrNull { it.globalKey == cardId }
+    fun item(cardId: String): MediaItem? = pages.items.firstOrNull { it.globalKey == cardId }
 
     /** Orders by [sort] ([descending]), or by the server's order with null. */
     fun setSort(sort: MediaSort?, descending: Boolean) {
         val menu = mutableState.value.sortMenu
         mutableState.value = mutableState.value.copy(sortMenu = menu.copy(sort = sort, descending = sort != null && descending))
-        replaceItems(items)
+        show()
     }
 
     /** Applies the Sort menu's row at [index] ([HubDetailState.sortMenu], [SortMenu.pick]). */
@@ -194,47 +183,15 @@ class HubDetailStore(
 
     /** Loads the page that failed, and on. */
     fun retryPage() {
-        if (lazyPages) {
-            lazyFailed = false
-            nearEnd()
-        } else {
-            continuation.retry()
-        }
+        scope.launch { if (lazyPages) pages.loadMore() else loadRest() }
     }
 
     /** The user reached the grid's end: a hub that pages lazily loads its next page. */
     fun nearEnd() {
-        if (!lazyPages || lazyLoading || lazyFailed || items.size >= lazyTotal || mutableState.value.loading) return
-        val start = items.size
-        lazyLoading = true
-        publishPaging()
-        scope.launch {
-            var moved = false
-            try {
-                val page = requireClient().fetchMoreHubItemsPage(hub.id, start, minOf(PAGE_SIZE, lazyTotal - start))
-                // A deletion meanwhile moved the rows this page starts at: asked for again below.
-                moved = items.size != start
-                if (!moved) {
-                    lazyTotal = page.totalCount
-                    replaceItems(items + page.items)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Loading ${hub.id} from $start failed" }
-                lazyFailed = true
-            } finally {
-                lazyLoading = false
-                publishPaging()
-            }
-            if (moved) nearEnd()
-        }
+        if (lazyPages && pages.moreError == null) scope.launch { pages.loadMore() }
     }
 
-    fun close() {
-        continuation.dispose()
-        scope.cancel()
-    }
+    fun close() = scope.cancel()
 
     private fun load() {
         if (loadItems == null && hub.serverId == null && client() == null) {
@@ -245,51 +202,29 @@ class HubDetailStore(
         }
         mutableState.value = mutableState.value.copy(loading = true, error = null)
         scope.launch {
-            var loaded: List<MediaItem> = emptyList()
-            var total = 0
-            var consumed = 0
-            try {
-                val applied = continuation.runNewGeneration {
-                    when {
-                        loadItems != null -> {
-                            loaded = sectionFiltered(loadItems.invoke())
-                            total = loaded.size
-                            consumed = loaded.size
-                        }
-                        else -> {
-                            val server = requireClient()
-                            lazyPages = server.backend.usesMediaBrowserApi && hub.id.endsWith(".recent")
-                            val page = server.fetchMoreHubItemsPage(hub.id, 0, PAGE_SIZE)
-                            loaded = if (lazyPages) page.items else sectionFiltered(page.items)
-                            total = page.totalCount
-                            consumed = page.rowCount
-                        }
-                    }
-                }
-                if (!applied) return@launch
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "Loading ${hub.id} failed" }
-                loadEnded = true
-                mutableState.value = mutableState.value.copy(loading = false, error = T.errors.unableToLoad(hub.title), settled = sortsLoaded)
-                return@launch
-            }
-            replaceItems(loaded)
+            val loaded = pages.refresh()
+            // A load under way takes this one up.
+            if (!loaded && pages.reading) return@launch
             loadEnded = true
-            mutableState.value = mutableState.value.copy(loading = false, settled = sortsLoaded)
-            if (lazyPages) {
-                lazyTotal = total
-            } else if (loadItems == null && consumed < total) {
-                continuation.setContinuation(consumed, total)
-                continuation.loadRemaining()
-            }
+            mutableState.value = mutableState.value.copy(
+                loading = false,
+                error = if (loaded) null else T.errors.unableToLoad(hub.title),
+                settled = sortsLoaded,
+            )
+            if (loaded && !lazyPages) loadRest()
         }
     }
 
-    private suspend fun continuationPage(start: Int): ContinuationPage<MediaItem> {
-        val page = requireClient().fetchMoreHubItemsPage(hub.id, start, PAGE_SIZE)
-        return ContinuationPage(sectionFiltered(page.items), page.totalCount, page.rowCount)
+    private suspend fun loadRest() {
+        while (pages.loadMore()) Unit
+    }
+
+    private suspend fun fetchPage(start: Int): LibraryPage<MediaItem> {
+        if (loadItems != null) return sectionFiltered(loadItems.invoke()).let { LibraryPage(it, it.size) }
+        val server = requireClient()
+        lazyPages = server.backend.usesMediaBrowserApi && hub.id.endsWith(".recent")
+        val page = server.fetchMoreHubItemsPage(hub.id, start, AppendPager.PAGE_SIZE)
+        return if (lazyPages) page else page.copy(items = sectionFiltered(page.items))
     }
 
     /** A hub of one library keeps that library's items: the server's Recently Added can reach into others. */
@@ -319,25 +254,22 @@ class HubDetailStore(
         mutableState.value = mutableState.value.copy(sortMenu = menu, settled = loadEnded)
     }
 
-    private fun replaceItems(list: List<MediaItem>) {
-        items = list
-        val current = mutableState.value
-        val shown = sorted(removed.shown(list), current.sortMenu.sort, current.sortMenu.descending)
-        mutableState.value = current.copy(items = shown, cards = shown.map(toCard))
+    /** The [pages] changed: their items, built into cards only where they did, and how their paging stands. */
+    private fun publish() {
+        if (pages.items !== shown) show()
+        mutableState.value = mutableState.value.copy(pageLoading = pages.loadingMore, pageFailed = pages.moreError != null)
+        // No grid shows whose end the user could reach.
+        if (shown.isEmpty() && pages.hasMore && !pages.reading && !pages.loadingMore) nearEnd()
     }
 
-    private fun publishPaging() {
-        mutableState.value = if (lazyPages) {
-            mutableState.value.copy(pageLoading = lazyLoading, pageFailed = lazyFailed)
-        } else {
-            mutableState.value.copy(pageLoading = continuation.isLoading, pageFailed = continuation.error != null)
-        }
+    private fun show() {
+        shown = pages.items
+        val current = mutableState.value
+        val items = sorted(shown, current.sortMenu.sort, current.sortMenu.descending)
+        mutableState.value = current.copy(items = items, cards = items.map(toCard))
     }
 
     companion object {
-        /** Items asked for per page. */
-        const val PAGE_SIZE = 200
-
         private const val TAG = "HubDetail"
 
         /** The sorts of a hub that names none of its own, and of an Explore shelf's View All. */

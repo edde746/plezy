@@ -2,7 +2,7 @@ package com.edde746.plezy.catalog
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.trackers.ids.KeyedLoads
+import com.edde746.plezy.servers.KeyedLoads
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -44,9 +44,6 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
      * no longer on the watchlist alone, and call [reloadWatchlistSnapshot].
      */
     protected abstract suspend fun performWatchlistMutation(kind: MediaKind, ids: CatalogItemIds, add: Boolean)
-
-    /** Every membership key of [ids], namespaced by [kind] (`<kind>/<idform>`); sources with other identity rules override. */
-    protected open fun membershipKeysFor(kind: MediaKind, ids: CatalogItemIds): List<String> = ids.allKeys.map { "${kind.id}/$it" }
 
     /**
      * The concrete ids the mutation needs (MAL maps external ids to a MAL id). Throws when the item cannot exist in
