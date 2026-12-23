@@ -5,14 +5,14 @@ import XCTest
 final class ShowNextEpisodeTests: PlezyUITestCase {
     /// Pattern Report's Part 21 (1751 s, Part 22 after it) on the test server.
     private static let part21 = "37004f2a0f04984c4f8f8874f62fa2b8"
+    private static let part22 = "f7f960f7ef6d8a66ecebe429d8b0c9d3"
 
     func testBackFromTheCreditsOffersTheNextEpisode() {
         launchDev(
             arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Pattern_Report", "--dev-play", "jellyfin:\(Self.part21)"],
             playFrom: 1650
         )
-        require("player.video", timeout: 90, "the episode playing in its credits")
-        sleep(8)
+        requireCreditsPlayed()
         shot("playing in the credits")
         closePlayer()
         let play = require("detail.play", timeout: 20, "the show's Play button")
@@ -25,23 +25,27 @@ final class ShowNextEpisodeTests: PlezyUITestCase {
     /// Back on Home from an episode played into the credits, Continue Watching offers the show's next episode.
     func testHomeAfterTheCreditsOffersTheNextEpisode() {
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", "jellyfin:\(Self.part21)"], playFrom: 1650)
-        require("player.video", timeout: 90, "the episode playing in its credits")
-        sleep(8)
+        requireCreditsPlayed()
         shot("playing in the credits")
         closePlayer()
         require("home.screen", timeout: 20, "Home")
         shot("the player closed")
-        let next = waitUntil(20) { continueWatching().contains("Pattern Report: S1 E22 · Part 22") }
+        // By its item: the Mac's tree has no caption for a card.
+        let next = element("hub.continue_watching").descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND identifier ENDSWITH %@", ":\(Self.part22)")).firstMatch
+        let offered = next.exists(within: 20)
         shot("back on home")
-        XCTAssertTrue(next, "Continue Watching offers the show's next episode: \(continueWatching())")
+        XCTAssertTrue(offered, "Continue Watching offers the show's next episode")
     }
 
-    /// Continue Watching's cards, left to right: `<title>: <caption>`.
-    private func continueWatching() -> [String] {
-        let cards = element("hub.continue_watching").descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT identifier ENDSWITH '.menu'")).allElementsBoundByIndex
-        var seen = Set<String>()
-        return cards.filter { seen.insert($0.identifier).inserted }.sorted { $0.frame.minX < $1.frame.minX }.map { "\($0.label): \($0.value as? String ?? "")" }
+    /// The episode has played some seconds of its credits: counted from its first frame, however long it took to open.
+    private func requireCreditsPlayed() {
+        require("player.video", timeout: 90, "the episode's player")
+        let shown = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier == 'player.state' AND (label CONTAINS %@ OR value CONTAINS %@)", "firstFrame=true", "firstFrame=true"
+        )).firstMatch
+        if !shown.exists(within: 60) { fail("the episode shows no frame") }
+        sleep(8)
     }
 
     private func closePlayer() {

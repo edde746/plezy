@@ -21,6 +21,7 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         require("home.screen", timeout: 60, "Home")
         let window = app.windows.firstMatch.frame
         openEpisode()
+        pause()
         shot("window player")
         castAndPictureInPicture("in a window")
         // The window's green button, by its place: the title bar's buttons aren't in the element tree.
@@ -44,6 +45,7 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         if !waitUntil(10, { self.fullScreen }) { return fail("the green button at Home left the window as it was") }
         sleep(2)
         openEpisode()
+        pause()
         shot("full screen player")
         castAndPictureInPicture("in full screen")
         // The title bar down from the screen's top edge over the player, and its green button under the menu bar, by
@@ -76,6 +78,7 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).doubleClick()
         if !waitUntil(10, { !self.fullScreen }) { return fail("a double click on the video left the window in full screen") }
         sleep(2)
+        pause()
         closePlayer("after the double clicks")
     }
 
@@ -102,6 +105,13 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         require("player.video", timeout: 60, "the player")
         // The first frame comes; picture in picture waits for it.
         sleep(5)
+    }
+
+    /// Paused, the controls stay up: while the video plays they hide 3 s after the pointer rests, which on a busy machine
+    /// comes between a control's hover and the click.
+    private func pause() {
+        app.typeKey(.space, modifierFlags: [])
+        if !waitUntil(5, { self.element("player.playPause").label == "Play" }) { fail("Space doesn't pause the video") }
     }
 
     private func castAndPictureInPicture(_ mode: String) {

@@ -32,13 +32,13 @@ final class PlayerSheetsTests: PlezyUITestCase {
     }
 
     /// While the server transcodes (the lowest quality), the subtitle menu lists the server's subtitles, and a pick of
-    /// one reopens the video with it: the subtitle button then shows it. `PLEZY_PLAY` an item with a Spanish subtitle
-    /// among several (Codec Many Tracks).
+    /// one reopens the video with it: the subtitle button then shows it. Over Codec Many Tracks, which has a Spanish
+    /// subtitle among several.
     func testTranscodeListsTheServersSubtitles() throws {
         #if os(tvOS)
         throw XCTSkip("the iPhone, iPad and Mac menus")
         #else
-        try openPlayer(settings: ["default_quality_preset=p240_320"])
+        try openPlayer(item: "jellyfin:6df9a90dfad5e1d4913adaedefd517ba", settings: ["default_quality_preset=p240_320"])
         let listed = Int(state("sourceSubtitles")) ?? 0
         if listed < 3 { fail("the transcode's subtitle menu lists \(listed) of the server's subtitles (Off counted): \(stateReading)") }
         activate("player.subtitles")
@@ -960,11 +960,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
         !(ProcessInfo.processInfo.environment["PLEZY_PLAY_LACKS"] ?? "").split(separator: ",").contains(Substring(part))
     }
 
-    /// Opens the player (with this device's `settings` and the launch's extra `arguments`), waits for the first frame
-    /// and the server's extras (chapters, markers, thumbnails), pauses and shoots the controls.
-    private func openPlayer(settings: [String] = [], arguments: [String] = []) throws {
+    /// Opens the player on `item`, else on `PLEZY_PLAY`'s (with this device's `settings` and the launch's extra
+    /// `arguments`), waits for the first frame and the server's extras (chapters, markers, thumbnails), pauses and
+    /// shoots the controls.
+    private func openPlayer(item: String? = nil, settings: [String] = [], arguments: [String] = []) throws {
         let env = ProcessInfo.processInfo.environment
-        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+        guard let play = item ?? env["PLEZY_PLAY"]?.removingPercentEncoding else {
             throw XCTSkip("PLEZY_PLAY names the item to play")
         }
         #if os(iOS)
@@ -1170,10 +1171,11 @@ final class PlayerSheetsTests: PlezyUITestCase {
         let path = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.fileInfo.path.'")).firstMatch
         if path.exists(within: 5) {
             tap(path)
-            let toast = require("player.fileInfo.copied", timeout: 5, "the toast saying the path was copied")
+            // Read before the shot, which can outlast the toast.
+            let toast = require("player.fileInfo.copied", timeout: 5, "the toast saying the path was copied").frame
             shot("file info path copied")
             let sheet = element("player.fileInfo.sheet").frame
-            XCTAssertGreaterThan(toast.frame.maxY, sheet.maxY - 100, "the copied toast sits at the sheet's bottom edge (toast \(toast.frame), sheet \(sheet))")
+            XCTAssertGreaterThan(toast.maxY, sheet.maxY - 100, "the copied toast sits at the sheet's bottom edge (toast \(toast), sheet \(sheet))")
         }
         #endif
         closeSheet("player.fileInfo.sheet")
