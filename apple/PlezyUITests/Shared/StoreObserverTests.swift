@@ -45,4 +45,17 @@ final class StoreObserverTests: XCTestCase {
         XCTAssertEqual(state.drawn, [0, 3, 1, 2, 3], "each change drawn once, with its value")
         XCTAssertEqual(now.drawn.last, 3)
     }
+
+    func testAValueReadBeforeItIsMirroredGivesWayToTheOneItFollowed() async {
+        let first = Value(0)
+        var last = first
+        let observer = StoreObserver<Value>(current: { last }, collect: { each in each(last) })
+        last = Value(1)
+        let state = EagerView { observer.state.number }
+        let now = EagerView { observer.now.number }
+        last = first
+        await observer.observe()
+        XCTAssertEqual(state.drawn, [1, 0])
+        XCTAssertEqual(now.drawn, [1, 0])
+    }
 }

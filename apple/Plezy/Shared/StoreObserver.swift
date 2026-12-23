@@ -24,18 +24,20 @@ final class StoreObserver<State> {
     var state: State {
         // Either way: a view that read the flow's own value still updates once `observe()` mirrors it.
         access(keyPath: \.mirrored)
-        return observers == 0 ? current() : mirrored
+        return observers == 0 ? currentRead() : mirrored
     }
 
     /// The flow's value itself, which may be ahead of `state`'s mirror: for a view of this value alone, drawn first by
     /// another flow's change before this one's reached `observe()`. It still updates as `observe()` mirrors the flow.
     var now: State {
         access(keyPath: \.mirrored)
-        return current()
+        return currentRead()
     }
 
     /// The flow's value as `observe()` last mirrored it.
     @ObservationIgnored private var mirrored: State
+    /// A view read a value of the flow's that `mirrored` didn't hold.
+    @ObservationIgnored private var readAhead = false
     @ObservationIgnored private var observers = 0
     /// The flow's value now.
     @ObservationIgnored private let current: @MainActor () -> State
@@ -60,13 +62,20 @@ final class StoreObserver<State> {
         await collect { self.mirror($0) }
     }
 
-    /// Sets `mirrored` unless `value` is the object it holds: `State` has no equality to skip on, so writing the same
-    /// object again would update every view that reads `state` for nothing. The value goes in before the views are told:
-    /// a property `@Observable` tracks tells them first, and a view SwiftUI draws there and then (iOS 27.0, as the
-    /// keyboard goes away) has read the old value and isn't told again: the page a tapped search result opened never
-    /// showed.
+    private func currentRead() -> State {
+        let value = current()
+        if value as AnyObject !== mirrored as AnyObject { readAhead = true }
+        return value
+    }
+
+    /// Sets `mirrored` unless `value` is the object it holds and no view has read another since: `State` has no equality
+    /// to skip on, so writing the same object again would update every view that reads `state` for nothing. The value
+    /// goes in before the views are told: a property `@Observable` tracks tells them first, and a view SwiftUI draws
+    /// there and then (iOS 27.0, as the keyboard goes away) has read the old value and isn't told again: the page a
+    /// tapped search result opened never showed.
     private func mirror(_ value: State) {
-        guard value as AnyObject !== mirrored as AnyObject else { return }
+        guard readAhead || value as AnyObject !== mirrored as AnyObject else { return }
+        readAhead = false
         mirrored = value
         withMutation(keyPath: \.mirrored) {}
     }
