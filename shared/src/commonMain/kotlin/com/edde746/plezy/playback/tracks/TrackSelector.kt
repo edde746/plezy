@@ -133,7 +133,7 @@ class TrackSelector(
 
     /**
      * The player track for subtitle reference [preferred]. A `source:` reference tries its file's URI first (a unique
-     * non-container hit is the same file), then the row's own match; any other reference its URI, then
+     * hit is the same file), then the row's own match; any other reference its URI, then
      * [findBestSubtitleTrackMatch].
      */
     fun findBestSubtitleMatch(tracks: List<NativeSubtitleTrack>, preferred: NativeSubtitleTrack): NativeSubtitleTrack? {
@@ -141,7 +141,7 @@ class TrackSelector(
         if (preferred.id.startsWith("source:")) {
             val uri = preferred.uri
             if (!uri.isNullOrEmpty()) {
-                tracks.filter { it.uri == uri && !it.isContainer }.singleOrNull()?.let { return it }
+                tracks.filter { it.uri == uri }.singleOrNull()?.let { return it }
             }
             val sourceTrack = sourceSubtitleTrack(preferred.id) ?: return null
             return findNativeTrackForSourceSubtitle(sourceTrack, tracks, sourceInfo?.subtitleTracks)

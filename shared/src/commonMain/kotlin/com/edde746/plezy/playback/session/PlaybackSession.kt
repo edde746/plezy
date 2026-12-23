@@ -1331,7 +1331,6 @@ class PlaybackSession(
             nativeTracks = tracks.subtitle,
             allSourceTracks = rows,
             sidecarUrl = sidecar?.track?.url,
-            isContainerSidecar = false,
             currentSourceStreamId = shownId,
             selectedNativeTrack = tracks.selectedSubtitle,
         )

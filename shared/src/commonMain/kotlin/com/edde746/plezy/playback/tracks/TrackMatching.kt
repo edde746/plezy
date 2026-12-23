@@ -14,7 +14,7 @@ import com.edde746.plezy.model.titleScore
 
 /**
  * How well player subtitle [native] matches server row [source]: language +10 (+1 for the exact code), codec +5,
- * title 0–3 (1 when the player has none), the same forced class +2, the same container position +1.
+ * title 0–3 (1 when the player has none), the same forced class +2, the same position +1.
  */
 private fun scoreSubtitleMatch(native: NativeSubtitleTrack, source: MediaSubtitleTrack, ordinalMatches: Boolean): Int {
     var score = 0
@@ -48,11 +48,11 @@ private fun scoreAudioMatch(native: NativeAudioTrack, source: MediaAudioTrack, o
 
 private fun isDirectEmbeddedSource(track: MediaSubtitleTrack): Boolean = !track.isExternal
 
-private fun isDirectEmbeddedNative(track: NativeSubtitleTrack): Boolean = track.isReal && !track.isExternal && !track.isContainer
+private fun isDirectEmbeddedNative(track: NativeSubtitleTrack): Boolean = track.isReal && !track.isExternal
 
 /**
  * Whether the server's ordinary embedded rows have all arrived as player tracks: the same count, at least one. Sidecar
- * rows and container tracks arrive on their own schedule and never prove the catalog complete.
+ * rows arrive on their own schedule and never prove the catalog complete.
  */
 internal fun directEmbeddedCatalogComplete(sourceTracks: List<MediaSubtitleTrack>, nativeTracks: List<NativeSubtitleTrack>): Boolean {
     val sourceCount = sourceTracks.count(::isDirectEmbeddedSource)
@@ -113,9 +113,8 @@ private fun MediaSubtitleTrack.isKeyless(): Boolean = key.isNullOrEmpty()
  *
  * A `source:<id>` track is the row by id. A row with a key (a sidecar) is only ever the external track whose URI
  * contains that key, never a lookalike. Otherwise the best scoring track of at least 10 wins (an embedded row never
- * pairs with a standalone external track), and so does a container track at the row's container position, its only
- * stable identity. When [allSourceTracks] shows the embedded catalog complete, a track with too little metadata to
- * score may still pair with the row on the strength of its facts alone, if exactly one fits best.
+ * pairs with an external track). When [allSourceTracks] shows the embedded catalog complete, a track with too little
+ * metadata to score may still pair with the row on the strength of its facts alone, if exactly one fits best.
  */
 fun findNativeTrackForSourceSubtitle(
     source: MediaSubtitleTrack,
@@ -128,26 +127,22 @@ fun findNativeTrackForSourceSubtitle(
     val key = source.key
     if (!key.isNullOrEmpty()) return nativeTracks.firstOrNull { it.isExternal && it.uri?.contains(key) == true }
 
-    val containerSources = allSourceTracks?.filter { it.isKeyless() }
-    val internalNatives = if (allSourceTracks == null) null else nativeTracks.filter { !it.isExternal || it.isContainer }
-    val sourceOrdinal = containerSources?.indexOf(source) ?: -1
+    val embeddedSources = allSourceTracks?.filter { it.isKeyless() }
+    val internalNatives = if (allSourceTracks == null) null else nativeTracks.filter { !it.isExternal }
+    val sourceOrdinal = embeddedSources?.indexOf(source) ?: -1
 
     var best: NativeSubtitleTrack? = null
     var bestScore = 0
-    var bestByContainerOrdinal = false
     for (native in nativeTracks) {
-        if (!source.isExternal && native.isExternal && !native.isContainer) continue
+        if (!source.isExternal && native.isExternal) continue
         val ordinalMatches = internalNatives != null && sourceOrdinal >= 0 && internalNatives.indexOf(native) == sourceOrdinal
-        // A container track has no stable id: its container position is authoritative.
-        if (native.isContainer && sourceOrdinal >= 0 && !ordinalMatches) continue
         val score = scoreSubtitleMatch(native, source, ordinalMatches)
         if (score > bestScore) {
             bestScore = score
             best = native
-            bestByContainerOrdinal = native.isContainer && ordinalMatches
         }
     }
-    if (bestScore >= 10 || bestByContainerOrdinal) return best
+    if (bestScore >= 10) return best
 
     if (allSourceTracks == null || !isDirectEmbeddedSource(source) || !directEmbeddedCatalogComplete(allSourceTracks, nativeTracks)) {
         return null
@@ -160,9 +155,8 @@ fun findNativeTrackForSourceSubtitle(
 }
 
 /**
- * The server row that player track [native] is: [findNativeTrackForSourceSubtitle] the other way round. A standalone
- * external track maps back only by a row's key in its URI; a container track only at its own container position once
- * [allNativeTracks] gives one.
+ * The server row that player track [native] is: [findNativeTrackForSourceSubtitle] the other way round. An
+ * external track with a URI maps back only by a row's key in it.
  */
 fun findSourceTrackForNativeSubtitle(
     native: NativeSubtitleTrack,
@@ -174,29 +168,24 @@ fun findSourceTrackForNativeSubtitle(
 
     val uri = native.uri
     if (native.isExternal && uri != null) {
-        sourceTracks.firstOrNull { row -> !row.key.isNullOrEmpty() && uri.contains(row.key) }?.let { return it }
-        if (!native.isContainer) return null
+        return sourceTracks.firstOrNull { row -> !row.key.isNullOrEmpty() && uri.contains(row.key) }
     }
 
-    val nativeIsInternal = !native.isExternal || native.isContainer
-    val containerSources = if (allNativeTracks == null) null else sourceTracks.filter { it.isKeyless() }
-    val nativeOrdinal = allNativeTracks?.filter { !it.isExternal || it.isContainer }?.indexOf(native) ?: -1
+    val embeddedSources = if (allNativeTracks == null) null else sourceTracks.filter { it.isKeyless() }
+    val nativeOrdinal = allNativeTracks?.filter { !it.isExternal }?.indexOf(native) ?: -1
 
     var best: MediaSubtitleTrack? = null
     var bestScore = 0
-    var bestByContainerOrdinal = false
     for (source in sourceTracks) {
-        if (nativeIsInternal && source.isExternal) continue
-        val ordinalMatches = containerSources != null && nativeOrdinal >= 0 && containerSources.indexOf(source) == nativeOrdinal
-        if (native.isContainer && containerSources != null && !ordinalMatches) continue
+        if (!native.isExternal && source.isExternal) continue
+        val ordinalMatches = embeddedSources != null && nativeOrdinal >= 0 && embeddedSources.indexOf(source) == nativeOrdinal
         val score = scoreSubtitleMatch(native, source, ordinalMatches)
         if (score > bestScore) {
             bestScore = score
             best = source
-            bestByContainerOrdinal = native.isContainer && ordinalMatches
         }
     }
-    if (bestScore >= 10 || bestByContainerOrdinal) return best
+    if (bestScore >= 10) return best
 
     if (allNativeTracks == null || !isDirectEmbeddedNative(native) || !directEmbeddedCatalogComplete(sourceTracks, allNativeTracks)) {
         return null
