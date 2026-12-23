@@ -212,6 +212,37 @@ class PlaybackReportSessionTest {
     }
 
     @Test
+    fun aStartWhilePausedReachesTheServerAsPaused() = runTest {
+        val server = Server()
+        val gate = CompletableDeferred<Unit>()
+        server.startGate = gate
+        val session = session(server)
+
+        val start = async { session.report(snapshot(PlaybackReportState.PAUSED)) }
+        runCurrent()
+        val heartbeat = async { session.report(snapshot(PlaybackReportState.PAUSED, 2000)) }
+        runCurrent()
+        gate.complete(Unit)
+        awaitAll(start, heartbeat)
+
+        assertEquals(listOf(ReportKind.STARTED to "paused"), server.backend.reports.map { it.kind to it.state })
+    }
+
+    @Test
+    fun aFailedStartRetriedWhilePausedReachesTheServerAsPaused() = runTest {
+        val server = Server()
+        val session = session(server)
+        server.backend.failNext = IllegalStateException("start failed")
+
+        assertFailsWith<IllegalStateException> { session.report(snapshot(PlaybackReportState.PLAYING)) }
+        session.report(snapshot(PlaybackReportState.PAUSED, 2000))
+        assertEquals(listOf(ReportKind.STARTED to "paused"), server.backend.reports.map { it.kind to it.state })
+
+        session.report(snapshot(PlaybackReportState.PLAYING, 3000))
+        assertEquals(ReportKind.PROGRESS to "playing", server.backend.reports.last().let { it.kind to it.state })
+    }
+
+    @Test
     fun aFailedStartReturnsToIdleSoTheNextReportStartsAgain() = runTest {
         val server = Server()
         server.backend.failNext = IllegalStateException("start failed")

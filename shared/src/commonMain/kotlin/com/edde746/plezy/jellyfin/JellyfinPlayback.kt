@@ -488,13 +488,14 @@ internal class JellyfinPlayback(
         itemId: String,
         position: Duration,
         duration: Duration? = null,
+        isPaused: Boolean = false,
         playSessionId: String? = null,
         playMethod: String? = null,
         liveStreamId: String? = null,
         mediaSourceId: String? = null,
         audioStreamIndex: Int? = null,
         subtitleStreamIndex: Int? = null,
-    ) = postPlayingState("/Sessions/Playing", itemId, position, false, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex)
+    ) = postPlayingState("/Sessions/Playing", itemId, position, isPaused, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex)
 
     /** The server keeps the resume point and, when the user enabled it, the remembered stream indexes from these. */
     suspend fun reportPlaybackProgress(

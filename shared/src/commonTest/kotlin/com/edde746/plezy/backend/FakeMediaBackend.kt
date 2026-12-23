@@ -221,8 +221,8 @@ open class FakeMediaBackend(
     override suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult =
         throw NotScripted("getPlaybackInitialization")
     override suspend fun reportPlaybackStarted(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, playMethod: String?, liveStreamId: String?,
-        mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
+        itemId: String, position: Duration, duration: Duration?, isPaused: Boolean, playSessionId: String?, playMethod: String?,
+        liveStreamId: String?, mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
     ) = record("reportPlaybackStarted:$itemId") { playbackStartedHandler(itemId, position, duration) }
     override suspend fun reportPlaybackProgress(
         itemId: String, position: Duration, duration: Duration, isPaused: Boolean, playSessionId: String?, playMethod: String?,

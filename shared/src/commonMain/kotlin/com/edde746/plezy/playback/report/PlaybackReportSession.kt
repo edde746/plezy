@@ -239,6 +239,7 @@ class PlaybackReportSession(
             itemId = itemId,
             position = snapshot.position,
             duration = snapshot.duration,
+            isPaused = snapshot.state == PlaybackReportState.PAUSED,
             playSessionId = playSessionId,
             playMethod = playMethod,
             liveStreamId = liveStreamId,

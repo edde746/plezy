@@ -121,7 +121,7 @@ internal class JellyfinLiveSessionTracker(
             startState = state
             mutex.withLock {
                 try {
-                    playback.reportPlaybackStarted(itemId, position, duration, playSessionId, playMethod, liveStreamId, mediaSourceId)
+                    playback.reportPlaybackStarted(itemId, position, duration, state == LiveTimelineState.PAUSED, playSessionId, playMethod, liveStreamId, mediaSourceId)
                 } catch (e: Exception) {
                     startState = null
                     throw e
