@@ -367,7 +367,7 @@ private fun PlayerMenuContent(
             val from = pages.from
             val backFromPage = state.audioOptions.any { it.page != null && it.page == from }
             TrackList(
-                if (source) state.sourceAudioTracks else state.audioTracks,
+                state.shownAudioTracks,
                 select = { track ->
                     if (source) PlayerCommand.SelectSourceTrack(TrackKind.AUDIO, track.id?.toInt()) else PlayerCommand.SelectTrack(TrackKind.AUDIO, track.id)
                 },
@@ -390,7 +390,7 @@ private fun PlayerMenuContent(
             // While the server transcodes, its subtitles (the source's) in place of the stream's; no second subtitle.
             val source = state.sourceSubtitleTracks.isNotEmpty()
             TrackList(
-                if (source) state.sourceSubtitleTracks else state.subtitleTracks,
+                state.shownSubtitleTracks,
                 select = { track ->
                     if (source) PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, track.id?.toInt()) else PlayerCommand.SelectTrack(TrackKind.SUBTITLE, track.id)
                 },

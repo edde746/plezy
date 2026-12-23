@@ -128,7 +128,6 @@ import com.edde746.plezy.presentation.player.PictureInPictureHost
 import com.edde746.plezy.presentation.player.PictureInPictureRules
 import com.edde746.plezy.presentation.player.PictureInPictureVideo
 import com.edde746.plezy.presentation.player.PlaybackMode
-import com.edde746.plezy.presentation.player.PlaybackStatus
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.player.PlayerOption
 import com.edde746.plezy.presentation.player.PlayerOptionId
@@ -429,10 +428,6 @@ private fun LiveBadge() {
         Text(T.player.live.badge, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium)
     }
 }
-
-/** Whether the bottom controls show yet: not before the video's first frame (the session resolving, the file opening). */
-internal val PlayerUiState.hasFirstFrame: Boolean
-    get() = status != PlaybackStatus.RESOLVING && status != PlaybackStatus.OPENING
 
 /** Whether there is anything for the chapters and queue page ([PlayerMenu.CONTENT_STRIP]): chapters or a queue. */
 internal val PlayerUiState.hasStripContent: Boolean get() = chapters.isNotEmpty() || queue.isNotEmpty()

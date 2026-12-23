@@ -392,10 +392,10 @@ internal class AppCast(
                 positionMs = (timeline.positionSeconds * 1000).toLong(),
                 durationMs = (timeline.durationSeconds * 1000).toLong(),
                 canSeek = ui.canSeek,
-                audio = (if (sourceAudio) ui.sourceAudioTracks else ui.audioTracks).map { track ->
+                audio = ui.shownAudioTracks.map { track ->
                     CastOption("${if (sourceAudio) SOURCE else TRACK}${track.id}", track.label, track.detail, track.selected)
                 },
-                subtitles = (if (sourceSubtitles) ui.sourceSubtitleTracks else ui.subtitleTracks).map { track ->
+                subtitles = ui.shownSubtitleTracks.map { track ->
                     CastOption("${if (sourceSubtitles) SOURCE else TRACK}${track.id ?: OFF}", track.label, track.detail, track.selected)
                 },
                 qualities = ui.versions?.qualities.orEmpty().mapIndexed { index, choice -> CastOption("$index", choice.label, choice.detail, choice.selected) },

@@ -523,17 +523,11 @@ struct PlayerOverlay: View {
     #endif
 }
 
-extension PlayerUiState {
-    /// The video has shown its first frame.
-    var hasFirstFrame: Bool { status != .resolving && status != .opening }
-}
-
-/// The title and the episode line: under it, beside it on the Mac's title bar, above it on tvOS (AVKit's place, the
-/// title on up to two lines there, 871 pt across as AVKit's).
 /// VoiceOver's and Switch Control's adjustment of the timeline: ten seconds each way, whatever the seek step.
 let timelineAdjustSeconds: Double = 10
 
-/// The title and the episode line, and while this device plays a cast "Casting from <device>" after them
+/// The title and the episode line: under it, beside it on the Mac's title bar, above it on tvOS (AVKit's place, the
+/// title on up to two lines there, 871 pt across as AVKit's); and while this device plays a cast "Casting from <device>" after them
 /// (`player.castingFrom`), semibold with its symbol so it reads at a glance beside the smaller episode line. Their text
 /// is the title's colour with a light shadow, over the scrim's edge that reaches in under them (`PlayerScrim`): over a
 /// white frame it reads at 4.5:1 or more.

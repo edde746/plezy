@@ -56,7 +56,7 @@ struct PlayerMenuBar: View {
                 .audio,
                 systemImage: Self.audioSymbol,
                 label: T.shared.player.menu.audio,
-                value: PlayerMenuContent.audioTracks(state).first(where: \.selected)?.label,
+                value: state.shownAudioTracks.first(where: \.selected)?.label,
                 id: "player.audio"
             )
             #if os(macOS)
@@ -71,7 +71,7 @@ struct PlayerMenuBar: View {
                 .subtitles,
                 systemImage: "captions.bubble",
                 label: T.shared.player.menu.subtitles,
-                value: PlayerMenuContent.subtitleTracks(state).first(where: \.selected)?.label,
+                value: state.shownSubtitleTracks.first(where: \.selected)?.label,
                 id: "player.subtitles",
                 struck: state.subtitlesHidden
             )
@@ -163,10 +163,10 @@ struct PlayerMenuContent {
         title = state.menuTitle(menu: menu)
         switch menu {
         case .audio:
-            entries = Self.tracks(Self.audioTracks(state), kind: .audio, source: !state.sourceAudioTracks.isEmpty, state: state, store: store)
+            entries = Self.tracks(state.shownAudioTracks, kind: .audio, source: !state.sourceAudioTracks.isEmpty, state: state, store: store)
             delay = state.audioDelay
         case .subtitles:
-            entries = Self.tracks(Self.subtitleTracks(state), kind: .subtitle, source: !state.sourceSubtitleTracks.isEmpty, state: state, store: store)
+            entries = Self.tracks(state.shownSubtitleTracks, kind: .subtitle, source: !state.sourceSubtitleTracks.isEmpty, state: state, store: store)
             more = state.moreSubtitles.isEmpty ? nil : state.moreSubtitlesCount
             search = state.subtitleSearch != nil
             delay = state.subtitleDelay
@@ -191,18 +191,6 @@ struct PlayerMenuContent {
              .dolbyVisionConversion, .httpStatus:
             entries = state.openOption.map { Self.choices($0.choices, store: store) } ?? []
         }
-    }
-
-    /// The audio menu's tracks: the server's while it transcodes (or serves the file's audio) and has several, else the
-    /// player's.
-    static func audioTracks(_ state: PlayerUiState) -> [TrackItem] {
-        state.sourceAudioTracks.isEmpty ? state.audioTracks : state.sourceAudioTracks
-    }
-
-    /// The subtitle menu's tracks: the server's while it transcodes (or the stream is live) and offers any, else the
-    /// player's.
-    static func subtitleTracks(_ state: PlayerUiState) -> [TrackItem] {
-        state.sourceSubtitleTracks.isEmpty ? state.subtitleTracks : state.sourceSubtitleTracks
     }
 
     /// Choices as entries: an option's (its page), a language's subtitles to add, a version or a quality.
