@@ -141,6 +141,34 @@ class FailoverHttpClientTest {
     }
 
     @Test
+    fun a5xxFromAnEndpointThatStillAnswersIsItsAnswer() = runTest {
+        val validations = mutableListOf<String>()
+        val h = harness(validateCandidate = { validations += it; true }) { respond("boom", HttpStatusCode.InternalServerError) }
+
+        val response = h.client.get("/path")
+
+        assertEquals(500, response.statusCode)
+        assertEquals(listOf("primary.example.com"), h.hosts)
+        assertEquals(listOf(PRIMARY), validations)
+        assertEquals(emptyList(), h.switches)
+        assertEquals(0, h.exhausted)
+    }
+
+    @Test
+    fun a4xxFromTheNextEndpointIsAnAnswerAndTheSwitchStays() = runTest {
+        val h = harness(validateCandidate = { it != PRIMARY }) { request ->
+            if (request.url.host == "primary.example.com") timeout() else respond("nope", HttpStatusCode.NotFound)
+        }
+
+        val response = h.client.get("/path")
+
+        assertEquals(404, response.statusCode)
+        assertEquals(persisted(FALLBACK), h.switches)
+        assertEquals(0, h.exhausted)
+        assertEquals(FALLBACK, h.client.baseUrl)
+    }
+
+    @Test
     fun aBusyServerKeepsItsEndpointAndItsAnswerReachesTheCaller() = runTest {
         val validations = mutableListOf<String>()
         val h = harness(validateCandidate = { validations += it; true }) { request ->
@@ -185,7 +213,7 @@ class FailoverHttpClientTest {
 
         assertEquals(200, response.statusCode)
         assertEquals(buildJsonObject { put("id", "tertiary.example.com") }, response.data)
-        assertEquals(listOf(FALLBACK, TERTIARY), validations)
+        assertEquals(listOf(PRIMARY, FALLBACK, TERTIARY), validations)
         assertEquals(listOf("primary.example.com", "tertiary.example.com"), h.hosts)
         assertEquals(persisted(TERTIARY), h.switches)
         assertEquals(0, h.exhausted)
@@ -558,7 +586,7 @@ class FailoverHttpClientTest {
         assertEquals(503, h.client.get("/first").statusCode)
         assertEquals(503, h.client.get("/second").statusCode)
 
-        assertEquals(listOf(TERTIARY, TERTIARY), validations)
+        assertEquals(listOf(FALLBACK, TERTIARY, FALLBACK, TERTIARY), validations)
         assertEquals(listOf("fallback.example.com", "fallback.example.com"), h.hosts)
         assertEquals(emptyList(), h.switches)
         assertEquals(FALLBACK, h.client.baseUrl)

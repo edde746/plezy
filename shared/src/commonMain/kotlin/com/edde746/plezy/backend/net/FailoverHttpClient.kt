@@ -24,13 +24,14 @@ import kotlin.time.Duration.Companion.seconds
  *   (a dead pooled socket, not a dead server); otherwise the cascade;
  * - a timeout: when the current endpoint still answers it is kept (the request is resent in place with
  *   `retryTimeoutInPlace`, the timeout surfacing if that fails too); otherwise the cascade;
- * - a 5xx: the cascade.
+ * - a 5xx: when the current endpoint still answers, the 5xx is the server's answer; otherwise the cascade.
  *
  * The cascade validates the endpoints after the current one in order and moves to the first that answers
- * ([onEndpointSwitch] with `persist = false`), then resends; success persists the switch (`persist = true`). No
- * fallback left, no candidate answering or the resend failing: back to the first endpoint, [onAllEndpointsExhausted]
- * (not for a cancellation), and the original failure stands. When [resetEndpoints] replaces the list while the resend is
- * pending, the resend's outcome goes to the caller and the newer endpoint state is left untouched.
+ * ([onEndpointSwitch] with `persist = false`), then resends; an answer other than such a 5xx persists the switch
+ * (`persist = true`). No fallback left, no candidate answering or the resend failing: back to the first endpoint,
+ * [onAllEndpointsExhausted] (not for a cancellation), and the original failure stands. When [resetEndpoints] replaces
+ * the list while the resend is pending, the resend's outcome goes to the caller and the newer endpoint state is left
+ * untouched.
  *
  * Any request the server answers with a 401 or 403 (the token or the account refused) is reported to [onRequestRefused]
  * as it returns to its caller.
@@ -162,7 +163,9 @@ class FailoverHttpClient(
                     }
                     if (manager.generation != generation) return null
                 }
-                else -> Unit
+                else -> {
+                    if (currentEndpointAnswers(manager) || manager.generation != generation) return null
+                }
             }
             return cascade(manager, verb, send)
         } finally {
@@ -240,7 +243,7 @@ class FailoverHttpClient(
             onEndpointSwitch(selected, false)
             val response = send()
             if (!ownsState()) return response
-            if (response.statusCode < 400) {
+            if (!isFailoverStatus(response)) {
                 Log.i(TAG) { "$logLabel endpoint failover retry succeeded" }
                 onEndpointSwitch(selected, true)
                 return response
