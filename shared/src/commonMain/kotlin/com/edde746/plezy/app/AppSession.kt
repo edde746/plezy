@@ -46,6 +46,7 @@ import com.edde746.plezy.playback.report.reportExternalPlayback
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
 import com.edde746.plezy.playback.players.ExternalPlaybackEnded
 import com.edde746.plezy.playback.players.ExternalPlayerService
+import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.source.PlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
@@ -1704,6 +1705,32 @@ class AppSession(
 
     /** A cast sender that isn't this device, casting with this session's server access: as [castPeerReceiver]. */
     fun castPeerSender(device: CastPeerInfo, discovery: CastDiscovery): CastSender = cast.peerSender(device, discovery)
+
+    init {
+        // In the background an offline server is only checked again for what plays, downloads or casts from it.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        scope.launch {
+            graph.foreground.flatMapLatest { inFront -> if (inFront) flowOf(null) else serversInUse() }
+                .distinctUntilChanged()
+                .collect(servers.manager::setReCheckedServers)
+        }
+    }
+
+    /** The servers the video, the music and the downloads need; null (any of them) while this device casts. */
+    private fun serversInUse(): Flow<Set<ServerId>?> {
+        val video = playbacks.active.map { playing ->
+            when (val request = playing?.request) {
+                is PlayRequest.Item -> request.serverId
+                is PlayRequest.Live -> request.launch.serverId
+                is PlayRequest.Url, null -> null
+            }
+        }
+        val track = music.state.map { it.currentTrack?.takeUnless { _ -> it.status == MusicPlaybackStatus.PAUSED }?.serverId }.distinctUntilChanged()
+        val casting = cast.sender.state.map { it.casting }.distinctUntilChanged()
+        return combine(video, track, downloads?.serversInUse ?: flowOf(emptySet()), casting) { shown, heard, downloading, casts ->
+            if (casts) null else downloading + setOfNotNull(shown, ServerId.tryParse(heard))
+        }
+    }
 
     /** The settings pages' stores. */
     val settings: SettingsStores = SettingsStores(graph, platform, SessionSettings(), scope, externalPlayers = externalPlayers)

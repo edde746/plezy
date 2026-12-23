@@ -391,6 +391,88 @@ class MultiServerManagerTest {
         assertTrue(h.manager.isServerOnline(jf))
     }
 
+    @Test
+    fun aUserBoundWhileTheLastOnesClientIsVerifiedIsReCheckedOnItsOwn() = runTest {
+        val h = ManagerHarness(this)
+        val first = h.addJellyfin("user-a")
+        val held = CompletableDeferred<HealthStatus>()
+        first.health = { held.await() }
+        first.events.onAllEndpointsExhausted()
+        advanceTimeBy(5.seconds)
+        runCurrent()
+
+        val second = h.addJellyfin("user-b", health = HealthStatus.OFFLINE)
+        held.complete(HealthStatus.OFFLINE)
+        runCurrent()
+        second.health = { HealthStatus.ONLINE }
+        advanceTimeBy(6.seconds)
+        runCurrent()
+
+        assertTrue(h.manager.isServerOnline(jf))
+    }
+
+    @Test
+    fun aReCheckFallingDuringAnotherReconnectIsNotTheLast() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a", health = HealthStatus.OFFLINE)
+        var hanging = true
+        client.health = {
+            if (hanging) {
+                hanging = false
+                awaitCancellation()
+            }
+            HealthStatus.OFFLINE
+        }
+        val retry = launch { h.manager.reconnectOfflineServers(forceRediscovery = true) }
+        advanceTimeBy(16.seconds)
+        retry.join()
+
+        client.health = { HealthStatus.ONLINE }
+        advanceTimeBy(6.seconds)
+        runCurrent()
+
+        assertTrue(h.manager.isServerOnline(jf))
+    }
+
+    @Test
+    fun theNetworkComingBackIsNoticedAfterAStartWithOnlyAnOfflineJellyfinServer() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("user-a", health = HealthStatus.OFFLINE)
+        advanceTimeBy(20.minutes)
+        runCurrent()
+
+        client.health = { HealthStatus.ONLINE }
+        h.connectivity.emit(Connectivity.of(ConnectivityLink.WIFI))
+        advanceTimeBy(3.seconds)
+        runCurrent()
+
+        assertTrue(h.manager.isServerOnline(jf))
+    }
+
+    @Test
+    fun inTheBackgroundOnlyTheServersStillNeededAreReCheckedAndTheReturnChecksAtOnce() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        m.probeAfterResume()
+        val client = h.addJellyfin("user-a", health = HealthStatus.OFFLINE)
+        fun probes() = client.calls.count { it == "checkHealth" }
+
+        m.setReCheckedServers(emptySet())
+        val before = probes()
+        advanceTimeBy(8.seconds)
+        runCurrent()
+        assertEquals(before, probes())
+        m.setReCheckedServers(null)
+        m.probeAfterResume()
+        assertEquals(before + 1, probes(), "inside the resume cooldown")
+
+        m.setReCheckedServers(setOf(jf))
+        client.health = { HealthStatus.ONLINE }
+        advanceTimeBy(6.seconds)
+        runCurrent()
+        assertTrue(m.isServerOnline(jf), "a download, a playback or a cast needs it")
+    }
+
     // Profile binds.
 
     @Test
@@ -729,7 +811,6 @@ class MultiServerManagerTest {
         val m = h.manager
         // The session started with the server unreachable; the health probe brings it online.
         val client = h.addJellyfin("user-a", health = HealthStatus.OFFLINE)
-        assertEquals(0, h.connectivity.subscriptionCount.value)
         client.health = { HealthStatus.ONLINE }
         m.checkServerHealth()
         assertTrue(m.isServerOnline(jf))
@@ -1387,7 +1468,7 @@ class MultiServerManagerTest {
         assertEquals(3, probes(), "the add probe, the health pass that finds it offline, the reconnect probe")
 
         m.probeAfterResume()
-        assertEquals(3, probes(), "inside the cooldown")
+        assertEquals(4, probes(), "inside the cooldown only the offline servers are asked")
 
         advanceTimeBy(MultiServerManager.RESUME_PROBE_COOLDOWN_MOBILE)
         runCurrent()

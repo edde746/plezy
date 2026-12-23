@@ -93,8 +93,11 @@ class MultiServerManager(
     // Re-checks in a row that found an offline server still down, since the user or the network last asked for it.
     private val failedReChecks = HashMap<ServerId, Int>()
 
-    // Servers whose exhaustion is being confirmed: exhaustion the probe itself raises is ignored.
-    private val endpointHealthChecks = HashSet<ServerId>()
+    // Clients whose exhaustion is being confirmed: exhaustion the probe itself raises is ignored.
+    private val endpointHealthChecks = HashSet<MediaBackend>()
+
+    // The servers re-checked while they are offline; null: every one.
+    private var reCheckedServers: Set<ServerId>? = null
 
     private var activeHealthCheck: Deferred<Unit>? = null
     private var activeReconnect: Deferred<Unit>? = null
@@ -375,7 +378,7 @@ class MultiServerManager(
                 return
             }
             clients[serverId]?.let { closeLater(it) }
-            clients[serverId] = client
+            setClient(serverId, client)
             serverStatus[serverId] = true
             refused.remove(serverId)
             bound += serverId
@@ -399,6 +402,12 @@ class MultiServerManager(
         val existing = clients[serverId]
         if (existing is PlexServerClient && existing.cacheServerId != scope.value) forgetServer(serverId)?.let { closeLater(it) }
         registerPlexServer(serverId, server, account, user, scope)
+    }
+
+    // The re-checks are the client's: a new one starts its own.
+    private fun setClient(serverId: ServerId, client: MediaBackend) {
+        if (clients[serverId] !== client) stopReChecks(serverId)
+        clients[serverId] = client
     }
 
     // The single writer of a Plex server's registrations. A null scope keeps a recorded one.
@@ -628,7 +637,7 @@ class MultiServerManager(
             created = client
             mediaBrowserByScope[connectionId]?.let { closeLater(it) }
             mediaBrowserByScope[connectionId] = client
-            clients[machineId] = client
+            setClient(machineId, client)
             activeMediaBrowser[machineId] = connectionId
             startNetworkMonitoring()
 
@@ -660,7 +669,7 @@ class MultiServerManager(
         val connectionId = client.connection.id
         val machineId = client.connection.serverId
         val rebound = !isActiveMediaBrowser(machineId, connectionId)
-        clients[machineId] = client
+        setClient(machineId, client)
         activeMediaBrowser[machineId] = connectionId
 
         val health = client.checkHealth()
@@ -724,11 +733,8 @@ class MultiServerManager(
                 else -> Log.d(TAG) { "Server $serverId online: $online" }
             }
         }
-        // Network changes re-probe every server, which the offline verdict rests on: monitor whenever one is online,
-        // including one a reconnect brought back after a session that started with everything unreachable.
-        if (online && serverId in clients) startNetworkMonitoring()
-        // Also a server that answers its probe with an error, which exhausts no endpoint.
-        if (status == HealthStatus.OFFLINE) onServerEndpointsExhausted(serverId)
+        // A server that answers its probe with an error is offline without having exhausted an endpoint.
+        if (status == HealthStatus.OFFLINE) onServerEndpointsExhausted(serverId) else stopReChecks(serverId)
     }
 
     private fun markRefusal(serverId: ServerId, error: Throwable) {
@@ -968,7 +974,7 @@ class MultiServerManager(
                     return
                 }
                 clients[serverId]?.let { closeLater(it) }
-                clients[serverId] = client
+                setClient(serverId, client)
                 syncRelayEscape(serverId)
             }
             updateServerStatus(serverId, online = true)
@@ -1015,11 +1021,11 @@ class MultiServerManager(
         val connectionId = client.connection.id
         try {
             val status = client.checkHealth()
-            mediaBrowserHealth[connectionId] = status
-            if (!isActiveMediaBrowser(machineId, connectionId)) {
+            if (clients[machineId] !== client) {
                 Log.d(TAG) { "Ignoring a stale reconnection result for $connectionId" }
                 return
             }
+            mediaBrowserHealth[connectionId] = status
             applyHealth(machineId, status)
         } catch (e: CancellationException) {
             throw e
@@ -1066,18 +1072,20 @@ class MultiServerManager(
     /**
      * The app came back to the foreground (the library push channels are resumed by their owner first): probe health,
      * reconnect what is offline, then re-race demoted sessions, in that order, and retry what is still offline
-     * ([retryOfflinePlexServers]). Does nothing within [resumeProbeCooldown] of the last run.
+     * ([retryOfflinePlexServers]). Within [resumeProbeCooldown] of the last run only the offline servers are asked.
      */
     suspend fun probeAfterResume() {
         val now = timeSource.markNow()
         val last = lastResumeProbe
-        if (last != null && now - last < resumeProbeCooldown) return
-        lastResumeProbe = now
-        checkServerHealth()
+        val coolingDown = last != null && now - last < resumeProbeCooldown
+        if (!coolingDown) {
+            lastResumeProbe = now
+            checkServerHealth()
+        }
         reconnectOfflineServers()
         // A server woken by these probes may answer seconds later.
         retryOfflinePlexServers()
-        reoptimizeDemotedServers("resume")
+        if (!coolingDown) reoptimizeDemotedServers("resume")
     }
 
     /**
@@ -1108,14 +1116,15 @@ class MultiServerManager(
         }
     }
 
-    private fun offlineRetryTargets(): Map<ServerId, PlexServerEntry> = plexServers.filterKeys { serverStatus[it] == false && it !in refused }
+    private fun offlineRetryTargets(): Map<ServerId, PlexServerEntry> =
+        plexServers.filterKeys { serverStatus[it] == false && it !in refused && isReChecked(it) }
 
     // Endpoint exhaustion: a content request failing everywhere does not prove the server is down. Debounce the burst,
     // then confirm with the health probe before publishing offline. A server that stays down is checked again on the
     // same path, after a minute of that less and less often: every probe may wake one that sleeps to save power.
     private fun onServerEndpointsExhausted(serverId: ServerId) {
-        if (serverId in endpointHealthChecks) return
-        val failed = if (isServerOnline(serverId)) 0 else failedReChecks[serverId] ?: 0
+        if (!isReChecked(serverId) || clients[serverId] in endpointHealthChecks) return
+        val failed = failedReChecks[serverId] ?: 0
         // A request failing on a server known to be down doesn't put its next check off.
         if (failed > 0 && serverId in exhaustionDebounce) return
         exhaustionDebounce[serverId]?.cancel()
@@ -1124,6 +1133,25 @@ class MultiServerManager(
             exhaustionDebounce.remove(serverId)
             verifyFailedServer(serverId)
         }
+    }
+
+    /**
+     * Only the servers of [ids] are checked again by themselves while they are offline (null: every one): in the
+     * background, those something still needs. A network change, a return to the app and Retry ask the others too.
+     */
+    fun setReCheckedServers(ids: Set<ServerId>?) {
+        reCheckedServers = ids
+        for (serverId in exhaustionDebounce.keys.filterNot(::isReChecked)) stopReChecks(serverId)
+        for (serverId in offlineServerIds) {
+            if (serverId !in refused && serverId !in exhaustionDebounce) onServerEndpointsExhausted(serverId)
+        }
+    }
+
+    private fun isReChecked(serverId: ServerId): Boolean = reCheckedServers?.contains(serverId) ?: true
+
+    private fun stopReChecks(serverId: ServerId) {
+        exhaustionDebounce.remove(serverId)?.cancel()
+        failedReChecks.remove(serverId)
     }
 
     private fun reCheckBackoff(attempt: Int): Duration =
@@ -1140,11 +1168,12 @@ class MultiServerManager(
 
     private suspend fun verifyFailedServer(serverId: ServerId) {
         val client = clients[serverId] ?: return
-        if (!endpointHealthChecks.add(serverId)) return
+        if (!endpointHealthChecks.add(client)) return
+        var reconnecting = true
         try {
             val health = client.checkHealth()
             if (clients[serverId] !== client) return
-            if (health == HealthStatus.OFFLINE) failedReChecks[serverId] = if (isServerOnline(serverId)) 1 else (failedReChecks[serverId] ?: 0) + 1
+            if (health == HealthStatus.OFFLINE) failedReChecks[serverId] = (failedReChecks[serverId] ?: 0) + 1
             if (client is MediaBrowserServerClient) mediaBrowserHealth[client.connection.id] = health
             applyHealth(serverId, health)
             if (health == HealthStatus.ONLINE) {
@@ -1157,12 +1186,14 @@ class MultiServerManager(
             val mediaBrowser = client as? MediaBrowserServerClient
             if (plexServer == null && mediaBrowser == null) return
             Log.i(TAG) { "Health probe confirmed $serverId offline, reconnecting" }
-            runServerTask(serverId) {
+            reconnecting = runServerTask(serverId) {
                 if (plexServer != null) reconnectServer(serverId, plexServer) else reconnectMediaBrowserServer(serverId, mediaBrowser!!)
-            }
+            } != null
         } finally {
-            endpointHealthChecks.remove(serverId)
+            endpointHealthChecks.remove(client)
         }
+        // Another task has the server: its end may schedule no check.
+        if (!reconnecting) onServerEndpointsExhausted(serverId)
     }
 
     // Removal and teardown.
@@ -1188,8 +1219,7 @@ class MultiServerManager(
     // Drops every registration under [serverId] and its pending timers; returns the client to close. In-flight tasks
     // keep their guards: they belong to the work that set them.
     private fun forgetServer(serverId: ServerId): MediaBackend? {
-        exhaustionDebounce.remove(serverId)?.cancel()
-        failedReChecks.remove(serverId)
+        stopReChecks(serverId)
         stopRelayEscape(serverId)
         val client = clients.remove(serverId)
         activeMediaBrowser.remove(serverId)
