@@ -139,6 +139,8 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
     private suspend fun mutateWatchlist(kind: MediaKind, ids: CatalogItemIds, add: Boolean) {
         val resolved = resolveWatchlistMutationIds(kind, ids)
         val keys = membershipKeysFor(kind, resolved)
+        // A snapshot still loading would land pages read before this change.
+        ensureWatchlistLoaded()
 
         // Optimistic: flip the snapshot first so the UI toggles at once; revert on failure.
         var generation: Long? = null

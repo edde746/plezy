@@ -189,14 +189,15 @@ class TraktCatalogSourceTest {
     @Test
     fun aSuccessfulMutationNotifiesOnceTheServiceHasIt() = runTest {
         val h = harness()
-        // No snapshot loaded, so there is no optimistic flip to announce: the Watchlist row still hears of the change.
+        h.source.ensureWatchlistLoaded()
+        h.requests.clear()
         val changes = recordChanges(h) { h.requests.isNotEmpty() }
         h.handlers += { json("""{"added":{"shows":1}}""", 201) }
 
         h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(tmdb = 1396))
         runCurrent()
 
-        assertEquals(listOf(true), changes)
+        assertEquals(listOf(false, true), changes)
     }
 
     @Test

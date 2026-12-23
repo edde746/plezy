@@ -308,6 +308,8 @@ class SimklCatalogSourceTest {
         source.addToWatchlist(MediaKind.MOVIE, ids)
         source.removeFromWatchlist(MediaKind.MOVIE, ids)
 
+        source.ensureWatchlistLoaded()
+        service.requests.clear()
         // The removal re-reads Plan to Watch before touching history.
         assertEquals(
             listOf("/sync/add-to-list", "/sync/all-items/all/plantowatch", "/sync/history/remove"),

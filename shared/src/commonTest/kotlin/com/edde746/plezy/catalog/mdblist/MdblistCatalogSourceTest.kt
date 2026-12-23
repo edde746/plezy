@@ -130,6 +130,8 @@ class MdblistCatalogSourceTest {
             json(
                 """{"search":[
                     {"title":"Jaws","year":1975,"score":86,"type":"movie","ids":{"imdbid":"tt0073195","tmdbid":578}},
+        h.source.ensureWatchlistLoaded()
+        h.requests.clear()
                     {"title":"Unsupported episode","type":"episode","ids":{"tmdbid":1}}]}""",
             )
         }
