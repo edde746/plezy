@@ -111,6 +111,24 @@ class DownloadsControllerTest {
         assertTrue("t1" in downloader.cancelledIds)
     }
 
+    @Test
+    fun aDownloadWaitingForItsServerFailsWhenTheDeviceFillsUpAndStartsOverOnRetry() = runTest {
+        val (h, downloader) = waitingHarness()
+        until { h.controller.downloads["srv:m"]?.waitingForServer == true }
+        h.dms.data.insertDownload("srv", "other", status = DOWNLOADING)
+        h.dms.library.updateBgTaskId("srv:other", "t2")
+
+        h.dms.report(downloader, TaskStatusUpdate(downloadTask("t2", "srv:other"), TaskStatus.FAILED, TaskException.FileSystem(StorageFloor.REFUSAL)))
+        h.controller.refresh()
+
+        val failed = h.controller.downloads.getValue("srv:m")
+        assertEquals(DownloadedMediaStatus.FAILED, failed.status)
+        assertFalse(failed.waitingForServer)
+        h.controller.retryDownload("srv:m", FakeMediaBackend("srv"))
+        until { h.dms.library.getDownloadedMedia("srv:m")?.status != DownloadedMediaStatus.FAILED.code }
+        assertFalse("retryUnreachable" in downloader.calls)
+    }
+
     // Initial state
 
     @Test
