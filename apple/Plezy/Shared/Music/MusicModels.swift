@@ -26,7 +26,7 @@ final class MusicChromeModel {
     /// Opens the session's track's item menu (the mini-player's long press, right click).
     func openMenu() {
         guard let item = store.item else { return }
-        menu.open(item: item, place: .anywhere, extras: [], playTrailer: nil, onRow: [])
+        menu.open(item: item, place: .anywhere)
     }
 
     /// Mirrors the state and collects the snackbars until the calling task is cancelled.
@@ -49,5 +49,12 @@ extension MenuPlace {
     /// Go to album and Go to artist.
     static var anywhere: MenuPlace {
         MenuPlace(continueWatching: false, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil)
+    }
+}
+
+extension MediaMenu {
+    /// Opens `item`'s menu with the shared menu's entries alone.
+    func open(item: MediaItem, place: MenuPlace) {
+        open(item: item, place: place, extras: [], playTrailer: nil, onRow: [])
     }
 }

@@ -52,13 +52,7 @@ struct CollectionScreen: View {
             )
             // Its downloads deleted, the folder is gone: back to where it was opened from.
             .leavesWhenGone(state.gone, route: route, app: app)
-            // While a play queue loads: its title, a spinner and Cancel.
-            .progressSheet(
-                state.launching, isPresented: state.launching != nil, id: "launching.dialog",
-                cancel: SheetAction(title: T.shared.common.cancel, id: "launching.cancel", action: model.store.cancelLaunch)
-            ) {
-                ProgressView().largeSpinner()
-            }
+            .launchingSheet(state.launching, onCancel: model.store.cancelLaunch)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("collection.screen")
             .task { await model.state.observe() }
@@ -94,10 +88,7 @@ struct CollectionScreen: View {
                             if let item = model.store.item(cardId: card.id) {
                                 app.session.mediaActions.menu.open(
                                     item: item,
-                                    place: MenuPlace(continueWatching: false, collectionId: collectionId, seriesId: nil, albumId: nil, artistId: nil),
-                                    extras: [],
-                                    playTrailer: nil,
-                                    onRow: []
+                                    place: MenuPlace(continueWatching: false, collectionId: collectionId, seriesId: nil, albumId: nil, artistId: nil)
                                 )
                             }
                         },

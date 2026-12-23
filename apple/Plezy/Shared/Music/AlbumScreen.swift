@@ -112,7 +112,7 @@ private struct AlbumTracks: View {
                         isCurrent: row.globalKey == state.playingKey, playing: state.playing,
                         onMenu: {
                             guard let item = store.track(index: Int32(index)) else { return }
-                            menu.open(item: item, place: store.menuPlace, extras: [], playTrailer: nil, onRow: [])
+                            menu.open(item: item, place: store.menuPlace)
                         },
                         id: "music.track.\(index)"
                     ) { store.playFrom(index: Int32(index)) }

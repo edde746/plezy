@@ -467,10 +467,7 @@ private struct CustomThemeSlotPanel: View {
                 HsvValues(
                     hsv: Binding(
                         get: {
-                            SettingsHsv(
-                                hue: Double(state.hue), saturation: Double(state.saturation),
-                                brightness: Double(state.brightness), opacity: Double(state.opacity)
-                            )
+                            SettingsHsv(Hsv(hue: state.hue, saturation: state.saturation, value: state.brightness, alpha: state.opacity))
                         },
                         set: {
                             store.setHsv(
