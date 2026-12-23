@@ -946,16 +946,15 @@ fun SheetOption(
 /**
  * One option of a [ChoiceMenu]: its [label], a [detail] line (a catalog's addon), and whether it is [selected];
  * [leading] goes before the label (a catalog source's logo), else its [icon]. [heading]: the heading of the group it
- * starts, after a divider (a sort's fields under Sort By, after its directions; empty: the divider alone). [contentLabel], [contentDetail]:
- * whether [label], [detail] is content text (an addon's or a person's), which takes its direction from its first
- * letter ([contentDirection]). [probe]: its harness name, in place of the menu's `<probe>.option.<i>`.
+ * starts, after a divider (a sort's fields under Sort By, after its directions; empty: the divider alone).
+ * [contentDetail]: whether [detail] is content text (an addon's or a person's), which takes its direction from its
+ * first letter ([contentDirection]). [probe]: its harness name, in place of the menu's `<probe>.option.<i>`.
  */
 @Immutable
 class MenuChoice(
     val label: String,
     val selected: Boolean,
     val detail: String? = null,
-    val contentLabel: Boolean = false,
     val contentDetail: Boolean = false,
     val leading: (@Composable () -> Unit)? = null,
     val icon: ImageVector? = null,
@@ -970,9 +969,7 @@ class MenuChoice(
  * through; a focused option already on screen and clear of the fades doesn't scroll it ([StayInViewSpec]), and it opens
  * at its top, scrolled to the selected option only when that is off screen. Fades over its top and bottom while it holds
  * more there ([scrollEdgeFades]), which a focused option is kept clear of. Picking an option calls [onPick] and closes
- * it, unless [closeOnPick] is false (a multi-select filter's options are toggled). Harness names: `[probe].option.<i>`,
- * or the option's own ([MenuChoice.probe]). [contentTitle]: whether [title] is content text (an addon's or a person's),
- * which takes its direction from its first letter ([contentDirection]).
+ * it. Harness names: `[probe].option.<i>`, or the option's own ([MenuChoice.probe]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -983,21 +980,19 @@ fun ChoiceMenu(
     choices: List<MenuChoice>,
     onPick: (Int) -> Unit,
     probe: String,
-    closeOnPick: Boolean = true,
-    contentTitle: Boolean = false,
 ) {
     var mounted by remember { mutableStateOf(expanded) }
     if (expanded) mounted = true
     if (!mounted) return
     val pick = { index: Int ->
         onPick(index)
-        if (closeOnPick) onDismiss()
+        onDismiss()
     }
     val lastGroup = choices.indexOfLast { it.heading != null }.coerceAtLeast(0)
     val selectedIndex = (lastGroup until choices.size).firstOrNull { choices[it].selected } ?: choices.indexOfFirst { it.selected }.coerceAtLeast(0)
     if (!menusAnchored()) {
         val initial = remember { FocusRequester() }
-        PlezySheet(onDismiss = onDismiss, title = title, visible = expanded, initialFocus = initial, probe = "$probe.sheet", contentTitle = contentTitle) {
+        PlezySheet(onDismiss = onDismiss, title = title, visible = expanded, initialFocus = initial, probe = "$probe.sheet") {
             val list = rememberLazyListState()
             // The first layout shows the list from its top: the sheet focuses the selected option if it is on screen,
             // else this scrolls to it and focuses it.
@@ -1031,7 +1026,6 @@ fun ChoiceMenu(
                                 selected = choice.selected,
                                 detail = choice.detail,
                                 icon = choice.icon,
-                                contentLabel = choice.contentLabel,
                                 contentDetail = choice.contentDetail,
                                 leading = choice.leading,
                                 modifier = Modifier
@@ -1045,7 +1039,7 @@ fun ChoiceMenu(
         }
         return
     }
-    // A pick that closes the dropdown closes it first and acts once its popup has gone, as an item menu's does
+    // A pick closes the dropdown first and acts once its popup has gone, as an item menu's does
     // ([SectionedItemMenu]).
     val picked = remember { PendingPick() }
     PlezyDropdownMenu(expanded = expanded && !picked.closing, onDismiss = onDismiss) {
@@ -1058,12 +1052,11 @@ fun ChoiceMenu(
             }
             PlezyMenuItem(
                 choice.label,
-                onClick = { if (closeOnPick) picked.close { pick(index) } else onPick(index) },
+                onClick = { picked.close { pick(index) } },
                 selected = choice.selected,
                 choice = true,
                 detail = choice.detail,
                 icon = choice.icon,
-                contentLabel = choice.contentLabel,
                 contentDetail = choice.contentDetail,
                 leading = choice.leading,
                 modifier = Modifier

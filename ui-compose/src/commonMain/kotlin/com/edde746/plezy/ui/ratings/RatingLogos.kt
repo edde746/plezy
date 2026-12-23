@@ -78,9 +78,9 @@ fun RatingBadge(badge: InlineRatingBadge, mark: Dp, style: TextStyle, color: Col
     }
 }
 
-/** [service]'s mark, [size] square, in [tint]: a rating sheet's row, a Services list's entry. */
+/** [service]'s mark, [size] square, in the content colour: a rating sheet's row, a Services list's entry. */
 @Composable
-fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp = 20.dp, tint: Color = LocalContentColor.current) {
+fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     val mark = when (service) {
         TrackerService.TRAKT -> RatingLogos.Trakt
         TrackerService.SIMKL -> RatingLogos.Simkl
@@ -88,7 +88,7 @@ fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp
         TrackerService.MYANIMELIST -> RatingLogos.MyAnimeList
         TrackerService.ANILIST -> RatingLogos.AniList
     }
-    TintedMark(mark, modifier.size(size), tint)
+    TintedMark(mark, modifier.size(size), LocalContentColor.current)
 }
 
 /** [backend]'s mark (Plex's chevron, Jellyfin's, Emby's), [size] square, in [tint]. */
