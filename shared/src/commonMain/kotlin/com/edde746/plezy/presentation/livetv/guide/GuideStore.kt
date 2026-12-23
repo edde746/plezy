@@ -746,19 +746,21 @@ class GuideStore(
 
     private fun buildRows(): List<GuideRow> {
         val nowSeconds = nowSeconds()
+        // Airings across the channels start at a few times, and the platform's formatting of one is slow.
+        val startTimes = HashMap<Long, String>()
         val indexByScope = HashMap<String, Int>()
         channels.forEachIndexed { index, channel -> indexByScope.getOrPut(channel.scopeKey) { index } }
         fun row(channel: LiveTvChannel): GuideRow.Channel = GuideRow.Channel(
             channel = channel,
             channelIndex = indexByScope[channel.scopeKey] ?: 0,
             isFavorite = channel.scopeKey in favoriteKeys,
-            programs = programsByScope[channel.scopeKey].orEmpty().mapNotNull { cell(it, nowSeconds) },
+            programs = programsByScope[channel.scopeKey].orEmpty().mapNotNull { cell(it, nowSeconds, startTimes) },
         )
         if (groups.size <= 1) return channels.map(::row)
         return groups.flatMap { group -> listOf(GuideRow.SourceHeader(group.label)) + group.channels.map(::row) }
     }
 
-    private fun cell(program: LiveTvProgram, nowSeconds: Long): GuideProgramCell? {
+    private fun cell(program: LiveTvProgram, nowSeconds: Long, startTimes: MutableMap<Long, String>): GuideProgramCell? {
         val end = windowStart + GuideLayout.WINDOW_SECONDS
         val begins = (program.beginsAt ?: windowStart).coerceIn(windowStart, end)
         val ends = (program.endsAt ?: end).coerceIn(windowStart, end)
@@ -767,7 +769,7 @@ class GuideStore(
         val show = program.grandparentTitle
         val season = program.parentIndex
         val episode = program.index
-        val start = program.beginsAt?.let { clockTime(it, use24HourClock, utcOffset) }
+        val start = program.beginsAt?.let { startTimes.getOrPut(it) { clockTime(it, use24HourClock, utcOffset) } }
         return GuideProgramCell(
             program = program,
             left = left,

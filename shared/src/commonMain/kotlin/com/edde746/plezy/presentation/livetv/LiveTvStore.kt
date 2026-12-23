@@ -711,9 +711,16 @@ class LiveTvStore(
         }
         if (generation != searchGeneration) return
         val nowSeconds = openedAt.epochSeconds
+        val channelsById = HashMap<String, MutableList<LiveTvChannel>>()
+        for (channel in session.channels) {
+            for (id in setOfNotNull(channel.key, channel.identifier)) channelsById.getOrPut(id) { mutableListOf() } += channel
+        }
         session.programs = fetched
             .filter { program -> program.endsAt.let { it == null || it > nowSeconds } }
-            .mapNotNull { program -> session.channels.firstOrNull { liveTvProgramMatchesChannel(program, it) }?.let { SearchProgram(program, it) } }
+            .mapNotNull { program ->
+                val candidates = liveTvNonEmpty(program.channelIdentifier)?.let(channelsById::get)
+                candidates?.firstOrNull { liveTvProgramMatchesChannel(program, it) }?.let { SearchProgram(program, it) }
+            }
             .sortedBy { it.program.beginsAt ?: 0 }
         session.loading = false
         publish()
