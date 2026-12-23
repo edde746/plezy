@@ -233,44 +233,21 @@ class SettingsBackupTest {
         assertEquals(str("stereo"), stored("audio_channel_limit"))
     }
 
-    @Test
-    fun anUnmigratedStereoDownmixExportsAsTheStereoChannelLimit() = runTest {
-        seed("audio_downmix" to "true")
-
-        assertEquals(buildJsonObject { put("audio_channel_limit", entry("string", "stereo")) }, exported(scope = null))
-        assertEquals("true", stored("audio_downmix"))
-    }
-
-    @Test
-    fun unmigratedSkipChoicesExportAsTheirModesWithoutChangingStorage() = runTest {
-        for (introAuto in listOf(true, false)) {
-            clear()
-            seed("auto_skip_intro" to "$introAuto", "auto_skip_credits" to "${!introAuto}")
-
-            assertEquals(skipModes(introAuto), exported(scope = null))
-            assertEquals("$introAuto", stored("auto_skip_intro"))
-            assertEquals("${!introAuto}", stored("auto_skip_credits"))
-        }
-    }
-
     private fun skipModes(introAuto: Boolean) = buildJsonObject {
         put("skip_intro_mode", entry("string", if (introAuto) "auto" else "button"))
         put("skip_credits_mode", entry("string", if (introAuto) "button" else "auto"))
     }
 
     @Test
-    fun anOldSkipBackupReplacesEitherFormOfTheTargetsChoice() = runTest {
+    fun anOldSkipBackupReplacesTheTargetsChoice() = runTest {
         for (introAuto in listOf(true, false)) {
-            for (target in listOf("empty", "legacy", "canonical")) {
+            for (target in listOf("empty", "canonical")) {
                 clear()
                 seed("seek_time_small" to "45")
-                when (target) {
-                    "legacy" -> seed("auto_skip_intro" to "${!introAuto}", "auto_skip_credits" to "$introAuto")
-                    "canonical" -> seed(
-                        "skip_intro_mode" to str(if (introAuto) "off" else "auto"),
-                        "skip_credits_mode" to str(if (introAuto) "auto" else "off"),
-                    )
-                }
+                if (target == "canonical") seed(
+                    "skip_intro_mode" to str(if (introAuto) "off" else "auto"),
+                    "skip_credits_mode" to str(if (introAuto) "auto" else "off"),
+                )
 
                 val result = import("auto_skip_intro" to entry("bool", introAuto), "auto_skip_credits" to entry("bool", !introAuto))
 
@@ -281,21 +258,6 @@ class SettingsBackupTest {
                 assertEquals(expected, exported(scope = null), target)
             }
         }
-    }
-
-    @Test
-    fun aCanonicalImportReplacesAnUnmigratedChoice() = runTest {
-        seed("auto_skip_intro" to "true", "auto_skip_credits" to "false")
-        val canonical = buildJsonObject {
-            put("skip_intro_mode", entry("string", "off"))
-            put("skip_credits_mode", entry("string", "auto"))
-        }
-
-        import(file(canonical))
-
-        assertNull(stored("auto_skip_intro"))
-        assertNull(stored("auto_skip_credits"))
-        assertEquals(canonical, exported(scope = null))
     }
 
     @Test
@@ -310,44 +272,23 @@ class SettingsBackupTest {
     }
 
     @Test
-    fun exportPrefersAStoredModeOverAnUnmigratedChoice() = runTest {
-        seed(
-            "auto_skip_intro" to "true",
-            "skip_intro_mode" to str("off"),
-            "auto_skip_credits" to "false",
-            "skip_credits_mode" to str("auto"),
-        )
-
-        assertEquals(
-            buildJsonObject {
-                put("skip_intro_mode", entry("string", "off"))
-                put("skip_credits_mode", entry("string", "auto"))
-            },
-            exported(scope = null),
-        )
-    }
-
-    @Test
     fun settingsTheFileLeavesOutStayAsTheyAre() = runTest {
-        seed("auto_skip_intro" to "true", "auto_skip_credits" to "true", "seek_time_small" to "45")
+        seed("skip_credits_mode" to str("auto"), "seek_time_small" to "45")
 
         import("auto_skip_intro" to entry("bool", false))
 
         assertEquals(str("button"), stored("skip_intro_mode"))
-        assertNull(stored("auto_skip_intro"))
-        assertEquals("true", stored("auto_skip_credits"))
-        assertNull(stored("skip_credits_mode"))
+        assertEquals(str("auto"), stored("skip_credits_mode"))
         assertEquals("45", stored("seek_time_small"))
     }
 
     @Test
-    fun invalidOldEntriesNeitherMigrateNorRemoveTheTargetsChoice() = runTest {
-        seed("auto_skip_intro" to "false", "skip_credits_mode" to str("off"))
+    fun invalidOldEntriesAreSkippedAndKeepTheTargetsChoice() = runTest {
+        seed("skip_credits_mode" to str("off"))
 
         val result = import("auto_skip_intro" to entry("bool", "true"), "auto_skip_credits" to entry("string", true))
 
         assertEquals(ImportResult(0, 2), result)
-        assertEquals("false", stored("auto_skip_intro"))
         assertNull(stored("skip_intro_mode"))
         assertEquals(str("off"), stored("skip_credits_mode"))
     }
@@ -359,25 +300,6 @@ class SettingsBackupTest {
         import("auto_skip_intro" to entry("bool", true), "skip_intro_mode" to entry("bool", false))
 
         assertEquals(str("off"), stored("skip_intro_mode"))
-    }
-
-    @Test
-    fun aFailedWriteRollsBackBothForms() = runTest {
-        for (failAt in listOf("auto_skip_intro", "skip_credits_mode")) {
-            clear()
-            seed("auto_skip_intro" to "true", "auto_skip_credits" to "false", "seek_time_small" to "45")
-            if (failAt == "auto_skip_intro") seed("skip_intro_mode" to str("button"))
-            val before = allDevice()
-            val exportedBefore = exported(scope = null)
-            val prefs = mapOf("skip_intro_mode" to entry("string", "off"), "auto_skip_credits" to entry("bool", true))
-
-            assertFailsWith<IllegalStateException> {
-                import(file(prefs)) { key -> check(key != failAt) { "synthetic write failure" } }
-            }
-
-            assertEquals(before, allDevice(), failAt)
-            assertEquals(exportedBefore, exported(scope = null), failAt)
-        }
     }
 
     // ---- Import ------------------------------------------------------------------------------------------------------
@@ -678,50 +600,10 @@ class SettingsBackupTest {
     // ---- Reset All Settings --------------------------------------------------------------------------------------------
 
     @Test
-    fun resetKeepsAnUnmigratedSkipChoiceAsItsMode() = runTest {
-        for (introAuto in listOf(true, false)) {
-            clear()
-            seed("auto_skip_intro" to "$introAuto", "auto_skip_credits" to "${!introAuto}", "seek_time_small" to "45")
-
-            backup.resetAll()
-
-            assertEquals(str(if (introAuto) "auto" else "button"), stored("skip_intro_mode"))
-            assertEquals(str(if (introAuto) "button" else "auto"), stored("skip_credits_mode"))
-            assertNull(stored("auto_skip_intro"))
-            assertNull(stored("auto_skip_credits"))
-            assertNull(stored("seek_time_small"))
-        }
-    }
-
-    @Test
-    fun resetKeepsAStoredModeWithoutWritingAnAbsentOne() = runTest {
-        seed("skip_intro_mode" to str("off"), "auto_skip_intro" to "true")
-
-        backup.resetAll()
-
-        assertEquals(str("off"), stored("skip_intro_mode"))
-        assertNull(stored("auto_skip_intro"))
-        assertNull(stored("skip_credits_mode"))
-    }
-
-    @Test
-    fun resetClearsAnUnmigratedStereoDownmixInsteadOfRestoringIt() = runTest {
-        seed("audio_downmix" to "true")
-
-        backup.resetAll()
-
-        assertNull(stored("audio_downmix"))
-        assertNull(stored("audio_channel_limit"))
-    }
-
-    @Test
     fun resetRemovesResetSettingsAndOldKeysAndKeepsTheRest() = runTest {
         seed(
             "enable_hdr" to "false",
             "media_version_preferences" to "{}",
-            "buffer_size" to "64",
-            "demuxer_mode" to str("auto"),
-            "buffer_size_migrated_to_auto" to "true",
             "use_season_poster" to "true",
             "mpv_config_entries" to "[]",
             "intro_pattern" to str("intro"),
@@ -733,7 +615,7 @@ class SettingsBackupTest {
         val removed = backup.resetAll()
 
         assertEquals(
-            setOf("enable_hdr", "media_version_preferences", "buffer_size", "demuxer_mode", "buffer_size_migrated_to_auto", "use_season_poster", "mpv_config_entries"),
+            setOf("enable_hdr", "media_version_preferences", "use_season_poster", "mpv_config_entries"),
             removed.toSet(),
         )
         assertEquals(

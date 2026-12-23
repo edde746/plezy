@@ -18,7 +18,7 @@ import com.edde746.plezy.presentation.settings.DeviceFeatures
 /**
  * What this device's display and audio route can do (detected here and reported to
  * shared code): the display's modes and HDR for the output plan, the compressed formats the route takes undecoded for
- * passthrough, and from both, which device settings apply here ([features]).
+ * passthrough, and what Settings reads of both ([features]).
  */
 internal object DeviceOutput {
     /** The default display: its modes (physical size), the current one, and its HDR support (always on where present). */
@@ -30,12 +30,10 @@ internal object DeviceOutput {
     }
 
     /**
-     * The device settings that do something here:
+     * What the display and the audio route do here:
      * - HDR: the display shows HDR and the app can keep a video from it (`SurfaceView.setDesiredHdrHeadroom`, API 35)
      *   on phones and tablets. A TV's HDMI output follows the content by the system's own setting, which an app
      *   can't switch.
-     * - Matching the frame rate: every Android device, whose window's preferred mode switches the display (TVs, and
-     *   phones and tablets whose panels have several rates).
      * - Passthrough: the current audio route takes a compressed surround format undecoded.
      * - Its total memory, which a large Buffer Size is warned against.
      */
@@ -43,9 +41,7 @@ internal object DeviceOutput {
         val display = display(context)
         val memory = ActivityManager.MemoryInfo().also(context.getSystemService(ActivityManager::class.java)::getMemoryInfo)
         return DeviceFeatures(
-            hardwareDecoding = true,
             hdr = !television && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && display?.hdrSupported == true,
-            matchFrameRate = true,
             audioPassthrough = passthroughCodecs(context).isNotEmpty(),
             memoryBytes = memory.totalMem,
         )

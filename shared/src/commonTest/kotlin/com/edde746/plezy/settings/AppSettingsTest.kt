@@ -66,8 +66,9 @@ class AppSettingsTest {
         settings.set(AppSettings.libraryDensity, 5)
         data.store("startup_section", "\"downloads\"")
         val read = listOf(AppSettings.themeMode, AppSettings.libraryDensity, AppSettings.startupSection, AppSettings.focusGlow)
-        assertEquals(listOf(null, 5, StartupSection.DISCOVER, true), settings.values(read))
-        assertEquals(read.map { settings.value(it) }, settings.values(read))
+        val values = settings.values(read)
+        assertEquals(listOf(null, 5, StartupSection.DISCOVER, true), read.map { values[it] })
+        assertEquals(read.map { settings.value(it) }, read.map { values[it] })
     }
 
     @Test

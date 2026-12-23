@@ -12,7 +12,6 @@ import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.classifyPlaybackFailure
-import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.format.isImageSubtitleCodec
 import com.edde746.plezy.format.isTranscodableSubtitleCodec
 import com.edde746.plezy.input.VideoClickAction
@@ -1862,16 +1861,16 @@ class PlaybackSession(
         )
         env.settings.observe(followed).collect { values ->
             val skipping = SkipModes(
-                intros = values[0] as SkipMode,
-                credits = values[1] as SkipMode,
-                autoSkipDelaySeconds = values[2] as Int,
+                intros = values[AppSettings.skipIntroMode],
+                credits = values[AppSettings.skipCreditsMode],
+                autoSkipDelaySeconds = values[AppSettings.autoSkipDelay],
             )
-            val click = VideoClickAction.of(values[3] as Boolean)
-            val rewind = values[4] as Int
-            rememberTrackSelections = values[5] as Boolean
-            val autoplay = values[6] as Boolean
-            val countdown = values[7] as Int
-            val chapterMarks = values[8] as Boolean
+            val click = VideoClickAction.of(values[AppSettings.clickVideoTogglesPlayback])
+            val rewind = values[AppSettings.rewindOnResume]
+            rememberTrackSelections = values[AppSettings.rememberTrackSelections]
+            val autoplay = values[AppSettings.autoPlayNextEpisode]
+            val countdown = values[AppSettings.playNextCountdown]
+            val chapterMarks = values[AppSettings.showChapterMarkersOnTimeline]
             val follow = { info: SessionInfo ->
                 info.copy(
                     skipping = skipping,

@@ -5,7 +5,6 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.settings.DolbyVisionConversion
-import com.edde746.plezy.data.settings.SettingRange
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.lang.LanguageTags
 import com.edde746.plezy.model.EpisodePosterMode
@@ -40,15 +39,24 @@ object AppSettings {
     private fun bool(key: String, default: Boolean, policy: SettingPolicy) =
         AppSetting(key, default, Boolean.serializer(), policy = policy)
 
-    private fun int(key: String, default: Int, policy: SettingPolicy, range: IntRange? = null): AppSetting<Int> {
-        val normalize: (Int) -> Int = range?.let { r -> { v: Int -> v.coerceIn(r) } } ?: { v: Int -> v }
-        return AppSetting(key, default, Int.serializer(), normalize, policy)
-    }
+    /** A whole number in [bounds]; with [clamp], one outside them is stored and read as the nearest end. */
+    private fun int(key: String, default: Int, policy: SettingPolicy, bounds: IntRange? = null, clamp: Boolean = false) = AppSetting(
+        key,
+        default,
+        Int.serializer(),
+        { if (clamp && bounds != null) it.coerceIn(bounds) else it },
+        policy,
+        bounds?.let { it.first.toDouble()..it.last.toDouble() },
+    )
 
-    private fun double(key: String, default: Double, policy: SettingPolicy, range: ClosedFloatingPointRange<Double>? = null): AppSetting<Double> {
-        val normalize: (Double) -> Double = range?.let { r -> { v: Double -> v.coerceIn(r) } } ?: { v: Double -> v }
-        return AppSetting(key, default, Double.serializer(), normalize, policy)
-    }
+    /** [int] for a fraction. */
+    private fun double(
+        key: String,
+        default: Double,
+        policy: SettingPolicy,
+        bounds: ClosedFloatingPointRange<Double>,
+        clamp: Boolean = false,
+    ) = AppSetting(key, default, Double.serializer(), { if (clamp) it.coerceIn(bounds) else it }, policy, bounds)
 
     private fun string(key: String, default: String, policy: SettingPolicy) =
         AppSetting(key, default, String.serializer(), policy = policy)
@@ -66,8 +74,7 @@ object AppSettings {
     val VIDEO_ZOOM_RANGE: ClosedFloatingPointRange<Double> = 0.5..2.0
     val LIBRARY_DENSITY_RANGE: IntRange = 1..5
     val AUTOMOTIVE_UI_SCALE_RANGE: ClosedFloatingPointRange<Double> = 1.0..2.0
-    val SUBTITLE_BACKGROUND_RANGE = SettingRange(0, 100)
-    val CACHE_SIZE_RANGE = SettingRange(16, 4096)
+    val CACHE_SIZE_RANGE: IntRange = 16..4096
     const val AUTOMOTIVE_UI_SCALE_DEFAULT: Double = 1.35
 
     // ---- General and advanced --------------------------------------------------------------------------------------
@@ -125,7 +132,7 @@ object AppSettings {
     val viewMode = setting("view_mode", ViewMode.GRID, ViewMode.serializer(), R_E)
 
     /** Library card density, 1 (most compact) to 5 (most comfortable). */
-    val libraryDensity = int("library_density", 3, R_E, LIBRARY_DENSITY_RANGE)
+    val libraryDensity = int("library_density", 3, R_E, LIBRARY_DENSITY_RANGE, clamp = true)
 
     /** The gap between grid cards; null while unset ([defaultGridSpacing]). */
     val gridSpacing = AppSetting<GridSpacing?>("grid_spacing", null, GridSpacing.serializer().nullable, policy = R_E)
@@ -137,6 +144,7 @@ object AppSettings {
         Double.serializer().nullable,
         { it?.coerceIn(AUTOMOTIVE_UI_SCALE_RANGE) },
         R_E,
+        AUTOMOTIVE_UI_SCALE_RANGE,
     )
 
     val showHeroSection = bool("show_hero_section", true, R_E)
@@ -187,19 +195,19 @@ object AppSettings {
 
     /** The player's read-ahead buffer in MiB, or `null` for Auto: the size the engine picks for the device (`PlaybackOptions`). */
     val cacheSizeMegabytes = AppSetting<Int?>(
-        "playback.cacheSizeMegabytes", null, Int.serializer().nullable, { value -> value?.let(CACHE_SIZE_RANGE::clamp) }, R_E,
+        "playback.cacheSizeMegabytes", null, Int.serializer().nullable, { value -> value?.coerceIn(CACHE_SIZE_RANGE) }, R_E,
     )
 
     /** Linux's native video plane: who tone-maps HDR. */
     val hdrToneMapping = setting("hdr_tone_mapping", HdrToneMapping.COMPOSITOR, HdrToneMapping.serializer(), R_E)
-    val seekTimeSmall = int("seek_time_small", 10, R_E)
-    val seekTimeLarge = int("seek_time_large", 30, R_E)
+    val seekTimeSmall = int("seek_time_small", 10, R_E, 1..120)
+    val seekTimeLarge = int("seek_time_large", 30, R_E, 1..120)
 
     /** Seconds playback goes back when it resumes. */
-    val rewindOnResume = int("rewind_on_resume", 0, E)
+    val rewindOnResume = int("rewind_on_resume", 0, E, 0..10)
 
     /** The sleep timer's minutes. */
-    val sleepTimerDuration = int("sleep_timer_duration", 30, R_E)
+    val sleepTimerDuration = int("sleep_timer_duration", 30, R_E, 5..240)
 
     /** Milliseconds; the global value of the sync offset scope ([syncOffsetScope]). */
     val audioSyncOffset = int("audio_sync_offset", 0, R_E)
@@ -209,7 +217,7 @@ object AppSettings {
     val subtitleSearchLanguage = nullableString("subtitle_search_language", R_E)
 
     /** The video player's volume, 0 to 300 (up to [maxVolume]). */
-    val volume = double("volume", 100.0, R_E)
+    val volume = double("volume", 100.0, R_E, 0.0..300.0)
 
     /** The player's rotation lock (phones and tablets). */
     val rotationLocked = bool("rotation_locked", true, E)
@@ -226,7 +234,7 @@ object AppSettings {
     val forceSkipMarkerFallback = bool("force_skip_marker_fallback", false, E)
 
     /** Seconds the skip button counts down in [SkipMode.AUTO]. */
-    val autoSkipDelay = int("auto_skip_delay", 5, E)
+    val autoSkipDelay = int("auto_skip_delay", 5, E, 1..30)
 
     /** Chapter-title patterns, matched case-insensitively. */
     val introPattern = string("intro_pattern", PlaybackExtras.DEFAULT_INTRO_PATTERN, E)
@@ -245,7 +253,7 @@ object AppSettings {
     val matchDynamicRange = bool("match_dynamic_range", false, E)
 
     /** Seconds playback waits after the display switched modes. */
-    val displaySwitchDelay = int("display_switch_delay", 0, E, 0..10)
+    val displaySwitchDelay = int("display_switch_delay", 0, E, 0..10, clamp = true)
 
     val dvConversionMode = setting("dv_conversion_mode", DolbyVisionConversion.AUTO, DolbyVisionConversion.serializer(), R_E)
 
@@ -268,14 +276,14 @@ object AppSettings {
     val shuffleStartsFromBeginning = bool("shuffle_starts_from_beginning", false, R_E)
 
     /** Seconds the Play Next prompt counts down; 0 starts the next episode at once. */
-    val playNextCountdown = int("play_next_countdown", 5, R_E, 0..30)
+    val playNextCountdown = int("play_next_countdown", 5, R_E, 0..30, clamp = true)
     val gestureBrightnessSwipe = bool("gesture_brightness_swipe", true, R_E)
     val gestureVolumeSwipe = bool("gesture_volume_swipe", true, R_E)
     val gesturePinchToZoom = bool("gesture_pinch_to_zoom", true, R_E)
     val rememberBrightnessLevel = bool("remember_brightness_level", false, R_E)
 
     /** The brightness the swipe gesture last settled on, 0 to 1; -1 while never set. */
-    val rememberedBrightnessLevel = double("remembered_brightness_level", -1.0, R)
+    val rememberedBrightnessLevel = double("remembered_brightness_level", -1.0, R, -1.0..1.0)
 
     /** Its earlier releases' `deinterlace` toggle migrates ([legacyBoolEnums]). */
     val deinterlaceMode = setting("deinterlace_mode", DeinterlaceMode.OFF, DeinterlaceMode.serializer(), R_E)
@@ -313,11 +321,11 @@ object AppSettings {
 
     // ---- Player options remembered (ScopedPlayerPrefs) ---------------------------------------------------------------
 
-    val defaultPlaybackSpeed = double("default_playback_speed", 1.0, R_E, PLAYBACK_SPEED_RANGE)
+    val defaultPlaybackSpeed = double("default_playback_speed", 1.0, R_E, PLAYBACK_SPEED_RANGE, clamp = true)
 
     /** The box fit: 0 contain, 1 cover, 2 fill. */
     val defaultBoxFitMode = setting("default_box_fit_mode", VideoFit.CONTAIN, VideoFitIndexSerializer, R_E)
-    val defaultVideoZoom = double("default_video_zoom", 1.0, R_E, VIDEO_ZOOM_RANGE)
+    val defaultVideoZoom = double("default_video_zoom", 1.0, R_E, VIDEO_ZOOM_RANGE, clamp = true)
     val playbackSpeedScope = setting("playback_speed_scope", PlayerSettingScope.GLOBAL, PlayerSettingScope.serializer(), R_E)
     val shaderPresetScope = setting("shader_preset_scope", PlayerSettingScope.GLOBAL, PlayerSettingScope.serializer(), R_E)
     val boxFitScope = setting("box_fit_scope", PlayerSettingScope.GLOBAL, PlayerSettingScope.serializer(), R_E)
@@ -353,24 +361,24 @@ object AppSettings {
     val audioOutputDevice = string("audio_output_device", "auto", R)
 
     /** The most the volume goes to, in percent. */
-    val maxVolume = int("max_volume", 100, R_E, 100..300)
-    val downmixCenterBoost = int("downmix_center_boost", 0, R_E, 0..12)
+    val maxVolume = int("max_volume", 100, R_E, 100..300, clamp = true)
+    val downmixCenterBoost = int("downmix_center_boost", 0, R_E, 0..12, clamp = true)
     val musicQualityPreset = setting("music_quality_preset", AudioQualityPreset.ORIGINAL, audioQualitySerializer, E)
 
     /** The music player's volume, 0 to 100, apart from the video player's. */
-    val musicVolume = double("music_volume", 100.0, R_E)
+    val musicVolume = double("music_volume", 100.0, R_E, 0.0..100.0)
 
     /** The last music session comes back paused as the app opens. */
     val resumeMusicOnLaunch = bool("resume_music_on_launch", true, R_E)
 
     // ---- Subtitles ---------------------------------------------------------------------------------------------------
 
-    val subtitleFontSize = int("subtitle_font_size", 38, R_E)
+    val subtitleFontSize = int("subtitle_font_size", 38, R_E, 10..80)
     val subtitleTextColor = string("subtitle_text_color", "#FFFFFF", R_E)
-    val subtitleBorderSize = int("subtitle_border_size", 3, R_E)
+    val subtitleBorderSize = int("subtitle_border_size", 3, R_E, 0..5)
     val subtitleBorderColor = string("subtitle_border_color", "#000000", R_E)
     val subtitleBackgroundColor = string("subtitle_background_color", "#000000", R_E)
-    val subtitleBackgroundOpacity = AppSetting("subtitle_background_opacity", 0, Int.serializer(), SUBTITLE_BACKGROUND_RANGE::clamp, R_E)
+    val subtitleBackgroundOpacity = int("subtitle_background_opacity", 0, R_E, 0..100, clamp = true)
     val subAssOverride = setting("sub_ass_override", SubAssOverride.NO, SubAssOverride.serializer(), E)
     val subtitleRenderResolution = setting("subtitle_render_resolution", SubtitleRenderResolution.SCREEN, SubtitleRenderResolution.serializer(), E)
     val subtitleBold = bool("subtitle_bold", false, E)
@@ -380,7 +388,7 @@ object AppSettings {
     val subtitleUseMargins = bool("subtitle_use_margins", true, R_E)
 
     /** mpv's `sub-pos`. */
-    val subtitlePosition = int("subtitle_position", 100, R_E, 0..150)
+    val subtitlePosition = int("subtitle_position", 100, R_E, 0..150, clamp = true)
 
     /**
      * The family plain-text subtitles are drawn in (mpv's `sub-font`), one of this device's fonts, the system's or an
@@ -569,29 +577,6 @@ object AppSettings {
 
     // ---- Validation --------------------------------------------------------------------------------------------------
 
-    /** The range the settings screens offer for a number setting, or null for one without. */
-    fun numericBounds(setting: DeviceSetting<*>): ClosedFloatingPointRange<Double>? = when (setting.key) {
-        "seek_time_small", "seek_time_large" -> 1.0..120.0
-        "rewind_on_resume", "display_switch_delay" -> 0.0..10.0
-        "sleep_timer_duration" -> 5.0..240.0
-        "play_next_countdown" -> 0.0..30.0
-        "auto_skip_delay" -> 1.0..30.0
-        "subtitle_font_size" -> 10.0..80.0
-        "subtitle_border_size" -> 0.0..5.0
-        "subtitle_position" -> 0.0..150.0
-        "subtitle_background_opacity", "music_volume" -> 0.0..100.0
-        "volume" -> 0.0..300.0
-        "max_volume" -> 100.0..300.0
-        "downmix_center_boost" -> 0.0..12.0
-        "default_playback_speed" -> PLAYBACK_SPEED_RANGE
-        "default_box_fit_mode" -> 0.0..2.0
-        "default_video_zoom" -> VIDEO_ZOOM_RANGE
-        "library_density" -> LIBRARY_DENSITY_RANGE.first.toDouble()..LIBRARY_DENSITY_RANGE.last.toDouble()
-        "automotive_ui_scale" -> AUTOMOTIVE_UI_SCALE_RANGE
-        "remembered_brightness_level" -> -1.0..1.0
-        else -> null
-    }
-
     /** Whether [value] is a usable chapter-title pattern: not blank, and a valid case-insensitive regular expression. */
     fun isValidSkipPattern(value: String): Boolean {
         if (value.isBlank()) return false
@@ -605,14 +590,14 @@ object AppSettings {
 
     /**
      * Throws IllegalArgumentException when [value] (the setting's typed value) is one the settings screens would
-     * reject: a number outside [numericBounds], a blank or invalid skip pattern, a subtitle search language without an
+     * reject: a number outside [DeviceSetting.bounds], a blank or invalid skip pattern, a subtitle search language without an
      * ISO 639-1 code, a brightness below 0 but -1, a subtitle colour not `#RRGGBB`, a string list with blank or
      * repeated entries, keyboard shortcuts that aren't well formed or put two actions on one shortcut ([Hotkeys.validate]).
      */
     fun validate(setting: DeviceSetting<*>, value: Any?) {
         if (value is Number) {
             val number = value.toDouble()
-            val bounds = numericBounds(setting)
+            val bounds = setting.bounds
             require(number.isFinite() && (bounds == null || number in bounds)) { "${setting.key}: $value is outside the supported range" }
             require(setting !== rememberedBrightnessLevel || number >= 0 || number == -1.0) {
                 "${setting.key}: brightness is -1 (unset) or in 0..1"

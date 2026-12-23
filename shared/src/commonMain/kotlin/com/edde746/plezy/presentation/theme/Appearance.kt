@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.theme
 
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
+import com.edde746.plezy.data.settings.SettingValues
 import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.settings.AppSettings
@@ -54,22 +55,22 @@ data class AppearanceSettings(
         /** The stored settings now: the first frame paints them, no default flashing first. */
         suspend fun read(settings: DeviceSettingsRepository): AppearanceSettings = of(settings.values(SETTINGS))
 
-        private fun of(values: List<Any?>): AppearanceSettings = AppearanceSettings(
-            themeMode = values[0] as ThemeMode?,
-            customThemePalette = values[1] as CustomThemePalette?,
-            forceTvMode = values[2] as Boolean,
-            showNavBarLabels = values[3] as Boolean,
-            alwaysKeepSidebarOpen = values[4] as Boolean,
-            showExploreTab = values[5] as Boolean,
-            startupSection = values[6] as StartupSection,
-            gridSpacing = values[7] as GridSpacing?,
-            libraryDensity = values[8] as Int,
-            viewMode = values[9] as ViewMode,
-            episodePosterMode = values[10] as EpisodePosterMode,
-            focusGlow = values[11] as Boolean,
-            showHeroSection = values[12] as Boolean,
-            visualEffects = values[13] as VisualEffects,
-            automotiveUiScale = values[14] as Double?,
+        private fun of(values: SettingValues): AppearanceSettings = AppearanceSettings(
+            themeMode = values[AppSettings.themeMode],
+            customThemePalette = values[AppSettings.customThemePalette],
+            forceTvMode = values[AppSettings.forceTvMode],
+            showNavBarLabels = values[AppSettings.showNavBarLabels],
+            alwaysKeepSidebarOpen = values[AppSettings.alwaysKeepSidebarOpen],
+            showExploreTab = values[AppSettings.showExploreTab],
+            startupSection = values[AppSettings.startupSection],
+            gridSpacing = values[AppSettings.gridSpacing],
+            libraryDensity = values[AppSettings.libraryDensity],
+            viewMode = values[AppSettings.viewMode],
+            episodePosterMode = values[AppSettings.episodePosterMode],
+            focusGlow = values[AppSettings.focusGlow],
+            showHeroSection = values[AppSettings.showHeroSection],
+            visualEffects = values[AppSettings.visualEffects],
+            automotiveUiScale = values[AppSettings.automotiveUiScale],
         )
     }
 }

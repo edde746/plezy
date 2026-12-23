@@ -30,7 +30,6 @@ import com.edde746.plezy.playback.output.PlaybackOutput
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.playback.queue.EpisodeQueue
-import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.session.PlaybackEnvironment
 import com.edde746.plezy.playback.session.PlaybackSession
@@ -205,12 +204,10 @@ internal class PlaybackController(
             playbackState = servers.playbackState,
             settings = graph.data.deviceSettings,
             notifier = servers.watchStates,
-            offlineQueue = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
-                servers.offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
-            },
+            offlineQueue = servers.offlineProgress,
             history = servers.playbackHistory,
             trackers = graph.trackers.playback { servers.profiles.active.value?.id },
-            trackerMarks = graph.trackers.watchMarks { servers.profiles.active.value?.id },
+            trackerMarks = servers.trackerMarks,
             videoSessions = videoSessions,
             reportScope = graph.scope,
             sidecars = SidecarFetcher(graph.http),

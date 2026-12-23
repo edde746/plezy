@@ -9,7 +9,7 @@ import java.lang.foreign.ValueLayout
 import java.lang.invoke.MethodHandle
 
 /** Linux's resident set; on Windows the process's working set (`K32GetProcessMemoryInfo`). */
-internal actual fun residentMemoryBytes(): Long? = if (WINDOWS) WindowsMemory.workingSet() else procResidentBytes()
+actual fun residentMemoryBytes(): Long? = if (WINDOWS) WindowsMemory.workingSet() else procResidentBytes()
 
 private val WINDOWS = System.getProperty("os.name").startsWith("Windows")
 
