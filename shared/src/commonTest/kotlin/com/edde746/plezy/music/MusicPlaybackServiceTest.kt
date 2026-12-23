@@ -881,6 +881,62 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun aPauseWhileATrackLoadsOpensItPaused() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2))
+        val gate = h.resolver.gateNextResolve("t2")
+        val next = launch { h.service.next() }
+        h.pump()
+        assertEquals(MusicPlaybackStatus.LOADING, h.state.status)
+
+        h.service.togglePlayPause()
+        gate.release()
+        next.join()
+        h.pump()
+
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+        assertFalse(h.player.state.playing)
+    }
+
+    @Test
+    fun playPressedAfterAPauseWhileLoadingOpensTheTrackPlaying() = musicTest {
+        val h = MusicHarness(this)
+        val gate = h.resolver.gateNextResolve("t1")
+        val start = launch { h.playTracks(listOf(t1, t2)) }
+        h.pump()
+
+        h.service.togglePlayPause()
+        h.service.togglePlayPause()
+        gate.release()
+        start.join()
+        h.pump()
+
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals(listOf(urlFor(t1)), h.player.openedUris)
+    }
+
+    @Test
+    fun aSystemPauseWhileATrackLoadsResumesOnTheSystemsResume() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2))
+        h.service.pause()
+        val gate = h.resolver.gateNextResolve("t2")
+        val next = launch { h.service.next() }
+        h.pump()
+
+        h.controls.send(MediaCommand.SystemPause)
+        gate.release()
+        next.join()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+
+        h.controls.send(MediaCommand.SystemResume)
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
     fun aSystemPauseWithoutTheSystemsResumeStaysPaused() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1))

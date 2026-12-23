@@ -174,6 +174,10 @@ class MusicPlaybackService(
     /** The generation whose replacement open hasn't committed; arm requests wait while an open owns the playlist. */
     private var openingGeneration: Int? = null
 
+    /** Whether that open starts playback once it commits: a pause or play meanwhile changes it. */
+    private var openPlays = false
+    private val opening: Boolean get() = openingGeneration == generation
+
     private var consecutiveFailures = 0
     private var pendingResume: PendingResume? = null
     private var lastPositionPersist: TimeMark? = null
@@ -398,6 +402,7 @@ class MusicPlaybackService(
     private suspend fun openCurrent(generation: Int, play: Boolean = true, initialPosition: Duration? = null) {
         val track = queue.current ?: return
         openingGeneration = generation
+        openPlays = play
         fun current() = generation == this.generation
         var committed: AudioPlayer? = null
         try {
@@ -432,13 +437,13 @@ class MusicPlaybackService(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Music source resolve failed for ${track.id}" }
-                if (current()) handlePlaybackFailure(e, play)
+                if (current()) handlePlaybackFailure(e, openPlays)
                 return
             }
             if (!current() || this.player !== player) return
             currentSource = source
 
-            val shouldPlay = play && playbackAllowed()
+            val shouldPlay = openPlays && playbackAllowed()
             // A restored session's first open resumes at the persisted playhead; any other open discards it.
             val resumeAt = initialPosition ?: consumePendingResume(track)
             try {
@@ -447,18 +452,17 @@ class MusicPlaybackService(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Music open failed for ${track.id}" }
-                if (current()) handlePlaybackFailure(e, play)
+                if (current()) handlePlaybackFailure(e, openPlays)
                 return
             }
             if (!current() || this.player !== player) return
 
-            val started = shouldPlay && playbackAllowed()
-            if (shouldPlay && !started) {
-                player.pause()
+            if (shouldPlay != (openPlays && playbackAllowed())) {
+                if (shouldPlay) player.pause() else player.play()
                 if (!current() || this.player !== player) return
             }
             committed = player
-            setStatus(if (started) MusicPlaybackStatus.PLAYING else MusicPlaybackStatus.PAUSED)
+            setStatus(if (openPlays && playbackAllowed()) MusicPlaybackStatus.PLAYING else MusicPlaybackStatus.PAUSED)
             bindTrackServices(track, source)
         } finally {
             // A stale open never releases a newer one's ownership; only a committed current open arms its successor.
@@ -874,7 +878,7 @@ class MusicPlaybackService(
             MediaCommand.Stop -> spawn { stop() }
             MediaCommand.SystemPause -> {
                 // Music resumes even in the background: background audio is the product.
-                val wasPlaying = player?.state?.isActive ?: false
+                val wasPlaying = if (opening) openPlays else player?.state?.isActive ?: false
                 spawn { pause(PauseOrigin.SYSTEM) }
                 resumeAfterInterruption = wasPlaying
             }
@@ -901,6 +905,11 @@ class MusicPlaybackService(
             return
         }
         if (currentTrack == null) return
+        if (opening) {
+            openPlays = true
+            setStatus(MusicPlaybackStatus.LOADING)
+            return
+        }
         val player = player
         if (player == null) {
             // A parked restored session: the first play opens it at the persisted offset.
@@ -938,7 +947,8 @@ class MusicPlaybackService(
 
     /**
      * Only a [PauseOrigin.CAR] pause is resumed when the restrictions lift, only a [PauseOrigin.SYSTEM] one on the
-     * system's resume: any other pause (the user, a command, the sleep timer) takes both claims away.
+     * system's resume: any other pause (the user, a command, the sleep timer) takes both claims away. A track still
+     * opening opens paused (after the car's pause, as the vehicle then allows).
      */
     private suspend fun pause(origin: PauseOrigin) {
         if (origin != PauseOrigin.CAR) pausedByCarRestriction = false
@@ -946,6 +956,7 @@ class MusicPlaybackService(
             resumeAfterInterruption = false
             if (controlsActive) controls?.userPaused()
         }
+        if (opening && origin != PauseOrigin.CAR) openPlays = false
         val player = player ?: return
         if (currentTrack == null) return
         val generation = generation
@@ -958,6 +969,7 @@ class MusicPlaybackService(
         !disposed && currentTrack != null && generation == this.generation && this.player === player
 
     override suspend fun togglePlayPause() {
+        if (opening) return if (openPlays) pause() else play()
         val player = player
         if (player == null) {
             if (currentTrack != null) play()
@@ -1338,7 +1350,7 @@ class MusicPlaybackService(
             carResumeInFlight = false
         }
         if (disposed) return
-        if (isPlaying || failed) {
+        if (isPlaying || opening || failed) {
             // A refused play would spin straight back here: the track is left for the user.
             pausedByCarRestriction = false
             return
