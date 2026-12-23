@@ -29,8 +29,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -305,11 +308,11 @@ class SimklCatalogSourceTest {
         }
         val ids = CatalogItemIds(simkl = 1, slug = "response-only", imdb = "tt1375666", tmdb = 27205)
 
+        source.ensureWatchlistLoaded()
+        service.requests.clear()
         source.addToWatchlist(MediaKind.MOVIE, ids)
         source.removeFromWatchlist(MediaKind.MOVIE, ids)
 
-        source.ensureWatchlistLoaded()
-        service.requests.clear()
         // The removal re-reads Plan to Watch before touching history.
         assertEquals(
             listOf("/sync/add-to-list", "/sync/all-items/all/plantowatch", "/sync/history/remove"),
@@ -320,6 +323,19 @@ class SimklCatalogSourceTest {
         assertEquals(parse("""{"simkl":1,"imdb":"tt1375666","tmdb":27205}"""), added["ids"])
         val removed = service.requests.last().json()["movies"]!!.jsonArray.single().jsonObject
         assertEquals(setOf("ids"), removed.keys)
+    }
+
+    @Test
+    fun anAddSimklAnswersAsNotFoundFails() = runTest {
+        val (_, source) = source { request ->
+            if (request.path == "/sync/all-items/all/plantowatch") json(ALL_ITEMS)
+            else json("""{"added":{"movies":[],"shows":[]},"not_found":{"movies":[{"ids":{"tmdb":424242}}],"shows":[]}}""", 201)
+        }
+        source.ensureWatchlistLoaded()
+
+        assertFailsWith<TrackerException.Unsupported> { source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)) }
+
+        assertEquals(false, source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)))
     }
 
     @Test

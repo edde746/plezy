@@ -16,6 +16,7 @@ import com.edde746.plezy.catalog.flexibleDouble
 import com.edde746.plezy.catalog.flexibleInt
 import com.edde746.plezy.catalog.obj
 import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.requireFound
 import com.edde746.plezy.catalog.string
 import dev.edde746.trackers.ApiBody
 import dev.edde746.trackers.TrackerApiClient
@@ -90,7 +91,8 @@ class MdblistCatalogSource internal constructor(private val api: TrackerApiClien
         }
         require(entry.isNotEmpty()) { "MDBList watchlist mutation requires an external id" }
         val body = buildJsonObject { put(if (kind == MediaKind.SHOW) "shows" else "movies", JsonArray(listOf(entry))) }
-        api.post(if (add) "/watchlist/items/add" else "/watchlist/items/remove", ApiBody.json(body))
+        val answer = api.post(if (add) "/watchlist/items/add" else "/watchlist/items/remove", ApiBody.json(body))
+        if (add) answer.requireFound(TrackerService.MDBLIST)
     }
 
     override fun dispose() = disposeWatchlistMachinery()

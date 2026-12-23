@@ -28,6 +28,8 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.catalog.body
 import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.requireFound
+import com.edde746.plezy.trackers.ids.KeyedLoads
 import dev.edde746.trackers.ApiBody
 import dev.edde746.trackers.SimklApiClient
 import io.ktor.http.encodeURLParameter
@@ -250,6 +252,7 @@ class SimklCatalogSource internal constructor(
             item.kind == MediaKind.MOVIE -> SimklCatalogType.MOVIES
             else -> SimklCatalogType.TV
         }
+                .requireFound(api.service)
     }
 
     /** Anime ids seen in any response, so a detail request picks the anime endpoint. */
