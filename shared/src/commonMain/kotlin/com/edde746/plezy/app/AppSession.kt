@@ -1674,14 +1674,15 @@ class AppSession(
     /**
      * Casting: allowed here as the setting says, its default following the layout (a phone in Force TV mode is a TV).
      * Where the system takes back a suspended app's sockets ([AppPlatform.reclaimsSocketsInBackground]) the receiver
-     * listens only in the foreground, on a new socket for each return; its linked senders stay.
+     * listens only in the foreground, on a new socket for each return; elsewhere it does so anew as the network goes and
+     * comes back, since an announcement holds the addresses it was made on. Its linked senders stay.
      */
     private val cast = AppCast(
         graph, platform, servers, playbacks, music, navigator,
         allowed = combine(graph.data.deviceSettings.observe(AppSettings.allowCasting), appearance) { stored, shown ->
             AppSettings.castingAllowed(stored, shown.formFactor)
         },
-        listening = if (platform.reclaimsSocketsInBackground) graph.foregroundVisit else flowOf(Unit),
+        listening = if (platform.reclaimsSocketsInBackground) graph.foregroundVisit else graph.network.map { it.online },
         setMusicServer = { server ->
             castMusicServer = server
             music.persistsSession = server == null

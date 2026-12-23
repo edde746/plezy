@@ -17,37 +17,29 @@ import kotlinx.coroutines.flow.conflate
 
 /**
  * [CastDiscovery] over JmDNS on the desktop. A JmDNS responder binds one address, so there is one per IPv4 address of
- * every interface that is up (loopback and link-local addresses aside). The advertising ones are created on first use
- * and kept for the process; each browse makes its own and closes them when it ends: a listener added to a responder
- * that has run a while finds only what that responder announces itself (seen on Windows), while a new responder
- * queries the network. Every JmDNS call runs on one background thread: creating, closing a responder and registering
- * a service block.
+ * every interface that is up (loopback and link-local addresses aside). Each advert and each browse makes its own, for
+ * the addresses the computer has then, and closes them when it ends: a listener added to a responder that has run a
+ * while finds only what that responder announces itself (seen on Windows), while a new responder queries the network.
+ * Every JmDNS call runs on one background thread: creating, closing a responder and registering a service block.
  */
 class JmdnsCastDiscovery : CastDiscovery {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "cast-discovery").apply { isDaemon = true } }
 
-    /** Read on [worker] only. */
-    private val responders: List<JmDNS> by lazy { createResponders() }
-
     override fun advertise(instance: String, port: Int, txt: Map<String, String>): AutoCloseable {
-        val registered = ArrayList<Pair<JmDNS, ServiceInfo>>()
+        // Read on [worker] only.
+        var responders: List<JmDNS> = emptyList()
         worker.execute {
+            responders = createResponders()
             for (responder in responders) {
-                val info = ServiceInfo.create(TYPE, instance, port, 0, 0, txt)
                 try {
-                    responder.registerService(info)
-                    registered += responder to info
+                    responder.registerService(ServiceInfo.create(TYPE, instance, port, 0, 0, txt))
                 } catch (e: IOException) {
                     Log.w(TAG, e) { "Advertising $instance on ${responder.inetAddress} failed" }
                 }
             }
         }
-        return AutoCloseable {
-            worker.execute {
-                registered.forEach { (responder, info) -> responder.unregisterService(info) }
-                registered.clear()
-            }
-        }
+        // Closing a responder takes its services off the network.
+        return AutoCloseable { worker.execute { responders.forEach(::close) } }
     }
 
     override fun localAddresses(): Set<String> = interfaceAddresses()
@@ -104,11 +96,7 @@ class JmdnsCastDiscovery : CastDiscovery {
             worker.execute {
                 browsers.forEach { browser ->
                     browser.removeServiceListener(TYPE, listener)
-                    try {
-                        browser.close()
-                    } catch (e: IOException) {
-                        Log.d(TAG, e) { "Closing a browsing responder failed" }
-                    }
+                    close(browser)
                 }
             }
         }
@@ -125,6 +113,12 @@ class JmdnsCastDiscovery : CastDiscovery {
                 Log.w(TAG, e) { "No mDNS responder on $address" }
                 null
             }
+        }
+
+        fun close(responder: JmDNS) = try {
+            responder.close()
+        } catch (e: IOException) {
+            Log.d(TAG, e) { "Closing the mDNS responder on ${responder.inetAddress} failed" }
         }
 
         fun localAddresses(): List<Inet4Address> = try {
