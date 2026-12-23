@@ -54,6 +54,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.metadata.QuickTagStore
 import com.edde746.plezy.presentation.metadata.TagEditStore
 import com.edde746.plezy.presentation.metadata.TagEditUiState
+import com.edde746.plezy.presentation.settings.civilDate
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.GroupRow
@@ -107,7 +108,7 @@ internal fun DateDialog(dialog: EditorDialog.Date, onSave: (Int, Int, Int) -> Un
                 dialog.saveLabel,
                 {
                     picker.selectedDateMillis?.let { millis ->
-                        val (y, m, d) = civil(Math.floorDiv(millis, MILLIS_PER_DAY))
+                        val (y, m, d) = civilDate(Math.floorDiv(millis, MILLIS_PER_DAY))
                         onSave(y, m, d)
                     }
                 },
@@ -306,18 +307,4 @@ internal fun epochDay(year: Int, month: Int, day: Int): Long {
     val doy = (153 * mp + 2) / 5 + day - 1
     val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
     return era * 146_097 + doe - 719_468
-}
-
-/** The date of [epochDay] ([epochDay]'s inverse) as (year, month, day). */
-internal fun civil(epochDay: Long): Triple<Int, Int, Int> {
-    val z = epochDay + 719_468
-    val era = Math.floorDiv(z, 146_097L)
-    val doe = z - era * 146_097
-    val yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-    val mp = (5 * doy + 2) / 153
-    val day = (doy - (153 * mp + 2) / 5 + 1).toInt()
-    val month = (if (mp < 10) mp + 3 else mp - 9).toInt()
-    val year = (yoe + era * 400 + if (month <= 2) 1 else 0).toInt()
-    return Triple(year, month, day)
 }

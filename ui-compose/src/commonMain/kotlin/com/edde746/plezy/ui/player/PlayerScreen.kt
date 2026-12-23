@@ -550,18 +550,7 @@ private fun BoxScope.PlayerOverlays(
             )
             .playerTouch({ input(it) })
             .videoClicks { input(it) }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type != PointerEventType.Scroll) continue
-                        val change = event.changes.firstOrNull() ?: continue
-                        // Compose reports a notch as 1, wheel-down positive; the store takes pixels, as a notch scrolls 20.
-                        val deltaY = change.scrollDelta.y.toDouble() * WHEEL_NOTCH_PIXELS
-                        if (deltaY != 0.0 && input(InputEvent.Wheel(deltaY))) change.consume()
-                    }
-                }
-            },
+            .wheelToPlayer { input(it) },
     )
 
     // Over the error, above its black: Back and the title stay over it, with no scrim to dim its column.

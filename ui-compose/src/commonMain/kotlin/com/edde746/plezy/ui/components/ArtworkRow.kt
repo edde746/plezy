@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,7 +34,7 @@ import com.edde746.plezy.presentation.layout.ListRowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.adaptive.largeFontScale
-import com.edde746.plezy.ui.onboarding.OnboardingMarks
+import com.edde746.plezy.ui.ratings.BackendLogo
 import com.edde746.plezy.ui.ratings.RatingBadge
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
@@ -190,7 +189,7 @@ fun rowArtworkWidth(shape: CardShape): Dp {
 fun SourceLine(backend: BackendKind, text: String) {
     val tint = PlezyColors.MutedContent
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(OnboardingMarks.backend(backend), contentDescription = null, Modifier.size(14.dp), tint = tint)
+        BackendLogo(backend, size = 14.dp, tint = tint)
         Text(text, style = MaterialTheme.typography.bodySmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
