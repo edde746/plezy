@@ -18,7 +18,6 @@ import kotlin.time.Duration.Companion.seconds
 class ChromeStagesTest {
     @Test
     fun onTvTheControlsStartHiddenThroughTheLoadingUntilAPressRaisesThem() = playerTest(InputProfile.TV) {
-        assertTrue(state.chromeHiddenAtStart)
         assertEquals(PlaybackStatus.OPENING, state.status)
         assertFalse(state.controlsVisible)
         playing()
@@ -33,7 +32,6 @@ class ChromeStagesTest {
 
     @Test
     fun withAPointerOrTouchTheControlsStartUp() = playerTest(InputProfile.TOUCH) {
-        assertFalse(state.chromeHiddenAtStart)
         assertTrue(state.controlsVisible)
     }
 

@@ -31,7 +31,6 @@ import kotlin.time.TimeMark
  * @param scan Apple TV's continuous fast forward or rewind running ([PlayerCommand.Scan]); null when none runs.
  * @param subtitleTracks starts with the "Off" entry; the subtitle's row is [TrackItem.selected], the second subtitle's
  *   [TrackItem.second] ([PlayerCommand.ToggleSecondSubtitle]).
- * @param speedLabel the current speed ("Normal", "1.5×").
  * @param customSpeed the custom speed's control ([PlayerMenu.CUSTOM_SPEED]) at the current speed.
  * @param episodes the controls' previous and next episode buttons, for an episode of a series; null for a movie.
  * @param options the player's options ([PlayerMenu.OPTIONS]), in order: the speed, the zoom, version and quality (with
@@ -89,7 +88,6 @@ import kotlin.time.TimeMark
  * @param alwaysOnTop the always-on-top button's state on Windows and Linux; null elsewhere.
  * @param settingsHighlighted the settings button is drawn amber: the picture is zoomed or a shader runs.
  * @param sleepTimer the active sleep timer's banner in its sheet; null while none runs.
- * @param chromeHiddenAtStart the controls start hidden (on TV, the first D-pad press raises them).
  * @param videoFit the aspect button: the picture's fit ([PlayerOption.value] its name) and its choices, which the button
  *   cycles through ([PlayerCommand.SetVideoFit]).
  * @param choice the session's question over the video ([SessionInfo.choice]); null while there is none.
@@ -119,7 +117,6 @@ data class PlayerUiState(
     val audioTracks: List<TrackItem>,
     val subtitleTracks: List<TrackItem>,
     val customSpeed: SpeedControl,
-    val speedLabel: String,
     val subtitleDelay: DelayState,
     val audioDelay: DelayState,
     val volume: VolumeState,
@@ -155,7 +152,6 @@ data class PlayerUiState(
     val alwaysOnTop: Boolean? = null,
     val settingsHighlighted: Boolean = false,
     val sleepTimer: SleepTimerBanner? = null,
-    val chromeHiddenAtStart: Boolean = false,
     val videoFit: PlayerOption? = null,
     val choice: ChoiceState? = null,
     val playbackInfo: PlaybackInfoState? = null,
@@ -518,7 +514,6 @@ data class ScrubState(
  * @param detail the second line: the title when the language took the first, flags (Forced, SDH, Default), codec,
  *   channel layout, External; null when there is nothing to add.
  * @param second a subtitle track showing as the second subtitle, at the top of the picture.
- * @param forced a forced track: the views add the Forced badge.
  */
 data class TrackItem(
     val id: Long?,
@@ -526,7 +521,6 @@ data class TrackItem(
     val detail: String?,
     val selected: Boolean,
     val second: Boolean = false,
-    val forced: Boolean = false,
 )
 
 /**
@@ -732,7 +726,6 @@ data class PlayerOption(
  * @param detail a second line: what a channel limit does.
  * @param delete the command that deletes it (an imported shader), which a view sends once the viewer confirms
  *   ("Delete “Shader”?"); null for an entry that can't be deleted.
- * @param enabled false for a choice that can't be picked (a quality above the source's), drawn dimmed.
  */
 data class OptionChoice(
     val label: String,
@@ -740,7 +733,6 @@ data class OptionChoice(
     val selected: Boolean,
     val command: PlayerCommand,
     val delete: PlayerCommand? = null,
-    val enabled: Boolean = true,
 )
 
 /**

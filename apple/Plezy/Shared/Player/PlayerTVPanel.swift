@@ -399,8 +399,6 @@ private struct MenuCard: View {
                 opened: opened != nil && (entry.command as? PlayerCommandOpenMenu)?.menu == opened,
                 action: entry.perform
             )
-            .disabled(!entry.enabled)
-            .opacity(backdrop && !entry.enabled ? PanelRowStyle.dimmed : 1)
             .focused(focus, equals: .menuItem(offset + index), unless: backdrop)
             .accessibilityIdentifier("player.menu.\(backdrop ? "parent." : "")item.\(offset + index)")
         }

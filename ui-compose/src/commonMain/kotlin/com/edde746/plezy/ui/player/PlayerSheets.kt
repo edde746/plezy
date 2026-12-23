@@ -138,7 +138,6 @@ private fun ChoiceRows(section: String, choices: List<OptionChoice>, focus: Bool
                 .then(if (focus && index == focused) Modifier.focusRequester(initial) else Modifier),
             detail = choice.detail,
             selected = choice.selected,
-            enabled = choice.enabled,
             contentLabel = section == "version",
         )
     }

@@ -823,8 +823,8 @@ private fun ShaderList(option: PlayerOption?, focused: Int, initial: FocusReques
  * scrolls when it doesn't fit: nothing pinned under the tracks takes the list's room, and a list cut by the sheet's edge
  * shows its cut row. A pick is [select]'s command. The selected track takes focus and comes to the list's middle as the
  * menu opens (a forced track the player picked by itself too, however far down), unless [focusSelected] is false (an
- * entry of [footer] takes it). A forced track is badged Forced. With [second] (the subtitles) a row's second action (a
- * long press, a held Select, a right-click or the menu key) shows its track as the second subtitle or takes it away
+ * entry of [footer] takes it). With [second] (the subtitles) a row's second action (a long press, a held Select, a
+ * right-click or the menu key) shows its track as the second subtitle or takes it away
  * ([PlayerCommand.ToggleSecondSubtitle]); the second's row has a "2" badge.
  */
 @Composable
@@ -869,16 +869,7 @@ private fun TrackList(
                 track.selected -> null
                 else -> T.player.track.showAsSecond
             },
-            badge = if (track.second || track.forced) {
-                {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (track.forced) Badge(T.player.track.forced)
-                        if (track.second) SecondBadge(Modifier.layoutProbe("player.menu.item.$index.second"))
-                    }
-                }
-            } else {
-                null
-            },
+            badge = if (track.second) ({ SecondBadge(Modifier.layoutProbe("player.menu.item.$index.second")) }) else null,
         )
     }
 }

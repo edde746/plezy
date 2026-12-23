@@ -126,8 +126,6 @@ struct PlayerMenuContent {
         /// What a long press on the row does (a held Select on Apple TV; the system menus' Second subtitle submenu on
         /// iOS and the Mac, whose entries take none); nil for a row whose long press is a click (not a subtitle's).
         var hold: Hold?
-        /// Off for a choice that can't be picked (a quality above the source's).
-        var enabled = true
         /// What a pick sends to `store` (`perform`): the entry's identity beside what it shows (`NativeMenu.target`).
         let command: any PlayerCommand
         let store: PlayerStore
@@ -188,7 +186,7 @@ struct PlayerMenuContent {
     /// Choices as entries: an option's (its page), a version or a quality.
     static func choices(_ choices: [OptionChoice], store: PlayerStore) -> [Entry] {
         choices.map { choice in
-            Entry(label: choice.label, detail: choice.detail, selected: choice.selected, enabled: choice.enabled, command: choice.command, store: store)
+            Entry(label: choice.label, detail: choice.detail, selected: choice.selected, command: choice.command, store: store)
         }
     }
 
@@ -587,7 +585,7 @@ private struct NativeMenu {
     var imageLabel: String?
     /// Whether the entry is checked, for one that can be; nil for one that can't.
     var checked: Bool?
-    /// Off for an entry that can't be picked (a quality above the source's, a page's "nothing here" line).
+    /// Off for an entry that can't be picked (an option turned off, a page's "nothing here" line).
     var enabled = true
     /// The entry's accessibility identifier on the Mac (UIKit's menu entries take none).
     var identifier = ""
@@ -858,7 +856,6 @@ private struct NativeMenu {
                 systemImage: entry.second ? PlayerMenuContent.secondBadgeSymbol : nil,
                 imageLabel: entry.second ? T.shared.player.track.second : nil,
                 checked: entry.selected,
-                enabled: entry.enabled,
                 identifier: "player.menu.item.\(offset + index)",
                 action: opens ? nil : entry.perform,
                 target: entry.command,

@@ -201,7 +201,7 @@ class PlayerStore(
     private var info: SessionInfo = session.info.value
 
     /**
-     * The controls ([PlayerChrome]); on TV they start hidden ([PlayerUiState.chromeHiddenAtStart]): the loading doesn't
+     * The controls ([PlayerChrome]); on TV they start hidden: the loading doesn't
      * raise them until something shows them. The content strip is part of them: it goes with them when they hide past
      * its hold (the pointer leaving the player). The skip button goes with them as they hide, except their timer's hide
      * in its first seconds.
@@ -3102,7 +3102,6 @@ class PlayerStore(
             audioTracks = audioItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.AUDIO), null, locale)),
             subtitleTracks = subtitleItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.SUBTITLE), selectedSecondSubtitle(), locale)),
             customSpeed = customSpeed(currentSpeed to locale),
-            speedLabel = PlayerText.speed(currentSpeed),
             subtitleDelay = PlayerStates.delay(TrackKind.SUBTITLE, subtitleDelay.resolve(engineState.subtitleDelaySeconds), config),
             audioDelay = PlayerStates.delay(TrackKind.AUDIO, audioDelay.resolve(engineState.audioDelaySeconds), config),
             volume = PlayerStates.volume(volume.resolve(engineState.volume), muted.resolve(engineState.muted), maxVolume),
@@ -3155,7 +3154,6 @@ class PlayerStore(
             osdIcon = osdIcon,
             // With the controls up their Play/Pause already shows the state: a pause brings them up.
             transportFlash = transportFlash.takeUnless { controlsVisible() },
-            chromeHiddenAtStart = config.profile == InputProfile.TV,
             rotationLocked = rotationLocked.takeIf { config.profile == InputProfile.TOUCH },
             alwaysOnTop = alwaysOnTop.takeIf { host.keepsOnTop },
             choice = info.choice?.let { choice ->
