@@ -37,24 +37,24 @@ internal fun activity(
     networkStateGeneration = networkStateGeneration,
 )
 
-/** A reader answering [signals]; it records its calls. */
-internal class FakeBackgroundWorkProbe(var signals: Map<String, Any?> = mapOf("verdict" to "ok", "reasons" to emptyList<String>())) :
-    BackgroundWorkProbe {
+/** A probe's blocked answer for [reasons]. */
+internal fun blocked(vararg reasons: BackgroundWorkReason) = BackgroundWorkStatus(BackgroundWorkVerdict.BLOCKED, reasons.toList(), probed = true)
+
+/** A reader answering [status]; it records its calls. */
+internal class FakeBackgroundWorkProbe(var status: BackgroundWorkStatus = BackgroundWorkStatus(probed = true)) : BackgroundWorkProbe {
     val calls = mutableListOf<String>()
-    val openedTargets = mutableListOf<String>()
-    var gate: CompletableDeferred<Map<String, Any?>>? = null
-    var missing = false
+    val openedTargets = mutableListOf<BackgroundSettingsTarget>()
+    var gate: CompletableDeferred<BackgroundWorkStatus>? = null
     var opens = true
 
-    override suspend fun backgroundWorkSignals(): Map<String, Any?>? {
-        calls += "getBackgroundWorkSignals"
-        if (missing) throw UnsupportedOperationException()
-        return gate?.await() ?: signals
+    override suspend fun backgroundWorkStatus(): BackgroundWorkStatus {
+        calls += "backgroundWorkStatus"
+        return gate?.await() ?: status
     }
 
     override suspend fun openBackgroundSettings(target: BackgroundSettingsTarget): Boolean {
         calls += "openBackgroundSettings"
-        openedTargets += target.id
+        openedTargets += target
         return opens
     }
 }
@@ -64,13 +64,12 @@ internal class MutableClock(var now: Instant) : Clock {
 }
 
 internal fun TestScope.diagnostics(
-    probe: BackgroundWorkProbe,
+    probe: BackgroundWorkProbe?,
     stallDetector: DownloadStallDetector = DownloadStallDetector(),
     networkProbe: suspend () -> Boolean = { true },
     clock: Clock = Clock.System,
-    supported: Boolean = true,
     foreground: MutableStateFlow<Boolean> = MutableStateFlow(true),
-) = BackgroundWorkDiagnosticsService(probe, supported, foreground, networkProbe, backgroundScope, stallDetector, clock)
+) = BackgroundWorkDiagnosticsService(probe, foreground, networkProbe, backgroundScope, stallDetector, clock)
 
 class DownloadStallDetectorTest {
     private val detector = DownloadStallDetector(minimumBackgroundGap = 60.seconds, minimumProgressBytes = 64L * 1024, observationsToConfirm = 2)
@@ -248,8 +247,6 @@ class BackgroundWorkStatusTest {
 class BackgroundWorkDiagnosticsServiceTest {
     private val probe = FakeBackgroundWorkProbe()
 
-    private fun blocked(vararg reasons: String) = mapOf("verdict" to "blocked", "reasons" to reasons.toList())
-
     @Test
     fun aHealthyProbeStaysHealthyButRecordsThatItRan() = runTest {
         val service = diagnostics(probe)
@@ -264,122 +261,65 @@ class BackgroundWorkDiagnosticsServiceTest {
 
     @Test
     fun bindingDownloadActivityPerformsTheColdStartProbe() = runTest {
-        probe.signals = blocked("background_restricted")
+        probe.status = blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED)
         val service = diagnostics(probe)
         val source = { activity() }
 
         service.bindActivitySource(source)
         runCurrent()
 
-        assertEquals(1, probe.calls.count { it == "getBackgroundWorkSignals" })
+        assertEquals(1, probe.calls.count { it == "backgroundWorkStatus" })
         assertTrue(service.status.value.isBlocked)
         service.close()
     }
 
     @Test
     fun unsupportedDevicesNeitherObserveNorProbe() = runTest {
-        val service = diagnostics(probe, supported = false)
+        val service = diagnostics(probe = null)
         val source = { activity() }
 
         service.bindActivitySource(source)
         runCurrent()
 
         assertFalse(service.isSupported)
-        assertTrue(probe.calls.isEmpty())
         assertFalse(service.status.value.probed)
         service.close()
     }
 
     @Test
-    fun parsesABlockedVerdictWithItsReasonsInOrder() = runTest {
-        probe.signals = mapOf(
-            "verdict" to "blocked",
-            "reasons" to listOf("background_restricted", "standby_restricted"),
-            "standbyBucket" to 45,
-            "ignoringBatteryOptimizations" to false,
-        )
+    fun theProbesAnswerIsTheStatus() = runTest {
+        probe.status = blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED, BackgroundWorkReason.STANDBY_RESTRICTED)
+            .copy(standbyBucket = 45, ignoringBatteryOptimizations = false)
         val service = diagnostics(probe)
 
-        val status = service.refresh()
-
-        assertEquals(BackgroundWorkVerdict.BLOCKED, status.verdict)
-        assertEquals(listOf(BackgroundWorkReason.BACKGROUND_RESTRICTED, BackgroundWorkReason.STANDBY_RESTRICTED), status.reasons)
-        assertEquals(45, status.standbyBucket)
-        assertEquals(BackgroundWorkReason.BACKGROUND_RESTRICTED, status.primaryReason)
-    }
-
-    @Test
-    fun aBlockedVerdictWithNoRecognizableReasonIsNotTrusted() = runTest {
-        probe.signals = blocked("some_future_reason")
-        val service = diagnostics(probe)
-
-        val status = service.refresh()
-
-        assertEquals(BackgroundWorkVerdict.OK, status.verdict)
-        assertTrue(status.reasons.isEmpty())
-    }
-
-    @Test
-    fun refusesAnOemUnknownReasonArrivingFromTheReader() = runTest {
-        probe.signals = blocked("oem_unknown")
-        val service = diagnostics(probe)
-
-        val status = service.refresh()
-
-        assertTrue(status.reasons.isEmpty())
-        assertEquals(BackgroundWorkVerdict.OK, status.verdict)
-    }
-
-    @Test
-    fun dataSaverAloneIsDegradedNotBlocked() = runTest {
-        probe.signals = mapOf("verdict" to "degraded", "reasons" to listOf("data_saver"))
-        val service = diagnostics(probe)
-
-        val status = service.refresh()
-
-        assertEquals(BackgroundWorkVerdict.DEGRADED, status.verdict)
-        assertFalse(status.isBlocked)
-        assertFalse(status.isHealthy)
+        assertEquals(probe.status, service.refresh())
+        assertEquals(BackgroundWorkReason.BACKGROUND_RESTRICTED, service.status.value.primaryReason)
     }
 
     @Test
     fun concurrentRefreshesCoalesceIntoASinglePlatformCall() = runTest {
-        val gate = CompletableDeferred<Map<String, Any?>>()
+        val gate = CompletableDeferred<BackgroundWorkStatus>()
         probe.gate = gate
         val service = diagnostics(probe)
 
         val refreshes = List(3) { async { service.refresh() } }
         runCurrent()
-        gate.complete(probe.signals)
+        gate.complete(probe.status)
         refreshes.awaitAll()
 
-        assertEquals(1, probe.calls.count { it == "getBackgroundWorkSignals" })
-    }
-
-    @Test
-    fun aMissingReaderNeverProducesAWarningAndStopsAsking() = runTest {
-        probe.missing = true
-        val service = diagnostics(probe)
-
-        val first = service.refresh()
-        val second = service.refresh()
-
-        assertEquals(BackgroundWorkVerdict.OK, first.verdict)
-        assertFalse(first.probed)
-        assertFalse(second.probed)
-        assertEquals(1, probe.calls.size)
+        assertEquals(1, probe.calls.count { it == "backgroundWorkStatus" })
     }
 
     @Test
     fun anInFlightProbeCompletingAfterClosingIsIgnored() = runTest {
-        val gate = CompletableDeferred<Map<String, Any?>>()
+        val gate = CompletableDeferred<BackgroundWorkStatus>()
         probe.gate = gate
         val service = diagnostics(probe)
 
         val refresh = async { service.refresh() }
         runCurrent()
         service.close()
-        gate.complete(blocked("background_restricted"))
+        gate.complete(blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED))
 
         refresh.await()
         assertFalse(service.status.value.probed)
@@ -415,17 +355,17 @@ class BackgroundWorkDiagnosticsServiceTest {
         assertTrue(service.status.value.reasons.isEmpty())
         assertEquals(BackgroundWorkVerdict.OK, service.status.value.verdict)
         assertFalse(detector.isStalled)
-        assertEquals(2, probe.calls.count { it == "getBackgroundWorkSignals" })
+        assertEquals(2, probe.calls.count { it == "backgroundWorkStatus" })
     }
 
     @Test
-    fun openingSettingsForwardsTheTargetIdTheReaderExpects() = runTest {
+    fun openingSettingsForwardsTheTarget() = runTest {
         val service = diagnostics(probe)
 
         val opened = service.openSettings(BackgroundSettingsTarget.NOTIFICATION_CHANNEL)
 
         assertTrue(opened)
-        assertEquals(listOf("notification_channel"), probe.openedTargets)
+        assertEquals(listOf(BackgroundSettingsTarget.NOTIFICATION_CHANNEL), probe.openedTargets)
     }
 
     @Test
@@ -456,7 +396,7 @@ class BackgroundWorkDiagnosticsServiceTest {
 
     @Test
     fun publishesOnlyWhenTheStatusActuallyChanges() = runTest {
-        probe.signals = blocked("background_restricted")
+        probe.status = blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED)
         val service = diagnostics(probe)
         val seen = mutableListOf<BackgroundWorkStatus>()
         backgroundScope.launch { service.status.collect { seen += it } }

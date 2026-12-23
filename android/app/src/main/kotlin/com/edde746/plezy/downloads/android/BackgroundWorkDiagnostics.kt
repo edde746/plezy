@@ -12,6 +12,9 @@ import android.os.PowerManager
 import android.provider.Settings
 import com.edde746.plezy.downloads.BackgroundSettingsTarget
 import com.edde746.plezy.downloads.BackgroundWorkProbe
+import com.edde746.plezy.downloads.BackgroundWorkReason
+import com.edde746.plezy.downloads.BackgroundWorkStatus
+import com.edde746.plezy.downloads.BackgroundWorkVerdict
 import com.edde746.plezy.log.Log
 
 /**
@@ -31,16 +34,6 @@ internal data class BackgroundWorkSignals(
 
 /** [BackgroundWorkSignals] as a verdict and ordered reasons; free of `Build.VERSION` reads so it tests on the JVM. */
 internal object BackgroundWorkClassifier {
-    const val VERDICT_OK = "ok"
-    const val VERDICT_DEGRADED = "degraded"
-    const val VERDICT_BLOCKED = "blocked"
-
-    const val REASON_BACKGROUND_RESTRICTED = "background_restricted"
-    const val REASON_STANDBY_RESTRICTED = "standby_restricted"
-    const val REASON_DOWNLOAD_CHANNEL_BLOCKED = "download_channel_blocked"
-    const val REASON_NOTIFICATIONS_DISABLED = "notifications_disabled"
-    const val REASON_DATA_SAVER = "data_saver"
-
     /**
      * `STANDBY_BUCKET_RESTRICTED` (API 30) and `STANDBY_BUCKET_NEVER`, as literals so the classifier compiles below
      * those levels. `RARE` (40) isn't one: ordinary disuse reaches it, so it says nothing about a user's restriction.
@@ -48,43 +41,33 @@ internal object BackgroundWorkClassifier {
     const val BUCKET_RESTRICTED = 45
     const val BUCKET_NEVER = 50
 
-    private val blockingReasons = setOf(REASON_BACKGROUND_RESTRICTED, REASON_STANDBY_RESTRICTED)
+    private val blockingReasons = setOf(BackgroundWorkReason.BACKGROUND_RESTRICTED, BackgroundWorkReason.STANDBY_RESTRICTED)
 
     /** Most to least actionable; the UI leads with the first. */
-    fun reasons(signals: BackgroundWorkSignals): List<String> = buildList {
-        if (signals.backgroundRestricted == true) add(REASON_BACKGROUND_RESTRICTED)
-        if (signals.standbyBucket != null && isRestrictedBucket(signals.standbyBucket)) add(REASON_STANDBY_RESTRICTED)
+    fun reasons(signals: BackgroundWorkSignals): List<BackgroundWorkReason> = buildList {
+        if (signals.backgroundRestricted == true) add(BackgroundWorkReason.BACKGROUND_RESTRICTED)
+        if (signals.standbyBucket != null && isRestrictedBucket(signals.standbyBucket)) add(BackgroundWorkReason.STANDBY_RESTRICTED)
         // App-wide denial is more fundamental than a muted channel, and its screen exists before the channel does.
         if (signals.notificationsEnabled == false) {
-            add(REASON_NOTIFICATIONS_DISABLED)
+            add(BackgroundWorkReason.NOTIFICATIONS_DISABLED)
         } else if (signals.downloadChannelBlocked == true) {
-            add(REASON_DOWNLOAD_CHANNEL_BLOCKED)
+            add(BackgroundWorkReason.DOWNLOAD_CHANNEL_BLOCKED)
         }
-        if (signals.dataSaverRestricted == true) add(REASON_DATA_SAVER)
+        if (signals.dataSaverRestricted == true) add(BackgroundWorkReason.DATA_SAVER)
     }
 
-    fun verdict(signals: BackgroundWorkSignals, reasons: List<String> = reasons(signals)): String = when {
-        reasons.any(blockingReasons::contains) -> VERDICT_BLOCKED
-        signals.sdkInt != null && signals.sdkInt >= Build.VERSION_CODES.TIRAMISU && signals.notificationsEnabled == false -> VERDICT_BLOCKED
-        reasons.isNotEmpty() -> VERDICT_DEGRADED
-        else -> VERDICT_OK
+    fun verdict(signals: BackgroundWorkSignals, reasons: List<BackgroundWorkReason>): BackgroundWorkVerdict = when {
+        reasons.any(blockingReasons::contains) -> BackgroundWorkVerdict.BLOCKED
+        signals.sdkInt != null && signals.sdkInt >= Build.VERSION_CODES.TIRAMISU && signals.notificationsEnabled == false -> BackgroundWorkVerdict.BLOCKED
+        reasons.isNotEmpty() -> BackgroundWorkVerdict.DEGRADED
+        else -> BackgroundWorkVerdict.OK
     }
 
     fun isRestrictedBucket(bucket: Int): Boolean = bucket == BUCKET_RESTRICTED || bucket == BUCKET_NEVER
 
-    fun toMap(signals: BackgroundWorkSignals): Map<String, Any?> {
+    fun status(signals: BackgroundWorkSignals): BackgroundWorkStatus {
         val reasons = reasons(signals)
-        return mapOf(
-            "verdict" to verdict(signals, reasons),
-            "reasons" to reasons,
-            "sdkInt" to signals.sdkInt,
-            "backgroundRestricted" to signals.backgroundRestricted,
-            "standbyBucket" to signals.standbyBucket,
-            "notificationsEnabled" to signals.notificationsEnabled,
-            "downloadChannelBlocked" to signals.downloadChannelBlocked,
-            "dataSaverRestricted" to signals.dataSaverRestricted,
-            "ignoringBatteryOptimizations" to signals.ignoringBatteryOptimizations,
-        )
+        return BackgroundWorkStatus(verdict(signals, reasons), reasons, signals.standbyBucket, signals.ignoringBatteryOptimizations, probed = true)
     }
 }
 
@@ -128,7 +111,7 @@ internal object BackgroundSettingsIntents {
  * media downloads; the whitelist state is reported for support logs only.
  */
 internal class BackgroundWorkDiagnostics(private val context: Context) : BackgroundWorkProbe {
-    override suspend fun backgroundWorkSignals(): Map<String, Any?> = BackgroundWorkClassifier.toMap(read())
+    override suspend fun backgroundWorkStatus(): BackgroundWorkStatus = BackgroundWorkClassifier.status(read())
 
     /** Launches the first candidate screen that resolves; false when the device has none (some TV and Fire OS builds). */
     override suspend fun openBackgroundSettings(target: BackgroundSettingsTarget): Boolean {
