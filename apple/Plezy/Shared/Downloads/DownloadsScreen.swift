@@ -10,8 +10,7 @@ import PlezyKit
 /// whose rows' actions are in their ⋯, their context menu and on iOS their swipes (`DownloadTreeView`), or the
 /// downloaded titles as the grid or list of the View mode setting, in library sections, collection folders (a long
 /// press or right click for their menu), albums with their tracks, or tracks; the empty state, with Reset filters while
-/// filters hide everything. A movie, show or season opens its detail from the downloads, a collection folder its offline
-/// collection screen; an episode plays.
+/// filters hide everything. What a title or an album's header opens is the shared core's rule (`openDownloaded`).
 /// Feedback shows as a toast. A controller's shoulder buttons step what shows. The Downloads tab picked again while it
 /// shows brings the shown list back to its top (`scrollToTopRequests`).
 ///
@@ -44,9 +43,9 @@ struct DownloadsScreen: View {
             let tab = state.tab
             Group {
                 if let tab {
-                    DownloadsTabContent(tab: tab, store: store, app: app) { open($0) }
+                    DownloadsTabContent(tab: tab, store: store, app: app) { app.session.openDownloaded(item: $0) }
                 } else {
-                    DownloadTreeView(rows: state.tree, empty: state.emptyTree, onToggle: { store.toggle(key: $0) }, onOpen: { open($0) }) { node, action in
+                    DownloadTreeView(rows: state.tree, empty: state.emptyTree, onToggle: { store.toggle(key: $0) }, onOpen: { app.session.openDownloaded(item: $0) }) { node, action in
                         store.perform(node: node, action: action)
                     }
                 }
@@ -135,22 +134,6 @@ struct DownloadsScreen: View {
             #endif
         }
     }
-
-    private func open(_ item: MediaItem) {
-        switch item.kind {
-        case .movie, .show, .season, .collection:
-            guard let serverId = item.serverId else { return }
-            if item.isDownloadsFolder {
-                app.navigator.navigate(route: RouteCollectionDetail(serverId: serverId, collectionId: item.id, offline: true))
-            } else {
-                app.navigator.navigate(route: RouteMediaDetail(
-                    serverId: serverId, itemId: item.id, initialSeasonId: nil, initialEpisodeId: nil, offline: true
-                ))
-            }
-        default:
-            _ = app.session.playDownloaded(item: item)
-        }
-    }
 }
 
 /// A content tab's titles (`DownloadsContent`).
@@ -183,7 +166,9 @@ private struct DownloadsTabContent: View {
                     ForEach(Array(albums.rows.enumerated()), id: \.offset) { _, row in
                         switch onEnum(of: row) {
                         case .album(let album):
-                            AlbumHeader(album: album.album, artwork: album.artworkPath ?? store.artworkOf(item: album.album))
+                            AlbumHeader(album: album.album, artwork: album.artworkPath ?? store.artworkOf(item: album.album)) {
+                                onOpen(album.album)
+                            }
                         case .track(let track):
                             DownloadedTrackRow(track: track.item, showAlbum: false) {
                                 app.session.musicScreens.playDownloaded(tracks: track.tracks, index: track.index, album: true)
@@ -306,10 +291,11 @@ private struct DownloadsItems: View {
     }
 }
 
-/// A downloaded album over its tracks: its artwork (120 pt), title, artist and year.
+/// A downloaded album over its tracks: its artwork (120 pt), title, artist and year. A press opens the album's screen.
 private struct AlbumHeader: View {
     let album: MediaItem
     let artwork: String?
+    let onOpen: () -> Void
 
     var body: some View {
         HStack(spacing: 16) {
@@ -333,8 +319,11 @@ private struct AlbumHeader: View {
         }
         .padding(.top, 16)
         .padding(.bottom, 4)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .accessibilityAddTraits([.isHeader, .isButton])
+        .accessibilityAction { onOpen() }
         .accessibilityIdentifier("downloads.album.\(album.globalKey)")
     }
 }
@@ -362,8 +351,7 @@ private struct DownloadedTrackRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let duration = track.durationMs {
-                let seconds = duration.int64Value / 1000
-                Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+                Text(TimecodeKt.formatTimecode(seconds: duration.doubleValue / 1000))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(Palette.onSurfaceVariant)
             }

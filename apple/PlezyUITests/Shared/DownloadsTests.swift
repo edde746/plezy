@@ -13,6 +13,7 @@ import XCTest
 ///   its episodes, and in the Movies and TV Shows tabs (TV Shows also grouped by Episodes); then the device offline (the
 ///   session's `offline` switch: the network reported gone and every request of the app failing) with its downloads
 ///   still there, its episodes, and back online;
+/// - an album downloaded, its header in the Music tab opening its screen;
 /// - a codec sample downloaded, then played offline, its timeline previewed from the thumbnails saved with it (iPhone,
 ///   iPad);
 /// - Settings' Downloads section: the Mac's location row and its dialog, no location row on iPhone and iPad.
@@ -276,6 +277,30 @@ final class DownloadsTests: PlezyUITestCase {
         // The page reloads over the network before the screenshot; nothing signals it.
         Thread.sleep(forTimeInterval: 2)
         shot("downloads online again")
+    }
+
+    /// A downloaded album in the Music tab, its header over its tracks: the header opens the album's screen.
+    func testDownloadedAlbumOpensItsScreen() {
+        let album = "Sine Album"
+        launchDev(arguments: [
+            "--dev-open", "downloads",
+            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-download", album.replacingOccurrences(of: " ", with: "_"),
+        ])
+        opened()
+        let albumRow = row(album)
+        if !albumRow.exists(within: 180) { fail("no Manage row of \(album) after 180 s") }
+        if !waitUntil(300, every: 5, { !offers(albumRow, "pauseAll") }) { fail("\(album) was still downloading after 300 s") }
+        show("Music")
+        let header = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'downloads.album.'")).firstMatch
+        if !header.exists(within: 10) { fail("the Music tab lists no \(album)") }
+        // The album's artwork loads before the screenshot; nothing signals it.
+        Thread.sleep(forTimeInterval: 2)
+        shot("downloads music")
+        press(header)
+        require("music.album", timeout: 30, "\(album)'s screen")
+        Thread.sleep(forTimeInterval: 2)
+        shot("downloads album opened")
     }
 
     /// A downloaded movie's detail opened offline shows its downloaded poster, the server out of reach: the band above

@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.edde746.plezy.format.formatTimecode
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaFilter
@@ -811,14 +812,9 @@ private fun TrackRow(track: MediaItem, onClick: () -> Unit, showAlbum: Boolean =
                 val detail = if (showAlbum) listOfNotNull(track.trackArtistTitle, track.albumTitle).joinToString(" · ") else track.trackArtistTitle
                 detail?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = lines) }
             }
-            track.durationMs?.let { Text(formatDuration(it), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
+            track.durationMs?.let { Text(formatTimecode(it / 1000.0), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
         }
     }
-}
-
-private fun formatDuration(ms: Long): String {
-    val seconds = ms / 1000
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
 @Composable
