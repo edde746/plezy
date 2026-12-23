@@ -19,6 +19,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.parseGlobalKey
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.downloads.BackgroundDownloadWarning
@@ -153,6 +154,12 @@ class AppDownloads internal constructor(
         clock = { graph.clock.now().toEpochMilliseconds() },
         parentScope = scope,
     )
+
+    /** The servers downloads are running from or waiting for. */
+    val serversInUse: Flow<Set<ServerId>> = controller.changes.map {
+        controller.downloads.filterValues { it.status == DownloadedMediaStatus.QUEUED || it.status == DownloadedMediaStatus.DOWNLOADING }
+            .keys.mapNotNullTo(HashSet()) { parseGlobalKey(it)?.first }
+    }
 
     /** The background-work verdict the downloads warnings read (silent where [PlatformDownloads.backgroundWork] is null). */
     private val diagnostics = BackgroundWorkDiagnosticsService(

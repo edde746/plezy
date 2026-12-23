@@ -55,13 +55,12 @@ data class HubDetailState(
 
 /**
  * A hub's every item, from its preview: a hub with more loads the rest at once (pages of [PAGE_SIZE]). A custom
- * [loadItems] (Continue Watching's unlimited list) is one call. A Plex hub's first page is followed, when short, by the
- * full hub replacing it; a Jellyfin or Emby hub pages on by offset, its Recently Added ("….recent") one page at a time
- * as the user reaches the end ([nearEnd]). A hub of one library drops other libraries' items. Sorting is client-side:
- * a Plex library hub offers its section's sorts the items can honour, every other hub Title, Release Year, Date Added
- * and Rating. An item removed from Continue Watching leaves that list, which loads again; an item marked watched or
- * unwatched, a season or show above one (whose unwatched count it changed), or an item edited, is fetched again from its
- * server and swapped in. Main thread only; [close] when the screen goes.
+ * [loadItems] (Continue Watching's unlimited list) is one call. A Jellyfin or Emby server's Recently Added ("….recent")
+ * loads one page at a time as the user reaches the end ([nearEnd]). A hub of one library drops other libraries' items.
+ * Sorting is client-side: a Plex library hub offers its section's sorts the items can honour, every other hub Title,
+ * Release Year, Date Added and Rating. An item removed from Continue Watching leaves that list, which loads again; an
+ * item marked watched or unwatched, a season or show above one (whose unwatched count it changed), or an item edited,
+ * is fetched again from its server and swapped in. Main thread only; [close] when the screen goes.
  *
  * @param client the hub's server; null for a hub across servers (Continue Watching), which needs [loadItems].
  * @param clientOf an item's own server, for refetching it.
@@ -80,7 +79,6 @@ class HubDetailStore(
 ) {
     private val scope = parentScope.childScope()
     private var items: List<MediaItem> = hub.items
-    private var replaceOnContinuation = false
     private val lazyPages = loadItems == null && client != null && client.backend.usesMediaBrowserApi && hub.id.endsWith(".recent")
     private var lazyTotal = 0
     private var lazyLoading = false
@@ -95,7 +93,7 @@ class HubDetailStore(
     private val continuation = ContinuationPaginationCoordinator(
         scope,
         loadPage = ::continuationPage,
-        onPage = { page -> replaceItems(if (replaceOnContinuation) page.items else items + page.items) },
+        onPage = { page -> replaceItems(items + page.items) },
         onStateChanged = ::publishPaging,
         onError = { Log.w(TAG, it) { "Loading the rest of ${hub.id} failed" } },
     )
@@ -241,7 +239,7 @@ class HubDetailStore(
                             val page = checkNotNull(client).fetchMoreHubItemsPage(hub.id, 0, PAGE_SIZE)
                             loaded = if (lazyPages) page.items else sectionFiltered(page.items)
                             total = page.totalCount
-                            consumed = page.items.size
+                            consumed = page.rowCount
                         }
                     }
                 }
@@ -261,8 +259,7 @@ class HubDetailStore(
             if (lazyPages) {
                 lazyTotal = total
             } else if (loadItems == null && server != null && consumed < total) {
-                replaceOnContinuation = !server.backend.usesMediaBrowserApi
-                if (replaceOnContinuation) continuation.setContinuation(0, 1) else continuation.setContinuation(consumed, total)
+                continuation.setContinuation(consumed, total)
                 continuation.loadRemaining()
             }
         }
@@ -270,13 +267,8 @@ class HubDetailStore(
 
     private suspend fun continuationPage(start: Int): ContinuationPage<MediaItem> {
         val server = checkNotNull(client) { "Hub ${hub.id} has no server" }
-        if (replaceOnContinuation) {
-            val full = sectionFiltered(server.fetchMoreHubItems(hub.id, null))
-            check(full.isNotEmpty() || items.isEmpty()) { "Hub ${hub.id} answered no items" }
-            return ContinuationPage(full, totalCount = 1, consumedCount = 1)
-        }
         val page = server.fetchMoreHubItemsPage(hub.id, start, PAGE_SIZE)
-        return ContinuationPage(sectionFiltered(page.items), page.totalCount, page.items.size)
+        return ContinuationPage(sectionFiltered(page.items), page.totalCount, page.rowCount)
     }
 
     /** A hub of one library keeps that library's items: the server's Recently Added can reach into others. */

@@ -329,6 +329,8 @@ class PlexClientHttpContractTest {
             "https://plex-fallback.example.com/library/parts/7/1700000000/file.mkv?download=1&X-Plex-Token=$TEST_TOKEN",
             client.authorizeDownloadUrl(queued),
         )
+        val elsewhere = "https://plex.example.net/library/parts/7/1700000000/file.mkv?download=1"
+        assertEquals(elsewhere, client.authorizeDownloadUrl(elsewhere))
         client.close()
     }
 

@@ -79,7 +79,13 @@ data class LibraryQuery(
     val nameStartsWith: String? = null,
 )
 
-data class LibraryPage<T>(val items: List<T>, val totalCount: Int, val offset: Int = 0)
+data class LibraryPage<T>(
+    val items: List<T>,
+    val totalCount: Int,
+    val offset: Int = 0,
+    /** The server's rows this page covers: more than [items] when some of them are left out. */
+    val rowCount: Int = items.size,
+)
 
 /**
  * A page's total when the server reports none: what was seen, plus a sentinel 1 when the page came back full (there

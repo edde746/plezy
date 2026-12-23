@@ -52,6 +52,10 @@ class JellyfinConnection(
             return "$userName · $url" + if (extra > 0) " +$extra" else ""
         }
 
+    /** Whether a client on this connection serves [other] unchanged: its sign-in and its addresses, in any order. */
+    fun connectsLike(other: JellyfinConnection): Boolean =
+        dialect == other.dialect && accessToken == other.accessToken && deviceId == other.deviceId && baseUrls.toSet() == other.baseUrls.toSet()
+
     fun copy(
         id: String = this.id,
         baseUrl: String = this.baseUrl,

@@ -69,21 +69,23 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
      * Stores [connection]. A connection stored before keeps its creation time: it orders the connections list and picks
      * the connection a profile takes its picture from, and signing in again rebuilds the connection with a new one.
      *
-     * With [expected] (the connection as it was validated), throws IllegalStateException when the stored configuration,
-     * tokens included, is no longer [expected]'s.
+     * With [expected] (the connection as it was validated), throws [ConnectionChangedException] when the stored
+     * configuration, tokens included, is no longer [expected]'s.
      */
     suspend fun upsert(connection: StoredConnection, expected: StoredConnection? = null): Unit = mutations.withLock {
         val before = if (expected == null) null else db.read { connectionQueries.selectById(connection.id).executeAsOneOrNull() }
         if (expected != null) {
             val current = before?.toConnection()
-            check(current != null && current.config == expected.config) { CHANGED }
+            if (current == null || current.config != expected.config) throw ConnectionChangedException()
         }
         val staged = connection.staged()
         identity.write(staged.secrets) {
             if (expected != null) {
                 // The same secret version holds the same tokens: they never change under it.
                 val existing = tx.q.connectionQueries.selectById(connection.id).executeAsOneOrNull()
-                check(existing != null && existing.config_json == before?.config_json && existing.secret_version == before.secret_version) { CHANGED }
+                if (existing == null || existing.config_json != before?.config_json || existing.secret_version != before.secret_version) {
+                    throw ConnectionChangedException()
+                }
             }
             putConnection(staged)
         }
@@ -175,9 +177,11 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
 
     private companion object {
         const val TAG = "connections"
-        const val CHANGED = "The connection changed after validation."
     }
 }
+
+/** The stored connection isn't the one a change was made from: it was removed, edited or signed in again. */
+class ConnectionChangedException : IllegalStateException("The connection changed after validation.")
 
 /** A connection ready to store: its configuration without tokens, and the tokens under a new secret [version]. */
 internal class StagedConnection(val connection: StoredConnection, val version: String, val config: JsonObject, val secrets: Map<String, String>)

@@ -148,8 +148,10 @@ class JellyfinClient(
     /** The token rides in each URL's query, so players send no headers. */
     override val streamHeaders: Map<String, String> get() = playback.streamHeaders
 
-    override fun authorizeDownloadUrl(url: String): String =
-        JellyfinImageAbsolutizer.setQueryParam(url, core.dialect.tokenQueryParam, core.connection.accessToken)
+    override fun authorizeDownloadUrl(url: String): String {
+        val own = core.transport.onCurrentEndpoint(url) ?: return url
+        return JellyfinImageAbsolutizer.setQueryParam(own, core.dialect.tokenQueryParam, core.connection.accessToken)
+    }
 
     override suspend fun watchedRule(itemId: String): WatchedRule = core.onRequests { watchState.watchedRule(itemId) }
 
@@ -229,7 +231,7 @@ class JellyfinClient(
     }
 
     // Libraries and browse.
-    override suspend fun fetchLibraries(): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
+    override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
         core.onRequests { browse.fetchLibraryPagedContent(libraryId, query, libraryKind) }
     /** Emby's alphabet bar for [query]: the initials its titles start with ([JellyfinBrowse.fetchNamePrefixes]). */
@@ -299,7 +301,6 @@ class JellyfinClient(
         libraryKind: MediaKind?,
         diagnostics: HubFetchDiagnostics?,
     ): List<MediaHub> = core.onRequests { hubs.fetchLibraryHubs(libraryId, libraryName, limit, includePlaybackHubs, libraryKind, diagnostics) }
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = core.onRequests { hubs.fetchMoreHubItems(hubId, limit) }
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = core.onRequests { hubs.fetchMoreHubItemsPage(hubId, start, size) }
 
     // Search.

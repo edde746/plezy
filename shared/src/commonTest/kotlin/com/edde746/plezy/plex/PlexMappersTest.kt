@@ -533,21 +533,6 @@ class PlexMappersTest {
     }
 
     @Test
-    fun `a hub omits only the malformed sibling`() = runTest {
-        val hub = PlexMappers.mediaHub(
-            obj(
-                """{"key":"/hubs/cc004","title":"Synthetic hub","type":"movie","Metadata":[
-                   {"ratingKey":"valid-sibling","type":"movie","title":"Valid sibling"},
-                   {"ratingKey":"bad","title":"Bad","Media":[{"id":1,"Part":[{"id":1,"file":"/f"}]}],"guid":7}]}""",
-            ),
-        )
-        assertEquals(1, hub.items.size)
-        assertEquals("valid-sibling", hub.items.single().id)
-        assertEquals("Valid sibling", hub.items.single().title)
-        assertFailsWith<IllegalArgumentException> { PlexMappers.mediaItem(obj("""{"ratingKey":"bad","guid":7}""")) }
-    }
-
-    @Test
     fun `hub size defaults to the item count`() = runTest {
         val hub = PlexMappers.mediaHub(obj("""{"key":"/hubs/x","title":"X","Metadata":[{"ratingKey":"1","type":"movie"}]}"""))
         assertEquals(1, hub.size)

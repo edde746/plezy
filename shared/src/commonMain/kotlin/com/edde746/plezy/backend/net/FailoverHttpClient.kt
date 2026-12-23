@@ -24,13 +24,14 @@ import kotlin.time.Duration.Companion.seconds
  *   (a dead pooled socket, not a dead server); otherwise the cascade;
  * - a timeout: when the current endpoint still answers it is kept (the request is resent in place with
  *   `retryTimeoutInPlace`, the timeout surfacing if that fails too); otherwise the cascade;
- * - a 5xx: the cascade.
+ * - a 5xx: when the current endpoint still answers, the 5xx is the server's answer; otherwise the cascade.
  *
- * The cascade validates the endpoints after the current one in order and moves to the first that answers
- * ([onEndpointSwitch] with `persist = false`), then resends; success persists the switch (`persist = true`). No
- * fallback left, no candidate answering or the resend failing: back to the first endpoint, [onAllEndpointsExhausted]
- * (not for a cancellation), and the original failure stands. When [resetEndpoints] replaces the list while the resend is
- * pending, the resend's outcome goes to the caller and the newer endpoint state is left untouched.
+ * The cascade validates the other endpoints, those after the current one first, and moves to the first that answers
+ * ([onEndpointSwitch] with `persist = false`), then resends; an answer other than such a 5xx persists the switch
+ * (`persist = true`). No candidate answering or the resend failing: requests stay on, or go back to, the endpoint they
+ * were on, [onAllEndpointsExhausted] runs (not for a cancellation), and the original failure stands. When
+ * [resetEndpoints] replaces the list while the resend is pending, the resend's outcome goes to the caller and the newer
+ * endpoint state is left untouched.
  *
  * Any request the server answers with a 401 or 403 (the token or the account refused) is reported to [onRequestRefused]
  * as it returns to its caller.
@@ -58,6 +59,17 @@ class FailoverHttpClient(
     private val failover = Mutex()
 
     val endpoints: List<String> get() = endpointManager?.endpoints ?: emptyList()
+
+    /**
+     * [url] on the endpoint requests go to now: a download queued over another of the server's endpoints (a local
+     * address away from home, a name that stopped resolving) continues over the current one. Null for a URL on none of
+     * the server's endpoints, which must not get its token.
+     */
+    fun onCurrentEndpoint(url: String): String? {
+        val current = baseUrl.trimEnd('/')
+        val queuedOn = (endpoints.map { it.trimEnd('/') } + current).filter { url.startsWith("$it/") }.maxByOrNull { it.length } ?: return null
+        return current + url.removePrefix(queuedOn)
+    }
 
     /** Replaces the endpoint list, pointing at [currentBaseUrl] when it is in it. */
     fun resetEndpoints(prioritizedEndpoints: List<String>, currentBaseUrl: String? = null) {
@@ -152,7 +164,9 @@ class FailoverHttpClient(
                     }
                     if (manager.generation != generation) return null
                 }
-                else -> Unit
+                else -> {
+                    if (currentEndpointAnswers(manager) || manager.generation != generation) return null
+                }
             }
             return cascade(manager, verb, send)
         } finally {
@@ -195,52 +209,43 @@ class FailoverHttpClient(
     }
 
     private suspend fun cascade(manager: EndpointFailoverManager, verb: String, send: suspend () -> MediaServerResponse): MediaServerResponse? {
-        if (!manager.hasFallback) {
-            resetToPreferred(manager)
-            onAllEndpointsExhausted?.invoke()
-            return null
-        }
-        val endpoints = manager.endpoints
-        val currentIndex = endpoints.indexOf(manager.current)
-        if (currentIndex < 0 || currentIndex >= endpoints.size - 1) return null
         val candidateGeneration = manager.generation
+        val endpoints = manager.endpoints
+        val accepted = manager.current
+        val position = endpoints.indexOf(accepted)
         // Set once the cursor moves; a concurrent resetEndpoints (background promotion) takes ownership away from us,
         // and then the newer state is left alone.
         var ownedEndpoint: String? = null
         var ownedGeneration = -1
         fun ownsState() = ownedEndpoint != null && ownedGeneration == manager.generation && manager.current == ownedEndpoint
         try {
-            val selected = endpoints.subList(currentIndex + 1, endpoints.size).firstOrNull { candidate ->
+            val selected = (endpoints.drop(position + 1) + endpoints.take(position)).firstOrNull { candidate ->
                 validateCandidate == null || validate(candidate)
             }
-            if (manager.generation != candidateGeneration || manager.current != endpoints[currentIndex]) return null
+            if (manager.generation != candidateGeneration) return null
             if (selected == null) {
                 // Validation runs before the cursor moves, so the last accepted endpoint stays authoritative.
                 onAllEndpointsExhausted?.invoke()
                 return null
             }
-            var moved: String?
-            do {
-                moved = manager.moveToNext()
-            } while (moved != null && moved != selected)
-            if (moved != selected) return null
+            if (!manager.moveTo(selected)) return null
             ownedEndpoint = selected
             ownedGeneration = manager.generation
             Log.i(TAG) { "Switching $logLabel endpoint after $verb failure" }
             onEndpointSwitch(selected, false)
             val response = send()
             if (!ownsState()) return response
-            if (response.statusCode < 400) {
+            if (!isFailoverStatus(response)) {
                 Log.i(TAG) { "$logLabel endpoint failover retry succeeded" }
                 onEndpointSwitch(selected, true)
                 return response
             }
-            resetToPreferred(manager)
+            goBack(manager, accepted)
             onAllEndpointsExhausted?.invoke()
             return response
         } catch (e: Throwable) {
             if (ownsState()) {
-                resetToPreferred(manager)
+                goBack(manager, accepted)
                 val cancelled = e is CancellationException || (e is MediaServerHttpException && e.isCancellation)
                 if (!cancelled) onAllEndpointsExhausted?.invoke()
             }
@@ -248,8 +253,8 @@ class FailoverHttpClient(
         }
     }
 
-    private suspend fun resetToPreferred(manager: EndpointFailoverManager) {
-        manager.resetToFirst()?.let { onEndpointSwitch(it, false) }
+    private suspend fun goBack(manager: EndpointFailoverManager, endpoint: String) {
+        if (manager.moveTo(endpoint)) onEndpointSwitch(endpoint, false)
     }
 
     private companion object {
@@ -277,12 +282,12 @@ class EndpointFailoverManager(urls: List<String>) {
     val generation: Int get() = state.load().generation
     val endpoints: List<String> get() = state.load().list
     val current: String get() = state.load().let { it.list[it.index] }
-    val hasFallback: Boolean get() = state.load().let { it.index < it.list.size - 1 }
 
-    fun moveToNext(): String? = change { if (it.index < it.list.size - 1) State(it.list, it.index + 1, it.generation + 1) else null }
-
-    /** Back to the first endpoint; null when already there. */
-    fun resetToFirst(): String? = change { if (it.index != 0) State(it.list, 0, it.generation + 1) else null }
+    /** Makes [url] the current endpoint; false when it already is, or isn't in the list. */
+    fun moveTo(url: String): Boolean = change {
+        val index = it.list.indexOf(url)
+        if (index < 0 || index == it.index) null else State(it.list, index, it.generation + 1)
+    }
 
     fun reset(urls: List<String>, currentBaseUrl: String? = null) {
         val list = sanitize(urls)
@@ -290,12 +295,12 @@ class EndpointFailoverManager(urls: List<String>) {
         change { State(list, index, it.generation + 1) }
     }
 
-    /** Applies [next] atomically; the new current endpoint, or null when [next] declines the change. */
-    private inline fun change(next: (State) -> State?): String? {
+    /** Applies [next] atomically; false when [next] declines the change. */
+    private inline fun change(next: (State) -> State?): Boolean {
         while (true) {
             val seen = state.load()
-            val updated = next(seen) ?: return null
-            if (state.compareAndSet(seen, updated)) return updated.list[updated.index]
+            val updated = next(seen) ?: return false
+            if (state.compareAndSet(seen, updated)) return true
         }
     }
 

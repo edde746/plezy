@@ -35,11 +35,11 @@ private fun item(index: Int, backend: BackendKind, libraryId: String? = null) = 
     serverId = "server_1",
 )
 
-/** A server holding [items] for every hub, recording each page asked for. */
-private class HubServer(private val all: List<MediaItem>, backend: BackendKind) : FakeMediaBackend("server_1", backend) {
+/** A server holding [items] for every hub, recording each page asked for; its pages leave [hidden] rows out. */
+private class HubServer(private val all: List<MediaItem>, backend: BackendKind, private val hidden: Set<MediaItem> = emptySet()) :
+    FakeMediaBackend("server_1", backend) {
     val starts = mutableListOf<Int?>()
     val sizes = mutableListOf<Int?>()
-    var fullHubRequests = 0
     var sortOptions: List<MediaSort> = emptyList()
     var sortRequests = 0
 
@@ -47,12 +47,8 @@ private class HubServer(private val all: List<MediaItem>, backend: BackendKind) 
         starts += start
         sizes += size
         val from = start ?: 0
-        return LibraryPage(all.drop(from).take(size ?: all.size), all.size, from)
-    }
-
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> {
-        fullHubRequests++
-        return all
+        val rows = all.drop(from).take(size ?: all.size)
+        return LibraryPage(rows - hidden, all.size, from, rowCount = rows.size)
     }
 
     override suspend fun fetchSortOptions(libraryId: String, libraryType: String?): List<MediaSort> {
@@ -75,7 +71,6 @@ class HubDetailStoreTest {
         val store = store(MediaHub("home.continue", "Recent", "movie", items.take(5), size = items.size, more = true, libraryId = "7", serverId = "server_1"), server)
 
         assertEquals(listOf<Int?>(0, 200), server.starts)
-        assertEquals(0, server.fullHubRequests)
         val titles = store.state.value.items.map { it.title }
         assertTrue("Item 204" in titles)
         assertFalse("Item 203" in titles)
@@ -102,16 +97,15 @@ class HubDetailStoreTest {
     }
 
     @Test
-    fun aPlexHubReplacesItsPreviewWithTheFullHub() = runTest {
+    fun aPlexHubAsksForEachPageOnceCountingTheRowsItLeavesOut() = runTest {
         val items = List(205) { item(it, BackendKind.PLEX) }
-        val server = HubServer(items, BackendKind.PLEX)
+        val server = HubServer(items, BackendKind.PLEX, hidden = items.slice(3..4).toSet())
 
         val store = store(MediaHub("/hubs/home/recentlyAdded", "Recently Added", "movie", items.take(5), size = items.size, more = true, serverId = "server_1"), server)
 
-        assertEquals(listOf<Int?>(0), server.starts)
-        assertEquals(1, server.fullHubRequests)
-        assertEquals(205, store.state.value.items.size)
-        assertEquals(205, store.state.value.cards.size)
+        assertEquals(listOf<Int?>(0, 200), server.starts)
+        assertEquals(items - items.slice(3..4).toSet(), store.state.value.items)
+        assertEquals(203, store.state.value.cards.size)
     }
 
     @Test
