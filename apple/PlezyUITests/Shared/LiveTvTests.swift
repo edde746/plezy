@@ -451,8 +451,8 @@ final class LiveTvTests: PlezyUITestCase {
         saveRecordOptions()
         _ = waitUntil(20, every: 1) { (try? added().first) != nil }
         guard let rule = try added().first else { return fail("no series rule on the server") }
-        try api.noteMadeRule(rule.id)
         addTeardownBlock { XCTAssertNoThrow(try api.deleteMadeRule(rule.id), "the rule deleted") }
+        try api.noteMadeRule(rule.id)
         XCTAssertEqual(rule.name, show, "the rule records the show")
 
         // Back to Live TV, its Recordings tab: the rule.
