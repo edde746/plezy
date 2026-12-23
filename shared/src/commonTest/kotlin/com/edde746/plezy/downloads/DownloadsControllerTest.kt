@@ -64,10 +64,12 @@ class DownloadsControllerTest {
 
     private fun DownloadsController.changeCount() = changes.value
 
-    /** A download 40 % done whose server went away: its task `t1` waits for the server. */
+    /** A download 40 % done whose server went away: its task `t1` waits for the server. A requeued one stays queued. */
     private suspend fun waitingHarness(): Pair<ControllerHarness, FakeNativeDownloader> {
         val downloader = FakeNativeDownloader()
-        val h = harness(downloader)
+        val dms = DmsHarness.create()
+        val h = ControllerHarness(dms, downloader, managerOf = { dms.manager(downloader = downloader, queueProcessorOverride = {}) }).also { harness = it }
+        h.controller.ensureInitialized()
         h.seed(mapOf("srv:m" to progress("srv:m", DOWNLOADING, percent = 40, bytes = 400, total = 1000)), mapOf("srv:m" to movie("m")))
         h.dms.library.updateBgTaskId("srv:m", "t1")
         val task = downloadTask("t1", "srv:m")
@@ -125,7 +127,7 @@ class DownloadsControllerTest {
         assertEquals(DownloadedMediaStatus.FAILED, failed.status)
         assertFalse(failed.waitingForServer)
         h.controller.retryDownload("srv:m", FakeMediaBackend("srv"))
-        until { h.dms.library.getDownloadedMedia("srv:m")?.status != DownloadedMediaStatus.FAILED.code }
+        assertEquals(QUEUED.code, h.dms.library.getDownloadedMedia("srv:m")?.status)
         assertFalse("retryUnreachable" in downloader.calls)
     }
 
