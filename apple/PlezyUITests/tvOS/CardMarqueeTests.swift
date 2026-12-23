@@ -6,7 +6,7 @@ import XCTest
 final class CardMarqueeTests: PlezyUITestCase {
     private lazy var steps = LibrarySteps(test: self)
 
-    /// The card Down from the header row focuses (the grid's second), its title cut short on its line.
+    /// The grid's second card, Right of the first, which picking the library focuses; its title cut short on its line.
     private static let longTitle = "Codec AV1 HDR"
 
     func testFocusedLongTitleScrollsAndIsBackAtItsStartWhenFocusLeaves() {
@@ -15,7 +15,7 @@ final class CardMarqueeTests: PlezyUITestCase {
         steps.pickLibrary("Codec Samples")
         let card = steps.card(prefix: Self.longTitle)
         if !card.exists(within: 30) { fail("Codec Samples shows no \(Self.longTitle)") }
-        steps.tvFocus([(.down, 1)]) { card.hasFocus }
+        steps.tvFocus([(.right, 1)]) { card.hasFocus }
         // Off the card at once, and back to it after the first look: the title rests as it does after a scroll.
         XCUIRemote.shared.press(.right)
         leave(card)
