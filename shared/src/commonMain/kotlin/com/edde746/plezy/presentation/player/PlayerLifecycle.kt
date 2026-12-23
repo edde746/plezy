@@ -10,8 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -38,10 +38,11 @@ data class BackgroundPolicy(val pauses: Boolean, val tv: Boolean, val suspends: 
  * One playback following the app as it leaves the foreground and comes back ([foreground]), a transition at a time,
  * in order:
  *
- * - Leaving, where the [policy] pauses, unless the video stays in sight ([videoStaysInSight]: picture in picture or an
- *   external screen shows it): on a TV, an on-demand video past its credits ([PlayerSession.finishesIfClosed]) closes
+ * - Leaving (or opening with the app already away), where the [policy] pauses, unless the video stays in sight
+ *   ([videoStaysInSight]: picture in picture or an external screen shows it): on a TV, an on-demand video past
+ *   its credits ([PlayerSession.finishesIfClosed]) closes
  *   instead ([close], as Back closes it: it counts as watched, and the screen under the player is there on return).
- *   Otherwise a video that plays pauses, remembered until it plays again on the way back (a car's
+ *   Otherwise a video that plays, or is about to, pauses, remembered until it plays again on the way back (a car's
  *   pause and stop both arrive; the first one's playing counts); the OS media controls go until then ([MediaControls.suspend]).
  *   On a TV, nothing starts the video meanwhile ([holdsPlayback]): the session's playback gate pauses any start. On an
  *   Android TV an on-demand video still in the background after [SUSPEND_GRACE] gives the engine's decoders back and
@@ -83,7 +84,7 @@ internal class PlayerLifecycle(
 
     init {
         scope.launch {
-            foreground.drop(1).distinctUntilChanged().collect { inFront -> if (inFront) onForeground() else onBackground() }
+            foreground.dropWhile { it }.collect { inFront -> if (inFront) onForeground() else onBackground() }
         }
         scope.launch {
             store.videoOnExternalScreen.drop(1).collect { shows -> if (!shows && left && awaySince == null) onBackground() }

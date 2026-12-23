@@ -1462,6 +1462,16 @@ class PlaybackSession(
             pastCredits(currentItemSeconds(), itemDuration(mutableEngineState.value, file), segmentsCreditsStart()?.let { it / 1000.0 })
     }
 
+    override fun opensPlaying(): Boolean {
+        if (closed) return false
+        val reload = reloading
+        return when {
+            reload != null -> !roomOwnsStart() && (pauseAsked?.not() ?: reload.target.autoStart)
+            attempt?.isActive == true -> !roomOwnsStart() && request?.roomStart != true && pauseAsked != true
+            else -> file?.let { !it.rendered && it.error == null } == true && !mutableEngineState.value.paused
+        }
+    }
+
     override fun close() {
         if (closed) return
         val file = file

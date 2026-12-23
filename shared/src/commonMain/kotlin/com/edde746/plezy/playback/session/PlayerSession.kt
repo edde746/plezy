@@ -131,6 +131,9 @@ interface PlayerSession {
      */
     fun finishesIfClosed(): Boolean = false
 
+    /** A file is opening (its first frame not shown yet) and will play by itself. */
+    fun opensPlaying(): Boolean = false
+
     /**
      * The viewer answered [SessionInfo.choice] with its option [index]; null dismissed it (Back). The session takes
      * [SessionInfo.choice] away once answered.

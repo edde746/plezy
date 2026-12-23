@@ -386,4 +386,40 @@ class PlaybackSessionReloadTest {
             assertTrue(engine.state.paused, "the file before stays paused")
         }
     }
+
+    @Test
+    fun aFileOpensPlayingUntilItsFirstFrameUnlessPausedOrTheRooms() = runTest {
+        with(rig()) {
+            val first = CompletableDeferred<Unit>()
+            backend.initializationGate = first
+            play(movie())
+            assertTrue(session.opensPlaying(), "resolving")
+            session.engine.setPaused(true)
+            assertFalse(session.opensPlaying(), "paused meanwhile")
+            session.engine.setPaused(false)
+            first.complete(Unit)
+            idle()
+            assertTrue(session.opensPlaying(), "loading")
+            open(600.0)
+            assertFalse(session.opensPlaying(), "it plays")
+
+            val switch = CompletableDeferred<Unit>()
+            backend.initializationGate = switch
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            assertTrue(session.opensPlaying(), "a switch of a playing file")
+            session.roomOwnsStart = { true }
+            assertFalse(session.opensPlaying(), "the room starts it")
+        }
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            session.engine.setPaused(true)
+            idle()
+            backend.initializationGate = CompletableDeferred()
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            assertFalse(session.opensPlaying(), "a switch of a paused file")
+        }
+    }
 }

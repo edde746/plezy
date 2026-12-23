@@ -817,12 +817,14 @@ class PlayerStore(
     /**
      * The app went to the background where video pauses there ([PlayerLifecycle]): a video that plays pauses here
      * alone (a room this device is in stops waiting for it rather than pausing for everyone), and up next's countdown
-     * holds until [resumeAfterBackground]: nobody is there to answer it. True when it played.
+     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused. True when it
+     * played, or was about to.
      */
     internal fun pauseForBackground(): Boolean {
         if (released) return false
         update { backgrounded = true }
-        if (!engineState.loaded || engineState.eof || paused.resolve(engineState.paused)) return false
+        val plays = engineState.loaded && !engineState.eof && !paused.resolve(engineState.paused)
+        if (!plays && !session.opensPlaying()) return false
         setPaused(true)
         return true
     }

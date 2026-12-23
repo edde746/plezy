@@ -364,6 +364,11 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
     var finishes = false
 
     override fun finishesIfClosed(): Boolean = finishes
+
+    /** What [opensPlaying] answers: a file is opening and plays by itself. */
+    var opens = false
+
+    override fun opensPlaying(): Boolean = opens
 }
 
 /**
