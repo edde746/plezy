@@ -27,12 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -52,6 +47,8 @@ import com.edde746.plezy.ui.components.InlineError
 import com.edde746.plezy.ui.components.ModalOverlay
 import com.edde746.plezy.ui.components.OverlayActions
 import com.edde746.plezy.ui.components.PlezyButton
+import com.edde746.plezy.ui.player.inputModifiers
+import com.edde746.plezy.ui.player.toInputKey
 import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
@@ -153,8 +150,7 @@ internal fun ShortcutRecorderDialog(title: String, recorder: ShortcutRecorder, o
                 .focusRequester(capture)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown || event.key == Key.Escape || event.key == Key.Tab || event.key in ModifierKeys) return@onPreviewKeyEvent false
-                    val hid = hidUsage(event.key) ?: return@onPreviewKeyEvent true
-                    recorder.capture(hid, event.modifierNames())
+                    event.toInputKey()?.let { recorder.capture(it, event.inputModifiers) }
                     true
                 }
                 .focusable(interactionSource = interactions)
@@ -191,11 +187,3 @@ internal fun ShortcutRecorderDialog(title: String, recorder: ShortcutRecorder, o
 
 /** The modifier keys alone: the recorder waits for the key they go with. */
 private val ModifierKeys = setOf(Key.CtrlLeft, Key.CtrlRight, Key.ShiftLeft, Key.ShiftRight, Key.AltLeft, Key.AltRight, Key.MetaLeft, Key.MetaRight)
-
-/** The modifiers held with this key, as the store names them. */
-private fun KeyEvent.modifierNames(): Set<String> = buildSet {
-    if (isAltPressed) add("alt")
-    if (isCtrlPressed) add("control")
-    if (isShiftPressed) add("shift")
-    if (isMetaPressed) add("meta")
-}

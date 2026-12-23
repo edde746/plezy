@@ -102,8 +102,8 @@ private struct KeyChip: View {
 }
 
 /// The recorder: "Press the shortcut now" over the shortcut it would save; the next key pressed with its modifiers (a
-/// modifier alone waits for the key; Escape closes it, Tab moves on) becomes the shared recorder's edit, as its USB HID
-/// usage, and so does Clear shortcut. Save stores the edit: saved, or taken by another action ("already assigned", the
+/// modifier alone waits for the key; Escape closes it, Tab moves on) becomes the shared recorder's edit, read as
+/// the player reads it (`InputKey(_:)`), and so does Clear shortcut. Save stores the edit: saved, or taken by another action ("already assigned", the
 /// page's toast), closes the sheet; a failure ("Error") keeps it open to retry. Cancel discards it.
 /// Harness names: `settings.keys.<capture|clear|save|cancel|error>`.
 private struct ShortcutRecorderSheet: View {
@@ -169,8 +169,8 @@ private struct ShortcutRecorderSheet: View {
     private func startCapture() {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == UInt16(kVK_Escape) || event.keyCode == UInt16(kVK_Tab) { return event }
-            let key = (code: event.keyCode, flags: event.modifierFlags)
-            MainActor.assumeIsolated { capture(keyCode: key.code, flags: key.flags) }
+            let pressed = UncheckedBox(event)
+            MainActor.assumeIsolated { capture(pressed.value) }
             return nil
         }
     }
@@ -180,50 +180,16 @@ private struct ShortcutRecorderSheet: View {
         monitor = nil
     }
 
-    private func capture(keyCode: UInt16, flags: NSEvent.ModifierFlags) {
-        guard let hid = Self.hidUsages[Int(keyCode)] else { return }
-        var modifiers = Set<String>()
-        if flags.contains(.option) { modifiers.insert("alt") }
-        if flags.contains(.control) { modifiers.insert("control") }
-        if flags.contains(.shift) { modifiers.insert("shift") }
-        if flags.contains(.command) { modifiers.insert("meta") }
-        recorder.capture(hidUsage: hid, modifiers: modifiers)
+    private func capture(_ event: NSEvent) {
+        guard let key = InputKey(event) else { return }
+        let flags = event.modifierFlags
+        recorder.capture(key: key, modifiers: KeyModifiers(
+            shift: flags.contains(.shift), ctrl: flags.contains(.control), alt: flags.contains(.option), meta: flags.contains(.command)
+        ))
     }
 
     nonisolated private static func save(_ recorder: UncheckedBox<ShortcutRecorder>) async -> ShortcutResult? {
         try? await recorder.value.save()
     }
-
-    /// The USB HID usage (keyboard page 0x07) of each Mac virtual key code: what shortcuts are stored as, the same key
-    /// on every platform.
-    private static let hidUsages: [Int: Int64] = [
-        kVK_ANSI_A: 0x0007_0004, kVK_ANSI_B: 0x0007_0005, kVK_ANSI_C: 0x0007_0006, kVK_ANSI_D: 0x0007_0007,
-        kVK_ANSI_E: 0x0007_0008, kVK_ANSI_F: 0x0007_0009, kVK_ANSI_G: 0x0007_000A, kVK_ANSI_H: 0x0007_000B,
-        kVK_ANSI_I: 0x0007_000C, kVK_ANSI_J: 0x0007_000D, kVK_ANSI_K: 0x0007_000E, kVK_ANSI_L: 0x0007_000F,
-        kVK_ANSI_M: 0x0007_0010, kVK_ANSI_N: 0x0007_0011, kVK_ANSI_O: 0x0007_0012, kVK_ANSI_P: 0x0007_0013,
-        kVK_ANSI_Q: 0x0007_0014, kVK_ANSI_R: 0x0007_0015, kVK_ANSI_S: 0x0007_0016, kVK_ANSI_T: 0x0007_0017,
-        kVK_ANSI_U: 0x0007_0018, kVK_ANSI_V: 0x0007_0019, kVK_ANSI_W: 0x0007_001A, kVK_ANSI_X: 0x0007_001B,
-        kVK_ANSI_Y: 0x0007_001C, kVK_ANSI_Z: 0x0007_001D,
-        kVK_ANSI_1: 0x0007_001E, kVK_ANSI_2: 0x0007_001F, kVK_ANSI_3: 0x0007_0020, kVK_ANSI_4: 0x0007_0021,
-        kVK_ANSI_5: 0x0007_0022, kVK_ANSI_6: 0x0007_0023, kVK_ANSI_7: 0x0007_0024, kVK_ANSI_8: 0x0007_0025,
-        kVK_ANSI_9: 0x0007_0026, kVK_ANSI_0: 0x0007_0027,
-        kVK_Return: 0x0007_0028, kVK_Delete: 0x0007_002A, kVK_Space: 0x0007_002C,
-        kVK_ANSI_Minus: 0x0007_002D, kVK_ANSI_Equal: 0x0007_002E, kVK_ANSI_LeftBracket: 0x0007_002F,
-        kVK_ANSI_RightBracket: 0x0007_0030, kVK_ANSI_Backslash: 0x0007_0031, kVK_ANSI_Semicolon: 0x0007_0033,
-        kVK_ANSI_Quote: 0x0007_0034, kVK_ANSI_Grave: 0x0007_0035, kVK_ANSI_Comma: 0x0007_0036,
-        kVK_ANSI_Period: 0x0007_0037, kVK_ANSI_Slash: 0x0007_0038, kVK_CapsLock: 0x0007_0039,
-        kVK_F1: 0x0007_003A, kVK_F2: 0x0007_003B, kVK_F3: 0x0007_003C, kVK_F4: 0x0007_003D, kVK_F5: 0x0007_003E,
-        kVK_F6: 0x0007_003F, kVK_F7: 0x0007_0040, kVK_F8: 0x0007_0041, kVK_F9: 0x0007_0042, kVK_F10: 0x0007_0043,
-        kVK_F11: 0x0007_0044, kVK_F12: 0x0007_0045,
-        kVK_Help: 0x0007_0049, kVK_Home: 0x0007_004A, kVK_PageUp: 0x0007_004B, kVK_ForwardDelete: 0x0007_004C,
-        kVK_End: 0x0007_004D, kVK_PageDown: 0x0007_004E,
-        kVK_RightArrow: 0x0007_004F, kVK_LeftArrow: 0x0007_0050, kVK_DownArrow: 0x0007_0051, kVK_UpArrow: 0x0007_0052,
-        kVK_ANSI_KeypadClear: 0x0007_0053, kVK_ANSI_KeypadDivide: 0x0007_0054, kVK_ANSI_KeypadMultiply: 0x0007_0055,
-        kVK_ANSI_KeypadMinus: 0x0007_0056, kVK_ANSI_KeypadPlus: 0x0007_0057, kVK_ANSI_KeypadEnter: 0x0007_0058,
-        kVK_ANSI_Keypad1: 0x0007_0059, kVK_ANSI_Keypad2: 0x0007_005A, kVK_ANSI_Keypad3: 0x0007_005B,
-        kVK_ANSI_Keypad4: 0x0007_005C, kVK_ANSI_Keypad5: 0x0007_005D, kVK_ANSI_Keypad6: 0x0007_005E,
-        kVK_ANSI_Keypad7: 0x0007_005F, kVK_ANSI_Keypad8: 0x0007_0060, kVK_ANSI_Keypad9: 0x0007_0061,
-        kVK_ANSI_Keypad0: 0x0007_0062, kVK_ANSI_KeypadDecimal: 0x0007_0063,
-    ]
 }
 #endif

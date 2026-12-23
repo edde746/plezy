@@ -61,6 +61,17 @@ object PlayerKeys {
         else -> null
     }
 
+    /**
+     * Whether [key] with [modifiers], pressed on a keyboard, can be [action]'s shortcut: not a key the player acts on by
+     * itself first. Tab moves focus, and Select acts on the player but where it is the Skip button's.
+     */
+    fun canTrigger(action: ShortcutAction, key: InputKey, modifiers: KeyModifiers): Boolean = when {
+        navigation(key, modifiers, KeySource.KEYBOARD) != NavigationKey.NONE -> false
+        skipDirection(key) != null || transport(key) != null || key == InputKey.TAB -> false
+        key == InputKey.SELECT -> action == ShortcutAction.SKIP_MARKER
+        else -> true
+    }
+
     fun isDirection(key: InputKey): Boolean =
         key == InputKey.UP || key == InputKey.DOWN || key == InputKey.LEFT || key == InputKey.RIGHT
 
