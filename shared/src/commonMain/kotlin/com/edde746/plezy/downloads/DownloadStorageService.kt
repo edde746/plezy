@@ -493,7 +493,6 @@ class DownloadStorageService(
 
         @OptIn(DelicateCryptographyApi::class)
         internal fun md5Hex(text: String): String =
-            cryptoProvider.get(MD5).hasher().hashBlocking(text.encodeToByteArray())
-                .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+            cryptoProvider.get(MD5).hasher().hashBlocking(text.encodeToByteArray()).toHexString()
     }
 }
