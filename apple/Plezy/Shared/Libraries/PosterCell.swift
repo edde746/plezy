@@ -2,6 +2,9 @@
 import Nuke
 import PlezyKit
 import SwiftUI
+#if os(tvOS)
+import TVUIKit
+#endif
 import UIKit
 
 /// A library grid's card on iPhone, iPad and Apple TV (`CardCollection`): `PosterCard`'s look and behaviour drawn by
@@ -20,10 +23,10 @@ import UIKit
 /// highlighted under the pointer. Cards it doesn't draw (a blurred still, a caption with its own link) stay
 /// `PosterCard`s (`CardCollection.drawsPlain`).
 ///
-/// Apple TV: the cell takes focus and the image view shows it, the system's lift, tilt and highlight
-/// (`adjustsImageWhenAncestorFocused`), the marks floating with the image. That effect draws past the view's bounds, so
-/// nothing clips it: the image is made in the card's outline (`ArtworkOutline`). The focused card's title, cut short,
-/// scrolls (`MarqueeTitle`), and its text shows where the others' doesn't (the full-card layout).
+/// Apple TV: the cell takes focus and the artwork is a system card (`TVCardView`), which follows it: the lift, tilt, rim
+/// and light of SwiftUI's card button style, in the corners it gives every card. An artist's circle, which it can't draw,
+/// stays a `PosterCard`. The focused card's title, cut short, scrolls (`MarqueeTitle`), and its text shows where the
+/// others' doesn't (the full-card layout).
 ///
 /// To accessibility the card is the artwork's element, `card.<id>`: the title, the card's state, and "View details"
 /// where the title links.
@@ -50,12 +53,6 @@ final class PosterCell: UICollectionViewCell {
         let visualEffects: VisualEffects
         let openRoute: ((any Route) -> Void)?
         let environment: CardEnvironment
-        #if os(tvOS)
-        /// The plain surface in the card's outline, a rounded rectangle and an artist's circle: a card without its artwork.
-        let blank: UIImage
-        let blankCircle: UIImage
-        private let placeholders = Placeholders()
-        #endif
 
         @MainActor
         init(cells: GridCells, shape: CardShape_, caption: Bool, environment: CardEnvironment, values: EnvironmentValues, displayScale: CGFloat,
@@ -84,16 +81,11 @@ final class PosterCell: UICollectionViewCell {
             self.visualEffects = visualEffects
             openRoute = values.openRoute
             self.environment = environment
-            #if os(tvOS)
-            let size = CGSize(width: width, height: width / aspect)
-            blank = ArtworkOutline(width: width, circular: false, surface: surface).blank(size: size, scale: displayScale)
-            blankCircle = ArtworkOutline(width: width, circular: true, surface: surface).blank(size: size, scale: displayScale)
-            #endif
         }
 
         var artworkSize: CGSize { CGSize(width: width, height: width / aspect) }
 
-        /// `card`'s request for `artwork`, made at the card's size; Apple TV: in its outline.
+        /// `card`'s request for `artwork`, made at the card's size; Apple TV: blurred where the card is.
         @MainActor
         func request(_ artwork: Artwork, for card: MediaCardUi) -> ImageRequest? {
             var request = ArtworkPrefetch.request(artwork, filling: artworkSize, displayScale: displayScale, tv: tv, visualEffects: visualEffects)
@@ -101,33 +93,9 @@ final class PosterCell: UICollectionViewCell {
             if card.blurred, artwork.isEqual(card.primaryArtwork) {
                 request?.processors.append(ImageProcessors.GaussianBlur(radius: Int(width / 10 * displayScale)))
             }
-            request?.processors.append(outline(of: card))
             #endif
             return request
         }
-
-        #if os(tvOS)
-        func outline(of card: MediaCardUi) -> ArtworkOutline {
-            ArtworkOutline(width: width, circular: card.placeholder.circular, surface: surface)
-        }
-
-        /// The placeholder of `card`'s kind as an image, made once: the focus effect lights an image, not what lies over it.
-        @MainActor
-        func placeholder(of card: MediaCardUi) -> UIImage? {
-            if let made = placeholders.images[card.placeholder] { return made }
-            let renderer = ImageRenderer(
-                content: ArtworkPlaceholder(kind: card.placeholder).frame(width: artworkSize.width, height: artworkSize.height).modifier(environment)
-            )
-            renderer.scale = displayScale
-            let image = renderer.uiImage.flatMap(outline(of: card).process)
-            placeholders.images[card.placeholder] = image
-            return image
-        }
-
-        private final class Placeholders {
-            var images: [PlaceholderKind: UIImage] = [:]
-        }
-        #endif
 
         /// The height `PosterCard`'s title reserves for `lines` lines at a text size, measured once from its own text.
         @MainActor
@@ -172,6 +140,9 @@ final class PosterCell: UICollectionViewCell {
     private let artwork = UIView()
     private var titleHovered = false
     #else
+    /// The artwork with its marks in the room it grows into with focus; what the card's menu lifts.
+    let lockup = TVCardView()
+    private var artwork: UIView { lockup.contentView }
     /// The focused card's title, scrolling in the label's place.
     private var marquee: (UIView & UIContentView)?
     #endif
@@ -192,12 +163,14 @@ final class PosterCell: UICollectionViewCell {
     override init(frame: CGRect) {
         super.init(frame: frame)
         image.contentMode = .scaleAspectFill
+        image.clipsToBounds = true
         image.accessibilityIgnoresInvertColors = true
         #if os(tvOS)
-        image.adjustsImageWhenAncestorFocused = true
-        image.masksFocusEffectToContents = true
-        // Under the text, which the lifted image's shadow falls behind.
-        contentView.addSubview(image)
+        // The presses are the collection's.
+        lockup.isUserInteractionEnabled = false
+        artwork.addSubview(image)
+        // Under the text, which the lifted card's shadow falls behind.
+        contentView.addSubview(lockup)
         #endif
         for label in [title, caption] {
             label.lineBreakMode = .byTruncatingTail
@@ -207,7 +180,6 @@ final class PosterCell: UICollectionViewCell {
         #if os(iOS)
         artwork.isUserInteractionEnabled = false
         artwork.clipsToBounds = true
-        image.clipsToBounds = true
         artwork.addSubview(image)
         face.addSubview(artwork)
         face.dims = artwork
@@ -234,9 +206,7 @@ final class PosterCell: UICollectionViewCell {
         if restyled {
             appliedStyleKey = styleKey
             appliedCircular = nil
-            #if os(iOS)
             artwork.backgroundColor = style.surface
-            #endif
             let lines = style.accessibilitySize ? 2 : 1
             title.numberOfLines = max(lines, style.titleLines)
             caption.numberOfLines = lines
@@ -352,12 +322,9 @@ final class PosterCell: UICollectionViewCell {
         }
     }
 
-    /// What the card's menu lifts.
-    var artworkView: UIView { image }
-
     /// The artwork, as the hosted card's button.
     override var accessibilityFrame: CGRect {
-        get { UIAccessibility.convertToScreenCoordinates(image.frame, in: contentView) }
+        get { UIAccessibility.convertToScreenCoordinates(image.bounds, in: image) }
         set {}
     }
     #endif
@@ -369,7 +336,7 @@ final class PosterCell: UICollectionViewCell {
         loading?.cancel()
         loading = nil
         guard let style, let card else { return }
-        image.image = blank
+        image.image = nil
         guard let artwork, let request = style.request(artwork, for: card) else {
             if let fallback { load(fallback, then: nil) } else { fail() }
             return
@@ -379,13 +346,7 @@ final class PosterCell: UICollectionViewCell {
             if !card.blurred { LastMade.keepImage(cached.image, for: artwork.key) }
             return
         }
-        if let last = LastMade.platformImage(for: artwork.key), !card.blurred {
-            #if os(tvOS)
-            image.image = style.outline(of: card).process(last)
-            #else
-            image.image = last
-            #endif
-        }
+        if !card.blurred { image.image = LastMade.platformImage(for: artwork.key) }
         let task = ImagePipeline.shared.imageTask(with: request)
         loading = Task { [weak self] in
             do {
@@ -405,40 +366,22 @@ final class PosterCell: UICollectionViewCell {
 
     private func fail() {
         failed = true
-        #if os(tvOS)
-        if let style, let card { image.image = style.placeholder(of: card) }
-        #else
         image.image = nil
-        #endif
         updateOverlay()
-    }
-
-    /// What shows without an image: the surface; iPhone and iPad have it behind the image.
-    private var blank: UIImage? {
-        #if os(tvOS)
-        card?.placeholder.circular == true ? style?.blankCircle : style?.blank
-        #else
-        nil
-        #endif
     }
 
     /// The hosted marks and placeholder, on the cards that have either.
     private func updateOverlay() {
         guard let card, let style else { return }
-        #if os(tvOS)
-        // The placeholder is the image itself (`fail`).
-        let placeholder = false
-        #else
-        let placeholder = failed
-        #endif
-        guard placeholder || CardMarks.shows(card) else {
+        guard failed || CardMarks.shows(card) else {
             overlay?.isHidden = true
             return
         }
         let size = style.artworkSize
+        let failed = failed
         let configuration = UIHostingConfiguration {
             ZStack {
-                if placeholder { ArtworkPlaceholder(kind: card.placeholder) }
+                if failed { ArtworkPlaceholder(kind: card.placeholder) }
                 CardMarks(card: card)
             }
             .frame(width: size.width, height: size.height)
@@ -451,19 +394,10 @@ final class PosterCell: UICollectionViewCell {
         } else {
             let view = configuration.makeContentView()
             view.isUserInteractionEnabled = false
-            #if os(tvOS)
-            view.clipsToBounds = true
-            view.layer.cornerCurve = .continuous
-            image.overlayContentView.addSubview(view)
-            #else
+            view.frame = CGRect(origin: .zero, size: size)
             artwork.addSubview(view)
-            #endif
             overlay = view
         }
-        #if os(tvOS)
-        overlay?.layer.cornerRadius = card.placeholder.circular ? min(size.width, size.height) / 2 : ArtworkOutline.radius
-        setNeedsLayout()
-        #endif
     }
 
     // MARK: Layout
@@ -472,16 +406,14 @@ final class PosterCell: UICollectionViewCell {
         super.layoutSubviews()
         guard let style else { return }
         let size = style.artworkSize
-        #if os(iOS)
         let bounds = CGRect(origin: .zero, size: size)
+        #if os(iOS)
         face.frame = bounds
         artwork.frame = bounds
         #else
-        // On whole pixels, as many as the image is made with.
-        let bounds = CGRect(
-            x: 0, y: 0, width: (size.width * style.displayScale).rounded() / style.displayScale,
-            height: (size.height * style.displayScale).rounded() / style.displayScale
-        )
+        lockup.contentSize = size
+        lockup.bounds.size = lockup.intrinsicContentSize
+        lockup.center = CGPoint(x: bounds.midX, y: bounds.midY)
         #endif
         image.frame = bounds
         overlay?.frame = bounds
@@ -521,50 +453,6 @@ final class PosterCell: UICollectionViewCell {
     }
     #endif
 }
-
-#if os(tvOS)
-/// An image cut to a card's outline, transparent around it, on the card's surface (which shows through an image with
-/// transparent parts). `width` is the card's, in points: an image made smaller keeps its corners' size on the card.
-struct ArtworkOutline: ImageProcessing, Hashable, @unchecked Sendable {
-    let width: CGFloat
-    let circular: Bool
-    let surface: UIColor
-
-    /// The corners the system's card button style gives a card: from tvOS 26 rounder than the artwork's own.
-    static let radius: CGFloat = if #available(tvOS 26, *) { 20 } else { Radius.medium }
-
-    var identifier: String { "plezy/outline?\(width),\(circular),\(surface.cgColor.components ?? [])" }
-
-    func process(_ image: PlatformImage) -> PlatformImage? {
-        guard let source = image.uprightCGImage else { return image }
-        let space = source.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let context = CGContext(
-            data: nil, width: source.width, height: source.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return image }
-        let rect = CGRect(x: 0, y: 0, width: source.width, height: source.height)
-        fill(rect, in: context)
-        context.draw(source, in: rect)
-        return context.makeImage().map { UIImage(upright: $0) }
-    }
-
-    /// The surface alone, `size` points at `scale`.
-    func blank(size: CGSize, scale: CGFloat) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        return UIGraphicsImageRenderer(size: size, format: format).image { fill(CGRect(origin: .zero, size: size), in: $0.cgContext) }
-    }
-
-    /// Clips `context` to the outline and fills it with the surface.
-    private func fill(_ rect: CGRect, in context: CGContext) {
-        let outline = circular ? UIBezierPath(ovalIn: rect) : UIBezierPath(roundedRect: rect, cornerRadius: Self.radius * rect.width / width)
-        context.addPath(outline.cgPath)
-        context.clip()
-        context.setFillColor(surface.cgColor)
-        context.fill(rect)
-    }
-}
-#endif
 
 #if os(iOS)
 /// The card's artwork as its button, its touches the cell's: dims while pressed; a keyboard's Return or Space or a

@@ -307,13 +307,13 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         }
     }
 
-    /// The grid's cards are UIKit cells (`PosterCell`): on Apple TV all of them, on iPhone and iPad but those it doesn't
-    /// draw there: a blurred still, a caption with its own link, the TV's full-card layout. The list's rows and the blank
-    /// cards stay hosted.
+    /// The grid's cards are UIKit cells (`PosterCell`): on Apple TV all but an artist's circle, on iPhone and iPad but
+    /// those it doesn't draw there: a blurred still, a caption with its own link, the TV's full-card layout. The list's rows
+    /// and the blank cards stay hosted.
     private func drawsPlain(_ card: MediaCardUi?) -> Bool {
         guard let props, let card, !props.list else { return false }
         #if os(tvOS)
-        return true
+        return !card.placeholder.circular
         #else
         return props.caption && !card.blurred && card.captionLink == nil
         #endif
@@ -585,6 +585,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         guard let props, !props.list, indexPaths.count == 1, let path = indexPaths.first, let card = props.card(path.item) else { return nil }
         #if os(iOS)
         guard let artwork = artworkFrame(at: path), artwork.contains(point) else { return nil }
+        #else
+        // A hosted card shows its own (`mediaMenuTrigger`).
+        guard drawsPlain(card) else { return nil }
         #endif
         if let menu = props.menu {
             let entries = menu(card)
@@ -634,12 +637,17 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     }
 
     #if os(tvOS)
-    /// The card's artwork alone lifted as its menu opens, as it lifts with focus: its caption dims with the page.
+    /// The card's artwork alone lifted as its menu opens, in the corners the system's card gives it (from tvOS 26 rounder
+    /// than the artwork's own): its caption dims with the page.
     private func artworkPreview(at path: IndexPath) -> UITargetedPreview? {
-        guard let cell = view?.cellForItem(at: path) as? PosterCell else { return nil }
+        guard let lockup = (view?.cellForItem(at: path) as? PosterCell)?.lockup else { return nil }
+        let size = lockup.contentSize
+        let artwork = lockup.bounds.insetBy(dx: (lockup.bounds.width - size.width) / 2, dy: (lockup.bounds.height - size.height) / 2)
+        let radius: CGFloat = if #available(tvOS 26, *) { 20 } else { Radius.medium }
         let parameters = UIPreviewParameters()
+        parameters.visiblePath = UIBezierPath(roundedRect: artwork, cornerRadius: radius)
         parameters.backgroundColor = .clear
-        return UITargetedPreview(view: cell.artworkView, parameters: parameters)
+        return UITargetedPreview(view: lockup, parameters: parameters)
     }
     #else
     /// The card's artwork, in the collection's space.
@@ -691,9 +699,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         _ = focus(card.id)
     }
 
-    /// The cards take focus once loaded.
+    /// The cards take focus once loaded, a hosted one its button.
     func collectionView(_ collectionView: UICollectionView, canFocusItemAt indexPath: IndexPath) -> Bool {
-        props?.card(indexPath.item) != nil
+        drawsPlain(props?.card(indexPath.item))
     }
 
     func indexPathForPreferredFocusedView(in collectionView: UICollectionView) -> IndexPath? {
