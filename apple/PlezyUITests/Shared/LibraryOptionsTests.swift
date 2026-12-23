@@ -1286,7 +1286,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertTrue(waitUntil(5) { focusedCard()?.hasPrefix("Alpha Archive") == true }, "Menu goes back to its first place")
     }
 
-    /// Right on the alphabet index, the last thing on the screen, stays on its letter.
+    /// Right on the alphabet index, the last thing on the screen, stays on its letter, with no card left lifted.
     func testRightStaysOnTheAlphabetIndex() throws {
         try launch()
         steps.pickLibrary("Movies")
@@ -1296,6 +1296,9 @@ final class LibraryOptionsTests: PlezyUITestCase {
         // Gives a stray focus move time to show before checking focus stayed.
         sleep(1)
         XCTAssertTrue(steps.focused(prefix: "libraries.alpha."), "Right stays on the index")
+        let widths = Set(element("libraries.grid").descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
+            .allElementsBoundByIndex.map { Int($0.frame.width.rounded()) })
+        XCTAssertLessThanOrEqual((widths.max() ?? 0) - (widths.min() ?? 0), 1, "every card at rest: \(widths)")
     }
 
     /// A film deleted from its own menu hands focus to the one that takes its place. The proxy answers the deletion, so

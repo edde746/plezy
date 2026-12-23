@@ -130,6 +130,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var focusedCell: CardCellID?
     /// The cell that had focus last.
     private var lastFocused: CardCellID?
+    /// The place last jumped to from the alphabet index, until focus moves between the cards.
+    private var jumped: Int?
     /// Focus waits for a card to load: the grid's first (`backToTop`) or any that shows (`focusShown`), while the user's
     /// moves (`FocusRestore.userMoves`) are still these.
     private var awaited: (first: Bool, moves: Int)?
@@ -438,8 +440,11 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         #if os(tvOS)
         // Focus comes back to what shows, not to the card it left before the jump.
         if focused == nil { focusTarget = index }
-        // A letter picked after leaving the index: focus is there.
-        if animated { awaited = nil }
+        // A letter picked: focus is on the index, whatever it waited for, and comes back to the letter's row.
+        if animated {
+            awaited = nil
+            jumped = index
+        }
         #endif
         view.layoutIfNeeded()
         let path = IndexPath(item: index, section: 0)
@@ -763,7 +768,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         guard let view else { return nil }
         let shown = view.indexPathsForVisibleItems.sorted().filter { ids.indices.contains($0.item) && ids[$0.item].item != nil }
         let top = view.contentOffset.y + view.adjustedContentInset.top
-        let place = shown.first { $0.item == focusTarget }
+        let place = shown.first { $0.item == jumped }
             ?? shown.first { (view.layoutAttributesForItem(at: $0)?.frame.minY ?? top) >= top } ?? shown.first
         return place?.item
     }
@@ -815,7 +820,10 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         guard let card else { return }
         lastFocused = focusedCell
         focusTarget = nil
-        if context.previouslyFocusedIndexPath != nil { props.onMove() }
+        if context.previouslyFocusedIndexPath != nil {
+            jumped = nil
+            props.onMove()
+        }
         environment?.mediaMenu?.menu.warm(request: { props.onMenu(card) })
     }
     #else

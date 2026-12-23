@@ -137,7 +137,7 @@ final class PosterCell: UICollectionViewCell {
     private var titleHovered = false
     #else
     /// The artwork with its marks in the room it grows into with focus; what the card's menu lifts.
-    let lockup = TVCardView()
+    let lockup = FocusedCard()
     private var artwork: UIView { lockup.contentView }
     /// The focused card's title, scrolling in the label's place.
     private var marquee: (UIView & UIContentView)?
@@ -283,6 +283,7 @@ final class PosterCell: UICollectionViewCell {
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
+        if !isFocused, let next = context.nextFocusedView, isDescendant(of: next) { lockup.drop(in: context, with: coordinator) }
         showFocus()
     }
 
@@ -522,6 +523,24 @@ private final class ArtworkFace: UIView {
         guard let open else { return false }
         open()
         return true
+    }
+}
+#else
+/// The system card of a `PosterCell`, lifted while its cell has focus. The system leaves it lifted where focus goes to a
+/// view it is in, as the page's hosting view, the cards' own ancestor, is the focused view of a SwiftUI button (a letter
+/// of the alphabet index): the cell then has it `drop`.
+final class FocusedCard: TVCardView {
+    private var dropping = false
+
+    func drop(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        dropping = true
+        didUpdateFocus(in: context, with: coordinator)
+        dropping = false
+    }
+
+    /// While it drops, in no view: the system asks whether it is in the focused one.
+    override func isDescendant(of view: UIView) -> Bool {
+        !dropping && super.isDescendant(of: view)
     }
 }
 #endif
