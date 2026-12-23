@@ -702,11 +702,11 @@ internal class PlaybackController(
     }
 
     /**
-     * Stops the playback (as [stop], once its room let go of it) and waits for its native stop and last reports, and
-     * any earlier playback's.
+     * Ends video for good ([close]) and waits for the playback's native stop, once its room let go of it, and its last
+     * reports, and any earlier playback's.
      */
     suspend fun shutdownVideo() {
-        stopPlayback(replaced = false)
+        close()
         awaitEnded()
         liveReleases.coroutineContext.job.children.toList().joinAll()
     }
