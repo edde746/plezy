@@ -338,6 +338,49 @@ class AppSessionPlayTest {
     }
 
     @Test
+    fun cancellingAPlayWhileTheRoomStillHoldsTheOneItReplacesLeavesNoEmptyPlayer() = runTest {
+        val (app, platform) = app()
+        val held = Job()
+        app.play(FIRST)
+        runCurrent()
+        app.playbacks.roomRelease = { _, _ -> held }
+        app.play(SECOND)
+        runCurrent()
+        assertNull(app.player.value)
+
+        assertTrue(app.cancelOpening())
+        held.complete()
+        runCurrent()
+        assertEquals(listOf<Route>(Route.Home), app.navigator.backStack.value)
+        assertEquals(1, platform.playbacks.size)
+        assertTrue(platform.playbacks.single().scripted.released)
+        app.playbacks.roomRelease = null
+        app.close()
+    }
+
+    /** A cast that gives up on its player after another play of the same was asked for. */
+    @Test
+    fun cancellingOnePlayLeavesALaterOneOfTheSameVideoOpening() = runTest {
+        val graph = testGraph()
+        val platform = FakeAppPlatform()
+        val app = AppSession(graph, platform)
+        val teardown = CompletableDeferred<Unit>()
+        graph.playbackCoordinator.registerMusicSession { teardown.await() }
+        val given = PlayRequest.Url(FIRST.url)
+        app.playbacks.play(given)
+        runCurrent()
+        assertTrue(app.cancelOpening())
+        app.playbacks.play(PlayRequest.Url(FIRST.url))
+        runCurrent()
+
+        app.playbacks.cancelOpening(given)
+        teardown.complete(Unit)
+        runCurrent()
+        assertEquals(1, platform.playbacks.size)
+        app.close()
+    }
+
+    @Test
     fun theEndedPlaybacksAreAwaitedWhileTheirWatchTogetherRoomStillHoldsThePlayer() = runTest {
         val (app, platform) = app()
         val held = Job()

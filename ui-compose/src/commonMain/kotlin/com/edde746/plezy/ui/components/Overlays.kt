@@ -695,6 +695,9 @@ private fun SheetFrame(
 internal class BackPress {
     private var down = false
 
+    /** What a Back does before any layer takes it; true when that was it (a player still opening doesn't open). */
+    var first: () -> Boolean = { false }
+
     /** Takes a Back or Escape key [event]: notes its press; its release runs [onBack] unless the press has ended. */
     fun handle(event: KeyEvent, onBack: () -> Unit): Boolean {
         if (event.key != Key.Back && event.key != Key.Escape) return false
@@ -702,7 +705,7 @@ internal class BackPress {
             KeyEventType.KeyDown -> down = true
             KeyEventType.KeyUp -> if (down) {
                 down = false
-                onBack()
+                if (!first()) onBack()
             }
         }
         return true
@@ -730,7 +733,7 @@ internal fun SystemBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
         isBackEnabled = enabled,
         onBackCompleted = {
             press.end()
-            onBack()
+            if (!press.first()) onBack()
         },
     )
 }
