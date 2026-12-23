@@ -77,8 +77,9 @@ data class RatingSheetUiState(
  * the item keeps its row and says so. The trackers' scores load at once, in parallel, after the item's ids resolve.
  *
  * A change ([change], [step]) saves after [AUTO_SAVE_DELAY] without another; [submit] saves now. A score of 0 removes
- * the rating. Saves still pending when the sheet closes ([release]) go out in [appScope]; one that fails says "Couldn't
- * update rating" over the app ([notifyError]), and the item's screens keep the rating they had.
+ * the rating. Saves run in [appScope]: one waiting or on its way when the sheet closes ([release]) still goes out; one
+ * that fails then says "Couldn't update rating" over the app ([notifyError]), and the item's screens keep the rating
+ * they had.
  * [onServerRatingChanged] (0–10, 0 for none) and [onServerFavoriteChanged] tell the item's screens to refresh it.
  * Main thread only.
  */
@@ -94,6 +95,7 @@ class RatingSheetStore internal constructor(
     private val scope = appScope.childScope()
     private val accounts: Map<TrackerService, RatingAccount> = ratings.accounts.associateBy { it.service }
     private val autoSaves = mutableMapOf<RatingRowKey, Job>()
+    private var released = false
 
     private val mutableState = MutableStateFlow(initialState())
 
@@ -110,7 +112,7 @@ class RatingSheetStore internal constructor(
         autoSaves[key] = scope.launch {
             delay(AUTO_SAVE_DELAY)
             autoSaves.remove(key)
-            save(key)
+            appScope.launch { save(key) }
         }
     }
 
@@ -133,41 +135,19 @@ class RatingSheetStore internal constructor(
         val next = value ?: if (key == RatingRowKey.Server && server?.favoriteOnly == true) (if (server.favorite) 0 else 1) else null
         if (next != null) update(key, next)
         autoSaves.remove(key)?.cancel()
-        scope.launch { save(key) }
+        appScope.launch { save(key) }
     }
 
     fun messageShown() {
         mutableState.value = mutableState.value.copy(message = null)
     }
 
-    /** The sheet closed: changes still waiting to save are saved anyway; a failure is told over the app. */
+    /** The sheet closed: changes still waiting to save are saved now; a failure is told over the app. */
     fun release() {
-        val pending = autoSaves.keys.toList()
-        autoSaves.values.forEach { it.cancel() }
-        autoSaves.clear()
+        released = true
         scope.cancel()
-        val state = mutableState.value
-        for (key in pending) {
-            appScope.launch {
-                try {
-                    when (key) {
-                        RatingRowKey.Server -> state.server?.let { saveServer(it) }
-                        is RatingRowKey.Tracker -> {
-                            val account = accounts[key.service] ?: return@launch
-                            val target = ratings.target() ?: return@launch
-                            ratings.rate(account, target, row(state, key.service)?.value ?: 0)
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: TrackerException.Unsupported) {
-                    Log.d(TAG) { "rating not available after the sheet closed: ${e.message}" }
-                } catch (e: Exception) {
-                    Log.w(TAG, e) { "rating not saved after the sheet closed" }
-                    notifyError(T.errors.failedToRate)
-                }
-            }
-        }
+        for (key in autoSaves.keys) appScope.launch { save(key) }
+        autoSaves.clear()
         ratings.close()
     }
 
@@ -226,7 +206,7 @@ class RatingSheetStore internal constructor(
             notAvailable()
         } catch (e: Exception) {
             Log.w(TAG, e) { "rating not saved" }
-            mutableState.value = mutableState.value.copy(message = T.errors.failedToRate)
+            if (released) notifyError(T.errors.failedToRate) else mutableState.value = mutableState.value.copy(message = T.errors.failedToRate)
             failed()
         }
         setLoading(key, loading = false, status = status)

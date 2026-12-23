@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CompletableDeferred
 
 /** Names every item as [target] says (`null`: no tracker can), counting the asks. */
 private class SheetResolver(var target: suspend (MediaItem) -> RatingTarget?) : TrackerIdResolver {
@@ -53,7 +54,11 @@ private class RatingServer(capabilities: ServerCapabilities) :
     val writes = mutableListOf<String>()
     var failure: Exception? = null
 
+    /** Holds each rating until it completes. */
+    var gate: CompletableDeferred<Unit>? = null
+
     override suspend fun rate(item: MediaItem, rating: Double) {
+        gate?.await()
         failure?.let { throw it }
         writes += "rate $rating"
     }
@@ -306,6 +311,39 @@ class RatingSheetStoreTest {
 
         assertEquals(listOf(T.errors.failedToRate, T.errors.failedToRate), notices)
         assertEquals(emptyList(), serverChanges, "the item's screens keep the rating they had")
+        fixture.close()
+    }
+
+    @Test
+    fun aRatingAlreadyBeingSentWhenTheSheetClosesStillLands() = runTest {
+        val (fixture, store) = sheet(services = emptyList())
+        server.gate = CompletableDeferred()
+
+        store.submit(RatingRowKey.Server, 8)
+        runCurrent()
+        store.release()
+        server.gate?.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("rate 8.0"), server.writes)
+        assertEquals(listOf(8.0), serverChanges)
+        fixture.close()
+    }
+
+    @Test
+    fun aRatingBeingSentThatFailsAfterTheSheetClosedSaysSoOverTheApp() = runTest {
+        val (fixture, store) = sheet(services = emptyList())
+        server.gate = CompletableDeferred()
+        server.failure = IllegalStateException("500")
+
+        store.submit(RatingRowKey.Server, 8)
+        runCurrent()
+        store.release()
+        server.gate?.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(T.errors.failedToRate), notices)
+        assertEquals(emptyList(), serverChanges)
         fixture.close()
     }
 }
