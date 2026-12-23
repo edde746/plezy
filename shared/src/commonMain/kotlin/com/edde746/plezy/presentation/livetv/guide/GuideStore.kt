@@ -550,13 +550,19 @@ class GuideStore(
         if (!isLoading) load()
     }
 
-    private fun load() {
+    /** The servers with Live TV changed: the window's airings again, those that show staying in place meanwhile. */
+    fun serversChanged() = load(quiet = !isLoading && loadError == null)
+
+    /** Loads the window; [quiet] keeps the airings and the view that show, also when it fails. */
+    private fun load(quiet: Boolean = false) {
         loadJob?.cancel()
         refreshScheduledKeys(endsOverrides = true)
-        isLoading = true
-        loadError = null
-        viewStart = null
-        publish()
+        if (!quiet) {
+            isLoading = true
+            loadError = null
+            viewStart = null
+            publish()
+        }
         val from = Instant.fromEpochSeconds(windowStart)
         val to = Instant.fromEpochSeconds(windowStart + GuideLayout.WINDOW_SECONDS)
         // Undispatched: the first server's request goes out now, so a load a later one supersedes was still asked for.
@@ -580,8 +586,8 @@ class GuideStore(
             }
             val failure = firstFailure
             if (failure == null || failures < tried) {
-                commit(loaded)
-            } else {
+                commit(loaded, quiet)
+            } else if (!quiet) {
                 isLoading = false
                 loadError = localizedLoadErrorText(failure, T.liveTv.guide)
                 publish()
@@ -590,7 +596,7 @@ class GuideStore(
         job.complete()
     }
 
-    private fun commit(loaded: List<LiveTvProgram>) {
+    private fun commit(loaded: List<LiveTvProgram>, quiet: Boolean) {
         programs = loaded
         programsByScope = indexGuidePrograms(loaded, channels)
         isLoading = false
@@ -607,6 +613,7 @@ class GuideStore(
                 focus.copy(column = if (current != null) GuideColumn.PROGRAM else GuideColumn.CHANNEL, program = current, anchorTime = null)
             }
         }
+        if (quiet) return publish()
         // A search jump asked for during the load wins over the scroll to now and a focus request.
         val jump = pendingJump
         pendingJump = null

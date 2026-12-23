@@ -79,6 +79,11 @@ class WhatsOnStore(
         this.channels = channels
     }
 
+    /** Loads the rows again: the servers with Live TV changed. */
+    fun reload() {
+        scope.launch { load() }
+    }
+
     /** Taps the item at [index] of the row [hubId]. */
     fun tap(hubId: String, index: Int) {
         val entry = entries[hubId]?.getOrNull(index) ?: return

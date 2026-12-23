@@ -203,6 +203,15 @@ class LiveTvStore(
         loadChannels()
     }
 
+    /** The servers with Live TV changed: loads the channels again, those that show staying meanwhile. */
+    fun serversChanged() {
+        val running = channelsLoad
+        channelsLoad = scope.launch {
+            running?.join()
+            loadChannelsOnce(quiet = channels.isNotEmpty())
+        }
+    }
+
     /** The favourites empty state's "Show all channels": the filter goes off; [hadFocus] moves focus to the guide. */
     fun showAllChannels(hadFocus: Boolean) {
         favoritesOnly = false
@@ -313,10 +322,13 @@ class LiveTvStore(
         return scope.launch { loadChannelsOnce() }.also { channelsLoad = it }
     }
 
-    private suspend fun loadChannelsOnce() {
-        loading = true
-        error = null
-        publish()
+    /** Loads the channels; [quiet] keeps what shows and the focus until they have, also when it fails. */
+    private suspend fun loadChannelsOnce(quiet: Boolean = false) {
+        if (!quiet) {
+            loading = true
+            error = null
+            publish()
+        }
         try {
             val entries = servers.entries
             if (entries.isEmpty()) {
@@ -359,6 +371,7 @@ class LiveTvStore(
 
             val failure = firstFailure
             if (failure != null && failed == tried) {
+                if (quiet) return
                 // Nothing replaces what shows: keep the loaded channels and say so, or show the error with none.
                 val text = localizedLoadErrorText(failure, T.liveTv.title)
                 loading = false
@@ -376,7 +389,7 @@ class LiveTvStore(
             refreshTabs()
             gateTabs()
             whatsOn.setChannels(channels)
-            if (channels.isNotEmpty()) focus = LiveTvFocusTarget.CONTENT
+            if (channels.isNotEmpty() && !quiet) focus = LiveTvFocusTarget.CONTENT
             publish()
             favoritesLoad = scope.launch { loadFavorites() }
         } catch (e: CancellationException) {

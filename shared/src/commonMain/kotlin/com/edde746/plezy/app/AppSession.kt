@@ -653,6 +653,7 @@ class AppSession(
         return navigator.retain(route, LIVE_TV, {
             LiveTvScreen(
                 servers = liveTvServerStandIns(servers.store.liveTvServers()),
+                serverEntries = servers.store.state.map { it.liveTvServers },
                 serverSettings = graph.data.serverSettings,
                 play = ::playLive,
                 openShowSchedule = { title, serverId -> navigator.navigate(Route.LiveTvShowSchedule(title, serverId.value)) },
