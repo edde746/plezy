@@ -1,12 +1,12 @@
 package com.edde746.plezy.profiles
 
 import com.edde746.plezy.backend.Connection
+import com.edde746.plezy.data.connections.ConnectionChangedException
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.plex.tv.PlexAccountConnection
-import kotlinx.coroutines.CancellationException
 
 /** The Plex account this row stores, or null for a Jellyfin/Emby row. */
 fun StoredConnection.plexAccount(): PlexAccountConnection? =
@@ -31,10 +31,7 @@ suspend fun ConnectionStore.updateMediaBrowser(connection: JellyfinConnection, e
     return try {
         upsert(connection.stored(), expected = row)
         true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: IllegalStateException) {
-        // Changed or removed since it was read.
+    } catch (_: ConnectionChangedException) {
         false
     }
 }

@@ -476,6 +476,24 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun aConnectionWhoseChangeCannotBeStoredIsBoundAllTheSame() {
+        val secrets = ControllableSecretStore()
+        profileTest(secrets) { h ->
+            val jf = jellyfin().copy(baseUrls = listOf("https://jellyfin.local", "https://jellyfin.example"))
+            h.activeLocalJellyfin(HealthStatus.ONLINE, jf)
+            // Its token and its binding's are stored: the third write is the connect's.
+            secrets.failPutNumber = 2
+            h.mediaBrowser.race = { it.copy(baseUrl = "https://jellyfin.example") }
+
+            h.services.start()
+            h.services.awaitBindingSettle()
+
+            assertTrue(h.manager.isServerOnline(ServerId("jf-machine")))
+            assertEquals(jf, h.connections.get(jf.id)?.mediaBrowser())
+        }
+    }
+
+    @Test
     fun plexTvAnsweringAfterSignOutDoesNotStoreTheAccountAgain() = profileTest { h ->
         val gate = CompletableDeferred<Unit>()
         h.plexTv = {

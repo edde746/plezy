@@ -16,6 +16,7 @@ import com.edde746.plezy.plex.tv.PlexAccountConnection
 import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.plex.tv.jsonResponse
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.servers.FakeMediaBrowserClient
 import com.edde746.plezy.servers.FakePlexClient
@@ -154,12 +155,12 @@ internal class ProfileMediaBrowserConnector(private val connections: ConnectionS
  * The profile services over an in-memory database, a real server manager with fake connectors, and plex.tv answered
  * by [plexTv]. Everything runs on the test's scheduler.
  */
-internal class ProfileHarness(val test: TestScope) {
+internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
     val clock = TestClock()
     val data = LocalData(inMemoryDatabase(), { clock.now }, StandardTestDispatcher(test.testScheduler))
     val secrets = MemorySecretStore()
-    val connections = ConnectionStore(data, secrets)
-    val bindings = ProfileConnectionRegistry(data, secrets)
+    val connections = ConnectionStore(data, store ?: secrets)
+    val bindings = ProfileConnectionRegistry(data, store ?: secrets)
     val identity = ProfileIdentity(data)
     val plex = ProfilePlexConnector()
     val mediaBrowser = ProfileMediaBrowserConnector(connections)
@@ -256,8 +257,8 @@ internal fun MockRequestHandleScope.plexTvAnswer(request: HttpRequestData, switc
     }
 }
 
-internal fun profileTest(body: suspend TestScope.(ProfileHarness) -> Unit) = runTest {
-    val harness = ProfileHarness(this)
+internal fun profileTest(store: SecretStore? = null, body: suspend TestScope.(ProfileHarness) -> Unit) = runTest {
+    val harness = ProfileHarness(this, store)
     try {
         body(harness)
     } finally {
