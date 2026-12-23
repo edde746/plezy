@@ -67,7 +67,7 @@ class MetadataEditStore(
         } catch (e: Exception) {
             Log.e(TAG, e) { "Failed to load metadata editor" }
             load = EditorLoad.FAILED
-            deps.notify(T.metadataEdit.metadataUpdateFailed)
+            deps.notify(T.metadataEdit.metadataUpdateFailed, true)
         }
         render()
     }
@@ -129,7 +129,7 @@ class MetadataEditStore(
                 draft = current.copy(originalValues = current.originalValues + (field.id to value))
             } else {
                 if (current != null && current.values[field.id] == value) draft = current.with(field.id, previous)
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
             }
             render()
         }
@@ -159,11 +159,11 @@ class MetadataEditStore(
                 this@MetadataEditStore.draft = saved
                 for ((fieldId, tags) in added) scope.launch { deps.addRecentTags(tags, route.serverId.value, fieldId) }
                 render()
-                deps.notify(T.metadataEdit.metadataUpdated)
+                deps.notify(T.metadataEdit.metadataUpdated, false)
                 deps.close(route)
             } else {
                 render()
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
             }
         }
     }
@@ -378,7 +378,7 @@ class ArtworkPickerStore internal constructor(
     private val adapter: MetadataEditAdapter,
     private val draft: MetadataDraft,
     private val field: MetadataField,
-    private val notify: (String) -> Unit,
+    private val notify: (text: String, isError: Boolean) -> Unit,
     private val onApplied: () -> Unit,
     parentScope: CoroutineScope,
 ) {
@@ -451,10 +451,10 @@ class ArtworkPickerStore internal constructor(
             }
             mutableState.update { it.copy(applying = false) }
             if (success) {
-                notify(T.metadataEdit.artworkUpdated)
+                notify(T.metadataEdit.artworkUpdated, false)
                 onApplied()
             } else {
-                notify(T.metadataEdit.artworkUpdateFailed)
+                notify(T.metadataEdit.artworkUpdateFailed, true)
             }
         }
     }

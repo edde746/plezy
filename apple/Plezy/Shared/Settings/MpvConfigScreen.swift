@@ -33,7 +33,7 @@ private struct MpvConfigContent: View {
     let model: SettingsStoreModel<any MpvConfigStore, MpvConfigUiState>
 
     @State private var text = ""
-    @State private var toast: String?
+    @State private var toast: SettingsEventMessage?
     @State private var naming = false
     @State private var deleting: String?
     /// The line editor's field with focus, by line.
@@ -148,7 +148,7 @@ private struct MpvConfigContent: View {
             },
             onCancel: { deleting = nil }
         )
-        .toast(toast, id: "settings.toast") { toast = nil }
+        .toast(toast?.text, id: "settings.toast", isError: toast?.error == true) { toast = nil }
         .onChange(of: state.text, initial: true) { _, stored in
             if text != stored { text = stored }
         }
@@ -157,7 +157,7 @@ private struct MpvConfigContent: View {
         }
         .task { await model.state.observe() }
         .task {
-            for await message in store.messages { toast = message.text }
+            for await message in store.messages { toast = message }
         }
         #if os(tvOS)
         .onDisappear { Task { _ = await Self.flush(UncheckedBox(store)) } }
@@ -190,7 +190,7 @@ private struct MpvConfigContent: View {
             if await Self.flush(store) {
                 app.navigator.back()
             } else {
-                toast = T.shared.settings.saveFailed
+                toast = SettingsEventMessage(text: T.shared.settings.saveFailed, error: true)
             }
         }
     }
@@ -202,7 +202,7 @@ private struct MpvConfigContent: View {
             if await Self.flush(store) {
                 store.value.savePreset(name: name.trimmingCharacters(in: .whitespaces))
             } else {
-                toast = T.shared.settings.saveFailed
+                toast = SettingsEventMessage(text: T.shared.settings.saveFailed, error: true)
             }
         }
     }

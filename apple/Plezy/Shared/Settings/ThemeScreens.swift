@@ -263,7 +263,7 @@ struct CustomThemeEditorForm: View {
     let onClose: () -> Void
 
     @State private var discarding = false
-    @State private var toast: String?
+    @State private var toast: SettingsEventMessage?
     #if os(tvOS)
     @State private var slotOpen = false
     #else
@@ -353,13 +353,13 @@ struct CustomThemeEditorForm: View {
             },
             onCancel: { discarding = false }
         )
-        .toast(toast, id: "settings.toast") { toast = nil }
+        .toast(toast?.text, id: "settings.toast", isError: toast?.error == true) { toast = nil }
         .onChange(of: state.saved) { _, saved in
             if saved { onClose() }
         }
         .task { await model.state.observe() }
         .task {
-            for await message in store.messages { toast = message.text }
+            for await message in store.messages { toast = message }
         }
     }
 

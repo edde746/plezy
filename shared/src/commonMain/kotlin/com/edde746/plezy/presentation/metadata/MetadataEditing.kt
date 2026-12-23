@@ -38,7 +38,7 @@ class MetadataEditDeps(
     /** Records tags just applied to a field on a server for the active profile; nothing without a profile. */
     val addRecentTags: suspend (tags: List<String>, serverId: String, fieldId: String) -> Unit,
     /** Shows a message over the app, which outlives the screen that shows it. */
-    val notify: (String) -> Unit,
+    val notify: (text: String, isError: Boolean) -> Unit,
     /** Leaves a screen. */
     val close: (Route) -> Unit,
     /** An item was edited or its editor closed: who shows it refreshes it. */
@@ -162,16 +162,16 @@ class MetadataEditing(
             try {
                 val client = deps.client(serverId) as? PlexClient ?: throw IllegalStateException("No Plex server $serverId")
                 if (client.unmatchItem(item.id)) {
-                    deps.notify(T.matchScreen.unmatchSuccess)
+                    deps.notify(T.matchScreen.unmatchSuccess, false)
                     deps.edited(serverId, item.id)
                 } else {
-                    deps.notify(T.matchScreen.unmatchFailed)
+                    deps.notify(T.matchScreen.unmatchFailed, true)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Unmatch failed" }
-                deps.notify(T.messages.errorLoading(localizedErrorReason(e)))
+                deps.notify(T.messages.errorLoading(localizedErrorReason(e)), true)
             }
         }
     }
@@ -226,7 +226,7 @@ class QuickTagStore internal constructor(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Quick tag load failed" }
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
                 finish()
             }
         }
@@ -252,10 +252,10 @@ class QuickTagStore internal constructor(
             }
             if (saved != null) {
                 added[LABEL]?.let { deps.addRecentTags(it, serverId.value, LABEL) }
-                deps.notify(T.metadataEdit.metadataUpdated)
+                deps.notify(T.metadataEdit.metadataUpdated, false)
                 deps.edited(serverId, item.id)
             } else {
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
             }
             finish()
         }

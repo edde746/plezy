@@ -368,6 +368,7 @@ internal fun SettingsPageFrame(
                 "settings.toast",
                 onShown = { if (toasts.current === message) toasts.current = null },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing),
+                isError = message.error,
             )
         }
     }

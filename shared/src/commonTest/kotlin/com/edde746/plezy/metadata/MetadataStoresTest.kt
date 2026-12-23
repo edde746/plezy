@@ -44,6 +44,9 @@ private fun TestScope.storeScope() = CoroutineScope(coroutineContext + Job())
 /** What the stores told the app. */
 private class RecordingDeps(client: MediaBackend?, recent: List<String> = emptyList()) {
     val notices = mutableListOf<String>()
+
+    /** Those of [notices] shown as errors. */
+    val errors = mutableListOf<String>()
     val closed = mutableListOf<Route>()
     val edited = mutableListOf<Pair<ServerId, String>>()
     val recorded = mutableListOf<Triple<List<String>, String, String>>()
@@ -51,7 +54,10 @@ private class RecordingDeps(client: MediaBackend?, recent: List<String> = emptyL
         client = { client },
         recentTags = { _, _ -> recent },
         addRecentTags = { tags, server, field -> recorded += Triple(tags, server, field) },
-        notify = { notices += it },
+        notify = { text, isError ->
+            notices += text
+            if (isError) errors += text
+        },
         close = { closed += it },
         edited = { s, i -> edited += s to i },
     )
@@ -110,6 +116,7 @@ class MetadataEditStoreTest {
         store.save()
         advanceUntilIdle()
         assertEquals(listOf("Failed to update metadata", "Metadata updated"), deps.notices)
+        assertEquals(listOf("Failed to update metadata"), deps.errors)
         assertEquals(listOf<Route>(route), deps.closed)
     }
 

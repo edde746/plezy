@@ -459,7 +459,7 @@ struct SettingsEvents: ViewModifier {
 
     @State private var dialog: SettingsDialog?
     @State private var editing: SettingTextRow?
-    @State private var toast: String?
+    @State private var toast: SettingsEventMessage?
     #if !os(tvOS)
     @State private var export: (name: String, file: SettingsFile)?
     @State private var importing = false
@@ -472,7 +472,7 @@ struct SettingsEvents: ViewModifier {
             .task {
                 for await event in events { handle(event) }
             }
-            .toast(toast, id: "settings.toast") { toast = nil }
+            .toast(toast?.text, id: "settings.toast", isError: toast?.error == true) { toast = nil }
             .confirmation(confirmation, onConfirm: confirm, onCancel: { dialog = nil })
             .appSheet(item: editing, onDismiss: { editing = nil }) { row in
                 SettingTextSheet(
@@ -507,7 +507,7 @@ struct SettingsEvents: ViewModifier {
                 let font = importingFont
                 let unreadable = font ? T.shared.subtitlingStyling.notAFont : T.shared.settings.importSettingsInvalidFile
                 guard case .success(let urls) = result, let url = urls.first else {
-                    toast = unreadable
+                    toast = SettingsEventMessage(text: unreadable, error: true)
                     return
                 }
                 Task {
@@ -516,7 +516,7 @@ struct SettingsEvents: ViewModifier {
                     } else if !font, let text = await importedText(url) {
                         store?.imported(bytes: KotlinByteArray.of(Data(text.utf8)))
                     } else {
-                        toast = unreadable
+                        toast = SettingsEventMessage(text: unreadable, error: true)
                     }
                 }
             } onCancellation: {
@@ -552,7 +552,7 @@ struct SettingsEvents: ViewModifier {
             ImagePipeline.shared.cache.removeAll()
             LastMade.removeAll()
         case .message(let message):
-            toast = message.text
+            toast = message
         case .openUrl(let link):
             app.session.openUrl(url: link.url)
         case .updateAvailable(let update):

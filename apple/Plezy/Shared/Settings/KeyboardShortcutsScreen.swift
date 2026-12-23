@@ -34,7 +34,7 @@ private struct KeyboardShortcutsContent: View {
 
     @State private var recording: String?
     @State private var resetting = false
-    @State private var toast: String?
+    @State private var toast: SettingsEventMessage?
 
     var body: some View {
         let state = model.state.state
@@ -78,10 +78,10 @@ private struct KeyboardShortcutsContent: View {
             },
             onCancel: { resetting = false }
         )
-        .toast(toast, id: "settings.toast") { toast = nil }
+        .toast(toast?.text, id: "settings.toast", isError: toast?.error == true) { toast = nil }
         .task { await model.state.observe() }
         .task {
-            for await message in store.messages { toast = message.text }
+            for await message in store.messages { toast = message }
         }
     }
 }
