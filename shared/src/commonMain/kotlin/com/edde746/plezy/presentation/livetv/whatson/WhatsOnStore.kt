@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.livetv.whatson
 
+import com.edde746.plezy.backend.localizedLoadErrorText
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvHubEntry
 import com.edde746.plezy.livetv.LiveTvLaunch
@@ -147,11 +148,18 @@ class WhatsOnStore(
         if (state.value.hubs.isEmpty()) update { it.copy(loading = true) }
         val hubs = mutableListOf<MediaHub>()
         val loaded = LinkedHashMap<String, List<LiveTvHubEntry>>()
+        var answered = false
+        var failure: Exception? = null
         servers.forEachLiveTvServer(
-            onError = { _, entry, error -> Log.e(TAG, error) { "What's On failed for ${entry.serverId}" } },
+            onError = { _, entry, error ->
+                Log.e(TAG, error) { "What's On failed for ${entry.serverId}" }
+                failure = error
+            },
         ) { client, entry ->
             val whatsOn = client.liveTv.whatsOn ?: return@forEachLiveTvServer
-            for (hub in whatsOn.fetchHubs()) {
+            val fetched = whatsOn.fetchHubs()
+            answered = true
+            for (hub in fetched) {
                 val id = "${entry.serverId}\u0000${hub.hubKey}"
                 val first = hub.entries.firstOrNull()?.metadata
                 loaded[id] = hub.entries
@@ -165,6 +173,11 @@ class WhatsOnStore(
                     serverName = first?.serverName,
                 )
             }
+        }
+        val error = failure
+        if (error != null && !answered) {
+            // Nothing replaces what shows: the rows stay, or the error shows with none.
+            return update { it.copy(loading = false, emptyText = if (it.hubs.isEmpty()) localizedLoadErrorText(error, T.liveTv.whatsOn) else null) }
         }
         entries = loaded
         update { it.copy(loading = false, hubs = hubs, emptyText = if (hubs.isEmpty()) T.liveTv.noPrograms else null) }
