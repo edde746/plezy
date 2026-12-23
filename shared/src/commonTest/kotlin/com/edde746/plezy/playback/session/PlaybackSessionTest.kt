@@ -34,6 +34,7 @@ import com.edde746.plezy.model.SubtitlePlaybackMode
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.queue.maestroEpisodes
 import com.edde746.plezy.playback.queue.maestroServer
+import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.playback.source.FakeDownloads
 import com.edde746.plezy.playback.tracks.TrackType
 import com.edde746.plezy.plex.PlexClientEnvironment
@@ -1705,6 +1706,20 @@ class PlaybackSessionTest {
             metered = true
             play(movie()) { it.copy(qualityPreset = TranscodeQualityPreset.ORIGINAL) }
             assertEquals(TranscodeQualityPreset.ORIGINAL, backend.initializations.single().qualityPreset)
+        }
+    }
+
+    @Test
+    fun everyReportCarriesTheStreamsPlaySession() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            backend.initialize = { SessionBackend.streamOf(it).copy(playSessionId = "ps-1") }
+            play(movie(backend = BackendKind.JELLYFIN))
+            open(600.0)
+            elapse(10.seconds)
+            session.close()
+            idle()
+            assertEquals(listOf(ReportKind.STARTED, ReportKind.PROGRESS, ReportKind.STOPPED), backend.reports.map { it.kind }.distinct())
+            assertEquals(setOf<String?>("ps-1"), backend.reports.map { it.playSessionId }.toSet())
         }
     }
 
