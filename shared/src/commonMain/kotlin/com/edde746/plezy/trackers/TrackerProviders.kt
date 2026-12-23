@@ -51,7 +51,6 @@ fun trackerProviders(http: HttpClient, config: TrackerConfig, appVersion: String
             TrackerService.MYANIMELIST ->
                 config.malClientId.takeIf { it.isNotBlank() && config.relayBaseUrl.isNotBlank() }?.let { MalProvider(setup, it) }
             TrackerService.ANILIST -> if (config.relayBaseUrl.isNotBlank()) AnilistProvider(setup) else null
-            else -> null
         }
     }
 }

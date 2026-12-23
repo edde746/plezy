@@ -238,7 +238,7 @@ class CatalogSources internal constructor(
     }
 }
 
-/** The catalog source a tracker's account backs; every service this build connects has one. */
+/** The catalog source a tracker's account backs. */
 internal val TrackerService.catalogSourceId: CatalogSourceId
     get() = when (this) {
         TrackerService.TRAKT -> CatalogSourceId.TRAKT
@@ -246,5 +246,4 @@ internal val TrackerService.catalogSourceId: CatalogSourceId
         TrackerService.MDBLIST -> CatalogSourceId.MDBLIST
         TrackerService.MYANIMELIST -> CatalogSourceId.MAL
         TrackerService.ANILIST -> CatalogSourceId.ANILIST
-        else -> error("no catalog source for $id")
     }

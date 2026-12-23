@@ -380,7 +380,6 @@ class RatingSheetStore internal constructor(
             TrackerService.MDBLIST -> T.services.names.mdblist
             TrackerService.MYANIMELIST -> T.services.names.mal
             TrackerService.ANILIST -> T.services.names.anilist
-            else -> service.id
         }
     }
 }

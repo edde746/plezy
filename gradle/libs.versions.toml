@@ -17,7 +17,7 @@ jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
 # The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, trackers, compose-focus and the strings
 # generator; https://github.com/edde746/mpv-build: mpv's engines and the libmpv artifacts plugin).
-edde746-kit = "0.4.0"
+edde746-kit = "0.5.0"
 edde746-mpv = "0.2.1"
 edde746-mpvArtifacts = "0.1.0"
 # The desktop app's window (https://github.com/edde746/compose-dcomp): Compose in a Win32 DirectComposition or Wayland
