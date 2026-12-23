@@ -106,6 +106,25 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `a cast from Jellyfin tells the sender the image path of a video and of a channel`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val states = mutableListOf<CastState>()
+        backgroundScope.launch { sender.incoming.collect { message -> (message as? CastMessage.State)?.state?.let(states::add) } }
+        for ((item, thumb) in listOf(
+            CastItem.Video("movie-1") to "/Items/movie-1/Images/Primary?tag=poster",
+            CastItem.Live("jellyfin", "ch-1") to "/Items/ch-1/Images/Primary?tag=logo",
+        )) {
+            sender.send(CastMessage.Load(access("a"), item))
+            runCurrent()
+            platform.playbacks.last().scripted.open(600.0)
+            runCurrent()
+            assertEquals("machine-a" to thumb, states.last().let { it.serverId to it.thumb })
+        }
+        app.close()
+    }
+
+    @Test
     fun `a cast whose player opens only after the sender was told it failed opens nothing`() = runTest {
         val graph = testGraph(http = server.http)
         val app = AppSession(graph, platform)
@@ -440,6 +459,7 @@ class AppCastReceiverTest {
         return when (request.path) {
             "/Users/Me", "/Users/user-$name" -> FakeResponse(200, """{"Id":"user-$name","Name":"$name","Policy":{"IsAdministrator":false}}""")
             "/Items/movie-1" -> FakeResponse(200, MOVIE)
+            "/LiveTv/Channels" -> FakeResponse(200, """{"Items":[{"Id":"ch-1","Name":"One","ImageTags":{"Primary":"logo"}}],"TotalRecordCount":1}""")
             "/Items/episode-1" -> FakeResponse(200, episode(1))
             "/Items/episode-2" -> FakeResponse(200, episode(2))
             "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
@@ -453,7 +473,7 @@ class AppCastReceiverTest {
                 FakeResponse(200, """{"MediaContainer":{"Metadata":[{"ratingKey":"airing","key":"/livetv/sessions/1"}]}}""")
             "/video/:/transcode/universal/decision" -> FakeResponse(200, "ok")
             "/library/metadata/1" -> FakeResponse(200, PLEX_EPISODE)
-            "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+            "/Items/movie-1/PlaybackInfo", "/Items/ch-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             else -> FakeResponse(404)
         }
     }
@@ -466,7 +486,7 @@ class AppCastReceiverTest {
         val PHONE = CastPeerInfo("phone-1", "Phone", "iOS", CastDeviceKind.HANDHELD)
         const val SOURCES = """[{"Id":"src-1","Name":"720p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":720}]},""" +
             """{"Id":"src-2","Name":"360p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":360}]}]"""
-        const val MOVIE = """{"Id":"movie-1","Type":"Movie","Name":"Two Versions","ProductionYear":2026,"MediaSources":$SOURCES}"""
+        const val MOVIE = """{"Id":"movie-1","Type":"Movie","Name":"Two Versions","ImageTags":{"Primary":"poster"},"ProductionYear":2026,"MediaSources":$SOURCES}"""
 
         const val PLEX_EPISODE = """{"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"episode","title":"Pilot","duration":600000,"Media":[""" +
             """{"id":1,"container":"mkv","videoResolution":"720","Part":[{"id":1,"key":"/library/parts/1/file.mkv","Stream":[{"id":1,"streamType":1}]}]}]}]}}"""
