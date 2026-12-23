@@ -70,6 +70,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.pxOrElse
 import coil3.transform.Transformation
@@ -450,6 +451,8 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
                         .data(SizedArtwork(artwork, display, density))
                         .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)
                         .transformations(BackdropArtwork(background, rtl))
+                        // The backdrop's own fade, or none: the loader's would show the new picture faint over the page.
+                        .crossfade(false)
                         .build()
                 }
                 AsyncImage(
