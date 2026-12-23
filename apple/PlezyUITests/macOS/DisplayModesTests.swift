@@ -34,6 +34,29 @@ final class DisplayModesTests: PlezyUITestCase {
         XCTAssertTrue(lines.contains("restored now=\(current)"), "the display's own rate again: \(lines)")
     }
 
+    /// Leaving full screen during the display switch delay puts the display back at once, not once the delay has run out.
+    /// The video is `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`) on `PLEZY_SERVER` (`--dev-server`'s value).
+    func testLeavingFullScreenDuringTheSwitchDelayRestoresTheDisplay() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"] else {
+            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        }
+        launchDev(
+            settings: ["match_refresh_rate=true", "display_switch_delay=10"],
+            arguments: ["--dev-server", server, "--dev-play", play, "-simulateDisplayModes", "YES"]
+        )
+        let engine = require("player.engine", timeout: 60, "the player's engine probe")
+        let display = require("player.display", timeout: 10, "the simulated display's probe")
+        if !waitUntil(60, { !engine.label.contains("video=no") && !engine.label.contains("position=0.") }) {
+            return fail("the video never played: \(engine.label)")
+        }
+        app.typeKey("f", modifierFlags: [])
+        if !waitUntil(8, { display.label.contains("switches=1") }) { return fail("full screen never switched the display: \(display.label)") }
+        app.typeKey("f", modifierFlags: [])
+        // Well inside the 10 s delay, past the window's way out of full screen.
+        XCTAssertTrue(waitUntil(4) { display.label.contains("rate=120000") }, "the display's own rate again: \(display.label)")
+    }
+
     /// Launches a dev session with the probe and `arguments`, and returns its lines once it is done.
     private func runProbe(_ arguments: [String]) -> [String] {
         launchDev(arguments: ["-probeDisplayModes", "YES"] + arguments)

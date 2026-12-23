@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The platform's side of a playback's output (display-mode and HDR switching, passthrough): the display
@@ -58,6 +60,12 @@ interface PlaybackOutputHost {
      * it. Cancelled when a newer plan replaces it: the hold it took goes with it.
      */
     suspend fun apply(plan: OutputPlan): Boolean
+
+    /**
+     * The seconds the display still needs once the last [apply] returned, where the host leaves that wait to
+     * [PlaybackOutput]: Apple's, whose Swift [apply] doesn't hear this side's cancellation, so it can't end its own.
+     */
+    val settleSeconds: Int get() = 0
 
     /**
      * The platform switches the display's mode before the engine opens a file ([PlaybackOutput.preOpen]): Android,
@@ -318,6 +326,7 @@ class PlaybackOutput internal constructor(
         try {
             lastTaken = host.apply(plan)
             if (!lastTaken) Log.w(TAG) { "the engine refused HDR output ${plan.hdrOutput}" }
+            delay(host.settleSeconds.seconds)
             return lastTaken
         } finally {
             mutableNegotiating.value = false

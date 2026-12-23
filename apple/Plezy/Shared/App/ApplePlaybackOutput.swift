@@ -12,10 +12,14 @@ import PlezyKit
 final class ApplePlaybackOutput: @preconcurrency PlaybackOutputHost {
     private let surface: VideoSurface
     private let engine: MpvPlayerEngine
-    /// Bumped by every `restore`. A plan whose engine step straddles a restore (the player closed or the video was
-    /// suspended while mpv took the HDR output) would otherwise set its mode after the restore found nothing to undo,
-    /// and the display would keep the playback's rate.
-    private nonisolated let restores = OSAllocatedUnfairLock(initialState: 0)
+    /// The display went back to its own mode (`restore`) and wasn't read again since (`__display`). A plan still on its
+    /// way then (the player closed, or the video was suspended, before it reached the surface) would otherwise set its
+    /// mode after the restore found nothing to undo, and the display would keep the playback's rate.
+    private nonisolated let restored = OSAllocatedUnfairLock(initialState: false)
+    /// The display switch delay after the last plan where it switched the display's mode (the Mac), else 0. The shared
+    /// `PlaybackOutput` waits it out: Kotlin's cancellation doesn't reach an `async` function it calls, so a wait here
+    /// would hold up the plan that replaces this one.
+    private(set) var settleSeconds: Int32 = 0
 
     init(surface: VideoSurface, engine: MpvPlayerEngine) {
         self.surface = surface
@@ -31,6 +35,7 @@ final class ApplePlaybackOutput: @preconcurrency PlaybackOutputHost {
 
     /// The display (SKIE exposes the Kotlin `suspend fun display` as this async requirement), read on the main actor.
     nonisolated func __display() async throws -> DisplayInfo {
+        restored.withLock { $0 = false }
         #if os(macOS)
         let (hdr, modes) = await MainActor.run { (ApplePlatform.hdrOutputSupported, self.surface.modes()) }
         return DisplayInfo(modes: modes?.variants.map(\.displayMode) ?? [], current: modes?.current.displayMode, hdrSupported: hdr, hdrEnabled: hdr)
@@ -42,36 +47,35 @@ final class ApplePlaybackOutput: @preconcurrency PlaybackOutputHost {
 
     /// Follows `plan` and returns once the display has settled for it: on tvOS once a switch of the TV's mode the
     /// criteria started has ended (and the display switch delay after it, `DisplayCriteria`); on the Mac once the plan's
-    /// mode is set, and after a switch the display switch delay later, the playing video held meanwhile
-    /// (`MpvPlayerEngine.holdForDisplaySwitch`); on iOS at once. The engine's HDR output goes first; the answer is whether
-    /// mpv took it (the player's HDR switch, an input to the plan, goes back on a refusal). A plan that a restore overtook
-    /// (`restores`) or that was cancelled before it reached the surface leaves the display alone.
+    /// mode is set, the display switch delay after a switch left to the caller (`settleSeconds`), the playing video held
+    /// meanwhile (`MpvPlayerEngine.holdForDisplaySwitch`) unless the next plan comes first; on iOS at once. The engine's
+    /// HDR output goes first; the answer is whether mpv took it (the player's HDR switch, an input to the plan, goes back
+    /// on a refusal). A plan that a restore overtook (`restored`) leaves the display alone.
     nonisolated func __apply(plan: OutputPlan) async throws -> KotlinBoolean {
         let box = UncheckedBox(plan)
-        // Read before the cancellation check: the playback cancels its plans before it restores, so a restore that came
-        // first shows as the cancellation.
-        let epoch = restores.withLock { $0 }
-        if Task.isCancelled { return KotlinBoolean(value: false) }
         let hdrTaken = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             engine.setHdrOutput(enabled: plan.hdrOutput) { continuation.resume(returning: $0.boolValue) }
         }
         #if os(macOS)
-        let switched = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+        engine.endDisplaySwitchHold()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             Task { @MainActor in
-                guard self.restores.withLock({ $0 }) == epoch else { return continuation.resume(returning: false) }
+                self.settleSeconds = 0
+                guard !self.restored.withLock({ $0 }) else { return continuation.resume() }
                 self.follow(box.value)
-                self.surface.apply(box.value) { continuation.resume(returning: $0) }
+                self.surface.apply(box.value) { switched in
+                    if switched {
+                        self.settleSeconds = box.value.switchDelaySeconds
+                        self.engine.holdForDisplaySwitch(seconds: Int(self.settleSeconds))
+                    }
+                    continuation.resume()
+                }
             }
-        }
-        let delay = Int(plan.switchDelaySeconds)
-        if switched, delay > 0 {
-            engine.holdForDisplaySwitch(seconds: delay)
-            try await Task.sleep(for: .seconds(delay))
         }
         #else
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             Task { @MainActor in
-                guard self.restores.withLock({ $0 }) == epoch else { return continuation.resume() }
+                guard !self.restored.withLock({ $0 }) else { return continuation.resume() }
                 self.follow(box.value)
                 self.surface.apply(box.value) { continuation.resume() }
             }
@@ -88,7 +92,7 @@ final class ApplePlaybackOutput: @preconcurrency PlaybackOutputHost {
     }
 
     func restore() {
-        restores.withLock { $0 += 1 }
+        restored.withLock { $0 = true }
         surface.resetDisplay()
     }
 }
