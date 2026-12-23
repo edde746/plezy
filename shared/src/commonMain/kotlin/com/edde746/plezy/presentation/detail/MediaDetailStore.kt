@@ -52,6 +52,7 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlayerStates
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.HierarchicalEvent
 import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
@@ -1150,7 +1151,12 @@ class MediaDetailStore(
     private fun onDeletion(event: DeletionEvent) {
         if (event.serverId != route.serverId || gone) return
         if (event.isDownloadOnly && !offline) return
-        dropDeleted(event.itemId, event.parentChain)
+        dropDeleted(event)
+        // The deletion moved the show's counts and on-deck episode.
+        if (itemId in event.parentChain) {
+            refreshItem()
+            refreshSeasonList()
+        }
     }
 
     /**
@@ -1166,43 +1172,37 @@ class MediaDetailStore(
             return
         }
         if (gone) return
-        val shown = event.itemId == itemId || itemId in event.parentChain || seasons.any { it.id == event.itemId } ||
-            pagers.values.any { pager -> pager.items.any { it.id == event.itemId } }
-        val beside = (extras + seasonExtras.values.flatten() + relatedHubs.flatMap { it.items }).any(event::isOrHolds)
-        if (!shown && !beside) return
+        val listed = listOfNotNull(item, onDeck) + seasons + allEpisodes() + extras + seasonExtras.values.flatten() + relatedHubs.flatMap { it.items }
+        if (event.itemId != itemId && listed.none(event::isOrHolds)) return
         removing += event
-        dropDeleted(event.itemId, event.parentChain)
-        if (beside) render()
+        dropDeleted(event)
+        render()
     }
 
-    /** Leaves for a deleted item or what holds it, or drops a deleted episode or season from the rows. */
-    private fun dropDeleted(deletedId: String, parentChain: List<String>) {
-        if (deletedId == itemId || itemId in parentChain) {
+    /** Leaves once the item, or what holds it, is deleted; else drops a deleted episode or season from the rows. */
+    private fun dropDeleted(event: HierarchicalEvent) {
+        if (event.itemId == itemId || item?.let(event::isOrHolds) == true) {
             gone = true
             trackProbe?.cancel()
             render()
             return
         }
         var changed = false
-        for (pager in pagers.values) {
-            val kept = pager.items.filterNot { it.id == deletedId }
-            if (kept.size != pager.items.size) {
-                pager.items = kept
-                pager.total -= 1
-                if (kept.isEmpty()) pager.load = SectionLoad.EMPTY
-                changed = true
-            }
-        }
-        val index = seasons.indexOfFirst { it.id == deletedId }
+        for (pager in pagers.values) if (pager.drop(event::isOrHolds)) changed = true
+        val index = seasons.indexOfFirst { it.id == event.itemId }
         if (index >= 0) {
             seasons = seasons.filterIndexed { i, _ -> i != index }
-            pagers.remove(deletedId)
+            pagers.remove(event.itemId)
             if (selectedSeason >= seasons.size) selectedSeason = (seasons.size - 1).coerceAtLeast(0)
             if (seasons.isEmpty()) seasonsLoad = SectionLoad.EMPTY
             changed = true
-            val client = client
             val season = selectedSeasonItem()
             if (client != null && season != null && pagers[season.id] == null) scope.launch { loadFirstPage(season) }
+        }
+        if (onDeck?.let(event::isOrHolds) == true) {
+            onDeck = null
+            selectedKey()?.let(pagers::get)?.let { ensureFallbackOnDeck(it.items) }
+            changed = true
         }
         if (changed) render()
     }

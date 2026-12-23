@@ -72,6 +72,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import kotlin.time.Duration.Companion.minutes
@@ -1336,6 +1338,80 @@ class MediaDetailStoreTest {
         notifier.notifyWatched(other)
         runCurrent()
         assertEquals(true, store.state.value.related.single().items.single().watched)
+    }
+
+    /** The ids of the episode rows shown. */
+    private fun rows(store: MediaDetailStore) = store.state.value.episodes!!.rows.map { it.id }
+
+    @Test
+    fun `an episode being deleted leaves its row on the shows page and comes back when refused`() = runTest {
+        scriptShow()
+        val store = store("show")
+        runCurrent()
+        val shown = rows(store)
+        val episode = store.episodeItem(shown.first())!!
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(episode, RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(shown.drop(1), rows(store))
+        gate.complete(false)
+        runCurrent()
+        assertEquals(shown, rows(store))
+    }
+
+    @Test
+    fun `an episode or season the server deleted leaves the shows page open without it`() = runTest {
+        scriptShow()
+        val store = store("show")
+        runCurrent()
+        val shown = rows(store)
+        val push = { gone: MediaItem -> deletions.notify(DeletionEvent(gone.id, serverId, gone.parentChain, gone.kind, origin = DeletionOrigin.SERVER_PUSH)) }
+        push(store.episodeItem(shown.first())!!)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(shown.drop(1), rows(store))
+
+        backend.children = { listOf(s2) }
+        push(s1)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(listOf("s2e1", "s2e2", "s2e3"), rows(store))
+    }
+
+    @Test
+    fun `a show being deleted leaves an episodes page and comes back when refused`() = runTest {
+        val episode = item("e", MediaKind.EPISODE) { copy(parentId = "s1", grandparentId = "show") }
+        backend.detail = { _, _ -> ItemWithOnDeck(episode, null) }
+        val store = store("e")
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(item("show", MediaKind.SHOW), RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertTrue(store.state.value.gone)
+        gate.complete(false)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+    }
+
+    @Test
+    fun `deleting the last episode or the only season leaves the empty list`() = runTest {
+        scriptShow()
+        backend.children = { listOf(s1) }
+        val store = store("show")
+        runCurrent()
+        for (id in rows(store)) {
+            deletions.notifyDeletedItem(store.episodeItem(id)!!)
+            runCurrent()
+        }
+        assertFalse(store.state.value.gone)
+        assertEquals(SectionLoad.EMPTY, store.state.value.episodes!!.load)
+
+        backend.children = { emptyList() }
+        deletions.notifyDeletedItem(s1)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(SectionLoad.EMPTY, store.state.value.episodes!!.load)
     }
 
     @Test

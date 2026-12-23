@@ -73,6 +73,8 @@ internal class DetailFixture(
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val server: MediaBackend = server()
     private val notifier = WatchStateNotifier()
+    val deletions = DeletionNotifier()
+    private val removals = RemovalNotifier()
     private val watchActions = watchActions()
     private val watchState = WatchStateStore(notifier, scope)
 
@@ -83,7 +85,8 @@ internal class DetailFixture(
             watchActions = watchActions,
             watchState = watchState,
             watchEvents = notifier.events,
-            deletions = DeletionNotifier().events,
+            deletions = deletions.events,
+            removals = removals.events,
             play = { plays += it },
             cardOptions = { cards },
             tv = tv,
@@ -106,9 +109,9 @@ internal class DetailFixture(
         fresh = watchState::apply,
         watchStateChanges = watchState.changes,
         watchActions = watchActions,
-        deletions = DeletionNotifier(),
+        deletions = deletions,
         libraryRefresh = LibraryRefreshNotifier(),
-        removals = RemovalNotifier(),
+        removals = removals,
         addedToList = { _, _ -> },
         play = { plays += it },
         launchQueue = { error("play queues are not part of these tests") },
@@ -127,6 +130,8 @@ internal class DetailFixture(
                 method.name == "fetchExtras" -> extras
                 method.name == "fetchRelatedHubs" -> related
                 method.name == "fetchDeletePermission" -> true
+                method.name == "deleteMediaItem" -> true
+                method.name == "fetchItem" -> children.values.flatten().firstOrNull { it.id == args[0] }
                 method.name == "carriedDeletePermission" -> true
                 method.name.startsWith("getServerId") -> SERVER
                 method.name == "getServerName" -> "Server"
