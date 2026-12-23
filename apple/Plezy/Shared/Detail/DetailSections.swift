@@ -1096,8 +1096,10 @@ struct DetailSupplements: View {
                 onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace) } },
                 onViewAll: { if let route = store.relatedHubRoute(hubId: hub.id) { navigate(route) } }
             )
+            #if !os(tvOS)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("detail.related")
+            #endif
         }
     }
 }
