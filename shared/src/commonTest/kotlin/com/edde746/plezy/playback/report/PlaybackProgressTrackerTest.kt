@@ -961,22 +961,28 @@ class PlaybackProgressTrackerTest {
         val terminating = Terminating()
         val answer = terminating.backend.onReport
         terminating.backend.onReport = { if (it.kind == ReportKind.STOPPED) stop.await() else answer(it) }
-        val tracker = tracker(terminating.backend, player(40))
+        val player = player(40)
+        val tracker = tracker(terminating.backend, player)
         tracker.sendProgress(PlaybackReportState.PLAYING)
         runCurrent()
         terminating.terminateNext = true
         tracker.sendProgress(PlaybackReportState.PLAYING)
         runCurrent()
 
-        val left = backgroundScope.launch { tracker.sendStoppedProgressOnce() }
+        val left = backgroundScope.launch { tracker.sendStoppedProgressOnce(60.seconds) }
         runCurrent()
         tracker.resumeAfterStoppedReport()
+        // Another file plays by the time the stop goes out.
+        player.position = 5.seconds
+        player.duration = 50.seconds
         stop.complete(Unit)
         runCurrent()
         assertTrue(left.isCompleted)
+        player.position = 20.seconds
         val last = backgroundScope.launch { tracker.sendStoppedProgressOnce() }
         runCurrent()
         assertTrue(last.isCompleted)
+        assertEquals(listOf(40_000L, 60_000L, 20_000L), terminating.backend.reports.filter { it.kind == ReportKind.STOPPED }.map { it.positionMs })
     }
 
     @Test

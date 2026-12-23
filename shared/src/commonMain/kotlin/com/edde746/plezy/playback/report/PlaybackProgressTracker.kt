@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 /**
@@ -318,12 +319,8 @@ class PlaybackProgressTracker(
         stoppedProgress?.let { return it.await() }
         val deferred = CompletableDeferred<Unit>()
         stoppedProgress = deferred
-        val after = stopUnderWay
-        if (serverTerminatedSession) {
-            scope.complete(deferred) { sendStoppedAfterServerTermination(positionOverride, after) }
-        } else {
-            scope.complete(deferred) { sendProgress(PlaybackReportState.STOPPED, positionOverride, after = after) }
-        }
+        val after = if (serverTerminatedSession) afterServerTermination() else stopUnderWay
+        scope.complete(deferred) { sendProgress(PlaybackReportState.STOPPED, positionOverride, after = after) }
         deferred.await()
     }
 
@@ -426,13 +423,16 @@ class PlaybackProgressTracker(
     }
 
     /**
-     * The item's own stopped report after a termination: buffered playback may have run on, so the server still learns
-     * where it ended, as a lone stopped report that records the position (and the watch) without opening a session.
+     * Buffered playback may have run on after the server ended the session, so the item's own stopped report still tells
+     * it where that ended: a lone one that records the position (and the watch) without opening a session, once the
+     * termination's has landed.
      */
-    private suspend fun sendStoppedAfterServerTermination(positionOverride: Duration?, after: Job?) {
-        serverTerminationStop?.await()
-        if (serverTerminatedSession) resetReportSession()
-        sendProgress(PlaybackReportState.STOPPED, positionOverride, after = after)
+    private fun afterServerTermination(): Job {
+        val before = listOfNotNull(stopUnderWay, serverTerminationStop)
+        return scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            before.joinAll()
+            resetReportSession()
+        }
     }
 
     private fun clampPosition(position: Duration, duration: Duration): Duration = when {
