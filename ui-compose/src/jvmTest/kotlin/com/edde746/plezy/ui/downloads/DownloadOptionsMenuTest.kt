@@ -12,6 +12,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -99,33 +101,67 @@ class DownloadOptionsMenuTest {
         assertUnderTheButton()
     }
 
+    @Test
+    fun rightToLeftAKeyOpensTheChoicesUnderTheFocusedButton() = runComposeUiTest {
+        val button = FocusRequester()
+        anchored(LayoutDirection.Rtl) { Modifier.focusRequester(button) }
+        runOnIdle { button.requestFocus() }
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertUnderTheButton()
+        assertEndsAt(button().right)
+    }
+
+    @Test
+    fun rightToLeftTheChoicesOpenUnderTheButtonPressedForThem() = runComposeUiTest {
+        anchored(LayoutDirection.Rtl) { Modifier.anchorsMenus() }
+        onNode(hasClickAction() and hasText("Download")).performClick()
+        assertUnderTheButton()
+        assertEndsAt(button().right)
+    }
+
+    /** A control that doesn't anchor its menus: the menu opens at the press, a right click's or a long press's. */
+    @Test
+    fun rightToLeftTheChoicesOpenAtThePress() = runComposeUiTest {
+        anchored(LayoutDirection.Rtl) { Modifier }
+        onNode(hasClickAction() and hasText("Download")).performClick()
+        assertEndsAt(button().center.x)
+    }
+
     /** A Download button marked with [modifier] under the app's menu anchor; its press asks [question]. */
     @Composable
-    private fun Anchored(modifier: Modifier, anchor: MenuAnchor) {
+    private fun Anchored(modifier: @Composable () -> Modifier, anchor: MenuAnchor) {
         CompositionLocalProvider(LocalMenuAnchor provides anchor) {
             PlezyButton(
                 "Download",
                 { GlobalScope.async(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) { dialogs.pickOption(question) } },
-                Modifier.padding(start = 200.dp, top = 100.dp).then(modifier),
+                Modifier.padding(start = 200.dp, top = 100.dp).then(modifier()),
             )
         }
         val dialog by dialogs.dialog.collectAsState()
         Box(Modifier.atMenuAnchor(anchor)) { DownloadOptionsMenu(dialog as? DownloadDialog.Options, dialogs) }
     }
 
-    private fun ComposeUiTest.anchored(modifier: @Composable () -> Modifier) {
+    private fun ComposeUiTest.anchored(direction: LayoutDirection = LayoutDirection.Ltr, modifier: @Composable () -> Modifier) {
         val anchor = MenuAnchor()
         setContent {
             PlezyTheme {
                 AdaptiveLayout(FormFactor.DESKTOP) {
-                    OverlayHostBox(Modifier.fillMaxSize().trackMenuAnchor(anchor)) { Anchored(modifier(), anchor) }
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                        OverlayHostBox(Modifier.fillMaxSize().trackMenuAnchor(anchor)) { Anchored(modifier, anchor) }
+                    }
                 }
             }
         }
     }
 
+    private fun ComposeUiTest.button() = onNode(hasClickAction() and hasText("Download")).fetchSemanticsNode().boundsInWindow
+
+    /** The menu's right edge, its start right to left, is at [x]. */
+    private fun ComposeUiTest.assertEndsAt(x: Float) = assertEquals(x, entry("All episodes").fetchSemanticsNode().boundsInWindow.right, 16f, "the menu's right edge")
+
     private fun ComposeUiTest.assertUnderTheButton() {
-        val button = onNode(hasClickAction() and hasText("Download")).fetchSemanticsNode().boundsInWindow
+        val button = button()
         val first = entry("All episodes").fetchSemanticsNode().boundsInWindow
         assertTrue(first.top >= button.bottom, "the menu's first entry at ${first.top} covers the button, whose bottom is ${button.bottom}")
         assertTrue(first.right > button.left, "the menu ends at ${first.right}, before the button at ${button.left}")
