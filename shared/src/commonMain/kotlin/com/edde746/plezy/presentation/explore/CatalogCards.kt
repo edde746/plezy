@@ -69,6 +69,16 @@ fun MediaItem.toCatalogCard(now: Instant, posterPx: Int, backdropPx: Int): Media
 /** [toCatalogCard] as of now. */
 fun MediaItem.toCatalogCard(posterPx: Int, backdropPx: Int): MediaCardUi? = toCatalogCard(Clock.System.now(), posterPx, backdropPx)
 
+/** These cards of [items] with their next episodes' countdowns as of [now]; a card without one stays the same object. */
+fun List<MediaCardUi>.countedAt(now: Instant, items: List<MediaItem>): List<MediaCardUi> {
+    val counting = items.filter { it.catalogItem?.nextEpisode != null }.associate { it.id to it.catalogItem }
+    if (counting.isEmpty()) return this
+    return map { card ->
+        val item = counting[card.id] ?: return@map card
+        card.copy(qualityLabels = catalogBadges(item, now), spotlightNote = item.nextEpisode?.let { nextEpisodeLabel(it, now) })
+    }
+}
+
 /** An Explore shelf as a hub row of catalog cards ([toCatalogCard]), with its own icon and the provider's total ("347 results"). */
 fun ExploreRow.toHubUi(now: Instant, posterPx: Int, backdropPx: Int): HubUi = HubUi(
     id = hub.id,

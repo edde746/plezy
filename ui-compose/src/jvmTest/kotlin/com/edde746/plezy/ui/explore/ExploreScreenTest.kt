@@ -40,10 +40,12 @@ import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
+import com.edde746.plezy.catalog.CatalogNextEpisode
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.catalog.CatalogMenuAction
 import com.edde746.plezy.presentation.catalog.CatalogMenuEntry
 import com.edde746.plezy.presentation.explore.CatalogSearchBody
@@ -68,6 +70,9 @@ import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
 
 /**
  * Explore over states built here: the source switcher as the filter row's first chip, the inline search in place of
@@ -100,6 +105,30 @@ class ExploreScreenTest {
         onNodeWithText(T.explore.searchHint("Trakt"), useUnmergedTree = true).assertExists()
         onNodeWithText("Trakt").assertDoesNotExist()
         onNodeWithContentDescription(T.explore.selectSource, substring = true).assertDoesNotExist()
+    }
+
+    /**
+     * The same shelf at a later time: its next episode's countdown is that time's, then gone once it has aired, in the
+     * shelf and in its View All; the card without a countdown isn't made again.
+     */
+    @Test
+    fun aCountdownFollowsTheTimeAndTheOtherCardsStay() = runComposeUiTest {
+        val start = Instant.fromEpochSeconds(0)
+        val airing = item("Airing").copy(nextEpisode = CatalogNextEpisode(start + 5.hours, episode = 3))
+        val shelf = shelf("Still").let { it.copy(hub = it.hub.copy(items = listOf(airing.toMediaItem()) + it.hub.items)) }
+        var now by mutableStateOf(start)
+        var shown = emptyList<List<MediaCardUi>>()
+        setContent { shown = listOf(rememberHubs(listOf(shelf), now, 342, 1280).single().items, rememberCatalogCards(shelf.hub.items, now, 342)) }
+        waitForIdle()
+        val first = shown
+        for ((time, badges) in listOf(0.hours to listOf(T.explore.badge.nextEpisodeIn("3", "5 h")), 2.hours to listOf(T.explore.badge.nextEpisodeIn("3", "3 h")), 6.hours to emptyList())) {
+            now = start + time
+            waitForIdle()
+            shown.zip(first) { cards, before ->
+                assertEquals(badges, cards[0].qualityLabels)
+                assertSame(before[1], cards[1])
+            }
+        }
     }
 
     /** On TV with one source the filter row holds Search and Refresh, no source chip. */

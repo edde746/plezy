@@ -35,10 +35,12 @@ import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.presentation.browse.HubUi
+import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.explore.CatalogSearchBody
 import com.edde746.plezy.presentation.explore.ExploreBody
 import com.edde746.plezy.presentation.explore.ExploreRow
 import com.edde746.plezy.presentation.explore.ExploreUiState
+import com.edde746.plezy.presentation.explore.countedAt
 import com.edde746.plezy.presentation.explore.toCatalogCard
 import com.edde746.plezy.presentation.explore.toHubUi
 import com.edde746.plezy.presentation.layout.CardShape
@@ -77,6 +79,7 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** What the Explore screen asks of its store and the app. */
 class ExploreIntents(
@@ -135,7 +138,7 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
     val backdropPx = with(density) { LocalWindowSize.current.value.width.roundToPx() }
     val now = remember(state) { Clock.System.now() }
     val rows = (state.body as? ExploreBody.Rows)?.rows.orEmpty()
-    val hubs = remember(rows, posterPx, backdropPx) { rows.map { it.toHubUi(now, posterPx, backdropPx) } }
+    val hubs = rememberHubs(rows, now, posterPx, backdropPx)
     val shelfItems = remember(rows) { rows.flatMap { it.hub.items } }
     val open = { items: List<MediaItem>, id: String -> items.catalogItemOf(id)?.let(actions.open) }
     val openMenu = { items: List<MediaItem>, id: String -> items.catalogItemOf(id)?.let { menu.open(it, id) } }
@@ -342,6 +345,20 @@ private fun BodyState(body: ExploreBody, onRetry: () -> Unit) {
         is ExploreBody.Failed -> ErrorState(body.text, onRetry = onRetry)
         is ExploreBody.Empty -> EmptyState(body.text, icon = PlezyIcons.Explore)
     }
+}
+
+/** [rows] as hub rows with their cards' countdowns as of [now], which alone makes only the cards that count anew. */
+@Composable
+internal fun rememberHubs(rows: List<ExploreRow>, now: Instant, posterPx: Int, backdropPx: Int): List<HubUi> {
+    val hubs = remember(rows, posterPx, backdropPx) { rows.map { it.toHubUi(now, posterPx, backdropPx) } }
+    return remember(hubs, now) { hubs.zip(rows) { hub, row -> hub.copy(items = hub.items.countedAt(now, row.hub.items)) } }
+}
+
+/** [items]' cards, their countdowns as of [now] ([rememberHubs]). */
+@Composable
+internal fun rememberCatalogCards(items: List<MediaItem>, now: Instant, posterPx: Int): List<MediaCardUi> {
+    val cards = remember(items, posterPx) { items.mapNotNull { it.toCatalogCard(now, posterPx, 0) } }
+    return remember(cards, now) { cards.countedAt(now, items) }
 }
 
 /** The width the cards' posters are asked for. */
