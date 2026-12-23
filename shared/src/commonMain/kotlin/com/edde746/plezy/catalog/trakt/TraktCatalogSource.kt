@@ -17,6 +17,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
+import com.edde746.plezy.catalog.weekdayFor
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
@@ -194,18 +195,6 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
             "ended" -> CatalogAirStatus.ENDED
             "canceled" -> CatalogAirStatus.CANCELED
             "in production", "post production", "planned", "upcoming", "pilot", "rumored" -> CatalogAirStatus.UPCOMING
-            else -> null
-        }
-
-        /** ISO weekday (Monday = 1) of a Trakt day name. */
-        fun weekdayFor(day: String?): Int? = when (day?.lowercase()) {
-            "monday" -> 1
-            "tuesday" -> 2
-            "wednesday" -> 3
-            "thursday" -> 4
-            "friday" -> 5
-            "saturday" -> 6
-            "sunday" -> 7
             else -> null
         }
 

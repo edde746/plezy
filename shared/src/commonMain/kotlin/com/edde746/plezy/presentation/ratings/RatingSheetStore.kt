@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.ratings
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.presentation.trackers.TrackerServicesStore
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.ItemRatings
@@ -320,7 +321,7 @@ class RatingSheetStore internal constructor(
             trackers = ratings.accounts.map { account ->
                 TrackerRatingRow(
                     service = account.service,
-                    title = serviceName(account.service),
+                    title = TrackerServicesStore.name(account.service),
                     subtitle = account.username?.let(T.services::connectedAs) ?: T.trakt.connected,
                     value = 0,
                     // Read at once.
@@ -369,13 +370,5 @@ class RatingSheetStore internal constructor(
         private fun notAvailable() = RatingRowStatus(T.rateSheet.notAvailable, isError = true)
 
         private fun failed() = RatingRowStatus(T.errors.failedToRate, isError = true)
-
-        private fun serviceName(service: TrackerService): String = when (service) {
-            TrackerService.TRAKT -> T.trakt.title
-            TrackerService.SIMKL -> T.services.names.simkl
-            TrackerService.MDBLIST -> T.services.names.mdblist
-            TrackerService.MYANIMELIST -> T.services.names.mal
-            TrackerService.ANILIST -> T.services.names.anilist
-        }
     }
 }

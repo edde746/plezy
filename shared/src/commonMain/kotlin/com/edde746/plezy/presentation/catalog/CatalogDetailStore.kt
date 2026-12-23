@@ -1,6 +1,5 @@
 package com.edde746.plezy.presentation.catalog
 
-import com.edde746.plezy.catalog.CatalogAudiencePeriod
 import com.edde746.plezy.catalog.CatalogAvailability
 import com.edde746.plezy.catalog.CatalogCastMember
 import com.edde746.plezy.catalog.CatalogCreditRole
@@ -37,6 +36,7 @@ import com.edde746.plezy.model.libraryCopyQualityLabel
 import com.edde746.plezy.model.mergeLibraryCopies
 import com.edde746.plezy.model.primaryTrailer
 import com.edde746.plezy.presentation.explore.CatalogSourcesState
+import com.edde746.plezy.presentation.explore.viewersLabel
 import com.edde746.plezy.presentation.seerr.SeerrBlock
 import com.edde746.plezy.seerr.SeerrPermission
 import com.edde746.plezy.servers.childScope
@@ -546,15 +546,7 @@ class CatalogDetailStore internal constructor(
             val viewers = audience.viewers
             val period = audience.viewersPeriod
             if (viewers != null && period != null) {
-                chip(
-                    when (period) {
-                        CatalogAudiencePeriod.DAY -> compact(viewers, T.explore.stats::viewersDay)
-                        CatalogAudiencePeriod.WEEK -> compact(viewers, T.explore.stats::viewersWeek)
-                        CatalogAudiencePeriod.MONTH -> compact(viewers, T.explore.stats::viewersMonth)
-                        CatalogAudiencePeriod.YEAR -> compact(viewers, T.explore.stats::viewersYear)
-                        CatalogAudiencePeriod.ALL_TIME -> compact(viewers, T.explore.stats::viewersAllTime)
-                    },
-                )
+                chip(viewersLabel(viewers, period, locale))
             }
             audience.planning?.let { chip(compact(it, T.explore.stats::planning)) }
             audience.watching?.let { chip(compact(it, T.explore.stats::watching)) }

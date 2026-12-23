@@ -8,6 +8,7 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.TrackerLibraryFilterMode
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.SignInPrompt
+import com.edde746.plezy.trackers.TRACKER_ORDER
 import com.edde746.plezy.trackers.TrackerAccounts
 import dev.edde746.trackers.TrackerException
 import dev.edde746.trackers.TrackerService
@@ -212,7 +213,7 @@ class TrackerServicesStore internal constructor(
     }
 
     private fun build(): ServicesUiState {
-        val available = HUB_ORDER.filter { it in accounts.services }
+        val available = TRACKER_ORDER.filter { it in accounts.services }
         val connected = data.accounts.associateBy { it.service }
         return ServicesUiState(
             title = T.services.title,
@@ -338,9 +339,6 @@ class TrackerServicesStore internal constructor(
 
     internal companion object {
         private const val TAG = "trackers"
-
-        /** The hub's order. */
-        val HUB_ORDER = listOf(TrackerService.TRAKT, TrackerService.MYANIMELIST, TrackerService.ANILIST, TrackerService.SIMKL, TrackerService.MDBLIST)
 
         fun name(service: TrackerService): String = when (service) {
             TrackerService.TRAKT -> T.trakt.title

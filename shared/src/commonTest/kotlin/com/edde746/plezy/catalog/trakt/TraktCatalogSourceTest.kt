@@ -9,6 +9,7 @@ import com.edde746.plezy.catalog.CatalogRecommendationReason
 import com.edde746.plezy.catalog.CatalogRecommender
 import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.catalog.weekdayFor
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import dev.edde746.trackers.TrackerService
@@ -403,10 +404,10 @@ class TraktCatalogSourceTest {
     }
 
     @Test
-    fun weekdayMappingCoversEveryTraktDayNameAndRejectsUnknownValues() {
+    fun weekdayMappingCoversEveryDayNameAndRejectsUnknownValues() {
         val days = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-        assertEquals((1..7).toList(), days.map { TraktCatalogSource.weekdayFor(it) })
-        assertNull(TraktCatalogSource.weekdayFor("Someday"))
+        assertEquals((1..7).toList(), days.map { weekdayFor(it) })
+        assertNull(weekdayFor("Someday"))
     }
 
     @Test

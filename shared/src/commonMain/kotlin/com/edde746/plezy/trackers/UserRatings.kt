@@ -7,6 +7,10 @@ import dev.edde746.trackers.RatingTarget
 import dev.edde746.trackers.TrackerService
 import kotlinx.coroutines.flow.first
 
+/** The order the trackers are listed in. */
+internal val TRACKER_ORDER =
+    listOf(TrackerService.TRAKT, TrackerService.MYANIMELIST, TrackerService.ANILIST, TrackerService.SIMKL, TrackerService.MDBLIST)
+
 /** A connected tracker the user rates a title at, with the account it is signed in as. */
 class RatingAccount internal constructor(val service: TrackerService, val username: String?, internal val tracker: Rating)
 
@@ -19,25 +23,15 @@ class UserRatings internal constructor(
     private val resolvers: TrackerIdResolverFactory,
 ) {
     /**
-     * The trackers the profile can rate at right now, in the sheet's order: Trakt, MyAnimeList, AniList, Simkl,
-     * MDBList, and what rating [item] of [backend] (`null`: its server is offline) means there.
+     * The trackers the profile can rate at right now, in [TRACKER_ORDER], and what rating [item] of [backend] (`null`:
+     * its server is offline) means there.
      */
     suspend fun open(profileId: String, item: MediaItem, backend: MediaBackend?): ItemRatings {
         val connected = accounts.bound(profileId).first()
             .mapNotNull { bound -> (bound.tracker as? Rating)?.let { RatingAccount(bound.service, bound.account.username, it) } }
-            .sortedBy { SHEET_ORDER.indexOf(it.service) }
+            .sortedBy { TRACKER_ORDER.indexOf(it.service) }
         val resolver = backend?.let { resolvers.create(it) { connected.any { account -> account.tracker.needsAnimeIds } } }
         return ItemRatings(connected, item, resolver)
-    }
-
-    private companion object {
-        val SHEET_ORDER = listOf(
-            TrackerService.TRAKT,
-            TrackerService.MYANIMELIST,
-            TrackerService.ANILIST,
-            TrackerService.SIMKL,
-            TrackerService.MDBLIST,
-        )
     }
 }
 

@@ -15,8 +15,8 @@ import com.edde746.plezy.model.formatContentRating
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.LoadState
-import com.edde746.plezy.presentation.browse.formatRating
 import com.edde746.plezy.presentation.browse.showsWatched
+import com.edde746.plezy.presentation.ratings.formatRating
 import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException

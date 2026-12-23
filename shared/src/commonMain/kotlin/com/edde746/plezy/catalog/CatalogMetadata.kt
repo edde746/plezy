@@ -100,6 +100,18 @@ data class CatalogBroadcast(
     val isEmpty: Boolean get() = weekday == null && time == null
 }
 
+/** The ISO-8601 weekday (Monday = 1) an English day name means; null for anything else. */
+internal fun weekdayFor(raw: String?): Int? = when (raw?.trim()?.lowercase()) {
+    "monday" -> 1
+    "tuesday" -> 2
+    "wednesday" -> 3
+    "thursday" -> 4
+    "friday" -> 5
+    "saturday" -> 6
+    "sunday" -> 7
+    else -> null
+}
+
 /** The next episode's actual air time (AniList `nextAiringEpisode`). */
 data class CatalogNextEpisode(val airsAt: Instant, val episode: Int? = null) {
     /** Remaining time from [now], clamped at zero once the slot has passed. */
