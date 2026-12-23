@@ -3,12 +3,11 @@ import XCTest
 /// A sensor housing in a corner of the screen that the safe area gives as a whole edge (the iPhone Duo's cover in
 /// landscape: its camera, an 82 pt safe area across the edge its corner is on), read from the player's probe
 /// `player.screenCorners`: the bar along that edge stays along it and keeps clear of the housing at its side. The video
-/// is `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…), else Apple's public HLS sample. Skipped where the screen has no such
-/// housing.
+/// is `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…), else the test Jellyfin's `testVideo`. Skipped where the screen has no
+/// such housing.
 final class PlayerCornerHousingTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     func testBarsKeepClearOfACornerHousingAlongTheirEdge() throws {

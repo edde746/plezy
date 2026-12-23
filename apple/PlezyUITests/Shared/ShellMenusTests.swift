@@ -190,11 +190,8 @@ final class ShellMenusTests: PlezyUITestCase {
         #else
         credits.click()
         #endif
-        // The refusal takes 2 s: busy shows well before it (the Mac reports the spinner in the button's place).
-        let busy = expectation(
-            for: NSPredicate(format: "value == %@ OR elementType == %d", "Loading…", XCUIElement.ElementType.activityIndicator.rawValue),
-            evaluatedWith: credits
-        )
+        // The refusal takes 2 s: busy shows well before it.
+        let busy = expectation(for: NSPredicate(format: "value == %@", "Loading…"), evaluatedWith: credits)
         XCTAssertEqual(XCTWaiter().wait(for: [busy], timeout: 1.5), .completed, "the pressed ✕ shows busy at once")
         shot("cancelling")
         XCTAssertTrue(element("home.serverTasks.message").exists(within: 10), "the refused cancel says so")

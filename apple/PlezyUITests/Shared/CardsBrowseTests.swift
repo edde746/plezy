@@ -102,8 +102,10 @@ final class CardsBrowseTests: PlezyUITestCase {
         sleep(4)
         shot("explore headers")
         #if !os(tvOS)
-        // The count's text is its label on iPhone and iPad, its value on the Mac.
-        let counted = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' results' OR value CONTAINS ' results'")).firstMatch
+        // The count's text is its label on iPhone and iPad, its value on the Mac, whose tree takes minutes to give every
+        // element's value: asked of the counts alone.
+        let counted = app.staticTexts.matching(identifier: "hub.totalResults")
+            .matching(NSPredicate(format: "label CONTAINS ' results' OR value CONTAINS ' results'")).firstMatch
         if !counted.exists(within: 10) { fail("a shelf's header counts its results") }
         let movie = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Maestro Movie'")).firstMatch
@@ -138,8 +140,12 @@ final class CardsBrowseTests: PlezyUITestCase {
         moveFocus(with: .right, limit: 20, "Right reaches Maestro Movie") { $0.label == "Maestro Movie" }
         XCUIRemote.shared.press(.select)
         require("catalogDetail.screen", timeout: 20, "Maestro Movie's detail")
-        require("catalogDetail.library", timeout: 30, "Maestro Movie's library section")
-        moveFocus(with: .down, limit: 20, "Down reaches a library copy") { $0.identifier.hasPrefix("catalogDetail.copy.") }
+        // The section shows from the start, saying that it checks; its copies come in after.
+        let copies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'catalogDetail.copy.'"))
+        if !copies.firstMatch.exists(within: 30) { fail("Maestro Movie's library section lists no copy") }
+        // No action takes a press (Available), so the page's focus starts on the first copy.
+        let first = copies.firstMatch.identifier
+        if !waitUntil(10, { focusedElement.identifier == first }) { fail("focus starts on \(focusedElement.identifier), not the first copy") }
         let copy = focusedElement.identifier
         shot("library copy focused")
         // The match passes merge into the list while it shows: focus stays on the same copy.

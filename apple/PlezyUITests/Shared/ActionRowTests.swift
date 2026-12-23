@@ -81,7 +81,8 @@ final class ActionRowTests: PlezyUITestCase {
     private func checkCatalog(large: Bool) {
         launchDev(arguments: ["--dev-open", "explore", "--dev-server", Self.testServer, "--dev-seerr", seerrAccount] + textSize(large))
         require("explore.screen", timeout: 60, "Explore")
-        let card = app.descendants(matching: .any)
+        // On Popular Movies, whose first cards it is among; Trending holds it too, past a window's edge.
+        let card = element("hub.explore:seerr:popularMovies").descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Unrequested Utopia'")).firstMatch
         if !card.exists(within: 30) { fail("no card Unrequested Utopia") }
         #if os(iOS)
@@ -92,7 +93,7 @@ final class ActionRowTests: PlezyUITestCase {
             _ = waitUntil(2) { card.frame.maxX <= width && card.frame.minX >= 0 }
         }
         #endif
-        reach(card, "Unrequested Utopia's card")
+        reach(card)
         require("catalogDetail.screen", timeout: 30, "Unrequested Utopia's detail")
         let actions = ["catalogDetail.watchlist", "catalogDetail.request", "catalogDetail.trailer"]
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", actions)).firstMatch
@@ -221,29 +222,10 @@ final class ActionRowTests: PlezyUITestCase {
         #endif
     }
 
-    /// Taps or clicks `element`.
-
-    /// Presses `target`: a tap or a click; on Apple TV focus walked to it (each press the way it lies from the focused
-    /// element, out of the tab bar first), then Select.
-    private func reach(_ target: XCUIElement, _ what: String) {
+    /// Presses `target`: a tap or a click; on Apple TV focus walked to it, then Select.
+    private func reach(_ target: XCUIElement) {
         #if os(tvOS)
-        let focusedNow = { self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch }
-        for _ in 0..<30 {
-            let now = focusedNow()
-            if now.exists, now.frame.insetBy(dx: -4, dy: -4).contains(target.frame) { break }
-            let to = target.frame, from = now.exists ? now.frame : .zero
-            let direction: XCUIRemote.Button = if now.exists, now.identifier.hasPrefix("nav.") {
-                .down
-            } else if to.minY >= from.maxY - 1 {
-                .down
-            } else if to.maxY <= from.minY + 1 {
-                .up
-            } else {
-                to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(2) { let moved = focusedNow(); return moved.exists && moved.frame != from }
-        }
+        walkFocus(to: target)
         XCUIRemote.shared.press(.select)
         #elseif os(macOS)
         target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()

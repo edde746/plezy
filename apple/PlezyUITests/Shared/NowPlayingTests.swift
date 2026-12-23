@@ -3,15 +3,14 @@ import XCTest
 
 /// What a video's playback hands the system, read through the player's probes: Now Playing (`player.nowPlaying`, what
 /// the playback published to `MPNowPlayingInfoCenter`) shows the video with its duration, playing at normal speed once
-/// it no longer buffers (the rate is 0 while it does), and a pause as paused; the idle timer (`player.keepAwake`) is off
-/// while it plays and on again while it is paused. The video is `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`,
-/// percent-encoded) on the test server where it is set, else `PLEZY_MEDIA_URL` (TEST_ENV
-/// MEDIA_URL=…), else Apple's public HLS sample. The Mac's accessibility doesn't report the Now Playing probe's value,
-/// and it keeps the display awake by an assertion the probes don't read.
+/// it no longer buffers (the rate is 0 while it does), and a pause as paused; the idle timer (`player.keepAwake`) is
+/// off while it plays and on again while it is paused. The video is `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`,
+/// percent-encoded) on the test server where it is set, else `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…), else the test
+/// Jellyfin's `testVideo`. The Mac's accessibility doesn't report the Now Playing probe's value, and it keeps the
+/// display awake by an assertion the probes don't read.
 final class NowPlayingTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     func testNowPlayingAndIdleTimerFollowThePlayback() {

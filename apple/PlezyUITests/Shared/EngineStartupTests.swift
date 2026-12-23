@@ -5,11 +5,10 @@ import XCTest
 /// volume settings, `avfoundation-osd-video-res` from the subtitle render resolution, `audio-exclusive` (on iOS and
 /// tvOS, never the Mac's hog mode), the bundled subtitle font, styled subtitles on, the subtitle margins and style, the
 /// hardware decoding setting, the read-ahead cache, deinterlacing, and the user's mpv.conf after all of them.
-/// `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else Apple's public HLS sample.
+/// `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else the test Jellyfin's `testVideo`.
 final class EngineStartupTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     #if os(macOS)

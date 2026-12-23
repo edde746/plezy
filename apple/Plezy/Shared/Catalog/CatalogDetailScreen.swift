@@ -179,7 +179,7 @@ private struct CatalogHeadline: View {
         .frame(maxWidth: centred ? .infinity : (tv ? 1000 : 640), alignment: centred ? .center : .leading)
         #if os(tvOS)
         // Once: coming back to the screen (from a library copy's detail) leaves focus where the focus engine returns it.
-        .firstFocus($action, to: firstAction)
+        .firstFocus($action, to: state.firstAction)
         // The request sheet gone (sent or cancelled) hands focus back to Request, or the Requested status in its place;
         // the focus engine would otherwise pick the overview.
         .onChange(of: app.backStack.last is RouteSeerrRequest) { _, up in
@@ -221,21 +221,6 @@ private struct CatalogHeadline: View {
             } else {
                 name
             }
-        }
-    }
-
-    /// The bar's first action that takes a press, which focus starts on; none until the bar shows.
-    private var firstAction: String? {
-        if !state.hasActions {
-            nil
-        } else if state.watchlist != nil {
-            "watchlist"
-        } else if state.request?.enabled == true {
-            "request"
-        } else if state.hasTrailer {
-            "trailer"
-        } else {
-            nil
         }
     }
 
@@ -301,7 +286,7 @@ private struct CatalogHeadline: View {
         _ name: String, title: String, systemImage: String, labelled: Bool, status: Bool = false, busy: Bool = false,
         widthOf: [(title: String, systemImage: String?)] = [], action: @escaping () -> Void
     ) -> some View {
-        let first = name == firstAction
+        let first = name == state.firstAction
         if status {
             // On Apple TV the status takes focus as the button it replaced did (a press does nothing), so focus stays in
             // Request's place as it turns into Requested.
@@ -333,7 +318,7 @@ private struct CatalogHeadline: View {
     private static func symbol(_ systemImage: String, busy: Bool) -> some View {
         Image(systemName: systemImage)
             .opacity(busy ? 0 : 1)
-            .overlay { if busy { ProgressView().controlSize(.small) } }
+            .overlay { if busy { ProgressView().controlSize(.small).accessibilityHidden(true) } }
     }
 }
 
@@ -351,7 +336,7 @@ private struct CatalogSections: View {
         VStack(alignment: .leading, spacing: dimens.sectionSpacing * 1.5) {
             // Not where Request's Available status already says Seerr has it.
             if !(state.library is CatalogLibrarySectionSaidByStatus) {
-                LibrarySection(section: state.library) { copy in
+                LibrarySection(section: state.library, leads: state.settled && state.firstAction == nil) { copy in
                     guard let serverId = copy.item.serverId else { return }
                     navigate(RouteMediaDetail(
                         serverId: serverId, itemId: copy.item.id, initialSeasonId: nil, initialEpisodeId: nil, offline: false
@@ -538,14 +523,43 @@ private struct Links: View {
     }
 }
 
+private extension CatalogDetailUiState {
+    /// The bar's first action that takes a press, which focus starts on; none until the bar shows.
+    var firstAction: String? {
+        if !hasActions {
+            nil
+        } else if watchlist != nil {
+            "watchlist"
+        } else if request?.enabled == true {
+            "request"
+        } else if hasTrailer {
+            "trailer"
+        } else {
+            nil
+        }
+    }
+}
+
 /// Where the title is in the libraries: checking, not there, couldn't check, or the copies under the page's section
 /// heading (`SectionHeading`, at the page's edge as the others are) as an inset-grouped list section (a row each, a
 /// focusable button: the server's backend mark as the row's icon, the library over the copy's quality and server, the
 /// disclosure chevron; hairlines between the rows from the text's leading edge; selecting one opens its detail,
-/// `onOpen`). On Apple TV the rows stand apart, as a tvOS list's.
+/// `onOpen`). On Apple TV the rows stand apart, as a tvOS list's, and with no action over them that takes a press
+/// (`leads`) the page's focus starts on the first copy, once it is in.
 private struct LibrarySection: View {
     let section: CatalogLibrarySection
+    let leads: Bool
     let onOpen: (CatalogLibraryCopy) -> Void
+
+    #if os(tvOS)
+    /// The focused copy, by key.
+    @FocusState private var focused: String?
+
+    private var firstCopy: String? {
+        guard leads, case .copies(let copies) = onEnum(of: section) else { return nil }
+        return copies.copies.first?.key
+    }
+    #endif
 
     var body: some View {
         let muted = Palette.onSurfaceVariant
@@ -594,6 +608,7 @@ private struct LibrarySection: View {
                             }
                             #if os(tvOS)
                             .buttonStyle(SurfaceButtonStyle(fill: Palette.surfaceContainer, radius: Radius.medium))
+                            .focused($focused, equals: copy.key)
                             #else
                             .buttonStyle(SurfaceButtonStyle(fill: Palette.surfaceContainer, radius: 0))
                             #endif
@@ -613,6 +628,9 @@ private struct LibrarySection: View {
             }
         }
         .font(.subheadline)
+        #if os(tvOS)
+        .firstFocus($focused, to: firstCopy)
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("catalogDetail.library")
     }

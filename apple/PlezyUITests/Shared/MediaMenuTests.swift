@@ -172,6 +172,9 @@ final class MediaMenuTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-server", try server()])
         require("home.screen", timeout: 60, "after the launch")
         #if os(tvOS)
+        // A held Select opens no menu while the rows under Continue Watching still come in.
+        let hubs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier != 'hub.continue_watching'"))
+        if !hubs.firstMatch.exists(within: 30) { fail("Home lists no row under Continue Watching") }
         let card = try walk { _ in true }
         #else
         let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
