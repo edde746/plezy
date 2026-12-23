@@ -6,7 +6,6 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaServerUserProfile
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.queue.EpisodeQueue
-import com.edde746.plezy.playback.queue.SleepTimer
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.source.PlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
@@ -24,7 +23,7 @@ import kotlin.time.Clock
 
 /**
  * What every [PlaybackSession] of one app session shares: the servers and how a play resolves on them, the queue, the
- * reports' destinations, the trackers, the one-video-at-a-time registry and the sleep timer. Built once per signed-in
+ * reports' destinations, the trackers, the one-video-at-a-time registry. Built once per signed-in
  * app session; each playback takes it with its own engine.
  *
  * @param serverStatus each server's online state as it changes ([com.edde746.plezy.servers.MultiServerManager.statusUpdates]):
@@ -60,7 +59,6 @@ class PlaybackEnvironment(
     val trackers: TrackedPlayback?,
     val trackerMarks: TrackerWatchMarks?,
     val videoSessions: VideoSessions,
-    val sleepTimer: SleepTimer?,
     val reportScope: CoroutineScope,
     val sidecars: SidecarFetcher,
     val clock: Clock = Clock.System,

@@ -146,7 +146,7 @@ import kotlin.time.Duration.Companion.seconds
  * - The end of the file: an end short of the duration on a stream is the stream dying ([SpuriousEofRecovery]), which
  *   reloads at the position (twice) and then shows the failure, as does a transcode that played and then answers 404
  *   (its server session is gone, [followLostTranscode]); a stacked item's part opens the next part; the real
- *   end reports stopped at the duration once ([CompletionLatch]) and tells the sleep timer. With nothing to play next
+ *   end reports stopped at the duration once ([CompletionLatch]). With nothing to play next
  *   (the queue's end, no queue) the video [SessionInfo.ended]; a queue that couldn't be read is read once more, and
  *   if it still can't be, the viewer is told and the player stays.
  * - In the background on a TV, a paused video gives its decoders back ([suspendInBackground]) and opens again where
@@ -293,7 +293,6 @@ class PlaybackSession(
     private var fatal = false
     private var registered = false
     private var queueJoined = false
-    private var sleepRestarted = false
     private var closed = false
 
     /** The tracks the viewer chose in this player, carried to every later file. */
@@ -737,11 +736,6 @@ class PlaybackSession(
         tracker?.startTracking(position.seconds, itemDuration(state, file).seconds)
         val backend = playing.backend
         if (backend != null) trackStart(item, backend, trackedAt(state, file), playing = !state.paused)
-        if (!sleepRestarted) {
-            sleepRestarted = true
-            env.sleepTimer?.bindPlayback(this) { output.setPaused(true) }
-            env.sleepTimer?.restartIfNeeded()
-        }
         if (env.scrubPreviews && mutableInfo.value.scrubPreview == null) {
             val mediaInfo = playing.result.mediaInfo
             // A downloaded copy previews from what its download saved, offline too; a stream asks its server.
@@ -842,7 +836,7 @@ class PlaybackSession(
     }
 
     /**
-     * The video's real end: once per approach to the end, the stopped report at the duration, trackers, the sleep timer,
+     * The video's real end: once per approach to the end, the stopped report at the duration, trackers
      * and what comes after it ([settleEnd]).
      */
     private fun onEnd(file: EngineFile, state: EngineState) {
@@ -851,7 +845,6 @@ class PlaybackSession(
         val duration = itemDuration(state, file)
         scope.launch { tracker?.sendStoppedProgressOnce(duration.seconds) }
         trackStop(TrackedPosition(millis(duration), millis(duration)))
-        env.sleepTimer?.notifyVideoCompleted()
         scope.launch { settleEnd(file) }
     }
 
@@ -1529,7 +1522,6 @@ class PlaybackSession(
         trackManager?.dispose()
         file?.rollback?.let(::release)
         mutableInfo.value.scrubPreview?.dispose()
-        env.sleepTimer?.unbindPlayback(this)
         states.close()
         val stops = stopsUnderWay.values.toList()
         val retirement = env.reportScope.async {

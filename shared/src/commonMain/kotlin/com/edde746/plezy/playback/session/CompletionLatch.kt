@@ -4,8 +4,8 @@ import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.servers.QueueNavigationStatus
 
 /**
- * The end-of-video latch: the session's end handling (up next, the stopped report at the duration, the sleep timer's
- * end of video) runs once per approach to the end. Latching is the caller's move ([latch]), so an end the caller
+ * The end-of-video latch: the session's end handling (up next, the stopped report at the duration)
+ * runs once per approach to the end. Latching is the caller's move ([latch]), so an end the caller
  * didn't handle (a reload under way) stays unlatched and the next end report retries it. It re-arms only once the
  * position moves back out past [rearmWindowMillis] from the end, and never while a prompt shows or a countdown runs.
  */
