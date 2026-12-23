@@ -589,6 +589,8 @@ class LivePlayerSession(
                     return@launch
                 }
                 live.markStreamRestartedAtLiveEdge(session.captureBuffer)
+                // The stream that failed is replaced: its error goes, and this one's own errors count.
+                mutableInfo.update { it.copy(failure = null) }
                 openStream(url, session.captureBuffer?.let { live.streamStartEpoch.roundToLong() }, title = target.displayName)
                 if (!owns(lease, Transition.SWITCHING)) {
                     discard(session)

@@ -739,6 +739,25 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aZapAwayFromAnErrorTakesItOffAndRecoversTheNewStreamsOwn() = runTest {
+        val rig = Rig(this)
+        rig.session
+        rig.sessions.getValue("ch-1").recovered = { _, _ -> null }
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertNotNull(rig.session.info.value.failure)
+
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertEquals("Channel 6", rig.session.info.value.title)
+        assertNull(rig.session.info.value.failure)
+
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertEquals(1, rig.sessions.getValue("ch-2").recoveries.size)
+    }
+
+    @Test
     fun closingReportsTheSessionStoppedAndReleasesTheEngine() = runTest {
         val rig = Rig(this)
         rig.session.close()
