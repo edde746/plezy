@@ -136,6 +136,13 @@ class CatalogDetailScreenTest {
         assertEquals("catalogDetail.cast.0", probe.focused)
     }
 
+    /** Two characters of one name and role (an anime's supporting cast) each have their card. */
+    @Test
+    fun aCastWithARepeatedNameShowsEveryMember() = runComposeUiTest {
+        detail(FormFactor.HANDHELD, state().copy(cast = List(2) { CatalogCastMember("Guard", "Supporting") }))
+        onAllNodesWithText("Guard").assertCountEquals(2)
+    }
+
     /** A later lookup that adds a copy before the focused one and re-sorts the list leaves focus on the same copy. */
     @Test
     fun focusStaysOnTheSameCopyWhenTheCopiesAreMergedAgain() = runComposeUiTest {
