@@ -105,6 +105,22 @@ class PlaybackReportSessionTest {
     }
 
     @Test
+    fun aPauseAndResumeDuringTheStartLeaveTheServerPlaying() = runTest {
+        val server = Server().apply { startGate = CompletableDeferred() }
+        val session = session(server)
+
+        val reports = listOf(PlaybackReportState.PLAYING, PlaybackReportState.PAUSED, PlaybackReportState.PLAYING).mapIndexed { i, state ->
+            async { session.report(snapshot(state, positionMs = 1000L * (i + 1))) }
+        }
+        runCurrent()
+
+        server.startGate!!.complete(Unit)
+        reports.awaitAll()
+
+        assertEquals(listOf("started:1000:null:null:null", "playing:3000"), server.calls)
+    }
+
+    @Test
     fun aNewerPendingProgressReplacesTheOlderOneWhichResolvesFalse() = runTest {
         val server = Server()
         val session = session(server)
