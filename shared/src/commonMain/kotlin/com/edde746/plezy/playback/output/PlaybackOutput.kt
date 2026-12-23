@@ -171,7 +171,8 @@ class PlaybackOutput internal constructor(
             combine(items(), preOpened, fullscreen.distinctUntilChanged(), inputs) { item, pre, inFullscreen, input ->
                 val ahead = pre?.takeIf { item == null || item.sequence < it.sequence }
                 Planned(item.takeIf { ahead == null }, ahead, input.hdrSwitch, OutputPolicy.plan(ahead?.video ?: item?.video, display, input.settings, formFactor, inFullscreen))
-            }.collectLatest { planned ->
+                // A settings change that leaves the plan as it is never cancels a running switch.
+            }.distinctUntilChanged().collectLatest { planned ->
                 val taken = apply(planned.item, planned.plan)
                 planned.preOpen?.settled?.complete(Unit)
                 planned.hdrSwitch?.taken?.complete(taken)
