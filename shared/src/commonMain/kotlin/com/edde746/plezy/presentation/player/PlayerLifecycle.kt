@@ -11,7 +11,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -44,7 +43,8 @@ data class BackgroundPolicy(val pauses: Boolean, val tv: Boolean, val suspends: 
  *   instead ([close], as Back closes it: it counts as watched, and the screen under the player is there on return).
  *   Otherwise a video that plays, or is about to, pauses, remembered until it plays again on the way back (a car's
  *   pause and stop both arrive; the first one's playing counts); the OS media controls go until then ([MediaControls.suspend]).
- *   Nothing starts the video meanwhile ([holdsPlayback]): the session's playback gate pauses any start. On an
+ *   Nothing starts the video by itself meanwhile ([holdsPlayback]): the session's playback gate pauses any start but,
+ *   off a TV, a linked cast sender's ([onSenderTransport]). On an
  *   Android TV an on-demand video still in the background after [SUSPEND_GRACE] gives the engine's decoders back and
  *   ends its server session ([PlayerSession.suspendInBackground]), the display back in its own mode; while a reload or
  *   the first frame is on its way, it waits another grace. A video left playing because an external screen showed it
@@ -68,10 +68,12 @@ internal class PlayerLifecycle(
     private val scope: CoroutineScope,
     /** The wall clock, which counts on while the device sleeps; [delay] and the monotonic clock may not. */
     private val clock: Clock,
+    /** A linked cast sender started the video with the app away. */
+    startedBySender: Boolean = false,
 ) {
-    /** Away with the video out of sight: whatever starts it is paused again at once. */
+    /** Away with the video out of sight: whatever starts it is paused again at once, but for a linked sender. */
     val holdsPlayback: Boolean
-        get() = awaySince != null && !store.inPictureInPicture.value && !store.videoOnExternalScreen.value
+        get() = awaySince != null && !senderPlays && !store.inPictureInPicture.value && !store.videoOnExternalScreen.value
 
     /** In the background since the leaving's decision ([onBackground]), until back. */
     private var left = false
@@ -79,12 +81,15 @@ internal class PlayerLifecycle(
     /** When the leaving paused the video, the first one's until back; null while it isn't away. */
     private var awaySince: Instant? = null
     private var wasPlaying = false
+
+    /** A linked sender's play goes on while away ([onSenderTransport]). */
+    private var senderPlays = startedBySender && !policy.tv
     private var grace: Job? = null
     private var suspended = false
 
     init {
         scope.launch {
-            foreground.dropWhile { it }.collect { inFront -> if (inFront) onForeground() else onBackground() }
+            foreground.collect { inFront -> if (inFront) onForeground() else onBackground() }
         }
         scope.launch {
             store.videoOnExternalScreen.drop(1).collect { shows -> if (!shows && left && awaySince == null) onBackground() }
@@ -100,10 +105,21 @@ internal class PlayerLifecycle(
             return close()
         }
         awaySince = awaySince ?: clock.now()
+        if (senderPlays) return breadcrumb("hidden", "skipped, a linked sender plays it here")
         wasPlaying = store.pauseForBackground() || wasPlaying
         controls?.suspend()
         if (policy.suspends && !session.info.value.live && !suspended) armGrace()
         breadcrumb("hidden", if (grace != null) "paused, suspend armed" else "paused")
+    }
+
+    /**
+     * A linked sender plays the video ([plays]) or pauses it. Away, off a TV, someone asked for that on purpose: a play
+     * goes through until the sender's pause or the return, which leaves the video as the sender had it.
+     */
+    fun onSenderTransport(plays: Boolean) {
+        if (awaySince == null || policy.tv) return
+        senderPlays = plays
+        wasPlaying = false
     }
 
     private fun armGrace() {
@@ -122,6 +138,7 @@ internal class PlayerLifecycle(
         grace?.cancel()
         grace = null
         left = false
+        senderPlays = false
         val since = awaySince ?: return
         awaySince = null
         val staysPaused = policy.tv && clock.now() - since > SUSPEND_GRACE

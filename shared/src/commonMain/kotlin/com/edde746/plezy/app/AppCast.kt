@@ -55,7 +55,6 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlaybackMode
 import com.edde746.plezy.presentation.player.PlaybackStatus
-import com.edde746.plezy.presentation.player.PlayerStore
 import com.edde746.plezy.presentation.player.PlayerUiState
 import com.edde746.plezy.presentation.player.TimelineState
 import com.edde746.plezy.servers.LiveTvServerEntry
@@ -305,13 +304,13 @@ internal class AppCast(
                             strictMediaSelection = item.strict,
                             startPosition = item.startMs?.milliseconds,
                         )
-                        playbacks.play(request, server)
+                        playbacks.play(request, server, bySender = true)
                         followVideo(request, server, senderName)
                     }
                     is CastItem.Live -> {
                         setMusicServer(null)
                         val request = liveRequest(item, server)
-                        playbacks.play(request)
+                        playbacks.play(request, bySender = true)
                         followVideo(request, null, senderName)
                     }
                     is CastItem.Music -> playMusic(item, server, senderName)
@@ -472,12 +471,19 @@ internal class AppCast(
 
         override fun control(command: CastCommand) {
             val active = video?.takeIf { playbacks.active.value === it }
-            if (active != null) return videoControl(active.store, command)
+            if (active != null) return videoControl(active, command)
             if (musicRevision != null) scope.launch { musicControl(command) }
         }
 
-        private fun videoControl(store: PlayerStore, command: CastCommand) {
+        private fun videoControl(active: ActivePlayback, command: CastCommand) {
+            val store = active.store
             val ui = store.state.value
+            when (command) {
+                CastCommand.TogglePause -> active.lifecycle.onSenderTransport(plays = ui.paused)
+                CastCommand.Next -> if (ui.episodes?.next == true) active.lifecycle.onSenderTransport(plays = true)
+                CastCommand.Previous -> if (ui.episodes?.previous == true) active.lifecycle.onSenderTransport(plays = true)
+                else -> Unit
+            }
             val dispatched = when (command) {
                 CastCommand.TogglePause -> PlayerCommand.TogglePause
                 is CastCommand.SeekTo -> PlayerCommand.SeekTo(command.ms / 1000.0)

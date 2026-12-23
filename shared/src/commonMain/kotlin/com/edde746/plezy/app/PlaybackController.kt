@@ -318,10 +318,12 @@ internal class PlaybackController(
      *
      * [access] is a server this device isn't signed into, handed over by a cast for a [PlayRequest.Item] of it: the
      * playback resolves, queues and reports on it alone ([handedOverEnvironment]), and nothing of it outlives the
-     * playback. Such a play always opens anew.
+     * playback. Such a play always opens anew. [bySender]: a linked cast sender asked for it, so with the app away it
+     * plays there ([PlayerLifecycle.onSenderTransport]).
      */
-    fun play(request: PlayRequest, access: MediaBackend? = null) {
+    fun play(request: PlayRequest, access: MediaBackend? = null, bySender: Boolean = false) {
         if (closed) return
+        val playsAway = bySender && !graph.foreground.value
         val identity = playIdentity(request, access)
         if (identity == openingIdentity || access == null && identity == mutableActive.value?.let(::activeIdentity)) {
             Log.i(TAG) { "Already playing ${request.globalKey ?: "this URL"}: showing the player" }
@@ -352,7 +354,7 @@ internal class PlaybackController(
                 // A stop (leaving, a profile switch) while it waited cancelled this launch: it opens nothing.
                 if (closed) return@launch playbackScope.cancel()
                 ensureActive()
-                open(request, environment, settings, playbackScope, launch, ownsFullscreen)
+                open(request, environment, settings, playbackScope, launch, ownsFullscreen, playsAway)
             } catch (e: CancellationException) {
                 playbackScope.cancel()
                 throw e
@@ -421,6 +423,7 @@ internal class PlaybackController(
         playbackScope: CoroutineScope,
         launch: PlaybackSession.Launch?,
         ownsFullscreen: Boolean,
+        playsAway: Boolean,
     ) {
         val playback = platform.createPlayback(settings)
         val session = session(request, environment, playback, playbackScope, ::closePlayer)
@@ -465,6 +468,7 @@ internal class PlaybackController(
             foreground = graph.foreground,
             scope = playbackScope,
             clock = graph.clock,
+            startedBySender = playsAway,
         )
         val active = ActivePlayback(request, playback, session, store, config, controls, discord, output, background, playbackScope)
         mutableActive.value = active
