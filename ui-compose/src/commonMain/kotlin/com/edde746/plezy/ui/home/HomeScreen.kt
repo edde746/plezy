@@ -72,6 +72,7 @@ import coil3.transform.Transformation
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.browse.BackdropRotation
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -81,6 +82,7 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
@@ -422,6 +424,8 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
     val density = LocalDensity.current.density
+    // The backdrop changes at once ([CyclingBackdrop]): the loader's own fade would show the new picture faint over the page.
+    val instant = BackdropRotation.fadeMillis(display.reduced, art.size > 1 && LocalPlezyPlatform.current.reducedMotion) == 0
     var area by remember { mutableStateOf(IntSize.Zero) }
     Box(
         Modifier
@@ -435,13 +439,12 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     ) {
         if (area != IntSize.Zero) {
             CyclingBackdrop(shown?.id, art, Modifier.fillMaxSize(), fill = Color.Transparent) { artwork, layer, onResult ->
-                val request = remember(artwork, area, background, rtl) {
+                val request = remember(artwork, area, background, rtl, instant) {
                     ImageRequest.Builder(context)
                         .data(SizedArtwork(artwork, display, density))
                         .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)
                         .transformations(BackdropArtwork(background, rtl))
-                        // The backdrop's own fade, or none: the loader's would show the new picture faint over the page.
-                        .crossfade(false)
+                        .apply { if (instant) crossfade(false) }
                         .build()
                 }
                 AsyncImage(
