@@ -1,17 +1,24 @@
 package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.FakeMediaBackend
+import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.CANCELLED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
+import com.edde746.plezy.data.downloads.storedName
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaChapter
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -173,7 +180,7 @@ class DownloadManagerServiceDeletionTest {
         writeFile(first, "part 1")
         writeFile(second, "part 2")
         writeFile("$third.part", "part 3 so far")
-        h.data.insertDownload("srv", "item-1", status = com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING)
+        h.data.insertDownload("srv", "item-1", status = DOWNLOADING)
         h.library.resetDownloadParts("srv:item-1", 2)
         h.library.updateVideoFilePath("srv:item-1", first, stampDownloadedAt = false)
         h.library.updateAdditionalPartPath("srv:item-1", 1, second, stampDownloadedAt = false)
@@ -366,15 +373,89 @@ class DownloadManagerServiceDeletionTest {
 
     @Test
     fun `a download in a folder that is gone leaves the same named files elsewhere`() = runTest {
+        // Also a folder named as the app's own, and one with the app's whole path below it.
+        val folders = listOf<(DmsHarness) -> String>(
+            { it.root.path("card", "downloads") },
+            { it.root.path("card", LocalPath.basename(it.root.support), "downloads") },
+            { it.root.path("card") + LocalPath.join(it.root.support, "downloads") },
+        )
+        for (folder in folders) {
+            val h = newHarness()
+            val files = h.movieFiles(LocalPath.join(h.root.support, "downloads"))
+            files.forEach(::writeFile)
+            val gone = h.movieFiles(folder(h)).first()
+            h.seedMoved(gone)
+
+            h.manager().deleteDownload(moved.globalKey)
+
+            assertNull(h.library.getDownloadedMedia(moved.globalKey))
+            files.forEach { assertTrue(exists(it), "$it was deleted for $gone") }
+        }
+    }
+
+    /** Deletes the movie whose task `t1` completed before the row got its file. */
+    private suspend fun DmsHarness.deleteCompleted(task: DownloadTask, saf: SafStorageOperations = UnsupportedSafStorage) {
+        val downloader = FakeNativeDownloader()
+        val manager = manager(downloader = downloader, safStorage = saf)
+        start(manager, downloader)
+        data.insertDownload("srv", "movie-1", status = DOWNLOADING)
+        library.updateBgTaskId(moved.globalKey, task.taskId)
+        downloader.records = { listOf(TaskRecord(task, TaskStatus.COMPLETE, 1.0)) }
+
+        manager.cancelAndRemoveDownload(moved.globalKey)
+
+        assertNull(library.getDownloadedMedia(moved.globalKey))
+    }
+
+    @Test
+    fun `deleting a download takes the file its task completed before the row recorded it`() = runTest {
         val h = newHarness()
-        val files = h.movieFiles(LocalPath.join(h.root.support, "downloads"))
-        files.forEach(::writeFile)
-        h.seedMoved(h.movieFiles(h.root.path("card", "downloads")).first())
+        val task = downloadTask("t1", moved.globalKey, directory = "downloads/Movies/Movie (2000)", filename = "Movie.mkv")
+        val file = LocalPath.join(h.root.support, task.directory, task.filename)
+        writeFile(file)
 
-        h.manager().deleteDownload(moved.globalKey)
+        h.deleteCompleted(task)
 
-        assertNull(h.library.getDownloadedMedia(moved.globalKey))
-        files.forEach { assertTrue(exists(it), it) }
+        assertFalse(exists(file))
+        assertFalse(exists(LocalPath.dirname(file)), "its emptied folder goes too")
+    }
+
+    @Test
+    fun `deleting a download takes the document its task completed before the row recorded it`() = runTest {
+        val h = newHarness(saf = true)
+        val fake = DocumentTreeFake()
+        val document = fake.addMovieFile(h.storage, moved, "Movie.mkv")
+        val task = documentTask("t1", moved.globalKey, document.substringBeforeLast('/')).copy(filename = "Movie.mkv")
+
+        h.deleteCompleted(task, fake)
+
+        assertFalse(fake.existsNow(document))
+    }
+
+    @Test
+    fun `cancelling a download whose last file is verified leaves it cancelled`() = runTest {
+        val h = newHarness()
+        val task = downloadTask("t1", moved.globalKey, filename = "movie.ts")
+        writeFile(LocalPath.join(h.root.support, task.directory, task.filename), "not a whole transcode")
+        val downloader = FakeNativeDownloader()
+        lateinit var manager: DownloadManagerService
+        var completing = false
+        var cancel: Job? = null
+        manager = h.manager({ _, _ ->
+            if (completing && cancel == null) cancel = h.scope.launch { manager.cancelDownload(moved.globalKey) }
+            null
+        }, downloader)
+        h.start(manager, downloader)
+        h.data.insertDownload("srv", "movie-1", status = DOWNLOADING, transcodeQuality = TranscodeQualityPreset.P720_4MBPS.storedName)
+        h.library.updateBgTaskId(moved.globalKey, "t1")
+        downloader.records = { listOf(TaskRecord(task, TaskStatus.COMPLETE, 1.0)) }
+
+        completing = true
+        h.report(downloader, TaskStatusUpdate(task, TaskStatus.COMPLETE))
+        assertNotNull(cancel).join()
+        h.idle()
+
+        assertEquals(CANCELLED.code, h.library.getDownloadedMedia(moved.globalKey)?.status)
     }
 
     @Test

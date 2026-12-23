@@ -99,6 +99,11 @@ internal class DownloadFileDeleter(
         }
     }
 
+    /** Deletes the video at [path] (a document's URI) no row stores, with its sidecars; throws when it stays. */
+    suspend fun deleteFile(path: String) {
+        if (storage.isSafUri(path)) tryDeleteSaf(path, isDir = false, description = "SAF video file") else deleteFilesystemVideoAssets(path)
+    }
+
     /** Deletes the subtitle folder [directory] and the folders that leaves empty. */
     private suspend fun deleteSubtitles(directory: String) {
         if (!files.deleteRecursively(directory)) return

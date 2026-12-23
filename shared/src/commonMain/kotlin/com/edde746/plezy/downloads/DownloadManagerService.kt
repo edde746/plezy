@@ -57,6 +57,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.io.IOException
 import kotlinx.io.files.FileSystem
 import kotlinx.serialization.json.Json
@@ -1544,6 +1546,8 @@ class DownloadManagerService internal constructor(
                 val runtimeMs = ctx?.resolution?.transcode?.durationMs ?: metadata.metadataFor(globalKey)?.durationMs
                 val size = verifiedTranscodeSize(storedPath, runtimeMs)
                 if (size == null) {
+                    // A cancellation takes the file away while it is read.
+                    if (isCancelledOrDeleted(globalKey)) return
                     discardIncompleteTranscode(globalKey, storedPath, existingCheck)
                     return
                 }
@@ -2099,7 +2103,8 @@ class DownloadManagerService internal constructor(
 
     /**
      * Runs [body] with [globalKey] marked cancelling, after detaching and cancelling the row's task, ending its
-     * supplementary downloads (no file lands behind a deletion) and discarding what its failed tasks kept.
+     * supplementary downloads (no file lands behind a deletion) and discarding what its failed tasks kept and the file
+     * a completed one wrote that the row doesn't store yet.
      */
     private suspend fun withCancellation(globalKey: String, reason: String, body: suspend () -> Unit) {
         cancellingKeys += globalKey
@@ -2111,10 +2116,29 @@ class DownloadManagerService internal constructor(
             cancelNativeTasksForGlobalKey(globalKey, includeTaskId = taskId, reason = reason)
             supplementaryDownloads[globalKey]?.cancelAndJoin()
             discardFailedTasks(globalKey, failedTasks(globalKey))
+            if (taskId != null) discardUnrecordedFile(globalKey, taskId)
             pendingDownloadContext.remove(globalKey)
             body()
         } finally {
             cancellingKeys -= globalKey
+        }
+    }
+
+    /**
+     * Deletes the file task [taskId] completed when the row doesn't store it: the completion was still on its way. A
+     * file that stays fails the cancellation with the task attached again, so another try finds it.
+     */
+    private suspend fun discardUnrecordedFile(globalKey: String, taskId: String) {
+        val downloader = downloader ?: return
+        val record = downloader.allRecords().firstOrNull { it.task.taskId == taskId && it.status == TaskStatus.COMPLETE } ?: return
+        val file = downloader.filePath(record.task).ifEmpty { return }
+        val stored = database.getDownloadedMedia(globalKey)?.storedPartPaths.orEmpty()
+        if (stored.any { it == file || storage.writtenPath(it) == file }) return
+        try {
+            deleter.deleteFile(file)
+        } catch (e: Throwable) {
+            withContext(NonCancellable) { database.updateBgTaskId(globalKey, taskId) }
+            throw e
         }
     }
 
