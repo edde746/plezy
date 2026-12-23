@@ -284,6 +284,9 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
     val memoryRequests = mutableListOf<TrackType>()
     var remembers = true
 
+    /** Holds each of those requests while open. */
+    var memoryGate: CompletableDeferred<Unit>? = null
+
     /** Each position queued for the offline sync, as `<item id> @<offset ms>`. */
     val queued = mutableListOf<String>()
     val env = PlaybackEnvironment(
@@ -308,6 +311,7 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
         awaitProfile = { profileLoad?.await() },
         trackSelectionMemory = { _, type ->
             memoryRequests += type
+            memoryGate?.await()
             remembers
         },
         meteredNetwork = { metered },

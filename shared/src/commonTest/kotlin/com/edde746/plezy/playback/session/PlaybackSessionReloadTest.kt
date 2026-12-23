@@ -276,4 +276,114 @@ class PlaybackSessionReloadTest {
             assertEquals(false, engine.pauses.last(), "played while it reloaded, the paused file opens playing")
         }
     }
+
+    @Test
+    fun aPauseWhileTheFirstFileResolvesIsHowItOpens() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            play(movie())
+            session.engine.setPaused(true)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused)
+
+            session.engine.setPaused(false)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aFilePausedAndPlayedAgainWhileItResolvesOpensPlaying() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            play(movie())
+            session.engine.setPaused(true)
+            session.engine.setPaused(false)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aPlayWhileAFileOpensStartsNothingWhereVideoMayNotPlay() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            allowed = false
+            play(movie())
+            session.engine.setPaused(false)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aPauseOrPlayWhileTheRoomStartsTheFileIsLeftToTheRoom() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            play(movie()) { it.copy(roomStart = true) }
+            session.engine.setPaused(false)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused, "a room's launch opens paused")
+
+            session.roomOwnsStart = { true }
+            session.engine.setPaused(false)
+            runCurrent()
+            val switch = CompletableDeferred<Unit>()
+            backend.initializationGate = switch
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.engine.setPaused(false)
+            switch.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused, "so does a reload in a room")
+        }
+    }
+
+    @Test
+    fun aPauseWhileTheDisplaySwitchesForAReloadIsHowItOpens() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            val settled = CompletableDeferred<Unit>()
+            session.beforeOpen = { settled.await() }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            assertEquals(1, engine.loads.size, "the display still switches")
+            session.engine.setPaused(true)
+            settled.complete(Unit)
+            idle()
+            open(600.0)
+            assertEquals(2, engine.loads.size)
+            assertTrue(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aPauseBeforeTheFirstFrameOutlastsALoadTheEngineRefuses() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.engine.setPaused(true)
+            engine.refuse("loadfile failed")
+            idle()
+            assertNotNull(session.info.value.notice)
+            assertTrue(engine.state.paused, "the file before stays paused")
+        }
+    }
 }

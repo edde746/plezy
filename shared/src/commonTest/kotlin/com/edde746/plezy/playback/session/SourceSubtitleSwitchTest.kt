@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 private val english = MediaSubtitleTrack(id = 11, index = 2, codec = "subrip", language = "English", languageCode = "en", title = "English", selected = false, forced = false)
@@ -29,20 +30,21 @@ private const val FRENCH_URL = "https://srv/library/streams/12.srt?encoding=utf-
 
 /**
  * A Plex movie with an embedded English (stream 11) and an external French (12) subtitle, [burned] the English one
- * selected; the server serves the French file.
+ * selected, on another server ([kind]) the same; the server serves the French file.
  */
-internal fun TestScope.subtitleRig(transcoding: Boolean, burned: Boolean = false) = SessionRig(this).apply {
-    subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
-    backend.initialize = { options ->
-        val stream = SessionBackend.streamOf(options)
-        stream.copy(
-            isTranscoding = transcoding,
-            mediaInfo = stream.mediaInfo?.copy(subtitleTracks = listOf(english.copy(selected = burned), french)),
-            subtitleSidecars = listOf(PlaybackSubtitleSidecar(12, SubtitleSidecar(FRENCH_URL, "Français", "fr", "srt"), preload = true)),
-        )
+internal fun TestScope.subtitleRig(transcoding: Boolean, burned: Boolean = false, kind: BackendKind = BackendKind.PLEX) =
+    SessionRig(this, SessionBackend(backend = kind)).apply {
+        subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
+        backend.initialize = { options ->
+            val stream = SessionBackend.streamOf(options)
+            stream.copy(
+                isTranscoding = transcoding,
+                mediaInfo = stream.mediaInfo?.copy(subtitleTracks = listOf(english.copy(selected = burned), french)),
+                subtitleSidecars = listOf(PlaybackSubtitleSidecar(12, SubtitleSidecar(FRENCH_URL, "Français", "fr", "srt"), preload = true)),
+            )
+        }
+        engine.fileTracks = listOf(track(1, TrackKind.AUDIO, "en", "English", selected = true))
     }
-    engine.fileTracks = listOf(track(1, TrackKind.AUDIO, "en", "English", selected = true))
-}
 
 /** The engine lists the French sidecar the open added (the last file it got), when not already listed. */
 internal fun TestScope.listSidecar(rig: SessionRig) {
@@ -105,6 +107,26 @@ class SourceSubtitleSwitchTest {
             assertEquals(TrackKind.SUBTITLE to null, engine.selections.last())
             assertNull(shownSourceSubtitle())
             assertEquals(1, backend.initializations.size)
+        }
+    }
+
+    @Test
+    fun aPauseWhileASubtitlePickIsStoredPausesTheVideo() = runTest {
+        with(subtitleRig(transcoding = true, kind = BackendKind.JELLYFIN)) {
+            play(movie(backend = BackendKind.JELLYFIN))
+            open(600.0)
+            idle()
+            val stored = CompletableDeferred<Unit>()
+            memoryGate = stored
+            session.selectSourceTrack(TrackKind.SUBTITLE, 12)
+            runCurrent()
+            session.engine.setPaused(true)
+            idle()
+            assertTrue(engine.state.paused, "no file opens: the video playing pauses at once")
+            stored.complete(Unit)
+            idle()
+            assertTrue(engine.state.paused)
+            assertEquals(1, engine.loads.size)
         }
     }
 

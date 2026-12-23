@@ -199,7 +199,8 @@ class PlaybackSession(
 
         // While a reload runs the old file stays paused: a pause or play then is for the file that opens.
         override fun setPaused(paused: Boolean) {
-            if (transition != null) pausedDuringReload = paused else output.setPaused(paused)
+            pauseAsked = paused
+            if (reloading == null) output.setPaused(paused)
         }
     }
 
@@ -273,8 +274,11 @@ class PlaybackSession(
     /** The reload [transition] runs, when it is one: a newer reload replaces it while it resolves. */
     private var reloading: Reload? = null
 
-    /** The pause (true) or play (false) asked for while [transition] runs: how its file opens. Null: none asked. */
-    private var pausedDuringReload: Boolean? = null
+    /**
+     * The last pause (true) or play (false) asked for since the play or the last reload began: how its file opens, and
+     * how the file before goes on when it doesn't. Null: none asked.
+     */
+    private var pauseAsked: Boolean? = null
 
     /** Subtitle shortcut presses not applied yet ([cycleSourceSubtitles]), and the loop applying them. */
     private var pendingSubtitleCycles = 0
@@ -332,6 +336,7 @@ class PlaybackSession(
     private fun start(request: PlayRequest.Item, prepare: suspend () -> Prepared) {
         check(!closed) { "the session is closed" }
         this.request = request
+        pauseAsked = null
         transcodeFallbackUsed = false
         workingTarget = null
         mutablePlayingKey.value = request.globalKey
@@ -468,7 +473,9 @@ class PlaybackSession(
             context.item, source.mediaIndex, result.selectedMediaSourceId, offline = context.usesLocalMedia,
             serial = (mutableOpened.value?.serial ?: 0) + 1, loadId = newFile.loadId, startMs = millis(partStart + startAt),
         )
-        output.setPaused(!(target.autoStart && env.playbackAllowed()))
+        // A room starts its files itself: neither what the viewer asked for nor the room's early commands do.
+        val asked = pauseAsked.takeUnless { roomOwnsStart() || rollback == null && request?.roomStart == true }
+        output.setPaused(!((asked?.not() ?: target.autoStart) && env.playbackAllowed()))
         addSidecars(newFile, sidecars)
 
         if (rollback == null) trackManager?.dispose()
@@ -1564,7 +1571,7 @@ class PlaybackSession(
             replaced.job.cancel()
             replaced.outcome.complete(ReloadOutcome.SUPERSEDED)
         }
-        if (running == null) pausedDuringReload = null
+        if (running == null) pauseAsked = null
         val before = transition
         // A replaced reload that never began hasn't shown its pick yet: this one shows it under its own.
         val unshown = replaced?.takeIf { it.back == null }?.shows
@@ -1608,9 +1615,8 @@ class PlaybackSession(
                 reload.outcome.complete(ReloadOutcome.FAILED)
                 return@launch
             }
-            val asked = pausedDuringReload?.takeUnless { roomOwnsStart() }
             reload.opening = true
-            val unopened = open(if (asked == null) target else target.copy(autoStart = !asked), context, back)
+            val unopened = open(target, context, back)
             if (unopened != null) {
                 Log.w(TAG) { "the $reason found no file to open" }
                 reloadFailure = unopened.reason
@@ -1663,7 +1669,7 @@ class PlaybackSession(
         trackManager?.resumeRetiredSelection()
         if (fileBefore != null && fileBefore.rendered && !fatal) {
             back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = back.wasPlaying) }
-            if (pausedDuringReload?.not() ?: back.wasPlaying) output.setPaused(false)
+            if (pauseAsked?.not() ?: back.wasPlaying) output.setPaused(false)
         }
         if (back.showError && back.restoreFailure == null) showNotice(T.messages.errorLoading(message))
     }
