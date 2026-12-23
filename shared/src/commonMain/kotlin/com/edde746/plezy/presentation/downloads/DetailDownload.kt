@@ -109,7 +109,7 @@ fun downloadButtonSpec(controller: DownloadsController, item: MediaItem): Downlo
 
 /**
  * What a press of the detail download button does, per [downloadButtonSpec]'s state:
- * - paused: resumes its paused downloads ("Download resumed");
+ * - paused: resumes ("Download resumed"); a show, season, album or artist offers to resume its paused downloads or Delete;
  * - failed: the pre-flight, then the version picker and the download again; a show, season, album or artist tries its
  *   failed downloads again, nothing else of it;
  * - cancelled: asks to delete it or retry;
@@ -135,6 +135,18 @@ class DetailDownload(
 
         return when (status) {
             DownloadedMediaStatus.PAUSED -> {
+                if (item.isContainer) {
+                    val (index, _) = dialogs.pickOption(
+                        DownloadDialog.Options(
+                            T.downloads.manage,
+                            listOf(
+                                DownloadDialogOption(T.downloads.resumeDownload, DownloadDialogIcon.DOWNLOAD),
+                                DownloadDialogOption(T.downloads.deleteDownload, DownloadDialogIcon.DELETE),
+                            ),
+                        ),
+                    ) ?: return null
+                    if (index == 1) return confirmAndDelete(item)
+                }
                 controller.leafKeys(globalKey, DownloadedMediaStatus.PAUSED).forEach { controller.resumeDownload(it, client) }
                 DownloadFeedback(T.downloads.downloadResumed, isError = false)
             }
@@ -183,10 +195,13 @@ class DetailDownload(
         }
     }
 
+    /** A show, season, album or artist: several downloads behind one button. */
+    private val MediaItem.isContainer: Boolean get() = !(isMovie || isEpisode || isTrack)
+
     private suspend fun retry(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
         // A failure is the likeliest moment for a background restriction to be the cause: check before trying again.
         if (!warning.confirmBeforeDownload()) return null
-        if (!(item.isMovie || item.isEpisode || item.isTrack)) {
+        if (item.isContainer) {
             val keys = controller.leafKeys(item.globalKey, DownloadedMediaStatus.FAILED, DownloadedMediaStatus.CANCELLED)
             controller.retryDownloads(keys) { client }
             return DownloadFeedback(DownloadResult(keys.size, unit = QueuedUnit.of(item.kind)).toSnackBarMessage(), isError = false)

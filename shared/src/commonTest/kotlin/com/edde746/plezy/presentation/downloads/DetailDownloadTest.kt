@@ -56,10 +56,9 @@ class DetailDownloadTest {
         }).also { harness = it; it.controller.ensureInitialized() }
     }
 
-    private fun TestScope.detailOf(c: DownloadsController): DetailDownload {
+    private fun TestScope.detailOf(c: DownloadsController, dialogs: DownloadDialogs = DownloadDialogs()): DetailDownload {
         val settings = testData().deviceSettings
         val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
-        val dialogs = DownloadDialogs()
         return DetailDownload(c, DownloadActions(c, dialogs, warning, settings), dialogs, warning, SmartDeletion(c))
     }
 
@@ -107,18 +106,41 @@ class DetailDownloadTest {
     }
 
     @Test
-    fun aPausedShowResumesItsPausedEpisodesAndItsMenuDeletesIt() = runTest {
+    fun aPausedShowOffersToResumeItsPausedEpisodes() = runTest {
         val h = queueingHarness()
         val c = h.controller
         h.seedShow(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.PAUSED, DownloadedMediaStatus.PAUSED)
         assertEquals(DownloadButtonIcon.PAUSED, downloadButtonSpec(c, show).icon)
-        assertEquals(listOf(DownloadMenuEntry.DELETE_DOWNLOAD), itemDownloadMenuEntries(c, show))
+        val dialogs = DownloadDialogs()
 
-        val feedback = detailOf(c).press(show, FakeMediaBackend("srv"))
+        val feedback = async { detailOf(c, dialogs).press(show, FakeMediaBackend("srv")) }
+        dialogs.pick(T.downloads.resumeDownload)
 
-        assertEquals(DownloadFeedback(T.downloads.downloadResumed, isError = false), feedback)
+        assertEquals(DownloadFeedback(T.downloads.downloadResumed, isError = false), feedback.await())
         until { c.downloads.values.none { it.status == DownloadedMediaStatus.PAUSED } }
         assertEquals(DownloadedMediaStatus.COMPLETED, c.getProgress("srv:e1")?.status)
+    }
+
+    @Test
+    fun aPausedShowOffersToDeleteIt() = runTest {
+        val h = queueingHarness()
+        val c = h.controller
+        h.seedShow(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.PAUSED)
+        val dialogs = DownloadDialogs()
+
+        val feedback = async { detailOf(c, dialogs).press(show, FakeMediaBackend("srv")) }
+        dialogs.pick(T.downloads.deleteDownload)
+        dialogs.dialog.first { it is DownloadDialog.Confirm }
+        dialogs.confirm()
+
+        assertEquals(DownloadFeedback(T.downloads.downloadDeleted, isError = false), feedback.await())
+        assertEquals(emptyMap(), c.downloads)
+    }
+
+    /** Picks the row labelled [label] of the next options asked for. */
+    private suspend fun DownloadDialogs.pick(label: String) {
+        val options = dialog.first { it is DownloadDialog.Options } as DownloadDialog.Options
+        choose(options.options.indexOfFirst { it.label == label })
     }
 
     @Test
