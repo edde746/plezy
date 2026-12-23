@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -15,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
@@ -24,6 +27,9 @@ import androidx.navigationevent.NavigationEventDispatcher
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.player.ChoiceState
+import com.edde746.plezy.presentation.player.OptionChoice
+import com.edde746.plezy.presentation.player.PlaybackStatus
 import com.edde746.plezy.presentation.player.StillWatchingState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.probe.LayoutProbe
@@ -190,6 +196,22 @@ class PlayerOptionsTest {
         onNodeWithText(T.player.stillWatching.keepWatching).assertIsFocused()
         onNodeWithText(T.player.stillWatching.pause).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.Pause), commands) }
+    }
+
+    /** The live question while its channel still opens: on TV its first option has focus, Down goes to the next. */
+    @Test
+    fun onTvTheLiveQuestionFocusesItsFirstOptionAndEachAnswers() = runComposeUiTest {
+        val labels = listOf(T.liveTv.watchFromStart(minutes = "10"), T.liveTv.watchLive)
+        val choice = ChoiceState(T.liveTv.joinSession, labels.mapIndexed { index, label -> OptionChoice(label, null, false, PlayerCommand.AnswerChoice(index)) })
+        player(FormFactor.TV, dispatcher, onCommand = { commands += it }) {
+            testPlayerState().copy(status = PlaybackStatus.RESOLVING, controlsVisible = false, choice = choice)
+        }
+        onNodeWithText(choice.title).assertExists()
+        onNodeWithText(labels[0]).assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText(labels[1]).assertIsFocused()
+        labels.forEach { onNodeWithText(it).performClick() }
+        runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.AnswerChoice(0), PlayerCommand.AnswerChoice(1)), commands) }
     }
 
     /**

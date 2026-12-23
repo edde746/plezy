@@ -5,6 +5,7 @@ import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.playback.session.NextEpisode
+import com.edde746.plezy.playback.session.SessionChoice
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.Chapter
@@ -64,6 +65,13 @@ class LiveTest {
         sessionInfo { it.copy(live = false) }
         dispatch(PlayerCommand.SeekBy(-10.0))
         assertEquals(1, engine.seeks.size, "a video file after the live one seeks")
+    }
+
+    /** Where to join a programme already running: the question's buttons take the remote. */
+    @Test
+    fun theLiveQuestionLeavesTheRemoteToItsButtons() = playerTest(InputProfile.TV) {
+        sessionInfo { it.copy(live = true, choice = SessionChoice("Join", listOf("From start", "Live"))) }
+        for (key in listOf(InputKey.UP, InputKey.DOWN, InputKey.LEFT, InputKey.RIGHT, InputKey.SELECT)) assertFalse(press(key), "$key")
     }
 
     /** The timeline had focus when the file turned live: it is gone, so Left and Right go back to moving focus. */

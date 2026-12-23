@@ -124,6 +124,41 @@ struct PlayerStillWatchingCard: View {
     }
 }
 
+/// The session's question (`PlayerUiState.choice`: where to join a live programme) in the still-watching card's look and
+/// place: its title, then its options one above the other, as their texts are long. The first takes focus on tvOS and
+/// Return elsewhere.
+struct PlayerChoiceCard: View {
+    let choice: ChoiceState
+    let store: PlayerStore
+    let focus: FocusState<PlayerFocus?>.Binding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PlayerMetrics.cardSpacing) {
+            Text(choice.title).font(PlayerMetrics.cardTitleFont).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: PlayerMetrics.cardButtonSpacing) {
+                ForEach(Array(choice.options.enumerated()), id: \.offset) { index, option in
+                    Button { store.dispatch(command: option.command) } label: {
+                        Text(option.label).minimumScaleFactor(0.75).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(CountdownButtonStyle(progress: nil))
+                    .focused(focus, equals: .choice(index))
+                    #if !os(tvOS)
+                    .keyboardShortcut(index == 0 ? .defaultAction : nil)
+                    #endif
+                    .accessibilityIdentifier("player.choice.\(index)")
+                }
+            }
+            .padding(.top, PlayerMetrics.cardSpacing)
+        }
+        .padding(PlayerMetrics.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .playerGlass(in: RoundedRectangle(cornerRadius: PlayerMetrics.cardRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.choice")
+        .announcing(choice.title)
+    }
+}
+
 /// A card's two buttons side by side. On iOS, where the card is narrowed beside the centre transport (an iPhone in
 /// landscape), with less room inside them (`PlayerMetrics.cardNarrowButtonInsets`), else one above the other.
 private struct CardButtons<Buttons: View>: View {

@@ -934,8 +934,8 @@ class PlayerStore(
             consumedKeys += key
             return true
         }
-        // The sleep timer's question and the error card hold buttons of their own.
-        if ((sleep.asking != null || info.failure != null) && (PlayerKeys.isDirection(key) || key == InputKey.SELECT)) return false
+        // The sleep timer's question, the session's and the error card hold buttons of their own.
+        if ((sleep.asking != null || info.choice != null || info.failure != null) && (PlayerKeys.isDirection(key) || key == InputKey.SELECT)) return false
         zapDirection(key)?.let { up ->
             if (!event.repeat) zap(up)
             consumedKeys += key

@@ -39,6 +39,8 @@ enum PlayerFocus: Hashable {
     /// The Options menu's row of an option.
     case option(PlayerOptionId)
     case stillWatching
+    /// The session's question's options, by index (`PlayerChoiceCard`): the first takes focus.
+    case choice(Int)
     /// The prompt button (skip, up next).
     case prompt
     /// The error's buttons (`ErrorState.buttons`), by what each does: the primary one takes focus.
@@ -89,6 +91,7 @@ enum PlayerFocus: Hashable {
         // A watch-together room's Play, as it comes up.
         if new.watchPrompt, !old.watchPrompt { return .watchPrompt }
         // Still watching's Continue and the prompt button, as they come up, over the controls too.
+        if new.choice, !old.choice { return .choice(0) }
         if new.stillWatching, !old.stillWatching { return .stillWatching }
         if new.prompt, !old.prompt, !new.stillWatching, !new.scrubbing { return .prompt }
         if new.scrubbing, !old.scrubbing { return .scrub }
@@ -102,7 +105,7 @@ enum PlayerFocus: Hashable {
             if let focused, old.episodeButtons.contains(focused), !new.episodeButtons.contains(focused) { return home }
             return nil
         }
-        return new.stillWatching ? .stillWatching : new.prompt ? .prompt : new.watchPrompt ? .watchPrompt : .video
+        return new.choice ? .choice(0) : new.stillWatching ? .stillWatching : new.prompt ? .prompt : new.watchPrompt ? .watchPrompt : .video
     }
 
     /// Where focus rests with the controls up: the timeline, live without a rewind window play/pause in its place.
@@ -123,7 +126,7 @@ enum PlayerFocus: Hashable {
         switch opener {
         case .menuButton(let tab): menuButtons.contains(tab)
         case .video, .scrub, .playPause, .goToLive, .previousEpisode, .nextEpisode, .panelTab, .panelItem, .menuItem,
-             .delayDecrease, .speedDecrease, .moreSubtitles, .option, .stillWatching, .prompt, .error, .watchPrompt:
+             .delayDecrease, .speedDecrease, .moreSubtitles, .option, .stillWatching, .choice, .prompt, .error, .watchPrompt:
             true
         }
     }
@@ -173,6 +176,7 @@ struct PlayerFocusContext: Equatable {
     /// place.
     var live: Bool
     var stillWatching: Bool
+    var choice: Bool
     /// The prompt button (skip, up next) shows by itself: counting down or in its first seconds, not only with the
     /// controls (`PlayerPrompt.withControls`).
     var prompt: Bool
@@ -195,6 +199,7 @@ struct PlayerFocusContext: Equatable {
         scrubbing = state.scrubbing
         live = !state.showsTimeline
         stillWatching = state.stillWatching != nil
+        choice = state.choice != nil
         prompt = state.prompt.map { !$0.withControls } ?? false
         error = state.error.map { PlayerFocus.error($0.primary.action) }
         episodeButtons = state.episodes != nil ? [.previousEpisode, .nextEpisode] : []
@@ -214,6 +219,7 @@ struct PlayerFocusContext: Equatable {
         scrubbing = false
         live = false
         stillWatching = false
+        choice = false
         prompt = false
         error = nil
         episodeButtons = []

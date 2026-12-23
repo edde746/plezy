@@ -35,6 +35,8 @@ enum PlayerMetrics {
     static let transportPlayIcon: CGFloat = 60
     static let cardRadius: CGFloat = 40
     static let cardWidth: CGFloat = 440
+    /// The session's question's card (`PlayerChoiceCard`): its answers are longer than the other cards' buttons.
+    static let choiceWidth: CGFloat = 560
     static let cardPadding: CGFloat = 24
     static let cardSpacing: CGFloat = 6
     static let cardButtonSpacing: CGFloat = 16
@@ -83,6 +85,7 @@ enum PlayerMetrics {
     static let transportPlayIcon: CGFloat = 22
     static let cardRadius: CGFloat = 20
     static let cardWidth: CGFloat = 300
+    static let choiceWidth: CGFloat = 300
     static let cardPadding: CGFloat = 14
     static let cardSpacing: CGFloat = 3
     static let cardButtonSpacing: CGFloat = 8
@@ -129,6 +132,7 @@ enum PlayerMetrics {
     static let transportPlayIcon: CGFloat = 32
     static let cardRadius: CGFloat = 22
     static let cardWidth: CGFloat = 300
+    static let choiceWidth: CGFloat = 300
     /// The narrowest a card may be beside the centre transport: its title and buttons still read whole there.
     static let cardMinWidth: CGFloat = 160
     static let cardPadding: CGFloat = 16
