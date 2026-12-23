@@ -327,6 +327,79 @@ final class ExploreTests: PlezyUITestCase {
         require("detail.screen", timeout: 20, "the copy's own detail")
     }
 
+    /// A title whose overview runs past the screen shows three lines and More, which gives the rest: in place, and on
+    /// Apple TV in a panel the remote scrolls to the text's end.
+    func testALongOverviewReadsToItsEnd() throws {
+        let fake = try XCTUnwrap(URLComponents(string: seerrUrl))
+        guard let proxy = ServerProxy(upstream: try XCTUnwrap(fake.url)) else { return fail("no proxy in front of the fake Seerr") }
+        addTeardownBlock { proxy.stop() }
+        let long = (1...60).map { "Sentence \($0) of an overview much longer than any screen." }.joined(separator: " ")
+        try proxy.rewriteJSON("\"overview\": ?\"A deterministic movie used[^\"]*\"", with: "\"overview\":\"\(long)\"")
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(proxy.url)\(fake.path)"])
+        require("explore.screen", timeout: 60, "Explore")
+        require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
+        activate(card("Maestro Movie"))
+        require("catalogDetail.screen", "Maestro Movie's detail")
+        require("catalogDetail.overview", timeout: 20, "the overview")
+        // The artwork comes over the network.
+        Thread.sleep(forTimeInterval: 3)
+        shot("catalog long overview")
+        let more = require("catalogDetail.overview.toggle", timeout: 5, "the overview's More")
+        activate(more)
+        #if os(tvOS)
+        let full = require("catalogDetail.overview.full", timeout: 10, "the overview in its panel")
+        // The panel's entrance ends with nothing to wait on before the shot.
+        Thread.sleep(forTimeInterval: 1)
+        shot("catalog overview panel")
+        let screen = app.windows.firstMatch.frame
+        for _ in 0..<20 where full.frame.maxY > screen.maxY {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(0.6) { full.frame.maxY <= screen.maxY }
+        }
+        shot("catalog overview panel end")
+        XCTAssertLessThanOrEqual(full.frame.maxY, screen.maxY, "the text's end shows")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(full.waitForNonExistence(timeout: 5), "Back closes the panel")
+        #else
+        _ = waitUntil(5) { more.label == "Less" }
+        XCTAssertGreaterThan(element("catalogDetail.overview").frame.height, 300, "More shows the whole overview")
+        shot("catalog overview open")
+        #endif
+        let cast = element("catalogDetail.cast.0")
+        #if os(tvOS)
+        for _ in 0..<8 where !LibrarySteps(test: self).hasFocus(cast) {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(0.6) { LibrarySteps(test: self).hasFocus(cast) }
+        }
+        #else
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<25 where !(cast.exists && window.contains(cast.frame)) {
+            #if os(macOS)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -400)
+            #else
+            app.swipeUp()
+            #endif
+            _ = waitUntil(0.5) { cast.exists && window.contains(cast.frame) }
+        }
+        XCTAssertTrue(cast.exists && window.contains(cast.frame), "the cast under the whole overview")
+        #endif
+        // The scroll settles before the shot.
+        Thread.sleep(forTimeInterval: 1)
+        shot("catalog cast")
+        #if os(tvOS)
+        let facts = element("catalogDetail.facts")
+        let screenFrame = app.windows.firstMatch.frame
+        for _ in 0..<8 where !(facts.exists && screenFrame.contains(facts.frame)) {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(0.6) { facts.exists && screenFrame.contains(facts.frame) }
+        }
+        XCTAssertTrue(facts.exists && screenFrame.contains(facts.frame), "the remote reaches the facts")
+        // The scroll settles before the shot.
+        Thread.sleep(forTimeInterval: 1)
+        shot("catalog facts")
+        #endif
+    }
+
     #if os(iOS)
     /// A Seerr title's cast member opens their person page under their name; once the header has scrolled under the
     /// navigation bar, the bar names the person (where the bar shows its title: not beside iOS 27.1's vertical bar).

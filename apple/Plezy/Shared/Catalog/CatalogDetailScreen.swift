@@ -6,7 +6,7 @@ import PlezyKit
 /// Apple TV: dark at the leading edge and the bottom), then the headline: the clear logo (recoloured on a light theme,
 /// `logo: .title`) or the title, the tagline, the metadata line and genres, the stats, the action row (Watchlist,
 /// Request, Watch trailer as buttons with their symbols and words, once the detail has settled: the lines it adds would
-/// move them under a press; on Apple TV focus starts on the first), the overview (three lines, the rest on a press);
+/// move them under a press; on Apple TV focus starts on the first), the overview (`DetailOverview`);
 /// then the library availability, the cast as a shelf, the information (background, facts, recommenders, ratings,
 /// schedule, crew, tags with spoilers behind "Show spoiler tags"), the outbound links (none on Apple TV), the related
 /// titles and More like this. Centred on iPhone, at the leading edge in a readable column elsewhere. The opening item
@@ -171,7 +171,8 @@ private struct CatalogHeadline: View {
                 actionRow.padding(.vertical, 4)
             }
             if let overview = state.overview {
-                FoldedText(text: overview, lines: 3, id: "catalogDetail.overview")
+                DetailOverview(text: overview, id: "catalogDetail.overview", color: Palette.onBackdropVariant)
+                    .multilineTextAlignment(.leading)
             }
         }
         .multilineTextAlignment(centred ? .center : .leading)
@@ -361,8 +362,12 @@ private struct CatalogSections: View {
             if !state.cast.isEmpty {
                 ShelfRow(title: state.castTitle, items: Array(state.cast.enumerated()), id: \.offset) { index, member in
                     let person = state.personRoute(index: Int32(index))
-                    CastCard(member: member, open: person.map { route -> () -> Void in { navigate(route) } })
-                        .accessibilityIdentifier("catalogDetail.cast.\(index)")
+                    DetailCastCard(
+                        member: CastUi(personId: nil, name: member.name, role: member.secondary, image: Artwork.companion.fixed(url: member.imageUrl)),
+                        width: dimens.cardWidth(.poster) * 0.8,
+                        action: person.map { route -> () -> Void in { navigate(route) } }
+                    )
+                    .accessibilityIdentifier("catalogDetail.cast.\(index)")
                 }
             }
             CatalogInformation(state: state, store: store)
@@ -398,7 +403,7 @@ private struct SectionHeading: View {
     }
 }
 
-/// The information block, as the detail page's: the background (three lines, the rest on a press), then each fact as a
+/// The information block, as the detail page's: the background (`DetailOverview`), then each fact as a
 /// muted label beside its value (the facts, the ratings, the schedule, the crew, the tags; spoiler tags behind "Show
 /// spoiler tags"), then the recommenders.
 private struct CatalogInformation: View {
@@ -417,7 +422,7 @@ private struct CatalogInformation: View {
             VStack(alignment: .leading, spacing: tv ? 14 : 8) {
                 if let background = state.background {
                     SectionHeading(title: T.shared.explore.detail.background)
-                    FoldedText(text: background, lines: 3, id: "catalogDetail.background")
+                    DetailOverview(text: background, id: "catalogDetail.background", title: T.shared.explore.detail.background)
                 }
                 Grid(alignment: .topLeading, horizontalSpacing: tv ? 24 : 12, verticalSpacing: tv ? 12 : 6) {
                     ForEach(Array(facts.enumerated()), id: \.offset) { _, row in factRow(row) }
@@ -430,6 +435,10 @@ private struct CatalogInformation: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in factRow(row) }
                 }
                 .font(tv ? .callout : .subheadline)
+                #if os(tvOS)
+                // One focus stop, so the page scrolls to it.
+                .focusable()
+                #endif
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("catalogDetail.facts")
                 if state.tags?.canRevealSpoilers == true {
@@ -506,48 +515,6 @@ private struct RatingChips: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("catalogDetail.ratings")
-    }
-}
-
-/// Text folded to `lines` lines; a press (a tap, a click, Select) unfolds it or folds it again. It takes focus either
-/// way, so the remote can reach and read a long overview. Its words line up with the title above; the surface a press
-/// or focus shows reaches `margin` past them.
-private struct FoldedText: View {
-    let text: String
-    let lines: Int
-    let id: String
-
-    @State private var open = false
-
-    #if os(tvOS)
-    private static let margin: CGFloat = 16
-    private static let reach: CGFloat = 0
-    #else
-    private static let margin: CGFloat = 4
-    /// Taken past the text above and below, out of the layout, so a one-line overview is still a 44 pt target.
-    private static let reach: CGFloat = 8
-    #endif
-
-    var body: some View {
-        Button {
-            open.toggle()
-        } label: {
-            Text(text)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .lineLimit(open ? nil : lines)
-                .padding(Self.margin)
-                .padding(.vertical, Self.reach)
-                .contentShape(Rectangle())
-        }
-        #if os(tvOS)
-        .buttonStyle(SurfaceButtonStyle(fill: .clear))
-        #else
-        .buttonStyle(PressDimButtonStyle())
-        #endif
-        .padding(-Self.margin)
-        .padding(.vertical, -Self.reach)
-        .accessibilityIdentifier(id)
     }
 }
 
@@ -690,66 +657,6 @@ private enum LibraryRowMetrics {
     static let headerGap: CGFloat = 6
     static let radius: CGFloat = 26
     #endif
-}
-
-/// A cast member as the detail page's cast card: the round portrait (its placeholder without one), then the name (two
-/// lines) and the character or role. With `open` (a Seerr title's member, who has a person page) the portrait is a
-/// button that opens it, as the library detail's cast card is; otherwise the card is focusable on tvOS so the remote
-/// can move along the shelf.
-private struct CastCard: View {
-    let member: CatalogCastMember
-    let open: (() -> Void)?
-
-    @Environment(\.dimens) private var dimens
-
-    var body: some View {
-        let width = dimens.cardWidth(.poster) * 0.8
-        if let open {
-            card(width) {
-                Button(action: open) {
-                    portrait(width)
-                        .contentShape(Circle())
-                        .focusRing(radius: width / 2)
-                }
-                .cardButtonStyle(circular: true)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(member.name)
-                .accessibilityValue(member.secondary ?? "")
-            }
-            .accessibilityElement(children: .contain)
-        } else {
-            card(width) { portrait(width) }
-                .accessibilityElement(children: .combine)
-                #if os(tvOS)
-                .focusable()
-                #endif
-        }
-    }
-
-    /// The portrait over the name and the role; beside a button portrait, the lines are the button's label already.
-    private func card(_ width: CGFloat, @ViewBuilder top: () -> some View) -> some View {
-        VStack(spacing: PosterCard.titleGap(6, artworkHeight: width)) {
-            top()
-            VStack(spacing: 6) {
-                Text(member.name).font(.subheadline.weight(.medium)).lineLimit(2).multilineTextAlignment(.center)
-                if let secondary = member.secondary {
-                    Text(secondary).font(.caption).foregroundStyle(Palette.onSurfaceVariant).lineLimit(1)
-                }
-            }
-            .accessibilityHidden(open != nil)
-        }
-        .foregroundStyle(Palette.onBackground)
-        .frame(width: width)
-    }
-
-    private func portrait(_ width: CGFloat) -> some View {
-        RemoteImage(url: member.imageUrl) { failed in
-            if failed { ArtworkPlaceholder(kind: .person) }
-        }
-        .frame(width: width, height: width)
-        .background(Palette.surfaceContainerHighest)
-        .clipShape(Circle())
-    }
 }
 
 /// Franchise relations under their heading, a row each (a small poster, how it relates, `title • year`, a chevron); a
