@@ -82,6 +82,21 @@ final class FocusedRowTests: PlezyUITestCase {
         requireReadable(letter, "the focused letter \(letter.label)")
     }
 
+    /// The library's header buttons in the light theme: one with focus and one without.
+    func testLibraryHeaderReadsInTheLightTheme() throws {
+        guard let server = Self.value("PLEZY_DEV_SERVER") else { throw XCTSkip("needs PLEZY_DEV_SERVER") }
+        launchDev(settings: ["theme_mode=light"], arguments: ["--dev-server", server, "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        let sort = require("libraries.sort", timeout: 30, "Sort")
+        steps.tvFocusHeader(sort)
+        // Lets the focused platter finish animating before the shot and the colour check.
+        Thread.sleep(forTimeInterval: 1)
+        shot("light header")
+        requireReadable(sort, "Sort, focused")
+        requireReadable(require("libraries.filters", "Filters"), "Filters, without focus")
+    }
+
     /// A library's alphabet index shows focused, applied and both apart: focus coming onto the index applies nothing,
     /// the focused letter dark on its platter; Down to Z applies it, still focused, dark on the platter in a ring; Left
     /// to the grid leaves Z applied, on a round tint.
