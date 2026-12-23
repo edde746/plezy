@@ -1447,6 +1447,7 @@
     "addedToWatchlist": "Tillagd i bevakningslistan",
     "removedFromWatchlist": "Borttagen från bevakningslistan",
     "watchlistUpdateFailed": "Det gick inte att uppdatera bevakningslistan",
+    "alreadyOnList": "Finns redan i din lista",
     "watchlistNoMatch": "Det gick inte att matcha det här objektet mot en bevakningslista",
     "watchlistLookupFailed": "Det gick inte att kontrollera dina bevakningslistor. Kontrollera anslutningen och försök igen.",
     "notInLibrary": "Finns inte i ditt bibliotek",

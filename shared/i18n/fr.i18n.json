@@ -1459,6 +1459,7 @@
     "addedToWatchlist": "Ajouté à la liste de suivi",
     "removedFromWatchlist": "Retiré de la liste de suivi",
     "watchlistUpdateFailed": "Impossible de mettre à jour la liste de suivi",
+    "alreadyOnList": "Déjà dans votre liste",
     "watchlistNoMatch": "Impossible d’associer cet élément à une liste de suivi",
     "watchlistLookupFailed": "Impossible de vérifier vos listes de suivi. Vérifiez votre connexion et réessayez.",
     "notInLibrary": "Absent de votre bibliothèque",

@@ -1471,6 +1471,7 @@
     "addedToWatchlist": "Dodano do listy do obejrzenia",
     "removedFromWatchlist": "Usunięto z listy do obejrzenia",
     "watchlistUpdateFailed": "Nie udało się zaktualizować listy do obejrzenia",
+    "alreadyOnList": "Już jest na Twojej liście",
     "watchlistNoMatch": "Nie udało się dopasować tej pozycji do listy do obejrzenia",
     "watchlistLookupFailed": "Nie udało się sprawdzić list do obejrzenia. Sprawdź połączenie i spróbuj ponownie.",
     "notInLibrary": "Nie ma tego w Twojej bibliotece",

@@ -1456,6 +1456,7 @@
     "addedToWatchlist": "Přidáno do seznamu k zhlédnutí",
     "removedFromWatchlist": "Odebráno ze seznamu k zhlédnutí",
     "watchlistUpdateFailed": "Seznam k zhlédnutí se nepodařilo aktualizovat",
+    "alreadyOnList": "Už je na vašem seznamu",
     "watchlistNoMatch": "Tuto položku se nepodařilo přiřadit k seznamu k zhlédnutí",
     "watchlistLookupFailed": "Seznamy k zhlédnutí se nepodařilo zkontrolovat. Zkontrolujte připojení a zkuste to znovu.",
     "notInLibrary": "Není ve vaší knihovně",
