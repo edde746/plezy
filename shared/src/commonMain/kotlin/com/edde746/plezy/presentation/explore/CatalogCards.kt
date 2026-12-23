@@ -17,6 +17,7 @@ import com.edde746.plezy.format.formatPercent
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.catalogItemJson
 import com.edde746.plezy.model.formatContentRating
 import com.edde746.plezy.presentation.browse.PlaceholderKind
 import com.edde746.plezy.presentation.browse.HubIcon
@@ -68,6 +69,16 @@ fun MediaItem.toCatalogCard(now: Instant, posterPx: Int, backdropPx: Int): Media
 
 /** [toCatalogCard] as of now. */
 fun MediaItem.toCatalogCard(posterPx: Int, backdropPx: Int): MediaCardUi? = toCatalogCard(Clock.System.now(), posterPx, backdropPx)
+
+/** The title of each of these items' cards ([toCatalogCard]) where its next episode is known, else null; decoded here, for [countedAt]. */
+fun List<MediaItem>.countingItems(): List<CatalogItem?> =
+    mapNotNull { it.catalogItemJson }.map { json -> if ("nextEpisode" in json) CatalogItem.fromJson(json) else null }
+
+/** These cards with the countdowns of [counting] ([countingItems]) as of [now]; a card without one stays the same object. */
+fun List<MediaCardUi>.countedAt(now: Instant, counting: List<CatalogItem?>): List<MediaCardUi> = zip(counting) { card, item ->
+    val next = item?.nextEpisode ?: return@zip card
+    card.copy(qualityLabels = catalogBadges(item, now), spotlightNote = nextEpisodeLabel(next, now))
+}
 
 /** An Explore shelf as a hub row of catalog cards ([toCatalogCard]), with its own icon and the provider's total ("347 results"). */
 fun ExploreRow.toHubUi(now: Instant, posterPx: Int, backdropPx: Int): HubUi = HubUi(
