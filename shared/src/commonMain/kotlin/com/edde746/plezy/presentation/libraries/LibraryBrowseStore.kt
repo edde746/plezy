@@ -65,8 +65,6 @@ data class BrowseUiState(
     val cards: Map<Int, MediaCardUi> = emptyMap(),
     /** Every cell's shape. */
     val shape: CardShape = CardShape.POSTER,
-    /** The TV's full-bleed cards are off (music keeps its captions). */
-    val captionsAlways: Boolean = false,
     /**
      * The alphabet bar's letters, when it shows. It marks [filterLetter] (Jellyfin, Emby), else the scroll position's
      * letter ([LibraryBrowseStore.scrollLetter], Plex).
@@ -637,7 +635,6 @@ class LibraryBrowseStore(
             total = total,
             cards = cards,
             shape = shape,
-            captionsAlways = state.grouping.isMusic,
             folders = folderTree?.state,
             pageError = pages.error?.let(::errorText),
             pageRetrying = pages.error != null && pages.isLoading,

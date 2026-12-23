@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "在單集卡片上顯示季和集編號",
     "showSeasonPostersOnTabs": "在索引標籤上顯示單季海報",
     "showSeasonPostersOnTabsDescription": "在每季標籤上方顯示該季海報",
-    "tvFullCardLayout": "完整 TV 卡片版面配置",
-    "tvFullCardLayoutDescription": "使用僅顯示圖片的 TV 卡片，並在圖片上疊加演員姓名",
     "visualEffects": "視覺效果",
     "visualEffectsAuto": "自動",
     "visualEffectsAutoDescription": "在效能較低的裝置上自動減少效果",

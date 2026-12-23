@@ -5,10 +5,8 @@ import PlezyKit
 /// with its badges, then the title and the caption, one line each (the title a grid's lines, two at the compact
 /// densities) so every card of a row has the same height (the
 /// caption's line kept when there is none); the title and the caption's lead open their details where the card links
-/// them (`CardLinkText`, `LinkedCaption`). With `caption` false the artwork alone (the TV's full-card layout), but on
-/// tvOS the focused card still shows its caption, in room every card of the row keeps for it, so the row doesn't move
-/// as focus does. `width` is the card's; `Dimens.cardWidth(shape)` when nil (a shelf's card), where an accessibility
-/// text size widens the card to its title's longest word, so no word is broken.
+/// them (`CardLinkText`, `LinkedCaption`). `width` is the card's; `Dimens.cardWidth(shape)` when nil (a shelf's card),
+/// where an accessibility text size widens the card to its title's longest word, so no word is broken.
 ///
 /// One button: the tvOS card style lifts the artwork on focus; elsewhere it dims while pressed and shows the focus ring
 /// on keyboard focus. With `onOpen` a tap, a click or Select opens it; without, it is focusable and opens nothing.
@@ -19,7 +17,6 @@ struct PosterCard: View {
     let card: MediaCardUi
     let shape: CardShape_
     var width: CGFloat?
-    var caption = true
     var focus: CardFocus?
     var onOpen: (() -> Void)?
     var menu: [ItemMenuEntry] = []
@@ -50,7 +47,7 @@ struct PosterCard: View {
         let height = artworkWidth / CGFloat(shape.aspect)
         VStack(alignment: .leading, spacing: Self.titleGap(titleGap, artworkHeight: height)) {
             button(width: artworkWidth, height: height)
-            if keepsCaptionRoom { captionLabel }
+            captionLabel
         }
         .frame(width: widensToWords ? max(artworkWidth, ceil(wordWidth)) : artworkWidth, alignment: .leading)
     }
@@ -133,9 +130,6 @@ struct PosterCard: View {
                 .foregroundStyle(Palette.onSurfaceVariant)
                 .lineLimit(lines, reservesSpace: true)
         }
-        #if os(tvOS)
-        .opacity(showsCaption ? 1 : 0)
-        #endif
         .accessibilityHidden(true)
     }
 
@@ -152,21 +146,6 @@ struct PosterCard: View {
     private var widensToWords: Bool {
         width == nil && dynamicTypeSize.isAccessibilitySize
     }
-
-    /// The caption's room is laid out: with the caption, and on tvOS for the focused card's caption.
-    private var keepsCaptionRoom: Bool {
-        #if os(tvOS)
-        true
-        #else
-        caption
-        #endif
-    }
-
-    #if os(tvOS)
-    private var showsCaption: Bool {
-        caption || focused
-    }
-    #endif
 
     /// Between the artwork and its caption in a row of cards (a shelf, a detail's row): 2, whatever the grid spacing
     /// (a grid's follows it: `GridCells.titleGap`); on tvOS the focused card lifts and grows, and the caption stays

@@ -399,7 +399,7 @@ private suspend fun AppGraph.storeDevSetting(setting: DevSetting) {
 private val APPEARANCE_KEYS: List<String> = listOf(
     AppSettings.themeMode, AppSettings.forceTvMode, AppSettings.showNavBarLabels, AppSettings.alwaysKeepSidebarOpen,
     AppSettings.showExploreTab, AppSettings.startupSection, AppSettings.gridSpacing, AppSettings.libraryDensity, AppSettings.viewMode,
-    AppSettings.episodePosterMode, AppSettings.tvFullCardLayout, AppSettings.focusGlow,
+    AppSettings.episodePosterMode, AppSettings.focusGlow,
     AppSettings.showHeroSection, AppSettings.showSeasonPostersOnTabs, AppSettings.showWatchedIndicators, AppSettings.hideSpoilers,
     AppSettings.continueWatchingAction, AppSettings.episodeAction, AppSettings.visualEffects,
 ).map { it.key }
@@ -431,7 +431,6 @@ private fun appearanceSetting(key: String, value: String, spec: String): DevSett
         )
         AppSettings.viewMode.key -> DevSetting.Value(AppSettings.viewMode, named(ViewMode.entries), value)
         AppSettings.episodePosterMode.key -> DevSetting.Value(AppSettings.episodePosterMode, named(EpisodePosterMode.entries), value)
-        AppSettings.tvFullCardLayout.key -> flag(AppSettings.tvFullCardLayout)
         AppSettings.focusGlow.key -> flag(AppSettings.focusGlow)
         AppSettings.showHeroSection.key -> flag(AppSettings.showHeroSection)
         AppSettings.showSeasonPostersOnTabs.key -> flag(AppSettings.showSeasonPostersOnTabs)

@@ -53,7 +53,6 @@ struct BrowseTab: View {
                         sameCards: { ($0 as? BrowseUiState).map { current.hasSameCards(other: $0) } ?? false },
                         forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                         shape: current.shape,
-                        caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.captionsAlways,
                         jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
                         trailingRoom: index ? AlphabetIndex.room(side: sides.trailing) : 0,
                         onLayout: { browse.setLayout(columns: Int32($0), visibleRows: Int32($1)) },
@@ -168,7 +167,6 @@ struct PagedTab<Item: AnyObject>: View {
                     sameCards: { ($0 as? PagedGridUiState).map { current.hasSameCards(other: $0) } ?? false },
                     forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                     shape: current.shape,
-                    caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.shape == .square,
                     onMissing: { tab.ensureIndexLoaded(index: Int32($0)) },
                     onOpen: { store.open(cardId: $0.id) },
                     onMenu: { store.menu(cardId: $0.id) }
@@ -239,7 +237,6 @@ struct LibraryPagedGrid: View {
     let sameCards: (AnyObject) -> Bool
     let forEachCard: (@escaping (Int, MediaCardUi) -> Void) -> Void
     let shape: CardShape_
-    var caption = true
     var jump: GridJump?
     var jumps: LibraryBrowseStore?
     var claimsFocus = true
@@ -286,21 +283,20 @@ struct LibraryPagedGrid: View {
         let list = appearance.viewMode == .list
         GeometryReader { proxy in
             let layout = dimens.grid(width: proxy.size.width + trailingRoom - sides.horizontal, shape: shape, appearance: appearance)
-            let height = caption ? cardHeight : layout.cell / CGFloat(shape.aspect)
             let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
             ZStack(alignment: .topLeading) {
-                if !list && caption {
+                if !list {
                     BlankCard(shape: shape, width: layout.cell)
                         .gridCards(layout)
                         .fixedSize()
                         .hidden()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                 }
-                if list || height > 0 {
+                if list || cardHeight > 0 {
                     CardCollection(
                         model: collection, total: total, card: card, cardsToken: cardsToken, sameCards: sameCards,
-                        forEachCard: forEachCard, shape: shape, caption: caption, list: list,
-                        density: appearance.libraryDensity, cells: layout, cardHeight: height,
+                        forEachCard: forEachCard, shape: shape, list: list,
+                        density: appearance.libraryDensity, cells: layout, cardHeight: cardHeight,
                         margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom),
                         safeArea: proxy.safeAreaInsets, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
                         onVisible: onVisible, onScrolling: onScrolling, onMove: onMove, onScrolledUnderTop: scrolledUnderTop?.report,
@@ -422,7 +418,7 @@ struct LibraryPagedGrid: View {
                         #endif
                     } else {
                         PosterCard(
-                            card: item, shape: shape, width: layout.cell, caption: caption,
+                            card: item, shape: shape, width: layout.cell,
                             focus: CardFocus(binding: $cellFocus, key: item.id), onOpen: { open(item, at: index) }, onMenu: { onMenu(item) }
                         )
                     }
