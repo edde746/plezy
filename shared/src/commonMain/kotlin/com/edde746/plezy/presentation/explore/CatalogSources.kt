@@ -73,8 +73,8 @@ data class CatalogSourcesState(
  *
  * @param trackerBindings the active profile's connected tracker accounts.
  * @param seerrClient the active profile's Seerr client; null while Seerr is not connected.
- * @param plexSession the active profile's Plex Discover session (its Home user's token, else the account token, with
- *   the account's client identifier); null or unusable when the profile has no Plex identity.
+ * @param plexSession the active profile's Plex Discover session (its Home user's own token, or the account's for
+ *   a profile that is no Home user, with the client identifier); null or unusable when the profile has neither.
  * @param isTv whether this is a TV build: its Plex source asks for hub artwork variants for the spotlight.
  * @param trackerSource builds a tracker's source around its account's binding.
  * @param plexSource builds the Plex source; the second argument is `includeImageVariants`.

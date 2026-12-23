@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
  *
  * @param http the app's client.
  * @param scope where the background work runs: the refresh after a bind, the saves of a client's changes.
- * @param plexToken the active profile's Plex token (its Home user's own, else the account's), for Plex sign-in and
+ * @param plexToken the active profile's Plex token (its Home user's own, never the owner's), for Plex sign-in and
  *   re-auth; null when there is none right now.
  * @param language the app's interface language as Seerr's `language` parameter ([SeerrClient]).
  * @param dispatcher where the account and its clients run, one coroutine at a time.

@@ -1808,12 +1808,12 @@ class AppSession(
         seerr.close()
     }
 
-    /** The active profile's Plex identity and token, the Home user's own when it holds one. */
+    /** The active profile's Plex identity and token ([resolveActivePlexToken]); null when it holds none it may use. */
     private suspend fun activePlexToken(): ActivePlexToken? {
         val active = profiles.active.value
         val bindings = active?.let { servers.bindings.listForProfile(it.id) }.orEmpty()
         val identity = resolveActivePlexIdentity(active, bindings, servers.connections.list()) ?: return null
-        return resolveActivePlexToken(identity, active, bindings, allowAccountTokenForHomeUser = true)?.takeIf { it.token.isNotEmpty() }
+        return resolveActivePlexToken(identity, active, bindings)?.takeIf { it.token.isNotEmpty() }
     }
 
     private suspend fun plexDiscoverSession(): PlexDiscoverSession? {
