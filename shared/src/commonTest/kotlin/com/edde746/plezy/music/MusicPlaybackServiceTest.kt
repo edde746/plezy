@@ -2207,8 +2207,8 @@ class MusicPlaybackServiceTest {
 
         h.service.play()
         h.pump()
-        assertEquals("t1", h.backend.reports.last().itemId)
-        assertEquals("playing", h.backend.reports.last().state)
+        val resumed = h.backend.reports.last()
+        assertEquals(Triple(ReportKind.PROGRESS, "t1", false), Triple(resumed.kind, resumed.itemId, resumed.isPaused))
     }
 
     // ---- Session persistence ------------------------------------------------------------------------------------
