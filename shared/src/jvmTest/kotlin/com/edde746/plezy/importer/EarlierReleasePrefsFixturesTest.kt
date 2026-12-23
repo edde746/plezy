@@ -77,8 +77,8 @@ class EarlierReleasePrefsFixturesTest {
         val prefs = readAndroidEarlierReleasePrefs(dataStore.resolveSibling("absent.preferences_pb").toString(), legacyXml.toString())!!
 
         assertEquals("grid", prefs.string("view_mode"))
-        assertEquals(80.0, prefs.double("volume"))
-        assertEquals(listOf("Horror", "Kids"), prefs.stringList("hidden_genres"))
+        assertEquals(DoubleValue(80.0), prefs["volume"])
+        assertEquals(StringListValue(listOf("Horror", "Kids")), prefs["hidden_genres"])
         assertEquals(EarlierReleaseFixtureVectors.VAULT_KEY, prefs.string(EarlierReleasePrefs.VAULT_KEY))
     }
 

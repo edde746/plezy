@@ -12,6 +12,7 @@ import com.edde746.plezy.playback.players.ExternalPlaybackResult
 import com.edde746.plezy.playback.players.ExternalPlayerLaunch
 import com.edde746.plezy.playback.players.ExternalPlayerLauncher
 import com.edde746.plezy.playback.players.ExternalPlayerPlatform
+import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.playback.players.FakeProbe
 import com.edde746.plezy.playback.players.PlayerInstallProbe
 import com.edde746.plezy.profiles.Profile
@@ -156,7 +157,9 @@ internal class SettingsFixture(val scope: TestScope, val platform: SettingsPlatf
     val data get() = graph.data
     val failures = mutableListOf<Throwable>()
     private val storesScope = CoroutineScope(graph.scope.coroutineContext + CoroutineExceptionHandler { _, e -> failures += e })
-    val stores = SettingsStores(graph, platform, session, storesScope, updates(graph))
+    private val players = platform.externalPlayers
+        ?.let { ExternalPlayerService(it, graph.data.deviceSettings, storesScope, { null }, { _, _ -> null }, {}, graph.clock) }
+    val stores = SettingsStores(graph, platform, session, storesScope, players, updates(graph))
 
     init {
         scope.runCurrent()

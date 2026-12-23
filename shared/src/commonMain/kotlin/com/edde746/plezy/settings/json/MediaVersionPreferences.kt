@@ -23,11 +23,6 @@ class MediaVersionPreferences(private val settings: DeviceSettingsRepository) {
         settings.update(AppSettings.mediaVersionPreferences) { withPreference(it, key(item), legacyKey(item), preference) }
     }
 
-    /** Forgets [item]'s choice, in either key form. */
-    suspend fun reset(item: MediaItem) {
-        settings.update(AppSettings.mediaVersionPreferences) { JsonObject(it - key(item) - legacyKey(item)) }
-    }
-
     companion object {
         const val LIMIT = 500
 

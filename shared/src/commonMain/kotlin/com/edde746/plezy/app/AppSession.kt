@@ -1770,7 +1770,7 @@ class AppSession(
     }
 
     /** The settings pages' stores. */
-    val settings: SettingsStores = SettingsStores(graph, platform, SessionSettings(), scope, externalPlayers = externalPlayers)
+    val settings: SettingsStores = SettingsStores(graph, platform, SessionSettings(), scope, externalPlayers)
 
     /** Opens the web link [url] outside the app ([AppPlatform.openUrl]); any other link is dropped. */
     fun openUrl(url: String) {

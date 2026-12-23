@@ -40,9 +40,9 @@ class EarlierReleasePrefsTest {
     fun typedReadsOfAnotherTypeAreAbsent() {
         val prefs = EarlierReleasePrefs(mapOf("seek_time_small" to LongValue(15)))
 
-        assertEquals(15L, prefs.long("seek_time_small"))
+        assertEquals(LongValue(15), prefs["seek_time_small"])
         assertNull(prefs.string("seek_time_small"))
-        assertNull(prefs.double("seek_time_small"))
+        assertNull(prefs.bool("seek_time_small"))
         assertNull(prefs.bool("missing"))
     }
 }
