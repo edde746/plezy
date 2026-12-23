@@ -102,13 +102,10 @@ final class PlaybackAudioSession {
         setAudioSessionActive(false, options: .notifyOthersOnDeactivation, "video")
     }
 
+    /// The session active before what follows needs it: after what the queue still has to do.
     private func activate() {
-        do {
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            log.error("audio session activation: \(error.localizedDescription, privacy: .public)")
-        }
-        log.notice("audio route: \(Self.describeRoute(), privacy: .public)")
+        setAudioSessionActive(true, "video") { log.notice("audio route: \(Self.describeRoute(), privacy: .public)") }
+        audioSessionQueue.sync {}
     }
 
     private func interrupted(_ type: AVAudioSession.InterruptionType?, _ options: AVAudioSession.InterruptionOptions) {
