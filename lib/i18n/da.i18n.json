@@ -1325,6 +1325,7 @@
       "communityRating": "Fællesskabsvurdering",
       "criticRating": "Kritikerbedømmelse",
       "userRating": "Brugerbedømmelse",
+      "dateViewed": "",
       "datePlayed": "Afspilningsdato",
       "playCount": "Antal afspilninger",
       "productionYear": "Produktionsår",

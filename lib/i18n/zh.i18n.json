@@ -1320,6 +1320,7 @@
       "communityRating": "社区评分",
       "criticRating": "影评人评分",
       "userRating": "用户评分",
+      "dateViewed": "",
       "datePlayed": "播放日期",
       "playCount": "播放次数",
       "productionYear": "制作年份",
