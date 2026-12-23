@@ -500,6 +500,11 @@ class DownloadsControllerTest {
 
         c.onProgressUpdate(progress("srv:e2", DownloadedMediaStatus.FAILED))
         assertEquals(DownloadedMediaStatus.PARTIAL, c.getProgress("srv:show")?.status)
+
+        c.onProgressUpdate(progress("srv:e2", DownloadedMediaStatus.PAUSED))
+        assertEquals(DownloadedMediaStatus.PAUSED, c.getProgress("srv:show")?.status)
+        c.onProgressUpdate(progress("srv:e1", DownloadedMediaStatus.PAUSED))
+        assertEquals(DownloadedMediaStatus.PAUSED, c.getProgress("srv:show")?.status)
     }
 
     @Test

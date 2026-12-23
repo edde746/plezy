@@ -946,30 +946,18 @@ class DownloadsController internal constructor(
 
     /**
      * A container's progress over the leaves the profile queued under it (5 of a 50-episode show reach 100% at 5/5):
-     * completed when all are, partial when some are and none is moving, else downloading, queued, failed. The percent
-     * averages the leaves (completed = 100) and stays below 100 until every leaf completes.
+     * its status is [determineDownloadAggregateStatus]'s. The percent averages the leaves (completed = 100) and stays
+     * below 100 until every leaf completes.
      */
     private fun aggregateProgress(serverId: ServerId, id: String, leaves: List<DownloadProgress>, music: Boolean): DownloadProgress? {
         val total = leaves.size
         if (total == 0) return null
-        val counts = leaves.groupingBy { it.status }.eachCount()
-        val completedCount = counts[DownloadedMediaStatus.COMPLETED] ?: 0
-        val downloading = counts[DownloadedMediaStatus.DOWNLOADING] ?: 0
-        val queued = counts[DownloadedMediaStatus.QUEUED] ?: 0
-        val failed = counts[DownloadedMediaStatus.FAILED] ?: 0
-        val status = when {
-            completedCount == total -> DownloadedMediaStatus.COMPLETED
-            completedCount > 0 && downloading == 0 && queued == 0 -> DownloadedMediaStatus.PARTIAL
-            downloading > 0 -> DownloadedMediaStatus.DOWNLOADING
-            queued > 0 -> DownloadedMediaStatus.QUEUED
-            failed > 0 -> DownloadedMediaStatus.FAILED
-            else -> return null
-        }
+        val completedCount = leaves.count { it.status == DownloadedMediaStatus.COMPLETED }
         val summed = leaves.sumOf { if (it.status == DownloadedMediaStatus.COMPLETED) 100 else it.progress }
         val raw = (summed.toDouble() / total).roundToInt()
         return DownloadProgress(
             globalKey = buildGlobalKey(serverId, id),
-            status = status,
+            status = determineDownloadAggregateStatus(leaves.map { it.status }),
             progress = if (completedCount == total) 100 else raw.coerceAtMost(99),
             currentFile = "$completedCount/$total ${if (music) "tracks" else "episodes"}",
         )
@@ -989,6 +977,17 @@ class DownloadsController internal constructor(
             MediaKind.ARTIST -> getAggregateProgressForArtist(serverId, id)
             else -> null
         }
+    }
+
+    /**
+     * The owned downloads at one of [statuses] that [globalKey] stands for: itself, or those under a show, season,
+     * album or artist.
+     */
+    fun leafKeys(globalKey: String, vararg statuses: DownloadedMediaStatus): List<String> {
+        if (globalKey in downloadsMap) return listOf(globalKey).filter { owns(it) && downloadsMap[it]?.status in statuses }
+        val (serverId, id) = parseGlobalKey(globalKey) ?: return emptyList()
+        return leafDownloads(serverId, grandparentId = id).ifEmpty { leafDownloads(serverId, parentId = id) }
+            .filter { it.status in statuses }.map { it.globalKey }
     }
 
     fun isDownloaded(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.COMPLETED

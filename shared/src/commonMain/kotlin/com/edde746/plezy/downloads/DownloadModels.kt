@@ -65,3 +65,19 @@ data class DeletionProgress(
     val progressPercentInt: Int get() = kotlin.math.round(progressPercent * 100).toInt()
     val isComplete: Boolean get() = currentItem >= totalItems
 }
+
+/**
+ * A container's status from its children's, in the Manage tree and on its detail screen alike: downloading over queued
+ * over paused; then all completed is completed, some completed (or a partial child) partial, a failure among the rest
+ * failed, and all cancelled cancelled. No children reads as queued.
+ */
+fun determineDownloadAggregateStatus(statuses: List<DownloadedMediaStatus>): DownloadedMediaStatus = when {
+    statuses.isEmpty() -> DownloadedMediaStatus.QUEUED
+    DownloadedMediaStatus.DOWNLOADING in statuses -> DownloadedMediaStatus.DOWNLOADING
+    DownloadedMediaStatus.QUEUED in statuses -> DownloadedMediaStatus.QUEUED
+    DownloadedMediaStatus.PAUSED in statuses -> DownloadedMediaStatus.PAUSED
+    statuses.all { it == DownloadedMediaStatus.COMPLETED } -> DownloadedMediaStatus.COMPLETED
+    DownloadedMediaStatus.COMPLETED in statuses || DownloadedMediaStatus.PARTIAL in statuses -> DownloadedMediaStatus.PARTIAL
+    DownloadedMediaStatus.FAILED in statuses -> DownloadedMediaStatus.FAILED
+    else -> DownloadedMediaStatus.CANCELLED
+}

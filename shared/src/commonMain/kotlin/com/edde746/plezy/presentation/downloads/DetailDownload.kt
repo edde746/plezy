@@ -132,7 +132,7 @@ class DetailDownload(
 
         return when (status) {
             DownloadedMediaStatus.PAUSED -> {
-                controller.resumeDownload(globalKey, client)
+                controller.leafKeys(globalKey, DownloadedMediaStatus.PAUSED).forEach { controller.resumeDownload(it, client) }
                 DownloadFeedback(T.downloads.downloadResumed, isError = false)
             }
             DownloadedMediaStatus.FAILED -> retry(item, client, fallbackVersions)

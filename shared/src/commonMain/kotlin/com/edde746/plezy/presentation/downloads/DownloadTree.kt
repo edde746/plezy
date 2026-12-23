@@ -9,6 +9,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PARTIAL
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.QUEUED
 import com.edde746.plezy.downloads.DownloadProgress
+import com.edde746.plezy.downloads.determineDownloadAggregateStatus
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
@@ -226,22 +227,6 @@ private const val UNKNOWN = "unknown"
 private val statusOrder = listOf(DOWNLOADING, QUEUED, PAUSED, PARTIAL, COMPLETED, FAILED, CANCELLED)
 
 private val byStatusAndTitle = compareBy<DownloadTreeNode>({ statusOrder.indexOf(it.status) }, { it.title })
-
-/**
- * A container's status from its children's: downloading over queued over paused over failed; then all cancelled stays
- * cancelled, all completed stays completed, and any other mix (completed next to cancelled, a partial child) is
- * partial. No children reads as queued.
- */
-fun determineDownloadAggregateStatus(statuses: List<DownloadedMediaStatus>): DownloadedMediaStatus = when {
-    statuses.isEmpty() -> QUEUED
-    DOWNLOADING in statuses -> DOWNLOADING
-    QUEUED in statuses -> QUEUED
-    PAUSED in statuses -> PAUSED
-    FAILED in statuses -> FAILED
-    statuses.all { it == CANCELLED } -> CANCELLED
-    statuses.all { it == COMPLETED } -> COMPLETED
-    else -> PARTIAL
-}
 
 /**
  * The global key of the item a container row stands for, built from its first download's server and parent: a show's
