@@ -9,13 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,17 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
@@ -50,16 +38,12 @@ import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.GroupRow
 import com.edde746.plezy.ui.components.InlineError
-import com.edde746.plezy.ui.components.PasswordField
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.RowGroup
 import com.edde746.plezy.ui.components.ScreenHeader
 import com.edde746.plezy.ui.components.contentColumn
 import dev.edde746.focus.FocusInto
-import dev.edde746.focus.OnTextChange
-import dev.edde746.focus.inViewAboveKeyboard
-import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
-import dev.edde746.focus.remoteLeavesField
+import com.edde746.plezy.ui.onboarding.AccountField
 import com.edde746.plezy.ui.probe.layoutProbe
 import androidx.compose.foundation.layout.widthIn
 import com.edde746.plezy.ui.settings.SettingsItem
@@ -129,7 +113,18 @@ fun SeerrConnectContent(state: SeerrConnectUiState, intents: SeerrConnectIntents
           Column(Modifier.widthIn(max = if (tv) 600.dp else 400.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (val step = state.step) {
                 is SeerrConnectStep.Url -> {
-                    Field(step.url, step.label, step.hint, intents.setUrl, intents.probe, KeyboardType.Uri, Modifier.focusRequester(first), "seerr.connect.url", enabled = !state.busy)
+                    AccountField(
+                        step.url,
+                        intents.setUrl,
+                        step.label,
+                        "seerr.connect.url",
+                        Modifier.focusRequester(first),
+                        placeholder = step.hint,
+                        enabled = !state.busy,
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Done,
+                        onSubmit = intents.probe,
+                    )
                     Text(step.helper, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted)
                     BusyButton(step.continueLabel, intents.probe, state.busy, "seerr.connect.continue")
                 }
@@ -178,19 +173,28 @@ private fun Form(form: SeerrCredentialForm, intents: SeerrConnectIntents, busy: 
     }
     // Keyed by the form: the fields keep their own text, which another form must not inherit.
     key(form.kind) {
-        Field(
+        AccountField(
             form.identifier,
-            form.identifierLabel,
-            null,
             intents.setIdentifier,
-            null,
-            if (form.identifierIsEmail) KeyboardType.Email else KeyboardType.Text,
-            Modifier.focusRequester(identifier).then(if (first != null) Modifier.focusRequester(first) else Modifier),
+            form.identifierLabel,
             "seerr.connect.identifier",
-            form.identifierError,
+            Modifier.focusRequester(identifier).then(if (first != null) Modifier.focusRequester(first) else Modifier),
+            error = form.identifierError,
             enabled = !busy,
+            keyboardType = if (form.identifierIsEmail) KeyboardType.Email else KeyboardType.Text,
         )
-        Field(form.password, form.passwordLabel, null, intents.setPassword, intents.signIn, KeyboardType.Password, Modifier, "seerr.connect.password", form.passwordError, secure = true, enabled = !busy)
+        AccountField(
+            form.password,
+            intents.setPassword,
+            form.passwordLabel,
+            "seerr.connect.password",
+            error = form.passwordError,
+            enabled = !busy,
+            keyboardType = KeyboardType.Password,
+            imeAction = ImeAction.Done,
+            secure = true,
+            onSubmit = intents.signIn,
+        )
     }
     BusyButton(form.signInLabel, intents.signIn, busy, "seerr.connect.signIn")
     form.quickConnectLabel?.let {
@@ -205,85 +209,6 @@ private fun BusyButton(label: String, onClick: () -> Unit, busy: Boolean, probe:
         PlezyButton(label, onClick, modifier.weight(1f).layoutProbe(probe), style = ButtonStyle.PRIMARY, enabled = !busy)
         if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
-}
-
-/**
- * A single-line field keeping its own text from [text], telling [onText] each change; Enter and the keyboard's action
- * run [onDone], else move focus down, as Down does. [error] shows under it. Not [enabled], it can't be edited and
- * Enter does nothing.
- */
-@Composable
-private fun Field(
-    text: String,
-    label: String,
-    hint: String?,
-    onText: (String) -> Unit,
-    onDone: (() -> Unit)?,
-    type: KeyboardType,
-    modifier: Modifier,
-    probe: String,
-    error: String? = null,
-    secure: Boolean = false,
-    enabled: Boolean = true,
-) {
-    val state = remember { TextFieldState(text) }
-    val keyboard = rememberKeyboardOnSelect()
-    val focusManager = LocalFocusManager.current
-    val done = {
-        if (enabled) {
-            if (onDone != null) onDone() else focusManager.moveFocus(FocusDirection.Down)
-        }
-    }
-    val fieldModifier = modifier
-        .fillMaxWidth()
-        .then(keyboard.modifier)
-        .onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.Enter, Key.NumPadEnter -> {
-                    done()
-                    true
-                }
-                Key.DirectionDown -> focusManager.moveFocus(FocusDirection.Down)
-                else -> false
-            }
-        }
-        .remoteLeavesField(state, keyboard)
-        .inViewAboveKeyboard()
-        .layoutProbe(probe)
-    val options = KeyboardOptions(
-        capitalization = KeyboardCapitalization.None,
-        autoCorrectEnabled = false,
-        keyboardType = type,
-        imeAction = if (onDone != null) ImeAction.Done else ImeAction.Next,
-    )
-    if (secure) {
-        PasswordField(
-            state = state,
-            label = label,
-            modifier = fieldModifier,
-            enabled = enabled,
-            readOnly = keyboard.readOnly,
-            error = error,
-            keyboardOptions = options,
-            onKeyboardAction = { done() },
-        )
-    } else {
-        OutlinedTextField(
-            state = state,
-            modifier = fieldModifier,
-            enabled = enabled,
-            readOnly = keyboard.readOnly,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            label = { Text(label) },
-            placeholder = hint?.let { { Text(it) } },
-            isError = error != null,
-            supportingText = error?.let { { Text(it) } },
-            keyboardOptions = options,
-            onKeyboardAction = { done() },
-        )
-    }
-    OnTextChange(state) { onText(it) }
 }
 
 /**
