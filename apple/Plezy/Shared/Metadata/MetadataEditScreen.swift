@@ -413,6 +413,8 @@ private struct ArtworkPickerSheet: View {
     @State private var state: StoreObserver<ArtworkPickerUiState>
     @State private var fromUrl = false
     @State private var importing = false
+    /// The picked file couldn't be read.
+    @State private var unreadable = false
 
     init(store: ArtworkPickerStore, onCancel: @escaping () -> Void) {
         self.store = store
@@ -479,12 +481,13 @@ private struct ArtworkPickerSheet: View {
         }
         #if !os(tvOS)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
-            guard case .success(let url) = result else { return }
+            guard case .success(let url) = result else { return unreadable = true }
             Task {
-                guard let data = await importedData(url) else { return }
+                guard let data = await importedData(url) else { return unreadable = true }
                 store.upload(bytes: data.kotlinBytes, fileName: url.lastPathComponent)
             }
         }
+        .toast(unreadable ? T.shared.metadataEdit.artworkUpdateFailed : nil, id: "metadata.artwork.message", isError: true) { unreadable = false }
         #endif
         .task { await self.state.observe() }
     }
