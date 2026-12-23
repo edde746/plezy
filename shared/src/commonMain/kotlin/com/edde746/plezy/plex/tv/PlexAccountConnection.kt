@@ -22,7 +22,7 @@ import kotlinx.serialization.json.put
  */
 data class PlexAccountConnection(
     override val id: String,
-    override val accountToken: String,
+    val accountToken: String,
     override val clientIdentifier: String,
     /** Username, else email, else "Plex". */
     val accountLabel: String = "Plex",
