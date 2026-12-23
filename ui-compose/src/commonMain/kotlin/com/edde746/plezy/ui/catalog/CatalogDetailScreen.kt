@@ -752,12 +752,14 @@ private fun Note(text: String, icon: androidx.compose.ui.graphics.vector.ImageVe
 private fun Cast(state: CatalogDetailUiState, openPerson: (Route.SeerrPerson) -> Unit) {
     ShelfRow(
         title = state.castTitle,
-        items = state.cast,
-        key = { "${it.name}/${it.secondary}" },
+        items = state.cast.indices.toList(),
+        // By place: two characters can share a name and a role.
+        key = { it },
         header = {},
         contentPadding = PaddingValues(vertical = 4.dp),
         spacing = 12.dp,
-    ) { index, member ->
+    ) { _, index ->
+        val member = state.cast[index]
         val interactions = remember { MutableInteractionSource() }
         val focused by interactions.collectIsFocusedAsState()
         // Focusable for the D-pad and keys only: on a touch screen, focus handed back to the page (a sheet over it
