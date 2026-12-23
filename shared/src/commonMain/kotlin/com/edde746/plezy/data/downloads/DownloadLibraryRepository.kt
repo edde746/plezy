@@ -265,23 +265,14 @@ internal class DownloadLibraryRepository(private val db: Db) {
      * [filterClientScope] and no scope, only unscoped ones.
      */
     suspend fun getEpisodesBySeason(seasonKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByParent(seasonKey).executeAsList() }.filtered(null, serverId, clientScopeId, filterClientScope)
+        db.read { downloadedMediaQueries.selectMediaByParent(seasonKey).executeAsList() }.filtered(serverId, clientScopeId, filterClientScope)
 
     /** The downloads of show [showKey], filtered as [getEpisodesBySeason]. */
     suspend fun getEpisodesByShow(showKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByGrandparent(showKey).executeAsList() }.filtered(null, serverId, clientScopeId, filterClientScope)
+        db.read { downloadedMediaQueries.selectMediaByGrandparent(showKey).executeAsList() }.filtered(serverId, clientScopeId, filterClientScope)
 
-    /** The downloaded tracks of album [albumKey] (tracks only, whatever else shares the key), filtered as [getEpisodesBySeason]. */
-    suspend fun getTracksByAlbum(albumKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByParent(albumKey).executeAsList() }.filtered(TRACK, serverId, clientScopeId, filterClientScope)
-
-    /** The downloaded tracks of artist [artistKey], filtered as [getTracksByAlbum]. */
-    suspend fun getTracksByArtist(artistKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByGrandparent(artistKey).executeAsList() }.filtered(TRACK, serverId, clientScopeId, filterClientScope)
-
-    private fun List<Downloaded_media>.filtered(type: String?, serverId: String?, clientScopeId: String?, filterClientScope: Boolean) = filter { row ->
-        (type == null || row.type == type) &&
-            (serverId.isNullOrBlank() || row.server_id == serverId) &&
+    private fun List<Downloaded_media>.filtered(serverId: String?, clientScopeId: String?, filterClientScope: Boolean) = filter { row ->
+        (serverId.isNullOrBlank() || row.server_id == serverId) &&
             when {
                 !clientScopeId.isNullOrEmpty() -> row.client_scope_id == clientScopeId
                 filterClientScope -> row.client_scope_id.isNullOrEmpty()
@@ -632,7 +623,6 @@ internal class DownloadLibraryRepository(private val db: Db) {
     }
 
     private companion object {
-        const val TRACK = "track"
         const val PLEX = "plex"
         const val JELLYFIN = "jellyfin"
         const val EMBY = "emby"

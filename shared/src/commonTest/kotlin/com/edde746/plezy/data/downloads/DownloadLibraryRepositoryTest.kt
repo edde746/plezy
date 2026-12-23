@@ -546,26 +546,6 @@ class DownloadLibraryRepositoryTest {
         assertEquals(listOf("ep-b"), library.getEpisodesByShow("show1", serverId = "jf", clientScopeId = "jf/user-b").map { it.rating_key })
     }
 
-    private suspend fun seedMusic() {
-        insertDownload("srvA:track1", COMPLETED, type = "track", parentRatingKey = "album1", grandparentRatingKey = "artist1")
-        insertDownload("srvA:track2", COMPLETED, type = "track", parentRatingKey = "album1", grandparentRatingKey = "artist1")
-        insertDownload("srvA:track3", COMPLETED, type = "track", parentRatingKey = "album2", grandparentRatingKey = "artist1")
-        // An episode sharing the album's key stays out of track lookups.
-        insertDownload("srvA:ep-collide", COMPLETED, type = "episode", parentRatingKey = "album1", grandparentRatingKey = "artist1")
-        insertDownload("srvB:track-b", COMPLETED, type = "track", parentRatingKey = "album1", grandparentRatingKey = "artist1")
-    }
-
-    @Test
-    fun tracksAreFoundByAlbumAndArtistOnly() = runTest {
-        seedMusic()
-
-        assertEquals(setOf("srvA:track1", "srvA:track2", "srvB:track-b"), library.getTracksByAlbum("album1").map { it.global_key }.toSet())
-        assertEquals(setOf("track1", "track2"), library.getTracksByAlbum("album1", serverId = "srvA").map { it.rating_key }.toSet())
-        assertTrue(library.getTracksByAlbum("albumZ").isEmpty())
-        assertEquals(setOf("track1", "track2", "track3"), library.getTracksByArtist("artist1", serverId = "srvA").map { it.rating_key }.toSet())
-        assertTrue(library.getTracksByArtist("artist-missing").isEmpty())
-    }
-
     @Test
     fun downloadsAreFoundByServer() = runTest {
         seedTree()

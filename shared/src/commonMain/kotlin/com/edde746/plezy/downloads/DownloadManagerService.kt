@@ -117,7 +117,7 @@ class DownloadManagerService internal constructor(
     private val files = LocalFiles(fileSystem, io)
     private val metadata = DownloadMetadataScopes(database, clientResolver, caches, mediaBrowserResolver)
     private val ledger = SafGrantLedger(database, safStorage, locationStore ?: SettingsDownloadLocationStore(settings, storage)) { storage.isDirectoryWritable(it) }
-    private val deleter = DownloadFileDeleter(database, storage, safStorage, metadata, ledger, files, ::emitDeletionProgress)
+    private val deleter = DownloadFileDeleter(database, storage, safStorage, metadata, files)
 
     /** Whether this platform downloads at all (Apple TV has no background downloader). */
     val downloadsSupported: Boolean get() = downloader != null
@@ -2157,8 +2157,8 @@ class DownloadManagerService internal constructor(
     }
 
     /**
-     * Deletes a download (a container: each of its downloaded leaves) with its files, cached metadata and row. A file
-     * that stays fails it before the row goes, so a retry finds the download.
+     * Deletes a download with its files, cached metadata and row. A file that stays fails it before the row goes, so a
+     * retry finds the download.
      */
     suspend fun deleteDownload(globalKey: String) = withCancellation(globalKey, "delete download") {
         val parsed = parseGlobalKey(globalKey)
@@ -2176,19 +2176,17 @@ class DownloadManagerService internal constructor(
             ledger.deleteDownloadRowAndRelease(globalKey)
             return@withCancellation
         }
-        val children = deleter.containerChildren(item, serverId)
-        val totalItems = children?.size ?: 1
-        emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, 0, totalItems))
+        emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, 0, 1))
         try {
-            deleter.deleteMediaFiles(serverId, ratingKey, record, item, children)
+            deleter.deleteMediaFiles(serverId, ratingKey, record, item)
         } catch (e: Throwable) {
             // The progress ends with the deletion, failed or not.
-            emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, totalItems, totalItems))
+            emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, 1, 1))
             throw e
         }
         metadata.deleteForItemByServer(serverId, ratingKey, clientScopeId)
         ledger.deleteDownloadRowAndRelease(globalKey)
-        emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, totalItems, totalItems))
+        emitDeletionProgress(DeletionProgress(globalKey, item.displayTitle, 1, 1))
     }
 
     internal suspend fun getAllDownloads(): List<Downloaded_media> = database.getAllDownloads()

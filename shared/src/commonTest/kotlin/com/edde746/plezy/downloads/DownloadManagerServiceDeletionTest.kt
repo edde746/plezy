@@ -193,7 +193,7 @@ class DownloadManagerServiceDeletionTest {
         assertNull(h.library.getDownloadedMedia("srv:item-1"))
     }
 
-    private data class ContainerDeletionResult(
+    private data class MovieDeletionResult(
         val rowDeleted: Boolean,
         val cacheDeleted: Boolean,
         val directoryDeleted: Boolean,
@@ -201,90 +201,50 @@ class DownloadManagerServiceDeletionTest {
         val foreignFileKept: Boolean,
     )
 
-    /**
-     * Deletes a movie, season or show whose folder holds only what the download owns (a movie: its own video), or with
-     * [withForeignFile] also a file it doesn't own.
-     */
-    private suspend fun runContainerDeletion(kind: MediaKind, saf: Boolean, withForeignFile: Boolean = false): ContainerDeletionResult {
+    /** Deletes a movie whose folder holds only its own video, or with [withForeignFile] also a file it doesn't own. */
+    private suspend fun runMovieDeletion(saf: Boolean, withForeignFile: Boolean = false): MovieDeletionResult {
         val h = newHarness(saf)
-        val id = "${kind.id}-1"
+        val id = "movie-1"
         val globalKey = "srv:$id"
-        val title = when (kind) {
-            MediaKind.MOVIE -> "Movie"
-            MediaKind.SHOW -> "Show"
-            else -> "Season 1"
-        }
-        val isSeason = kind == MediaKind.SEASON
-        val item = testMediaItem(
-            id, kind, "srv", title = title, year = 2000, parentId = if (isSeason) "show-1" else null,
-            grandparentTitle = if (isSeason) "Show" else null, index = if (isSeason) 1 else null,
-        )
-        h.putPlexMetadata(
-            "srv",
-            id,
-            if (isSeason) {
-                plexFields("ratingKey" to id, "type" to kind.id, "title" to title, "year" to 2000, "parentRatingKey" to "show-1", "grandparentTitle" to "Show", "index" to 1)
-            } else {
-                plexFields("ratingKey" to id, "type" to kind.id, "title" to title, "year" to 2000)
-            },
-        )
-        h.data.insertDownload("srv", id, type = kind.id, status = COMPLETED)
-        val components = when (kind) {
-            MediaKind.MOVIE -> h.storage.getMovieSafPathComponents(item)
-            MediaKind.SEASON -> h.storage.getSeasonSafPathComponents(item)
-            else -> h.storage.getShowSafPathComponents(item)
-        }
-        val ownsVideo = kind == MediaKind.MOVIE
+        val item = testMediaItem(id, MediaKind.MOVIE, "srv", title = "Movie", year = 2000)
+        h.putPlexMetadata("srv", id, plexFields("ratingKey" to id, "type" to "movie", "title" to "Movie", "year" to 2000))
+        h.data.insertDownload("srv", id, status = COMPLETED)
         val fake = DocumentTreeFake()
         var directory: String? = null
         var ownVideo: String? = null
         var foreignFile: String? = null
         if (saf) {
-            fake.addContainer(h.storage, item, withForeignFile)
-            if (ownsVideo) h.library.updateVideoFilePath(globalKey, DocumentTreeFake.CONTAINER_VIDEO_URI)
+            fake.addMovieContainer(h.storage, item, withForeignFile)
+            h.library.updateVideoFilePath(globalKey, DocumentTreeFake.CONTAINER_VIDEO_URI)
         } else {
-            directory = LocalPath.join(h.storage.getDownloadsDirectory(), *components.toTypedArray())
-            kotlinx.io.files.SystemFileSystem.createDirectories(kotlinx.io.files.Path(directory))
-            if (ownsVideo) {
-                ownVideo = h.storage.getMovieVideoPath(item, "mkv")
-                writeFile(ownVideo, "video")
-                h.library.updateVideoFilePath(globalKey, h.storage.toRelativePath(ownVideo))
-            }
+            directory = h.storage.getMovieDirectory(item)
+            ownVideo = h.storage.getMovieVideoPath(item, "mkv")
+            writeFile(ownVideo, "video")
+            h.library.updateVideoFilePath(globalKey, h.storage.toRelativePath(ownVideo))
             if (withForeignFile) foreignFile = LocalPath.join(directory, "asset.bin").also { writeFile(it, "asset") }
         }
         val manager = h.manager(safStorage = fake)
 
         manager.deleteDownload(globalKey)
 
-        return ContainerDeletionResult(
+        return MovieDeletionResult(
             rowDeleted = h.library.getDownloadedMedia(globalKey) == null,
             cacheDeleted = h.plexCache.getMetadata("srv", id) == null,
             directoryDeleted = if (saf) !fake.existsNow(DocumentTreeFake.TARGET_URI) else !exists(directory!!),
-            ownVideoDeleted = if (saf) !fake.existsNow(DocumentTreeFake.CONTAINER_VIDEO_URI) else ownVideo == null || !exists(ownVideo),
+            ownVideoDeleted = if (saf) !fake.existsNow(DocumentTreeFake.CONTAINER_VIDEO_URI) else !exists(ownVideo!!),
             foreignFileKept = if (saf) !withForeignFile || fake.existsNow(DocumentTreeFake.ASSET_URI) else foreignFile == null || exists(foreignFile),
         )
     }
 
     @Test
-    fun `movie and season and show deletion agree across filesystem and SAF`() = runTest {
-        for (kind in listOf(MediaKind.MOVIE, MediaKind.SEASON, MediaKind.SHOW)) {
-            val filesystem = runContainerDeletion(kind, saf = false)
-            val saf = runContainerDeletion(kind, saf = true)
-            assertEquals(filesystem, saf, "${kind.id} deletion differs by storage backend")
-            assertEquals(ContainerDeletionResult(true, true, true, true, true), filesystem, kind.id)
-        }
+    fun `movie deletion agrees across filesystem and SAF`() = runTest {
+        for (saf in listOf(false, true)) assertEquals(MovieDeletionResult(true, true, true, true, true), runMovieDeletion(saf), "saf: $saf")
     }
 
     @Test
     fun `a folder holding files the download does not own is kept with those files`() = runTest {
-        for (kind in listOf(MediaKind.MOVIE, MediaKind.SEASON, MediaKind.SHOW)) {
-            for (saf in listOf(false, true)) {
-                assertEquals(
-                    ContainerDeletionResult(true, true, false, true, true),
-                    runContainerDeletion(kind, saf, withForeignFile = true),
-                    "${kind.id} deletion (saf: $saf) removed what it does not own",
-                )
-            }
+        for (saf in listOf(false, true)) {
+            assertEquals(MovieDeletionResult(true, true, false, true, true), runMovieDeletion(saf, withForeignFile = true), "saf: $saf")
         }
     }
 
@@ -523,38 +483,5 @@ class DownloadManagerServiceDeletionTest {
     @Test
     fun `a cache resolvable sibling with different chapters does not block deletion`() = runTest {
         assertEquals(false to 0, runChapterThumbnailDeletion(withSibling = true, siblingCached = true, siblingReferencesThumb = false))
-    }
-
-    /**
-     * Deletes season-1 with its episodes ep-1 and ep-2 (ep-2's extras not cached) and reports whether ep-1's unshared
-     * chapter thumbnail survived; [withCacheMissSurvivor] adds a row outside the batch whose extras aren't cached.
-     */
-    private suspend fun runSeasonBatchChapterThumbnailDeletion(withCacheMissSurvivor: Boolean): Pair<Boolean, Int> {
-        val h = newHarness()
-        val thumb = "/library/parts/1/indexes/sd/1000"
-        h.putPlexMetadata("srv", "season-1", plexFields("ratingKey" to "season-1", "type" to "season", "title" to "Season 1", "parentRatingKey" to "show-1", "index" to 1))
-        h.data.insertDownload("srv", "season-1", type = "season", status = COMPLETED, parentRatingKey = "show-1")
-        for (episode in listOf("ep-1", "ep-2")) {
-            h.data.insertDownload("srv", episode, type = "episode", status = COMPLETED, parentRatingKey = "season-1", grandparentRatingKey = "show-1")
-        }
-        if (withCacheMissSurvivor) h.data.insertDownload("srv", "movie-1", status = COMPLETED)
-        val artworkFile = h.storage.getArtworkPathFromThumb(ServerId("srv"), thumb)
-        writeFile(artworkFile, "chapter thumb")
-        val client = ChapterExtrasBackend(mapOf("ep-1" to PlaybackExtras(listOf(MediaChapter(id = 1, thumb = thumb)), emptyList())))
-        val manager = h.manager({ _, _ -> client })
-
-        manager.deleteDownload("srv:season-1")
-
-        return exists(artworkFile) to client.networkFetchCount
-    }
-
-    @Test
-    fun `batch deletion ignores same batch siblings with missing caches when reference counting`() = runTest {
-        assertEquals(false to 0, runSeasonBatchChapterThumbnailDeletion(withCacheMissSurvivor = false), "a sibling deleted in the same batch must not retain")
-    }
-
-    @Test
-    fun `batch deletion still retains chapter thumbnails for a surviving cache miss row`() = runTest {
-        assertEquals(true to 0, runSeasonBatchChapterThumbnailDeletion(withCacheMissSurvivor = true), "a surviving row with unknown references must retain")
     }
 }

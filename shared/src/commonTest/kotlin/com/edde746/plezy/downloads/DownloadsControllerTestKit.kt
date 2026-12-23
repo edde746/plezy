@@ -196,7 +196,7 @@ internal class ControllerHarness(
             val dms = DmsHarness.create()
             val downloader = FakeNativeDownloader()
             val documents = DocumentTreeFake(failDeletes = setOf(DocumentTreeFake.CONTAINER_VIDEO_URI))
-            documents.addContainer(dms.storage, movie)
+            documents.addMovieContainer(dms.storage, movie)
             val h = ControllerHarness(dms, downloader, managerOf = { servers ->
                 dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = downloader, safStorage = documents)
             })
