@@ -1,7 +1,11 @@
 package com.edde746.plezy.ui.livetv
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -47,6 +51,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class RecordingsTabTest {
     private val back = DirectNavigationEventInput()
+    private var player by mutableStateOf(false)
     private val rules = mutableListOf(MediaSubscription("1", title = "Alpha"), MediaSubscription("2", title = "Bravo"))
 
     /** One server whose DVR has [rules] and nothing scheduled. */
@@ -103,6 +108,30 @@ class RecordingsTabTest {
         bravo.assertIsFocused()
     }
 
+    /** The tab loads again as it comes back: its rows by then are fewer, focus goes to the same one. */
+    @Test
+    fun `a rule keeps its focus when an earlier one went while the player was open`() = recordings { store, bravo ->
+        player = true
+        waitForIdle()
+        rules.removeAt(0)
+        runOnIdle { store.reload() }
+        waitForIdle()
+        player = false
+        waitForIdle()
+        onNodeWithText("Alpha").assertDoesNotExist()
+        bravo.assertIsFocused()
+    }
+
+    @Test
+    fun `the rule that had focus has it back as the player over Scheduled closes`() = recordings { _, bravo ->
+        player = true
+        waitForIdle()
+        bravo.assertDoesNotExist()
+        player = false
+        waitForIdle()
+        bravo.assertIsFocused()
+    }
+
     /** The tab over [servers] on TV, focus on the rule Bravo, which [test] gets with its store. */
     private fun recordings(test: ComposeUiTest.(store: RecordingsStore, bravo: SemanticsNodeInteraction) -> Unit) = runComposeUiTest {
         AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
@@ -115,7 +144,10 @@ class RecordingsTabTest {
             )
             setContent {
                 CompositionLocalProvider(LocalPlezyPlatform provides TestPlatform(FormFactor.TV)) {
-                    TvFrame(back) { RecordingsTab(store, remember { FocusRequester() }) }
+                    TvFrame(back, onView = { !player }) {
+                        val saved = rememberSaveableStateHolder()
+                        if (!player) saved.SaveableStateProvider("tab") { RecordingsTab(store, remember { FocusRequester() }) }
+                    }
                 }
             }
             val bravo = onNode(hasText("Bravo") and hasClickAction())

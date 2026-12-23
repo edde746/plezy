@@ -68,6 +68,9 @@ import com.edde746.plezy.ui.settings.RowText
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import kotlin.time.TimeSource
 
 /**
@@ -81,6 +84,7 @@ import kotlin.time.TimeSource
 internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, contentFocus: FocusRequester) {
     val state by store.state.collectAsState()
     val appearance = LocalAppearance.current
+    val memory = rememberFocusMemory()
     when {
         state.loading -> LoadingState()
         state.emptyText != null -> EmptyState(state.emptyText.orEmpty(), icon = PlezyIcons.LiveTv)
@@ -91,6 +95,7 @@ internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: 
                     HubRow(hub, appearance, Modifier.padding(bottom = 8.dp), cardModifier = { card ->
                         val index = card.id.substringAfterLast('/').toInt()
                         Modifier
+                            .rememberFocus(memory, card.id)
                             .cardActions({ store.tap(hub.id, index) }, { store.longPress(hub.id, index) })
                             .layoutProbe("liveTv.whatsOn.${hubs.indexOf(hub)}.$index")
                     })
@@ -98,6 +103,7 @@ internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: 
             }
         }
     }
+    RestoreFocus(memory, ready = state.hubs.isNotEmpty(), fallback = null)
     state.details?.let { ProgramDetailsSheet(it, store::closeDetails) }
 }
 
@@ -160,6 +166,7 @@ private fun Modifier.cardActions(onTap: () -> Unit, onLongPress: () -> Unit): Mo
 @Composable
 internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester) {
     val state by store.state.collectAsState()
+    val memory = rememberFocusMemory()
     var tappedRule by remember { mutableStateOf<String?>(null) }
     when (val body = state.body) {
         RecordingsBody.Loading -> LoadingState()
@@ -174,7 +181,8 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                 item(key = "grabs") {
                     RowGroup {
                         body.grabs.forEachIndexed { index, grab ->
-                            GrabTile(grab, groupShape(index, body.grabs.size), { store.tapGrab(grab.id) }, Modifier.layoutProbe("liveTv.recordings.grab.$index"))
+                            // Keyed as the rules below.
+                            key(grab.id) { GrabTile(grab, groupShape(index, body.grabs.size), { store.tapGrab(grab.id) }, Modifier.rememberFocus(memory, "grab/${grab.id}").layoutProbe("liveTv.recordings.grab.$index")) }
                         }
                     }
                 }
@@ -193,7 +201,7 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                                             tappedRule = rule.id
                                             store.tapRule(rule.id)
                                         },
-                                        modifier = Modifier.layoutProbe("liveTv.recordings.rule.$index"),
+                                        modifier = Modifier.rememberFocus(memory, "rule/${rule.id}").layoutProbe("liveTv.recordings.rule.$index"),
                                         shape = groupShape(index, body.rules.size),
                                         subtitle = rule.subtitle,
                                         trailing = if (rule.busy) ({ RowSpinner() }) else null,
@@ -207,6 +215,7 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
             }
         }
     }
+    RestoreFocus(memory, ready = state.body is RecordingsBody.Lists, fallback = null)
     state.confirmation?.let {
         ConfirmDialog(it.title, it.message, it.confirmText, store::confirm, store::dismissConfirmation, "liveTv.recordings.confirm")
     }
