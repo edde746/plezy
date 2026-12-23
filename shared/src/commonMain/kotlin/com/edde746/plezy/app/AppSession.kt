@@ -1403,7 +1403,7 @@ class AppSession(
             {
                 HubDetailStore(
                     HomeStore.continueWatchingHub(data.onDeck, data.hasMoreContinueWatching),
-                    client = null,
+                    client = { null },
                     loadItems = discover::loadAllContinueWatching,
                     toCard = toCard,
                     parentScope = scope,
@@ -1411,6 +1411,7 @@ class AppSession(
                     edited = metadata.edited,
                     clientOf = { item -> ServerId.tryParse(item.serverId)?.let(servers.store::client) },
                     removals = servers.removals.events,
+                    deletions = servers.deletions.events,
                 )
             }
         } else {
@@ -1420,13 +1421,14 @@ class AppSession(
             {
                 HubDetailStore(
                     hub,
-                    hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client),
+                    { hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client) },
                     null,
                     toCard,
                     scope,
                     watchStates = servers.watchStates.events,
                     edited = metadata.edited,
                     removals = servers.removals.events,
+                    deletions = servers.deletions.events,
                 )
             }
         }
