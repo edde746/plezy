@@ -6,12 +6,11 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.ControllableSecretStore
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.AfterTest
@@ -45,8 +44,6 @@ class ConnectionStoreConsistencyTest {
         1_000,
     )
 
-    private suspend fun letOthersRun() = withContext(Dispatchers.Default) { delay(100) }
-
     @Test
     fun aChangedTokenAloneFailsTheValidatedWrite() = runTest {
         val validated = jellyfin("token-a")
@@ -59,11 +56,12 @@ class ConnectionStoreConsistencyTest {
 
     @Test
     fun concurrentUpsertsEndWithTheLaterOnesConfigurationAndTokens() = runTest {
+        val store = ConnectionStore(testData(dispatcher = StandardTestDispatcher(testScheduler)), secrets)
         val held = secrets.holdNextPut()
         val first = launch { store.upsert(plex("account-1", "server-1")) }
         held.await()
         val second = launch { store.upsert(plex("account-2", "server-2", label = "Second")) }
-        letOthersRun()
+        runCurrent()
         secrets.release()
         joinAll(first, second)
         assertEquals(plex("account-2", "server-2", label = "Second").config, store.get("plex.a")!!.config)
