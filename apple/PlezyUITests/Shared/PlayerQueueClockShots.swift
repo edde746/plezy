@@ -209,10 +209,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
             _ = sheet.exists(within: 5)
         }
         if !sheet.exists { return fail("the queue button opens no sheet: \(stateReading)") }
-        _ = element("player.menu.item.0").exists(within: 5)
-        shot("\(name) queue")
-        let rows = (0..<60).map { element("player.menu.item.\($0)") }.prefix { $0.exists }
-        record("\(name) queue: " + rows.enumerated().map { "\($0.offset): \($0.element.label)\($0.element.isSelected ? " [playing]" : "")" }.joined(separator: " | "))
+        recordQueue("\(name) queue")
         dismissSheet(sheet, close: "player.menu.close")
     }
 
@@ -269,8 +266,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
             _ = element("player.scrub").exists(within: 3)
         }
         XCUIRemote.shared.press(.playPause)
-        // The pause lands before the controls are raised; nothing signals it.
-        sleep(2)
+        if !waitUntil(5, { self.element("player.nowPlaying").label.contains("state=paused") }) { fail("the video didn't pause: \(stateReading)") }
         for _ in 0..<3 where !element("player.scrub").exists {
             XCUIRemote.shared.press(.up)
             _ = element("player.scrub").exists(within: 3)
@@ -278,27 +274,23 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         shot("\(name) controls")
         record("\(name) controls: " + tvReading())
         XCUIRemote.shared.press(.down)
-        let tabs = ["chapters", "queue", "info"].map { "player.panel.\($0)" }
-        guard waitUntil(5, { tabs.contains { self.element($0).exists } }) else {
-            return fail("Down opens no panel: \(stateReading)")
-        }
+        let queue = "player.panel.queue"
+        guard element(queue).exists(within: 5) else { return fail("Down opens no panel with a queue: \(stateReading)") }
         // The panel's slide-in ends before the shot.
         sleep(1)
         shot("\(name) panel")
         // Up from a card to the tabs, then along them to Queue.
-        let shown = tabs.filter { element($0).exists }
-        for _ in 0..<8 where focusedId != "player.panel.queue" {
-            if let from = shown.firstIndex(of: focusedId), let to = shown.firstIndex(of: "player.panel.queue") {
+        let shown = ["player.panel.chapters", queue, "player.panel.info"].filter { element($0).exists }
+        for _ in 0..<8 where focusedId != queue {
+            if let from = shown.firstIndex(of: focusedId), let to = shown.firstIndex(of: queue) {
                 XCUIRemote.shared.press(to > from ? .right : .left)
             } else {
                 XCUIRemote.shared.press(.up)
             }
-            _ = waitUntil(1) { self.focusedId == "player.panel.queue" }
+            _ = waitUntil(1) { self.focusedId == queue }
         }
-        _ = element("player.menu.item.0").exists(within: 5)
-        shot("\(name) panel queue")
-        let rows = (0..<60).map { element("player.menu.item.\($0)") }.prefix { $0.exists }
-        record("\(name) queue (focus \(focusedId)): " + rows.enumerated().map { "\($0.offset): \($0.element.label)\($0.element.isSelected ? " [playing]" : "")" }.joined(separator: " | "))
+        if focusedId != queue { return fail("the queue's tab never took focus: focus on \(focusedId)") }
+        recordQueue("\(name) panel queue")
     }
 
     private var focusedId: String {
@@ -358,10 +350,10 @@ final class PlayerQueueClockShots: PlezyUITestCase {
             _ = sheet.exists(within: 5)
         }
         if !sheet.exists { return fail("the queue button opens no sheet: \(stateReading)") }
+        // The sheet's presentation ends before the frame reads and the shot.
         sleep(2)
-        shot("\(name) queue")
-        let rows = (0..<60).map { element("player.menu.item.\($0)") }.prefix { $0.exists }
-        record("\(name) queue: " + rows.enumerated().map { "\($0.offset): \($0.element.label)\($0.element.isSelected ? " [playing]" : "")" }.joined(separator: " | "))
+        requireRowsShown("\(name) queue")
+        recordQueue("\(name) queue")
         dismissSheet(sheet, close: "player.menu.close")
     }
 
@@ -383,6 +375,14 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         control.click()
     }
     #endif
+
+    /// The open queue's rows, shot and noted as `name`.
+    private func recordQueue(_ name: String) {
+        require("player.menu.item.0", timeout: 5, "\(name)'s first row")
+        shot(name)
+        let rows = (0..<60).map { element("player.menu.item.\($0)") }.prefix { $0.exists }
+        record("\(name): " + rows.enumerated().map { "\($0.offset): \($0.element.label)\($0.element.isSelected ? " [playing]" : "")" }.joined(separator: " | "))
+    }
 
     #if !os(tvOS)
     /// `what` opened the music player (the mini-player, the Mac's bar or Now Playing), not the video player.

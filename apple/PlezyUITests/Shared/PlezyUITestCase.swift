@@ -378,6 +378,28 @@ class PlezyUITestCase: XCTestCase {
         return found
     }
 
+    #if os(macOS)
+    /// The Mac player's list sheet `name` opens as tall as its rows: up to six show whole between its title and Close.
+    /// The rows are in the element tree even while the list has no height to show them in, and reading single elements
+    /// lays the sheet out again, so this reads one snapshot, before anything else reads the open sheet.
+    func requireRowsShown(_ name: String) {
+        var frames: [String: CGRect] = [:]
+        func collect(_ node: any XCUIElementSnapshot) {
+            if !node.identifier.isEmpty { frames[node.identifier] = node.frame }
+            node.children.forEach(collect)
+        }
+        guard let window = try? app.windows.firstMatch.snapshot() else { return fail("no snapshot of the \(name) sheet's window") }
+        collect(window)
+        guard let title = frames["player.list.title"], let close = frames["player.menu.close"] else { return fail("the \(name) sheet has no title or no Close") }
+        let rows = frames.filter { $0.key.hasPrefix("player.menu.item.") }
+        guard rows.count <= 6 else { return }
+        let hidden = rows.filter { $0.value.minY < title.maxY - 0.5 || $0.value.maxY > close.minY + 0.5 }.keys.sorted()
+        if rows.isEmpty || !hidden.isEmpty {
+            fail("the \(name) sheet hides \(hidden) of \(rows.count) rows: its list has \(Int(title.maxY)) to \(Int(close.minY)) pt")
+        }
+    }
+    #endif
+
     #if !os(tvOS)
     /// Waits for Search's field: on iPhone the system's search field (`searchable`), docked in the tab bar while Search's
     /// tab is picked (picked again where the app started on it), elsewhere the header row's `search.field`; fails the
