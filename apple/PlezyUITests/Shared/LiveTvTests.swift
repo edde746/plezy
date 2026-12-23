@@ -422,15 +422,15 @@ final class LiveTvTests: PlezyUITestCase {
     /// rule starts no recording, and one no rule records yet, so that Recordings lists its rule alone under its title.
     func testEditRule() throws {
         let api = try JellyfinApi(server: Self.testServer)
-        let before = try api.seriesTimers()
-        let rulesBefore = before.map(\.id)
-        let show = try api.seriesNotAiringNow(excluding: Set(before.map(\.name)))
+        let show = try api.claimSeriesToRecord()
+        let rulesBefore = try api.seriesTimers().map(\.id)
         let added: @Sendable () throws -> [JellyfinApi.SeriesTimer] = {
             try api.seriesTimers().filter { !rulesBefore.contains($0.id) && $0.name == show }
         }
         addTeardownBlock {
             XCTAssertNoThrow(try added().forEach { try api.deleteSeriesTimer($0.id) }, "the rule deleted")
-            XCTAssertEqual(try added().count, 0, "no rule left on the server")
+            // One left keeps its claim, by which a later run deletes it.
+            if try added().isEmpty { try api.releaseSeries(show) } else { XCTFail("a rule is left on the server") }
         }
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv", "--dev-open-show-schedule", show])
         let record = require("livetv.schedule.record", timeout: 90, "Record show in the schedule of \(show)")
@@ -743,11 +743,12 @@ final class LiveTvTests: PlezyUITestCase {
     private func focus(
         _ target: XCUIElement, pressing direction: XCUIRemote.Button, limit: Int = 8, pause: TimeInterval = 0.8, _ what: String
     ) {
-        for _ in 0..<limit where !hasFocus(target) {
+        if hasFocus(target) { return }
+        for _ in 0..<limit {
             XCUIRemote.shared.press(direction)
-            _ = waitUntil(pause) { hasFocus(target) }
+            if waitUntil(pause, { hasFocus(target) }) { return }
         }
-        if !hasFocus(target) { fail("\(what) takes no focus") }
+        fail("\(what) takes no focus")
     }
 
     /// Whether `target` has focus, or the list row (cell) it sits in does, as a list's and a form's rows take it, or a
@@ -992,8 +993,45 @@ private struct JellyfinApi: Sendable {
         return name
     }
 
+    /// The title of a series on later but not now, which no rule records, claimed for this test's rule: another run at
+    /// the same time takes another. The rules of runs that ended without deleting theirs (their claim is older than a
+    /// test may run) go first.
+    func claimSeriesToRecord() throws -> String {
+        var claims = try seriesClaims()
+        let over = claims.filter { Date().timeIntervalSince1970 - (Double($0.value) ?? 0) > 300 }
+        for rule in try seriesTimers() where over[rule.name] != nil { try deleteSeriesTimer(rule.id) }
+        for name in over.keys { claims[name] = nil }
+        let show = try seriesNotAiringNow(excluding: Set(seriesTimers().map(\.name)).union(claims.keys))
+        claims[show] = String(Date().timeIntervalSince1970)
+        try setSeriesClaims(claims)
+        return show
+    }
+
+    func releaseSeries(_ show: String) throws {
+        var claims = try seriesClaims()
+        claims[show] = nil
+        try setSeriesClaims(claims)
+    }
+
+    /// The claimed series' titles, each with when (Unix seconds), in display preferences of the tests' own on the server.
+    private static let claims = "/DisplayPreferences/recorded-series?client=plezy-ui-tests&userId="
+    private static let claimKey = "series:"
+
+    private func seriesClaims() throws -> [String: String] {
+        let all = try call("GET", Self.claims + userId)?["CustomPrefs"] as? [String: Any] ?? [:]
+        return all.reduce(into: [:]) { claims, entry in
+            if entry.key.hasPrefix(Self.claimKey) { claims[String(entry.key.dropFirst(Self.claimKey.count))] = entry.value as? String }
+        }
+    }
+
+    private func setSeriesClaims(_ claims: [String: String]) throws {
+        var preferences = try call("GET", Self.claims + userId) ?? [:]
+        preferences["CustomPrefs"] = Dictionary(uniqueKeysWithValues: claims.map { (Self.claimKey + $0.key, $0.value) })
+        _ = try Self.call(url, token, "POST", Self.claims + userId, body: preferences)
+    }
+
     /// The title of a series on later but not now, none of `excluding`.
-    func seriesNotAiringNow(excluding: Set<String>) throws -> String {
+    private func seriesNotAiringNow(excluding: Set<String>) throws -> String {
         let later = try seriesNames(airing: false).subtracting(seriesNames(airing: true)).subtracting(excluding)
         guard let name = later.max() else { throw Failure(description: "no series on later but not now, none of \(excluding)") }
         return name
@@ -1035,7 +1073,7 @@ private struct JellyfinApi: Sendable {
     private static let client = MediaBrowserTestAccount.makeClient()
 
     /// One request, waited for: the tests' steps are synchronous.
-    private static func call(_ url: String, _ token: String?, _ method: String, _ path: String, body: [String: String]?) throws -> [String: Any]? {
+    private static func call(_ url: String, _ token: String?, _ method: String, _ path: String, body: [String: Any]?) throws -> [String: Any]? {
         try MediaBrowserTestAccount.call(method, url + path, client: client, token: token, body: body)
     }
 }
