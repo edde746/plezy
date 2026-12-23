@@ -1090,6 +1090,28 @@ class PlezyUITestCase: XCTestCase {
         app.collectionViews["Sidebar"].cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
     }
 
+    /// Walks focus onto `target`: each press the way it lies from the focused element (down while it isn't drawn yet),
+    /// across that way where the last press moved nothing, and out of the sidebar first.
+    func walkFocus(to target: XCUIElement) {
+        let steps = LibrarySteps(test: self)
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let place = { (try? focused.snapshot())?.frame ?? .zero }
+        var stuck: Set<XCUIRemote.Button> = []
+        for _ in 0..<40 {
+            if steps.hasFocus(target) { return }
+            let from = place()
+            let to = (try? target.snapshot())?.frame ?? CGRect(x: from.midX, y: .greatestFiniteMagnitude, width: 0, height: 0)
+            let along: XCUIRemote.Button = to.midX > from.midX ? .right : .left
+            let across: XCUIRemote.Button = to.midY > from.midY ? .down : .up
+            let sameLine = to.minY < from.maxY - 1 && to.maxY > from.minY + 1
+            let ways = sidebarFocused ? [.right] : sameLine ? [along, across] : [across, along]
+            let way = ways.first { !stuck.contains($0) } ?? ways[0]
+            XCUIRemote.shared.press(way)
+            if waitUntil(1, { steps.hasFocus(target) || place() != from }) { stuck = [] } else { stuck.insert(way) }
+        }
+        fail("focus never reached \(target.identifier)")
+    }
+
     /// Opens the sidebar with Menu from a destination's page: again while it stays shut, as a press while the page still
     /// comes up goes nowhere.
     func openSidebar() {

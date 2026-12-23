@@ -178,11 +178,11 @@ final class TrackersTests: PlezyUITestCase {
     func testSeerrRequestSheet() {
         openUnrequestedUtopia()
         require("catalogDetail.screen", "Unrequested Utopia's detail")
-        reach(require("catalogDetail.request", timeout: 20, "the Request action"), "the Request action")
+        reach(require("catalogDetail.request", timeout: 20, "the Request action"))
         require("seerrRequest.sheet", timeout: 30, "the request sheet")
         require("seerrRequest.submit", timeout: 30, "the sheet's Request")
         settledShot("seerr request")
-        reach(require("seerrRequest.cancel", "the sheet's Cancel"), "the sheet's Cancel")
+        reach(require("seerrRequest.cancel", "the sheet's Cancel"))
         requireGone("seerrRequest.sheet", timeout: 10, "Cancel closes the request sheet")
     }
 
@@ -214,29 +214,13 @@ final class TrackersTests: PlezyUITestCase {
             _ = waitUntil(1) { card.frame.maxX <= width && card.frame.minX >= 0 }
         }
         #endif
-        reach(card, "Unrequested Utopia's card")
+        reach(card)
     }
 
-    /// Presses `target`: a tap or a click; on Apple TV focus walked to it (each press the way it lies from the focused
-    /// element, out of the tab bar first), then Select.
-    private func reach(_ target: XCUIElement, _ what: String) {
+    /// Presses `target`: a tap or a click; on Apple TV focus walked to it, then Select.
+    private func reach(_ target: XCUIElement) {
         #if os(tvOS)
-        for _ in 0..<30 where !holdsFocus(target) {
-            let focusedNow = focused
-            let to = target.frame, from = focusedNow.exists ? focusedNow.frame : .zero
-            let direction: XCUIRemote.Button = if focusedNow.exists, focusedNow.identifier.hasPrefix("nav.") {
-                .down
-            } else if to.minY >= from.maxY - 1 {
-                .down
-            } else if to.maxY <= from.minY + 1 {
-                .up
-            } else {
-                to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(0.5) { holdsFocus(target) }
-        }
-        if !holdsFocus(target) { fail("\(what): focus never reached it; it is on \(focusedId ?? "nothing")") }
+        walkFocus(to: target)
         XCUIRemote.shared.press(.select)
         #else
         press(target)
@@ -259,7 +243,7 @@ final class TrackersTests: PlezyUITestCase {
         // The row's own frame, not its hittability: the right-click catcher over it hides its activation point.
         result.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         #else
-        reach(result, "Subtitled Movie's result")
+        reach(result)
         #endif
         require("detail.screen", timeout: 30, "Subtitled Movie's detail")
         _ = waitUntil(20) { element("detail.more").isHittable }
@@ -276,11 +260,11 @@ final class TrackersTests: PlezyUITestCase {
         if !holdsFocus(more) { fail("Right along the row never reaches the detail's ⋯; focus is on \(focusedId ?? "nothing")") }
         XCUIRemote.shared.press(.select)
         #else
-        reach(more, "the detail's ⋯")
+        reach(more)
         #endif
         let rate = require("menu.rate", timeout: 10, "the menu's Rate")
         #if os(tvOS)
-        reach(rate, "the menu's Rate")
+        reach(rate)
         #else
         tapSettled(rate)
         #endif
@@ -295,11 +279,11 @@ final class TrackersTests: PlezyUITestCase {
         #if !os(tvOS)
         XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 15), "the watchlists load and the button can be pressed")
         #endif
-        reach(button, "the detail's watchlist button")
+        reach(button)
         let simkl = require("detail.watchlist.option.1", timeout: 15, "the watchlist's second source")
         requireLabel(simkl, containing: "Simkl", "Simkl is the second source")
         settledShot("watchlist sheet")
-        reach(simkl, "the watchlist's Simkl")
+        reach(simkl)
         #if os(tvOS)
         requireGone("detail.watchlist.option.1", timeout: 10, "the menu closes")
         if !waitUntil(5, { holdsFocus(button) }) { fail("focus doesn't come back to the watchlist button: it is on \(focusedId ?? "nothing")") }
@@ -646,18 +630,11 @@ final class TrackersTests: PlezyUITestCase {
         require("services.screen", "Services opens")
     }
 
-    /// A tap, a click, or on Apple TV Down (else Up) to the element, then Select.
+    /// A tap, a click, or on Apple TV focus walked to the element, then Select.
     private func select(_ id: String, _ what: String) {
         let target = require(id, what)
         #if os(tvOS)
-        if focusedId?.hasPrefix("nav.") == true { XCUIRemote.shared.press(.right) }
-        for button in [XCUIRemote.Button.down, .up] {
-            for _ in 0..<12 where !holdsFocus(target) {
-                XCUIRemote.shared.press(button)
-                _ = waitUntil(0.4) { holdsFocus(target) }
-            }
-        }
-        if !holdsFocus(target) { fail("\(what): the remote doesn't reach \(id); focus is on \(focusedId ?? "nothing")") }
+        walkFocus(to: target)
         XCUIRemote.shared.press(.select)
         #elseif os(macOS)
         target.click()

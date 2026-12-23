@@ -138,7 +138,9 @@ final class CardsBrowseTests: PlezyUITestCase {
         moveFocus(with: .right, limit: 20, "Right reaches Maestro Movie") { $0.label == "Maestro Movie" }
         XCUIRemote.shared.press(.select)
         require("catalogDetail.screen", timeout: 20, "Maestro Movie's detail")
-        require("catalogDetail.library", timeout: 30, "Maestro Movie's library section")
+        // The section shows from the start, saying that it checks; its copies come in after.
+        let copies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'catalogDetail.copy.'"))
+        if !copies.firstMatch.exists(within: 30) { fail("Maestro Movie's library section lists no copy") }
         moveFocus(with: .down, limit: 20, "Down reaches a library copy") { $0.identifier.hasPrefix("catalogDetail.copy.") }
         let copy = focusedElement.identifier
         shot("library copy focused")
