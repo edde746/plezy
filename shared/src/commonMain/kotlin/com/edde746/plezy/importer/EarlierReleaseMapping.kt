@@ -354,8 +354,7 @@ private fun isUnscopedLibraryKey(key: String) =
 
 /** Whether the earlier releases kept [baseKey] as JSON text: lists and maps, stored here as the structure. */
 private fun isJsonProfileKey(baseKey: String) =
-    baseKey in PROFILE_JSON_KEYS || baseKey in LIBRARY_JSON_KEYS ||
-        baseKey.startsWith(LibraryPreference.FILTERS.prefix) || baseKey.startsWith(LibraryPreference.SORT.prefix)
+    baseKey in PROFILE_JSON_KEYS || LibraryPrefs.isJson(baseKey)
 
 /**
  * [value] as JSON: a bool, a number, a list of strings, a string; with [decodeText], a string holding a JSON list or
@@ -709,8 +708,7 @@ private val LEGACY_SHAPED_KEYS by lazy { AppSettings.legacyBoolEnums.map { it.le
 /** Settings whose older shapes the legacy migrations rewrite: kept as stored when they don't decode as today's. */
 private val LEGACY_SHAPED_SETTINGS by lazy { setOf(AppSettings.libraryDensity.key, AppSettings.mpvConfigPresets.key) }
 
-private val LIBRARY_KEYS = setOf(LibraryPrefs.SELECTED_LIBRARY_KEY, LibraryPrefs.LIBRARY_FILTERS, LibraryPrefs.LIBRARY_ORDER, LibraryPrefs.HIDDEN_LIBRARIES)
-private val LIBRARY_JSON_KEYS = setOf(LibraryPrefs.LIBRARY_FILTERS, LibraryPrefs.LIBRARY_ORDER, LibraryPrefs.HIDDEN_LIBRARIES)
+private val LIBRARY_KEYS = LibraryPrefs.JSON_KEYS + LibraryPrefs.SELECTED_LIBRARY_KEY
 private val PROFILE_TEXT_KEYS = setOf(ProfileSettings.catalogActiveSource.baseKey)
 private val PROFILE_JSON_KEYS = setOf(
     ProfileSettings.watchTogetherRecentRooms.baseKey,
