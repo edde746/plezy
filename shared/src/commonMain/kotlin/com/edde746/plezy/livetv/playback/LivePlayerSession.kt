@@ -98,7 +98,8 @@ import kotlin.time.TimeSource
  *   restart refills it. A failure of a replacement stream before its start or zap committed is recovered after.
  * - A start that fails, or an error once the ladder is spent, reports the tune stopped and leaves the player with why
  *   ([leave]): live has no reload to retry through. A recovery that fails says the stream was interrupted instead.
- * - A stream opens paused while the device forbids video ([playbackAllowed]: a car's driving restrictions).
+ * - A stream opens paused after a pause ([engine]), and while the device forbids video ([playbackAllowed]: a car's
+ *   driving restrictions).
  * - Server subtitles (Plex's DVB bitmap subtitles) are burned in by rebuilding the stream ([selectSourceTrack]).
  * - On a TV, a session that can't be kept ([com.edde746.plezy.livetv.LiveTvBackgroundPolicy.STOP_AND_EXIT]) is stopped
  *   when the app goes to the background and the player leaves when it returns ([close]); any other session's heartbeats
@@ -112,7 +113,7 @@ import kotlin.time.TimeSource
  * [backgroundScope].
  */
 class LivePlayerSession(
-    private val engine: PlayerEngine,
+    private val output: PlayerEngine,
     private val launch: LiveTvLaunch,
     /** The Live TV servers now, to find the one tuning a zapped channel. */
     private val servers: () -> List<LiveTvServerEntry>,
@@ -146,6 +147,17 @@ class LivePlayerSession(
     private val mutableInfo = MutableStateFlow(SessionInfo(title = launch.channel.displayName, live = true))
     override val info: StateFlow<SessionInfo> = mutableInfo.asStateFlow()
     private val states = Channel<EngineState>(Channel.UNLIMITED)
+
+    /** Whether the viewer paused, or the device does: every stream opened from then on opens paused, until a play or a zap. */
+    private var pauseAsked = false
+
+    /** The engine the player store commands: a pause or play while a stream opens is how it opens. */
+    val engine: PlayerEngine = object : PlayerEngine by output {
+        override fun setPaused(paused: Boolean) {
+            pauseAsked = paused
+            output.setPaused(paused)
+        }
+    }
 
     /** The servers' reports and releases, which outlive the player. */
     private val releases = backgroundScope.childScope()
@@ -195,7 +207,7 @@ class LivePlayerSession(
     private var closed = false
 
     init {
-        engine.setListener(object : PlayerEngineListener {
+        output.setListener(object : PlayerEngineListener {
             override fun onState(state: EngineState) {
                 states.trySend(state)
             }
@@ -206,7 +218,7 @@ class LivePlayerSession(
                 follow(state)
             }
         }
-        scope.launch { subtitleStyle.distinctUntilChanged().collect(engine::setSubtitleStyle) }
+        scope.launch { subtitleStyle.distinctUntilChanged().collect(output::setSubtitleStyle) }
         scope.launch { videoClick.distinctUntilChanged().collect { click -> mutableInfo.update { it.copy(videoClick = click) } } }
         scope.launch { foreground.drop(1).distinctUntilChanged().collect { if (it) onForeground() else onBackground() } }
         publishChannel()
@@ -388,10 +400,11 @@ class LivePlayerSession(
     }
 
     private fun load(request: LoadRequest): Long {
-        val id = engine.load(request)
+        val id = output.load(request)
         loadId = id
         // Nothing plays while the device forbids video (a car's driving restrictions): the stream opens paused.
-        engine.setPaused(!playbackAllowed())
+        if (!playbackAllowed()) pauseAsked = true
+        output.setPaused(pauseAsked)
         return id
     }
 
@@ -581,6 +594,7 @@ class LivePlayerSession(
         val lease = tryAcquire(Transition.SWITCHING) ?: return
         val target = launch.channels[index]
         liveSeek.cancel()
+        pauseAsked = false
         // The controls name the channel tuned to from the press on, not the one going away while it opens.
         mutableInfo.update { it.copy(title = target.displayName, subtitle = null) }
         scope.launch {
@@ -624,7 +638,10 @@ class LivePlayerSession(
             } finally {
                 discardUnadopted(session)
                 // Not switched (failed, or nothing to switch to) and no other zap since: back to the channel playing.
-                if (!committed && owns(lease, Transition.SWITCHING)) publishTitle()
+                if (!committed && owns(lease, Transition.SWITCHING)) {
+                    publishTitle()
+                    pauseAsked = pauseAsked || engineState.value.paused
+                }
                 finishReplacement(lease, replacement, committed)
                 if (committed) publishWindow()
             }
@@ -809,6 +826,7 @@ class LivePlayerSession(
 
     override fun retry() {
         if (closed || leaving || mutableInfo.value.failure == null) return
+        pauseAsked = false
         mutableInfo.update { it.copy(failure = null) }
         if (!live.retrying) {
             live.retrying = true
@@ -898,7 +916,7 @@ class LivePlayerSession(
             live.exitOnResume = true
             live.resumeTimelineOnResume = false
             stopHeartbeat()
-            engine.setPaused(true)
+            output.setPaused(true)
             sendTimeline(LiveTimelineState.STOPPED)
             return
         }
@@ -943,6 +961,9 @@ class LivePlayerSession(
         mutableInfo.update { it.copy(notice = SessionNotice(text, ++noticeSerial)) }
     }
 
+    override fun opensPlaying(): Boolean =
+        !closed && !leaving && !pauseAsked && mutableInfo.value.failure == null && (transition != null || readyLoadId != loadId)
+
     override fun close() {
         if (closed) return
         stopHeartbeat()
@@ -951,11 +972,11 @@ class LivePlayerSession(
         choiceAnswer?.complete(null)
         liveSeek.dispose()
         live.cancelClockOpens()
-        engine.setListener(null)
+        output.setListener(null)
         states.close()
         val running = scope.coroutineContext.job
         running.cancel()
-        engine.release()
+        output.release()
         // What still runs is a tune on its way, let go once it is in; the server's last word goes out before this ends.
         backgroundScope.launch {
             running.join()

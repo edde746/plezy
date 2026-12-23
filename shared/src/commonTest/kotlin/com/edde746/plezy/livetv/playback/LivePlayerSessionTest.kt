@@ -100,7 +100,7 @@ class LivePlayerSessionTest {
 
         val session by lazy {
             LivePlayerSession(
-                engine = engine,
+                output = engine,
                 launch = LiveTvLaunch(
                     serverId = ServerId("srv-1"),
                     dvrKey = "dvr-1",
@@ -292,6 +292,43 @@ class LivePlayerSessionTest {
         rig.session.playNextEpisode()
         runCurrent()
         assertEquals(false, rig.engine.pauses.last(), "a zap once allowed plays")
+    }
+
+    @Test
+    fun aPauseWhileAChannelOpensOpensItPausedAndAPlayPlaysIt() = runTest {
+        for (paused in listOf(true, false)) {
+            val rig = Rig(this)
+            val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+            rig.liveTv.start = { _, _, _ -> tune.await() }
+            assertTrue(rig.session.opensPlaying(), "tuning")
+            rig.session.engine.setPaused(true)
+            assertFalse(rig.session.opensPlaying(), "paused meanwhile")
+            if (!paused) rig.session.engine.setPaused(false)
+            tune.complete(rig.fake("ch-1"))
+            runCurrent()
+            assertEquals(paused, rig.engine.pauses.last())
+            assertEquals(!paused, rig.session.opensPlaying(), "loading")
+            rig.engine.open(0.0)
+            runCurrent()
+            assertFalse(rig.session.opensPlaying(), "it shows")
+        }
+    }
+
+    @Test
+    fun aPausedChannelIsRecoveredPausedAndAZapPlays() = runTest {
+        val rig = Rig(this)
+        rig.session
+        rig.engine.open(0.0)
+        rig.session.engine.setPaused(true)
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertEquals(2, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "the recovered stream")
+
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertEquals(3, rig.engine.loads.size)
+        assertEquals(false, rig.engine.pauses.last(), "the channel zapped to")
     }
 
     @Test

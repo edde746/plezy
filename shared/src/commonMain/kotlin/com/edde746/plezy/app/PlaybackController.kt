@@ -443,9 +443,14 @@ internal class PlaybackController(
             AmbientLightingController(playback.engine, files, graph.playerPreferences::setAmbientLighting, playbackScope)
         }
         // A server item's store commands the session's engine: its seeks are in the item's time (a stacked item's other
-        // part opens), and a pause or play while a file reopens (the next episode) is how the new file opens.
+        // part opens), and a pause or play while a file or channel opens is how it opens.
         val store = PlayerStore(
-            (session as? PlaybackSession)?.engine ?: playback.engine, session, host, graph.playerPreferences, config, playbackScope,
+            when (session) {
+                is PlaybackSession -> session.engine
+                is LivePlayerSession -> session.engine
+                else -> playback.engine
+            },
+            session, host, graph.playerPreferences, config, playbackScope,
             shaderFiles = platform.shaderFiles, importsShaders = platform.hasFileDialogs, ambientLighting = ambientLighting,
             fullscreen = platform.isFullscreen, ownsFullscreen = ownsFullscreen && platform.isFullscreen,
         )
@@ -529,7 +534,7 @@ internal class PlaybackController(
             )
             is PlayRequest.Item -> PlaybackSession(playback.engine, playback.hardwareDecoder, environment, scope)
             is PlayRequest.Live -> LivePlayerSession(
-                engine = playback.engine,
+                output = playback.engine,
                 launch = request.launch,
                 servers = { request.servers.entries },
                 client = request.servers::client,
