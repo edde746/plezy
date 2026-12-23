@@ -369,10 +369,7 @@ struct LibraryPagedGrid: View {
                     }
                 }
             }
-            .onAppear {
-                let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
-                onLayout(list ? 1 : layout.columns, rows)
-            }
+            .onChange(of: [list ? 1 : layout.columns, max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))], initial: true) { _, layout in onLayout(layout[0], layout[1]) }
         }
         // Down from the header row lands on the grid.
         .shelfFocusSection()
