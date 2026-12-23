@@ -327,6 +327,18 @@ class AppSession(
     private val downloadedItems: OfflineWatchDownloads =
         if (platformDownloads == null) NothingDownloaded else DownloadOfflineWatchItems(graph.data.downloadLibrary) { checkNotNull(downloads).controller }
 
+    private val mutablePrimed = MutableStateFlow(true)
+
+    /**
+     * The start is over and the main screen shows (set by [RootSession] as it shows the main screen; a development
+     * session is primed from the start): links and returns from the background act only then.
+     */
+    internal var primed: Boolean
+        get() = mutablePrimed.value
+        set(value) {
+            mutablePrimed.value = value
+        }
+
     /**
      * The `plezy://` links the app is handed ([AppLinks]); one handed over before the profiles start (those it was opened
      * with, which [RootSession] hands over once it's built) can name the profile the app starts on.
@@ -1042,6 +1054,8 @@ class AppSession(
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
             stopPlayback = ::stopVideo,
             screensFor = ::awaitScreensFor,
+            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it == Route.ProfilePicker(required = true) } },
+            enteredChanges = merge(mutablePrimed, navigator.backStack),
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
         )
@@ -1964,12 +1978,6 @@ class AppSession(
 
         override fun notifyError(text: String) = notify(text, isError = true)
     }
-
-    /**
-     * The start is over and the main screen shows (set by [RootSession] as it shows the main screen; a development
-     * session is primed from the start): returns from the background act only then.
-     */
-    internal var primed = true
 
     private val resumeGate = ResumeGate(graph.timeSource)
 

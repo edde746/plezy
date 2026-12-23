@@ -1,10 +1,13 @@
 package com.edde746.plezy.links
 
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.presentation.onboarding.profileSwitchFailure
 import com.edde746.plezy.profiles.Profile
+import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -17,15 +20,21 @@ import kotlin.time.TimeSource
  * Switches profiles for links. Outlives the profile session a switch replaces.
  */
 interface LinkProfiles {
+    /** The main screen shows, no sign-in or required profile choice over it; [DeepLinks.pump] once it does. */
+    val entered: Boolean
+
     val profiles: List<Profile>
 
     val activeProfileId: String?
 
     /**
-     * Activates [profile], asking for its PIN when it is protected. Whether [profile] is now active: false when the
-     * viewer backed out or the switch failed (which the switch reports itself).
+     * Activates [profile], asking for its PIN when it is protected. Cancelled while it asks, it takes the PIN off the
+     * screen and changes nothing.
      */
-    suspend fun switchTo(profile: Profile): Boolean
+    suspend fun switchTo(profile: Profile): ProfileSwitchResult
+
+    /** A switch is past its PIN: the active profile is changing, and the switch must run to its end. */
+    val switchCommitted: Boolean
 
     /**
      * Returns once the app's screens are [profileId]'s: a switch starts them anew after it returns, which would take
@@ -42,8 +51,8 @@ class LinkSession(val profileId: String?, val launch: suspend (DeepLink) -> Unit
  *
  * The same URL again within [DUPLICATE_WINDOW] is the same delivery (a platform that hands the launch link over twice).
  * One link is pending or being acted on at a time; a newer link replaces it, and a play started by hand drops it
- * ([cancel]). A link that names a profile is applied first: at startup by
- * the profile start, which activates that profile instead of the previous one and the picker
+ * ([cancel]), wherever it is, a PIN it waits at included; it reports nothing from then on. A link waits until the app
+ * is [entered][LinkProfiles.entered]. A link that names a profile is applied first: at startup by the profile start, which activates that profile instead of the previous one and the picker
  * ([claimStartupProfile]/[settleStartupProfile]), and later through [host], which switches (a PIN still asked; backing
  * out drops the link). Only then does the attached [LinkSession] of that profile get the link. An unknown profile and
  * an invalid link are reported ([report]). External player return links go straight to [returnFromExternalPlayer].
@@ -72,12 +81,14 @@ class DeepLinks(
 
     /** The link the session acts on: looking for its title, or for a server to answer. */
     private var launched: Job? = null
-    private var switching = false
+
+    /** The switch to a link's profile; null once it ended. */
+    private var switch: Job? = null
     private var lastUrl: String? = null
     private var lastUrlAt: TimeMark? = null
 
     /** Whether a link is about to choose the profile: a profile picker must not ask over it. */
-    val selectsProfile: Boolean get() = switching || pending?.awaitsProfile == true
+    val selectsProfile: Boolean get() = switch != null || pending?.awaitsProfile == true
 
     /** Accepts [url] from any source. */
     fun receive(url: String) {
@@ -115,6 +126,10 @@ class DeepLinks(
         pending = null
         launched?.cancel()
         launched = null
+        if (host?.switchCommitted == false) {
+            switch?.cancel()
+            switch = null
+        }
     }
 
     /**
@@ -158,11 +173,12 @@ class DeepLinks(
         sessionJob = null
     }
 
-    private fun pump() {
+    /** Delivers the pending link, if it no longer waits for anything. */
+    fun pump() {
         val pending = pending ?: return
         val session = session ?: return
         val host = host ?: return
-        if (switching) return
+        if (!host.entered || switch != null) return
 
         if (pending.awaitsProfile) {
             val ref = pending.link.profile!!
@@ -195,25 +211,30 @@ class DeepLinks(
     }
 
     private fun switchFor(pending: PendingLink, profile: Profile, host: LinkProfiles) {
-        switching = true
-        scope.launch {
-            var switched = false
-            try {
-                switched = host.switchTo(profile)
+        // Started once [switch] holds it: what it changes on the way pumps again.
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val result = try {
+                host.switchTo(profile)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Switching to ${profile.id} failed" }
-                report(T.errors.failedToSwitchProfile(profile.displayName))
-            } finally {
-                switching = false
+                ProfileSwitchResult.FAILED
             }
+            switch = null
             if (this@DeepLinks.pending === pending) {
-                if (switched) pending.awaitsProfile = false else this@DeepLinks.pending = null
+                if (result == ProfileSwitchResult.SWITCHED) {
+                    pending.awaitsProfile = false
+                } else {
+                    this@DeepLinks.pending = null
+                    profileSwitchFailure(result, profile)?.let(report)
+                }
             }
             // A newer link that arrived meanwhile runs now.
             pump()
         }
+        switch = job
+        job.start()
     }
 
     private class PendingLink(val link: DeepLink) {
