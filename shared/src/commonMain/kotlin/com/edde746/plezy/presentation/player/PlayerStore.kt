@@ -1,6 +1,5 @@
 package com.edde746.plezy.presentation.player
 
-import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
@@ -2653,8 +2652,6 @@ class PlayerStore(
      */
     private fun offerNextAgain() {
         val retry = playNextRetryPresentation(
-            wasAtCompletion = true,
-            failureReason = PlaybackFailureReason.SERVER_UNAVAILABLE,
             hasNext = info.nextEpisode != null,
             autoPlayEnabled = info.nextEpisode?.autoplay == true,
             inWatchTogether = watchUi != null,

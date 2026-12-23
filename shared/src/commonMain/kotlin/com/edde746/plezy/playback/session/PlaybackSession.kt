@@ -31,7 +31,6 @@ import com.edde746.plezy.playback.follow
 import com.edde746.plezy.playback.mpv.mpvHeaders
 import com.edde746.plezy.playback.of
 import com.edde746.plezy.playback.queue.AdjacentEpisodes
-import com.edde746.plezy.playback.queue.EpisodeCarry
 import com.edde746.plezy.playback.queue.EpisodeQueue
 import com.edde746.plezy.playback.report.PlayMethod
 import com.edde746.plezy.playback.report.PlaybackProgressTracker
@@ -671,7 +670,7 @@ class PlaybackSession(
             file.latchedStatuses.clear()
         }
         if (!file.rendered && status == 503) watchdog.onOpenPhase503()
-        if (state.tracks.isNotEmpty() || state.durationSeconds > 0) file.outcome.onFileLoaded()
+        if (state.tracks.isNotEmpty() || state.durationSeconds > 0) file.outcome.onProgress()
         val read = state.cacheEndSeconds
         val bytes = state.inputBytes
         if ((read != null && read != file.lastRead) || (bytes != null && bytes != file.lastBytes)) {
@@ -736,7 +735,7 @@ class PlaybackSession(
     private fun followPosition(file: EngineFile, state: EngineState) {
         val positionMillis = millis(itemSeconds(state.positionSeconds, file))
         val durationMillis = millis(itemDuration(state, file))
-        rearming { latch.classifyPosition(positionMillis, durationMillis, promptVisible = false, countdownActive = false) }
+        rearming { latch.classifyPosition(positionMillis, durationMillis) }
         eofRecovery.onPositionAdvanced(positionMillis)
         if (trackedVideo && abs(positionMillis - trackedPositionMillis) >= TRACKED_POSITION_STEP_MILLIS) {
             trackedPositionMillis = positionMillis
@@ -964,27 +963,27 @@ class PlaybackSession(
         }
     }
 
-    /** Another item in place, with the version, quality and tracks carried ([EpisodeCarry]). */
+    /**
+     * Another item in place, with what moves on with the viewer: the playing version by its signature (another item
+     * lists its versions in its own order), the quality, and the audio and subtitle choices. With
+     * `follow_server_track_selections` on, no track choice moves on and the server's selection plays.
+     */
     private suspend fun playItem(item: MediaItem): ReloadOutcome {
         val playing = current ?: return ReloadOutcome.REJECTED
-        val follow = env.settings.value(AppSettings.followServerTrackSelections)
-        val carry = EpisodeCarry.of(
-            playing.result.availableVersions, playing.source.mediaIndex, quality?.preset, audioPreference?.toPreference(),
-            subtitlePreference?.toPreference(), secondarySubtitlePreference?.toPreference(), follow,
-        )
-        val tracks = if (follow) {
+        val tracks = if (env.settings.value(AppSettings.followServerTrackSelections)) {
             CarriedTracks()
         } else {
             CarriedTracks(audioPreference, PreferredSubtitle.demoteToIntent(subtitlePreference), PreferredSubtitle.demoteToIntent(secondarySubtitlePreference))
         }
+        val carriedQuality = quality?.preset ?: playing.target.quality
         val shuffleFromStart = env.playbackState.isShuffleActive && env.settings.value(AppSettings.shuffleStartsFromBeginning)
         val target = Target(
             item = item,
             backend = playing.backend,
             mediaIndex = 0,
             mediaSourceId = null,
-            versionSignature = carry.versionSignature,
-            quality = carry.quality ?: playing.target.quality,
+            versionSignature = playing.result.availableVersions.getOrNull(playing.source.mediaIndex)?.signature,
+            quality = carriedQuality,
             audioStreamId = null,
             startPosition = resolveOpenResumePosition(null, shuffleFromStart, viewOffsetMs = item.viewOffsetMs),
             forceTranscode = false,
@@ -1038,7 +1037,7 @@ class PlaybackSession(
             trackedPositionMillis = millis(seconds)
             env.trackers?.onPosition(TrackedPosition(millis(seconds), millis(itemDuration(state, file))))
         }
-        if (seconds < itemDuration(state, file) - CompletionLatch.REARM_WINDOW_MILLIS / 1000.0) rearming { latch.rearmIfClear(promptVisible = false, countdownActive = false) }
+        if (seconds < itemDuration(state, file) - CompletionLatch.REARM_WINDOW_MILLIS / 1000.0) rearming { latch.reset() }
     }
 
     /**
@@ -1446,7 +1445,6 @@ class PlaybackSession(
         syncOffsets.recordApplied(if (audio) SyncOffsetKind.AUDIO else SyncOffsetKind.SUBTITLE, ms)
         val pref = if (audio) ScopedPlayerPrefs.audioSyncOffset else ScopedPlayerPrefs.subtitleSyncOffset
         scope.launch { ScopedPlayerPrefs.write(env.settings, pref, item, ms, env.clock.now().toEpochMilliseconds()) }
-        updateInfo { if (audio) it.copy(audioOffsetSeconds = seconds) else it.copy(subtitleOffsetSeconds = seconds) }
     }
 
     override fun onSpeedChanged(speed: Double) {
@@ -2095,7 +2093,6 @@ class PlaybackSession(
         private val mutableTracks = MutableStateFlow(NativeTracks())
         override val tracks: StateFlow<NativeTracks> = mutableTracks.asStateFlow()
         override val disposed: Boolean get() = closed
-        override val supportsSecondarySubtitles: Boolean get() = true
 
         /** The sidecar URL subtitle track [id] was added from, by the local file the engine opened for it. */
         fun uriOf(id: Long): String? {
@@ -2346,7 +2343,6 @@ class PlaybackSession(
             val startup = StartupQuality.atStartup(
                 requested = request.qualityPreset,
                 offlineLibraryMode = request.offline,
-                live = false,
                 serverSupportsTranscoding = found.transcoding,
                 onCellularOnly = found.metered,
                 cellularDefault = env.settings.value(AppSettings.cellularQualityPreset),

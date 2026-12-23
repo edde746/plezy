@@ -18,13 +18,11 @@ data class QualityChoice(val preset: TranscodeQualityPreset, val explicit: Boole
     companion object {
         /**
          * The quality a playback starts at: [requested] (a per-play pick) when given, explicit; else Original for the
-         * offline library; else the saved default ([TranscodeQualityPreset.resolveStartupDefault]), where live TV
-         * counts as able to transcode.
+         * offline library; else the saved default ([TranscodeQualityPreset.resolveStartupDefault]).
          */
         fun atStartup(
             requested: TranscodeQualityPreset?,
             offlineLibraryMode: Boolean,
-            live: Boolean,
             serverSupportsTranscoding: Boolean,
             onCellularOnly: Boolean,
             cellularDefault: TranscodeQualityPreset?,
@@ -33,7 +31,7 @@ data class QualityChoice(val preset: TranscodeQualityPreset, val explicit: Boole
             if (requested != null) return QualityChoice(requested, explicit = true)
             if (offlineLibraryMode) return QualityChoice(TranscodeQualityPreset.ORIGINAL, explicit = false)
             val preset = TranscodeQualityPreset.resolveStartupDefault(
-                serverSupportsTranscoding = live || serverSupportsTranscoding,
+                serverSupportsTranscoding = serverSupportsTranscoding,
                 onCellularOnly = onCellularOnly,
                 cellularDefault = cellularDefault,
                 generalDefault = generalDefault,

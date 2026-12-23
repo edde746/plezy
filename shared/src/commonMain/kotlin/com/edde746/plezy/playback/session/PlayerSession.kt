@@ -226,7 +226,6 @@ data class QueueEntry(
  *   Only a URL's session says so ([UrlPlaybackSession]).
  * @param episode the video is one of a series' episodes: the controls show the previous and next buttons, as for an
  *   item of a [queue] ([com.edde746.plezy.presentation.player.EpisodeButtons]).
- * @param trailer the video is a trailer of the title.
  * @param nextEpisode what plays next, when there is a next episode; null again as another item opens, until its own
  *   lookup lands.
  * @param hasPreviousEpisode there is an episode before this one ([PlayerSession.playPreviousEpisode]); false again as
@@ -259,7 +258,6 @@ data class QueueEntry(
  * @param subtitleSearch the server has subtitle search ([PlayerSession.searchSubtitles]: Plex).
  * @param fileInfo the server has the file's info ([PlayerSession.loadFileInfo]; not live).
  * @param rewindOnResumeSeconds a play after a pause first seeks back this far (`rewind_on_resume`), 0 off.
- * @param audioOffsetSeconds / [subtitleOffsetSeconds] the title's saved sync offsets, applied as the video opens.
  * @param notice the last message for the viewer ("Transcoding unavailable — playing original quality"), shown as the
  *   player's toast each time its serial changes; null before any.
  * @param choice a question for the viewer the player shows over the video until [PlayerSession.answerChoice]; null
@@ -284,7 +282,6 @@ data class SessionInfo(
     val resolving: Boolean = false,
     val opensPaused: Boolean = false,
     val episode: Boolean = false,
-    val trailer: Boolean = false,
     val nextEpisode: NextEpisode? = null,
     val hasPreviousEpisode: Boolean = false,
     val failure: PlaybackFailure? = null,
@@ -308,8 +305,6 @@ data class SessionInfo(
     val subtitleSearch: Boolean = false,
     val fileInfo: Boolean = false,
     val rewindOnResumeSeconds: Int = 0,
-    val audioOffsetSeconds: Double = 0.0,
-    val subtitleOffsetSeconds: Double = 0.0,
     val notice: SessionNotice? = null,
     val choice: SessionChoice? = null,
     val ended: Boolean = false,

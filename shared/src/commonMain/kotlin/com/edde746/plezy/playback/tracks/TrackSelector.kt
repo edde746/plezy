@@ -361,7 +361,6 @@ class TrackSelector(
 
         if (preferredSecondarySubtitle != null &&
             preferredSecondarySubtitle != PreferredSubtitle.Off &&
-            player.supportsSecondarySubtitles &&
             realSubtitles.isNotEmpty()
         ) {
             val secondary = secondarySubtitleMatch(realSubtitles, preferredSecondarySubtitle)
