@@ -1,5 +1,6 @@
 package com.edde746.plezy.jellyfin
 
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.livetv.CaptureBuffer
 import com.edde746.plezy.livetv.LiveProgramInfo
@@ -13,8 +14,11 @@ import com.edde746.plezy.plex.generateSessionIdentifier
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A tuned MediaBrowser channel: the one URL its negotiation settled on (direct play, direct stream or HLS transcode)
@@ -27,6 +31,11 @@ internal class JellyfinLiveTvPlaybackSession(
     private val channelKey: String,
     private val quality: TranscodeQualityPreset,
     private val resolution: LiveStreamResolution,
+    /**
+     * The early close of [resolution]'s live stream id: this session's own, once [recover] let the stream go, or the one
+     * of the session it replaced, when the server opened the same id again. One that failed is sent again at the end.
+     */
+    private var earlyClose: Deferred<Boolean>? = null,
 ) : LiveTvPlaybackSession {
     private val tracker = JellyfinLiveSessionTracker(
         playback,
@@ -47,35 +56,60 @@ internal class JellyfinLiveTvPlaybackSession(
     /** Heartbeats are best effort and learn nothing: always null. */
     override suspend fun reportTimeline(state: LiveTimelineState, positionMs: Long, durationMs: Long): LiveTimelineUpdate? = support.core.onRequests {
         tracker.report(channelKey, state, positionMs.milliseconds, durationMs.milliseconds)
+        if (state == LiveTimelineState.STOPPED) settleEarlyClose()
         null
     }
 
-    override suspend fun discard() = support.core.onRequests { support.release(resolution) }
+    override suspend fun discard() = support.core.onRequests {
+        support.release(resolution)
+        settleEarlyClose()
+    }
+
+    private fun settleEarlyClose() {
+        val close = earlyClose ?: return
+        earlyClose = null
+        resolution.liveStreamId?.let { support.closeAgainIfFailed(it, close) }
+    }
 
     /**
      * A transcode returns itself: reopening its HLS URL makes the server rebuild the job for the same play session. A
-     * direct session asked to drop [directStream] renegotiates a forced transcode; that opens its own live stream and
-     * the player adopts it without stop-reporting this one, so this session's stream is closed here. [directStreamAudio]
-     * has no lever beyond the transcode.
+     * direct session asked to drop [directStream] renegotiates a forced transcode. The server may open that under the
+     * same live stream id, and counts openings per id: this session's stream is closed first, and only once, so its
+     * reports no longer name it (a stop report that does closes it too). A server that doesn't answer the close in
+     * [CLOSE_WAIT] is asked for the transcode anyway. [directStreamAudio] has no lever beyond the transcode.
      */
     override suspend fun recover(directStream: Boolean, directStreamAudio: Boolean): LiveTvPlaybackSession? {
         if (resolution.playMethod == JellyfinLiveTvSupport.TRANSCODE || directStream) return this
         return support.onRequestsReleasingUntaken {
+            val liveStreamId = resolution.liveStreamId
+            // A recovery tried again (the tracker names no stream any more) closes only what the last one failed to.
+            val closeNow = tracker.liveStreamId != null || earlyClose?.let { it.isCompleted && !it.await() } == true
+            tracker.liveStreamId = null
+            if (closeNow) earlyClose = liveStreamId?.let(support::closeLiveStreamLater)
+            val close = earlyClose
+            val answered = close == null || withTimeoutOrNull(CLOSE_WAIT) { close.await() } != null
             val replacement = try {
-                support.resolveStream(channelKey, quality, forceTranscode = true)
+                val timeLimit = if (answered) MediaServerTimeouts.TUNE else MediaServerTimeouts.TUNE - CLOSE_WAIT
+                support.resolveStream(channelKey, quality, forceTranscode = true, timeLimit)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Live TV transcode renegotiation failed" }
                 null
             } ?: return@onRequestsReleasingUntaken null
-            resolution.liveStreamId?.let(support::closeLiveStreamLater)
-            JellyfinLiveTvPlaybackSession(support, playback, channelKey, quality, replacement)
+            if (replacement.liveStreamId != liveStreamId) settleEarlyClose()
+            // Null when this session was stopped meanwhile: the stop settled it.
+            val unsettled = earlyClose
+            earlyClose = null
+            JellyfinLiveTvPlaybackSession(support, playback, channelKey, quality, replacement, unsettled)
         }
     }
 
     private companion object {
         const val TAG = "JellyfinLiveTvSession"
+
+        /** How much of [MediaServerTimeouts.TUNE] a recovery spends waiting for the close. */
+        val CLOSE_WAIT = 10.seconds
     }
 }
 
@@ -89,7 +123,8 @@ internal class JellyfinLiveSessionTracker(
     private val playback: JellyfinPlayback,
     private val playSessionId: String,
     private val mediaSourceId: String?,
-    private val liveStreamId: String?,
+    /** Null once the stream was closed on its own: no report names it from then on. */
+    var liveStreamId: String?,
     private val playMethod: String?,
 ) {
     private val mutex = Mutex()
