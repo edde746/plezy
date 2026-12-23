@@ -41,9 +41,9 @@ final class HoldSpeedTests: PlezyUITestCase {
     }
 
     /// A seek, then playback on past it: the speed changes of a hold go on from where the playback is, not back to where
-    /// the seek went.
+    /// the seek went. Over `testVideo`, long enough to seek in.
     func testHoldAfterASeekPlaysOnFromWhereItWas() {
-        launchDev(arguments: playArguments)
+        launchDev(arguments: ["--url", Self.testVideo])
         let engine = require("player.engine", timeout: 60, "the player's engine probe")
         let gestures = require("player.gestures", timeout: 10, "the player's gestures probe")
         func position() -> Double { field("position", engine).flatMap(Double.init) ?? 0 }
@@ -52,7 +52,7 @@ final class HoldSpeedTests: PlezyUITestCase {
         if !element("player.playPause").isHittable { element("player.video").tap() }
         let scrub = require("player.scrub", timeout: 5, "the timeline")
         let total = (scrub.value as? String ?? "").split(separator: "/").last.map(Self.seconds) ?? 0
-        if total < 120 { return fail("the video is too short to seek in: \(scrub.value ?? "none")") }
+        if total < 120 { return fail("the timeline shows no length to seek in: \(scrub.value ?? "none")") }
         let target = total / 2
         scrub.coordinate(withNormalizedOffset: CGVector(dx: position() / total, dy: 0.5))
             .press(forDuration: 0.4, thenDragTo: scrub.coordinate(withNormalizedOffset: CGVector(dx: target / total, dy: 0.5)))
