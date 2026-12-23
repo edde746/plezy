@@ -142,13 +142,13 @@ class TrackerRatings internal constructor(
 
     private suspend fun cached(source: TrackerRatingsSource, title: RatingTitle): List<MediaRatingSource> {
         val key = Key(source.service, title)
-        lock.withLock {
-            cache.remove(key)?.takeIf { it.at.elapsedNow() < TTL }?.let { entry ->
-                cache[key] = entry
-                return entry.ratings
-            }
-        }
         return loads.run(key) {
+            lock.withLock {
+                cache.remove(key)?.takeIf { it.at.elapsedNow() < TTL }?.let { entry ->
+                    cache[key] = entry
+                    return@run entry.ratings
+                }
+            }
             source.ratings(title).mapNotNull { it.toMediaRating() }.also { ratings ->
                 lock.withLock {
                     cache[key] = Entry(ratings, timeSource.markNow())
