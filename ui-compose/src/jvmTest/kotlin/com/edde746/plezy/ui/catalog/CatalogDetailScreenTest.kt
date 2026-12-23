@@ -91,6 +91,7 @@ class CatalogDetailScreenTest {
         detail(
             FormFactor.TV,
             state().copy(
+                overview = LONG_OVERVIEW,
                 links = listOf(CatalogDetailLink(LINK, "https://www.themoviedb.org/movie/329865")),
                 library = copies(MOVIES, UHD),
                 cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks")),
@@ -148,16 +149,24 @@ class CatalogDetailScreenTest {
     /** On TV a press opens a long overview whole in a sheet, its text focused, and Down scrolls through it. */
     @Test
     fun aLongOverviewOpensInASheetThatDownScrollsOnTv() = runComposeUiTest {
-        val overview = (1..80).joinToString("\n") { "Line $it of the plot" }
-        detail(FormFactor.TV, state().copy(overview = overview))
+        detail(FormFactor.TV, state().copy(overview = LONG_OVERVIEW))
         press(Key.DirectionDown)
         assertEquals("catalogDetail.overview", probe.focused)
         press(Key.DirectionCenter)
-        val text = onNode(hasText(overview) and isFocused() and !hasClickAction())
+        val text = onNode(hasText(LONG_OVERVIEW) and isFocused() and !hasClickAction())
         val top = text.fetchSemanticsNode().positionInRoot.y
         press(Key.DirectionDown)
         text.assertIsFocused()
         assertTrue(text.fetchSemanticsNode().positionInRoot.y < top, "Down scrolls the overview")
+    }
+
+    /** An overview that shows whole is plain text: it takes no press, and the D-pad passes it. */
+    @Test
+    fun anOverviewThatFitsTakesNoFocusOrPress() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(library = copies(MOVIES)))
+        onNode(hasText("Linguist", substring = true) and hasClickAction()).assertDoesNotExist()
+        press(Key.DirectionDown)
+        onNode(button(MOVIES)).assertIsFocused()
     }
 
     /** A later lookup that adds a copy before the focused one and re-sorts the list leaves focus on the same copy. */
@@ -395,6 +404,7 @@ class CatalogDetailScreenTest {
         const val MOVIES = "Movies"
         const val UHD = "4K Movies"
         const val ANIME = "Anime"
+        val LONG_OVERVIEW = (1..80).joinToString("\n") { "Line $it of the plot" }
 
         /** More presses than any walk here takes. */
         const val MAX_STEPS = 10
