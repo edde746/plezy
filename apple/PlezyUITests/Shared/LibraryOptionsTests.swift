@@ -1247,7 +1247,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         require("libraries.alpha.Z", timeout: 30, "the alphabet index")
         steps.tvFocus([(.down, 2), (.right, 12)]) { steps.focused(prefix: "libraries.alpha.") }
-        proxy.hold(everyPathContaining: "NameStartsWith=")
+        proxy.hold(everyPathContaining: "/Items")
         XCUIRemote.shared.press(.down)
         XCTAssertNotNil(proxy.heldPath(within: 10), "the letter's films asked for")
         XCUIRemote.shared.press(.left)

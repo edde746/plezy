@@ -483,12 +483,15 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         // A scroll that ends with the view reports its end too: live refreshes wait for it.
         if dragging { settle() }
         stop()
+        // The view, on its way out, still asks where its focus goes, and has no items by then.
+        view.delegate = nil
         self.view = nil
         dataSource = nil
         props = nil
         environment = nil
         style = nil
         cardsToken = nil
+        ids = []
         cards = [:]
         missing = []
         #if os(tvOS)
