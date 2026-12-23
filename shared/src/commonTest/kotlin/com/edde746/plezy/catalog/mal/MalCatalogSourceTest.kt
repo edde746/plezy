@@ -342,11 +342,12 @@ class MalCatalogSourceTest {
         val h = harness()
         h.source.ensureWatchlistLoaded()
         h.requests.clear()
+        h.handlers += { json("""{"id":40028}""") }
         h.handlers += { json("""{"status":"plan_to_watch"}""") }
 
         h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 40028))
 
-        val request = h.requests.single()
+        val request = h.requests.last()
         assertEquals("PUT", request.method)
         assertEquals("/v2/anime/40028/my_list_status", request.path)
         assertEquals(mapOf("status" to "plan_to_watch"), request.form())
@@ -354,15 +355,29 @@ class MalCatalogSourceTest {
     }
 
     @Test
+    fun addLeavesAnEntryWithAnotherStatusAlone() = runTest {
+        val h = harness()
+        h.source.ensureWatchlistLoaded()
+        h.requests.clear()
+        h.handlers += { listStatus("completed") }
+
+        assertFailsWith<Exception> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 40028)) }
+
+        assertEquals(listOf("GET"), h.requests.map { it.method })
+        assertEquals(false, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 40028)))
+    }
+
+    @Test
     fun addResolvesAMalIdFromExternalIdsWhenMissing() = runTest {
         val h = harness()
         h.source.ensureWatchlistLoaded()
         h.requests.clear()
+        h.handlers += { listStatus("plan_to_watch") }
         h.handlers += { json("""{"status":"plan_to_watch"}""") }
 
         h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(tvdb = 267440))
 
-        assertEquals("/v2/anime/16498/my_list_status", h.requests.single().path)
+        assertEquals("/v2/anime/16498/my_list_status", h.requests.last().path)
     }
 
     @Test

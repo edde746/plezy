@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.catalog
 
 import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.catalog.youTubeAppUrl
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.explore.CatalogSourcesState
@@ -110,7 +111,7 @@ class CatalogItemMenu(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Catalog menu watchlist update failed for ${item.identityKey}" }
-            T.explore.watchlistUpdateFailed
+            watchlistFailureText(e)
         } finally {
             wanted.remove(key)
         }

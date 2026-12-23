@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.mal
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogAudience
 import com.edde746.plezy.catalog.CatalogBroadcast
@@ -160,6 +161,8 @@ internal class MalCatalogSource(
     override suspend fun performWatchlistMutation(kind: MediaKind, ids: CatalogItemIds, add: Boolean) {
         val malId = checkNotNull(ids.mal)
         if (add) {
+            // Setting the status would overwrite one the title already has (watching, completed).
+            listStatus(malId)?.let { if (it != PLAN_TO_WATCH) throw AlreadyOnListException(it) }
             api.put("/anime/$malId/my_list_status", ApiBody.form(listOf("status" to PLAN_TO_WATCH)))
             return
         }
