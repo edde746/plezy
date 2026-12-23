@@ -289,7 +289,7 @@ final class DownloadsTests: PlezyUITestCase {
         let album = "Sine Album"
         launchDev(arguments: [
             "--dev-open", "downloads",
-            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-server", Self.testServer,
             "--dev-download", album.replacingOccurrences(of: " ", with: "_"),
         ])
         opened()

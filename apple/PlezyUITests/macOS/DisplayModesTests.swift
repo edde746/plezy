@@ -35,11 +35,12 @@ final class DisplayModesTests: PlezyUITestCase {
     }
 
     /// Leaving full screen during the display switch delay puts the display back at once, not once the delay has run out.
-    /// The video is `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`) on `PLEZY_SERVER` (`--dev-server`'s value).
+    /// The video is `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`) on the test server.
     func testLeavingFullScreenDuringTheSwitchDelayRestoresTheDisplay() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"] else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        let server = Self.testServer
+        guard let play = env["PLEZY_PLAY"] else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
         launchDev(
             settings: ["match_refresh_rate=true", "display_switch_delay=10"],

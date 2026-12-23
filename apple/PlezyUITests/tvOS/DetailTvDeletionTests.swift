@@ -51,10 +51,10 @@ final class DetailTvDeletionTests: PlezyUITestCase {
 
     /// Maestro Show's page through a proxy, focus on an episode.
     private func proxiedShow() throws -> ServerProxy {
-        let upstream = try XCTUnwrap(ServerProxy.upstream(of: Self.server))
-        let proxy = try XCTUnwrap(ServerProxy(upstream: upstream), "no proxy on the loopback in front of \(Self.server)")
+        let upstream = try XCTUnwrap(ServerProxy.upstream(of: Self.testServer))
+        let proxy = try XCTUnwrap(ServerProxy(upstream: upstream), "no proxy on the loopback in front of \(Self.testServer)")
         addTeardownBlock { proxy.stop() }
-        launchDev(arguments: ["--dev-server", proxy.server(for: Self.server), "--dev-open-item", "Maestro_Show"])
+        launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open-item", "Maestro_Show"])
         require("detail.play", timeout: 90, "the show's Play")
         if !waitUntil(40, { !self.episodes().isEmpty }) { fail("the show lists no episode") }
         if !waitUntil(10, { self.focusedId == "detail.play" }) { fail("Play has no focus as the page shows") }

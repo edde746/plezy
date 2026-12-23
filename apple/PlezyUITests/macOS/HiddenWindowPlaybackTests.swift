@@ -2,13 +2,14 @@ import IOKit.pwr_mgt
 import XCTest
 
 /// A video that starts in a minimized window lets the display sleep until the window is back: `PLEZY_PLAY`
-/// (`--dev-play`'s `<server>:<item>`) of `PLEZY_SERVER` (`--dev-server`'s value, a Jellyfin) opens once its item is
+/// (`--dev-play`'s `<server>:<item>`) of the test server (a Jellyfin) opens once its item is
 /// answered, which `ServerProxy` holds until the window is in the Dock.
 final class HiddenWindowPlaybackTests: PlezyUITestCase {
     func testAVideoStartingInAMinimizedWindowLetsTheDisplaySleep() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"], let item = play.split(separator: ":").last else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        let server = Self.testServer
+        guard let play = env["PLEZY_PLAY"], let item = play.split(separator: ":").last else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
         guard let upstream = ServerProxy.upstream(of: server), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy in front of \(server)")

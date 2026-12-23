@@ -1,16 +1,17 @@
 import XCTest
 
 /// The player's orientation on an iPhone held upright, with the rotation lock on (its default) and off. The videos are Codec
-/// samples of the test server `PLEZY_SERVER` (`--dev-server`'s value): `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`,
+/// samples of the test server: `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`,
 /// percent-encoded) plays first, and `PLEZY_REPLACE` (a `plezy://play` link, percent-encoded) replaces it.
 final class PlayerOrientationTests: PlezyUITestCase {
     /// A link opened over a playing video replaces it: the player stays in landscape, and leaving it turns the app back.
     func testAReplacedPlaybackKeepsThePlayerInLandscape() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad's window keeps its shape")
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding,
+        let server = Self.testServer
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding,
               let link = env["PLEZY_REPLACE"]?.removingPercentEncoding.flatMap(URL.init(string:)) else {
-            throw XCTSkip("PLEZY_SERVER, PLEZY_PLAY and PLEZY_REPLACE name the server and the two videos")
+            throw XCTSkip("PLEZY_PLAY and PLEZY_REPLACE name the two videos")
         }
         launchDev(arguments: ["--dev-server", server, "--dev-play", play])
         let engine = require("player.engine", timeout: 60, "the player's engine probe")
@@ -36,9 +37,10 @@ final class PlayerOrientationTests: PlezyUITestCase {
     func testAnUnlockedPlayerStaysUpright() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad's window keeps its shape")
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding,
+        let server = Self.testServer
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding,
               let link = env["PLEZY_REPLACE"]?.removingPercentEncoding.flatMap(URL.init(string:)) else {
-            throw XCTSkip("PLEZY_SERVER, PLEZY_PLAY and PLEZY_REPLACE name the server and the two videos")
+            throw XCTSkip("PLEZY_PLAY and PLEZY_REPLACE name the two videos")
         }
         launchDev(arguments: ["--dev-setting", "rotation_locked=false", "--dev-server", server, "--dev-play", play])
         let engine = element("player.engine")
