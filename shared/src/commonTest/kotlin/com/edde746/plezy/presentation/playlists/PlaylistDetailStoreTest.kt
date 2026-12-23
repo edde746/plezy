@@ -378,6 +378,27 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun aDeletedItemNoLongerCountsBeforeTheRowsAreReadAgainOrWhenThatFails() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        server.pageGate = gate
+        server.failAt = 0
+        val gone = server.entries[0]
+        server.entries = server.entries.drop(1)
+        deletions.notifyDeletedItem(gone)
+        advanceUntilIdle()
+        store.playFrom(0)
+        assertEquals(false to 0, plays.last())
+        gate.complete(Unit)
+        advanceUntilIdle()
+        store.playFrom(1)
+        assertEquals(false to 1, plays.last())
+        assertTrue(store.state.value.editable)
+    }
+
+    @Test
     fun aDeletedDownloadLeavesThePlaylistAndAMoveInItAlone() = runTest {
         server.entries = entries(3)
         val store = store()
@@ -449,6 +470,9 @@ class PlaylistDetailStoreTest {
         var playlist = MediaPlaylist("pl-1", BackendKind.PLEX, "Mix", "video", serverId = "plex")
         var entries: List<MediaItem> = emptyList()
         var failAt: Int? = null
+
+        /** Holds each page until it completes. */
+        var pageGate: CompletableDeferred<Unit>? = null
         val pageStarts = mutableListOf<Int>()
         val moves = mutableListOf<Triple<String, Int, String?>>()
         val removed = mutableListOf<String>()
@@ -460,6 +484,7 @@ class PlaylistDetailStoreTest {
         override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
             val from = start ?: 0
             pageStarts += from
+            pageGate?.await()
             if (from == failAt) throw IllegalStateException("500")
             return LibraryPage(entries.drop(from).take(size ?: entries.size), entries.size, from)
         }

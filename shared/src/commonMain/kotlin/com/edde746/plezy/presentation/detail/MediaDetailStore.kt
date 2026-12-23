@@ -1163,6 +1163,7 @@ class MediaDetailStore(
         if (source != null) return readDownloads(source)
         val moved = itemId in event.parentChain || allSeasons.any(event::isOrHolds) || pagers.values.any { it.holds(event::isOrHolds) }
         withRemoved { onDeletion(event) }
+        for (pager in pagers.values) pager.drop(event::isOrHolds)
         if (moved) reload()
     }
 

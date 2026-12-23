@@ -1286,9 +1286,9 @@ class AppSession(
                     onServerRatingChanged = { itemUpdated(item) },
                     onServerFavoriteChanged = { itemUpdated(item) },
                 )
-                closeRatingSheet()
                 // The profile switched while the sheet opened: it was the last one's.
                 if (profiles.active.value?.id != profileId) return@RateMenuEntries store.release()
+                closeRatingSheet()
                 mutableRatingSheet.value = OpenRatingSheet(store, item.backend)
             },
             WatchlistMenuEntries(

@@ -242,6 +242,17 @@ internal class AppendPager<T>(
     /** Whether a row, listed or [hidden], is one [matches] names. */
     fun holds(matches: (T) -> Boolean): Boolean = rows.any(matches)
 
+    /** Takes out the rows [gone] names, listed or [hidden], which the server no longer has; true when there were some. */
+    fun drop(gone: (T) -> Boolean): Boolean {
+        val kept = rows.filterNot(gone)
+        if (kept.size == rows.size) return false
+        count -= rows.size - kept.size
+        rows = kept
+        list()
+        onChange()
+        return true
+    }
+
     /** Swaps rows for newer ones of the same items. */
     fun update(change: (List<T>) -> List<T>) {
         rows = change(rows)
@@ -291,10 +302,8 @@ internal fun AppendPager<MediaItem>.onRemoval(removed: RemovedItems, event: Remo
  */
 internal fun AppendPager<MediaItem>.onDeletion(removed: RemovedItems, event: DeletionEvent): Boolean {
     if (event.isDownloadOnly) return false
-    val listed = holds(event::isOrHolds)
     removed.onDeletion(event)
-    refilter()
-    return listed
+    return drop(event::isOrHolds)
 }
 
 /** Follows the marks the app knows ([WatchStateStore]): those the server took go into the rows, then [onChanged]. */
