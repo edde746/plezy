@@ -151,7 +151,7 @@ class ExploreStoreTest {
         h.show(source)
         runCurrent()
 
-        assertEquals(ExploreBody.Failed("watchlist failed"), h.body)
+        assertEquals(ExploreBody.Failed(T.errors.unableToLoad(isolate(source.displayName))), h.body)
     }
 
     @Test
