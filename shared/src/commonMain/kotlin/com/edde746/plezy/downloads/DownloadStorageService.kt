@@ -208,9 +208,13 @@ class DownloadStorageService(
     fun getVideoFilePath(serverId: ServerId, ratingKey: String, extension: String): String =
         LocalPath.join(getMediaDirectory(serverId, ratingKey), "video.$extension")
 
-    /** `<downloads>/<serverId>/<itemId>/subtitles`, created. */
+    /** `<downloads>/<serverId>/<itemId>/subtitles`. Not created here. */
+    fun itemSubtitlesDirectoryPath(serverId: ServerId, ratingKey: String): String =
+        LocalPath.join(getDownloadsDirectory(), *itemComponents(serverId.value, ratingKey).toTypedArray(), "subtitles")
+
+    /** [itemSubtitlesDirectoryPath], created. */
     fun getSubtitlesDirectory(serverId: ServerId, ratingKey: String): String =
-        ensureDirectoryExists(LocalPath.join(getMediaDirectory(serverId, ratingKey), "subtitles"))
+        ensureDirectoryExists(itemSubtitlesDirectoryPath(serverId, ratingKey))
 
     fun getSubtitlePath(serverId: ServerId, ratingKey: String, trackId: Int, extension: String): String =
         LocalPath.join(getSubtitlesDirectory(serverId, ratingKey), "$trackId.$extension")
@@ -221,7 +225,7 @@ class DownloadStorageService(
      * one file's sidecars are never offered while another plays. Not created here.
      */
     fun getPartSubtitlesDirectory(serverId: ServerId, ratingKey: String, partIndex: Int): String =
-        LocalPath.join(getDownloadsDirectory(), *itemComponents(serverId.value, ratingKey).toTypedArray(), "subtitles", "part${partIndex + 1}")
+        LocalPath.join(itemSubtitlesDirectoryPath(serverId, ratingKey), "part${partIndex + 1}")
 
     /**
      * The path (or bare name) of file [partIndex] (0-based, above 0) of an item stacked across several files, beside

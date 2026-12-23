@@ -75,9 +75,14 @@ internal class DownloadFileDeleter(
                 else -> Log.w(TAG) { "Unknown type for deletion: ${item.kind}" }
             }
         }
-        // Scrub previews live in app storage by item, whatever the download's layout.
-        guarded("Error deleting scrub previews", warn = true) {
+        // Scrub previews, and the subtitles of a document tree's video, live in app storage by item.
+        guarded("Error deleting scrub previews and subtitles", warn = true) {
             for (key in listOf(ratingKey) + children.orEmpty().map { it.rating_key }) {
+                val subtitles = storage.itemSubtitlesDirectoryPath(serverId, key)
+                if (files.deleteRecursively(subtitles)) {
+                    Log.i(TAG) { "Deleted subtitles: $subtitles" }
+                    cleanupEmptyParentDirectories(LocalPath.dirname(subtitles))
+                }
                 if (files.deleteRecursively(storage.getScrubPreviewsDirectory(serverId, key))) Log.i(TAG) { "Deleted scrub previews of $key" }
             }
         }

@@ -509,7 +509,7 @@ class DownloadManagerServiceStackedTest {
     }
 
     @Test
-    fun `SAF deletion removes every stored document and the subtitle folder of each later file`() = runTest {
+    fun `SAF deletion removes every stored document and the subtitle folder of each file`() = runTest {
         harness = DmsHarness.create(DocumentTreeFake.ROOT_URI)
         val movie = testMediaItem("movie-1", MediaKind.MOVIE, "srv", title = "Movie", year = 2000)
         harness.putPlexMetadata("srv", "movie-1", plexFields("ratingKey" to "movie-1", "type" to "movie", "title" to "Movie", "year" to 2000))
@@ -525,13 +525,14 @@ class DownloadManagerServiceStackedTest {
         harness.library.updateAdditionalPartPaths(movie.globalKey, uris.drop(1))
         val partSubtitles = listOf(1, 2).map { harness.storage.getPartSubtitlesDirectory(ServerId("srv"), "movie-1", it) }
         partSubtitles.forEach { writeFile(LocalPath.join(it, "9.srt"), "subtitle") }
+        writeFile(harness.storage.getSubtitlePath(ServerId("srv"), "movie-1", 9, "srt"), "subtitle")
         val manager = harness.manager(safStorage = fake)
 
         manager.deleteDownload(movie.globalKey)
 
         assertNull(harness.library.getDownloadedMedia(movie.globalKey))
         uris.forEach { assertFalse(fake.existsNow(it), it) }
-        partSubtitles.forEach { assertFalse(exists(it), it) }
+        assertFalse(exists(LocalPath.join(harness.storage.getDownloadsDirectory(), "srv")), "the item's own folder, its first file's subtitles in it, goes too")
     }
 
     @Test
