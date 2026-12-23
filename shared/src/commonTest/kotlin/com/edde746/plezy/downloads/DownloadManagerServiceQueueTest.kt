@@ -18,6 +18,8 @@ import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
@@ -334,6 +336,57 @@ class DownloadManagerServiceQueueTest {
         assertEquals(COMPLETED.code, row()?.status)
         assertEquals(stored, row()?.video_file_path)
         assertNull(harness.library.getNextQueueItem())
+    }
+
+    /** Deletes the download while its first subtitle is on its way; [start] gets it there. */
+    private suspend fun CoroutineScope.deleteDuringSubtitles(manager: DownloadManagerService, requestStarted: CompletableDeferred<Unit>, start: suspend () -> Unit) {
+        val log = manager.progressLog(this)
+        start()
+        requestStarted.await()
+        val video = harness.storage.ensureAbsolutePath(row()!!.video_file_path!!)
+
+        real { manager.deleteDownload(globalKey) }
+        harness.idle()
+
+        assertNull(row())
+        assertTrue(queueRows().isEmpty())
+        assertFalse(COMPLETED in log.events.map { it.status }, "nothing reports the deleted download again")
+        assertFalse(exists(harness.storage.sidecarSubtitlesDirectoryPath(video)))
+    }
+
+    @Test
+    fun `a download deleted while its subtitles download stays gone`() = runTest {
+        fixture()
+        val requestStarted = CompletableDeferred<Unit>()
+        val server = ScriptedSubtitleServer(gate = CompletableDeferred(), requestStarted = requestStarted)
+        val client = backend { DownloadResolution("https://example.test/video", externalSubtitles = twoSubtitles) }
+        seedCompleting(downloadSubtitles = true)
+        val downloader = FakeNativeDownloader()
+        val manager = harness.manager({ _, _ -> client }, downloader, http = server.client)
+        val task = downloadTask("current-task", globalKey)
+        downloader.holds(task)
+        harness.start(manager, downloader)
+
+        backgroundScope.deleteDuringSubtitles(manager, requestStarted) {
+            real { downloader.callbacks.onStatus(TaskStatusUpdate(task, TaskStatus.COMPLETE)) }
+        }
+    }
+
+    @Test
+    fun `a download deleted during its supplementary repair ends the repair for it alone`() = runTest {
+        fixture()
+        val requestStarted = CompletableDeferred<Unit>()
+        val server = ScriptedSubtitleServer(gate = CompletableDeferred(), requestStarted = requestStarted)
+        val client = backend { DownloadResolution("https://example.test/video", externalSubtitles = twoSubtitles) }
+        seedCompletedPending(downloadSubtitles = true)
+        val manager = harness.manager({ _, _ -> client }, http = server.client)
+        lateinit var repair: Deferred<Unit>
+
+        backgroundScope.deleteDuringSubtitles(manager, requestStarted) {
+            repair = async { real { manager.repairPendingSupplementaryDownloads() } }
+        }
+
+        repair.await()
     }
 
     @Test

@@ -59,8 +59,11 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -151,6 +154,9 @@ class DownloadManagerService internal constructor(
 
     private val pendingDownloadContext = mutableMapOf<String, DownloadContext>()
     private var supplementaryRepair: Deferred<Unit>? = null
+
+    /** The running supplementary downloads: cancelling or deleting their download ends them first. */
+    private val supplementaryDownloads = mutableMapOf<String, Deferred<Pair<Boolean, Boolean>>>()
     private var offlineSource: OfflineModeSource? = null
     private var downloaderInitialized = false
     private var loggedUnsupported = false
@@ -1565,7 +1571,7 @@ class DownloadManagerService internal constructor(
                         globalKey, item, client, isRepair = false, downloadArtwork, downloadSubtitles, existingCheck, ctx?.showYear,
                         partPaths = recorded?.let(::partPathsOf) ?: listOf(storedPath),
                         preresolvedSubtitles = ctx?.subtitlesPerPart,
-                    )
+                    ) ?: return
                     artworkSettled = settled.first
                     subtitlesSettled = settled.second
                 }
@@ -1659,7 +1665,8 @@ class DownloadManagerService internal constructor(
 
     /**
      * Best-effort artwork, chapter thumbnails, scrub previews and subtitles for a stored video; returns whether each
-     * half (artwork with the previews, subtitles) settled so the caller can keep the rest pending.
+     * half (artwork with the previews, subtitles) settled so the caller can keep the rest pending. Null when the
+     * download was cancelled or deleted meanwhile ([withCancellation]).
      */
     private suspend fun runSupplementaryDownloads(
         globalKey: String,
@@ -1672,6 +1679,33 @@ class DownloadManagerService internal constructor(
         showYear: Int?,
         partPaths: List<String?>,
         preresolvedSubtitles: List<List<DownloadSubtitleSpec>>? = null,
+    ): Pair<Boolean, Boolean>? {
+        if (isCancelledOrDeleted(globalKey) || globalKey in cancellingKeys) return null
+        val work = scope.async {
+            fetchSupplementaryFiles(globalKey, item, client, isRepair, downloadArtwork, downloadSubtitles, record, showYear, partPaths, preresolvedSubtitles)
+        }
+        supplementaryDownloads[globalKey] = work
+        return try {
+            work.await()
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } finally {
+            if (supplementaryDownloads[globalKey] === work) supplementaryDownloads -= globalKey
+        }
+    }
+
+    private suspend fun fetchSupplementaryFiles(
+        globalKey: String,
+        item: MediaItem,
+        client: MediaBackend,
+        isRepair: Boolean,
+        downloadArtwork: Boolean,
+        downloadSubtitles: Boolean,
+        record: Downloaded_media?,
+        showYear: Int?,
+        partPaths: List<String?>,
+        preresolvedSubtitles: List<List<DownloadSubtitleSpec>>?,
     ): Pair<Boolean, Boolean> {
         var artworkSettled = !downloadArtwork
         if (downloadArtwork) {
@@ -1948,7 +1982,7 @@ class DownloadManagerService internal constructor(
                 val (artworkSettled, subtitlesSettled) = runSupplementaryDownloads(
                     globalKey, item, client, isRepair = true, queueItem.download_artwork, queueItem.download_subtitles, record, showYear,
                     partPaths = partPathsOf(record),
-                )
+                ) ?: continue
                 if (artworkSettled && subtitlesSettled) {
                     database.removeFromQueue(globalKey)
                 } else {
@@ -2059,8 +2093,8 @@ class DownloadManagerService internal constructor(
     }
 
     /**
-     * Runs [body] with [globalKey] marked cancelling, after detaching and cancelling the row's task and discarding what
-     * its failed tasks kept.
+     * Runs [body] with [globalKey] marked cancelling, after detaching and cancelling the row's task, ending its
+     * supplementary downloads (no file lands behind a deletion) and discarding what its failed tasks kept.
      */
     private suspend fun withCancellation(globalKey: String, reason: String, body: suspend () -> Unit) {
         cancellingKeys += globalKey
@@ -2070,6 +2104,7 @@ class DownloadManagerService internal constructor(
             stopServerTranscode(globalKey, taskId)
             database.updateBgTaskId(globalKey, null)
             cancelNativeTasksForGlobalKey(globalKey, includeTaskId = taskId, reason = reason)
+            supplementaryDownloads[globalKey]?.cancelAndJoin()
             discardFailedTasks(globalKey, failedTasks(globalKey))
             pendingDownloadContext.remove(globalKey)
             body()
