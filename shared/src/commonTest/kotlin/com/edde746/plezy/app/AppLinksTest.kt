@@ -9,6 +9,8 @@ import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.jellyfin
 import com.edde746.plezy.profiles.stored
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.strings.T
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -47,6 +49,15 @@ class AppLinksTest {
         runCurrent()
         assertEquals(1, platform.playbacks.size)
         assertNull(app.links.message.value)
+        app.close()
+    }
+
+    @Test
+    fun `a link whose profile switch fails says so`() = runTest {
+        val (app, _) = app(active = "a")
+        app.links.open("plezy://open?profile=Ben")
+        assertEquals(T.errors.failedToSwitchProfile("Ben"), app.links.message.filterNotNull().first())
+        assertEquals("a", app.profiles.active.value?.id)
         app.close()
     }
 }

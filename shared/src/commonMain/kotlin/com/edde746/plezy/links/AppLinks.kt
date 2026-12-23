@@ -4,6 +4,7 @@ import com.edde746.plezy.app.AppServers
 import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
+import com.edde746.plezy.presentation.onboarding.profileSwitchFailure
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.servers.OfflineWatchDownloads
@@ -81,7 +82,9 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
             override suspend fun switchTo(profile: Profile): Boolean {
                 stopPlayback()
                 val prompt = profiles.pinPrompt ?: { _, _ -> null }
-                return profiles.switchProfile(profile, prompt) == ProfileSwitchResult.SWITCHED
+                val result = profiles.switchProfile(profile, prompt)
+                profileSwitchFailure(result, profile)?.let(::report)
+                return result == ProfileSwitchResult.SWITCHED
             }
 
             override suspend fun awaitScreens(profileId: String) = screensFor(profileId)

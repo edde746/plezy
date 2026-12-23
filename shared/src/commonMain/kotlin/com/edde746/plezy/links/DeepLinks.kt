@@ -204,6 +204,7 @@ class DeepLinks(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Switching to ${profile.id} failed" }
+                report(T.errors.failedToSwitchProfile(profile.displayName))
             } finally {
                 switching = false
             }
