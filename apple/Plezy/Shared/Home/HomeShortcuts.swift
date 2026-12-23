@@ -234,11 +234,12 @@ private struct ServerTasksPanel: View {
             #if os(tvOS)
             ScrollView(.vertical) { content(unit) }
             #else
-            ViewThatFits(in: .vertical) {
-                content(unit)
-                ScrollView(.vertical) { content(unit) }
-            }
-            .frame(maxHeight: 360 * unit)
+            // As tall as the tasks whatever the popover proposes: macOS 26 kept the height it opened with, Loading…'s,
+            // when the content could do with less.
+            ScrollView(.vertical) { content(unit) }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 360 * unit)
+                .fixedSize(horizontal: false, vertical: true)
             #endif
         }
         #if os(tvOS)

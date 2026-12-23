@@ -5,7 +5,7 @@ import SwiftUI
 /// system dismisses the sheet of a copy it lets go, which reads as the user closing it (a Trakt sign-in cancelled a
 /// second after its code showed). Each copy claims the store as it appears (`claim`) and gives it up as it goes
 /// (`release`); the copy that appeared last of those still there presents (`holds`). Elsewhere a screen has one copy,
-/// which holds its store while it shows.
+/// which holds its store while it shows. Live TV shows until its last copy goes (`LiveTvScreenView`).
 @MainActor
 @Observable
 final class SolePresenter {
@@ -20,10 +20,13 @@ final class SolePresenter {
         copies[key, default: []].append(copy)
     }
 
-    func release(_ store: AnyObject, by copy: UUID) {
+    /// Whether no copy is left.
+    @discardableResult
+    func release(_ store: AnyObject, by copy: UUID) -> Bool {
         let key = ObjectIdentifier(store)
         copies[key]?.removeAll { $0 == copy }
         if copies[key]?.isEmpty == true { copies[key] = nil }
+        return copies[key] == nil
     }
 
     func holds(_ store: AnyObject, _ copy: UUID) -> Bool {
