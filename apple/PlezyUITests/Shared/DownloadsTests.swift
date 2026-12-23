@@ -10,7 +10,8 @@ import XCTest
 ///   Libraries' view menu lists no Downloads; a session started offline lands on it;
 /// - a movie and a season downloaded from the dev Jellyfin server (`--dev-download`, `PLEZY_JELLYFIN` overriding the
 ///   server's address; `_` stands for a space in its titles) shown completed in Manage's tree, the show opened down to
-///   its episodes, and in the Movies and TV Shows tabs (TV Shows also grouped by Episodes); then the device offline (the
+///   its episodes, and in the Movies and TV Shows tabs (TV Shows also grouped by Episodes), whose filters Cancel drops
+///   and Apply applies; then the device offline (the
 ///   session's `offline` switch: the network reported gone and every request of the app failing) with its downloads
 ///   still there, its episodes, and back online;
 /// - an album downloaded, its header in the Music tab opening its screen;
@@ -237,6 +238,21 @@ final class DownloadsTests: PlezyUITestCase {
         if !waitUntil(5, { (unwatched.value as? String) == "No" }) { fail("the Unwatched menu didn't pick No") }
         #else
         press(unwatched)
+        // Let the stepped filter and the sheet settle before the screenshot.
+        Thread.sleep(forTimeInterval: 1)
+        shot("downloads movies filters edited")
+        press(require("downloads.filters.library", "the filters' Library"))
+        require("downloads.filters.all", "the Library page's All")
+        Thread.sleep(forTimeInterval: 1)
+        shot("downloads movies filters library page")
+        app.navigationBars.buttons.firstMatch.tap()
+        // Cancel drops the edits; the tab behind the sheet hasn't changed.
+        press(require("downloads.filters.cancel", "the filters' Cancel"))
+        if !sheet.waitForNonExistence(timeout: 5) { fail("the filters sheet stays after Cancel") }
+        if element("downloads.filters").label.contains("1") { fail("Cancel applied the Unwatched filter") }
+        press(element("downloads.filters"))
+        press(require("downloads.filters.unwatched", "the filters' Unwatched"))
+        press(unwatched)
         #endif
         let clearAll = require("downloads.filters.clearAll", "the filters' Clear all")
         // Lets the stepped filter and the sheet settle before the screenshot.
@@ -455,16 +471,12 @@ final class DownloadsTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
-    /// Closes the open sheet: its Close where it shows one, else a swipe down (iPhone); Escape on the Mac.
+    /// Closes the open filters, applying them: Apply on iPhone and iPad, Escape on the Mac.
     private func closeSheet() {
         #if os(macOS)
         app.typeKey(.escape, modifierFlags: [])
         #else
-        if element("sheet.close").exists {
-            press(element("sheet.close"))
-        } else {
-            element("downloads.filtersSheet").swipeDown(velocity: .fast)
-        }
+        press(require("downloads.filters.apply", "the filters' Apply"))
         #endif
     }
 
