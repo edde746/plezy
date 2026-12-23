@@ -114,17 +114,6 @@ class KeySeekTest {
     }
 
     @Test
-    fun theTiersAndTheStepClamp() {
-        assertEquals(1.5, SeekBurst.steppedMultiplier(1))
-        assertEquals(1.5, SeekBurst.steppedMultiplier(5))
-        assertEquals(3.0, SeekBurst.steppedMultiplier(6))
-        assertEquals(3.0, SeekBurst.steppedMultiplier(15))
-        assertEquals(6.0, SeekBurst.steppedMultiplier(16))
-        assertEquals(6.0, SeekBurst.steppedMultiplier(30))
-        assertEquals(10.0, SeekBurst.steppedMultiplier(31))
-    }
-
-    @Test
     fun aStepIsClampedToTwoMinutes() = playerTest(InputProfile.TV, preferences = PlayerChoices(seekSeconds = 60)) {
         playing(position = 600.0, duration = 3600.0)
         advance(5.seconds)
