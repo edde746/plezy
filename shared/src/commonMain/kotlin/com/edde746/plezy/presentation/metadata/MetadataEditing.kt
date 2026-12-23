@@ -172,11 +172,11 @@ class MetadataEditing(
 
     /** The editor's store of [route], kept while the route is on a stack. */
     fun editor(route: Route.MetadataEdit): MetadataEditStore? =
-        navigator.retain(route, KEY, { MetadataEditStore(route, deps, activeProfile()?.id, scope) }, MetadataEditStore::close)
+        navigator.retain(route, { MetadataEditStore(route, deps, activeProfile()?.id, scope) }, MetadataEditStore::close)
 
     /** The match screen's store of [route], kept while the route is on a stack. */
     fun match(route: Route.PlexMatch): PlexMatchStore? =
-        navigator.retain(route, KEY, { PlexMatchStore(route, deps, scope) }, PlexMatchStore::close)
+        navigator.retain(route, { PlexMatchStore(route, deps, scope) }, PlexMatchStore::close)
 
     /** Clears [item]'s Plex match, after the user confirmed ([UnmatchConfirm]); says how it went. */
     fun unmatch(item: MediaItem) {
@@ -200,7 +200,6 @@ class MetadataEditing(
     }
 
     private companion object {
-        const val KEY = "metadata"
         const val TAG = "MetadataEditing"
     }
 }

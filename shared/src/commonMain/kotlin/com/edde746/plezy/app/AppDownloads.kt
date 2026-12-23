@@ -197,7 +197,7 @@ class AppDownloads internal constructor(
         }
         controller.setOfflineSource(servers.offlineMode)
         diagnostics.bindActivitySource(controller::downloadActivitySnapshot)
-        scope.launch { servers.profiles.active.map { it?.id }.distinctUntilChanged().collect(controller::setActiveProfileId) }
+        scope.launch { servers.profiles.activeId.collect(controller::setActiveProfileId) }
         scope.launch {
             controller.onConnectivityChanged(servers.connectivity.check())
             servers.connectivity.changes.collect(controller::onConnectivityChanged)

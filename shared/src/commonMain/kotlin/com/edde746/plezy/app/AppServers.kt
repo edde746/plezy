@@ -17,6 +17,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.plex.PlexServer
+import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.output.VideoCapabilities
 import com.edde746.plezy.playback.source.CachedPlaybackMetadata
 import com.edde746.plezy.playback.output.VideoCodec
@@ -93,7 +94,7 @@ import kotlin.time.Duration
  * changes reach the manager through [AppGraph.network]; the interface language reaches the Plex clients' metadata.
  *
  * @param downloads what offline watch state reads of the downloads.
- * @param trackers where watched marks are mirrored to (Trakt, MyAnimeList, …): the active profile's trackers.
+ * @param trackerMarks where watched marks are mirrored to (Trakt, MyAnimeList, …): the active profile's trackers.
  * @param profileTrackers each profile's own trackers, for the offline watch sync's work that outlives a profile switch.
  * @param startupProfile / [settleStartupProfile] the profile a launch link names, which the profiles' start activates
  *   ([ProfileServices.start]).
@@ -102,7 +103,7 @@ class AppServers internal constructor(
     private val graph: AppGraph,
     platform: AppPlatform,
     downloads: OfflineWatchDownloads,
-    trackers: TrackerWatchMarks,
+    internal val trackerMarks: TrackerWatchMarks,
     profileTrackers: ProfileTrackerWatchMarks,
     private val startupProfile: (List<Profile>) -> Profile? = { null },
     private val settleStartupProfile: (applied: Boolean) -> Unit = {},
@@ -196,6 +197,10 @@ class AppServers internal constructor(
     val hiddenLibraries: HiddenLibrariesStore
 
     val offlineWatchSync: OfflineWatchSyncService
+
+    /** Where playbacks leave the progress no server took: [offlineWatchSync]'s queue. */
+    internal val offlineProgress: OfflineProgressQueue
+
     val offlineWatch: OfflineWatchProvider
 
     /** The user's watched and unwatched marks. */
@@ -260,6 +265,9 @@ class AppServers internal constructor(
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
             timeSource = graph.timeSource,
         )
+        offlineProgress = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
+            offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
+        }
         offlineWatch = OfflineWatchProvider(
             syncService = offlineWatchSync,
             downloads = downloads,
@@ -268,7 +276,7 @@ class AppServers internal constructor(
             specialsOrdering = { specialsOrdering.value },
             autoRemoveWatchedDownloads = { autoRemoveWatchedDownloads.value },
         )
-        watchActions = WatchActions(manager, offlineMode, offlineWatch, watchStates, trackers, scope)
+        watchActions = WatchActions(manager, offlineMode, offlineWatch, watchStates, trackerMarks, scope)
         libraries = LibrariesStore(
             preferences = data.libraryPrefs,
             scope = scope,
@@ -311,7 +319,7 @@ class AppServers internal constructor(
             // The overlay is the active profile's, and keys a user-scoped server's marks (a Jellyfin or Emby user, a
             // Plex Home profile) by the scope its bound client signed in as: without the scopes, those marks never
             // resolve onto items.
-            combine(profiles.active.map { it?.id }.distinctUntilChanged(), manager.statusUpdates.onStart { emit(emptyMap()) }) { id, _ -> id }
+            combine(profiles.activeId, manager.statusUpdates.onStart { emit(emptyMap()) }) { id, _ -> id }
                 .collect { profileId ->
                     watchState.setActiveProfileId(profileId)
                     watchState.setActiveClientScopesByServer(manager.serverIds.associateWith { manager.client(it)?.cacheServerId })
@@ -320,7 +328,7 @@ class AppServers internal constructor(
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch.
             profiles.hydrated.first { it }
-            profiles.active.map { it?.id }.distinctUntilChanged().drop(1).collect {
+            profiles.activeId.drop(1).collect {
                 libraries.clear()
                 hiddenLibraries.refresh()
             }
