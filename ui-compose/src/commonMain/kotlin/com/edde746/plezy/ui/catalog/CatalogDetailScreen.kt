@@ -218,12 +218,15 @@ fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailInte
             TimedToast(text, "catalogDetail.message", onShown = intents.messageShown, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing))
         }
     }
-    // Focus starts on the first action that takes a press, and moves on to it again when Request turns into a state
-    // (Requested, after the sheet sent one): never left on a status label. Until the actions are in, the page holds it,
-    // so it never drops into the navigation meanwhile.
-    val pressable = state.hasActions && (state.watchlist != null || state.request?.enabled == true || state.hasTrailer)
-    FocusInto(firstAction, state.request?.enabled, ready = pressable)
+    // Focus starts on the first action that takes a press, else on the first library copy, and moves on to it again when
+    // Request turns into a state (Requested, after the sheet sent one): never left on a status label. Until one is in,
+    // the page holds it, so it never drops into the navigation meanwhile.
+    FocusInto(firstAction, state.request?.enabled, ready = state.actionTakesPress || state.settled && state.library is CatalogLibrarySection.Copies)
 }
+
+/** An action of the row takes a press (a status label doesn't). */
+private val CatalogDetailUiState.actionTakesPress: Boolean
+    get() = hasActions && (watchlist != null || request?.enabled == true || hasTrailer)
 
 /** Windows at least this wide put the details in a column over a full-screen backdrop. */
 private val WideLayoutWidth = 840.dp
@@ -252,7 +255,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
                 Headline(state, intents, firstAction, centred = true, titleHeight = NarrowTitleHeight)
             }
         }
-        if (state.settled) Body(state, intents, width, Modifier.padding(top = dimens.sectionSpacing))
+        if (state.settled) Body(state, intents, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
     }
     // The back button over the page: the column's top edge under it once the column has left its top.
     ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + statusBarOverlap)
@@ -286,7 +289,7 @@ private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents,
                 Column(Modifier.padding(start = dimens.screenPadding - reach).width(infoWidth + reach * 2).padding(horizontal = reach)) {
                     Headline(state, intents, firstAction, centred = false, titleHeight = WideTitleHeight)
                 }
-                if (state.settled) Body(state, intents, width, Modifier.padding(top = dimens.sectionSpacing))
+                if (state.settled) Body(state, intents, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
             }
         }
         // TV has no back button over the page.
@@ -511,11 +514,11 @@ private fun requestIcon(blocked: SeerrBlock?): ImageVector = when (blocked) {
  * Information.
  */
 @Composable
-private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, width: Dp, modifier: Modifier) {
+private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, firstAction: FocusRequester, width: Dp, modifier: Modifier) {
     val dimens = LocalPlezyDimens.current
     val padded = Modifier.padding(horizontal = dimens.screenPadding)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dimens.sectionSpacing)) {
-        if (state.library != CatalogLibrarySection.SaidByStatus) Box(padded) { Library(state.library, intents.openCopy) }
+        if (state.library != CatalogLibrarySection.SaidByStatus) Box(padded) { Library(state.library, firstAction.takeUnless { state.actionTakesPress }, intents.openCopy) }
         if (state.related.isNotEmpty()) Related(state, intents.openItem)
         if (state.relations.isNotEmpty()) Section(T.explore.detail.relatedTitles, padded) { Relations(state.relations, width, intents.openItem) }
         if (state.cast.isNotEmpty()) Section(state.castTitle, padded) { Cast(state, intents.openPerson) }
@@ -706,12 +709,12 @@ private fun Links(links: List<CatalogDetailLink>, open: (String) -> Unit) {
 
 /**
  * Where the title is in the libraries: checking, not there, couldn't check, or the copies ([onOpen] opens one), each
- * with its library's kind icon and its server software's mark. Not shown where the Available status says it
- * ([CatalogLibrarySection.SaidByStatus]).
+ * with its library's kind icon and its server software's mark, the first taking [first]. Not shown where the Available
+ * status says it ([CatalogLibrarySection.SaidByStatus]).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Library(section: CatalogLibrarySection, onOpen: (CatalogLibraryCopy) -> Unit) {
+private fun Library(section: CatalogLibrarySection, first: FocusRequester?, onOpen: (CatalogLibraryCopy) -> Unit) {
     val muted = PlezyColors.TextMuted
     Box(Modifier.layoutProbe("catalogDetail.library", reportsFocus = false)) {
         when (section) {
@@ -732,7 +735,7 @@ private fun Library(section: CatalogLibrarySection, onOpen: (CatalogLibraryCopy)
                             GroupRow(
                                 copy.title,
                                 onClick = { onOpen(copy) },
-                                Modifier.layoutProbe("catalogDetail.copy.$index"),
+                                (if (index == 0 && first != null) Modifier.focusRequester(first) else Modifier).layoutProbe("catalogDetail.copy.$index"),
                                 subtitle = copy.subtitle,
                                 icon = libraryIcon(copy.libraryKind),
                                 trailing = { BackendLogo(copy.backend, Modifier.layoutProbe("catalogDetail.copy.$index.server", reportsFocus = false), size = 20.dp, tint = PlezyColors.MutedContent) },

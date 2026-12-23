@@ -336,7 +336,7 @@ private struct CatalogSections: View {
         VStack(alignment: .leading, spacing: dimens.sectionSpacing * 1.5) {
             // Not where Request's Available status already says Seerr has it.
             if !(state.library is CatalogLibrarySectionSaidByStatus) {
-                LibrarySection(section: state.library, leads: state.firstAction == nil) { copy in
+                LibrarySection(section: state.library, leads: state.settled && state.firstAction == nil) { copy in
                     guard let serverId = copy.item.serverId else { return }
                     navigate(RouteMediaDetail(
                         serverId: serverId, itemId: copy.item.id, initialSeasonId: nil, initialEpisodeId: nil, offline: false
