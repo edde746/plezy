@@ -299,17 +299,19 @@ struct LibraryPagedGrid: View {
         let captionRoom = true
         // The grid's own container has it.
         let identifier: String? = nil
-        // The focused card lifts past the grid's sides, into the screen's safe area.
-        let edges = Edge.Set.all
         let underTop: ((Bool) -> Void)? = { collectionScrolled = $0 }
         let onOpen: (MediaCardUi) -> Void = { card in
             if let index = collection.index(of: card.id) { open(card, at: index) }
         }
+        // Once the menu it was deleted from, and the question, have gone.
+        let focusedGone: ((String) -> Void)? = { next in
+            Task { await FocusRestore.restore(focus, to: next, hold: 1, replacing: true) }
+        }
         #else
         let captionRoom = caption
         let identifier: String? = "libraries.grid"
-        let edges = Edge.Set.vertical
         let underTop = scrolledUnderTop?.report
+        let focusedGone: ((String) -> Void)? = nil
         #endif
         return GeometryReader { proxy in
             let layout = dimens.grid(width: proxy.size.width + trailingRoom - sides.horizontal, shape: shape, appearance: appearance)
@@ -330,15 +332,16 @@ struct LibraryPagedGrid: View {
                         forEachCard: forEachCard, shape: shape, caption: caption, list: list,
                         density: appearance.libraryDensity, cells: layout, cardHeight: height,
                         margins: EdgeInsets(
-                            top: dimens.focusRoom + 4, leading: sides.leading + (edges.contains(.leading) ? outside.leading : 0),
+                            top: dimens.focusRoom + 4, leading: sides.leading,
                             bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom
                         ),
                         safeArea: outside, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
                         onVisible: onVisible, onScrolling: onScrolling, onMove: onMove, onScrolledUnderTop: underTop,
-                        onMissing: onMissing, onOpen: onOpen, onMenu: onMenu, identifier: identifier
+                        onMissing: onMissing, onOpen: onOpen, onMenu: onMenu, identifier: identifier,
+                        onFocusedGone: focusedGone
                     )
                     // Up and down under the bars, as a scroll view reaches, its items starting below them.
-                    .ignoresSafeArea(.container, edges: edges)
+                    .ignoresSafeArea(.container, edges: .vertical)
                 }
             }
             .onChange(of: [list ? 1 : layout.columns, rows], initial: true) { _, layout in onLayout(layout[0], layout[1]) }
@@ -413,21 +416,30 @@ struct LibraryPagedGrid: View {
         }
     }
 
-    var body: some View {
-        let list = app.appearance.state.viewMode == .list
-        #if os(tvOS)
-        let collects = reusesCells && !list
-        // What has focus among the cards: the collection's cells hold UIKit's, which SwiftUI moves into the collection.
-        let focus = collects
+    #if os(tvOS)
+    /// The grid of cards is a `CardCollection`.
+    private var collects: Bool { reusesCells && app.appearance.state.viewMode != .list }
+
+    /// What has focus among the cards: the collection's cells hold UIKit's, which SwiftUI moves into the collection.
+    private var focus: Binding<String?> {
+        collects
             ? Binding(get: { collection.focused }, set: { if let id = $0, collection.focus(id) { cellFocus = Self.collectionFocus } })
             : Binding($cellFocus)
-        #endif
+    }
+    #endif
+
+    var body: some View {
+        let list = app.appearance.state.viewMode == .list
         Group {
             #if os(tvOS)
             if collects {
                 collectionGrid(list: false)
                     .focused($cellFocus, equals: Self.collectionFocus)
-                    .background { ScrollStandIn(scrolled: collectionScrolled) }
+                    .background {
+                        ScrollStandIn(scrolled: collectionScrolled) {
+                            if collection.focused == nil { collection.scrollToTop() } else if let first = card(0) { _ = collection.focus(first.id) }
+                        }
+                    }
             } else {
                 lazyGrid(list: list)
             }
@@ -567,10 +579,14 @@ struct GridJump: Equatable {
 
 #if os(tvOS)
 /// An empty scroll view scrolled as a collection view over it is. The tab view watches SwiftUI's scroll views alone:
-/// while the page's is scrolled it hides its collapsed label, and Up with nothing to go to (from the alphabet index)
-/// doesn't open the sidebar.
+/// while the page's is scrolled it hides its collapsed label, Up with nothing to go to (from the alphabet index) doesn't
+/// open the sidebar, and the remote's Menu first scrolls it back to its top (`onBackToTop`).
 private struct ScrollStandIn: View {
     let scrolled: Bool
+    let onBackToTop: () -> Void
+
+    /// How far down it scrolls.
+    private static let offset: CGFloat = 400
 
     @State private var position = ScrollPosition(edge: .top)
 
@@ -581,8 +597,11 @@ private struct ScrollStandIn: View {
             }
             .scrollIndicators(.hidden)
             .scrollPosition($position)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y >= Self.offset } action: { was, down in
+                if was, !down, scrolled { onBackToTop() }
+            }
         }
-        .onChange(of: scrolled) { withAnimation { position.scrollTo(y: scrolled ? 400 : 0) } }
+        .onChange(of: scrolled) { withAnimation { position.scrollTo(y: scrolled ? Self.offset : 0) } }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

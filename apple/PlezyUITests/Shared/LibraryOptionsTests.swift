@@ -1219,6 +1219,64 @@ final class LibraryOptionsTests: PlezyUITestCase {
         shot("folders down from the last row")
     }
 
+    /// Menu on the last row goes back to the first card, in a grid a screen tall and in a longer one, and then opens the
+    /// sidebar.
+    func testMenuOnTheLastRowGoesBackToTheTop() throws {
+        try launch()
+        for (library, first) in [("Codec Samples", "Codec ASS Subtitles"), ("Movies", "Alpha Archive")] {
+            steps.pickLibrary(library)
+            XCTAssertTrue(waitUntil(30) { focusedCard()?.hasPrefix(first) == true }, "focus on \(library)' first film")
+            while move(.down) {}
+            XCTAssertNotEqual(focusedCard()?.hasPrefix(first), true, "focus on \(library)' last row")
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(waitUntil(5) { focusedCard()?.hasPrefix(first) == true }, "Menu goes back to \(library)' first film")
+            shot("\(library) back at the top")
+            XCUIRemote.shared.press(.menu)
+            XCTAssertTrue(waitUntil(5) { steps.sidebarFocused }, "Menu at \(library)' top opens the sidebar")
+        }
+    }
+
+    /// Right on the alphabet index, the last thing on the screen, stays on its letter.
+    func testRightStaysOnTheAlphabetIndex() throws {
+        try launch()
+        steps.pickLibrary("Movies")
+        require("libraries.alpha.Z", timeout: 30, "the alphabet index")
+        steps.tvFocus([(.down, 2), (.right, 12)]) { steps.focused(prefix: "libraries.alpha.") }
+        XCUIRemote.shared.press(.right)
+        // Gives a stray focus move time to show before checking focus stayed.
+        sleep(1)
+        XCTAssertTrue(steps.focused(prefix: "libraries.alpha."), "Right stays on the index")
+    }
+
+    /// A film deleted from its own menu hands focus to the one that takes its place. The proxy answers the deletion, so
+    /// the server keeps the film.
+    func testDeletingACardFocusesTheNext() throws {
+        let server = try steps.libraryServer()
+        guard let upstream = ServerProxy.upstream(of: server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(server)")
+        }
+        addTeardownBlock { proxy.stop() }
+        proxy.respondNoContent(method: "DELETE", pathContaining: "/Items/")
+        try launch(server: proxy.server(for: server))
+        steps.pickLibrary("Movies")
+        XCTAssertTrue(waitUntil(30) { focusedCard()?.hasPrefix("Alpha Archive") == true }, "focus on the first film")
+        for _ in 0..<3 { XCTAssertTrue(move(.down), "a row further down") }
+        XCTAssertTrue(move(.right), "the film after it")
+        let next = focusedCard()
+        XCTAssertTrue(move(.left), "back to the film")
+        let deleted = focusedCard()
+        XCUIRemote.shared.press(.select, forDuration: 1.5)
+        XCTAssertTrue(steps.prefixed("menu.").exists(within: 10), "the film's menu")
+        steps.tvSelect(element("menu.delete_media"))
+        let ok = require("menu.confirm.ok", "Delete's confirmation")
+        XCTAssertTrue(waitUntil(20) { ok.isEnabled }, "Delete once the server's checks are in")
+        steps.tvFocus([(.right, 2), (.left, 2)]) { steps.hasFocus(ok) }
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(waitUntil(20) { proxy.log.contains("DELETE /Items/") }, "the deletion sent")
+        XCTAssertTrue(waitUntil(10) { focusedCard() == next }, "focus goes from \(deleted ?? "nothing") to \(next ?? "nothing")")
+        shot("after a deletion")
+    }
+
     /// A live refetch that moves the focused card's item keeps focus on the item. The test server sorts an
     /// earlier film last (its sort title put back after); its push reaches the app about 30 s later, and the refetch
     /// moves every later film one place back, the focused one with them. The server holds its pushes while a library

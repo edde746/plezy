@@ -56,6 +56,8 @@ struct CardCollection: UIViewRepresentable {
     /// Each card's own menu (an Explore card's), shown by a long press on its artwork instead of the shared item menu;
     /// a controller's X still calls `onMenu`.
     var menu: ((MediaCardUi) -> [ItemMenuEntry])?
+    /// Apple TV: the item that had focus, or whose menu has it, is gone (deleted); the one now in its place.
+    var onFocusedGone: ((String) -> Void)?
 
     #if os(tvOS)
     /// The room a card's text takes under its artwork.
@@ -117,6 +119,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private(set) var focused: String?
     /// The item whose card had focus last.
     private var lastFocused: String?
+    /// The user moved focus out of the grid, not a menu or an alert that took it.
+    private var movedOut = false
     /// The place of the card focus goes to as it is next given to the grid: asked for (`focus`), the row jumped to, or
     /// where a refetch put the card that had it. Without one, UIKit gives it to the card that had it last.
     private var focusTarget: Int? {
@@ -140,6 +144,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         view.laidOut = { [weak self] in self?.scheduleReport() }
         #if os(tvOS)
         view.moveFailed = { [weak self] in self?.focusShortRow() }
+        // The focused card lifts past the grid's sides.
+        view.clipsToBounds = false
         view.remembersLastFocusedIndexPath = true
         #endif
         view.backgroundColor = .clear
@@ -291,8 +297,14 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         self.cards = cards
         guard reload || ids != self.ids || !changed.isEmpty || !remade.isEmpty else { return }
         #if os(tvOS)
-        // UIKit remembers the focused card by its place and its cell: a refetch moves the item, a reload makes cells anew.
-        if let last = lastFocused, let place = ids.firstIndex(of: .item(last)), reload || place != index(of: last) { focusTarget = place }
+        // UIKit remembers the focused card by its place and its cell: a refetch moves the item, a reload makes cells anew,
+        // and a deleted item's place goes to the card after it.
+        if let last = lastFocused, !ids.isEmpty {
+            let old = index(of: last)
+            let place = ids.firstIndex(of: .item(last)) ?? old.map { min($0, ids.count - 1) }
+            if let place, reload || place != old || ids[place] != .item(last) { focusTarget = place }
+            if let place, cards[last] == nil, !movedOut, case .item(let next) = ids[place] { props.onFocusedGone?(next) }
+        }
         #endif
         self.ids = ids
         var snapshot = NSDiffableDataSourceSnapshot<Int, CardCellID>()
@@ -713,6 +725,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         guard let props else { return }
         let card = context.nextFocusedIndexPath.flatMap { props.card($0.item) }
         focused = card?.id
+        movedOut = card == nil && !context.focusHeading.isEmpty
         guard let card else { return }
         lastFocused = card.id
         focusTarget = nil
