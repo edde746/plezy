@@ -512,9 +512,9 @@ struct SettingsEvents: ViewModifier {
                 }
                 Task {
                     if font, let data = await importedData(url) {
-                        store?.imported(bytes: KotlinByteArray.of(data))
+                        store?.imported(bytes: DataBytesKt.bytesOf(data: data))
                     } else if !font, let text = await importedText(url) {
-                        store?.imported(bytes: KotlinByteArray.of(Data(text.utf8)))
+                        store?.imported(bytes: DataBytesKt.bytesOf(data: Data(text.utf8)))
                     } else {
                         toast = SettingsEventMessage(text: unreadable, error: true)
                     }
@@ -539,7 +539,7 @@ struct SettingsEvents: ViewModifier {
             #if os(tvOS)
             store?.exported(saved: false, error: nil)
             #else
-            export = (save.fileName, SettingsFile(data: save.bytes.data))
+            export = (save.fileName, SettingsFile(data: DataBytesKt.dataOf(bytes: save.bytes)))
             #endif
         case .openFile, .openFontFile:
             #if os(tvOS)
@@ -622,20 +622,4 @@ func copyToClipboard(_ text: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(text, forType: .string)
     #endif
-}
-
-extension KotlinByteArray {
-    /// The bytes as `Data`.
-    var data: Data {
-        Data((0..<size).map { UInt8(bitPattern: get(index: $0)) })
-    }
-
-    /// `data` as a Kotlin byte array.
-    static func of(_ data: Data) -> KotlinByteArray {
-        let bytes = KotlinByteArray(size: Int32(data.count))
-        for (index, byte) in data.enumerated() {
-            bytes.set(index: Int32(index), value: Int8(bitPattern: byte))
-        }
-        return bytes
-    }
 }
