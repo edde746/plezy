@@ -386,6 +386,7 @@ class LivePlayerSession(
             live = true,
         )
         if (targetEpoch == null) {
+            live.endClockOpen()
             load(request)
             return true
         }

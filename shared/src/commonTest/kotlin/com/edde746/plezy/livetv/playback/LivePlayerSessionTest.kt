@@ -747,6 +747,20 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aZapAwayFromAStreamThatNeverShowedStillGetsTheNewChannelsWindow() = runTest {
+        val rig = Rig(this)
+        rig.sessions["ch-1"] = rig.fake("ch-1", CaptureBuffer(NOW - 600.0, 0.0, 600.0))
+        rig.session
+        rig.session.playNextEpisode()
+        runCurrent()
+        rig.engine.open(0.0)
+        runCurrent()
+        rig.sessions.getValue("ch-2").timelineAnswer = LiveTimelineUpdate(captureBuffer = CaptureBuffer(NOW - 300.0, 0.0, 300.0))
+        rig.advance(3.seconds)
+        assertEquals(300.0, rig.session.info.value.liveWindow?.windowSeconds)
+    }
+
+    @Test
     fun aHeartbeatAnsweredAfterAZapDoesntBringTheOldChannelsWindow() = runTest {
         val rig = Rig(this)
         rig.session

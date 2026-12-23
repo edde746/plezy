@@ -106,7 +106,7 @@ class LiveSessionState(private val clock: Clock = Clock.System) {
      * calibrated, false when the load failed or a later open superseded it.
      */
     fun beginClockOpen(loadId: Long, targetEpoch: Long): Deferred<Boolean> {
-        clockOpen?.result?.complete(false)
+        endClockOpen()
         return ClockOpen(loadId, targetEpoch).also { clockOpen = it }.result
     }
 
@@ -120,9 +120,13 @@ class LiveSessionState(private val clock: Clock = Clock.System) {
     }
 
     fun failClock(loadId: Long) {
-        val open = clockOpen?.takeIf { it.loadId == loadId } ?: return
+        if (clockOpen?.loadId == loadId) endClockOpen()
+    }
+
+    /** The last open can't calibrate any more: its load failed or another replaced it. */
+    fun endClockOpen() {
+        clockOpen?.result?.complete(false)
         clockOpen = null
-        open.result.complete(false)
     }
 
     fun epochForPosition(positionSeconds: Double): Long =
