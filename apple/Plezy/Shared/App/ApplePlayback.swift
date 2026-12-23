@@ -211,13 +211,13 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
                 let changed = notification.object.map { ObjectIdentifier($0 as AnyObject) }
                 MainActor.assumeIsolated {
                     guard let self, let window = self.surface.window, changed == ObjectIdentifier(window) else { return }
-                    let visible = window.occlusionState.contains(.visible)
-                    self.attachedStore?.onVisibleChanged(visible: visible)
-                    self.windowVisible = visible
-                    self.showVideoWhileSeen()
+                    self.readWindowVisible()
                 }
             },
         ]
+        // A playback may start unseen: the window minimized, the screens asleep.
+        screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
+        surface.onWindowChanged = { [weak self] in self?.readWindowVisible() }
         let workspace = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
             (NSWorkspace.screensDidSleepNotification, true),
@@ -251,6 +251,14 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
     }
 
     #if os(macOS)
+    /// Whether the surface's window is in sight, as the store hears it.
+    private func readWindowVisible() {
+        guard let window = surface.window else { return }
+        windowVisible = window.occlusionState.contains(.visible)
+        attachedStore?.onVisibleChanged(visible: windowVisible)
+        showVideoWhileSeen()
+    }
+
     /// The video shows only while someone may see it: the window in sight and the screens awake (picture in picture
     /// keeps the video's layers in its own window). Back in sight, a display layer the surface had to flush draws its
     /// paused frame again.
