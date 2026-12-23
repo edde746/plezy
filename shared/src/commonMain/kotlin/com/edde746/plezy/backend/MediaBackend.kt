@@ -136,9 +136,6 @@ interface MediaBackend {
     /** An auth-required lightweight probe. Never throws: 401 → AUTH_ERROR, 403 → ACCESS_DENIED, else failures OFFLINE. */
     suspend fun checkHealth(): HealthStatus
 
-    /** The server's own unique id; null when the probe fails. */
-    suspend fun getMachineIdentifier(): String?
-
     /** Headers the player sends with direct-play URLs. */
     val streamHeaders: Map<String, String>
 
@@ -389,9 +386,6 @@ interface MediaBackend {
     ): ExternalPlaybackTarget?
 
     // Music.
-
-    /** Newest first. */
-    suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem>
 
     suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup>
 

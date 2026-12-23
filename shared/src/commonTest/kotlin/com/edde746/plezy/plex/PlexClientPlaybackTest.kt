@@ -1078,7 +1078,7 @@ class PlexClientPlaybackTest {
 
     @Test
     fun `fetchInstantMix propagates a failed station play queue as a typed error issue 2141`() = runTest {
-        val client = testPlexClient({ respond("boom", HttpStatusCode.InternalServerError) }, machineIdentifier = "machine-1")
+        val client = testPlexClient({ respond("boom", HttpStatusCode.InternalServerError) })
 
         assertEquals(500, assertFailsWith<MediaServerHttpException> { client.fetchInstantMix("track-1", 100) }.statusCode)
     }

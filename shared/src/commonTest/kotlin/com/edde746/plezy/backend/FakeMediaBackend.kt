@@ -87,7 +87,6 @@ open class FakeMediaBackend(
     var markUnwatchedHandler: suspend (MediaItem) -> Unit = { throw NotScripted("markUnwatched") }
     var favoriteHandler: suspend (MediaItem, Boolean) -> Unit = { _, _ -> throw NotScripted("setFavorite") }
     var removeFromContinueWatchingHandler: suspend (MediaItem) -> Unit = { throw NotScripted("removeFromContinueWatching") }
-    var machineIdentifier: suspend () -> String? = { serverId }
     var libraryEventChannel: () -> LibraryEventChannel? = { null }
     var cacheHandle: BackendCache? = null
     var playbackStartedHandler: suspend (itemId: String, position: Duration, duration: Duration?) -> Unit =
@@ -112,8 +111,6 @@ open class FakeMediaBackend(
     override fun createLibraryEventChannel(): LibraryEventChannel? = libraryEventChannel()
 
     override suspend fun checkHealth(): HealthStatus = record("checkHealth") { health() }
-
-    override suspend fun getMachineIdentifier(): String? = record("getMachineIdentifier") { machineIdentifier() }
 
     override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = record("fetchLibraries") { libraries() }
 
@@ -241,7 +238,6 @@ open class FakeMediaBackend(
     override suspend fun createScrubPreviewSource(item: MediaItem, mediaSource: MediaSourceInfo): ScrubPreviewSource? = throw NotScripted("createScrubPreviewSource")
     override suspend fun resolveExternalPlayback(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, position: Duration?): ExternalPlaybackTarget? =
         throw NotScripted("resolveExternalPlayback")
-    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = throw NotScripted("fetchArtistAlbums")
     override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = throw NotScripted("fetchArtistDiscography")
     override suspend fun fetchAlbumTracks(albumId: String): List<MediaItem> = throw NotScripted("fetchAlbumTracks")
     override suspend fun fetchInstantMix(itemId: String, limit: Int): List<MediaItem> = throw NotScripted("fetchInstantMix")

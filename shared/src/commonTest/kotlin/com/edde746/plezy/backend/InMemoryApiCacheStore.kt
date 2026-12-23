@@ -43,14 +43,7 @@ open class InMemoryApiCacheStore(var now: () -> Long = { Clock.System.now().toEp
         rows[key]?.let { rows[key] = it.copy(pinned = true) }
     }
 
-    override suspend fun isPinned(cacheServerId: String, endpoint: String): Boolean = rows[key(cacheServerId, endpoint)]?.pinned == true
-
-    override suspend fun pinnedRows(cacheServerId: String?): List<ApiCacheRow> =
-        rows.values.filter { it.pinned && (cacheServerId == null || it.cacheServerId == cacheServerId) }
-
-    override suspend fun clearAll() {
-        rows.clear()
-    }
+    override suspend fun pinnedRows(): List<ApiCacheRow> = rows.values.filter { it.pinned }.sortedBy { it.key }
 
     override suspend fun rowsMatching(keyPrefix: String, keySuffix: String): List<ApiCacheRow> =
         rows.values.filter { it.key.startsWith(keyPrefix) && it.key.endsWith(keySuffix) }.sortedBy { it.key }

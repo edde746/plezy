@@ -154,7 +154,7 @@ internal class PlexLiveTvSupport(
     /** `server://{machineId}/{provider}` for the first provider serving [lineup]. */
     override suspend fun buildFavoriteChannelSource(lineup: String?): String {
         val provider = providersForLineup(lineup).firstOrNull()?.identifier ?: DEFAULT_EPG_PROVIDER
-        return "server://${client.config.machineIdentifier ?: client.serverId.value}/$provider"
+        return "server://${client.serverId.value}/$provider"
     }
 
     /** The plex.tv user's list (each Home user has their own): the client identifier is shared by every account on the device. */

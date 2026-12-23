@@ -65,8 +65,8 @@ class JellyfinClientTest {
     // Both auth headers on every request, Content-Type exactly application/json.
     @Test fun everyRequestCarriesBothAuthHeaders() = runTest {
         val server = JellyfinTestServer { publicInfo() }
-        client(server).getMachineIdentifier()
-        val headers = server.single("/System/Info/Public").headers
+        client(server).checkHealth()
+        val headers = server.requests.single().headers
         assertEquals("MediaBrowser Client=\"Plezy%20Linux\", Device=\"Test%20Box\", DeviceId=\"dev-1\", Version=\"1.2.3\", Token=\"tok-abc\"", headers["Authorization"])
         assertEquals("tok-abc", headers["X-Emby-Token"])
         assertEquals("application/json", headers["Accept"])
@@ -92,13 +92,6 @@ class JellyfinClientTest {
         assertTrue(emby.capabilities.continueWatchingRemoval)
     }
 
-    // Machine identifier.
-    @Test fun machineIdentifierFallsBackToTheStoredId() = runTest {
-        assertEquals("srv-live", client(JellyfinTestServer { publicInfo("srv-live") }).getMachineIdentifier())
-        assertEquals("machine-1", client(JellyfinTestServer { FakeResponse(500) }).getMachineIdentifier())
-        assertEquals("machine-1", client(JellyfinTestServer { throw IOException("down") }).getMachineIdentifier())
-    }
-
     @Test fun theTokenAndEveryUrlAreRedactedBeforeTheFirstRequest() = runTest {
         val line = "token tok-redact-1 at https://primary.jf-redact.example/Items and https://lan.jf-redact.example:8096/Items"
         val secrets = listOf("tok-redact-1", "primary.jf-redact.example", "lan.jf-redact.example")
@@ -112,7 +105,7 @@ class JellyfinClientTest {
         LogRedaction.clear()
         try {
             assertTrue(secrets.all { it in LogRedaction.redactLiterals(line) }, "nothing is redacted before the client exists")
-            client(server, connection).getMachineIdentifier()
+            client(server, connection).checkHealth()
         } finally {
             LogRedaction.clear()
         }

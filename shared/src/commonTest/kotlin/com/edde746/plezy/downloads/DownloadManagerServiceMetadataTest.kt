@@ -247,7 +247,7 @@ class DownloadManagerServiceMetadataTest {
         harness.data.apiCache.put(scope, segments, kotlinx.serialization.json.Json.parseToJsonElement("""{"Items":[{"Type":"Intro","StartTicks":10000000,"EndTicks":20000000}]}""") as JsonObject)
 
         harness.jellyfinCache.pinForOffline(scope, "item-1")
-        assertTrue(harness.data.apiCache.isPinned(scope, segments))
+        assertTrue(harness.data.apiCache.pinnedRows().any { it.key == "$scope:$segments" })
 
         harness.jellyfinCache.deleteForItem(scope, "item-1")
         assertNull(harness.data.apiCache.get(scope, "/Users/user-a/Items/item-1"))

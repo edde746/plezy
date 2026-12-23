@@ -34,18 +34,11 @@ private const val COLLECTION_MODE_HIDDEN = "0"
 private const val COLLECTION_SORT_ALPHABETICAL = "1"
 private const val COLLECTION_SORT_CUSTOM = "2"
 
-/** `server://{machineId}/com.plexapp.plugins.library/library/metadata/{ratingKey}`; throws when the machine id is unknown. */
-suspend fun PlexClient.buildMetadataUri(ratingKey: String): String = onRequests {
-    "server://${requireMachineIdentifier()}/com.plexapp.plugins.library/library/metadata/$ratingKey"
-}
+/** `server://{machineId}/com.plexapp.plugins.library/library/metadata/{ratingKey}`. */
+fun PlexClient.buildMetadataUri(ratingKey: String): String = buildFolderUri("/library/metadata/$ratingKey")
 
 /** A play-queue URI for a library path: a folder key or a section's `/library/sections/{id}/all`. */
-suspend fun PlexClient.buildFolderUri(folderKey: String): String = onRequests {
-    "server://${requireMachineIdentifier()}/com.plexapp.plugins.library$folderKey"
-}
-
-private suspend fun PlexClient.requireMachineIdentifier(): String =
-    config.machineIdentifier ?: getMachineIdentifier() ?: throw IllegalStateException("Could not get server machine identifier")
+fun PlexClient.buildFolderUri(folderKey: String): String = "server://${serverId.value}/com.plexapp.plugins.library$folderKey"
 
 /** A mutation's outcome: true on any 2xx, false on another status below 400; 400 or more throws. */
 private fun mutationSucceeded(response: MediaServerResponse): Boolean {

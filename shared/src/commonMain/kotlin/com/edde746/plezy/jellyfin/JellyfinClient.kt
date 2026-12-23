@@ -220,18 +220,6 @@ class JellyfinClient(
         else -> null
     }
 
-    /** `/System/Info/Public`'s `Id`; any failure falls back to the stored machine id. */
-    override suspend fun getMachineIdentifier(): String? = try {
-        core.onRequests {
-            core.get("/System/Info/Public").throwIfError().obj?.str("Id") ?: core.connection.serverMachineId
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, e) { "getMachineIdentifier failed" }
-        core.connection.serverMachineId
-    }
-
     // Libraries and browse.
     override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
@@ -369,7 +357,6 @@ class JellyfinClient(
         core.onRequests { playback.fetchPlaybackBundle(itemId, sourceIndex, sourceId, preferredSignature) }
 
     // Music.
-    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = core.onRequests { music.fetchArtistAlbums(artist) }
     override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = core.onRequests { music.fetchArtistDiscography(artist) }
     override suspend fun fetchAlbumTracks(albumId: String): List<MediaItem> = core.onRequests { music.fetchAlbumTracks(albumId) }
     override suspend fun fetchInstantMix(itemId: String, limit: Int): List<MediaItem> = core.onRequests { music.fetchInstantMix(itemId, limit) }

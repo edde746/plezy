@@ -48,7 +48,6 @@ class PlexLiveTvTest {
         handler,
         token = token,
         prioritizedEndpoints = prioritizedEndpoints,
-        machineIdentifier = "machine-1",
         providers = PlexMediaProviders(epg = epg),
     )
 
@@ -88,8 +87,8 @@ class PlexLiveTvTest {
     fun favoriteSourceFollowsTheRequestedLineupProvider() = runTest {
         val client = client(listOf(providerA, PlexEpgProvider("provider-b", "/provider-b/grid", "3"))) { jsonResponse("{}") }
 
-        assertEquals("server://machine-1/provider-b", client.liveTv.buildFavoriteChannelSource("provider-b"))
-        assertEquals("server://machine-1/provider-a", client.liveTv.buildFavoriteChannelSource("unknown"))
+        assertEquals("server://$TEST_SERVER_ID/provider-b", client.liveTv.buildFavoriteChannelSource("provider-b"))
+        assertEquals("server://$TEST_SERVER_ID/provider-a", client.liveTv.buildFavoriteChannelSource("unknown"))
     }
 
     @Test
@@ -248,8 +247,8 @@ class PlexLiveTvTest {
         assertEquals(listOf("mv1"), client.liveTv.fetchChannels(guide.lineup).map { it.key })
         assertEquals(listOf("/tv.plex.providers.epg.xmltv:7/lineups/dvr/channels"), paths)
 
-        assertEquals("server://machine-1/tv.plex.providers.epg.cloud:2", client.liveTv.buildFavoriteChannelSource(antenna.lineup))
-        assertEquals("server://machine-1/tv.plex.providers.epg.xmltv:7", client.liveTv.buildFavoriteChannelSource(guide.lineup))
+        assertEquals("server://$TEST_SERVER_ID/tv.plex.providers.epg.cloud:2", client.liveTv.buildFavoriteChannelSource(antenna.lineup))
+        assertEquals("server://$TEST_SERVER_ID/tv.plex.providers.epg.xmltv:7", client.liveTv.buildFavoriteChannelSource(guide.lineup))
     }
 
     @Test

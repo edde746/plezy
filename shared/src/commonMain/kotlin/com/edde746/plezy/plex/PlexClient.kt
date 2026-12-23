@@ -469,15 +469,6 @@ class PlexClient internal constructor(
         HealthStatus.OFFLINE
     }
 
-    override suspend fun getMachineIdentifier(): String? = try {
-        onRequests { getWithFailover("/").data.mediaContainer()?.get("machineIdentifier").scalarString() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, e) { "Failed to get the machine identifier" }
-        null
-    }
-
     /**
      * Whether the server transcodes video: the root container's `transcoderVideo`, probed once (5 s) and cached for the
      * client's life. Unknown values and failures read as true (fail open).
@@ -678,8 +669,6 @@ class PlexClient internal constructor(
 
     override suspend fun resolveExternalPlayback(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, position: Duration?): ExternalPlaybackTarget? =
         onRequests { resolveExternalPlaybackImpl(item, mediaIndex, mediaSourceId, position) }
-
-    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = onRequests { fetchArtistAlbumsImpl(artist) }
 
     override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = onRequests { fetchArtistDiscographyImpl(artist) }
 

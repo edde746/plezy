@@ -582,7 +582,7 @@ private suspend fun PlexClient.searchTitleForLookup(title: String, plexType: Int
  * Every album row of the artist's section filtered to the artist (the artist's `/children` holds only the primary
  * album bucket), newest first. Cached under the artist's children key so offline fallback and invalidation cover it.
  */
-internal suspend fun PlexClient.fetchArtistAlbumsImpl(artist: MediaItem): List<MediaItem> {
+internal suspend fun PlexClient.fetchArtistAlbums(artist: MediaItem): List<MediaItem> {
     val sectionId = artist.libraryId?.takeIf { it.isNotEmpty() } ?: fetchItemImpl(artist.id)?.libraryId
     check(!sectionId.isNullOrEmpty()) { "Plex artist ${artist.id} is missing a library section ID" }
     val context = captureRequestContext()
@@ -608,7 +608,7 @@ internal suspend fun PlexClient.fetchArtistAlbumsImpl(artist: MediaItem): List<M
  * re-read by id in batches; a failed tag fetch degrades to one flat albums group. One album at most skips the lookup.
  */
 internal suspend fun PlexClient.fetchArtistDiscographyImpl(artist: MediaItem): List<ArtistDiscographyGroup> {
-    val albums = fetchArtistAlbumsImpl(artist)
+    val albums = fetchArtistAlbums(artist)
     if (albums.size <= 1) {
         return if (albums.isEmpty()) emptyList() else listOf(ArtistDiscographyGroup(DiscographyGroupKind.ALBUMS, albums))
     }

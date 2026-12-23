@@ -63,25 +63,6 @@ class CachedFetchTest {
     }
 
     @Test
-    fun cacheFirstValidatesTheStatusEvenWhenResponseCachingIsOff() = runTest {
-        var parserCalls = 0
-
-        val error = assertFailsWith<MediaServerHttpException> {
-            fetchWithCacheFirst(
-                cache, server, "/metadata/no-cache", offline = false,
-                networkCall = { response(500, buildJsonObject { put("mustNotParse", true) }) },
-                parseCache = { "cached" },
-                parseResponse = { parserCalls++; "parsed" },
-                cacheResponse = false,
-            )
-        }
-
-        assertEquals(500, error.statusCode)
-        assertEquals(0, parserCalls)
-        assertNull(cache.get(server, "/metadata/no-cache"))
-    }
-
-    @Test
     fun cacheFirstLeavesARejectedResponseUncached() = runTest {
         val key = "/metadata/rejected-response"
         val parseError = SerializationException("invalid metadata")

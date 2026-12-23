@@ -21,9 +21,6 @@ object JellyfinUrls {
         mediaSegment: String = "Videos",
         container: String? = null,
         mediaSourceId: String? = null,
-        playSessionId: String? = null,
-        liveStreamId: String? = null,
-        audioStreamIndex: Int? = null,
         containerExtension: Boolean = false,
     ): String {
         val params = buildList {
@@ -32,9 +29,6 @@ object JellyfinUrls {
             add("DeviceId" to deviceId)
             container?.let { add("Container" to it) }
             mediaSourceId?.let { add("MediaSourceId" to it) }
-            playSessionId?.let { add("PlaySessionId" to it) }
-            liveStreamId?.let { add("LiveStreamId" to it) }
-            audioStreamIndex?.let { add("AudioStreamIndex" to it.toString()) }
         }
         val extension = if (containerExtension) container?.trim()?.takeIf { SAFE_EXTENSION.matches(it) }?.lowercase() else null
         val streamPath = if (extension == null) "stream" else "stream.$extension"

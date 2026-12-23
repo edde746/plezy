@@ -1992,7 +1992,6 @@ class PlaybackSessionTest {
                 }
             },
             environment = PlexClientEnvironment(specialsOrdering = { SpecialsOrdering.AIR_DATE }),
-            machineIdentifier = "machine-1",
         )
     }
 

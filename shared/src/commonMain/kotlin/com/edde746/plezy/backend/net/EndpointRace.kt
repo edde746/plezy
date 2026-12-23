@@ -35,13 +35,14 @@ data class EndpointRaceSelection<C, R>(
  * Races [candidates] for a working endpoint.
  *
  * Phase 1: the [preferredUrl] (the last good endpoint), when it maps to a candidate of tier 0, is probed first with
- * [preferredTimeout] to reach it; answering within [preferredHeadStart] wins at once. A failure inside the head start
- * falls back to the plain race; still pending, it joins the race with its probe kept. In the race every candidate is
- * probed with [raceTimeout] to reach it. A probe's timeout bounds only reaching the candidate (its connect): one that
- * can't be reached fails within it, one that was reached is waited for until it answers or fails, however slow. A
- * success wins unless a lower (better) [tierOf] tier still has probes pending, in which case it is held and accepted
- * once every lower tier failed or [raceTimeout] passed since the race began (a direct endpoint answering within it
- * beats a fast relay); after that the first success wins whatever its tier. A candidate with a [fallbackOf] (not
+ * [MediaServerTimeouts.PREFERRED_ENDPOINT_PROBE] to reach it; answering within
+ * [MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START] wins at once. A failure inside the head start falls back to the
+ * plain race; still pending, it joins the race with its probe kept. In the race every candidate is probed with
+ * [MediaServerTimeouts.CONNECTION_RACE] to reach it. A probe's timeout bounds only reaching the candidate (its
+ * connect): one that can't be reached fails within it, one that was reached is waited for until it answers or fails,
+ * however slow. A success wins unless a lower (better) [tierOf] tier still has probes pending, in which case it is held
+ * and accepted once every lower tier failed or that timeout passed since the race began (a direct endpoint answering
+ * within it beats a fast relay); after that the first success wins whatever its tier. A candidate with a [fallbackOf] (not
  * itself in [candidates]) has it probed in its place once it failed, in its tier: the fallback is never probed
  * alongside it, never gets the head start and is never measured. The first winner is emitted as
  * [EndpointRacePhase.FIRST].
@@ -65,9 +66,6 @@ fun <C, R> raceEndpointCandidates(
     displayTypeOf: ((C) -> String)? = null,
     describeFailure: ((C, R) -> String)? = null,
     onFirstSuccess: ((C, R) -> Unit)? = null,
-    preferredTimeout: Duration = MediaServerTimeouts.PREFERRED_ENDPOINT_PROBE,
-    preferredHeadStart: Duration = MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START,
-    raceTimeout: Duration = MediaServerTimeouts.CONNECTION_RACE,
 ): Flow<EndpointRaceSelection<C, R>> = flow {
     if (candidates.isEmpty()) {
         Log.w(TAG) { "No endpoint candidates available for $label discovery" }
@@ -85,10 +83,10 @@ fun <C, R> raceEndpointCandidates(
         }
         var pendingCached: Deferred<R?>? = null
         if (cached != null) {
-            val cachedProbe = async { probeOrNull(probe, cached, preferredTimeout) }
+            val cachedProbe = async { probeOrNull(probe, cached, MediaServerTimeouts.PREFERRED_ENDPOINT_PROBE) }
             val headStart = select<HeadStart<R>> {
                 cachedProbe.onAwait { HeadStart.Settled(it) }
-                onTimeout(preferredHeadStart) { HeadStart.Pending }
+                onTimeout(MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START) { HeadStart.Pending }
             }
             when {
                 headStart is HeadStart.Settled && headStart.result != null && isSuccess(headStart.result) -> {
@@ -109,8 +107,8 @@ fun <C, R> raceEndpointCandidates(
         if (first == null) {
             val merged = if (pendingCached != null) cached else null
             val raceCandidates = if (merged == null) candidates else listOf(merged) + candidates.filter { urlOf(it) != preferredUrl }
-            val winner = raceFirstSuccess(label, raceCandidates, tierOf, fallbackOf, displayTypeOf, describeFailure, isSuccess, raceTimeout) { candidate ->
-                if (merged != null && candidate === merged) pendingCached!!.await() else probeOrNull(probe, candidate, raceTimeout)
+            val winner = raceFirstSuccess(label, raceCandidates, tierOf, fallbackOf, displayTypeOf, describeFailure, isSuccess) { candidate ->
+                if (merged != null && candidate === merged) pendingCached!!.await() else probeOrNull(probe, candidate, MediaServerTimeouts.CONNECTION_RACE)
             }
             if (winner == null) {
                 Log.e(TAG) { "No working $label endpoints after race (${raceCandidates.size} candidates, ${started.elapsedNow()})" }
@@ -166,8 +164,8 @@ private suspend fun <R> runCatchingProbe(block: suspend () -> R): R? = try {
 }
 
 /**
- * The first success under the tier-holding rule, holding only for [holdFor]; null when every candidate and its
- * [fallbackOf] failed. Losing probes are cancelled.
+ * The first success under the tier-holding rule, holding only for [MediaServerTimeouts.CONNECTION_RACE]; null when
+ * every candidate and its [fallbackOf] failed. Losing probes are cancelled.
  */
 private suspend fun <C, R> raceFirstSuccess(
     label: String,
@@ -177,7 +175,6 @@ private suspend fun <C, R> raceFirstSuccess(
     displayTypeOf: ((C) -> String)?,
     describeFailure: ((C, R) -> String)?,
     isSuccess: (R) -> Boolean,
-    holdFor: Duration,
     probe: suspend (C) -> R?,
 ): Pair<C, R>? = coroutineScope {
     fun tierFor(candidate: C) = tierOf?.invoke(candidate) ?: 0
@@ -230,7 +227,7 @@ private suspend fun <C, R> raceFirstSuccess(
         }
     }
     val holdEnds = launch {
-        delay(holdFor)
+        delay(MediaServerTimeouts.CONNECTION_RACE)
         holding = false
         settle()
     }

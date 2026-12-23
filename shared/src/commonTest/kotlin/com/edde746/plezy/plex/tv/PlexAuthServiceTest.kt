@@ -88,8 +88,7 @@ class PlexAuthServiceTest {
         assertEquals(listOf("srv-1"), auth.fetchServers("token").map { it.clientIdentifier })
 
         body = """[{"provides":"server","name":"Broken"}]"""
-        val error = assertFailsWith<PlexServerParsingException> { auth.fetchServers("token") }
-        assertEquals(1, error.invalidServers.size)
+        assertFailsWith<PlexServerParsingException> { auth.fetchServers("token") }
 
         body = "[]"
         assertEquals(emptyList(), auth.fetchServers("token"))

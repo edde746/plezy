@@ -66,7 +66,6 @@ class PlexPlatformConnector(
             platform = platform,
             device = device,
             deviceName = deviceName,
-            machineIdentifier = server.serverId.value,
             languageCode = languageCode(),
         ),
         serverId = server.serverId,
