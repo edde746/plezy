@@ -378,7 +378,11 @@ internal class AppCast(
         }
 
         private fun videoState(active: ActivePlayback, ui: PlayerUiState, timeline: TimelineState, senderName: String): CastState {
-            val item = (active.session as? PlaybackSession)?.opened?.value?.item ?: (active.request as? PlayRequest.Live)?.launch?.item
+            val item = when (val session = active.session) {
+                is PlaybackSession -> session.opened.value?.item
+                is LivePlayerSession -> session.playing.item
+                else -> null
+            }
             val sourceAudio = ui.sourceAudioTracks.isNotEmpty()
             val sourceSubtitles = ui.sourceSubtitleTracks.isNotEmpty()
             return CastState(

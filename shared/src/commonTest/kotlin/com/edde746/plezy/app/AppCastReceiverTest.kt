@@ -9,6 +9,7 @@ import com.edde746.plezy.cast.CastMessage
 import com.edde746.plezy.cast.CastPeerInfo
 import com.edde746.plezy.cast.CastReceiver
 import com.edde746.plezy.cast.CastService
+import com.edde746.plezy.cast.CastState
 import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.memoryConnection
 import com.edde746.plezy.cast.senderHandshake
@@ -80,6 +81,28 @@ class AppCastReceiverTest {
 
         val opened = (app.playbacks.active.value?.session as? PlaybackSession)?.opened?.value
         assertEquals("1", opened?.item?.id, "${server.requests.map { it.url }}")
+    }
+
+    @Test
+    fun `the sender shows the logo of the channel zapped to`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val states = mutableListOf<CastState>()
+        backgroundScope.launch { sender.incoming.collect { message -> (message as? CastMessage.State)?.state?.let(states::add) } }
+        val plex = ServerAccess(BackendKind.PLEX, "machine-plex", "Plex", listOf("http://192.168.1.20:32400"), "token-plex")
+        sender.send(CastMessage.Load(plex, CastItem.Live("dvr-1", "ch-1")))
+        runCurrent()
+        val engine = platform.playbacks.single().scripted
+        engine.open(0.0)
+        runCurrent()
+        assertEquals("One" to "/logo/1", states.last().let { it.title to it.thumb })
+
+        backgroundScope.launch { sender.send(CastMessage.Control(CastCommand.Next)) }
+        runCurrent()
+        engine.open(0.0)
+        runCurrent()
+        assertEquals("Two" to "/logo/2", states.last().let { it.title to it.thumb })
+        app.close()
     }
 
     @Test
@@ -423,6 +446,12 @@ class AppCastReceiverTest {
             "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
             "/", "/identity" -> FakeResponse(200, """{"MediaContainer":{"machineIdentifier":"machine-plex"}}""")
+            "/media/providers" -> FakeResponse(200, PLEX_GUIDE)
+            "/livetv/dvrs" -> FakeResponse(200, """{"MediaContainer":{"Dvr":[{"key":"dvr-1"}]}}""")
+            "/tv.plex.providers.epg.xmltv:1/lineups/dvr/channels" -> FakeResponse(200, PLEX_CHANNELS)
+            "/livetv/dvrs/dvr-1/channels/ch-1/tune", "/livetv/dvrs/dvr-1/channels/ch-2/tune" ->
+                FakeResponse(200, """{"MediaContainer":{"Metadata":[{"ratingKey":"airing","key":"/livetv/sessions/1"}]}}""")
+            "/video/:/transcode/universal/decision" -> FakeResponse(200, "ok")
             "/library/metadata/1" -> FakeResponse(200, PLEX_EPISODE)
             "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             else -> FakeResponse(404)
@@ -441,6 +470,11 @@ class AppCastReceiverTest {
 
         const val PLEX_EPISODE = """{"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"episode","title":"Pilot","duration":600000,"Media":[""" +
             """{"id":1,"container":"mkv","videoResolution":"720","Part":[{"id":1,"key":"/library/parts/1/file.mkv","Stream":[{"id":1,"streamType":1}]}]}]}]}}"""
+
+        const val PLEX_GUIDE = """{"MediaContainer":{"MediaProvider":[{"identifier":"tv.plex.providers.epg.xmltv:1","protocols":"livetv",""" +
+            """"Feature":[{"type":"grid","key":"/tv.plex.providers.epg.xmltv:1/grid"}]}]}}"""
+        const val PLEX_CHANNELS = """{"MediaContainer":{"Channel":[{"key":"ch-1","title":"One","number":"1","thumb":"/logo/1"},""" +
+            """{"key":"ch-2","title":"Two","number":"2","thumb":"/logo/2"}]}}"""
 
         /** A track whose playback info the server refuses (404), so its start fails. */
         const val TRACK = """{"Id":"track-1","Type":"Audio","Name":"Unplayable","IsFolder":false}"""
