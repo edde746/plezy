@@ -8,6 +8,8 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
+import com.edde746.plezy.playback.report.ReportKind
+import com.edde746.plezy.playback.source.FakeDownloads
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
@@ -554,6 +556,30 @@ class PlaybackSessionReloadTest {
             idle()
             val failed = assertNotNull(session.info.value.notice)
             assertTrue(failed.serial > fellBack.serial, "a new message, not the one shown before")
+        }
+    }
+
+    @Test
+    fun theNextEpisodeAfterADownloadDoesntWaitForAServerThatIsGone() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            val second = episode("e2", 2)
+            backend.episodes = listOf(first, second)
+            for (e in listOf(first, second)) downloads.add(FakeDownloads.Copy("srv", e.id, listOf("file:///dl/${e.id}.mkv")))
+            play(first)
+            open(1200.0)
+            at(600.0)
+            idle()
+            val gone = CompletableDeferred<Unit>()
+            backend.stoppedGate = gone
+            session.playNextEpisode()
+            idle()
+            assertEquals("file:///dl/e2.mkv", engine.loads.last().url)
+            gone.complete(Unit)
+            idle()
+            val stopped = backend.reports.last { it.kind == ReportKind.STOPPED }
+            assertEquals("e1", stopped.itemId)
+            assertEquals(600_000, stopped.positionMs, "the old episode's position still reaches the server")
         }
     }
 }

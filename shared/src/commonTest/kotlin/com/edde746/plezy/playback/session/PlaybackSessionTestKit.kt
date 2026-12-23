@@ -92,6 +92,9 @@ internal class SessionBackend(
     /** Every report sent, landed or refused. */
     val attempts = mutableListOf<ReportKind>()
 
+    /** Holds each stopped report while open: a server that is gone, until its timeouts. */
+    var stoppedGate: CompletableDeferred<Unit>? = null
+
     /** How the server builds an image's URL ([thumbnailUrl]); the path itself by default. */
     var images: (path: String?, width: Int?, height: Int?, cover: Boolean) -> String = { path, _, _, _ -> path.orEmpty() }
 
@@ -144,6 +147,7 @@ internal class SessionBackend(
         itemId: String, position: Duration, duration: Duration?, playSessionId: String?, liveStreamId: String?, mediaSourceId: String?,
         audioStreamIndex: Int?, subtitleStreamIndex: Int?, report: PlaybackReportMetadata,
     ) {
+        stoppedGate?.await()
         attempt(ReportKind.STOPPED)
         reports += ReportCall(
             ReportKind.STOPPED, itemId, position.inWholeMilliseconds, duration?.inWholeMilliseconds,

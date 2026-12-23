@@ -269,7 +269,7 @@ class PlaybackProgressTracker(
                 sendOfflineProgress(position, duration)
                 notifyProgressIfNeeded(rule, position, duration, force = state == PlaybackReportState.STOPPED, serverAcknowledged = false)
             } else if (state == PlaybackReportState.STOPPED) {
-                val accepted = sendOnlineProgress(rule, state, position, duration, allowScrobble = canCommitStoppedProgress)
+                val accepted = sendOnlineProgress(rule, state, position, duration, allowScrobble = canCommitStoppedProgress, left = playback)
                 // The explicit mark is decided at session end: it rides the stop, so a caller that awaits the stop
                 // before teardown doesn't drop it.
                 pendingSettle?.join()
@@ -486,10 +486,12 @@ class PlaybackProgressTracker(
         position: Duration,
         duration: Duration,
         allowScrobble: Boolean = true,
+        /** The player as the item was left, for its stopped report: by the time that is sent another file may play. */
+        left: PlayerProgress? = null,
     ): Boolean {
         val client = backend ?: return false
         val session = reportSession ?: return false
-        val snapshot = PlaybackReportSnapshot(state, position, duration, resolveStreamSelection = { currentStreamSelection() })
+        val snapshot = PlaybackReportSnapshot(state, position, duration, resolveStreamSelection = { currentStreamSelection(left ?: player()) })
         val accepted = session.report(snapshot)
         if (accepted && allowScrobble) maybeScrobble(client, rule, position, duration)
         if (!snapshot.isStopped) {
@@ -602,10 +604,9 @@ class PlaybackProgressTracker(
      * The engine's selection for every report, stopped included: MediaBrowser learns a track pick only from a report,
      * and one made just before leaving has no other left to ride.
      */
-    private fun currentStreamSelection(): PlaybackStreamSelection {
+    private fun currentStreamSelection(playback: PlayerProgress): PlaybackStreamSelection {
         val info = mediaInfo ?: return PlaybackStreamSelection.NONE
         if (!shouldReportTrackSelections()) return PlaybackStreamSelection(mediaSourceId = info.mediaSourceId)
-        val playback = player()
         return PlaybackStreamSelection(
             mediaSourceId = info.mediaSourceId,
             audioStreamIndex = currentAudioStreamIndex(info, playback),

@@ -93,6 +93,7 @@ import com.edde746.plezy.trackers.TrackedPosition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -1572,12 +1573,13 @@ class PlaybackSession(
 
     /**
      * Reopens the video as [target] says, in place, the player showing it resolving with [shows] applied (a pick's
-     * selection). The old file is paused, its stopped report delivered (at its end when [target] is another item and the
-     * old one was left past its credits, [pastCredits]) and trackers told it stopped before the new one resolves. A
-     * reload still resolving is replaced ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file
-     * before both. One already opening its file, or a subtitle switch, is waited for. A pause or play asked for meanwhile
-     * is how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
-     * to the old file ([rollBack]), with the quality preference before [picked].
+     * selection). The old file is paused, its stopped report delivered (at its end when [target] is another item and
+     * the old one was left past its credits, [pastCredits]) and trackers told it stopped before the new one resolves; a
+     * download's report is only sent, not waited for. A reload still resolving is replaced
+     * ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file before both. One already opening its
+     * file, or a subtitle switch, is waited for. A pause or play asked for meanwhile is how the new file opens (unless
+     * a room starts it). A resolve that fails, or a load the engine refuses, rolls back to the old file ([rollBack]),
+     * with the quality preference before [picked].
      */
     private fun reload(
         target: Target,
@@ -1628,7 +1630,13 @@ class PlaybackSession(
             val finished = target.itemChanged && pastCredits(leftAt, leftDuration, segmentsCreditsStart()?.let { it / 1000.0 })
             val stoppedAt = if (finished) leftDuration else leftAt
             fileBefore?.let { trackStop(trackedNow(it)) }
-            tracker?.sendStoppedProgressOnce(stoppedAt.seconds)
+            val leaving = tracker
+            // A download holds nothing on the server that must end first, and its server may be gone.
+            if (previous.context.usesLocalMedia) {
+                env.reportScope.launch(start = CoroutineStart.UNDISPATCHED) { leaving?.sendStoppedProgressOnce(stoppedAt.seconds) }
+            } else {
+                leaving?.sendStoppedProgressOnce(stoppedAt.seconds)
+            }
             trackManager?.retirePendingSelection()?.await()
             val context = try {
                 resolve(target, request?.offline == true, quality?.downloadOutranksQuality ?: false)
