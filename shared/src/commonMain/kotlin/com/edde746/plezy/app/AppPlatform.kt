@@ -166,9 +166,9 @@ interface AppPlatform {
     val subtitleFonts: SubtitleFonts? get() = null
 
     /**
-     * Discord's Rich Presence on this computer: the desktop and the Mac speak to the Discord app over its local IPC, and
-     * Settings offers the switch ([DeviceFeatures.discordPresence]); null elsewhere, in a build given a blank Discord
-     * application ([com.edde746.plezy.presentation.player.DiscordConfig]) and in a development session given none.
+     * Discord's Rich Presence on this computer: the desktop and the Mac speak to the Discord app over its local IPC;
+     * null elsewhere, in a build given a blank Discord application
+     * ([com.edde746.plezy.presentation.player.DiscordConfig]) and in a development session given none.
      */
     val discordPresence: DiscordPresenceHost? get() = null
 

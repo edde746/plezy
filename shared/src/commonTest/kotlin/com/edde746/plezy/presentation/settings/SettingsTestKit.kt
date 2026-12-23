@@ -47,7 +47,7 @@ internal class SettingsPlatform(
     override val hasFileDialogs: Boolean = true,
     override val externalPlayers: ExternalPlayerLauncher? = null,
     override val subtitleFonts: SubtitleFonts? = null,
-    private val features: DeviceFeatures = DeviceFeatures(hardwareDecoding = true, hdr = false, matchFrameRate = false, audioPassthrough = false),
+    private val features: DeviceFeatures = DeviceFeatures(hdr = false, audioPassthrough = false),
     private val base: FakeAppPlatform = FakeAppPlatform(),
 ) : AppPlatform by base {
     override val device = DeviceIdentity(platform = os, platformVersion = "1", deviceModel = deviceModel, deviceName = "box", isTv = isTv)

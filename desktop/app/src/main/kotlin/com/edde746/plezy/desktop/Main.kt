@@ -373,16 +373,15 @@ private class DesktopApp(
         ?.let(::DesktopDiscordPresence)
 
     /**
-     * The device settings this desktop offers: hardware decoding everywhere; HDR where the display under the window
-     * can switch it (Windows) or the compositor can show an HDR video plane (Linux); frame-rate matching on Windows;
-     * passthrough on Windows and Linux whatever the output, which says nothing there of the formats it takes undecoded;
-     * and the total memory, which a large Buffer Size is warned against. Crash reporting isn't integrated. Detected when
-     * Settings first shows.
+     * What this desktop does: HDR where the display under the window can switch it (Windows) or the compositor can show
+     * an HDR video plane (Linux); passthrough on Windows and Linux whatever the output, which says nothing there of the
+     * formats it takes undecoded; and the total memory, which a large Buffer Size is warned against. Detected when first
+     * read.
      */
     private val deviceFeatures by lazy {
         (
             displayMatching?.features()
-                ?: DeviceFeatures(hardwareDecoding = true, hdr = isLinux && WaylandSession.compositorDescribesHdr, matchFrameRate = false, audioPassthrough = isLinux)
+                ?: DeviceFeatures(hdr = isLinux && WaylandSession.compositorDescribesHdr, audioPassthrough = isLinux)
             ).copy(memoryBytes = DesktopMemory.totalBytes())
     }
 
