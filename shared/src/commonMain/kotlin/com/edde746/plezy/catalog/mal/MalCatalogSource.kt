@@ -45,6 +45,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.json.JsonObject
 
 /**
  * The Explore catalog of the user's MyAnimeList account. MAL is anime-only with no movie/show split, so it serves the
@@ -162,13 +163,16 @@ internal class MalCatalogSource(
         val malId = checkNotNull(ids.mal)
         if (add) {
             // Setting the status would overwrite one the title already has (watching, completed).
-            listStatus(malId)?.let { if (it != PLAN_TO_WATCH) throw AlreadyOnListException(it) }
+            listEntry(malId)?.let {
+                val status = it["status"].string
+                if (status != PLAN_TO_WATCH) throw AlreadyOnListException(status)
+            }
             api.put("/anime/$malId/my_list_status", ApiBody.form(listOf("status" to PLAN_TO_WATCH)))
             return
         }
         // MAL can only delete the whole list entry (progress, score, dates and rewatches with it), so remove it only
         // while it is still Plan to Watch. One that has moved on is already off the watchlist.
-        if (listStatus(malId) != PLAN_TO_WATCH) {
+        if (listEntry(malId)?.get("status").string != PLAN_TO_WATCH) {
             reloadWatchlistSnapshot()
             return
         }
@@ -216,9 +220,9 @@ internal class MalCatalogSource(
             .filter { it.name.isNotEmpty() }
             .map { CatalogCastMember(name = it.name, secondary = it.role, imageUrl = it.imageUrl) }
 
-    /** The viewer's list status of [malId] (`plan_to_watch`, `watching`, ...), null when it is not on their list. */
-    private suspend fun listStatus(malId: Int): String? =
-        getOrNull("/anime/$malId", "fields=my_list_status")?.json.obj?.get("my_list_status").obj?.get("status").string
+    /** The viewer's list entry of [malId] (its `status` `plan_to_watch`, `watching`, ...), null when it is not on their list. */
+    private suspend fun listEntry(malId: Int): JsonObject? =
+        getOrNull("/anime/$malId", "fields=my_list_status")?.bodyObject(TrackerService.MYANIMELIST)?.get("my_list_status").obj
 
     /** `GET` that answers `null` for a 404 (an id MyAnimeList doesn't know). */
     private suspend fun getOrNull(path: String, query: String): ApiResponse? = try {

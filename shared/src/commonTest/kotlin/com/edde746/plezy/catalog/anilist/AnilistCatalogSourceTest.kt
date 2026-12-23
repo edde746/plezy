@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.anilist
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogCastMember
 import com.edde746.plezy.catalog.CatalogCreditRole
@@ -521,7 +522,9 @@ class AnilistCatalogSourceTest {
         val h = harness()
         h.respond = listResponder(planned = emptyList(), entry = """{"id":99,"status":"COMPLETED"}""")
 
-        assertFailsWith<Exception> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)) }
+        assertFailsWith<AlreadyOnListException> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)) }
+        h.respond = listResponder(planned = emptyList(), entry = """{"id":99,"status":null}""")
+        assertFailsWith<AlreadyOnListException> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)) }
 
         assertTrue(h.requests.none { "SaveMediaListEntry" in it.query })
         assertEquals(false, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)))

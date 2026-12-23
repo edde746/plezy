@@ -143,7 +143,7 @@ interface CatalogSource {
 }
 
 /** An add left alone: the title is on the user's list as watching, completed or the like, which adding would overwrite. */
-class AlreadyOnListException(status: String) : Exception("already on the list as $status")
+class AlreadyOnListException(status: String?) : Exception("already on the list as $status")
 
 /** What to tell the user about a watchlist change that failed with [e]. */
 internal fun watchlistFailureText(e: Exception): String =

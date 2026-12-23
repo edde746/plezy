@@ -45,6 +45,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonArray
@@ -273,10 +274,17 @@ class SimklCatalogSource internal constructor(
         lock.withLock { invalidateWatchlistCache() }
     }
 
-    /** The list the user has the title on (`plantowatch`, `watching`, ...), null when it is on none. */
+    /**
+     * The list the user has the title on (`plantowatch`, `watching`, ...), null when it is on none.
+     *
+     * @throws IllegalStateException when the answer doesn't say.
+     */
     private suspend fun listStatus(kind: MediaKind, ids: JsonObject): String? {
         val lookup = buildJsonArray { add(buildJsonObject { put("type", if (kind == MediaKind.SHOW) "show" else "movie"); put("ids", ids) }) }
-        return api.post("/sync/watched", ApiBody.json(lookup)).json.objects.firstOrNull()?.get("list").string
+        val title = api.post("/sync/watched", ApiBody.json(lookup)).json.objects.firstOrNull()
+        title?.get("list").string?.let { return it }
+        check(title != null && (title["list"] is JsonNull || title["result"].string == "not_found")) { "Simkl: no list status in its answer" }
+        return null
     }
 
     private fun mutationBody(bucket: String, entry: JsonObjectBuilder.() -> Unit): JsonObject =

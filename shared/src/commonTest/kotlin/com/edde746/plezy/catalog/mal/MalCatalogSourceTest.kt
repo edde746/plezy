@@ -1,6 +1,7 @@
 package com.edde746.plezy.catalog.mal
 
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
@@ -361,9 +362,11 @@ class MalCatalogSourceTest {
         h.requests.clear()
         h.handlers += { listStatus("completed") }
 
-        assertFailsWith<Exception> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 40028)) }
+        assertFailsWith<AlreadyOnListException> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 40028)) }
+        h.handlers += { json("""{"id":40028,"my_list_status":{}}""") }
+        assertFailsWith<AlreadyOnListException> { h.source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 40028)) }
 
-        assertEquals(listOf("GET"), h.requests.map { it.method })
+        assertEquals(listOf("GET", "GET"), h.requests.map { it.method })
         assertEquals(false, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 40028)))
     }
 

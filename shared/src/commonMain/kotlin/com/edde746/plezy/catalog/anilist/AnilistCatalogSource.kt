@@ -178,7 +178,10 @@ internal class AnilistCatalogSource(
         val anilistId = checkNotNull(ids.anilist)
         if (add) {
             // Setting the status would overwrite one the title already has (current, completed).
-            listEntry(anilistId)?.get("status").string?.let { if (it != PLANNING) throw AlreadyOnListException(it) }
+            listEntry(anilistId)?.let {
+                val status = it["status"].string
+                if (status != PLANNING) throw AlreadyOnListException(status)
+            }
             api.query(
                 AnilistDocuments.SET_STATUS,
                 buildJsonObject {
@@ -210,8 +213,10 @@ internal class AnilistCatalogSource(
     }
 
     /** The viewer's list entry of [mediaId], null when it is not on their list. */
-    private suspend fun listEntry(mediaId: Int): JsonObject? =
-        api.query(AnilistDocuments.LIST_ENTRY, buildJsonObject { put("mediaId", mediaId) })["Media"].obj?.get("mediaListEntry").obj
+    private suspend fun listEntry(mediaId: Int): JsonObject? {
+        val media = api.query(AnilistDocuments.LIST_ENTRY, buildJsonObject { put("mediaId", mediaId) })["Media"].obj
+        return checkNotNull(media) { "AniList: no answer for $mediaId" }["mediaListEntry"].obj
+    }
 
     /** The viewer's id, read once; concurrent first callers share the one request. */
     private suspend fun viewerId(): Int {

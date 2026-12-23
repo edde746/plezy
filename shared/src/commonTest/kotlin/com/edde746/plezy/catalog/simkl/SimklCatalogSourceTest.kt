@@ -345,10 +345,24 @@ class SimklCatalogSourceTest {
     }
 
     @Test
+    fun anAddWhoseLookupDoesntSayTheListFailsWithoutAdding() = runTest {
+        val (service, source) = source { request ->
+            if (request.path == "/sync/all-items/all/plantowatch") json(ALL_ITEMS) else json("[]")
+        }
+
+        assertFailsWith<IllegalStateException> { source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 603)) }
+
+        assertTrue(service.to("/sync/add-to-list").isEmpty())
+    }
+
+    @Test
     fun anAddSimklAnswersAsNotFoundFails() = runTest {
         val (_, source) = source { request ->
-            if (request.path == "/sync/all-items/all/plantowatch") json(ALL_ITEMS)
-            else json("""{"added":{"movies":[],"shows":[]},"not_found":{"movies":[{"ids":{"tmdb":424242}}],"shows":[]}}""", 201)
+            when (request.path) {
+                "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"ids":{"tmdb":424242},"result":"not_found"}]""")
+                else -> json("""{"added":{"movies":[],"shows":[]},"not_found":{"movies":[{"ids":{"tmdb":424242}}],"shows":[]}}""", 201)
+            }
         }
         source.ensureWatchlistLoaded()
 
@@ -382,7 +396,11 @@ class SimklCatalogSourceTest {
     @Test
     fun successfulMutationsInvalidateTheSharedWatchlistDownload() = runTest {
         val (service, source) = source { request ->
-            if (request.path == "/sync/all-items/all/plantowatch") json(ALL_ITEMS) else json("{}", 201)
+            when (request.path) {
+                "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"result":false,"list":null}]""")
+                else -> json("{}", 201)
+            }
         }
 
         source.fetchRow(CatalogRowId.WATCHLIST)
