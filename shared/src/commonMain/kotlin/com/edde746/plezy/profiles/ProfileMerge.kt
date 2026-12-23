@@ -2,6 +2,7 @@ package com.edde746.plezy.profiles
 
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.plex.tv.ownsPlexAccount
 import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -150,7 +151,8 @@ data class ActivePlexToken(val identity: ActivePlexIdentity, val token: String)
 
 /**
  * The token for [identity]: the [active] profile's own token on the account ([activeBindings]); without one, the
- * account owner's, but null for a Home user, who never acts as the owner.
+ * account's when the identity is the account itself or its owner; null for another Home user, who never acts as the
+ * owner.
  */
 fun resolveActivePlexToken(
     identity: ActivePlexIdentity,
@@ -161,7 +163,7 @@ fun resolveActivePlexToken(
         val own = activeBindings.firstOrNull { it.profileId == active.id && it.connectionId == identity.account.id }
         if (own != null && own.hasToken) return ActivePlexToken(identity, own.userToken!!)
     }
-    if (identity.userUuid != null) return null
+    if (identity.userUuid != null && !ownsPlexAccount(identity.account.id, identity.userUuid)) return null
     return ActivePlexToken(identity, identity.account.configString("accountToken").orEmpty())
 }
 

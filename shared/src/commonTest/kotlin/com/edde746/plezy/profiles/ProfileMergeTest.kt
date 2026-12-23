@@ -122,4 +122,15 @@ class ProfileMergeTest {
         assertNull(resolveActivePlexToken(asUser, local("local-1"), listOf(ProfileConnection("local-1", "plex-1", null, user))))
         assertEquals("owner-plex-1", resolveActivePlexToken(ActivePlexIdentity(account, null), local("local-1"), emptyList())?.token)
     }
+
+    @Test
+    fun `the owner of the account acts with its token before the profile holds one of its own`() {
+        val owner = "aaaaaaaaaaaaaaaa"
+        val account = plexAccount("plex.$owner")
+        for ((user, token) in listOf(owner to "owner-plex.$owner", "bbbbbbbbbbbbbbbb" to null)) {
+            val profile = PlexHomeProfile.virtualPlexHome(account.id, homeUser(user))
+            val identity = resolveActivePlexIdentity(profile, emptyList(), listOf(account))!!
+            assertEquals(token, resolveActivePlexToken(identity, profile, emptyList())?.token)
+        }
+    }
 }
