@@ -8,6 +8,7 @@ import io.ktor.client.HttpClient
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -33,6 +34,9 @@ import kotlin.time.Duration.Companion.seconds
  * [resetEndpoints] replaces the list while the resend is pending, the resend's outcome goes to the caller and the newer
  * endpoint state is left untouched.
  *
+ * Without [startsVerified] none of the endpoints may be this server: nothing is sent until one [validateCandidate]s, the
+ * current one asked first, and each request until then fails as a connection error after asking.
+ *
  * Any request the server answers with a 401 or 403 (the token or the account refused) is reported to [onRequestRefused]
  * as it returns to its caller.
  *
@@ -49,6 +53,7 @@ class FailoverHttpClient(
     private val onAllEndpointsExhausted: (() -> Unit)? = null,
     private val onRequestRefused: (() -> Unit)? = null,
     private val validateCandidate: (suspend (candidateBaseUrl: String) -> Boolean)? = null,
+    startsVerified: Boolean = true,
     connectTimeout: Duration = MediaServerTimeouts.CONNECT,
     responseTimeout: Duration = MediaServerTimeouts.RESPONSE,
     receiveTimeout: Duration = MediaServerTimeouts.RECEIVE,
@@ -58,14 +63,18 @@ class FailoverHttpClient(
     // Held by the one failover running; requests failing meanwhile keep their own failure.
     private val failover = Mutex()
 
+    @Volatile
+    private var verified = startsVerified
+
     val endpoints: List<String> get() = endpointManager?.endpoints ?: emptyList()
 
     /**
      * [url] on the endpoint requests go to now: a download queued over another of the server's endpoints (a local
      * address away from home, a name that stopped resolving) continues over the current one. Null for a URL on none of
-     * the server's endpoints, which must not get its token.
+     * the server's endpoints and while none is verified: it must not get the token.
      */
     fun onCurrentEndpoint(url: String): String? {
+        if (!verified) return null
         val current = baseUrl.trimEnd('/')
         val queuedOn = (endpoints.map { it.trimEnd('/') } + current).filter { url.startsWith("$it/") }.maxByOrNull { it.length } ?: return null
         return current + url.removePrefix(queuedOn)
@@ -123,6 +132,7 @@ class FailoverHttpClient(
         retryTimeoutInPlace: Boolean,
         send: suspend () -> MediaServerResponse,
     ): MediaServerResponse {
+        if (!verified) verifyEndpoint()
         val generation = endpointManager?.generation
         val response = try {
             send()
@@ -132,6 +142,25 @@ class FailoverHttpClient(
         }
         if (!allowEndpointFailover || !isFailoverStatus(response) || !canFailover(generation)) return response
         return failoverOnce(verb, send, null, false) ?: response
+    }
+
+    /** Moves to the first endpoint that validates; throws when none does or another request is asking them. */
+    private suspend fun verifyEndpoint() {
+        val manager = endpointManager
+        if (manager != null && failover.tryLock()) {
+            try {
+                val answering = (listOf(manager.current) + manager.endpoints).distinct().firstOrNull { validate(it) }
+                if (answering != null) {
+                    if (manager.moveTo(answering)) onEndpointSwitch(answering, true)
+                    verified = true
+                    return
+                }
+                onAllEndpointsExhausted?.invoke()
+            } finally {
+                failover.unlock()
+            }
+        }
+        throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "No $logLabel endpoint answered as this server")
     }
 
     private fun canFailover(requestGeneration: Int?): Boolean {

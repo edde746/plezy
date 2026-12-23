@@ -81,6 +81,9 @@ class JellyfinEndpointRaceResult internal constructor(
     }
 }
 
+/** No URL of a race answered as a server at all. */
+class NoReachableServerException(message: String, display: String) : MediaServerUrlException(message, display)
+
 /** Unauthenticated probing and racing of MediaBrowser (Jellyfin/Emby) server URLs; latency is measured on [timeSource]. */
 class JellyfinEndpointDiscovery(
     private val http: HttpClient,
@@ -102,6 +105,10 @@ class JellyfinEndpointDiscovery(
     /** The server at [baseUrl], without authenticating. Every failure, a Jellyfin below 10.9 included, is a [MediaServerUrlException]. */
     suspend fun probe(baseUrl: String, timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE): JellyfinServerInfo =
         probeServer(baseUrl, MediaServerTimeouts.CONNECT, timeout).serverInfo.also(::requireSupportedVersion)
+
+    /** Whether the server at [baseUrl] is [machineId], whatever its version. */
+    suspend fun answersAs(machineId: String, baseUrl: String): Boolean =
+        probeServer(baseUrl, MediaServerTimeouts.CONNECT, MediaServerTimeouts.JELLYFIN_PROBE).serverInfo.machineId == machineId
 
     /** Jellyfin before 10.9 lacks the `/UserItems`, `/UserPlayedItems`, `/UserFavoriteItems` and `/UserViews` routes. */
     private fun requireSupportedVersion(info: JellyfinServerInfo) {
@@ -279,7 +286,7 @@ class JellyfinEndpointDiscovery(
         }
 
         val selected = (best ?: first)?.takeIf { it.result.serverInfo != null }
-            ?: throw MediaServerUrlException("No reachable $product server found", T.addServer.noReachableServer(product = product))
+            ?: throw NoReachableServerException("No reachable $product server found", T.addServer.noReachableServer(product = product))
         val successfulResults = selected.successfulResults
         var selectedCandidate = selected.candidate
         var selectedResult = selected.result
