@@ -24,7 +24,10 @@ final class PlayerAssistiveTests: PlezyUITestCase {
         XCTAssertFalse(["Show playback controls", "Hide playback controls"].contains(label), "the video isn't named for showing or hiding the controls: '\(label)'")
         XCTAssertFalse(label.isEmpty, "the video has a name")
         XCTAssertNotEqual(video.elementType, .button, "the video is no button: '\(label)'")
+        #if !os(macOS)
+        // The Mac's tree carries values of controls and texts alone, which the video isn't here.
         XCTAssertFalse((video.value as? String ?? "").isEmpty, "the video's value is its position")
+        #endif
     }
 
     /// The engine probe's position in seconds (`position=<s>`), 0 before it has one.

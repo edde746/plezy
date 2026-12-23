@@ -40,7 +40,7 @@ final class HdrSwitchTests: PlezyUITestCase {
         guard options.exists else { return fail("no options button") }
         options.click()
         // A native menu's entry: its title (with its detail on a second line), the identifier not reaching AppKit's item.
-        let row = app.menuItems.matching(NSPredicate(format: "title == 'HDR' OR title BEGINSWITH 'HDR\n'")).firstMatch
+        let row = app.menuItems.matching(NSPredicate(format: "title == 'HDR' OR title BEGINSWITH %@", "HDR\n")).firstMatch
         if !row.exists(within: 5) { return fail("no HDR switch in the player's options menu") }
         shot("options", of: XCUIScreen.main)
         row.click()

@@ -14,13 +14,13 @@ final class SyncRuleFailureTests: PlezyUITestCase {
         let failed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'syncRules.row.' AND label CONTAINS %@", "Last sync failed"))
         if !failed.firstMatch.exists(within: 60) { fail("no rule row says its last sync failed") }
         let unsynced = require("syncRules.unsynced", timeout: 30, "the refused watch changes")
-        XCTAssertTrue(unsynced.label.contains("3 watch changes"), "the group counts the changes: \(unsynced.label)")
+        XCTAssertTrue(words(of: unsynced).contains("3 watch changes"), "the group counts the changes: \(words(of: unsynced))")
         sleep(1)
         shot("sync rules with a failed rule and refused watch changes")
 
         press(require("syncRules.unsynced.retry", "Retry"))
         let message = require("syncRules.message", timeout: 30, "Retry's message")
-        XCTAssertTrue(message.label.contains("Couldn't sync watch changes"), "Retry says they still didn't sync: \(message.label)")
+        XCTAssertTrue(words(of: message).contains("Couldn't sync watch changes"), "Retry says they still didn't sync: \(words(of: message))")
         shot("retry says why they still did not sync")
         XCTAssertTrue(unsynced.exists, "the changes stay after a failed retry")
 
@@ -29,6 +29,11 @@ final class SyncRuleFailureTests: PlezyUITestCase {
         if !waitUntil(20, { !unsynced.exists }) { fail("the refused watch changes stay after Discard") }
         sleep(1)
         shot("discard removed the refused watch changes")
+    }
+
+    /// The Mac reports a text's string as its value, the others as its label.
+    private func words(of text: XCUIElement) -> String {
+        "\(text.label) \(text.value as? String ?? "")"
     }
 
     /// Opens Downloads' Sync rules from Downloads, pressed again while the screen still settles and drops it.
