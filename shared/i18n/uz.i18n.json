@@ -1447,6 +1447,7 @@
     "addedToWatchlist": "Tomosha roʻyxatiga qoʻshildi",
     "removedFromWatchlist": "Tomosha roʻyxatidan olib tashlandi",
     "watchlistUpdateFailed": "Tomosha roʻyxatini yangilab boʻlmadi",
+    "alreadyOnList": "Roʻyxatingizda allaqachon bor",
     "watchlistNoMatch": "Bu elementni tomosha roʻyxatiga moslab boʻlmadi",
     "watchlistLookupFailed": "Tomosha roʻyxatlaringizni tekshirib boʻlmadi. Ulanishni tekshirib, qaytadan urinib koʻring.",
     "notInLibrary": "Kutubxonangizda yoʻq",

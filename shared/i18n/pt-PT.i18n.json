@@ -1460,6 +1460,7 @@
     "addedToWatchlist": "Adicionado à lista para ver",
     "removedFromWatchlist": "Removido da lista para ver",
     "watchlistUpdateFailed": "Não foi possível atualizar a lista para ver",
+    "alreadyOnList": "Já está na sua lista",
     "watchlistNoMatch": "Não foi possível associar este item a uma lista para ver",
     "watchlistLookupFailed": "Não foi possível verificar as suas listas para ver. Verifique a ligação e tente novamente.",
     "notInLibrary": "Não está na sua biblioteca",

@@ -1432,6 +1432,7 @@
     "addedToWatchlist": "已加入待看清單",
     "removedFromWatchlist": "已從待看清單移除",
     "watchlistUpdateFailed": "無法更新待看清單",
+    "alreadyOnList": "已在你的清單中",
     "watchlistNoMatch": "無法將此項目與待看清單配對",
     "watchlistLookupFailed": "無法檢查你的待看清單。請檢查網路連線後重試。",
     "notInLibrary": "不在您的媒體庫中",
