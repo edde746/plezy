@@ -287,12 +287,13 @@ internal class FakeRelay : OAuthRelay {
 /**
  * A platform secret store that fails as Android's does when `commit()` can't write (a full disk), or when the Keystore
  * fails for a moment: every read while [failReads], every write while [failWrites], every delete while [failDeletes]
- * throws [IllegalStateException]. Its entries are [memory]'s.
+ * throws [IllegalStateException]; a write waits for [writeGate] while one is set. Its entries are [memory]'s.
  */
 internal class FailingSecretStore(val memory: MemorySecretStore = MemorySecretStore()) : SecretStore {
     var failReads = false
     var failWrites = false
     var failDeletes = false
+    var writeGate: CompletableDeferred<Unit>? = null
 
     override suspend fun get(key: String): ByteArray? {
         check(!failReads) { "Keystore operation failed" }
@@ -300,6 +301,7 @@ internal class FailingSecretStore(val memory: MemorySecretStore = MemorySecretSt
     }
 
     override suspend fun put(key: String, value: ByteArray) {
+        writeGate?.await()
         check(!failWrites) { "commit() failed" }
         memory.put(key, value)
     }

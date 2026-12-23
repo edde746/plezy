@@ -157,6 +157,29 @@ class TrackerAccountsTest {
     }
 
     @Test
+    fun aRefreshRefusedForGoodWhileItsCallerIsCancelledStillDropsTheConnection() = runTest {
+        val f = fixture()
+        f.refresher(TRAKT).apply {
+            latency = 5.seconds
+            failure = TrackerException.Auth(TRAKT, "refresh refused", 401, permanent = true)
+        }
+        f.connect(TRAKT)
+        f.queueWrite(TRAKT)
+        val credentials = f.tracker(TRAKT).credentials
+        // The caller's own outcome is not this test's: only what the dead sign-in leaves behind.
+        val caller = async { runCatching { credentials.refreshAfterUnauthorized("a0") } }
+        f.advance(1.seconds)
+        caller.cancel()
+        f.advance(10.seconds)
+        f.settle()
+
+        assertEquals(emptyList(), f.hub.accounts.accounts(f.profileId), "the account is disconnected")
+        assertEquals(emptyList(), f.hub.accounts.bindings(f.profileId).first(), "no binding is left")
+        assertNull(f.stored(TRAKT), "nor its session")
+        assertEquals(emptyList(), f.queued(), "nor its queued writes")
+    }
+
+    @Test
     fun aRefusedRefreshDropsTheConnectionAndItsQueuedWrites() = runTest {
         val f = fixture()
         f.refresher(TRAKT).failure = TrackerException.Auth(TRAKT, "refresh refused", 401, permanent = true)
@@ -300,6 +323,33 @@ class TrackerAccountsTest {
         // The next launch takes the rotated session, without refreshing again.
         val next = f.newHub().accounts.bindings(f.profileId).first().single()
         assertEquals("trakt-access-1", next.credentials.accessToken())
+        assertEquals(1, refresher.refreshes)
+    }
+
+    @Test
+    fun aRotatedSessionWhoseRetriedKeepingIsCancelledIsStillKept() = runTest {
+        val f = fixture()
+        val refresher = f.refresher(TRAKT)
+        f.connect(TRAKT, TrackerSession("a0", "r0", expiresAt = f.clock.now().epochSeconds + 60, username = "alex", createdAt = 1))
+        val credentials = f.tracker(TRAKT).credentials
+        f.store.failWrites = true
+        assertEquals("trakt-access-1", credentials.accessToken())
+        assertEquals("r0", f.stored(TRAKT)?.refreshToken, "the store failed to keep it")
+
+        f.store.failWrites = false
+        val gate = CompletableDeferred<Unit>()
+        f.store.writeGate = gate
+        val caller = async { credentials.accessToken() }
+        f.settle()
+        caller.cancel()
+        f.settle()
+        f.store.writeGate = null
+        gate.complete(Unit)
+        f.settle()
+
+        assertEquals("r1", f.stored(TRAKT)?.refreshToken, "the retry its caller left went on")
+        val next = f.newHub().accounts.bindings(f.profileId).first().single()
+        assertEquals("trakt-access-1", next.credentials.accessToken(), "the next start has the rotated session")
         assertEquals(1, refresher.refreshes)
     }
 

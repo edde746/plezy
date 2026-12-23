@@ -495,26 +495,31 @@ class TrackerAccounts internal constructor(
          */
         private suspend fun refresh(held: TrackerSession, refresher: TokenRefresher): String = withContext(NonCancellable) {
             val next = refresher.refresh(held)
-            // Held at once: the next refresh needs this one even if keeping it fails.
+            // Held at once, and owed to the store until it has it: the next refresh needs this one even if keeping it
+            // fails.
             session = next
+            unsaved = true
             persist()
             Log.d(TAG) { "${service.id} token refreshed" }
             next.accessToken
         }
 
         /**
-         * Keeps [session] in the store unless the sign-in ended (it was replaced or signed out). A store failure leaves
-         * it [unsaved]: the session still serves, and keeping it is tried again before its next use. Call with
+         * Keeps [session] in the store unless the sign-in ended (it was replaced or signed out), to the end even when
+         * the caller is cancelled meanwhile. It stays [unsaved] until the store has it or the sign-in has ended: after
+         * a store failure the session still serves, and keeping it is tried again before its next use. Call with
          * [refreshing] held.
          */
-        private suspend fun persist() {
+        private suspend fun persist() = withContext(NonCancellable) {
             mutations.withLock {
-                unsaved = false
-                if (repository.account(scope, service)?.connectedAt != connectedAt) return
+                if (repository.account(scope, service)?.connectedAt != connectedAt) {
+                    unsaved = false
+                    return@withLock
+                }
                 try {
                     tokens.save(scope, service, StoredSession(connectedAt, session))
+                    unsaved = false
                 } catch (e: TrackerException.Credentials) {
-                    unsaved = true
                     Log.w(TAG) { "${service.id} refreshed session not kept, held until it can be" }
                 }
             }
@@ -536,8 +541,12 @@ class TrackerAccounts internal constructor(
             return session
         }
 
-        /** The session is dead: drop this sign-in (unless a newer one replaced it). Call with [refreshing] held. */
-        private suspend fun drop() {
+        /**
+         * The session is dead: drop this sign-in (unless a newer one replaced it), to the end even when the caller is
+         * cancelled meanwhile, so no binding, session or queued write of a dead sign-in stays. Call with [refreshing]
+         * held.
+         */
+        private suspend fun drop() = withContext(NonCancellable) {
             gone = true
             unsaved = false
             mutations.withLock {
