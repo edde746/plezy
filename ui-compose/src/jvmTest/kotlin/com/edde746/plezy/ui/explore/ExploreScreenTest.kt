@@ -6,14 +6,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -84,6 +89,7 @@ class ExploreScreenTest {
     private val calls = mutableListOf<String>()
     private val dispatcher = NavigationEventDispatcher()
     private val navigation = FocusRequester()
+    private lateinit var focus: FocusManager
     private var onView by mutableStateOf(true)
 
     /** The switcher opens every connected source, each with its logo, the active one selected; a pick selects it. */
@@ -230,6 +236,18 @@ class ExploreScreenTest {
         onNodeWithContentDescription("Bravo").assertIsFocused()
     }
 
+    /** By touch, with nothing focused, a card's menu gives focus to nothing as it closes: the field would raise the keyboard. */
+    @Test
+    fun byTouchAClosedMenuFocusesNothing() = runComposeUiTest {
+        exploreOnView(touch = true) { uiState(body = ExploreBody.Rows(listOf(shelf()))) }
+        runOnIdle { focus.clearFocus() }
+        onAllNodes(isFocused()).assertCountEquals(0)
+        onNodeWithContentDescription("Shelf Movie").performSemanticsAction(SemanticsActions.OnLongClick)
+        onNodeWithText("View details").performSemanticsAction(SemanticsActions.OnClick)
+        onNodeWithText("View details").assertDoesNotExist()
+        onAllNodes(isFocused()).assertCountEquals(0)
+    }
+
     /** A refresh that takes a card while its menu is open: the closed menu gives focus to the card in its place. */
     @Test
     fun aMenuClosingOverACardARefreshTookGivesFocusToTheCardInItsPlace() = runComposeUiTest {
@@ -282,9 +300,12 @@ class ExploreScreenTest {
 
     /**
      * A phone's Explore in a screen of the back stack, on view while [onView], beside the navigation's button, the keys
-     * in use.
+     * in use, or [touch].
      */
-    private fun ComposeUiTest.exploreOnView(state: () -> ExploreUiState) = setContent {
+    private fun ComposeUiTest.exploreOnView(touch: Boolean = false, state: () -> ExploreUiState) = setContent {
+        focus = LocalFocusManager.current
+        val inputModes = LocalInputModeManager.current
+        if (touch) SideEffect { inputModes.requestInputMode(InputMode.Touch) }
         val owner = remember {
             object : NavigationEventDispatcherOwner {
                 override val navigationEventDispatcher = dispatcher
