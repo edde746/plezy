@@ -105,6 +105,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -302,6 +303,9 @@ class PlaybackSession(
     private var audioPreference: NativeAudioTrack? = null
     private var subtitlePreference: PreferredSubtitle? = null
     private var secondarySubtitlePreference: PreferredSubtitle? = null
+
+    /** Downloads' stopped reports still on their way, by their item's global key ([reload]): its next file's reports wait. */
+    private val stopsUnderWay = mutableMapOf<String, Job>()
 
     // Where trackers were told the video is.
     private var trackedVideo = false
@@ -595,6 +599,7 @@ class PlaybackSession(
             hasRenderedPlayback = { file.rendered },
             subtitleOffIsDeliberate = { playing.subtitleOffIsDeliberate },
             burnedSubtitleStreamIndex = { playing.subtitleSourceId.takeIf { context.result.isTranscoding } },
+            stopUnderWay = stopsUnderWay[context.item.globalKey],
         )
     }
 
@@ -1514,12 +1519,13 @@ class PlaybackSession(
         mutableInfo.value.scrubPreview?.dispose()
         env.sleepTimer?.unbindPlayback(this)
         states.close()
+        val stops = stopsUnderWay.values.toList()
         val retirement = env.reportScope.async {
-            if (tracker == null) return@async
             // An open that showed no frame still ends its server session (a transcode it started): the tracker
             // reports it at the last reportable position, without a scrobble.
-            tracker.sendStoppedProgressOnce(position.seconds)
-            tracker.dispose()
+            tracker?.sendStoppedProgressOnce(position.seconds)
+            tracker?.dispose()
+            stops.joinAll()
         }
         this.retirement = retirement
         env.videoSessions.unregister(this, retirement)
@@ -1579,7 +1585,7 @@ class PlaybackSession(
      * Reopens the video as [target] says, in place, the player showing it resolving with [shows] applied (a pick's
      * selection). The old file is paused, its stopped report delivered (at its end when [target] is another item and
      * the old one was left past its credits, [pastCredits]) and trackers told it stopped before the new one resolves; a
-     * download's report is only sent, not waited for. A reload still resolving is replaced
+     * download's report is only sent, not waited for ([stopsUnderWay]). A reload still resolving is replaced
      * ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file before both. One already opening its
      * file, or a subtitle switch, is waited for. A pause or play asked for meanwhile is how the new file opens (unless
      * a room starts it). A resolve that fails, or a load the engine refuses, rolls back to the old file ([rollBack]),
@@ -1637,7 +1643,10 @@ class PlaybackSession(
             val leaving = tracker
             // A download holds nothing on the server that must end first, and its server may be gone.
             if (previous.context.usesLocalMedia) {
-                env.reportScope.launch(start = CoroutineStart.UNDISPATCHED) { leaving?.sendStoppedProgressOnce(stoppedAt.seconds) }
+                val key = previous.item.globalKey
+                val stop = env.reportScope.launch(start = CoroutineStart.UNDISPATCHED) { leaving?.sendStoppedProgressOnce(stoppedAt.seconds) }
+                stopsUnderWay[key] = stop
+                stop.invokeOnCompletion { if (stopsUnderWay[key] === stop) stopsUnderWay -= key }
             } else {
                 leaving?.sendStoppedProgressOnce(stoppedAt.seconds)
             }

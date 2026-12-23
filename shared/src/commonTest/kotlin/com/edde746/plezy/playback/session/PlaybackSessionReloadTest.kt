@@ -13,6 +13,7 @@ import com.edde746.plezy.playback.source.FakeDownloads
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -23,6 +24,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** How a play starts and how an in-place reload runs: one at a time, the newest play winning. */
 class PlaybackSessionReloadTest {
@@ -580,6 +582,81 @@ class PlaybackSessionReloadTest {
             val stopped = backend.reports.last { it.kind == ReportKind.STOPPED }
             assertEquals("e1", stopped.itemId)
             assertEquals(600_000, stopped.positionMs, "the old episode's position still reaches the server")
+        }
+    }
+
+    /** Episodes 1 to 3, the first two downloaded; the first plays at 600 s and the server holds each stopped report. */
+    private fun TestScope.downloadsWithAStopHeld(rig: SessionRig): CompletableDeferred<Unit> = with(rig) {
+        val episodes = listOf(episode("e1", 1), episode("e2", 2), episode("e3", 3))
+        backend.episodes = episodes
+        for (e in episodes.take(2)) downloads.add(FakeDownloads.Copy("srv", e.id, listOf("file:///dl/${e.id}.mkv")))
+        play(episodes.first())
+        open(1200.0)
+        at(600.0)
+        idle()
+        CompletableDeferred<Unit>().also { backend.stoppedGate = it }
+    }
+
+    @Test
+    fun aDownloadGoneBackToReportsAfterItsStopStillOnItsWay() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val gone = downloadsWithAStopHeld(this)
+            downloads.copies.removeAll { it.itemId == "e2" }
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+            session.playNextEpisode()
+            idle()
+            assertNotNull(session.info.value.notice, "the next episode failed")
+            session.engine.seek(200.0, exact = true)
+            idle()
+            session.close()
+            idle()
+            gone.complete(Unit)
+            idle()
+            val ends = backend.reports.filter { it.itemId == "e1" }.dropWhile { it.kind != ReportKind.STOPPED }
+            assertEquals(listOf(ReportKind.STOPPED, ReportKind.STARTED, ReportKind.STOPPED), ends.map { it.kind }.filter { it != ReportKind.PROGRESS })
+            assertEquals(600_000, ends.first().positionMs)
+            assertEquals(200_000, ends.last().positionMs)
+        }
+    }
+
+    @Test
+    fun aDownloadOpenedAgainReportsAfterItsStopStillOnItsWay() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val gone = downloadsWithAStopHeld(this)
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            session.playPreviousEpisode()
+            idle()
+            assertEquals("file:///dl/e1.mkv", engine.loads.last().url, "nothing waits for the stop")
+            open(1200.0)
+            at(30.0)
+            elapse(25.seconds)
+            gone.complete(Unit)
+            idle()
+            val again = backend.reports.filter { it.itemId == "e1" }.dropWhile { it.kind != ReportKind.STOPPED }.map { it.kind }
+            assertEquals(listOf(ReportKind.STOPPED, ReportKind.STARTED), again.take(2))
+        }
+    }
+
+    @Test
+    fun aClosedPlayerIsRetiredOnlyOnceEveryStopWasSent() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val gone = downloadsWithAStopHeld(this)
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            backend.stoppedGate = null
+            session.close()
+            idle()
+            val retired = backgroundScope.launch { videoSessions.awaitRetirements() }
+            idle()
+            assertFalse(retired.isCompleted)
+            gone.complete(Unit)
+            idle()
+            assertTrue(retired.isCompleted)
         }
     }
 }

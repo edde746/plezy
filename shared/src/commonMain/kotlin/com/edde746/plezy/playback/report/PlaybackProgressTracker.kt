@@ -116,6 +116,8 @@ class PlaybackProgressTracker(
     private val subtitleOffIsDeliberate: () -> Boolean = { true },
     /** The source subtitle stream the server burns into the picture, reported while the engine's subtitle is off. */
     private val burnedSubtitleStreamIndex: () -> Int? = { null },
+    /** A stopped report of the item still on its way, an earlier file's or this one's: every report waits for it. */
+    private var stopUnderWay: Job? = null,
     private val updateInterval: Duration = 10.seconds,
 ) {
     init {
@@ -333,6 +335,7 @@ class PlaybackProgressTracker(
 
     /** Opens a new server session after the stopped report (back from picture-in-picture or the background). */
     fun resumeAfterStoppedReport() {
+        val stopping = stoppedProgress?.takeIf { it.isActive }
         stoppedProgress = null
         // A termination of the old session doesn't apply to the new one (and its new transcode needs its keepalive).
         serverTerminatedSession = false
@@ -340,6 +343,12 @@ class PlaybackProgressTracker(
         serverTerminationStop = null
         resetReportSession()
         stopProgressNotified = false
+        // A stop still on its way leaves its marks as it lands: the new session starts from none of them.
+        if (stopping != null) stopUnderWay = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            stopping.join()
+            resetReportSession()
+            stopProgressNotified = false
+        }
     }
 
     fun dispose() {
@@ -491,6 +500,7 @@ class PlaybackProgressTracker(
     ): Boolean {
         val client = backend ?: return false
         val session = reportSession ?: return false
+        stopUnderWay?.join()
         val snapshot = PlaybackReportSnapshot(state, position, duration, resolveStreamSelection = { currentStreamSelection(left ?: player()) })
         val accepted = session.report(snapshot)
         if (accepted && allowScrobble) maybeScrobble(client, rule, position, duration)
