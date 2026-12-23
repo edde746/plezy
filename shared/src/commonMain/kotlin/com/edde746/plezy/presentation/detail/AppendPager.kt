@@ -52,11 +52,13 @@ internal class AppendPager<T>(
     val complete: Boolean get() = load != SectionLoad.LOADING && !hasMore
 
     /**
-     * Loads the first page, dropping the items first, or, [inPlace], swapping it in for them as it lands (the list
-     * changed under what shows); false when a newer first-page load took over meanwhile.
+     * Loads the first page, dropping the items first, or, [inPlace], as many pages as were loaded, swapped in for the
+     * items once all are in (the list changed under what shows; a failure keeps what shows); false when a newer
+     * first-page load took over meanwhile.
      */
     suspend fun loadFirst(inPlace: Boolean = false): Boolean {
         val started = ++generation
+        val span = if (inPlace) position else 0
         if (!inPlace) {
             items = emptyList()
             total = 0
@@ -67,19 +69,27 @@ internal class AppendPager<T>(
         moreError = null
         onChange()
         try {
-            val page = fetch(0)
-            if (started != generation) return false
+            val pages = mutableListOf<LibraryPage<T>>()
+            var read = 0
+            do {
+                val page = fetch(read)
+                if (started != generation) return false
+                pages += page
+                read += page.items.size
+            } while (page.items.isNotEmpty() && read < minOf(span, page.totalCount))
             items = emptyList()
             repeats = 0
-            append(page)
+            pages.forEach(::append)
             load = if (items.isEmpty()) SectionLoad.EMPTY else SectionLoad.CONTENT
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "first page failed" }
             if (started != generation) return false
-            load = SectionLoad.ERROR
-            error = T.messages.errorLoading(error = localizedErrorReason(e))
+            if (!inPlace || items.isEmpty()) {
+                load = SectionLoad.ERROR
+                error = T.messages.errorLoading(error = localizedErrorReason(e))
+            }
         }
         settled = true
         onChange()

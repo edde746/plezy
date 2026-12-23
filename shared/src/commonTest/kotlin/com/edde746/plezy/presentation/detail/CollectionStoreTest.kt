@@ -30,9 +30,12 @@ class CollectionStoreTest {
 
     private fun movie(id: String, year: Int) = MediaItem(id = id, backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = id, year = year)
 
+    private var failing = false
+
     private inner class Backend : FakeMediaBackend("srv") {
         override suspend fun fetchCollectionPage(collectionId: String, start: Int?, size: Int?, libraryId: String?, libraryTitle: String?): LibraryPage<MediaItem> {
             gates[start ?: 0]?.await()
+            if (failing) error("offline")
             val from = start ?: 0
             val page = members.drop(from).take(2)
             return LibraryPage(page, members.size, from)
@@ -86,6 +89,33 @@ class CollectionStoreTest {
         runCurrent()
         assertEquals(2, store.state.value.grid.total)
         assertTrue(store.state.value.grid.items.none { it.id.endsWith("m1") })
+    }
+
+    @Test
+    fun `a collections change keeps every item loaded so far`() = runTest {
+        members = (1..6).map { movie("m$it", 2000 + it) }
+        val store = store()
+        runCurrent()
+        store.ensureLoaded(2)
+        runCurrent()
+        assertEquals(4, store.state.value.grid.items.size)
+        members = members.drop(1)
+        changes.tryEmit(Unit)
+        runCurrent()
+        assertEquals(listOf("m2", "m3", "m4", "m5"), store.state.value.grid.items.map { it.title })
+        assertEquals(5, store.state.value.grid.total)
+    }
+
+    @Test
+    fun `a failed reload after a collections change keeps the grid as it was`() = runTest {
+        val store = store()
+        runCurrent()
+        failing = true
+        changes.tryEmit(Unit)
+        runCurrent()
+        assertEquals(SectionLoad.CONTENT, store.state.value.grid.load)
+        assertEquals(2, store.state.value.grid.items.size)
+        assertNull(store.state.value.grid.error)
     }
 
     @Test
