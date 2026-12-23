@@ -452,7 +452,7 @@ private struct CollapsedLabelButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Color.black : Palette.onBackground)
                 .scaleEffect(configuration.isPressed ? 1 : focused ? 1.1 : 1, anchor: UnitPoint(x: 0.5, y: CollapsedTabLabel.height / 2 / (CollapsedTabLabel.height + reach)))
                 .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 12, y: 8)
                 .animation(.easeOut(duration: 0.15), value: focused)
