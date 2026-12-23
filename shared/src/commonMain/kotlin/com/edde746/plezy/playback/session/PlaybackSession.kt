@@ -2005,6 +2005,7 @@ class PlaybackSession(
             durationSeconds = timeline.duration.inWholeMilliseconds / 1000.0,
             cacheEndSeconds = state.cacheEndSeconds?.plus(file.partStart),
             cacheStartSeconds = state.cacheStartSeconds?.plus(file.partStart),
+            chapters = state.chapters.map { it.copy(startSeconds = it.startSeconds + file.partStart) },
         )
     }
 
@@ -2043,10 +2044,15 @@ class PlaybackSession(
     }
 
     /** Where the credits that run to the end start: the server's, else by the file's own chapters, as up next takes them. */
-    private fun creditsStart(): Double? {
-        val state = mutableEngineState.value
-        val segments = mutableInfo.value.segments ?: SkipSegments.of(state.chapters, state.durationSeconds)
-        return segments.lastOrNull { it.toEnd }?.startSeconds
+    private fun creditsStart(): Double? = SkipSegments.creditsStart(mutableInfo.value.segments ?: chapterSegments(mutableEngineState.value))
+
+    /** A stacked item's part is judged by its own length, and only the last one's credits run to the item's end. */
+    override fun chapterSegments(state: EngineState): List<SkipSegment> {
+        val timeline = file?.playing?.result?.mediaInfo?.partTimeline ?: return super.chapterSegments(state)
+        val start = timeline.current.start.inWholeMilliseconds / 1000.0
+        val length = timeline.current.duration.inWholeMilliseconds / 1000.0
+        return SkipSegments.of(state.chapters.map { it.copy(startSeconds = it.startSeconds - start) }, length)
+            .map { it.copy(startSeconds = it.startSeconds + start, endSeconds = it.endSeconds + start, toEnd = it.toEnd && !timeline.hasNext) }
     }
 
     /** Shows [text] as the player's toast ([SessionInfo.notice]): a fallback taken, a reload that failed. */

@@ -10,6 +10,7 @@ import com.edde746.plezy.playback.PlaybackFailure
 import dev.edde746.mpv.engine.EngineState
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SkipSegments
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.DurationUnit
@@ -133,6 +134,9 @@ interface PlayerSession {
      * ([pastCredits]). A live stream and a URL's video never finish.
      */
     fun finishesIfClosed(): Boolean = false
+
+    /** The intros, recaps and credits [state]'s chapters say there are, where the server has no markers ([SessionInfo.segments]). */
+    fun chapterSegments(state: EngineState): List<SkipSegment> = SkipSegments.of(state.chapters, state.durationSeconds)
 
     /** A file is opening (its first frame not shown yet) and will play by itself. */
     fun opensPlaying(): Boolean = false

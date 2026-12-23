@@ -47,6 +47,7 @@ import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.settings.json.MediaVersionPreferences
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.Chapter
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.TrackKind
@@ -528,6 +529,43 @@ class PlaybackSessionTest {
             assertEquals("https://srv/m1/part1", engine.loads.last().url)
             assertEquals(1200.0, engine.loads.last().startSeconds)
             assertEquals(false, engine.pauses.last(), "playing before, playing after")
+        }
+    }
+
+    @Test
+    fun theCreditsOfAPartBeforeTheLastDontFinishTheItem() = runTest {
+        with(rig()) {
+            stackParts()
+            backend.extrasFail = true
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            engine.report { it.copy(chapters = listOf(Chapter("Story", 0.0), Chapter("Credits", 2900.0))) }
+            at(2910.0)
+            idle()
+            assertFalse(session.finishesIfClosed())
+            session.close()
+            idle()
+            assertEquals(2_910_000L, backend.reports.last { it.kind == ReportKind.STOPPED }.positionMs)
+        }
+    }
+
+    @Test
+    fun theLastPartsCreditsFinishTheItemWhereTheyStartInIt() = runTest {
+        with(rig()) {
+            stackParts()
+            backend.extrasFail = true
+            play(movie(durationMs = 5_400_000, viewOffsetMs = 3_100_000))
+            open(2400.0)
+            engine.report { it.copy(chapters = listOf(Chapter("Story", 0.0), Chapter("Credits", 1500.0))) }
+            at(1490.0)
+            idle()
+            assertFalse(session.finishesIfClosed())
+            at(1510.0)
+            idle()
+            assertTrue(session.finishesIfClosed())
+            session.close()
+            idle()
+            assertEquals(5_400_000L, backend.reports.last { it.kind == ReportKind.STOPPED }.positionMs)
         }
     }
 

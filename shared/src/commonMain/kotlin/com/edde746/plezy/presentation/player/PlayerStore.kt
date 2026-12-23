@@ -493,7 +493,7 @@ class PlayerStore(
     private val moreSubtitles = Memo<MoreKey, List<SubtitleLanguage>> { MoreSubtitles.languages(it.subtitles, it.tracks, it.locale) }
     private val customSpeed = Memo<Pair<Double, String>, SpeedControl> { PlayerStates.customSpeed(it.first) }
     private val chapterMarks = Memo<Pair<List<Chapter>, Double>, List<Float>> { PlayerStates.chapterMarks(it.first, it.second) }
-    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { SkipSegments.of(it.first, it.second) }
+    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { session.chapterSegments(engineState) }
     private val options = Memo<PlayerOptions.Values, List<PlayerOption>> { PlayerOptions.build(it) }
     private val audioOptions = Memo<PlayerOptions.AudioValues, List<PlayerOption>> { PlayerOptions.audio(it) }
 
