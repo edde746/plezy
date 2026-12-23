@@ -66,8 +66,16 @@ data class DownloadTreeNode(
     val effectiveStatus: DownloadedMediaStatus
         get() = if (status == DOWNLOADING && progress == 0.0 && (downloadProgress?.speed ?: 0.0) == 0.0) QUEUED else status
 
-    /** Whether any download below this container failed; the aggregate status hides one next to an active sibling. */
-    val hasFailedLeaf: Boolean get() = children.any { if (it.hasChildren) it.hasFailedLeaf else it.status == FAILED }
+    private val waitsForServer: Boolean get() = downloadProgress?.waitingForServer == true
+
+    /**
+     * Whether this download, or any below this container, failed or waits for its server; the aggregate status hides one
+     * next to an active sibling.
+     */
+    val canRetry: Boolean get() = if (hasChildren) children.any { it.canRetry } else status == FAILED || waitsForServer
+
+    /** Whether this download's transfer started and hasn't ended or paused. */
+    internal val canPause: Boolean get() = status == DOWNLOADING || waitsForServer
 
     /** The global keys of the downloads below this container, in tree order, those matching [where] only. */
     fun leafKeys(where: (DownloadTreeNode) -> Boolean = { true }): List<String> = buildList {
@@ -118,24 +126,24 @@ enum class DownloadRowAction {
 
 /**
  * The actions [node] offers, in display order, from its own status (not [DownloadTreeNode.effectiveStatus]):
- * - a download: Pause while downloading, Resume while paused, Cancel while downloading or queued, Retry when failed,
- *   Delete when completed, failed or cancelled;
+ * - a download: Pause while downloading or waiting for its server, Resume while paused, Cancel while downloading or
+ *   queued, Retry when failed or waiting for its server, Delete when completed, failed or cancelled;
  * - a container: Pause all while downloading or queued, Resume all while paused, Retry all while any download below
- *   failed, Delete all.
+ *   failed or waits for its server, Delete all.
  */
 fun downloadRowActions(node: DownloadTreeNode): List<DownloadRowAction> = buildList {
     val status = node.status
     if (node.type.isContainer) {
         if (status == DOWNLOADING || status == QUEUED) add(DownloadRowAction.PAUSE_ALL)
         if (status == PAUSED) add(DownloadRowAction.RESUME_ALL)
-        if (node.hasFailedLeaf) add(DownloadRowAction.RETRY_ALL)
+        if (node.canRetry) add(DownloadRowAction.RETRY_ALL)
         add(DownloadRowAction.DELETE_ALL)
         return@buildList
     }
-    if (status == DOWNLOADING) add(DownloadRowAction.PAUSE)
+    if (node.canPause) add(DownloadRowAction.PAUSE)
     if (status == PAUSED) add(DownloadRowAction.RESUME)
     if (status == DOWNLOADING || status == QUEUED) add(DownloadRowAction.CANCEL)
-    if (status == FAILED) add(DownloadRowAction.RETRY)
+    if (node.canRetry) add(DownloadRowAction.RETRY)
     if (status == COMPLETED || status == FAILED || status == CANCELLED) add(DownloadRowAction.DELETE)
 }
 

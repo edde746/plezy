@@ -305,7 +305,7 @@ class TaskDownloader internal constructor(
      * The tasks waiting for their server try again now: a server connected, the app came back to the foreground (its
      * servers are probed again meanwhile), or Android's worker runs again after WorkManager's backoff.
      */
-    suspend fun retryUnreachable() = withContext(main) {
+    override suspend fun retryUnreachable() = withContext(main) {
         if (unreachable.isEmpty()) return@withContext
         Log.i(TAG) { "retrying ${unreachable.size} task(s) waiting for their server" }
         unreachable.clear()
@@ -655,7 +655,14 @@ class TaskDownloader internal constructor(
     }
 
     private fun report(stored: StoredTask) {
-        callbacks?.onStatus(TaskStatusUpdate(stored.task, stored.status, stored.exception.takeIf { stored.status == TaskStatus.FAILED || stored.status == TaskStatus.NOT_FOUND }))
+        callbacks?.onStatus(
+            TaskStatusUpdate(
+                stored.task,
+                stored.status,
+                stored.exception.takeIf { stored.status == TaskStatus.FAILED || stored.status == TaskStatus.NOT_FOUND },
+                waitingForServer = stored.status == TaskStatus.ENQUEUED && stored.task.taskId in unreachable,
+            ),
+        )
         notify(stored)
     }
 

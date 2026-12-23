@@ -14,6 +14,7 @@ import kotlin.math.ceil
  * @param speed bytes per second, 0 while unknown.
  * @param thumbPath the artwork storage key once the item's artwork is stored.
  * @param downloadedAt epoch milliseconds the last file landed.
+ * @param waitingForServer the transfer started, and waits (as queued) until its server answers again.
  */
 data class DownloadProgress(
     val globalKey: String,
@@ -26,6 +27,7 @@ data class DownloadProgress(
     val currentFile: String? = null,
     val thumbPath: String? = null,
     val downloadedAt: Long? = null,
+    val waitingForServer: Boolean = false,
 ) {
     /** [progress] as a fraction, 0–1. */
     val progressPercent: Double get() = progress / 100.0

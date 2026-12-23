@@ -60,6 +60,7 @@ class TaskCredentialsTest {
         assertTrue(h.fakeTransport.started.isEmpty())
         assertEquals(TaskStatus.ENQUEUED, h.callbacks.statusesOf("film").last())
         assertTrue(TaskStatus.FAILED !in h.callbacks.statusesOf("film"))
+        assertTrue(h.callbacks.statuses.last().waitingForServer)
 
         signedIn = true
         downloader.retryUnreachable()

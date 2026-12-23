@@ -155,6 +155,9 @@ class DownloadManagerService internal constructor(
     private val pendingDownloadContext = mutableMapOf<String, DownloadContext>()
     private var supplementaryRepair: Deferred<Unit>? = null
 
+    /** Downloads whose task waits for its server: their rows read downloading, their reports queued. */
+    private val waitingForServer = mutableSetOf<String>()
+
     /** The running supplementary downloads: cancelling or deleting their download ends them first. */
     private val supplementaryDownloads = mutableMapOf<String, Deferred<Pair<Boolean, Boolean>>>()
     private var offlineSource: OfflineModeSource? = null
@@ -1232,6 +1235,7 @@ class DownloadManagerService internal constructor(
             cancelNativeTask(globalKey, update.task.taskId, "cancellation in progress")
             return
         }
+        waitingForServer -= globalKey
         val speed = update.bytesPerSecond.coerceAtLeast(0).toDouble()
         // A transcode announces no length: it runs against the estimate stored as the row's total, short of the end
         // until the file is whole.
@@ -1297,7 +1301,7 @@ class DownloadManagerService internal constructor(
         if (globalKey.isEmpty()) return
         Log.d(TAG) { "Background task status: ${update.status} for $globalKey (task ${update.task.taskId})" }
         val active = update.status == TaskStatus.ENQUEUED || update.status == TaskStatus.RUNNING || update.status == TaskStatus.WAITING_TO_RETRY
-        downloadForCurrentTaskSession(globalKey, update.task.taskId, "status ${update.status}", cancelStale = active, requiredStatus = DOWNLOADING) ?: return
+        val row = downloadForCurrentTaskSession(globalKey, update.task.taskId, "status ${update.status}", cancelStale = active, requiredStatus = DOWNLOADING) ?: return
         try {
             when (update.status) {
                 TaskStatus.COMPLETE -> onDownloadComplete(globalKey, update.task)
@@ -1310,6 +1314,11 @@ class DownloadManagerService internal constructor(
                     // The downloader promoted a task the app is pausing or cancelling.
                     if (globalKey in pausingKeys) cancelNativeTask(globalKey, update.task.taskId, "pause in progress")
                     if (globalKey in cancellingKeys) cancelNativeTask(globalKey, update.task.taskId, "cancellation in progress")
+                    if (update.waitingForServer && globalKey !in pausingKeys && globalKey !in cancellingKeys) {
+                        waitingForServer += globalKey
+                        val latest = rowProgress[globalKey]
+                        emit(progressOf(row).let { if (latest == null) it else it.copy(progress = latest.percent, downloadedBytes = latest.downloadedBytes, totalBytes = latest.totalBytes) })
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -1976,10 +1985,11 @@ class DownloadManagerService internal constructor(
         if (!disposed) deletionProgress.tryEmit(event)
     }
 
-    /** Stores [status] (and a failure's [errorMessage]) and reports it; progress defaults to 0, or 100 when completed. */
+    /** Stores [status] (and a failure's [errorMessage]) and reports it, unless the download is gone; progress defaults to 0, or 100 when completed. */
     private suspend fun transitionStatus(globalKey: String, status: DownloadedMediaStatus, progress: Int? = null, errorMessage: String? = null) {
         rowProgress.remove(globalKey)
-        database.updateDownloadStatus(globalKey, status)
+        waitingForServer -= globalKey
+        if (!database.updateDownloadStatus(globalKey, status)) return
         if (status == FAILED && errorMessage != null) database.updateDownloadError(globalKey, errorMessage)
         emitProgress(globalKey, status, progress ?: if (status == COMPLETED) 100 else 0, errorMessage)
     }
@@ -1990,6 +2000,21 @@ class DownloadManagerService internal constructor(
     }
 
     private fun partPathsOf(row: Downloaded_media?): List<String?> = listOf(row?.video_file_path) + row?.additionalPartPathList.orEmpty()
+
+    /** [row]'s state as it is reported: a download whose task waits for its server reads queued, where it stopped. */
+    internal fun progressOf(row: Downloaded_media): DownloadProgress {
+        val waiting = row.global_key in waitingForServer
+        return DownloadProgress(
+            globalKey = row.global_key,
+            status = if (waiting) QUEUED else row.downloadStatus ?: FAILED,
+            progress = row.progress.toInt(),
+            downloadedBytes = row.downloaded_bytes,
+            totalBytes = row.total_bytes ?: 0,
+            errorMessage = row.error_message,
+            downloadedAt = row.downloaded_at,
+            waitingForServer = waiting,
+        )
+    }
 
     // User actions
 
@@ -2050,8 +2075,13 @@ class DownloadManagerService internal constructor(
         return false
     }
 
+    /** Starts a failed or cancelled download again; one whose task waits for its server tries it now, from where it stopped. */
     suspend fun retryDownload(globalKey: String, client: MediaBackend) {
         if (skipUnsupported("download retry")) return
+        if (globalKey in waitingForServer) {
+            downloader?.retryUnreachable()
+            return
+        }
         rearmQueueForUserAction("manual retry")
         autoRetryTimers.remove(globalKey)?.cancel()
         cleanupStaleDownload(globalKey)
@@ -2161,6 +2191,7 @@ class DownloadManagerService internal constructor(
         rowProgress.clear()
         pendingDownloadContext.clear()
         storedPartBytes.clear()
+        waitingForServer.clear()
         completingKeys.clear()
         pausingKeys.clear()
         cancellingKeys.clear()

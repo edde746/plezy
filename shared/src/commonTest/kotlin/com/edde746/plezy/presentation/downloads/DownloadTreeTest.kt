@@ -216,6 +216,17 @@ class DownloadTreeTest {
     }
 
     @Test
+    fun aDownloadWaitingForItsServerPausesCancelsAndRetries() {
+        val waiting = DownloadProgress("srv:s1e1", QUEUED, progress = 40, waitingForServer = true)
+        val show = buildDownloadTree(mapOf("srv:s1e1" to waiting), episodes).single()
+
+        assertEquals(QUEUED, show.effectiveStatus)
+        assertEquals(listOf(DownloadRowAction.PAUSE_ALL, DownloadRowAction.RETRY_ALL, DownloadRowAction.DELETE_ALL), downloadRowActions(show))
+        val episode = show.children.single().children.single()
+        assertEquals(listOf(DownloadRowAction.PAUSE, DownloadRowAction.CANCEL, DownloadRowAction.RETRY), downloadRowActions(episode))
+    }
+
+    @Test
     fun `leaf actions follow the leaf status`() {
         fun movie(status: DownloadedMediaStatus) = downloadRowActions(DownloadTreeNode("m", "Movie", DownloadNodeType.MOVIE, status))
 

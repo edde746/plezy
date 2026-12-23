@@ -165,8 +165,10 @@ internal class DownloadLibraryRepository(private val db: Db) {
 
     // Updates
 
-    suspend fun updateDownloadStatus(globalKey: String, status: DownloadedMediaStatus) {
-        db.write { q.downloadedMediaQueries.setStatus(status.code, globalKey) }
+    /** Whether the download is still there. */
+    suspend fun updateDownloadStatus(globalKey: String, status: DownloadedMediaStatus): Boolean = db.write {
+        q.downloadedMediaQueries.setStatus(status.code, globalKey)
+        q.downloadedMediaQueries.selectMedia(globalKey).executeAsOneOrNull() != null
     }
 
     suspend fun updateDownloadMediaSource(globalKey: String, mediaSourceId: String?) {
