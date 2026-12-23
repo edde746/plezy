@@ -684,6 +684,20 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun awayFromATvTheHeartbeatsGoOnInTheBackground() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val tuned = rig.sessions.getValue("ch-1")
+        rig.advance(3.seconds)
+        rig.foreground.value = false
+        rig.advance(17.seconds)
+        assertEquals(3, tuned.states.size, "a Mac's video plays on behind another app, a phone's in picture in picture")
+        rig.foreground.value = true
+        rig.advance(10.seconds)
+        assertEquals(4, tuned.states.size)
+    }
+
+    @Test
     fun closingReportsTheSessionStoppedAndReleasesTheEngine() = runTest {
         val rig = Rig(this)
         rig.session.close()

@@ -97,8 +97,9 @@ import kotlin.time.TimeSource
  * - A stream opens paused while the device forbids video ([playbackAllowed]: a car's driving restrictions).
  * - Server subtitles (Plex's DVB bitmap subtitles) are burned in by rebuilding the stream ([selectSourceTrack]).
  * - On a TV, a session that can't be kept ([com.edde746.plezy.livetv.LiveTvBackgroundPolicy.STOP_AND_EXIT]) is stopped
- *   when the app goes to the background and the player leaves when it returns ([close]); anywhere else the heartbeats
- *   pause in the background and resume on return.
+ *   when the app goes to the background and the player leaves when it returns ([close]); any other session's heartbeats
+ *   pause there and resume on return. Anywhere else the video may play on out of the app's window or behind another
+ *   one (a Mac's, picture in picture), so the heartbeats go on.
  * - The player and the OS media controls are titled by the programme airing (from the server's guide, read again as
  *   it ends), with the channel's name under it, else by the channel's name; they show the channel's logo. Nothing is
  *   scrobbled, bookmarked or queued.
@@ -874,7 +875,7 @@ class LivePlayerSession(
     // Background
 
     private fun onBackground() {
-        if (closed) return
+        if (closed || !tv) return
         if (shouldStopLiveSessionForTvBackground(tv, live.session?.backgroundPolicy)) {
             live.exitOnResume = true
             live.resumeTimelineOnResume = false
