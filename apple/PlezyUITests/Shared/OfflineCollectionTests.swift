@@ -12,7 +12,7 @@ final class OfflineCollectionTests: PlezyUITestCase {
 
     func testDownloadedCollectionOpensOffline() throws {
         let steps = LibrarySteps(test: self)
-        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         steps.showLibraryTab("collections")

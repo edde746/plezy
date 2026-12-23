@@ -14,7 +14,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
     private var steps: LibrarySteps { LibrarySteps(test: self) }
 
     private func launch(_ destination: String) throws {
-        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", destination])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", destination])
     }
 
     // MARK: - Header icons
@@ -282,7 +282,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
     func testLargeTextHeaderGivesWayToTheMoreMenuInOrder() throws {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("a phone's header row gives way to ⋯") }
         launchDev(arguments: [
-            "--dev-server", try steps.libraryServer(), "--dev-open", "libraries",
+            "--dev-server", Self.testServer, "--dev-open", "libraries",
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL",
         ])
         require("libraries.screen", timeout: 60, "Libraries")
@@ -320,7 +320,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         let sizes = ["UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityXXXL"]
         for size in sizes {
             launchDev(arguments: [
-                "--dev-server", try steps.libraryServer(), "--dev-open", "libraries", "-UIPreferredContentSizeCategoryName", size,
+                "--dev-server", Self.testServer, "--dev-open", "libraries", "-UIPreferredContentSizeCategoryName", size,
             ])
             continueAfterFailure = true
             require("libraries.screen", timeout: 60, "Libraries")
@@ -365,7 +365,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         let unfiltered = cardTitles()
         XCTAssertFalse(unfiltered.isEmpty, "the grid's cards")
 
-        openFilters()
+        steps.openFilters()
         // Lets the sheet finish sliding up before the shot.
         sleep(1)
         shot("filters sheet")
@@ -379,7 +379,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         XCTAssertEqual(cardTitles(), unfiltered, "the grid as it was after Cancel")
         shot("cancelled")
 
-        openFilters()
+        steps.openFilters()
         XCTAssertEqual(element("libraries.filter.favorite").value as? String, "Any", "the sheet opens on what is applied")
         stageFavorites()
         steps.press(require("libraries.filters.apply", "the sheet's Apply"))
@@ -391,7 +391,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         shot("applied")
         clearFilters(unfiltered)
 
-        openFilters()
+        steps.openFilters()
         stageFavorites()
         element("libraries.filters.sheet").swipeDown(velocity: .fast)
         XCTAssertTrue(favorites.waitForNonExistence(timeout: 10), "a swipe down closes the sheet")
@@ -420,7 +420,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         steps.pickOption("libraries.grouping", label: "All")
         require("libraries.grid", timeout: 30, "the Browse grid")
 
-        openFilters()
+        steps.openFilters()
         let title = element("libraries.filter.title")
         // Title lies past the yes/no fields.
         for _ in 0..<8 where !(title.exists && title.isHittable) { element("libraries.filters.sheet").swipeUp(velocity: .slow) }
@@ -444,11 +444,6 @@ final class LibraryChoicesTests: PlezyUITestCase {
         XCTAssertTrue(waitUntil(10) { title.label.contains("Big") }, "another match mode keeps the text: \(title.label)")
     }
 
-    private func openFilters() {
-        steps.pressInHeader("libraries.filters", "the Filters capsule")
-        XCTAssertTrue(steps.prefixed("libraries.filter.").exists(within: 10), "the filter editor")
-    }
-
     /// Steps the open sheet's Favorites from Any to Yes.
     @discardableResult
     private func stageFavorites() -> XCUIElement {
@@ -462,7 +457,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
 
     /// Clear all, then Apply: the grid shows `unfiltered` again.
     private func clearFilters(_ unfiltered: [String]) {
-        openFilters()
+        steps.openFilters()
         steps.press(require("libraries.filters.clear", "Clear all"))
         steps.press(require("libraries.filters.apply", "the sheet's Apply"))
         XCTAssertTrue(waitUntil(10) { !filtersLabel().contains("(") }, "Clear all applied: \(filtersLabel())")

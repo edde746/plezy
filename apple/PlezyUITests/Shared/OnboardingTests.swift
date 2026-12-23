@@ -179,14 +179,14 @@ final class OnboardingTests: PlezyUITestCase {
         #if os(tvOS)
         requireFocus("signin.retry", "Retry, focused as the QR page shows")
         let cancelHeight = cancel.frame.height
-        press(.right)
+        pressAndSettle(.right)
         requireFocus("signin.cancel", "Cancel, right of Retry")
         // Retry shrinks back from its focus a moment after Cancel takes it.
         _ = waitUntil(5) { abs(retry.frame.height - cancelHeight) <= 2 }
         shot("plex qr code cancel focused")
         // A prominent platter rests 2 pt taller than a glass one on Apple TV (68 against 66 pt).
         XCTAssertEqual(retry.frame.height, cancelHeight, accuracy: 2, "Retry and Cancel one height at rest")
-        press(.left)
+        pressAndSettle(.left)
         #else
         XCTAssertEqual(retry.frame.height, cancel.frame.height, accuracy: 1, "Retry and Cancel one height")
         #endif
@@ -488,7 +488,7 @@ final class OnboardingTests: PlezyUITestCase {
         requireFocus("pin.digit.1", "the pad's 1 takes focus")
         requireFocusShows(on: element("pin.digit.1"), beside: element("pin.digit.5"), "the pad's focused 1")
         shot("pin keypad")
-        press(.menu)
+        pressAndSettle(.menu)
         requireGone("pin.dialog", "Menu closes the PIN dialog")
     }
 
@@ -513,16 +513,16 @@ final class OnboardingTests: PlezyUITestCase {
         requireFocus("profile.pin.change", "the pad closing gives focus back to the PIN row")
         requireFocusShows(on: element("profile.pin.change"), beside: element("profile.pin.remove"), "the focused Change")
         shot("pin set focus")
-        press(.right)
+        pressAndSettle(.right)
         requireFocus("profile.pin.remove", "Right from Change reaches Remove")
         requireFocusShows(on: element("profile.pin.remove"), beside: element("profile.pin.change"), "the focused Remove")
         shot("pin remove focus")
-        press(.left)
+        pressAndSettle(.left)
         requireFocus("profile.pin.change", "Left from Remove goes back to Change")
         // Down, as a remote user goes: the rows below lie across the form from Change, at its trailing end.
-        for _ in 0..<3 where !holdsFocus("addprofile.continue") { press(.down) }
+        for _ in 0..<3 where !LibrarySteps(test: self).hasFocus(element("addprofile.continue")) { pressAndSettle(.down) }
         requireFocus("addprofile.continue", "Down from the PIN row reaches Continue")
-        press(.select)
+        pressAndSettle(.select)
         require("addconnection.option.3", timeout: 10, "Continue goes on to the connection's choice")
         shot("after continue")
     }
@@ -541,9 +541,9 @@ final class OnboardingTests: PlezyUITestCase {
             if !menuEntry(of: "picker.tile.0.menu", label).exists(within: 10) { fail("the tile's context menu has no \(label)") }
         }
         shot("picker context menu")
-        press(.menu)
-        walkFocus(to: "picker.tile.0.manage", "Manage under the tile")
-        press(.select)
+        pressAndSettle(.menu)
+        walkFocus(to: element("picker.tile.0.manage"), "Manage under the tile")
+        pressAndSettle(.select)
         require("profile.screen", timeout: 10, "Manage opens the profile's detail")
     }
 
@@ -564,9 +564,9 @@ final class OnboardingTests: PlezyUITestCase {
 
         launchDev(arguments: Self.devServer + data + ["--dev-open", "settings"])
         require("settings.screen", timeout: 60, "Settings again")
-        activate("settings.row.general", limit: 40, "Settings → General")
+        activate("settings.row.general", "Settings → General")
         let ask = require("settings.row.require_profile_selection_on_open", timeout: 20, "Ask for profile on app open")
-        activate("settings.row.require_profile_selection_on_open", limit: 40, "Ask for profile on app open")
+        activate("settings.row.require_profile_selection_on_open", "Ask for profile on app open")
         let on = { (ask.value as? String) == "1" || (ask.value as? NSNumber)?.intValue == 1 }
         if !waitUntil(10, on) { fail("the switch stays off") }
         app.terminate()
@@ -577,16 +577,16 @@ final class OnboardingTests: PlezyUITestCase {
         shot("picker first focus")
         // Longer than a first focus's own 4 s of trying: Home's waits for the picker to go, however long it stays.
         sleep(6)
-        press(.select)
+        pressAndSettle(.select)
         let home = require("home.screen", timeout: 60, "Home once a profile is picked")
         let inSession = waitUntil(15) {
-            guard let here = try? focused.snapshot(), let screen = try? home.snapshot() else { return false }
+            guard let here = try? focusedElement.snapshot(), let screen = try? home.snapshot() else { return false }
             let bar = app.tabBars.firstMatch
             let onBar = bar.exists && bar.frame.intersects(here.frame)
             return !onBar && screen.frame.intersects(here.frame) && here.identifier.hasPrefix("card.")
         }
         shot("home focus after pick")
-        if !inSession { fail("after the pick focus is on \(focusedId ?? "nothing"), not on Home's first card") }
+        if !inSession { fail("after the pick focus is on \(focusedId), not on Home's first card") }
     }
     #endif
 
@@ -695,9 +695,9 @@ final class OnboardingTests: PlezyUITestCase {
         sleep(1)
         shot("picker menu", of: XCUIScreen.main)
         #if os(tvOS)
-        press(.menu)
-        walkFocus(to: "picker.tile.0.manage", "Manage under the tile")
-        press(.select)
+        pressAndSettle(.menu)
+        walkFocus(to: element("picker.tile.0.manage"), "Manage under the tile")
+        pressAndSettle(.select)
         #elseif os(macOS)
         app.typeKey(.escape, modifierFlags: [])
         require("picker.tile.0.manage", "Manage under the tile").click()
@@ -757,7 +757,7 @@ final class OnboardingTests: PlezyUITestCase {
     private func openProfiles() {
         require("settings.row.manage_libraries", timeout: 60, "Settings once the launch's sign-in has ended")
         #if os(tvOS)
-        activate("settings.row.profiles", limit: 40, "Settings → Profiles")
+        activate("settings.row.profiles", "Settings → Profiles")
         #else
         activate("settings.row.profiles", "Settings → Profiles")
         #endif
@@ -820,7 +820,7 @@ final class OnboardingTests: PlezyUITestCase {
         if quickConnect.exists(within: 10) {
             shot("quick connect")
             requireFocus("addserver.qc.cancel", "Quick Connect's Cancel takes focus")
-            press(.select)
+            pressAndSettle(.select)
             requireGone("addserver.qc.cancel", "Cancel closes Quick Connect")
         }
         #endif
@@ -841,8 +841,8 @@ final class OnboardingTests: PlezyUITestCase {
 
     /// Presses `id` as each platform does: a tap (swiped into view first while a list hasn't made it yet, or it lies past
     /// the window's foot, under the tab bar or under the software keyboard), a click, or the remote's focus walked there
-    /// (at most `limit` presses) and Select.
-    private func activate(_ id: String, limit: Int = 12, _ what: String) {
+    /// and Select.
+    private func activate(_ id: String, _ what: String) {
         #if os(iOS)
         // The list scrolled a third of the window and held there (a swipe's fling passes rows on a tall screen).
         func drag(up: Bool) {
@@ -858,9 +858,8 @@ final class OnboardingTests: PlezyUITestCase {
         #endif
         let target = require(id, what)
         #if os(tvOS)
-        _ = target
-        walkFocus(to: id, limit: limit, what)
-        press(.select)
+        walkFocus(to: target, what)
+        pressAndSettle(.select)
         #elseif os(macOS)
         if !waitUntil(10, { target.isHittable }) { fail("\(what): \(id) can't be clicked") }
         target.click()
@@ -964,13 +963,13 @@ final class OnboardingTests: PlezyUITestCase {
         let field = require(id, what)
         #if os(tvOS)
         _ = field
-        walkFocus(to: id, what)
-        press(.select)
+        walkFocus(to: element(id), what)
+        pressAndSettle(.select)
         if !app.keyboards.firstMatch.exists(within: 5) { fail("\(what): Select on \(id) opens no keyboard") }
         app.typeText(text)
         let keyboard = app.keyboards.firstMatch
         for _ in 0..<3 where keyboard.exists && !waitUntil(2, { !keyboard.exists }) {
-            press(.menu)
+            pressAndSettle(.menu)
         }
         #elseif os(macOS)
         field.click()
@@ -989,69 +988,14 @@ final class OnboardingTests: PlezyUITestCase {
         #endif
     }
 
-    /// A Mac's text reads as its value, elsewhere as its label.
-    private func text(_ element: XCUIElement) -> String {
-        element.label.isEmpty ? (element.value as? String ?? "") : element.label
-    }
-
     private func requireGone(_ id: String, timeout: TimeInterval = 10, _ what: String) {
         if !waitUntil(timeout, { !element(id).exists }) { fail("\(what): \(id) still there after \(Int(timeout)) s") }
     }
 
     #if os(tvOS)
-    /// The element that has focus.
-    private var focused: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-    }
-
-    private var focusedId: String? { (try? focused.snapshot())?.identifier }
-
-    /// Whether `id` has focus: the element itself, one inside it, or the focused element around it (a form's row).
-    private func holdsFocus(_ id: String) -> Bool {
-        guard let target = try? element(id).snapshot() else { return false }
-        if target.hasFocus { return true }
-        guard let here = try? focused.snapshot() else { return false }
-        return here.frame.insetBy(dx: -4, dy: -4).contains(target.frame) && !here.frame.isEmpty
-            && here.frame.height < app.frame.height / 2
-    }
-
     private func requireFocus(_ id: String, _ what: String) {
         require(id, what)
-        if !waitUntil(5, { holdsFocus(id) }) { fail("\(what): focus is on \(focusedId ?? "nothing"), not \(id)") }
-    }
-
-    /// Presses the remote's `button`, then waits for the focus engine to settle (the focused frame read the same twice).
-    private func press(_ button: XCUIRemote.Button) {
-        XCUIRemote.shared.press(button)
-        var last: CGRect??
-        _ = waitUntil(3) {
-            let frame = (try? focused.snapshot())?.frame
-            defer { last = .some(frame) }
-            return last == .some(frame)
-        }
-    }
-
-    /// Presses the arrow towards `id` from the focused element, frame to frame, until `id` has focus.
-    private func walkFocus(to id: String, limit: Int = 12, _ what: String) {
-        let target = require(id, what)
-        for _ in 0..<limit {
-            if holdsFocus(id) { return }
-            let here = focused
-            if !here.exists(within: 5) { return fail("\(what): nothing has focus") }
-            press(Self.direction(from: here.frame, to: target.frame))
-        }
-        if !waitUntil(2, { holdsFocus(id) }) { fail("\(what): \(limit) presses left focus on \(focusedId ?? "nothing"), not \(id)") }
-    }
-
-    /// The arrow from frame `here` towards frame `there`: sideways when they share a row, or share no column and lie
-    /// further apart across than down; else up or down.
-    private static func direction(from here: CGRect, to there: CGRect) -> XCUIRemote.Button {
-        let columnsOverlap = there.minX < here.maxX && here.minX < there.maxX
-        let rowsOverlap = there.minY < here.maxY && here.minY < there.maxY
-        let across = there.midX - here.midX
-        let down = there.midY - here.midY
-        if rowsOverlap || (!columnsOverlap && abs(across) > abs(down)) { return across > 0 ? .right : .left }
-        return down > 0 ? .down : .up
+        if !waitUntil(5, { LibrarySteps(test: self).hasFocus(element(id)) }) { fail("\(what): focus is on \(focusedId), not \(id)") }
     }
     #endif
 }

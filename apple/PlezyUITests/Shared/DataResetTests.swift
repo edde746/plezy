@@ -32,7 +32,7 @@ final class DataResetTests: PlezyUITestCase {
         // engine would otherwise coalesce. The question opens on Cancel, Reset beside it.
         Thread.sleep(forTimeInterval: 1)
         // A question's button carries its identifier on an inner element; the focus is on the button around it.
-        let focused = { XCUIApplication().descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch }
+        let focused = { self.focusedElement }
         let onTarget = { target.hasFocus || focused().frame == target.frame }
         for button in [XCUIRemote.Button.right, .right, .down, .down, .down, .up, .up, .up, .up, .up, .up] where !onTarget() {
             XCUIRemote.shared.press(button)

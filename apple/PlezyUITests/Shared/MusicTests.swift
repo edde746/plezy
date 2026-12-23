@@ -75,7 +75,7 @@ final class MusicTests: PlezyUITestCase {
     /// Presses `element`: a tap, a click, or on Apple TV focus moved to it and Select.
     private func activate(_ element: XCUIElement, _ what: String) {
         #if os(tvOS)
-        focus(element, what)
+        walkFocus(to: element, what)
         XCUIRemote.shared.press(.select)
         #else
         if !element.exists(within: 30) { return fail("No \(what)") }
@@ -848,7 +848,7 @@ final class MusicTests: PlezyUITestCase {
         openArtist(spaced(artist), album: spaced(album), settings: ["theme_mode=oled"])
         require("music.header.bio", "the artist's bio")
         shot("tv bio header")
-        focus(id: "music.header.bio.toggle", "the bio's More")
+        walkFocus(to: element("music.header.bio.toggle"), "the bio's More")
         XCUIRemote.shared.press(.select)
         let full = require("music.header.bio.full", timeout: 10, "the whole bio in its panel")
         // The panel's slide-in finishes before the shot.
@@ -868,7 +868,7 @@ final class MusicTests: PlezyUITestCase {
     func testArtistToQueue() {
         openArtist(settings: ["theme_mode=oled"])
         shot("tv artist")
-        focus(label: "Sine Album", "the album card")
+        walkFocus(to: app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sine Album'")).firstMatch, "the album card")
         XCUIRemote.shared.press(.select)
         require("music.album", "the album screen")
         // The album's artwork comes over the network.
@@ -876,7 +876,7 @@ final class MusicTests: PlezyUITestCase {
         shot("tv album")
         requireRowsAsTallAsTheirMenus()
 
-        focus(id: "music.track.1", "Low Hum's row")
+        walkFocus(to: element("music.track.1"), "Low Hum's row")
         XCUIRemote.shared.press(.select)
         // A TV opens Now Playing as playback starts, Play/Pause focused.
         require("music.np.screen", timeout: 30, "Now Playing")
@@ -885,14 +885,14 @@ final class MusicTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 4)
         shot("tv now playing")
 
-        focus(id: "music.np.lyrics", "the lyrics button")
+        walkFocus(to: element("music.np.lyrics"), "the lyrics button")
         XCUIRemote.shared.press(.select)
         require("music.lyrics", timeout: 30, "the synced lyrics")
         // The lyrics scroll to the playing line before the shot.
         Thread.sleep(forTimeInterval: 3)
         shot("tv lyrics")
 
-        focus(id: "music.np.queue", "the queue button")
+        walkFocus(to: element("music.np.queue"), "the queue button")
         XCUIRemote.shared.press(.select)
         require("music.queue", "the queue")
         // The panel's slide-in finishes before the shot.
@@ -945,10 +945,10 @@ final class MusicTests: PlezyUITestCase {
     /// Rights, which add up (10 s, then 10 or 15 s) and seek once they stop; then the overflow and the sleep timer menu.
     func testSeekStepsAndSleepTimer() {
         openArtist(settings: ["theme_mode=oled"])
-        focus(label: "Sine Album", "the album card")
+        walkFocus(to: app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sine Album'")).firstMatch, "the album card")
         XCUIRemote.shared.press(.select)
         require("music.album", "the album screen")
-        focus(id: "music.track.1", "Low Hum's row")
+        walkFocus(to: element("music.track.1"), "Low Hum's row")
         XCUIRemote.shared.press(.select)
         require("music.np.screen", timeout: 30, "Now Playing")
         require("music.np.title", "the track's title")
@@ -958,7 +958,7 @@ final class MusicTests: PlezyUITestCase {
         waitForPlayPause("Play", "Select on Play/Pause didn't pause")
 
         let seek = element("music.seekBar")
-        focus(seek, "the seek bar")
+        walkFocus(to: seek, "the seek bar")
         XCUIRemote.shared.press(.left)
         _ = waitUntil(5) { (seconds(seek.value as? String ?? "") ?? -1) <= 1 }
         let start = seconds(seek.value as? String ?? "") ?? -1
@@ -973,43 +973,6 @@ final class MusicTests: PlezyUITestCase {
         XCTAssertEqual(element("music.np.title").label, "Low Hum", "the steps stay on the track")
 
         checkSleepTimer("tv")
-    }
-
-    /// Moves focus with the remote toward `target` until it has it: each press goes the way the target lies from the
-    /// focused element (out of the tab bar first, then up or down, then sideways).
-    private func focus(_ target: XCUIElement, _ what: String) {
-        guard target.exists(within: 30) else { return fail("No \(what)") }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        // A system menu's button takes focus on an element inside it.
-        func reached() -> Bool {
-            target.hasFocus || target.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
-        }
-        for _ in 0..<24 {
-            if reached() { return }
-            let to = target.frame, from = focused.exists ? focused.frame : .zero
-            let direction: XCUIRemote.Button
-            if focused.exists, focused.identifier.hasPrefix("nav.") {
-                // Out of the tab bar first.
-                direction = .down
-            } else if to.minY >= from.maxY - 1 {
-                direction = .down
-            } else if to.maxY <= from.minY + 1 {
-                direction = .up
-            } else {
-                direction = to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(0.5) { reached() }
-        }
-        if !reached() { fail("Focus never reached \(what)") }
-    }
-
-    private func focus(id: String, _ what: String) {
-        focus(element(id), what)
-    }
-
-    private func focus(label: String, _ what: String) {
-        focus(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch, what)
     }
     #endif
 }

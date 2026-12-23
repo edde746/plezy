@@ -8,7 +8,7 @@ import XCTest
 /// them. Each step is kept as a screenshot.
 final class SyncRuleFailureTests: PlezyUITestCase {
     func testFailuresShowWithRetryAndDiscard() throws {
-        let server = try LibrarySteps(test: self).libraryServer()
+        let server = Self.testServer
         launchDev(arguments: ["--dev-server", server, "--dev-open", "downloads", "--dev-unsynced-watch", "3", "--dev-failing-sync-rule"])
         openSyncRules()
         let failed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'syncRules.row.' AND label CONTAINS %@", "Last sync failed"))
@@ -34,22 +34,6 @@ final class SyncRuleFailureTests: PlezyUITestCase {
     /// The Mac reports a text's string as its value, the others as its label.
     private func words(of text: XCUIElement) -> String {
         "\(text.label) \(text.value as? String ?? "")"
-    }
-
-    /// Opens Downloads' Sync rules from Downloads, pressed again while the screen still settles and drops it.
-    private func openSyncRules() {
-        if !element("downloads.screen").exists(within: 10) {
-            showDownloads()
-        }
-        require("downloads.screen", timeout: 60, "the Downloads screen")
-        let button = require("downloads.syncRules", timeout: 20, "Downloads' Sync rules")
-        let screen = element("syncRules.screen")
-        for _ in 0..<3 where !screen.exists {
-            sleep(1)
-            press(button)
-            _ = screen.exists(within: 5)
-        }
-        if !screen.exists { fail("Sync rules doesn't open from Downloads") }
     }
 
 }

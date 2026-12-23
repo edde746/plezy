@@ -257,7 +257,7 @@ final class TrackersTests: PlezyUITestCase {
             XCUIRemote.shared.press(.right)
             _ = waitUntil(1) { holdsFocus(more) }
         }
-        if !holdsFocus(more) { fail("Right along the row never reaches the detail's ⋯; focus is on \(focusedId ?? "nothing")") }
+        if !holdsFocus(more) { fail("Right along the row never reaches the detail's ⋯; focus is on \(focusedId)") }
         XCUIRemote.shared.press(.select)
         #else
         reach(more)
@@ -286,7 +286,7 @@ final class TrackersTests: PlezyUITestCase {
         reach(simkl)
         #if os(tvOS)
         requireGone("detail.watchlist.option.1", timeout: 10, "the menu closes")
-        if !waitUntil(5, { holdsFocus(button) }) { fail("focus doesn't come back to the watchlist button: it is on \(focusedId ?? "nothing")") }
+        if !waitUntil(5, { holdsFocus(button) }) { fail("focus doesn't come back to the watchlist button: it is on \(focusedId)") }
         #else
         requireGone("detail.watchlist.option.sheet", timeout: 10, "the sheet closes")
         #endif
@@ -592,7 +592,7 @@ final class TrackersTests: PlezyUITestCase {
                 _ = waitUntil(0.5) { held() }
             }
         }
-        if !held() { fail("\(id) never takes focus; focus is on \(focusedId ?? "nothing")") }
+        if !held() { fail("\(id) never takes focus; focus is on \(focusedId)") }
         XCUIRemote.shared.press(.select)
         #else
         press(target)
@@ -651,19 +651,11 @@ final class TrackersTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    private var focused: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-    }
-
-    private var focusedId: String? {
-        (try? focused.snapshot())?.identifier
-    }
-
     /// The element or the focused form row around it has focus.
     private func holdsFocus(_ target: XCUIElement) -> Bool {
         guard let snapshot = try? target.snapshot() else { return false }
         if snapshot.hasFocus { return true }
-        guard let here = try? focused.snapshot(), !here.frame.isEmpty else { return false }
+        guard let here = try? focusedElement.snapshot(), !here.frame.isEmpty else { return false }
         return here.frame.insetBy(dx: -4, dy: -4).contains(snapshot.frame)
     }
     #endif

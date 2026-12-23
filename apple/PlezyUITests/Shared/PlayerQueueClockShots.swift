@@ -11,28 +11,6 @@ import UIKit
 /// Each player shot is followed by a note of what the controls read: the episode buttons' state, the time left and the
 /// time the episode ends at, the player's state and Now Playing probes, and the queue's rows.
 final class PlayerQueueClockShots: PlezyUITestCase {
-    private var account: MediaBrowserTestAccount?
-
-    nonisolated override func tearDown() {
-        MainActor.assumeIsolated {
-            // The app stopped first: no progress report of its lands after the account went.
-            app.terminate()
-            if let account {
-                do { try account.remove() } catch { XCTFail("deleting the test account failed: \(error)") }
-            }
-            account = nil
-        }
-        super.tearDown()
-    }
-
-    /// Signs in as a new account of the server and launches the app as it, with `arguments` after it.
-    private func launchAsNewAccount(settings: [String] = [], _ arguments: [String], prepare: (MediaBrowserTestAccount) throws -> Void = { _ in }) throws {
-        executionTimeAllowance = 600
-        let account = try MediaBrowserTestAccount.create(on: Self.testServer)
-        self.account = account
-        try prepare(account)
-        launchDev(settings: settings, arguments: ["--dev-server", account.spec] + arguments)
-    }
 
     /// The Live TV guide: its times follow the system's clock (`DateFormatter`'s "j" template), so they show whether
     /// the app took the 24-hour setting.
@@ -293,11 +271,6 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         recordQueue("\(name) panel queue")
     }
 
-    private var focusedId: String {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return (try? focused.snapshot())?.identifier ?? "nothing"
-    }
-
     private func tvReading() -> String {
         ["player.title", "player.previous", "player.next", "player.position", "player.remaining"].map { id in
             let found = element(id)
@@ -357,16 +330,6 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         dismissSheet(sheet, close: "player.menu.close")
     }
 
-    /// The controls brought up by the pointer moving over the video (a hover where it already rests is no move).
-    private func hoverControls() {
-        let video = element("player.video")
-        for _ in 0..<3 where state("controls") == "false" || !element("player.playPause").exists {
-            video.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).hover()
-            video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
-            _ = waitUntil(3) { self.state("controls") == "true" && self.element("player.playPause").exists }
-        }
-    }
-
     /// A control clicked, the controls brought up first (they hide on their timer).
     private func clickControl(_ id: String) {
         hoverControls()
@@ -406,17 +369,6 @@ final class PlayerQueueClockShots: PlezyUITestCase {
     #if !os(iOS)
     private static var kind: String { String(testServer.prefix { $0 != "=" }) }
     #endif
-
-    private var stateReading: String {
-        let probe = element("player.state")
-        guard probe.exists else { return "" }
-        if let value = probe.value as? String, !value.isEmpty { return value }
-        return probe.label
-    }
-
-    private func state(_ key: String) -> String {
-        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
-    }
 
     private func record(_ text: String) {
         let note = XCTAttachment(string: text)

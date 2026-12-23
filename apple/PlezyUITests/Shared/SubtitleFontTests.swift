@@ -276,7 +276,7 @@ final class SubtitleFontTests: PlezyUITestCase {
         let end = (windows.map(\.0.upperBound).max() ?? 0) + 1
         let deadline = Date().addingTimeInterval(end + 30)
         while Date() < deadline, !pending.isEmpty {
-            let at = position()
+            let at = livePosition()
             if at > end { break }
             if !changed, let change, at > change.at {
                 changeDevSetting(change.spec)
@@ -375,21 +375,4 @@ final class SubtitleFontTests: PlezyUITestCase {
     #endif
 
     // MARK: The player's readings
-
-    private func reading(_ probe: XCUIElement) -> String {
-        guard let found = try? probe.snapshot() else { return "absent" }
-        if let value = found.value as? String, !value.isEmpty { return value }
-        return found.label
-    }
-
-    private var stateReading: String { reading(element("player.state")) }
-
-    private func state(_ key: String) -> String {
-        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
-    }
-
-    /// The position in seconds (`player.livePosition`: `position=12.3`).
-    private func position() -> Double {
-        Double(reading(element("player.livePosition")).dropFirst("position=".count)) ?? -1
-    }
 }

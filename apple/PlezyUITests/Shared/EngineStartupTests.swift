@@ -109,7 +109,7 @@ final class EngineStartupTests: PlezyUITestCase {
         #if os(macOS)
         let probe = require("player.engine", "the player's engine probe")
         let applied = waitUntil(20) {
-            engine = Self.reading(probe)
+            engine = reading(probe)
             return engine.contains("deband=yes")
         }
         XCTAssertTrue(applied, "deband=yes, the Video profile's, in \(engine)")
@@ -131,7 +131,7 @@ final class EngineStartupTests: PlezyUITestCase {
         let probe = require("player.engine", timeout: 60, "the player's engine probe")
         var value = ""
         let started = waitUntil(60) {
-            value = Self.reading(probe)
+            value = reading(probe)
             return value.contains("ao=") && !value.contains("ao=none") && !value.contains("sub-use-margins=none")
         }
         guard started else {
@@ -143,10 +143,5 @@ final class EngineStartupTests: PlezyUITestCase {
         report.lifetime = .keepAlways
         add(report)
         return value
-    }
-
-    /// The probe's reading: the Mac's accessibility gives its label, the others its value.
-    private static func reading(_ probe: XCUIElement) -> String {
-        probe.label.isEmpty ? (probe.value as? String ?? "") : probe.label
     }
 }

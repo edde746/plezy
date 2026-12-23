@@ -13,7 +13,7 @@ final class ProfileLinkTests: PlezyUITestCase {
         let tile = require("picker.tile.0", timeout: 20, "the picker's profile")
         #if os(tvOS)
         _ = tile
-        walkFocus(to: "picker.tile.0", "the picker's profile")
+        walkFocus(to: element("picker.tile.0"), "the picker's profile")
         XCUIRemote.shared.press(.select, forDuration: 1.5)
         #elseif os(macOS)
         tile.rightClick()
@@ -27,7 +27,7 @@ final class ProfileLinkTests: PlezyUITestCase {
         if !entry.exists(within: 10) { fail("no Show profile link in the profile's context menu") }
         #if os(tvOS)
         // The context menu's focus starts on its first entry, Show profile link (Manage is the button under the tile).
-        press(.select)
+        pressAndSettle(.select)
         #else
         activate(entry.identifier, "Show profile link")
         #endif
@@ -46,9 +46,8 @@ final class ProfileLinkTests: PlezyUITestCase {
     private func activate(_ id: String, _ what: String) {
         let target = require(id, what)
         #if os(tvOS)
-        _ = target
-        walkFocus(to: id, what)
-        press(.select)
+        walkFocus(to: target, what)
+        pressAndSettle(.select)
         #elseif os(macOS)
         if !waitUntil(10, { target.isHittable }) { fail("\(what): \(id) can't be clicked") }
         target.click()
@@ -58,55 +57,4 @@ final class ProfileLinkTests: PlezyUITestCase {
         #endif
     }
 
-    #if os(tvOS)
-    /// The element that has focus.
-    private var focused: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-    }
-
-    private var focusedId: String? { (try? focused.snapshot())?.identifier }
-
-    /// Whether `id` has focus: the element itself, or the anonymous list cell around it (a settings row). Not another
-    /// named element around it.
-    private func holdsFocus(_ id: String) -> Bool {
-        guard let target = try? element(id).snapshot() else { return false }
-        if target.hasFocus { return true }
-        guard let here = try? focused.snapshot(), here.identifier.isEmpty else { return false }
-        return here.frame.insetBy(dx: -4, dy: -4).contains(target.frame) && here.frame.height < app.frame.height / 2
-    }
-
-    /// Presses the remote's `button`, then waits for the focus engine to settle (the focused frame read the same twice).
-    private func press(_ button: XCUIRemote.Button) {
-        XCUIRemote.shared.press(button)
-        var last: CGRect??
-        _ = waitUntil(3) {
-            let frame = (try? focused.snapshot())?.frame
-            defer { last = .some(frame) }
-            return last == .some(frame)
-        }
-    }
-
-    /// Presses the arrow towards `id` from the focused element, frame to frame, until `id` has focus.
-    private func walkFocus(to id: String, limit: Int = 12, _ what: String) {
-        let target = require(id, what)
-        for _ in 0..<limit {
-            if holdsFocus(id) { return }
-            let here = focused
-            if !here.exists(within: 5) { return fail("\(what): nothing has focus") }
-            press(Self.direction(from: here.frame, to: target.frame))
-        }
-        if !waitUntil(2, { holdsFocus(id) }) { fail("\(what): \(limit) presses left focus on \(focusedId ?? "nothing"), not \(id)") }
-    }
-
-    /// The arrow from frame `here` towards frame `there`: sideways when they share a row, else up or down. Frames that
-    /// overlap by a few points share no row or column: a menu's rows overlap their neighbours by a fraction of one.
-    private static func direction(from here: CGRect, to there: CGRect) -> XCUIRemote.Button {
-        let columnsOverlap = min(here.maxX, there.maxX) - max(here.minX, there.minX) > 4
-        let rowsOverlap = min(here.maxY, there.maxY) - max(here.minY, there.minY) > 4
-        let across = there.midX - here.midX
-        let down = there.midY - here.midY
-        if rowsOverlap || (!columnsOverlap && abs(across) > abs(down)) { return across > 0 ? .right : .left }
-        return down > 0 ? .down : .up
-    }
-    #endif
 }

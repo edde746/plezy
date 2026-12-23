@@ -140,7 +140,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         _ = element("player.option.fileInfo").waitForNonExistence(timeout: 10)
         // The focus look's animation ends before the shot and the colour reads.
         sleep(2)
-        let field = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let field = focusedElement
         guard field.exists(within: 10) else { return fail("no field of File Info took focus") }
         shot("file info field focused")
         requireReadable(field, "File Info's first field")
@@ -213,7 +213,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
     func testQueueOpensWithThePlayingEntryWhole() throws {
         executionTimeAllowance = 600
         let steps = LibrarySteps(test: self)
-        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         let shuffle = element("libraries.shuffle")
@@ -319,7 +319,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #if os(tvOS)
         if focus(on: "player.stillWatching.keepWatching", at: keepWatching.frame) { XCUIRemote.shared.press(.select) }
         #else
-        tap(keepWatching)
+        press(keepWatching)
         #endif
         if !waitUntil(5, { !self.element("player.stillWatching").exists }) { fail("Continue leaves the question up") }
     }
@@ -396,7 +396,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         XCUIRemote.shared.press(.right)
         XCUIRemote.shared.press(.select)
         #else
-        tap(require("player.speed.increase", timeout: 5, "Custom opens the custom speed"))
+        press(require("player.speed.increase", timeout: 5, "Custom opens the custom speed"))
         #endif
         if !waitUntil(5, { self.engineSetting("speed") == "1.55" }) { fail("+ from 1.5× plays at \(engineSetting("speed"))") }
         // The Mac reports a text's string as its value, the others as its label.
@@ -442,7 +442,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         guard let custom = optionalEntry("Custom · \(speed)") else { return fail("the speed menu shows no Custom · \(speed)") }
         shotOfMenu("speed menu custom")
         pick(custom)
-        tap(require("player.speed.reset", timeout: 5, "Custom opens the custom speed again"))
+        press(require("player.speed.reset", timeout: 5, "Custom opens the custom speed again"))
         #endif
         if !waitUntil(5, { self.engineSetting("speed") == "1.00" }) { fail("Normal plays at \(engineSetting("speed"))") }
         dismissMenu()
@@ -1052,7 +1052,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
         let before = delay()
         if before.isEmpty { fail("\(sync)'s popover shows no delay") }
-        tap(element("player.delay.increase"))
+        press(element("player.delay.increase"))
         if !waitUntil(3, { delay() != before }) { fail("\(sync)'s + left the delay at \(before)") }
         shot("\(name) sync stepped")
         #if os(iOS)
@@ -1075,7 +1075,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if seconds() != held { fail("\(sync)'s delay kept moving after + was let go: \(held) → \(seconds())") }
         shot("\(name) sync held")
         #endif
-        tap(element("player.delay.reset"))
+        press(element("player.delay.reset"))
         if !waitUntil(3, { delay() == before }) { fail("\(sync)'s Reset left \(delay())") }
         #endif
         dismissMenu()
@@ -1172,7 +1172,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         // would write the host's own pasteboard: there the toast's place is read from the sheet's layout instead.)
         let path = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.fileInfo.path.'")).firstMatch
         if path.exists(within: 5) {
-            tap(path)
+            press(path)
             // Read before the shot, which can outlast the toast.
             let toast = require("player.fileInfo.copied", timeout: 5, "the toast saying the path was copied").frame
             shot("file info path copied")
@@ -1232,11 +1232,6 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(5, { !tabs.contains { self.element($0).exists } }) { fail("Up from the panel's tabs leaves it open") }
     }
 
-    private var focusedId: String {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return (try? focused.snapshot())?.identifier ?? "nothing"
-    }
-
     /// Focus onto the panel's tab `tab`: Up from a card to the tab shown, then along the tabs (`shown`, in order).
     private func focusTab(_ tab: String, among shown: [String]) -> Bool {
         for _ in 0..<8 {
@@ -1279,7 +1274,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         guard element(sheet).exists(within: 5), row.exists(within: 2) else { return fail("\(button) opened again shows no second row") }
         // The sheet's presentation ends before the tap: a tap read mid-slide (iPad's form sheet) lands where the row was.
         sleep(1)
-        tap(row)
+        press(row)
         if !waitUntil(5, { !self.element(sheet).exists }) { fail("picking a row of \(name) leaves its sheet open") }
         raiseControls()
         activate(button)
@@ -1315,7 +1310,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
             return
         }
         guard current + 1 < items.count else { return fail("the queue holds nothing after the item playing") }
-        tap(items[current + 1])
+        press(items[current + 1])
         if !waitUntil(5, { !self.element("player.queue.sheet").exists }) { fail("picking a queue item leaves the sheet open") }
         // The playing item as the state has it (`player.state`'s item: the title and the episode line the top bar shows).
         if !waitUntil(30, { let now = self.state("item"); return !now.isEmpty && now != before }) {
@@ -1487,7 +1482,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         }
         fail("no \(id) to tap with the controls up: \(stateReading)")
         #else
-        tap(target)
+        press(target)
         #endif
         #endif
     }
@@ -1518,7 +1513,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// its line first when the two share one, else across, and the other way where a move left focus where it was. One
     /// query a move, for the focused element's identifier and frame.
     private func focus(on id: String, at goal: CGRect) -> Bool {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let focused = focusedElement
         var last: (id: String, frame: CGRect, move: XCUIRemote.Button)?
         var stuck: Set<XCUIRemote.Button> = []
         var unreported = 0
@@ -1579,12 +1574,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
 
     /// Opens the submenu `entry` of the open menu.
     private func open(_ entry: XCUIElement) {
-        tap(entry)
+        press(entry)
     }
 
     /// Picks the entry `entry` of the open menu, which closes it.
     private func pick(_ entry: XCUIElement) {
-        tap(entry)
+        press(entry)
         // The menu's closing animation ends before the next tap.
         Thread.sleep(forTimeInterval: 0.3)
     }
@@ -1597,39 +1592,13 @@ final class PlayerSheetsTests: PlezyUITestCase {
     }
     #endif
 
-    private func tap(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #elseif os(iOS)
-        element.tap()
-        #endif
-    }
-
     // MARK: - The state probe and the options
-
-    /// The player's state probe (`player.state`: `firstFrame=…; performance=…; zoom=…; sleep=…; extend=…; osd=…`).
-    private var stateReading: String {
-        let probe = element("player.state")
-        guard probe.exists else { return "" }
-        if let value = probe.value as? String, !value.isEmpty { return value }
-        return probe.label
-    }
-
-    /// The probe's field `key`.
-    private func state(_ key: String) -> String {
-        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
-    }
 
     /// Whether the playback goes on for `seconds` more: the item has that long left (Now Playing's `duration`, less the
     /// position, `player.livePosition`) or has an item after it (Now Playing's `next`). Fails naming the item's numbers
     /// otherwise: the item, not the player, is what doesn't suit the test.
     private func requirePlaysOn(seconds: Int) -> Bool {
         let nowPlaying = require("player.nowPlaying", timeout: 30, "the player's Now Playing probe")
-        // The Mac reports no plain element's value: the probes carry their readings as their labels too.
-        func reading(_ probe: XCUIElement) -> String {
-            if let value = probe.value as? String, !value.isEmpty { return value }
-            return probe.label
-        }
         func field(_ key: String) -> String {
             reading(nowPlaying).components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }
                 .map { String($0.dropFirst(key.count + 1)) } ?? ""
@@ -1708,7 +1677,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #if os(tvOS)
         dismissMenu()
         _ = waitUntil(3) { !self.element("player.menu").exists }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let focused = focusedElement
         if !element(transport).exists || (try? focused.snapshot()) == nil {
             XCUIRemote.shared.press(.up)
             _ = element("player.more").exists(within: 3)

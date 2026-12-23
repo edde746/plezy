@@ -10,7 +10,7 @@ final class SyncRuleTitleTests: PlezyUITestCase {
 
     func testPlaylistRuleKeepsItsNameAfterARestart() throws {
         let steps = LibrarySteps(test: self)
-        let session = ["--dev-server", try steps.libraryServer(), "--dev-data", "syncruletitle\(Int(Date().timeIntervalSince1970))"]
+        let session = ["--dev-server", Self.testServer, "--dev-data", "syncruletitle\(Int(Date().timeIntervalSince1970))"]
         launchDev(arguments: session + ["--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Shows")
@@ -50,23 +50,6 @@ final class SyncRuleTitleTests: PlezyUITestCase {
         sleep(1)
         shot("sync rules after a restart")
         requireRule()
-    }
-
-    /// Opens Downloads' Sync rules: Downloads from the chrome unless it shows (a launch opening on it), then its Sync
-    /// rules button, pressed again while the screen still settles and drops it.
-    private func openSyncRules() {
-        if !element("downloads.screen").exists(within: 10) {
-            showDownloads()
-        }
-        require("downloads.screen", timeout: 60, "the Downloads screen")
-        let button = require("downloads.syncRules", timeout: 20, "Downloads' Sync rules")
-        let screen = element("syncRules.screen")
-        for _ in 0..<3 where !screen.exists {
-            sleep(1)
-            press(button)
-            _ = screen.exists(within: 5)
-        }
-        if !screen.exists { fail("Sync rules doesn't open from Downloads") }
     }
 
     /// The one rule's row names the playlist.

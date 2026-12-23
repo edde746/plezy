@@ -347,7 +347,7 @@ final class PlaylistEditTests: PlezyUITestCase {
     /// Presses `target`: a tap, a click, or on Apple TV focus moved to it and Select.
     private func activate(_ target: XCUIElement, _ what: String) {
         #if os(tvOS)
-        focus(target, what)
+        walkFocus(to: target, what)
         XCUIRemote.shared.press(.select)
         #elseif os(macOS)
         target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
@@ -361,33 +361,6 @@ final class PlaylistEditTests: PlezyUITestCase {
     private func requireFocus(_ target: XCUIElement, _ what: String) {
         _ = waitUntil(3, every: 0.2) { target.hasFocus }
         if !target.hasFocus { fail(what) }
-    }
-
-    /// Moves focus with the remote toward `target` until it has it: each press goes the way the target lies from the
-    /// focused element (out of the tab bar first, then up or down, then sideways).
-    private func focus(_ target: XCUIElement, _ what: String) {
-        guard target.exists(within: 30) else { return fail("No \(what)") }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        func reached() -> Bool {
-            target.hasFocus || target.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
-        }
-        for _ in 0..<24 {
-            if reached() { return }
-            let to = target.frame, from = focused.exists ? focused.frame : .zero
-            let direction: XCUIRemote.Button
-            if focused.exists, focused.identifier.hasPrefix("nav.") {
-                direction = .down
-            } else if to.minY >= from.maxY - 1 {
-                direction = .down
-            } else if to.maxY <= from.minY + 1 {
-                direction = .up
-            } else {
-                direction = to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(0.5) { reached() }
-        }
-        if !reached() { fail("Focus never reached \(what)") }
     }
     #endif
 }

@@ -16,15 +16,9 @@ import UIKit
 /// Continue Watching takes the server's latest as Home shows again, focus following its card on Apple TV.
 /// Shuffle on the Music library plays its tracks shuffled. On iPad a library picked in the sidebar shows at once.
 final class HomeLibrariesTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
 
     private func launch(_ destination: String, settings: [String] = []) throws {
-        launchDev(settings: settings, arguments: ["--dev-server", try server(), "--dev-open", destination])
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-open", destination])
     }
 
     // MARK: - Home
@@ -116,7 +110,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// Home whose server answers its sign-in and libraries but fails every Continue Watching and hub request says it
     /// could not load, with Retry, rather than show an empty Home; once the server answers, Retry brings the shelves.
     func testHomeWhoseServerFailsShowsItsErrorWithRetry() throws {
-        let spec = try server()
+        let spec = Self.testServer
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(spec)")
         }
@@ -164,7 +158,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
         // Resume, Latest and the library rows all carry "Items" in their paths; sign-in and UserViews don't.
         proxy.respondNotFound(pathContaining: "Items")
         proxy.respondNotFound(pathContaining: "/Shows/NextUp")
-        launchDev(arguments: ["--dev-server", try server(), "--dev-server", proxy.server(for: second), "--dev-open", "home"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-server", proxy.server(for: second), "--dev-open", "home"])
         require("home.screen", timeout: 60, "Home")
         let notice = require("home.failedServers", timeout: 60, "the failed server's notice")
         let firstHub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND NOT identifier BEGINSWITH 'hub.continue_watching' AND NOT identifier CONTAINS '.viewAll'")).firstMatch
@@ -188,7 +182,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// A hub's View all shows its spinner alone until its items are in (the test's proxy holds them), then its
     /// grid.
     func testViewAllShowsASpinnerUntilItsItems() throws {
-        let spec = try server()
+        let spec = Self.testServer
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(spec)")
         }
@@ -222,7 +216,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
 
     /// A library shows its spinner alone until its items are in (the test's proxy holds them), then its grid.
     func testLibraryShowsASpinnerUntilItsItems() throws {
-        let spec = try server()
+        let spec = Self.testServer
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(spec)")
         }
@@ -262,7 +256,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// chips keep their places as Live TV's destination, the libraries and Continue Watching arrive. A burst of shots is
     /// kept.
     func testHomeHoldsItsPlacesAsItLoads() throws {
-        let spec = try server()
+        let spec = Self.testServer
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(spec)")
         }
@@ -625,7 +619,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
         guard let second = ProcessInfo.processInfo.environment["PLEZY_SECOND_SERVER"].flatMap({ $0.isEmpty ? nil : $0 }) else {
             throw XCTSkip("PLEZY_SECOND_SERVER names no second server")
         }
-        launchDev(arguments: ["--dev-server", try server(), "--dev-server", second, "--dev-open", "home"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-server", second, "--dev-open", "home"])
         require("home.screen", timeout: 60, "Home")
         require("home.shortcuts", timeout: 30, "Home's shortcut chips")
         let named = app.descendants(matching: .any)
@@ -793,7 +787,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// marked watched on the server leaves the row on the next return, and focus moves to the show's Second Episode that
     /// replaces it.
     func testContinueWatchingRefreshesAsHomeShows() throws {
-        let records = try WatchRecords.ownAccount(on: server())
+        let records = try WatchRecords.ownAccount(on: Self.testServer)
         addTeardownBlock { try records.removeAccount() }
         try records.set("Maestro Episode 2", seconds: 70, ago: 0)
         try records.set("Resume Movie", seconds: 90, ago: 60)
@@ -852,7 +846,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// Movie, played on the server after Home loaded, comes to the front), signed in as an account of the test's own. On
     /// Apple TV through the sidebar: Menu from the first shelf, then Select on Home.
     func testPickingHomeAgainRefreshesIt() throws {
-        let records = try WatchRecords.ownAccount(on: server())
+        let records = try WatchRecords.ownAccount(on: Self.testServer)
         addTeardownBlock { try records.removeAccount() }
         try records.set("Maestro Episode 2", seconds: 70, ago: 0)
         try records.set("Resume Movie", seconds: 90, ago: 60)
@@ -1357,7 +1351,7 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// `name`, a library chip's label, is one of the server's libraries (where the server is Jellyfin, whose API lists
     /// them).
     private func requireServerLibrary(_ name: String) {
-        guard let records = try? WatchRecords(server: server()) else { return }
+        guard let records = try? WatchRecords(server: Self.testServer) else { return }
         do {
             let names = try records.libraries()
             XCTAssertTrue(names.contains(name), "the library chip's \(name) is none of the server's libraries \(names)")

@@ -42,7 +42,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// Shuffle library shows the loading dialog with Cancel while the queue loads, and Cancel closes it with nothing
     /// played. The test's proxy holds the queue's request (Jellyfin and Emby's items, Plex's play queue) until Cancel.
     func testShuffleLibraryShowsItsLoadingDialogAndCancels() throws {
-        let spec = try steps.libraryServer()
+        let spec = Self.testServer
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(spec)")
         }
@@ -622,7 +622,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// With Settings' episode action Play, an episode picked in a show library grouped by Episodes plays, as one picked
     /// anywhere else does, rather than opening its show.
     func testAnEpisodeInTheGridFollowsTheEpisodeAction() throws {
-        launchDev(settings: ["episode_action=play"], arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries"])
+        launchDev(settings: ["episode_action=play"], arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Shows")
         steps.openFilterMenu("libraries.grouping")
@@ -656,7 +656,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
 
-        openFilters()
+        steps.openFilters()
         // Lets the menu finish opening before the shot.
         sleep(1)
         shot("filters menu")
@@ -668,7 +668,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickOption("libraries.filter.unwatched", label: "Yes")
         XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(1)") }, "Yes applied at once: \(filtersLabel())")
 
-        openFilters()
+        steps.openFilters()
         steps.tvSelect(require("libraries.filter.genre", "the Genre field"))
         let test = require("libraries.value.Test", "the Genre page's Test")
         XCTAssertFalse(steps.option("libraries.filter.genre").exists, "the Genre field opens its page, not a submenu")
@@ -681,7 +681,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertTrue(test.waitForNonExistence(timeout: 10), "Menu closes the page")
         XCTAssertTrue(waitUntil(10) { filtersLabel().contains("(2)") }, "Test applied as the page closed: \(filtersLabel())")
 
-        openFilters()
+        steps.openFilters()
         steps.tvSelect(require("libraries.filters.clear", "Clear all"))
         XCTAssertTrue(waitUntil(10) { !filtersLabel().contains("(") }, "Clear all applied: \(filtersLabel())")
         shot("filters cleared")
@@ -695,7 +695,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
 
-        openFilters()
+        steps.openFilters()
         let unwatched = require("libraries.filter.unwatched", "the Unwatched field")
         #if os(macOS)
         steps.press(unwatched)
@@ -725,7 +725,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         XCTAssertTrue(waitUntil(10) { filtersLabel().contains(committed) }, "the edits committed as the editor closed")
         shot("filter committed")
 
-        openFilters()
+        steps.openFilters()
         let clear = require("libraries.filters.clear", "Clear all")
         steps.press(clear)
         closeEditor(unwatched, swipe: false)
@@ -1086,7 +1086,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
 
     /// A user who doesn't administer the server gets no admin actions.
     func testNoAdminMenuForAGuest() throws {
-        try launch(server: try steps.libraryServer().replacingOccurrences(of: "maestro:maestro@", with: "guest:guest@"))
+        try launch(server: Self.testServer.replacingOccurrences(of: "maestro:maestro@", with: "guest:guest@"))
         steps.openManageLibraries()
         let row = libraryRow("Guest Movies")
         XCTAssertTrue(row.exists(within: 20), "the guest's library")
@@ -1224,7 +1224,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// moves every later film one place back, the focused one with them. The server holds its pushes while a library
     /// refreshes (another test's scan), so the test starts once none does.
     func testFocusFollowsItsItemAcrossALiveRefetch() throws {
-        let server = try ServerAdmin(devServer: steps.libraryServer())
+        let server = try ServerAdmin(devServer: Self.testServer)
         XCTAssertTrue(server.idle(within: 300), "the test server's libraries done refreshing")
         let moved = try XCTUnwrap(server.itemId(named: "Codec AV1 HDR10"), "the test server's Codec AV1 HDR10")
         XCTAssertTrue(server.setSortTitle(moved, "Codec AV1 HDR10"), "its sort title as seeded")
@@ -1254,7 +1254,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// Down from the header row, from either end, reaches Browse's error state's Retry, and Retry loads the items again:
     /// a proxy answers the items 404 until the error shows.
     func testDownFromTheHeaderReachesBrowsesRetry() throws {
-        let spec = try steps.libraryServer()
+        let spec = Self.testServer
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(spec)")
         }
@@ -1301,7 +1301,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// A page after the first that fails (`--dev-fail-library pages`: its first request fails as an unreachable server,
     /// asking again goes through) says so over the grid's foot with Retry, and Retry fills it.
     func testAFailedPageSaysSoAndRetryFillsIt() throws {
-        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries", "--dev-fail-library", "pages"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries", "--dev-fail-library", "pages"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         let grid = require("libraries.grid", timeout: 30, "the Browse grid")
@@ -1321,7 +1321,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
     /// Filter fields that fail to load (`--dev-fail-library filters`) say so in the Filters sheet with Retry, and Retry
     /// brings them.
     func testFailedFiltersSaySoAndRetryLoadsThem() throws {
-        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries", "--dev-fail-library", "filters"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries", "--dev-fail-library", "filters"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the Browse grid")
@@ -1338,13 +1338,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
     #endif
 
     private func launch(server: String? = nil) throws {
-        launchDev(arguments: ["--dev-server", try server ?? steps.libraryServer(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", server ?? Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
-    }
-
-    private func openFilters() {
-        steps.pressInHeader("libraries.filters", "the Filters capsule")
-        XCTAssertTrue(steps.prefixed("libraries.filter.").exists(within: 10), "the filter editor")
     }
 
     #if !os(tvOS)

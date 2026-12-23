@@ -216,8 +216,4 @@ final class VideoPlacementTests: PlezyUITestCase {
         guard let field = value.split(separator: " ").first(where: { $0.hasPrefix("position=") }) else { return -1 }
         return Double(field.dropFirst("position=".count)) ?? -1
     }
-
-    private func reading(_ probe: XCUIElement) -> String {
-        probe.label.isEmpty ? (probe.value as? String ?? "") : probe.label
-    }
 }

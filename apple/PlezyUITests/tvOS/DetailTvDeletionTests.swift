@@ -87,14 +87,6 @@ final class DetailTvDeletionTests: PlezyUITestCase {
             .allElementsBoundByIndex.map(\.identifier).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
-    private var focusedElement: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-    }
-
-    private var focusedId: String {
-        (try? focusedElement.snapshot())?.identifier ?? "nothing"
-    }
-
     private func focusIsOn(_ target: XCUIElement) -> Bool {
         guard let focused = try? focusedElement.snapshot(), let frame = try? target.snapshot().frame else { return false }
         return focused.frame.intersects(frame.insetBy(dx: 0, dy: frame.height / 3))

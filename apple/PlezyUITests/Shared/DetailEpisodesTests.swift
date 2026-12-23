@@ -24,7 +24,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
             // The chip's own frame, not its hittability: the right-click catcher over it hides its activation point.
             tab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
             #else
-            tap(tab)
+            press(tab)
             #endif
         }
         _ = waitUntil(5) { tab.isSelected }
@@ -41,7 +41,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         if !row.exists(within: 20) { fail("the season lists no episode") }
         #if os(macOS)
         // The row's ⋯ opens the same menu, under itself.
-        tap(require("\(row.identifier).menu", "the episode's ⋯"))
+        press(require("\(row.identifier).menu", "the episode's ⋯"))
         require("menu.download", timeout: 10, "the episode's ⋯ opens its menu")
         shotOfMenu("episode more menu")
         dismissMenu()
@@ -52,7 +52,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         #if os(iOS)
         XCTAssertEqual(element("menu.title").label, "Maestro Episode 1", "the episode's menu is titled by its title alone")
         #endif
-        tap(download)
+        press(download)
         // The row's value says the download's state; downloading it takes a while over the network.
         if !waitUntil(180, every: 1, { (row.value as? String)?.contains("Download complete") == true }) {
             fail("the downloaded episode's row never says Download complete: \(row.value ?? "")")
@@ -105,7 +105,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         // The chip's own frame, not its hittability: the right-click catcher over it hides its activation point.
         chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         #else
-        tap(chip)
+        press(chip)
         #endif
         if !waitUntil(5, { chip.isSelected }) { fail("\(chip.identifier) isn't picked") }
     }
@@ -124,7 +124,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         let values = { chips.map { $0.value as? String ?? "" } }
         let started = ["watched", "33 percent watched", ""]
         if !waitUntil(20, { values() == started }) { return fail("the season chips say \(values()), not \(started)") }
-        if !chips[1].isSelected { tap(chips[1]) }
+        if !chips[1].isSelected { press(chips[1]) }
         _ = waitUntil(5) { chips[1].isSelected }
         shot("season chips watched partly and not")
 
@@ -132,7 +132,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu') AND label CONTAINS 'Maestro Episode 2'")).firstMatch
         if !row.exists(within: 20) { return fail("Season 1 lists no Maestro Episode 2") }
         openMenu(on: row)
-        tap(require("menu.watch", timeout: 10, "Maestro Episode 2's menu offers Mark as watched"))
+        press(require("menu.watch", timeout: 10, "Maestro Episode 2's menu offers Mark as watched"))
         if !waitUntil(20, { values()[1] == "67 percent watched" }) {
             return fail("after Maestro Episode 2 is marked watched Season 1's chip says \(values()[1]), not 67 percent watched")
         }
@@ -148,7 +148,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         openMenu(on: row)
         let edit = require("menu.edit_metadata", timeout: 10, "the episode's menu offers Edit...")
         shotOfMenu("episode menu with edit")
-        tap(edit)
+        press(edit)
         require("metadata.edit.save", timeout: 30, "the editor that the episode's Edit... opens")
         require("metadata.field.title", timeout: 30, "the episode's title in its editor")
         shot("episode editor")
@@ -174,11 +174,11 @@ final class DetailEpisodesTests: PlezyUITestCase {
             return row.isHittable && row.frame == frame
         }) { return fail("Maestro Episode 3's row keeps moving") }
         openMenu(on: row)
-        tap(require("menu.watch", timeout: 10, "Maestro Episode 3's menu offers Mark as Watched"))
+        press(require("menu.watch", timeout: 10, "Maestro Episode 3's menu offers Mark as Watched"))
         openMenu(on: row)
         let edit = require("menu.edit_metadata", timeout: 10, "the episode's menu offers Edit...")
         shotOfMenu("menu while the mark runs")
-        tap(edit)
+        press(edit)
         require("metadata.edit.save", timeout: 3, "the editor, at once after Edit... while the mark still runs")
         shot("editor while the mark runs")
         if !waitUntil(30, every: 1, { (try? records.played("Maestro Episode 3")) == true }) {
@@ -202,7 +202,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         if !rows.firstMatch.exists(within: 30) { return fail("the show lists no episode") }
         // Season 1's three episodes, the longest list: the show opens on its next episode's season, which other runs move.
         let season = require("detail.season.1", timeout: 10, "Season 1's chip")
-        if !season.isSelected { tap(season) }
+        if !season.isSelected { press(season) }
         _ = waitUntil(5) { season.isSelected }
         let window = app.windows.firstMatch
         // The page fills in for a moment after its rows come, moving them.
@@ -273,7 +273,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", "Maestro Show")).firstMatch
         if !result.exists(within: 30) { fail("typing Maestro Show lists no Maestro Show") }
         _ = waitUntil(5) { result.isHittable }
-        tap(result)
+        press(result)
         #endif
         require("detail.title", timeout: 30, "Maestro Show's title")
     }
@@ -332,7 +332,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         if !show.exists(within: 180) { fail("no Manage row of Maestro Show after 180 s") }
         // A download still running offers Pause all in its ⋯ menu.
         let done = waitUntil(300, every: 5) {
-            self.tap(self.element("\(show.identifier).menu"))
+            self.press(self.element("\(show.identifier).menu"))
             let running = self.element("\(show.identifier).pauseAll").exists(within: 2)
             self.dismissMenu()
             return !running
@@ -344,7 +344,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         reconnectFromProfileMenu()
 
         let steps = LibrarySteps(test: self)
-        tap(require("downloads.tab", "the Downloads tab menu"))
+        press(require("downloads.tab", "the Downloads tab menu"))
         let tvShows = steps.option("downloads.tab", label: "TV Shows")
         if !tvShows.exists(within: 5) { fail("TV Shows in the Downloads tab menu") }
         steps.pressOption(tvShows)
@@ -366,7 +366,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         openMenu(on: row)
         let watch = require("menu.watch", timeout: 10, "the offline episode's menu offers Mark as watched")
         shotOfMenu("offline episode menu")
-        tap(watch)
+        press(watch)
         _ = waitUntil(5) { !self.element("menu.watch").exists }
         shot("offline episode marked watched")
         openMenu(on: row)
@@ -461,14 +461,6 @@ final class DetailEpisodesTests: PlezyUITestCase {
         #endif
         // Lets the scroll settle before the screenshot: nothing signals its end.
         sleep(1)
-    }
-
-    private func tap(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
     }
 
     private func openMenu(on target: XCUIElement) {

@@ -23,7 +23,6 @@ import UIKit
 /// Each episode test signs in as a new account of the test server (`testServer`, an administrator), on which nothing is
 /// played but what the test sets, and deletes it as it ends; Live TV signs in as the server's account itself.
 final class PlayerBrokenTests: PlezyUITestCase {
-    private var account: MediaBrowserTestAccount?
     private var notes = 0
 
     private static var kind: String { String(testServer.prefix { $0 != "=" }) }
@@ -43,18 +42,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
         ]
         let method = name.split(separator: " ").last.map { String($0.dropLast()) } ?? name
         return keys.first { method.hasPrefix($0.key) }?.value ?? method
-    }
-
-    nonisolated override func tearDown() {
-        MainActor.assumeIsolated {
-            // The app stopped first: no progress report of its lands after the account went.
-            app.terminate()
-            if let account {
-                do { try account.remove() } catch { XCTFail("deleting the test account failed: \(error)") }
-            }
-            account = nil
-        }
-        super.tearDown()
     }
 
     // MARK: - Skip Intro, Skip Credits, up next
@@ -99,11 +86,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
         if !element("player.skip").exists(within: 5) { fail("Skip Intro isn't back as the panel closed: \(stateReading)") }
         shot("skip intro after the panel")
     }
-
-    private var focusedId: String {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return (try? focused.snapshot())?.identifier ?? "nothing"
-    }
     #endif
 
     #if !os(tvOS)
@@ -112,7 +94,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     func testSkipCreditsOnTheLastEpisode() throws {
         try openEpisode("Second Season Finale")
         guard waitForFirstFrame() else { return }
-        _ = waitUntil(10) { self.position() >= 2 }
+        _ = waitUntil(10) { livePosition() >= 2 }
         guard seekToChapter("Credits", "skip credits") else { return }
         let seen = watchForPrompt("player.skip", labelled: "credit", until: 89.5, "skip credits")
         if seen == nil { XCTFail("no Skip Credits (player.skip) over the last episode's Credits chapter (75–90 s): \(stateReading)") }
@@ -122,7 +104,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     func testUpNextAtTheCredits() throws {
         try openEpisode("Maestro Episode 2")
         guard waitForFirstFrame() else { return }
-        _ = waitUntil(10) { self.position() >= 2 }
+        _ = waitUntil(10) { livePosition() >= 2 }
         guard seekToChapter("Credits", "up next") else { return }
         let seen = watchForPrompt("player.upNext", labelled: nil, until: 89.5, "up next")
         if seen == nil { XCTFail("no up next (player.upNext) over Episode 2's Credits chapter (75–90 s): \(stateReading)") }
@@ -137,7 +119,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     func testPausedControlsStayUp() throws {
         try openEpisode("Maestro Episode 2")
         guard waitForFirstFrame() else { return }
-        _ = waitUntil(10) { self.position() >= 3 }
+        _ = waitUntil(10) { livePosition() >= 3 }
         tapControl("player.playPause")
         guard waitUntil(5, { self.playPauseLabel == "Play" }) else {
             return fail("the video didn't pause: \(stateReading)")
@@ -186,7 +168,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     func testPreviousSaysItRestartsAndGoesBackAtTheStart() throws {
         try openEpisode("Second Season Opener")
         guard waitForFirstFrame() else { return }
-        _ = waitUntil(20) { self.position() >= 5 }
+        _ = waitUntil(20) { livePosition() >= 5 }
         tapControl("player.playPause")
         if !waitUntil(5, { self.playPauseLabel == "Play" }) { fail("the video didn't pause: \(stateReading)") }
         raiseControls()
@@ -196,17 +178,17 @@ final class PlayerBrokenTests: PlezyUITestCase {
         }
         let words = "\(previous.label) \(previous.value as? String ?? "")"
         shot("previous at 0-05 paused")
-        note("previous past 3s", "at \(position()) s, '\(before)': player.previous label='\(previous.label)' value='\(previous.value as? String ?? "")' enabled=\(previous.isEnabled)\n" + controlsReading())
+        note("previous past 3s", "at \(livePosition()) s, '\(before)': player.previous label='\(previous.label)' value='\(previous.value as? String ?? "")' enabled=\(previous.isEnabled)\n" + controlsReading())
         if !words.lowercased().contains("restart") {
             XCTFail("past 3 s Previous restarts the episode but reads '\(words.trimmingCharacters(in: .whitespaces))': nothing says it restarts")
         }
 
         tapControl("player.previous")
-        _ = waitUntil(5) { self.state("item") != before || self.position() <= 1.5 }
+        _ = waitUntil(5) { self.state("item") != before || livePosition() <= 1.5 }
         raiseControls()
         shot("after first previous")
         let first = state("item")
-        let restartedAt = position()
+        let restartedAt = livePosition()
         note("after first previous", "item '\(first)' at \(restartedAt) s, Play/Pause '\(playPauseLabel)'\n" + controlsReading())
         if first == before, restartedAt > 1.5 { XCTFail("Previous at 0:05 neither restarted nor went back: at \(restartedAt) s") }
 
@@ -215,7 +197,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
             tapControl("player.playPause")
             _ = waitUntil(5) { self.playPauseLabel == "Play" }
         }
-        let atStart = position()
+        let atStart = livePosition()
         note("second previous", "pressing Previous again at \(atStart) s, paused=\(playPauseLabel == "Play"), item '\(state("item"))'")
         // Jellyfin's own client queues a series from the episode played on: with nothing before it, Previous is off at
         // the start, as it must be.
@@ -229,7 +211,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         sleep(3)
         raiseControls()
         shot("after second previous")
-        note("after second previous", "item '\(state("item"))' at \(position()) s\n" + controlsReading())
+        note("after second previous", "item '\(state("item"))' at \(livePosition()) s\n" + controlsReading())
         if !went { XCTFail("Previous at \(atStart) s while paused leaves the player on '\(first)': \(stateReading)") }
     }
 
@@ -351,7 +333,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
                 let top = min(title.minY, scrub.minY)
                 let line = yellowBottom()
                 shot("\(state) controls up")
-                note("\(state) subtitle", "at \(position()) s, Play/Pause '\(playPauseLabel)': subtitle bottom y=\(line.map { "\($0)" } ?? "none") "
+                note("\(state) subtitle", "at \(livePosition()) s, Play/Pause '\(playPauseLabel)': subtitle bottom y=\(line.map { "\($0)" } ?? "none") "
                     + "(y=\(resting.map { "\($0)" } ?? "none") without the controls); "
                     + "controls top y=\(top) (player.title \(title), player.scrub \(scrub)); "
                     + "player.subtitlePosition \(reading(element("player.subtitlePosition"))); player.surface \(element("player.surface").frame)")
@@ -408,7 +390,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         try openEpisode("Maestro Episode 2", settings: ["player.fastTimers=true"])
         executionTimeAllowance = 900
         guard waitForFirstFrame() else { return }
-        _ = waitUntil(10) { self.position() >= 2 }
+        _ = waitUntil(10) { livePosition() >= 2 }
         pickSleepTimer("5 minutes")
         if !waitUntil(5, { self.state("sleep") != "none" }) { return fail("picking 5 minutes starts no sleep timer: \(stateReading)") }
         let card = element("player.stillWatching")
@@ -454,7 +436,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     func testHoldOnThePillUnlocks() throws {
         try openEpisode("Maestro Episode 2")
         guard waitForFirstFrame() else { return }
-        _ = waitUntil(10) { self.position() >= 2 }
+        _ = waitUntil(10) { livePosition() >= 2 }
         guard openMenu("player.more") else { return }
         guard let lock = scrolledMenuEntry("Lock Screen") else { return fail("the options menu has no Lock Screen") }
         lock.tap()
@@ -589,6 +571,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// Movies → Shuffle: the player offers Previous and Next, Next enabled (the queue has more films).
     func testShuffledMoviesOfferNext() throws {
         try launchAsNewAccount(["--dev-open", "libraries"])
+        continueAfterFailure = true
         require("libraries.screen", timeout: 60, "Libraries")
         LibrarySteps(test: self).pickLibrary("Movies")
         _ = waitUntil(5) { self.element("libraries.shuffle").exists || self.element("libraries.more").exists }
@@ -598,7 +581,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         turn(to: .landscapeLeft)
         #endif
         guard require("player.video", timeout: 90, "the shuffled player").exists, waitForFirstFrame() else { return }
-        _ = waitUntil(10) { self.position() >= 3 }
+        _ = waitUntil(10) { livePosition() >= 3 }
         raiseControls()
         note("shuffle controls", controlsReading())
         requireNext("in the shuffled movies")
@@ -609,6 +592,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// again some 9 s in.
     func testAnimeFromContinueWatchingOffersNext() throws {
         try launchAsNewAccount([]) { try $0.setResume("Yume Anime", "Yume Dawn", seconds: 40) }
+        continueAfterFailure = true
         let hub = require("hub.continue_watching", timeout: 60, "Continue Watching")
         let card = hub.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
         if !card.exists(within: 30) { return fail("Continue Watching holds no card") }
@@ -706,23 +690,12 @@ final class PlayerBrokenTests: PlezyUITestCase {
         row.tap()
         #endif
         _ = waitUntil(5) { !sheet.exists }
-        note("\(name) seek", "picked \(picked): at \(position()) s; \(stateReading)")
+        note("\(name) seek", "picked \(picked): at \(livePosition()) s; \(stateReading)")
         return true
     }
     #endif
 
     // MARK: - Steps
-
-    /// Signs in as a new account of the server and launches the app as it, with `arguments` after it, the test going on
-    /// past a failed check (each check reports what it saw).
-    private func launchAsNewAccount(settings: [String] = [], _ arguments: [String], prepare: (MediaBrowserTestAccount) throws -> Void = { _ in }) throws {
-        executionTimeAllowance = 600
-        let account = try MediaBrowserTestAccount.create(on: Self.testServer)
-        self.account = account
-        try prepare(account)
-        launchDev(settings: settings, arguments: ["--dev-server", account.spec] + arguments)
-        continueAfterFailure = true
-    }
 
     /// The episode `title` opened directly (`--dev-play` by title) as a new account, from its start; a phone turned to
     /// landscape, which the player holds.
@@ -731,6 +704,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
         try launchAsNewAccount(settings: settings, ["--dev-play", "\(Self.kind):\(title)"])
+        continueAfterFailure = true
         require("player.video", timeout: 90, "the player opening on \(title)")
     }
 
@@ -745,7 +719,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
     /// start of the watch (the prompt's own seconds) the controls come up, with which it shows too. Shots after the
     /// first look, as it shows (or with the controls up), and a note of every sample. Returns the label it showed with.
     private func watchForPrompt(_ id: String, labelled: String?, until: Double, _ name: String) -> String? {
-        let start = position()
+        let start = livePosition()
         let item = state("item")
         var samples: [String] = []
         var seen: String?
@@ -753,7 +727,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
         var first = true
         let deadline = Date().addingTimeInterval(120)
         while Date() < deadline, element("player.video").exists {
-            let at = position()
+            let at = livePosition()
             let prompt = element(id)
             let label = prompt.exists ? prompt.label : ""
             let now = state("item")
@@ -806,17 +780,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
         #endif
     }
 
-    #if os(macOS)
-    /// The controls brought up by the pointer moving over the video (a hover where it already rests is no move).
-    private func hoverControls() {
-        let video = element("player.video")
-        for _ in 0..<3 where state("controls") == "false" || !element("player.playPause").exists {
-            video.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).hover()
-            video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
-            _ = waitUntil(3) { self.state("controls") == "true" && self.element("player.playPause").exists }
-        }
-    }
-    #endif
 
     #if !os(tvOS)
     /// A control tapped (clicked) where it shows, the controls brought up first (they hide on their timer).
@@ -851,7 +814,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
             return "\(id)=\(found.label)\(value.isEmpty ? "" : " (\(value))") enabled=\(found.isEnabled)"
         }
         return ["player.title", "player.previous", "player.next", "player.playPause", "player.position", "player.remaining"].map(read).joined(separator: "; ")
-            + "\nstate: \(stateReading)\nnowPlaying: \(reading(element("player.nowPlaying")))\nposition: \(position())"
+            + "\nstate: \(stateReading)\nnowPlaying: \(reading(element("player.nowPlaying")))\nposition: \(livePosition())"
     }
     #endif
 
@@ -915,17 +878,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
         return pixels
     }
 
-    /// `image` as the device shows it: a portrait-shaped capture of a landscape screen turned a quarter.
-    private static func upright(_ image: UIImage) -> UIImage {
-        let orientation = XCUIDevice.shared.orientation
-        guard orientation.isLandscape, let cgImage = image.cgImage, cgImage.height > cgImage.width else { return image }
-        let turned = UIImage(cgImage: cgImage, scale: image.scale, orientation: orientation == .landscapeLeft ? .left : .right)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let size = CGSize(width: turned.size.width * image.scale, height: turned.size.height * image.scale)
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in turned.draw(in: CGRect(origin: .zero, size: size)) }
-    }
-
     private static func aspectFit(_ aspect: CGSize, in frame: CGRect) -> CGRect {
         let scale = min(frame.width / aspect.width, frame.height / aspect.height)
         let size = CGSize(width: aspect.width * scale, height: aspect.height * scale)
@@ -934,24 +886,6 @@ final class PlayerBrokenTests: PlezyUITestCase {
     #endif
 
     // MARK: - Probes
-
-    /// A probe's reading: its value, else (the Mac reports no plain element's value) its label.
-    private func reading(_ probe: XCUIElement) -> String {
-        guard let found = try? probe.snapshot() else { return "absent" }
-        if let value = found.value as? String, !value.isEmpty { return value }
-        return found.label
-    }
-
-    private var stateReading: String { reading(element("player.state")) }
-
-    private func state(_ key: String) -> String {
-        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
-    }
-
-    /// The position in seconds (`player.livePosition`: `position=12.3`).
-    private func position() -> Double {
-        Double(reading(element("player.livePosition")).dropFirst("position=".count)) ?? -1
-    }
 
     /// A note in the run's report, `name` numbered in the order taken.
     private func note(_ name: String, _ text: String) {

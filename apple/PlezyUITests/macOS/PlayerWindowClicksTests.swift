@@ -9,15 +9,9 @@ import XCTest
 /// does the title row's copy of it; each leaves full screen. A double click on the video enters full screen and a
 /// second leaves it. Each control is hovered a moment before the click, as the pointer reaches it.
 final class PlayerWindowClicksTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
 
     func testTopButtonsActInAWindow() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         let window = app.windows.firstMatch.frame
         openEpisode()
@@ -38,7 +32,7 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
     }
 
     func testTopButtonsActInFullScreen() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         let window = app.windows.firstMatch.frame
         pointerClick(at: CGPoint(x: window.minX + 62, y: window.minY + 16))
@@ -67,7 +61,7 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
     }
 
     func testADoubleClickOnTheVideoTogglesFullScreen() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         openEpisode()
         // Above the middle, clear of the controls.
@@ -161,12 +155,6 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         target.hover()
         Thread.sleep(forTimeInterval: 1)
         target.click()
-    }
-
-    private func pointer(at point: CGPoint) -> XCUICoordinate {
-        let window = app.windows.firstMatch
-        return window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: point.x - window.frame.minX, dy: point.y - window.frame.minY))
     }
 
     /// The window fills its screen, as it does in full screen.

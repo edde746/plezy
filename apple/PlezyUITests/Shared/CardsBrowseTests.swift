@@ -161,22 +161,6 @@ final class CardsBrowseTests: PlezyUITestCase {
         XCTAssertEqual(focusedElement.identifier, copy, "focus comes back to the copy that opened the detail")
         shot("library copy after back")
     }
-
-    private var focusedElement: XCUIElement {
-        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-    }
-
-    /// Presses `button` until the focused element matches `found`, at most `limit` times.
-    private func moveFocus(with button: XCUIRemote.Button, limit: Int, _ what: String, found: (XCUIElement) -> Bool) {
-        for _ in 0..<limit {
-            if focusedElement.exists, found(focusedElement) { return }
-            XCUIRemote.shared.press(button)
-            // Paces the presses so the focus engine doesn't coalesce them.
-            usleep(600_000)
-        }
-        if focusedElement.exists, found(focusedElement) { return }
-        fail("\(what): focus is on \(focusedElement.exists ? focusedElement.identifier : "nothing")")
-    }
     #endif
 
     // MARK: - Steps

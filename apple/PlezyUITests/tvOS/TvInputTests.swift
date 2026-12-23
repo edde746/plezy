@@ -9,15 +9,9 @@ import XCTest
 /// - One press of Menu on a detail goes back once: to Home, focus on the card that opened it.
 /// - The shoulder buttons step through Libraries' tabs, stopping at the ends.
 final class TvInputTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
 
     func testControllerMenuAndRemoteBack() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         // Lets Home's first focus land: a press while the screen still appears goes nowhere.
         sleep(3)
@@ -58,7 +52,7 @@ final class TvInputTests: PlezyUITestCase {
     }
 
     func testShoulderButtonsStepThroughLibrariesTabs() throws {
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         let tabs = viewMenuTabs()
         if tabs.count < 3 { fail("Libraries shows \(tabs)") }
@@ -85,11 +79,6 @@ final class TvInputTests: PlezyUITestCase {
         XCUIRemote.shared.press(button)
         // Paces the presses so the focus engine takes each one.
         Thread.sleep(forTimeInterval: 0.6)
-    }
-
-    private var focusedId: String {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return (try? focused.snapshot())?.identifier ?? "nothing"
     }
 
     /// Off the side rail and down the rows until a card has focus; its identifier.

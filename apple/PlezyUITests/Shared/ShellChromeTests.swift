@@ -9,15 +9,9 @@ import XCTest
 /// screen over its root) while another shows, without its toolbar; on Apple TV the remote's Menu over a screen pushed
 /// on Home (which hides the tab bar) pops that screen, and leaves the app only at Home's root.
 final class ShellChromeTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
 
     private func launch(_ destination: String = "home", settings: [String] = [], extra: [String] = []) throws {
-        launchDev(settings: settings, arguments: ["--dev-server", try server(), "--dev-open", destination] + extra)
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-open", destination] + extra)
     }
 
     #if !os(tvOS)
@@ -47,7 +41,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #if os(iOS)
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         if pad {
-            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
             // The sidebar beside the screens, as on the Mac.
             turn(to: .landscapeLeft)
         } else {
@@ -162,7 +156,7 @@ final class ShellChromeTests: PlezyUITestCase {
     func testDestinationsComeBackOnTheirPages() throws {
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad {
-            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
             // The sidebar beside the screens, as on the Mac: in portrait it overlays Home, and a tap on a card only
             // closes it.
             turn(to: .landscapeLeft)
@@ -369,7 +363,7 @@ final class ShellChromeTests: PlezyUITestCase {
 
     /// The running profile's name: the local profile a dev session names after its account, `PLEZY_DEV_SERVER`'s user.
     private var profileUser: String {
-        let spec = (try? server()) ?? ""
+        let spec = Self.testServer
         return spec.split(separator: "=", maxSplits: 1).last?.split(separator: ":").first.map(String.init) ?? ""
     }
 
@@ -491,9 +485,9 @@ final class ShellChromeTests: PlezyUITestCase {
     func testAnArtistOverHomeHighlightsItsMusicLibrary() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open-music", "artist=Plezy Test Artist"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open-music", "artist=Plezy Test Artist"])
         #else
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open-music", "artist=Plezy Test Artist"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "artist=Plezy Test Artist"])
         #endif
         require("music.artist", timeout: 90, "the artist")
         require("nav.library.Music", timeout: 30, "the sidebar's Music row")
@@ -516,11 +510,11 @@ final class ShellChromeTests: PlezyUITestCase {
     func testAMovieOpenedFromHomeHighlightsItsLibrary() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
         // In portrait the sidebar overlays Home, and a tap on a card only closes it.
         turn(to: .landscapeLeft)
         #else
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "home"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
         #endif
         require("home.screen", timeout: 90, "Home")
         require("nav.library.Movies", timeout: 30, "the sidebar's Movies row")
@@ -538,10 +532,10 @@ final class ShellChromeTests: PlezyUITestCase {
     func testDownloadsHighlightNoLibrary() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "downloads"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "downloads"])
         turn(to: .landscapeLeft)
         #else
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "downloads"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "downloads"])
         #endif
         require("downloads.screen", timeout: 90, "the Downloads screen")
         require("nav.library.Movies", timeout: 30, "the sidebar's Movies row")
@@ -559,7 +553,7 @@ final class ShellChromeTests: PlezyUITestCase {
     func testALibraryPickedOverATitleLeftOpenInAnotherShowsItsGrid() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
         turn(to: .landscapeLeft)
         #else
         try launch()
@@ -622,7 +616,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #if os(tvOS)
         // The focus starts on the rows under it, and takes the form's row around the button.
         let rowFocused = {
-            let focused = self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+            let focused = self.focusedElement
             guard let here = try? focused.snapshot(), let target = try? row.snapshot() else { return false }
             return here.frame.insetBy(dx: -4, dy: -4).contains(target.frame)
         }

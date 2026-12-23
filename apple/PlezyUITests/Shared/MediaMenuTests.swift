@@ -16,15 +16,8 @@ final class MediaMenuTests: PlezyUITestCase {
         "^(Alpha|Bravo|Charlie|Delta|Echo|Foxtrot|Golf|Hotel|India|Juliett?|Kilo|Lima|Mike|November|Oscar|Papa|Quebec|Romeo|Sierra|Tango|Uniform|Victor|Whiskey|X-?ray|Yankee|Zulu) .*"
     private static let catalog = NSPredicate(format: "identifier BEGINSWITH 'card.' AND label MATCHES %@", titles)
 
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
-
     func testMarksAHomeCardWatchedAndBack() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "after the launch")
         let card = try catalogCard()
         let title = card.label
@@ -65,7 +58,7 @@ final class MediaMenuTests: PlezyUITestCase {
     /// first, Add to… and File Info in later ones.
     func testABrowseCardsMenuKeepsItsEntriesAcrossItsGroups() throws {
         let steps = LibrarySteps(test: self)
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         let card = steps.card(prefix: "Alpha Archive")
@@ -83,7 +76,7 @@ final class MediaMenuTests: PlezyUITestCase {
     /// On the Mac a Control-click on a card opens its menu as a right click does, and doesn't open the card; a plain
     /// click on it still opens it.
     func testControlClickOpensACardsMenuNotTheCard() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "after the launch")
         let card = try catalogCard()
         let title = card.label
@@ -106,7 +99,7 @@ final class MediaMenuTests: PlezyUITestCase {
     /// VoiceOver's focus is, wherever the pointer is; on iOS, where XCUITest can only list an element's custom actions,
     /// the action is listed.
     func testCardOffersAShowMenuAction() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "after the launch")
         let card = try catalogCard()
         let title = card.label
@@ -169,7 +162,7 @@ final class MediaMenuTests: PlezyUITestCase {
     /// remote walks the fields instead; the Mac: the path shows and takes a click, never given one, as the Mac's
     /// pasteboard belongs to whoever works at it).
     func testShowsAHomeCardsFileInfo() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "after the launch")
         #if os(tvOS)
         // A held Select opens no menu while the rows under Continue Watching still come in.
@@ -249,7 +242,7 @@ final class MediaMenuTests: PlezyUITestCase {
     /// Signed in as the server's admin, a catalog movie's menu offers Edit..., Quick Tag... and Show link; Edit... opens the movie's
     /// editor, which changes nothing until saved.
     func testOffersMetadataEditsAndOpensTheEditor() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "after the launch")
         let card = try catalogCard()
         // Read now: on Apple TV the card is the focused one, which the menu takes focus from.
@@ -266,7 +259,7 @@ final class MediaMenuTests: PlezyUITestCase {
     /// Quick Tag... opens the tag sheet with its Add tag field focused (the keyboard up on iPhone and iPad); on Apple TV
     /// Down from the field goes to the first suggestion chip, the most recent. Cancel leaves the tags as they were.
     func testQuickTagFocusesTheFieldAndTheFirstChip() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "after the launch")
         let card = try catalogCard()
         openMenu(on: card, showing: ["menu.quick_tag"], timeout: 10, "Quick Tag... in the menu")
@@ -278,7 +271,7 @@ final class MediaMenuTests: PlezyUITestCase {
         shot("tag sheet")
         XCUIRemote.shared.press(.down)
         if !chip.wait(for: \.hasFocus, toEqual: true, timeout: 5) {
-            let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+            let focused = focusedElement
             fail("Down from the field lands on \(focused.exists ? focused.identifier : "nothing"), not the first chip")
         }
         shot("tag sheet first chip")
@@ -302,7 +295,7 @@ final class MediaMenuTests: PlezyUITestCase {
     /// A playlist's rows and a row's item menu; the row's length stays outside its button at rest and as the menu lifts
     /// the row (`requireLengthClear`).
     func testOpensAPlaylistAndARowsMenu() throws {
-        let server = try server()
+        let server = Self.testServer
         let kind = String(server.prefix { $0 != "=" })
         launchDev(arguments: ["--dev-server", server, "--dev-playlist", "\(kind):Binge"])
         require("playlist", timeout: 60, "the playlist's screen")

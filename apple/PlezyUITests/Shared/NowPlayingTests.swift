@@ -106,17 +106,6 @@ final class NowPlayingTests: PlezyUITestCase {
             _ = waitUntil(3) { self.state("controls") == "true" && self.element("player.rewind").exists }
         }
     }
-
-    private var stateReading: String {
-        let probe = element("player.state")
-        guard probe.exists else { return "" }
-        if let value = probe.value as? String, !value.isEmpty { return value }
-        return probe.label
-    }
-
-    private func state(_ key: String) -> String {
-        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
-    }
     #endif
 
     /// Playing at normal speed: not paused, nor buffering, which Now Playing shows as playing at rate 0.
