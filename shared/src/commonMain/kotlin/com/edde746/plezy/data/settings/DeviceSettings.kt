@@ -36,6 +36,9 @@ import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversi
 abstract class DeviceSetting<T>(val key: String, val default: T, internal val serializer: KSerializer<T>) {
     open fun normalize(value: T): T = value
 
+    /** The range the settings screens offer for a number setting, or null for one without. */
+    open val bounds: ClosedFloatingPointRange<Double>? get() = null
+
     /** The external player launch awaiting its result ([ExternalPlayerService]); null when none is. */
     data object PendingExternalPlayerLaunch :
         DeviceSetting<PendingExternalLaunch?>("externalPlayer.pendingLaunch", null, PendingExternalLaunch.serializer().nullable)

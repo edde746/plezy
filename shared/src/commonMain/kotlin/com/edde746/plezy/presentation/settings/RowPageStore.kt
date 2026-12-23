@@ -255,10 +255,10 @@ internal abstract class RowPageStore(
 
         /**
          * A number typed into a dialog for [setting], in the bounds the screens offer for it
-         * ([AppSettings.numericBounds]), shown as [valueLabel] gives it; the field shows [suffix] after it.
+         * ([DeviceSetting.bounds]), shown as [valueLabel] gives it; the field shows [suffix] after it.
          */
         fun number(id: String, setting: DeviceSetting<Int>, title: String, valueLabel: (Int) -> String, suffix: String, icon: SettingIcon?): SettingNumberRow {
-            val bounds = checkNotNull(AppSettings.numericBounds(setting)) { "${setting.key} has no bounds" }
+            val bounds = checkNotNull(setting.bounds) { "${setting.key} has no bounds" }
             val min = bounds.start.toInt()
             val max = bounds.endInclusive.toInt()
             val current = value(setting)

@@ -4,7 +4,6 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.settings.DolbyVisionConversion
-import com.edde746.plezy.data.settings.SettingRange
 import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.settings.DeinterlaceMode
 import com.edde746.plezy.settings.SubAssOverride
@@ -188,7 +187,7 @@ sealed interface DevSetting {
                 if (value == AUTOMATIC_CACHE) return CacheSize(null)
                 val range = AppSettings.CACHE_SIZE_RANGE
                 val megabytes = value.toIntOrNull()?.takeIf { it in range }
-                    ?: throw IllegalArgumentException("$key takes $AUTOMATIC_CACHE or a size in MB from ${range.min} to ${range.max}, got '$spec'")
+                    ?: throw IllegalArgumentException("$key takes $AUTOMATIC_CACHE or a size in MB from ${range.first} to ${range.last}, got '$spec'")
                 return CacheSize(megabytes)
             }
             valueSetting(key, value, spec)?.let { return it }
@@ -265,11 +264,12 @@ private const val PUBLIC_RELAYS = "public"
  * null when it is none.
  */
 private fun valueSetting(key: String, value: String, spec: String): DevSetting? {
-    fun number(setting: DeviceSetting<Int>, range: SettingRange) = DevSetting.Value(
-        setting,
-        value.toIntOrNull()?.takeIf { it in range } ?: throw IllegalArgumentException("$key takes a whole number from ${range.min} to ${range.max}, got '$spec'"),
-        value,
-    )
+    fun number(setting: DeviceSetting<Int>): DevSetting {
+        val bounds = checkNotNull(setting.bounds) { "$key has no bounds" }
+        val number = value.toIntOrNull()?.takeIf { it.toDouble() in bounds }
+            ?: throw IllegalArgumentException("$key takes a whole number from ${bounds.start.toInt()} to ${bounds.endInclusive.toInt()}, got '$spec'")
+        return DevSetting.Value(setting, number, value)
+    }
     fun <E : Enum<E>> named(setting: DeviceSetting<E>, entries: List<E>) = DevSetting.Value(
         setting,
         entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
@@ -291,22 +291,22 @@ private fun valueSetting(key: String, value: String, spec: String): DevSetting? 
         AppSettings.audioChannelLimit.key -> named(AppSettings.audioChannelLimit, AudioChannels.entries)
         AppSettings.dvConversionMode.key -> named(AppSettings.dvConversionMode, DolbyVisionConversion.entries)
         AppSettings.defaultQualityPreset.key -> named(AppSettings.defaultQualityPreset, TranscodeQualityPreset.entries)
-        AppSettings.subtitleFontSize.key -> number(AppSettings.subtitleFontSize, SettingRange(10, 80))
-        AppSettings.subtitleBorderSize.key -> number(AppSettings.subtitleBorderSize, SettingRange(0, 5))
-        AppSettings.subtitlePosition.key -> number(AppSettings.subtitlePosition, SettingRange(0, 150))
+        AppSettings.subtitleFontSize.key -> number(AppSettings.subtitleFontSize)
+        AppSettings.subtitleBorderSize.key -> number(AppSettings.subtitleBorderSize)
+        AppSettings.subtitlePosition.key -> number(AppSettings.subtitlePosition)
         AppSettings.subtitleTextColor.key -> color(AppSettings.subtitleTextColor)
         AppSettings.subtitleBorderColor.key -> color(AppSettings.subtitleBorderColor)
         AppSettings.subtitleBackgroundColor.key -> color(AppSettings.subtitleBackgroundColor)
-        AppSettings.subtitleBackgroundOpacity.key -> number(AppSettings.subtitleBackgroundOpacity, AppSettings.SUBTITLE_BACKGROUND_RANGE)
+        AppSettings.subtitleBackgroundOpacity.key -> number(AppSettings.subtitleBackgroundOpacity)
         AppSettings.subtitleBold.key -> switch(AppSettings.subtitleBold)
         AppSettings.subtitleItalic.key -> switch(AppSettings.subtitleItalic)
         AppSettings.subtitleUseMargins.key -> switch(AppSettings.subtitleUseMargins)
         AppSettings.subAssOverride.key -> named(AppSettings.subAssOverride, SubAssOverride.entries)
         AppSettings.deinterlaceMode.key -> named(AppSettings.deinterlaceMode, DeinterlaceMode.entries)
         AppSettings.enableDebugLogging.key -> switch(AppSettings.enableDebugLogging)
-        AppSettings.maxVolume.key -> number(AppSettings.maxVolume, SettingRange(100, 300))
-        AppSettings.seekTimeSmall.key -> number(AppSettings.seekTimeSmall, SettingRange(1, 120))
-        AppSettings.displaySwitchDelay.key -> number(AppSettings.displaySwitchDelay, SettingRange(0, 10))
+        AppSettings.maxVolume.key -> number(AppSettings.maxVolume)
+        AppSettings.seekTimeSmall.key -> number(AppSettings.seekTimeSmall)
+        AppSettings.displaySwitchDelay.key -> number(AppSettings.displaySwitchDelay)
         AppSettings.subtitleRenderResolution.key -> named(AppSettings.subtitleRenderResolution, SubtitleRenderResolution.entries)
         // A family as given (none stored: the default), on this device or not.
         AppSettings.subtitleFont.key -> DevSetting.Value(AppSettings.subtitleFont, value.trim().takeIf(String::isNotEmpty), value)
