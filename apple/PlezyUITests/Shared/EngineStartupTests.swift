@@ -70,9 +70,9 @@ final class EngineStartupTests: PlezyUITestCase {
     }
 
     /// The user's mpv.conf comes after the app's own values: its line wins over the subtitle size setting the app writes
-    /// as each video opens.
+    /// as each video opens. The margins are on once that style is written.
     func testTheUsersMpvConfigComesLast() {
-        play(settings: ["subtitle_font_size=55", "mpv_config_text=sub-font-size=70"], shows: ["sub-font-size=70"])
+        play(settings: ["subtitle_font_size=55", "mpv_config_text=sub-font-size=70"], shows: ["sub-use-margins=yes", "sub-font-size=70"])
     }
 
     /// The user's mpv.conf as mpv reads a config file: a flag, an inline comment, repeated shader lines, and profiles
@@ -114,7 +114,7 @@ final class EngineStartupTests: PlezyUITestCase {
         var value = ""
         let started = waitUntil(60) {
             value = reading(probe)
-            return value.contains("ao=") && !value.contains("ao=none")
+            return value.contains("ao=") && !value.contains("ao=none") && !value.contains("sub-use-margins=none")
         }
         guard started else { return fail("the video never started: \(value)") }
         _ = waitUntil(20) {
