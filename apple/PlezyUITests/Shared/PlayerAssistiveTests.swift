@@ -4,11 +4,10 @@ import XCTest
 /// The player as VoiceOver or Switch Control finds it, through the debug builds' stand-in for one running
 /// (`-assistiveTechnology YES`; XCUITest can't turn VoiceOver on): the controls stay up while the video plays, and the
 /// video is the video, by its title with the position as its value, not a button to show or hide the controls that
-/// would do nothing then. `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else Apple's public HLS sample.
+/// would do nothing then. `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else the test Jellyfin's `testVideo`.
 final class PlayerAssistiveTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     func testWithVoiceOverTheVideoIsItsTitleAndTheControlsStay() {

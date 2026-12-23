@@ -17,6 +17,8 @@ class PlezyUITestCase: XCTestCase {
     nonisolated static let testHost = ProcessInfo.processInfo.environment["PLEZY_TEST_HOST"].flatMap { $0.isEmpty ? nil : $0 } ?? "127.0.0.1"
     nonisolated static let testJellyfin = "http://\(testHost):28096"
     nonisolated static let testEmby = "http://\(testHost):28097"
+    /// A video played by its address, with no sign-in: the test Jellyfin's Codec Numbered Chapters (420 s).
+    nonisolated static let testVideo = "\(testJellyfin)/Videos/53a72229cd0ed5cfd0cb5f9a1b251a35/stream?static=true"
     nonisolated static let testPlex = "http://\(testHost):32400"
     /// The fake Seerr and the fake trackers; `/run/<id>` on each is a run of its own.
     nonisolated static let testSeerr = "http://\(testHost):28099"

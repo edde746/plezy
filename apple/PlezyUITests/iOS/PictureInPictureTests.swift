@@ -4,11 +4,10 @@ import XCTest
 /// Picture in picture where AVKit has it (iPad; the iPhone simulators have none): a playing video goes into the PiP
 /// window from the player's button, the app then leaving for the home screen, and the player keeps its PiP button
 /// selected. Where AVKit has none, the button stays disabled while the video plays.
-/// `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else Apple's public HLS sample.
+/// `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else the test Jellyfin's `testVideo`.
 final class PictureInPictureTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     func testButtonEntersPictureInPictureDuringPlayback() throws {

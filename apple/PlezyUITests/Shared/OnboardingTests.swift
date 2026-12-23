@@ -591,10 +591,11 @@ final class OnboardingTests: PlezyUITestCase {
     #endif
 
     #if !os(macOS)
-    /// With "ask for a profile on open" and a second profile, a return to the app shows the picker over the open player,
-    /// which stays up and paused under it: Apple TV's Play/Pause doesn't start it. Picking the same profile leaves the
-    /// player paused. On iPhone the video is paused before the app leaves (a playing one goes to picture in picture, and
-    /// a video that stayed in sight asks for no profile). The video is `PLEZY_MEDIA_URL`, else Apple's public HLS sample.
+    /// With "ask for a profile on open" and a second profile, a return to the app shows the picker over the open
+    /// player, which stays up and paused under it: Apple TV's Play/Pause doesn't start it. Picking the same profile
+    /// leaves the player paused. On iPhone the video is paused before the app leaves (a playing one goes to picture in
+    /// picture, and a video that stayed in sight asks for no profile). The video is `PLEZY_MEDIA_URL`, else the test
+    /// Jellyfin's `testVideo`.
     func testProfilePickerOverTheOpenPlayer() throws {
         let data = ["--dev-data", "pickerhold\(Int(Date().timeIntervalSince1970))"]
         launchDev(arguments: Self.devServer + data + ["--dev-open", "settings"])
@@ -608,8 +609,7 @@ final class OnboardingTests: PlezyUITestCase {
         require("picker.tile.1", timeout: 30, "the picker's second profile")
         app.terminate()
 
-        let media = ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        let media = ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
         launchDev(arguments: Self.devServer + data + ["--dev-setting", "require_profile_selection_on_open=true", "--url", media])
         let nowPlaying = require("player.nowPlaying", timeout: 60, "the player's Now Playing probe")
         let state = { Self.probeField("state", nowPlaying) }
