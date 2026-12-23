@@ -559,6 +559,19 @@ class PlexLiveTvTest {
     }
 
     @Test
+    fun whatsOnFailsOnlyWhenEveryProviderDoes() = runTest {
+        val failing = mutableSetOf("/provider-a/hubs/discover", "/provider-b/hubs/discover")
+        val client = client(listOf(PlexEpgProvider("provider-a", "/provider-a/grid", "2"), PlexEpgProvider("provider-b", "/provider-b/grid", "3"))) { request ->
+            if (request.url.encodedPath in failing) respond("", HttpStatusCode.ServiceUnavailable)
+            else jsonResponse("""{"MediaContainer":{"Hub":[{"title":"On Now","key":"on","Metadata":[{"ratingKey":"p1","title":"Pilot"}]}]}}""")
+        }
+        assertFailsWith<MediaServerHttpException> { client.liveTv.whatsOn!!.fetchHubs() }
+        failing -= "/provider-b/hubs/discover"
+        assertEquals(listOf("On Now"), client.liveTv.whatsOn!!.fetchHubs().map { it.title })
+        assertEquals(emptyList(), client { jsonResponse("""{"MediaContainer":{}}""") }.liveTv.whatsOn!!.fetchHubs())
+    }
+
+    @Test
     fun whatsOnHubsCarryCardsAndAiringsWithTheirArtwork() = runTest {
         var captured: HttpRequestData? = null
         val client = client { request ->

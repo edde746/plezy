@@ -283,9 +283,11 @@ internal class PlexLiveTvSupport(
         ).containerRows("MediaSubscription").map(MediaSubscription::fromJson)
     }
 
-    /** Every provider's `/{provider}/hubs/discover` hubs with at least one item. A provider that fails contributes nothing. */
+    /** Every provider's `/{provider}/hubs/discover` hubs with at least one item. A provider that fails contributes nothing; all failing throws. */
     override suspend fun fetchHubs(count: Int): List<LiveTvHub> = client.onRequests {
         val hubs = mutableListOf<LiveTvHub>()
+        var answered = false
+        var failure: Exception? = null
         for (provider in client.providers.epg) {
             try {
                 val response = client.getWithFailover(
@@ -293,12 +295,15 @@ internal class PlexLiveTvSupport(
                     mapOf("count" to count, "includeStations" to 1, "includeRecentChannels" to 1, "includeMeta" to 1, "includeExternalMetadata" to 1),
                 )
                 response.containerRows("Hub").mapNotNullTo(hubs) { parseHub(it, provider.identifier) }
+                answered = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Failed to get live TV hubs from ${provider.identifier}" }
+                failure = e
             }
         }
+        failure?.let { if (!answered) throw it }
         hubs
     }
 
