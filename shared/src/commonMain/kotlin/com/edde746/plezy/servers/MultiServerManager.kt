@@ -352,18 +352,14 @@ class MultiServerManager(
             } catch (e: Exception) {
                 if (isStale() || clients[serverId] !== existing) return
                 Log.e(TAG, e) { "Failed to refresh ${server.name} for the profile" }
+                registerForProfile(serverId, server, account, user, profileScope)
                 serverStatus[serverId] = false
                 markRefusal(serverId, e)
             }
             return
         }
 
-        // A client another profile left here still carries that profile's token: drop it rather than keep it as the
-        // fallback while this profile connects, or a health probe could publish it as this profile's.
-        if (existing is PlexServerClient && existing.cacheServerId != profileScope.value) {
-            forgetServer(serverId)?.let { closeLater(it) }
-        }
-        registerPlexServer(serverId, server, account, user, profileScope)
+        registerForProfile(serverId, server, account, user, profileScope)
         try {
             val client = createClientForServer(server, account.clientIdentifier, profileScope)
             if (isStale() || plexServers[serverId] !== server) {
@@ -384,6 +380,17 @@ class MultiServerManager(
             serverStatus[serverId] = false
             markRefusal(serverId, e)
         }
+    }
+
+    /**
+     * Registers [server] for the profile of [scope] before a client of its own answers. A client another profile left
+     * here still carries that profile's token: it is dropped rather than kept as the fallback while this profile
+     * connects, or a health probe could publish it as this profile's.
+     */
+    private fun registerForProfile(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId) {
+        val existing = clients[serverId]
+        if (existing is PlexServerClient && existing.cacheServerId != scope.value) forgetServer(serverId)?.let { closeLater(it) }
+        registerPlexServer(serverId, server, account, user, scope)
     }
 
     // The single writer of a Plex server's registrations. A null scope keeps a recorded one.

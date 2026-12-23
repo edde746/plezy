@@ -502,6 +502,45 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aServerThatFailsTheNextProfilesTokenIsRegisteredForItAndRetried() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("server-1")
+        m.refreshTokensForProfile(FakePlexAccount("account-1", listOf(plexServer("server-1"))), "profile-a")
+        val previous = h.plex.clients.getValue(id)
+        previous.profileUpdate = { _, _ -> throw IllegalStateException("timed out") }
+
+        assertEquals(emptySet(), m.refreshTokensForProfile(FakePlexAccount("account-1", listOf(plexServer("server-1", token = "token-b"))), "profile-b"))
+        runCurrent()
+
+        assertFalse(m.isServerOnline(id))
+        assertFalse(m.isRegisteredForOtherProfile(id, "profile-b"))
+        assertEquals(1, previous.closed)
+
+        m.retryOfflinePlexServers()
+        advanceTimeBy(2.seconds)
+        runCurrent()
+
+        assertTrue(m.isServerOnline(id))
+        assertEquals("token-b", h.plex.clients.getValue(id).token)
+        assertEquals(scope("server-1", "profile-b"), h.plex.clients.getValue(id).scope)
+    }
+
+    @Test
+    fun aServerThatRefusesTheNextProfilesTokenKeepsItsRefusalForThatProfile() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("server-1")
+        m.refreshTokensForProfile(FakePlexAccount("account-1", listOf(plexServer("server-1"))), "profile-a")
+        h.plex.clients.getValue(id).profileUpdate = { _, _ -> throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "rejected", statusCode = 401) }
+
+        m.refreshTokensForProfile(FakePlexAccount("account-1", listOf(plexServer("server-1", token = "token-b"))), "profile-b")
+
+        assertEquals(setOf(id), m.authErrorServerIds)
+        assertFalse(m.isRegisteredForOtherProfile(id, "profile-b"))
+    }
+
+    @Test
     fun concurrentRefreshesOfDifferentAccountsDoNotInvalidateEachOther() = runTest {
         val h = ManagerHarness(this)
         val m = h.manager
