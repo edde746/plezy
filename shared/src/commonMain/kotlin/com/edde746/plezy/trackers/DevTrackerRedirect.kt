@@ -22,12 +22,14 @@ private val DEV_TRACKER_HOSTS = mapOf(
     "anilist.co" to "/anilist",
     // Plezy's OAuth relay for MyAnimeList and AniList.
     "ice.plezy.app" to "/relay",
+    // The anime mappings' release.
+    "github.com" to "/github",
 )
 
 /**
- * Sends the tracker services' calls (and Plezy's OAuth relay's) to the fake tracker server at [baseUrl]
- * (`tools/media/test_trackers.py`) instead of their hosts, the same path and query under each host's prefix there;
- * other requests pass. A development session's trackers install it.
+ * Sends the tracker services' calls (and Plezy's OAuth relay's and the anime mappings' download) to the fake tracker
+ * server at [baseUrl] (`tools/media/test_trackers.py`) instead of their hosts, the same path and query under each
+ * host's prefix there; other requests pass. A development session's trackers install it.
  */
 fun devTrackerRedirect(baseUrl: String): ClientPlugin<Unit> {
     val server = Url(baseUrl)

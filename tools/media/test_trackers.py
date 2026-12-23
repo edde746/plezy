@@ -86,6 +86,9 @@ Plezy's OAuth relay under /relay (ice.plezy.app; server/oauth.go), for MyAnimeLi
   GET  /relay/auth/<service>?state=         a page; fetching it approves the session
   GET  /relay/auth/result?session=          204 until approved (or polled --approve-after times), then once 200
                                             {accessToken, refreshToken (MyAnimeList only), expiresIn}; after that 410
+The anime mappings under /github (github.com):
+  GET  /github/edde746/anime-mappings/releases/latest/download/anime-mappings.bin.gz
+                                            the packed list (not gzipped), of the seeded anime alone
 Harness:
   GET  /_config                             {user, prefixes, tokenPrefix, approveAfter}
   POST /_config?approveAfter=<n>            sign-ins approve after n polls from now on (until /_reset): a large n
@@ -154,6 +157,7 @@ for _n, _name in enumerate(("Chapters Movie", "Two Versions", "Subtitled Movie",
                     "metacritic": 55 + _n, "letterboxd": round(3.0 + _n / 20, 2), "trakt": 61 + _n,
                     "simkl": round(6.1 + _n / 10, 1)}))
 ANIME = {t[3]["mal"]: t for t in TITLES if "mal" in t[3]}
+ANIME_MAPPINGS_PATH = "/edde746/anime-mappings/releases/latest/download/anime-mappings.bin.gz"
 INITIAL_WATCHLIST = [{"kind": "movies", "ids": dict(TITLES[0][3])}, {"kind": "shows", "ids": dict(TITLES[2][3])}]
 
 
@@ -163,6 +167,32 @@ def find_title(ids):
         if any(str(t[3].get(k)) == str(v) for k, v in ids.items() if v is not None and k in t[3]):
             return t
     return None
+
+
+def anime_mappings():
+    """The seeded anime as anime-mappings' packed list (its README's "The format"): the `fribb` table alone."""
+    def varint(n):
+        out = bytearray()
+        while n > 0x7F:
+            out.append(n & 0x7F | 0x80)
+            n >>= 7
+        out.append(n)
+        return bytes(out)
+
+    def string(s):
+        return varint(len(s)) + s.encode()
+
+    def column(name, kind, values):
+        data = b"".join(values)
+        return string(name) + bytes([kind]) + varint(len(data)) + data
+
+    ids = [t[3] for t in ANIME.values()]
+    # Numbers are zigzag varints, every value one more than it is (0: absent).
+    columns = [column(name, 1, [varint(2 * i[key] + 1) for i in ids]) for name, key in (
+        ("mal_id", "mal"), ("anilist_id", "anilist"), ("simkl_id", "simkl"), ("themoviedb_id.tv", "tmdb"), ("tvdb_id", "tvdb"))]
+    columns.append(column("imdb_id", 6, [varint(2) + string(i["imdb"]) for i in ids]))
+    columns.append(column("type", 3, [varint(3) + b"TV" for _ in ids]))
+    return b"AMAP\x01" + varint(1) + string("fribb") + varint(len(ids)) + varint(len(columns)) + b"".join(columns)
 
 
 def trakt_title(t, query):
@@ -325,7 +355,8 @@ def main():
             body = self.body() if method in ("POST", "PUT", "DELETE") else {}
             try:
                 for prefix, handler in (("/_", self.harness), ("/relay/", self.relay), ("/simkl/", self.simkl),
-                                        ("/mdblist/", self.mdblist), ("/mal/", self.mal), ("/anilist", self.anilist)):
+                                        ("/mdblist/", self.mdblist), ("/mal/", self.mal), ("/anilist", self.anilist),
+                                        ("/github/", self.github)):
                     if path.startswith(prefix):
                         rest = path if prefix == "/_" else path[len(prefix.rstrip("/")):]
                         if handler(method, rest, query, body) is not False:
@@ -824,6 +855,13 @@ def main():
                 return self.reply(200, {"data": {"Viewer": {"id": 990000, "name": self.state.user,
                                                             "mediaListOptions": {"scoreFormat": "POINT_10"}}}})
             return self.reply(200, {"data": {}})
+
+        # ---- The anime mappings' release ----
+
+        def github(self, method, path, query, body):
+            if method == "GET" and path == ANIME_MAPPINGS_PATH:
+                return self.reply(200, anime_mappings(), "application/octet-stream")
+            return False
 
         # ---- Plezy's OAuth relay ----
 

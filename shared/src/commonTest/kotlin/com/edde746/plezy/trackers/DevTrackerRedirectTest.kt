@@ -33,6 +33,8 @@ class DevTrackerRedirectTest {
             "https://myanimelist.net/v1/oauth2/token" to "http://10.0.2.2:28100/mal/v1/oauth2/token",
             "https://graphql.anilist.co" to "http://10.0.2.2:28100/anilist",
             "https://anilist.co/api/v2/oauth/token" to "http://10.0.2.2:28100/anilist/api/v2/oauth/token",
+            "https://github.com/edde746/anime-mappings/releases/latest/download/anime-mappings.bin.gz" to
+                "http://10.0.2.2:28100/github/edde746/anime-mappings/releases/latest/download/anime-mappings.bin.gz",
             "https://ice.plezy.app/auth/result?session=s" to "http://10.0.2.2:28100/relay/auth/result?session=s",
         )
         for ((url, expected) in cases) assertEquals(expected, sent(url), url)
