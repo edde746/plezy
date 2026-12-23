@@ -5,33 +5,13 @@ import UIKit
 
 /// The player's episode buttons, its clocks and its queue, shot over Maestro Show's first and second episodes as each
 /// start path opens them, and a music playlist's Play beside an album's. Each episode test signs in as a new account of
-/// the test server (`PLEZY_SERVER`, `--dev-server`'s `<kind>=<user>:<password>@<url>`, an administrator; the default
-/// Jellyfin without it), on which nothing is played but what the test sets, and deletes it as it ends. With
-/// `PLEZY_CLOCK=24` the app starts on a 24-hour clock, the device's own setting kept: its locale carries the hour cycle
-/// as iOS stores the 24-Hour Time switch (`-AppleLocale en@hours=h23`), plus `-AppleICUForce24HourTime YES`.
+/// the test server (`testServer`, an administrator), on which nothing is played but what the test sets, and deletes it as
+/// it ends. With `PLEZY_CLOCK=24` the clocks are 24-hour ones.
 ///
 /// Each player shot is followed by a note of what the controls read: the episode buttons' state, the time left and the
 /// time the episode ends at, the player's state and Now Playing probes, and the queue's rows.
 final class PlayerQueueClockShots: PlezyUITestCase {
     private var account: MediaBrowserTestAccount?
-
-    private static var clock24: Bool { ProcessInfo.processInfo.environment["PLEZY_CLOCK"] == "24" }
-
-    /// The base class's launch, on a 24-hour clock with `PLEZY_CLOCK=24`: the run's first language (English by
-    /// default) with the hour cycle h23 as the locale, which the base class would set without it.
-    override func launch(_ arguments: [String], languages: [String]? = nil) {
-        guard Self.clock24 else { return super.launch(arguments, languages: languages) }
-        continueAfterFailure = false
-        let languages = languages ?? Self.languages
-        var arguments = arguments + [
-            "-AppleLanguages", "(\(languages.joined(separator: ",")))",
-            "-AppleLocale", languages[0].replacingOccurrences(of: "-", with: "_") + "@hours=h23",
-            "-AppleICUForce24HourTime", "YES",
-        ]
-        if ProcessInfo.processInfo.environment["PLEZY_MUTE"] == "1" { arguments += ["-mpvMute", "YES"] }
-        app.launchArguments = arguments
-        app.launch()
-    }
 
     nonisolated override func tearDown() {
         MainActor.assumeIsolated {
@@ -162,11 +142,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         play.tap()
         _ = waitUntil(10) { self.element("player.video").exists || self.element("music.mini").exists || self.element("music.np.screen").exists }
         shot("plezy mix play")
-        record("after Plezy Mix's Play: " + openedPlayer())
-        if element("player.video").exists {
-            raiseControls()
-            shot("plezy mix play controls")
-        }
+        requireMusicPlayer("Plezy Mix's Play")
 
         app.terminate()
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "album=Sine Album"])
@@ -177,7 +153,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         albumPlay.tap()
         _ = waitUntil(10) { self.element("player.video").exists || self.element("music.mini").exists || self.element("music.np.screen").exists }
         shot("sine album play")
-        record("after Sine Album's Play: " + openedPlayer())
+        requireMusicPlayer("Sine Album's Play")
     }
 
     /// Search → `show` → its page.
@@ -220,15 +196,12 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         sleep(4)
         raiseControls()
         tapControl("player.playPause")
-        if !waitUntil(5, { self.element("player.playPause").label == "Play" }) { record("the video didn't pause: \(stateReading)") }
+        if !waitUntil(5, { self.element("player.playPause").label == "Play" }) { fail("the video didn't pause: \(stateReading)") }
         raiseControls()
         shot("\(name) controls")
         record("\(name) controls: " + controlsReading())
         raiseControls()
-        guard element("player.queue").exists(within: 3) else {
-            record("\(name): no queue button")
-            return shot("\(name) no queue button")
-        }
+        guard element("player.queue").exists(within: 3) else { return fail("no queue button: \(stateReading)") }
         // The controls can go down between the look and the tap, which then lands on the video: tapped again.
         let sheet = element("player.queue.sheet")
         for _ in 0..<3 where !sheet.exists {
@@ -307,8 +280,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         XCUIRemote.shared.press(.down)
         let tabs = ["chapters", "queue", "info"].map { "player.panel.\($0)" }
         guard waitUntil(5, { tabs.contains { self.element($0).exists } }) else {
-            shot("\(name) no panel")
-            return record("\(name): Down opened no panel")
+            return fail("Down opens no panel: \(stateReading)")
         }
         // The panel's slide-in ends before the shot.
         sleep(1)
@@ -364,7 +336,7 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         play.click()
         sleep(8)
         shot("plezy mix play")
-        record("after Plezy Mix's Play: " + openedPlayer())
+        requireMusicPlayer("Plezy Mix's Play")
     }
 
     /// The player as it opened: paused with its controls up (shot), then its queue sheet (shot), each with a note. A
@@ -374,15 +346,12 @@ final class PlayerQueueClockShots: PlezyUITestCase {
         if !waitUntil(30, { self.state("firstFrame") == "true" }) { fail("no first frame: \(stateReading)") }
         sleep(4)
         clickControl("player.playPause")
-        if !waitUntil(5, { self.element("player.playPause").label == "Play" }) { record("the video didn't pause: \(stateReading)") }
+        if !waitUntil(5, { self.element("player.playPause").label == "Play" }) { fail("the video didn't pause: \(stateReading)") }
         hoverControls()
         shot("\(name) controls")
         record("\(name) controls: " + controlsReading())
         hoverControls()
-        guard element("player.queue").exists(within: 3) else {
-            record("\(name): no queue button")
-            return shot("\(name) no queue button")
-        }
+        guard element("player.queue").exists(within: 3) else { return fail("no queue button: \(stateReading)") }
         let sheet = element("player.queue.sheet")
         for _ in 0..<3 where !sheet.exists {
             clickControl("player.queue")
@@ -416,9 +385,10 @@ final class PlayerQueueClockShots: PlezyUITestCase {
     #endif
 
     #if !os(tvOS)
-    private func openedPlayer() -> String {
-        "video player (player.video): \(element("player.video").exists); mini player (music.mini): \(element("music.mini").exists); "
-            + "Mac music bar (music.bar): \(element("music.bar").exists); Now Playing (music.np.screen): \(element("music.np.screen").exists)"
+    /// `what` opened the music player (the mini-player, the Mac's bar or Now Playing), not the video player.
+    private func requireMusicPlayer(_ what: String) {
+        if element("player.video").exists { fail("\(what) opens the video player") }
+        if !["music.mini", "music.bar", "music.np.screen"].contains(where: { element($0).exists }) { fail("\(what) opens no music player") }
     }
 
     private func controlsReading() -> String {

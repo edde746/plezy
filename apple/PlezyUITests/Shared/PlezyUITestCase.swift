@@ -159,15 +159,19 @@ class PlezyUITestCase: XCTestCase {
     /// first failure. On the Mac, AppKit would take unknown arguments' values for documents to open and open no window,
     /// and would restore the window as the last run left it, so each launch ignores the saved state and opens the window
     /// at `launchWindowFrame`, with no crash alert over it (`closeCrashAlerts`). With `PLEZY_MUTE=1` (passed as
-    /// `TEST_RUNNER_PLEZY_MUTE` for a run on the Mac someone works at) the player starts muted (`-mpvMute YES`).
+    /// `TEST_RUNNER_PLEZY_MUTE` for a run on the Mac someone works at) the player starts muted (`-mpvMute YES`); with
+    /// `PLEZY_CLOCK=24` the app's clock is a 24-hour one, whatever the device's.
     func launch(_ arguments: [String], languages: [String]? = nil) {
         continueAfterFailure = false
-        // The app starts with the languages as the system's, its region the first one's.
+        // The app starts with the languages as the system's, its region the first one's. A 24-hour clock is the locale's
+        // hour cycle, as the system keeps its 24-Hour Time switch.
         let languages = languages ?? Self.languages
+        let clock24 = ProcessInfo.processInfo.environment["PLEZY_CLOCK"] == "24"
         var arguments = arguments + [
             "-AppleLanguages", "(\(languages.joined(separator: ",")))",
-            "-AppleLocale", languages[0].replacingOccurrences(of: "-", with: "_"),
+            "-AppleLocale", languages[0].replacingOccurrences(of: "-", with: "_") + (clock24 ? "@hours=h23" : ""),
         ]
+        if clock24 { arguments += ["-AppleICUForce24HourTime", "YES"] }
         if ProcessInfo.processInfo.environment["PLEZY_MUTE"] == "1" { arguments += ["-mpvMute", "YES"] }
         #if os(macOS)
         Self.closeCrashAlerts()
