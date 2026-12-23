@@ -804,14 +804,15 @@ class MusicPlaybackService(
         spawn { if (next == null) parkOnFailure(position) else advanceTo(next, openPlays) }
     }
 
-    /** Whether [track] streams from a server that doesn't answer now; a downloaded copy needs none. */
+    /** Whether [track] streams from a server that isn't connected or doesn't answer now; a downloaded copy needs none. */
     private suspend fun isServerAway(track: MediaItem): Boolean {
         val source = currentSource
         if (queueOffline || source != null && source.reporting != PlaybackReportingMode.ONLINE) return false
+        val client = clientFor(track) ?: return true
         val generation = generation
         settlingGeneration = generation
         return try {
-            clientFor(track)?.checkHealth() == HealthStatus.OFFLINE
+            client.checkHealth() == HealthStatus.OFFLINE
         } finally {
             if (settlingGeneration == generation) settlingGeneration = null
         }

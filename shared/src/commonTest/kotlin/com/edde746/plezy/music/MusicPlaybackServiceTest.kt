@@ -638,6 +638,30 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun aRestoredSessionPlayedBeforeItsServerConnectsKeepsItsPlace() = musicTest {
+        val data = restoreData()
+        playedAndPausedAt42(data)
+        val h = MusicHarness(this, data = data, sessionStore = store(data))
+        h.connected = false
+        h.resolver.failingIds += listOf("t1", "t2", "t3")
+        h.pump()
+
+        h.service.play()
+        h.pump()
+
+        assertEquals(MusicPlaybackStatus.ERROR, h.state.status)
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(42.seconds, h.service.position.value)
+        h.service.close()
+        runCurrent()
+
+        val restarted = MusicHarness(this, data = data, sessionStore = store(data))
+        restarted.pump()
+        assertEquals("t2", restarted.state.currentTrack?.id)
+        assertEquals(42.seconds, restarted.service.position.value)
+    }
+
+    @Test
     fun aDownloadedCopyThatFailsIsSkippedWhileItsServerIsAway() = musicTest {
         val h = MusicHarness(this)
         h.resolver.reporting["t1"] = PlaybackReportingMode.ONLINE_WITH_OFFLINE_FALLBACK
