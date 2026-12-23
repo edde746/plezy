@@ -739,6 +739,35 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aStreamThatEndsIsTunedAgainOncePerFile() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val tuned = rig.sessions.getValue("ch-1")
+        rig.engine.open(0.0)
+        // As mpv once the server's playlist is gone: the file ends, paused, and stays so.
+        rig.engine.report { it.copy(eof = true, paused = true) }
+        rig.engine.report { it.copy(positionSeconds = 1.0) }
+        runCurrent()
+        assertEquals(1, tuned.recoveries.size)
+        assertEquals(2, rig.engine.loads.size)
+        assertEquals(false, rig.engine.pauses.last(), "the new stream plays")
+        assertEquals(0, rig.left)
+    }
+
+    @Test
+    fun aStreamEndingWhileItsStoppedSessionIsHiddenIsNotTunedAgain() = runTest {
+        val rig = Rig(this, tv = true)
+        rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        rig.session
+        rig.engine.open(0.0)
+        rig.foreground.value = false
+        runCurrent()
+        rig.engine.report { it.copy(eof = true) }
+        runCurrent()
+        assertTrue(rig.sessions.getValue("ch-1").recoveries.isEmpty())
+    }
+
+    @Test
     fun aZapAwayFromAnErrorTakesItOffAndRecoversTheNewStreamsOwn() = runTest {
         val rig = Rig(this)
         rig.session

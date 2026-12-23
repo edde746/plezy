@@ -397,6 +397,13 @@ class LivePlayerSession(
             }
             return
         }
+        // A stream the server ended (its playlist gone) plays out what was read and never goes on by itself; one that
+        // only stops growing for a while buffers instead.
+        if (state.eof && state.loadId == loadId && failedLoadId != loadId) {
+            failedLoadId = loadId
+            onStreamError(EngineError("the live stream ended"))
+            return
+        }
         if (state.loaded && state.playbackRestarts > 0 && readyLoadId != state.loadId) {
             readyLoadId = state.loadId
             if (live.calibrateClockSource(state.loadId, state.positionSeconds)) publishWindow()
@@ -691,7 +698,8 @@ class LivePlayerSession(
     // Stream errors and the retry ladder
 
     private fun onStreamError(error: EngineError) {
-        if (leaving || mutableInfo.value.failure != null) return
+        // A session stopped as a TV app went to the background isn't tuned again: the player leaves on return.
+        if (leaving || live.exitOnResume || mutableInfo.value.failure != null) return
         val shown = error.withoutSecrets()
         Log.w(TAG) { "live stream error (${shown.kind}, HTTP ${shown.httpStatus}): ${shown.message}" }
         when {
@@ -741,7 +749,7 @@ class LivePlayerSession(
     }
 
     private suspend fun recover(session: LiveTvPlaybackSession, lease: Int) {
-        val isCurrent = { !closed && owns(lease, Transition.RECOVERING) }
+        val isCurrent = { !closed && !live.exitOnResume && owns(lease, Transition.RECOVERING) }
         val directStream = live.fallbackLevel < 1
         val directStreamAudio = live.fallbackLevel < 2
         Log.i(TAG) { "retrying the live stream: directStream=$directStream directStreamAudio=$directStreamAudio" }
