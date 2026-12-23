@@ -114,10 +114,11 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
         clientScopeIdsByGlobalKey: Map<String, String?>,
     ): Map<String, List<OfflineWatchAction>> {
         if (globalKeys.isEmpty()) return emptyMap()
-        val rows = db.read { offlineWatchQueries.selectForKeys(globalKeys).executeAsList() }
+        // Filtered here: a library's keys can outnumber the variables a statement binds (999 on older Androids).
+        val rows = db.read { offlineWatchQueries.selectNewestFirst(profileId).executeAsList() }
         val result = LinkedHashMap<String, MutableList<OfflineWatchAction>>()
         for (row in rows) {
-            if (profileId != null && row.profile_id != profileId) continue
+            if (row.global_key !in globalKeys) continue
             if (row.global_key in clientScopeIdsByGlobalKey &&
                 row.client_scope_id.orNullIfEmpty() != clientScopeIdsByGlobalKey[row.global_key].orNullIfEmpty()
             ) {

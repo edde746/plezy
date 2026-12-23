@@ -135,7 +135,8 @@ internal class DownloadLibraryRepository(private val db: Db) {
      * [excludedGlobalKeys] are heads the caller couldn't resolve, so one stale row can't hold up the rest.
      */
     suspend fun getNextQueueItem(excludedGlobalKeys: Set<String> = emptySet()): Download_queue? =
-        db.read { downloadedMediaQueries.selectNextQueued(excludedGlobalKeys).executeAsOneOrNull() }
+        db.read { downloadedMediaQueries.selectNextQueued(excludedGlobalKeys.size + 1L).executeAsList() }
+            .firstOrNull { it.media_global_key !in excludedGlobalKeys }
 
     /** The queue rows of completed videos that still ask for subtitles or artwork, the oldest first. */
     suspend fun getPendingSupplementaryQueueItems(): List<Download_queue> =
@@ -157,10 +158,8 @@ internal class DownloadLibraryRepository(private val db: Db) {
         val active = m.selectMediaWithStatus(listOf(DownloadedMediaStatus.QUEUED.code, DownloadedMediaStatus.DOWNLOADING.code))
             .executeAsList()
             .map { it.global_key }
-        if (active.isNotEmpty()) {
-            m.failActive(errorMessage, active)
-            m.deleteQueueKeys(active)
-        }
+        m.deleteActiveQueue()
+        m.failActive(errorMessage)
         active
     }
 
