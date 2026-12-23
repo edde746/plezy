@@ -18,7 +18,6 @@ struct ExploreScreen: View {
     let route: any Route
 
     @State private var model: StoreModel<ExploreStore, ExploreUiState>?
-    @State private var hubs = Kept<[ExploreRow], [HubUi]>()
     @State private var actions: CatalogActions
     @State private var firstFocus = ScreenFirstFocus(pending: true)
     @FocusState private var focus: String?
@@ -38,7 +37,7 @@ struct ExploreScreen: View {
         if let model {
             let state = model.state.now
             let store = model.store
-            let content = ExploreContent(state: state, tv: app.appearance.state.tv, kept: hubs)
+            let content = ExploreContent(state: state, tv: app.appearance.state.tv, buildHubs: state.search == nil)
             page(state: state, store: store, content: content)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .navigationTitle(state.title)
@@ -169,7 +168,7 @@ struct ExploreScreen: View {
             focus = search.results.first?.id ?? Self.searchField
             return
         }
-        guard let hub = ExploreContent(state: state, tv: app.appearance.state.tv, kept: hubs).hubs.first, !hub.items.isEmpty else { return }
+        guard let hub = ExploreContent(state: state, tv: false).hubs.first, !hub.items.isEmpty else { return }
         let keys = hub.items.map { HubShelf.focusKey(hub: hub, card: $0) }
         focus = FirstShelfFocus.of(model.store).key.flatMap { keys.contains($0) ? $0 : nil } ?? keys[0]
     }
@@ -194,22 +193,6 @@ private final class FirstShelfFocus {
 }
 #endif
 
-/// The cards a view makes of `Key`, made again only when the key or the language changes: the view's body runs as each
-/// focus move and typed key redraws it. Held in the view's `@State`; not observed, so the first body already has them.
-@MainActor
-final class Kept<Key: Equatable, Value> {
-    private var made: (key: Key, locale: String, value: Value)?
-
-    /// `cards`: the cards in a value, which isn't kept while one counts down to its next episode.
-    func value(for key: Key, cards: (Value) -> [MediaCardUi], make: () -> Value) -> Value {
-        let locale = T.shared.locale
-        if let made, made.locale == locale, made.key == key { return made.value }
-        let value = make()
-        made = cards(value).contains { $0.spotlightNote != nil } ? nil : (key, locale, value)
-        return value
-    }
-}
-
 /// Explore's state as the hub views take it: the shelves as rows of catalog cards (`toHubUi`), the load state, and
 /// the error's or empty state's text.
 @MainActor
@@ -220,7 +203,7 @@ private struct ExploreContent {
     let error: String?
     let emptyMessage: String
 
-    init(state: ExploreUiState, tv: Bool, kept: Kept<[ExploreRow], [HubUi]>) {
+    init(state: ExploreUiState, tv: Bool, buildHubs: Bool = true) {
         var rows: [ExploreRow] = []
         var load = LoadState.content
         var error: String?
@@ -237,10 +220,7 @@ private struct ExploreContent {
         }
         let posterPx: Int32 = tv ? 500 : 360
         let backdropPx: Int32 = tv ? 1920 : 1280
-        // None under a search's results.
-        hubs = state.search == nil
-            ? kept.value(for: rows, cards: { $0.flatMap(\.items) }) { rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } }
-            : []
+        hubs = buildHubs ? rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } : []
         items = rows.flatMap(\.hub.items)
         self.load = load
         self.error = error
