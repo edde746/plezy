@@ -5,7 +5,9 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.downloads.CellularDownloadBlockedException
 import com.edde746.plezy.downloads.DownloadFeedback
+import com.edde746.plezy.downloads.DownloadResult
 import com.edde746.plezy.downloads.DownloadsController
+import com.edde746.plezy.downloads.QueuedUnit
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaVersion
@@ -107,8 +109,9 @@ fun downloadButtonSpec(controller: DownloadsController, item: MediaItem): Downlo
 
 /**
  * What a press of the detail download button does, per [downloadButtonSpec]'s state:
- * - paused: resumes ("Download resumed");
- * - failed: the pre-flight, the version picker, then the download again;
+ * - paused: resumes its paused downloads ("Download resumed");
+ * - failed: the pre-flight, then the version picker and the download again; a show, season, album or artist tries its
+ *   failed downloads again, nothing else of it;
  * - cancelled: asks to delete it or retry;
  * - partial: a sync rule's actions, else queues only the missing episodes (an album's or artist's missing tracks);
  * - downloaded: a sync rule's actions; a show or season offers more episodes or Delete; else asks to delete it;
@@ -183,12 +186,20 @@ class DetailDownload(
     private suspend fun retry(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
         // A failure is the likeliest moment for a background restriction to be the cause: check before trying again.
         if (!warning.confirmBeforeDownload()) return null
+        if (!(item.isMovie || item.isEpisode || item.isTrack)) {
+            val keys = controller.leafKeys(item.globalKey, DownloadedMediaStatus.FAILED, DownloadedMediaStatus.CANCELLED)
+            controller.retryDownloads(keys) { client }
+            return DownloadFeedback(DownloadResult(keys.size, unit = QueuedUnit.of(item.kind)).toSnackBarMessage(), isError = false)
+        }
         return controller.whileQueueing(item.globalKey) {
             val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
             try {
+                controller.ensureNotCellularBlocked()
                 controller.deleteDownload(item.globalKey)
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: CellularDownloadBlockedException) {
+                return@whileQueueing DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true)
             } catch (e: Exception) {
                 return@whileQueueing deletionFailed(item.globalKey, e)
             }

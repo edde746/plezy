@@ -1023,7 +1023,8 @@ class DownloadsController internal constructor(
 
     // region queueing
 
-    private suspend fun ensureNotCellularBlocked() {
+    /** Throws [CellularDownloadBlockedException] when Wi-Fi-only blocks a download now. */
+    suspend fun ensureNotCellularBlocked() {
         if (manager.shouldBlockDownloadOnCellularWith(connectivity())) throw CellularDownloadBlockedException()
     }
 
@@ -1392,19 +1393,19 @@ class DownloadsController internal constructor(
     suspend fun resumeDownload(globalKey: String, client: MediaBackend) =
         whenOwnedIn(globalKey, setOf(DownloadedMediaStatus.PAUSED)) { manager.resumeDownload(globalKey, client) }
 
-    /** Retries a failed download; a repeat call while the retry is in flight does nothing. */
+    /** Retries a failed or cancelled download; a repeat call while the retry is in flight does nothing. */
     suspend fun retryDownload(globalKey: String, client: MediaBackend) {
         if (!retryingKeys.add(globalKey)) return
         try {
-            whenOwnedIn(globalKey, setOf(DownloadedMediaStatus.FAILED)) { retryOnManager(globalKey, client) }
+            whenOwnedIn(globalKey, setOf(DownloadedMediaStatus.FAILED, DownloadedMediaStatus.CANCELLED)) { retryOnManager(globalKey, client) }
         } finally {
             retryingKeys -= globalKey
         }
     }
 
     /**
-     * Retries the failed downloads among [globalKeys] one at a time, in order. A key whose server [clientFor] cannot
-     * resolve stays failed; one key's error does not stop the rest; a profile switch does. Returns how many stayed
+     * Retries the failed and cancelled downloads among [globalKeys] one at a time, in order. A key whose server
+     * [clientFor] cannot resolve stays failed; one key's error does not stop the rest; a profile switch does. Returns how many stayed
      * failed because their server has no client.
      */
     suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?): Int {
