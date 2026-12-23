@@ -23,6 +23,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineStart
 
 /** A row of the rating sheet. */
 sealed interface RatingRowKey {
@@ -146,7 +147,8 @@ class RatingSheetStore internal constructor(
     fun release() {
         released = true
         scope.cancel()
-        for (key in autoSaves.keys) appScope.launch { save(key) }
+        // Undispatched: a request leaves before what closed the sheet goes on, such as a switch to another profile.
+        for (key in autoSaves.keys.toList()) appScope.launch(start = CoroutineStart.UNDISPATCHED) { save(key) }
         autoSaves.clear()
         ratings.close()
     }

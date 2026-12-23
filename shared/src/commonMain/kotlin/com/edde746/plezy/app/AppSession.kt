@@ -623,8 +623,12 @@ class AppSession(
         }
     }
 
-    /** Stops the video playing, if any, and closes the player (a link switching the profile, before the switch). */
+    /**
+     * Stops the video playing, if any, and closes the player and the rating sheet (a link switching the profile, before
+     * the switch): their last report and rating go out as the profile that made them.
+     */
     private fun stopVideo() {
+        closeRatingSheet()
         playbacks.stop()
         navigator.remove(Route.Player)
     }
