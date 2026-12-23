@@ -49,7 +49,7 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
     private var keepAwake = false
     /// The player's window is in sight, and the screens are asleep (`followVisibility`): the video shows only while
     /// the one is and the other isn't (`showVideoWhileSeen`).
-    private var windowVisible = true
+    private var windowVisible = false
     private var screensAsleep = false
     /// The observers of the screens' sleep and wake, on the workspace's notification center.
     private var workspaceObservers: [any NSObjectProtocol] = []
@@ -215,9 +215,10 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
                 }
             },
         ]
-        // A playback may start unseen: the window minimized, the screens asleep.
+        // A playback may start unseen: its surface in no window yet, the window minimized, the screens asleep.
         screensAsleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0
         surface.onWindowChanged = { [weak self] in self?.readWindowVisible() }
+        readWindowVisible()
         let workspace = NSWorkspace.shared.notificationCenter
         workspaceObservers = [
             (NSWorkspace.screensDidSleepNotification, true),
@@ -251,10 +252,9 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
     }
 
     #if os(macOS)
-    /// Whether the surface's window is in sight, as the store hears it.
+    /// Whether the surface is in a window that is in sight, as the store hears it.
     private func readWindowVisible() {
-        guard let window = surface.window else { return }
-        windowVisible = window.occlusionState.contains(.visible)
+        windowVisible = surface.window?.occlusionState.contains(.visible) == true
         attachedStore?.onVisibleChanged(visible: windowVisible)
         showVideoWhileSeen()
     }
