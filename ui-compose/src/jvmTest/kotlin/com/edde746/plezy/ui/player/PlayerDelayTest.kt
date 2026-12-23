@@ -78,6 +78,27 @@ class PlayerDelayTest {
         }
     }
 
+    /** Held to the end of the range, where − is off, it stops: nothing repeats after it is let go. */
+    @Test
+    fun aHeldMinusStopsAtTheEndOfTheRange() = runComposeUiTest {
+        val commands = mutableListOf<PlayerCommand>()
+        val delay = testDelay(subtitles = false)
+        var atEnd by mutableStateOf(false)
+        player(FormFactor.HANDHELD, onCommand = { commands += it }) { testPlayerState(menu = delay.menu).copy(audioDelay = delay.copy(canDecrease = !atEnd)) }
+        val minus = onNodeWithContentDescription(delay.decreaseLabel)
+        mainClock.autoAdvance = false
+        minus.performTouchInput { down(center) }
+        mainClock.advanceTimeBy(1_000 + 3 * RepeatMillis)
+        atEnd = true
+        mainClock.advanceTimeBy(RepeatMillis)
+        minus.performTouchInput { up() }
+        mainClock.advanceTimeBy(RepeatMillis)
+        val sent = commands.size
+        assertTrue(sent >= 3, "repeated: $commands")
+        mainClock.advanceTimeBy(10 * RepeatMillis)
+        assertEquals(sent, commands.size, "repeats after the end of the range")
+    }
+
     /**
      * On TV the slider takes focus as the control opens; D-pad left and right step the delay by its step (10 ms audio,
      * 50 ms subtitles: the store's [com.edde746.plezy.presentation.player.DelayState.decrease] and increase).
