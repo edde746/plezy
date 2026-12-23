@@ -307,13 +307,13 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         }
     }
 
-    /// The grid's cards are UIKit cells (`PosterCell`): on Apple TV all but an artist's circle, on iPhone and iPad but
-    /// those it doesn't draw there: a blurred still, a caption with its own link, the TV's full-card layout. The list's rows
-    /// and the blank cards stay hosted.
+    /// The grid's cards are UIKit cells (`PosterCell`): on Apple TV all of them, on iPhone and iPad but those it doesn't
+    /// draw there: a blurred still, a caption with its own link, the TV's full-card layout. The list's rows and the blank
+    /// cards stay hosted.
     private func drawsPlain(_ card: MediaCardUi?) -> Bool {
         guard let props, let card, !props.list else { return false }
         #if os(tvOS)
-        return !card.placeholder.circular
+        return true
         #else
         return props.caption && !card.blurred && card.captionLink == nil
         #endif
@@ -585,9 +585,6 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         guard let props, !props.list, indexPaths.count == 1, let path = indexPaths.first, let card = props.card(path.item) else { return nil }
         #if os(iOS)
         guard let artwork = artworkFrame(at: path), artwork.contains(point) else { return nil }
-        #else
-        // A hosted card shows its own (`mediaMenuTrigger`).
-        guard drawsPlain(card) else { return nil }
         #endif
         if let menu = props.menu {
             let entries = menu(card)
@@ -699,9 +696,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         _ = focus(card.id)
     }
 
-    /// The cards take focus once loaded, a hosted one its button.
+    /// The cards take focus once loaded.
     func collectionView(_ collectionView: UICollectionView, canFocusItemAt indexPath: IndexPath) -> Bool {
-        drawsPlain(props?.card(indexPath.item))
+        props?.card(indexPath.item) != nil
     }
 
     func indexPathForPreferredFocusedView(in collectionView: UICollectionView) -> IndexPath? {

@@ -54,7 +54,9 @@ struct BrowseTab: View {
                         forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                         shape: current.shape,
                         caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.captionsAlways,
-                        reusesCells: true, jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
+                        // The collection's cards on Apple TV can't be an artist's circle (`PosterCell`).
+                        reusesCells: current.grouping != .artists,
+                        jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
                         trailingRoom: index ? AlphabetIndex.room(side: sides.trailing) : 0,
                         onLayout: { browse.setLayout(columns: Int32($0), visibleRows: Int32($1)) },
                         onVisible: { browse.visibleRange(first: Int32($0), count: Int32($1)) },

@@ -24,9 +24,9 @@ import UIKit
 /// `PosterCard`s (`CardCollection.drawsPlain`).
 ///
 /// Apple TV: the cell takes focus and the artwork is a system card (`TVCardView`), which follows it: the lift, tilt, rim
-/// and light of SwiftUI's card button style, in the corners it gives every card. An artist's circle, which it can't draw,
-/// stays a `PosterCard`. The focused card's title, cut short, scrolls (`MarqueeTitle`), and its text shows where the
-/// others' doesn't (the full-card layout).
+/// and light of SwiftUI's card button style, in the corners it gives every card (never a circle: a grid of artists isn't
+/// drawn with these, `BrowseTab`). The focused card's title, cut short, scrolls (`MarqueeTitle`), and its text shows
+/// where the others' doesn't (the full-card layout).
 ///
 /// To accessibility the card is the artwork's element, `card.<id>`: the title, the card's state, and "View details"
 /// where the title links.
