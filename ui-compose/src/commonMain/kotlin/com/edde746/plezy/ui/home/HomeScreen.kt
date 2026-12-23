@@ -47,12 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -141,7 +136,7 @@ import com.edde746.plezy.ui.components.TouchPullToRefresh
 
 /**
  * Home over [app]'s store ([HomeContent]), with Home's shortcuts ([HomeShortcuts]), the copy picker of a merged
- * Continue Watching card and the user menu's dialogs. Ctrl+R refreshes Home wherever focus is in it.
+ * Continue Watching card and the user menu's dialogs.
  */
 @Composable
 fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
@@ -159,13 +154,7 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
             openLibrary = store::openLibrary,
         )
     }
-    Box(
-        modifier.fillMaxSize().onPreviewKeyEvent { event ->
-            val refresh = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.R
-            if (refresh) actions.refresh()
-            refresh
-        },
-    ) {
+    Box(modifier.fillMaxSize()) {
         HomeContent(state, actions, refreshing = refreshing) { memory, below, shortcutsModifier ->
             HomeShortcuts(app, state.libraries, state.shortcutsShown, actions, memory, below, shortcutsModifier)
         }
