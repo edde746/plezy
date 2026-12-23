@@ -39,6 +39,7 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.EngineState
 import dev.edde746.mpv.engine.LoadRequest
 import dev.edde746.mpv.engine.PlaybackOptions
@@ -718,8 +719,9 @@ class LivePlayerSession(
         val shown = error.withoutSecrets()
         Log.w(TAG) { "live stream error (${shown.kind}, HTTP ${shown.httpStatus}): ${shown.message}" }
         when {
-            // A server limit refusal isn't something a retry clears.
-            shown.httpStatus == 500 -> mutableInfo.update { it.copy(failure = PlaybackFailure.ServerLimit(transcodeOffered = false)) }
+            shown.kind == EngineErrorKind.AUDIO_OUTPUT -> leaveWith(T.messages.audioOutputFailed)
+            // The server's transcode or bandwidth limit isn't something a retry clears.
+            shown.httpStatus == 500 || shown.httpStatus == 509 -> mutableInfo.update { it.copy(failure = PlaybackFailure.ServerLimit(transcodeOffered = false)) }
             live.retrying -> Unit
             live.fallbackLevel < MAX_FALLBACK_LEVEL -> beginLadderRetry()
             live.retryFailed || readyLoadId == loadId -> interrupted()

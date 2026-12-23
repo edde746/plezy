@@ -23,6 +23,7 @@ import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.session.ScriptedEngine
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.PlaybackOptions
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
@@ -533,6 +534,24 @@ class LivePlayerSessionTest {
         assertEquals(3, tuned.recoveries.size)
         assertEquals(listOf<String?>(T.messages.playbackFailedDetail("segment 404")), rig.leftWith, "the ladder is spent: it leaves with the error")
         assertNull(rig.session.info.value.failure)
+    }
+
+    @Test
+    fun aServersLimitAndADeadAudioOutputAreNotRetried() = runTest {
+        for (status in listOf(500, 509)) {
+            val rig = Rig(this)
+            rig.session
+            rig.engine.fail("refused", httpStatus = status)
+            runCurrent()
+            assertIs<PlaybackFailure.ServerLimit>(rig.session.info.value.failure, "HTTP $status")
+            assertEquals(1, rig.engine.loads.size, "HTTP $status")
+        }
+        val rig = Rig(this)
+        rig.session
+        rig.engine.fail("no audio", kind = EngineErrorKind.AUDIO_OUTPUT)
+        runCurrent()
+        assertEquals(1, rig.engine.loads.size)
+        assertEquals(listOf<String?>(T.messages.audioOutputFailed), rig.leftWith)
     }
 
     @Test
