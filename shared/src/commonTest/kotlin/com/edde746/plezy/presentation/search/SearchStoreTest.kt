@@ -173,6 +173,31 @@ class SearchStoreTest {
         assertEquals(SearchPhase.FAILED, store.state.value.phase)
     }
 
+    @Test
+    fun `going back to a query that failed searches it again`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var failing = true
+        answer = { query ->
+            if (query == "xy") gate.await()
+            if (failing) error("offline")
+            ok(query, listOf(movie("1", "X")))
+        }
+        val store = store()
+        store.setQuery("x")
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(SearchPhase.FAILED, store.state.value.phase)
+        failing = false
+        store.setQuery("xy")
+        advanceTimeBy(501)
+        runCurrent()
+        store.setQuery("x")
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(SearchPhase.RESULTS, store.state.value.phase)
+        assertEquals(listOf("x", "xy", "x"), queries)
+    }
+
     /** The failure names the server whose sign-in expired, or lists several, instead of a snackbar. */
     @Test
     fun `a search failing on an expired session names the server instead of a snackbar`() = runTest {

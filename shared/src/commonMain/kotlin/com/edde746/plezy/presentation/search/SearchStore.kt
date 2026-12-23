@@ -227,7 +227,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         // Text diverging from the running search invalidates it.
         if (inFlightQuery != null && inFlightQuery != query) cancelSearch()
         debounceJob?.cancel()
-        if (query == lastSearched && inFlightQuery == null) {
+        if (query == lastSearched && inFlightQuery == null && result != null) {
             publish(searching = false)
             return
         }
