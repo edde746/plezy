@@ -341,15 +341,11 @@ final class ExploreTests: PlezyUITestCase {
         activate(card("Maestro Movie"))
         require("catalogDetail.screen", "Maestro Movie's detail")
         require("catalogDetail.overview", timeout: 20, "the overview")
-        // The artwork comes over the network.
-        Thread.sleep(forTimeInterval: 3)
         shot("catalog long overview")
         let more = require("catalogDetail.overview.toggle", timeout: 5, "the overview's More")
         activate(more)
         #if os(tvOS)
         let full = require("catalogDetail.overview.full", timeout: 10, "the overview in its panel")
-        // The panel's entrance ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1)
         shot("catalog overview panel")
         let screen = app.windows.firstMatch.frame
         for _ in 0..<20 where full.frame.maxY > screen.maxY {
@@ -360,6 +356,7 @@ final class ExploreTests: PlezyUITestCase {
         XCTAssertLessThanOrEqual(full.frame.maxY, screen.maxY, "the text's end shows")
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(full.waitForNonExistence(timeout: 5), "Back closes the panel")
+        XCTAssertTrue(waitUntil(5) { LibrarySteps(test: self).hasFocus(more) }, "focus returns to More")
         #else
         _ = waitUntil(5) { more.label == "Less" }
         XCTAssertGreaterThan(element("catalogDetail.overview").frame.height, 300, "More shows the whole overview")
@@ -371,6 +368,7 @@ final class ExploreTests: PlezyUITestCase {
             XCUIRemote.shared.press(.down)
             _ = waitUntil(0.6) { LibrarySteps(test: self).hasFocus(cast) }
         }
+        XCTAssertTrue(LibrarySteps(test: self).hasFocus(cast), "Down from More reaches the cast")
         #else
         let window = app.windows.firstMatch.frame
         for _ in 0..<25 where !(cast.exists && window.contains(cast.frame)) {
@@ -383,8 +381,6 @@ final class ExploreTests: PlezyUITestCase {
         }
         XCTAssertTrue(cast.exists && window.contains(cast.frame), "the cast under the whole overview")
         #endif
-        // The scroll settles before the shot.
-        Thread.sleep(forTimeInterval: 1)
         shot("catalog cast")
         #if os(tvOS)
         let facts = element("catalogDetail.facts")
@@ -394,8 +390,6 @@ final class ExploreTests: PlezyUITestCase {
             _ = waitUntil(0.6) { facts.exists && screenFrame.contains(facts.frame) }
         }
         XCTAssertTrue(facts.exists && screenFrame.contains(facts.frame), "the remote reaches the facts")
-        // The scroll settles before the shot.
-        Thread.sleep(forTimeInterval: 1)
         shot("catalog facts")
         #endif
     }
