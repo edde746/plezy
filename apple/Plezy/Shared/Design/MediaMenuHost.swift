@@ -13,50 +13,34 @@ import Combine
 @Observable
 final class MediaMenuModel {
     let menu: MediaMenu
-    private(set) var open: ItemMenu?
-    /// Counts the menus opened: a menu the store updates while it is open (`MediaMenu.menu`) stays the one it was.
-    private(set) var openings = 0
-    private(set) var prompt: MenuPrompt?
-    private(set) var message: MenuMessage?
+    private let shown: StoreObserver<ItemMenu?>
+    private let prompted: StoreObserver<MenuPrompt?>
+    private let messaged: StoreObserver<MenuMessage?>
+    private let revised: StoreObserver<KotlinInt>
+
+    var open: ItemMenu? { shown.state }
+    var prompt: MenuPrompt? { prompted.state }
+    var message: MenuMessage? { messaged.state }
     /// What the system menus' peeked entries offer may have changed (`MediaMenu.revision`): a view that peeks
     /// (`SystemItemMenu`) reads it, so it peeks again.
-    private(set) var revision = 0
+    var revision: Int { Int(truncating: revised.state) }
 
     init(_ menu: MediaMenu) {
         self.menu = menu
-        open = menu.menu.value
-        prompt = menu.prompt.value
-        message = menu.message.value
-        revision = Int(truncating: menu.revision.value)
+        shown = StoreObserver(menu.menu)
+        prompted = StoreObserver(menu.prompt)
+        messaged = StoreObserver(menu.message)
+        revised = StoreObserver(menu.revision)
     }
 
     /// Mirrors the menu, its prompt, its message and the revision of peeked menus until the calling task is cancelled.
     func observe() async {
         await withDiscardingTaskGroup { group in
-            group.addTask { await self.observeMenu() }
-            group.addTask { await self.observePrompt() }
-            group.addTask { await self.observeMessage() }
-            group.addTask { await self.observeRevision() }
+            group.addTask { await self.shown.observe() }
+            group.addTask { await self.prompted.observe() }
+            group.addTask { await self.messaged.observe() }
+            group.addTask { await self.revised.observe() }
         }
-    }
-
-    private func observeMenu() async {
-        for await value in menu.menu {
-            if open == nil, value != nil { openings += 1 }
-            open = value
-        }
-    }
-
-    private func observePrompt() async {
-        for await value in menu.prompt { prompt = value }
-    }
-
-    private func observeMessage() async {
-        for await value in menu.message { message = value }
-    }
-
-    private func observeRevision() async {
-        for await value in menu.revision { revision = Int(truncating: value) }
     }
 
     /// `peeked`'s entries (`MediaMenu.peek`), each running through `selectPeeked` under `request` as it is picked.
@@ -342,7 +326,7 @@ private struct MediaMenuHost: ViewModifier {
                 isPresented: open != nil || options != nil,
                 entries: open.map { open in open.itemEntries { menu.select(entryId: $0) } } ?? optionEntries(options, menu: menu),
                 probe: open != nil ? "menu" : "menu.option",
-                identity: open != nil ? model.openings : nil,
+                identity: open?.opening,
                 onCancel: { open != nil ? menu.dismiss() : menu.choose(index: nil) }
             )
             .confirmation(

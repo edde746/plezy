@@ -21,10 +21,10 @@ final class AppModel {
     let appearance: StoreObserver<Appearance>
     /// Items' and playlists' menus, which the shell draws over every screen (`mediaMenuHost`).
     let menu: MediaMenuModel
-    /// The current playback (`AppSession.player`) as `observePlayer()` last mirrored it.
-    private var active: ActivePlayback?
+    /// The current playback (`AppSession.player`).
+    private let playing: StoreObserver<ActivePlayback?>
     /// What a `plezy://` link couldn't do (`AppLinks.message`), shown as a toast until dismissed.
-    private(set) var linkMessage: String?
+    let linkMessage: StoreObserver<String?>
 
     @ObservationIgnored private var player: PlayerModel?
     /// The PIN the app asks for, shown over everything (`pinPrompt`).
@@ -72,12 +72,12 @@ final class AppModel {
         authErrorBanner = StoreObserver(session.authErrorBanner)
         supporterTile = StoreObserver(session.supporterSheet.tile)
         appIconPicker = StoreObserver(session.appIconPicker.state)
+        playing = StoreObserver(session.player)
+        linkMessage = StoreObserver(session.links.message)
         menu = MediaMenuModel(session.mediaActions.menu)
         cast = CastModel(session: session)
         openRoute = { [navigator = session.navigator] in navigator.navigate(route: $0) }
         ThemeState.shared.apply(session.appearance.value.theme)
-        active = session.player.value
-        linkMessage = session.links.message.value
         // The profile picker covers the session's screens: their first focus waits for it to go.
         FocusRestore.coverShown = { [session] in session.navigator.backStack.value.contains { $0 is RouteProfilePicker } }
     }
@@ -101,8 +101,8 @@ final class AppModel {
             group.addTask { await self.appIconPicker.observe() }
             group.addTask { await self.cast.observe() }
             group.addTask { await self.paintThemes() }
-            group.addTask { await self.observePlayer() }
-            group.addTask { await self.observeLinkMessages() }
+            group.addTask { await self.playing.observe() }
+            group.addTask { await self.linkMessage.observe() }
         }
     }
 
@@ -120,7 +120,7 @@ final class AppModel {
 
     #if os(macOS)
     /// The shell shows the player (`AppShell`): its route on top of the shown back stack, with a playback for it.
-    var playerShown: Bool { Self.player(on: backStack, playing: active != nil) }
+    var playerShown: Bool { Self.player(on: backStack, playing: playing.state != nil) }
 
     /// `playerShown` as the navigator and the session have it now, ahead of the views while it changes.
     var playerShownNow: Bool { Self.player(on: stacks.now.current, playing: session.player.value != nil) }
@@ -130,25 +130,10 @@ final class AppModel {
     }
     #endif
 
-    /// Mirrors the current playback (`AppSession.player`) until the calling task is cancelled.
-    func observePlayer() async {
-        active = session.player.value
-        for await value in session.player {
-            active = value
-        }
-    }
-
-    /// Mirrors what a link couldn't do (`AppLinks.message`) until the calling task is cancelled.
-    private func observeLinkMessages() async {
-        for await message in session.links.message {
-            linkMessage = message
-        }
-    }
-
     /// The player's model of the current playback, the same one for as long as that playback lasts; nil for none, the
     /// ended playback's model let go of (its video surface, engine and Now Playing with it).
     var playback: PlayerModel? {
-        guard let active else {
+        guard let active = playing.state else {
             player = nil
             return nil
         }
