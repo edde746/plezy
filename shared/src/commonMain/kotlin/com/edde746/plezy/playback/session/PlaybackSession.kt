@@ -529,7 +529,10 @@ class PlaybackSession(
         newFile.rollback = rollback
         scope.launch { syncOffsets.applyFor(context.item) }
         // A room's speed is the room's, not the title's saved one.
-        if (request?.roomStart != true && !roomOwnsStart()) scope.launch { applySpeed(context.item) }
+        if (request?.roomStart != true && !roomOwnsStart()) {
+            if (rollback != null && rollback.speed == null) rollback.speed = mutableEngineState.value.speed
+            scope.launch { applySpeed(newFile) }
+        }
         // The queue is joined (or left) as the item opens, before its neighbours are looked up in it: the series queue
         // a lookup builds is then never cleared under its result.
         if (!queueJoined) {
@@ -986,13 +989,10 @@ class PlaybackSession(
             playing.result.availableVersions, playing.source.mediaIndex, quality?.preset, audioPreference?.toPreference(),
             subtitlePreference?.toPreference(), secondarySubtitlePreference?.toPreference(), follow,
         )
-        if (follow) {
-            audioPreference = null
-            subtitlePreference = null
-            secondarySubtitlePreference = null
+        val tracks = if (follow) {
+            CarriedTracks()
         } else {
-            subtitlePreference = PreferredSubtitle.demoteToIntent(subtitlePreference)
-            secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
+            CarriedTracks(audioPreference, PreferredSubtitle.demoteToIntent(subtitlePreference), PreferredSubtitle.demoteToIntent(secondarySubtitlePreference))
         }
         val shuffleFromStart = env.playbackState.isShuffleActive && env.settings.value(AppSettings.shuffleStartsFromBeginning)
         val target = Target(
@@ -1008,7 +1008,7 @@ class PlaybackSession(
             autoStart = !roomOwnsStart(),
             itemChanged = true,
         )
-        return reload(target, "item change").await()
+        return reload(target, "item change", carries = tracks).await()
     }
 
     /**
@@ -1026,9 +1026,6 @@ class PlaybackSession(
         if (closed || playing == null) return ReloadOutcome.REJECTED
         if (!wants()) return ReloadOutcome.SUPERSEDED
         val backend = item.serverId?.let { env.servers.client(ServerId(it)) } ?: return ReloadOutcome.FAILED
-        audioPreference = null
-        subtitlePreference = null
-        secondarySubtitlePreference = null
         val target = Target(
             item = item,
             backend = backend,
@@ -1042,7 +1039,7 @@ class PlaybackSession(
             autoStart = false,
             itemChanged = true,
         )
-        return reload(target, "watch together media switch", showError = false).await()
+        return reload(target, "watch together media switch", showError = false, carries = CarriedTracks()).await()
     }
 
     override fun onSeek(seconds: Double) {
@@ -1594,7 +1591,7 @@ class PlaybackSession(
      * ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file before both. One already opening its
      * file, or a subtitle switch, is waited for. A pause or play asked for meanwhile is how the new file opens (unless
      * a room starts it). A resolve that fails, or a load the engine refuses, rolls back to the old file ([rollBack]),
-     * with the quality preference before [picked].
+     * with the quality preference before [picked] and the tracks before [carries], another item's.
      */
     private fun reload(
         target: Target,
@@ -1602,6 +1599,7 @@ class PlaybackSession(
         showError: Boolean = true,
         restoreFailure: PlaybackFailure? = null,
         picked: StartupQuality? = null,
+        carries: CarriedTracks? = null,
         shows: (SessionInfo) -> SessionInfo = { it },
     ): Deferred<ReloadOutcome> {
         if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
@@ -1619,11 +1617,11 @@ class PlaybackSession(
             seekAsked = null
         }
         val before = transition
-        // A replaced reload that never began hasn't shown its pick yet: this one shows it under its own.
-        val unshown = replaced?.takeIf { it.back == null }?.shows
+        // A replaced reload that never began hasn't shown its pick yet, nor carried its tracks: this one does both.
+        val unbegun = replaced?.takeIf { it.back == null }
         val reload = Reload(
-            target, carried = replaced?.let { it.back ?: it.carried }, played = played ?: replaced?.played,
-            shows = if (unshown == null) shows else { info -> shows(unshown(info)) },
+            target, carried = replaced?.let { it.back ?: it.carried }, played = played ?: replaced?.played, carries = carries ?: unbegun?.carries,
+            shows = if (unbegun == null) shows else { info -> shows(unbegun.shows(info)) },
         )
         reload.job = scope.launch {
             before?.join()
@@ -1636,6 +1634,10 @@ class PlaybackSession(
             )
             reload.back = back
             if (picked != null) quality = picked
+            reload.carries?.let {
+                if (back.tracks == null) back.tracks = CarriedTracks(audioPreference, subtitlePreference, secondarySubtitlePreference)
+                carry(it)
+            }
             Log.i(TAG) { "reloading in place: $reason" }
             output.setPaused(true)
             if (target.itemChanged) mutablePlayingKey.value = target.item.globalKey
@@ -1716,6 +1718,8 @@ class PlaybackSession(
         tracker = back.tracker
         trackManager = back.trackManager
         if (!sameItem) adjacency = back.adjacency
+        back.tracks?.let(::carry)
+        back.speed?.let(output::setSpeed)
         fatal = back.fatal
         firstFrame.restore(back.gate)
         mutablePlayingKey.value = back.key
@@ -1886,15 +1890,18 @@ class PlaybackSession(
             val autoplay = values[6] as Boolean
             val countdown = values[7] as Int
             val chapterMarks = values[8] as Boolean
-            updateInfo {
-                it.copy(
+            val follow = { info: SessionInfo ->
+                info.copy(
                     skipping = skipping,
                     videoClick = click,
                     rewindOnResumeSeconds = rewind,
                     chapterMarks = chapterMarks,
-                    nextEpisode = it.nextEpisode?.copy(autoplay = autoplay, countdownSeconds = countdown),
+                    nextEpisode = info.nextEpisode?.copy(autoplay = autoplay, countdownSeconds = countdown),
                 )
             }
+            updateInfo(follow)
+            // What a reload would go back to follows them too.
+            (reloading?.let { it.back ?: it.carried } ?: file?.rollback)?.let { it.info = follow(it.info) }
         }
     }
 
@@ -1946,9 +1953,9 @@ class PlaybackSession(
         if (mutableInfo.value.connectionLost) updateInfo { it.copy(connectionLost = false) }
     }
 
-    private suspend fun applySpeed(item: MediaItem) {
-        val speed = ScopedPlayerPrefs.resolve(env.settings, ScopedPlayerPrefs.playbackSpeed, item)
-        if (speed != mutableEngineState.value.speed) output.setSpeed(speed)
+    private suspend fun applySpeed(opened: EngineFile) {
+        val speed = ScopedPlayerPrefs.resolve(env.settings, ScopedPlayerPrefs.playbackSpeed, opened.playing.item)
+        if (file === opened && speed != mutableEngineState.value.speed) output.setSpeed(speed)
     }
 
     // Helpers
@@ -2023,6 +2030,12 @@ class PlaybackSession(
 
     /** A reload resumes a file that was playing, unless a watch-together room starts it ([roomOwnsStart]). */
     private fun resumesAfterReload(): Boolean = plays() && !roomOwnsStart()
+
+    private fun carry(tracks: CarriedTracks) {
+        audioPreference = tracks.audio
+        subtitlePreference = tracks.subtitle
+        secondarySubtitlePreference = tracks.secondarySubtitle
+    }
 
     private fun currentItemSeconds(): Double {
         val file = file ?: return 0.0
@@ -2211,11 +2224,17 @@ class PlaybackSession(
         var rollback: Rollback? = null
     }
 
-    /** What a reload replaces, as it was when the reload began: what [rollBack] restores. */
+    /** The tracks the viewer chose, as another item takes them ([playItem]); null for none. */
+    private class CarriedTracks(val audio: NativeAudioTrack? = null, val subtitle: PreferredSubtitle? = null, val secondarySubtitle: PreferredSubtitle? = null)
+
+    /**
+     * What a reload replaces, as it was when the reload began: what [rollBack] restores. [info] follows the settings
+     * meanwhile; [tracks] and [speed] are what another item replaced, null while nothing did.
+     */
     private data class Rollback(
         val playing: Playing,
         val file: EngineFile?,
-        val info: SessionInfo,
+        var info: SessionInfo,
         val key: String?,
         val gate: FirstFrameGate.Snapshot,
         val request: PlayRequest.Item?,
@@ -2228,13 +2247,21 @@ class PlaybackSession(
         var wasPlaying: Boolean,
         val showError: Boolean,
         val restoreFailure: PlaybackFailure?,
+        var tracks: CarriedTracks? = null,
+        var speed: Double? = null,
     )
 
     /**
      * A reload under way ([reload]): what it opens, what it replaces ([back], once it began; [carried] from the reload
      * it replaced), whether a file without its first picture [played] before it, and how it ended.
      */
-    private class Reload(val target: Target, val carried: Rollback?, val played: Boolean?, val shows: (SessionInfo) -> SessionInfo) {
+    private class Reload(
+        val target: Target,
+        val carried: Rollback?,
+        val played: Boolean?,
+        val carries: CarriedTracks?,
+        val shows: (SessionInfo) -> SessionInfo,
+    ) {
         var back: Rollback? = null
         val outcome = CompletableDeferred<ReloadOutcome>()
 

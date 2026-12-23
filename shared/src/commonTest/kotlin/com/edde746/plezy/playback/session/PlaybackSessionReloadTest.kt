@@ -10,6 +10,7 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.playback.source.FakeDownloads
+import com.edde746.plezy.settings.AppSettings
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
@@ -582,6 +583,49 @@ class PlaybackSessionReloadTest {
             val stopped = backend.reports.last { it.kind == ReportKind.STOPPED }
             assertEquals("e1", stopped.itemId)
             assertEquals(600_000, stopped.positionMs, "the old episode's position still reaches the server")
+        }
+    }
+
+    @Test
+    fun aFailedNextEpisodeKeepsTheTracksSpeedAndSettingsOfTheOnePlaying() {
+        for (refused in listOf(false, true)) runTest {
+            val case = if (refused) "refused by the engine" else "not resolved"
+            with(rig(BackendKind.JELLYFIN)) {
+                settings.set(AppSettings.followServerTrackSelections, true)
+                val first = episode("e1", 1)
+                backend.episodes = listOf(first, episode("e2", 2))
+                engine.fileTracks = EPISODE_1_TRACKS
+                play(first)
+                open(1200.0)
+                at(600.0)
+                idle()
+                session.onTrackSelected(TrackKind.AUDIO, 2)
+                session.engine.setSpeed(1.5)
+                idle()
+
+                val gate = CompletableDeferred<Unit>()
+                backend.initializationGate = gate
+                if (!refused) backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+                session.playNextEpisode()
+                runCurrent()
+                settings.set(AppSettings.rewindOnResume, 7)
+                settings.set(AppSettings.autoPlayNextEpisode, false)
+                runCurrent()
+                gate.complete(Unit)
+                idle()
+                if (refused) engine.refuse("loadfile failed")
+                idle()
+                assertEquals("srv:e1", session.playingKey.value, case)
+                assertEquals(1.5, engine.state.speed, case)
+                assertEquals(7, session.info.value.rewindOnResumeSeconds, case)
+                assertEquals(false, session.info.value.nextEpisode?.autoplay, case)
+
+                backend.initialize = { SessionBackend.streamOf(it) }
+                session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+                idle()
+                assertEquals("e1", backend.initializations.last().metadata.id, case)
+                assertEquals("de", backend.initializations.last().preferredAudioTrack?.language, case)
+            }
         }
     }
 
