@@ -25,7 +25,8 @@ struct DetailDownloadButton: View {
             Group {
                 switch spec.icon {
                 case .spinner:
-                    ProgressView().controlSize(.small).tint(tint)
+                    // Hidden: on the Mac its own element would take the button's place, without the value below.
+                    ProgressView().controlSize(.small).tint(tint).accessibilityHidden(true)
                 case .progress:
                     DownloadRing(value: Double(truncating: spec.progress ?? 0), color: tint, lineWidth: 2)
                         .overlay {
