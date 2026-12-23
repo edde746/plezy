@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 
+import contextlib
+import io
 from pathlib import Path
+import tempfile
 import unittest
 
-from check_workflow_security import check_workflow
+from check_workflow_security import check_workflow, main
 
 
 SAFE_SHA = "a" * 40
@@ -64,6 +67,12 @@ jobs:
             "owner/action@${{ inputs.ref }}",
             "docker://alpine:3",
             "not-a-reference",
+            f"docker://alpine@{SAFE_SHA}",
+            f"owner/action@main@{SAFE_SHA}",
+            f"owner@{SAFE_SHA}",
+            f"&pin owner/action@{SAFE_SHA}",
+            f"!!str owner/action@{SAFE_SHA}",
+            f"|\n          owner/action@{SAFE_SHA}\n          # part of the value",
         ):
             with self.subTest(reference=reference):
                 errors = self.check(f"jobs:\n  test:\n    steps:\n      - uses: {reference}\n")
@@ -73,6 +82,29 @@ jobs:
         for reference in ("./.github/actions/local", f"owner/repository/sub/action@{SAFE_SHA}"):
             with self.subTest(reference=reference):
                 self.assertEqual(self.check(f"jobs:\n  test:\n    steps:\n      - uses: {reference}\n"), [])
+
+    def test_checks_every_workflow_and_local_composite_action(self) -> None:
+        composite = "runs:\n  using: composite\n  steps:\n    - uses: owner/action@main\n"
+        files = {
+            ".github/workflows/first.yml": "jobs:\n  test:\n    steps:\n      - uses: owner/action@main\n",
+            ".github/workflows/second.yaml": "jobs:\n  call:\n    uses: owner/workflow@main\n",
+            ".github/actions/third/action.yml": composite,
+            ".github/actions/fourth/action.yaml": composite,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, text in files.items():
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = main(root)
+
+        self.assertEqual(status, 1)
+        for location in ("first.yml:4", "second.yaml:3", "third/action.yml:4", "fourth/action.yaml:4"):
+            with self.subTest(location=location):
+                self.assertIn(f"{location}: external action must use a full commit SHA", stderr.getvalue())
 
     def test_rejects_missing_checkout_credential_guard_on_pull_requests(self) -> None:
         errors = self.check(
