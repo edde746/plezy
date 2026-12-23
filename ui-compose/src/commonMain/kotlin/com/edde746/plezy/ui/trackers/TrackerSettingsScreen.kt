@@ -2,6 +2,7 @@ package com.edde746.plezy.ui.trackers
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -15,11 +16,13 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.settings.SettingToggleRow
+import com.edde746.plezy.presentation.trackers.LibraryGroupUi
 import com.edde746.plezy.presentation.trackers.TrackerToggle
 import dev.edde746.trackers.TrackerService
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.GroupRow
 import com.edde746.plezy.ui.components.PlezyChip
+import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
@@ -175,26 +178,31 @@ fun LibraryFilterScreen(app: AppSession, route: Route.TrackerLibraryFilter) {
                     },
                 ),
             )
-            var index = 0
-            filter.groups.forEach { group ->
-                settingsGroup(
-                    "group.${group.title}",
-                    group.title,
-                    group.libraries.map { library ->
-                        val probe = "filter.library.${index++}"
-                        SettingsItem(library.globalKey) { shape ->
-                            SettingToggleItem(
-                                SettingToggleRow(library.globalKey, library.title, null, library.on),
-                                { store.setLibraryFiltered(service, library.globalKey, it) },
-                                shape,
-                                Modifier.rememberFocus(memory, library.globalKey).layoutProbe(probe),
-                            )
-                        }
-                    },
-                )
-            }
+            libraryGroups(filter.groups, memory) { library, on -> store.setLibraryFiltered(service, library, on) }
             filter.empty?.let { empty -> item(key = "empty") { SettingsNote(empty) } }
         }
     }
     RestoreFocus(memory, ready = true, fallback = filter.modes.first().mode.name)
+}
+
+/** The filter's libraries, a switch each, under their server's name (two may share one); [onSwitch] gets a library's global key. */
+internal fun LazyListScope.libraryGroups(groups: List<LibraryGroupUi>, memory: FocusMemory, onSwitch: (String, Boolean) -> Unit) {
+    var index = 0
+    groups.forEachIndexed { place, group ->
+        settingsGroup(
+            "group.$place",
+            group.title,
+            group.libraries.map { library ->
+                val probe = "filter.library.${index++}"
+                SettingsItem(library.globalKey) { shape ->
+                    SettingToggleItem(
+                        SettingToggleRow(library.globalKey, library.title, null, library.on),
+                        { onSwitch(library.globalKey, it) },
+                        shape,
+                        Modifier.rememberFocus(memory, library.globalKey).layoutProbe(probe),
+                    )
+                }
+            },
+        )
+    }
 }
