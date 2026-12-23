@@ -20,30 +20,24 @@ final class EngineStartupTests: PlezyUITestCase {
     /// The ASS override setting's default, No, reaches mpv as `yes`: the file's styling as drawn under `no`, with
     /// `sub-pos` moving its bottom lines above the controls.
     func testDefaultSettings() {
-        let engine = play(settings: [])
-        for field in [
+        play(settings: [], shows: [
             "msg-level=all=error", "volume-max=100.", "avfoundation-osd-video-res=no", exclusive,
             "sub-use-margins=yes", "sub-font=Go Noto Current-Regular", "sub-ass=yes", "deinterlace=no",
             "sub-bold=no", "sub-ass-override=yes", "demuxer-max-bytes=157286400",
-        ] {
-            XCTAssertTrue(engine.contains(field), "\(field) in \(engine)")
-        }
+        ])
     }
 
     func testChangedSettings() {
-        let engine = play(settings: [
+        play(settings: [
             "enable_debug_logging=true", "subtitle_render_resolution=video", "max_volume=150", "subtitle_use_margins=false",
             "enable_hardware_decoding=false", "playback.cacheSizeMegabytes=64", "deinterlace_mode=video",
             "subtitle_font_size=55", "subtitle_text_color=#FFEE00", "subtitle_bold=true", "subtitle_italic=true",
             "sub_ass_override=strip",
-        ])
-        for field in [
+        ], shows: [
             "msg-level=all=debug,ffmpeg/video=warn", "volume-max=150.", "avfoundation-osd-video-res=yes", exclusive,
             "sub-use-margins=no", "hwdec-option=no ", "deinterlace=auto", "sub-font-size=55", "sub-bold=yes", "sub-italic=yes",
             "sub-ass-override=strip", "sub-color=#FFFFEE00", "demuxer-max-bytes=67108864",
-        ] {
-            XCTAssertTrue(engine.contains(field), "\(field) in \(engine)")
-        }
+        ])
     }
 
     /// The platform's output options as mpv took them (the probe's `<name>-option=` fields): the AVFoundation video
@@ -51,7 +45,6 @@ final class EngineStartupTests: PlezyUITestCase {
     /// per platform the audio outputs (`ao`), the host clock (Apple TV, Mac), each file's `hwdec` (VideoToolbox, `no` in
     /// a simulator) and on the Mac `ytdl` off.
     func testPlatformOutputOptions() {
-        let engine = play(settings: [])
         var fields = [
             "vo-option=avfoundation", "avfoundation-composite-osd-option=no", "hwdec-codecs-option=all",
             "hwdec-software-fallback-option=yes", "keep-open-option=yes",
@@ -73,16 +66,13 @@ final class EngineStartupTests: PlezyUITestCase {
             fields.append("ao-option=avfoundation,audiounit ")
         }
         #endif
-        for field in fields {
-            XCTAssertTrue(engine.contains(field), "\(field) in \(engine)")
-        }
+        play(settings: [], shows: fields)
     }
 
     /// The user's mpv.conf comes after the app's own values: its line wins over the subtitle size setting the app writes
     /// as each video opens.
     func testTheUsersMpvConfigComesLast() {
-        let engine = play(settings: ["subtitle_font_size=55", "mpv_config_text=sub-font-size=70"])
-        XCTAssertTrue(engine.contains("sub-font-size=70"), "sub-font-size=70 in \(engine)")
+        play(settings: ["subtitle_font_size=55", "mpv_config_text=sub-font-size=70"], shows: ["sub-font-size=70"])
     }
 
     /// The user's mpv.conf as mpv reads a config file: a flag, an inline comment, repeated shader lines, and profiles
@@ -105,43 +95,38 @@ final class EngineStartupTests: PlezyUITestCase {
             "profile-cond=false",
             "deband-grain=7",
         ].joined(separator: "\\n") // The dev setting's line breaks: a launch argument loses real ones.
-        var engine = play(settings: ["mpv_config_text=\(conf)"])
         #if os(macOS)
-        let probe = require("player.engine", "the player's engine probe")
-        let applied = waitUntil(20) {
-            engine = reading(probe)
-            return engine.contains("deband=yes")
-        }
-        XCTAssertTrue(applied, "deband=yes, the Video profile's, in \(engine)")
+        let deband = "deband=yes"
         #else
-        XCTAssertTrue(engine.contains("deband=no"), "deband=no in \(engine)")
+        let deband = "deband=no"
         #endif
-        for field in [
-            "deband-iterations=4", "sub-visibility=no", "deband-grain=32.000000",
+        play(settings: ["mpv_config_text=\(conf)"], shows: [
+            deband, "deband-iterations=4", "sub-visibility=no", "deband-grain=32.000000",
             "glsl-shaders=/nonexistent/conf shader.hook:/nonexistent/conf-shader.glsl",
-        ] {
-            XCTAssertTrue(engine.contains(field), "\(field) in \(engine)")
-        }
+        ])
     }
 
-    /// Plays the video with `settings` and returns the engine probe's reading once mpv has opened it and reported the
-    /// subtitle margins, the last of the values to arrive (the playback's subtitle style).
-    private func play(settings: [String]) -> String {
+    /// Plays the video with `settings`: the engine probe shows each of `fields` once mpv has opened it and taken the
+    /// values that come after (the playback's subtitle style, a profile's options).
+    private func play(settings: [String], shows fields: [String]) {
         launchDev(settings: settings, arguments: ["--url", mediaUrl])
         let probe = require("player.engine", timeout: 60, "the player's engine probe")
         var value = ""
         let started = waitUntil(60) {
             value = reading(probe)
-            return value.contains("ao=") && !value.contains("ao=none") && !value.contains("sub-use-margins=none")
+            return value.contains("ao=") && !value.contains("ao=none")
         }
-        guard started else {
-            fail("the video never started: \(value)")
-            return ""
+        guard started else { return fail("the video never started: \(value)") }
+        _ = waitUntil(20) {
+            value = reading(probe)
+            return fields.allSatisfy(value.contains)
         }
         let report = XCTAttachment(string: value)
         report.name = "engine \(settings.joined(separator: " "))"
         report.lifetime = .keepAlways
         add(report)
-        return value
+        for field in fields {
+            XCTAssertTrue(value.contains(field), "\(field) in \(value)")
+        }
     }
 }
