@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -405,6 +406,39 @@ class GuideTabTest {
         waitForIdle()
         runOnIdle { assertEquals("One airing", guide.state.value.focus.program?.title) }
         block("One airing").assertIsSelected()
+    }
+
+    /** The guide leaves while the player covers it, its saved state kept, as the navigation does. */
+    @Test
+    fun onTvTheGuideHasItsFocusBackOnTheSameChannelAsThePlayerCloses() = runComposeUiTest {
+        var player by mutableStateOf(false)
+        val focus = FocusRequester()
+        lateinit var guide: GuideStore
+        setContent {
+            TvFrame(onView = { !player }) {
+                val scope = rememberCoroutineScope()
+                guide = remember {
+                    GuideStore(FakeServers(programs, null), scope, MutableStateFlow(true), isTv = true, use24HourClock = true, now = { now }, utcOffset = { 0 })
+                        .also { it.setChannels(channels, emptyList(), emptySet()) }
+                }
+                val saved = rememberSaveableStateHolder()
+                if (!player) saved.SaveableStateProvider("guide") { GuideTab(guide, logo = { null }, thumb = { null }, focusRequester = focus) }
+            }
+        }
+        waitUntil { !guide.state.value.isLoading }
+        runOnIdle { guide.focusContent() }
+        waitForIdle()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        waitForIdle()
+        assertTrue(guide.state.value.hasFocus)
+
+        player = true
+        waitForIdle()
+        assertFalse(guide.state.value.hasFocus)
+        player = false
+        waitForIdle()
+        assertTrue(guide.state.value.hasFocus, "the guide came back without focus")
+        assertEquals(1, guide.state.value.focus.channelIndex)
     }
 
     @Test
