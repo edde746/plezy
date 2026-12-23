@@ -446,6 +446,35 @@ final class SettingsTourTests: PlezyUITestCase {
     }
     #endif
 
+    /// Manage libraries opened while the server still owes its libraries shows a spinner, not an empty page.
+    func testManageLibrariesShowsASpinnerWhileItsLibrariesLoad() throws {
+        guard let upstream = ServerProxy.upstream(of: server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy in front of the server")
+        }
+        addTeardownBlock { proxy.stop() }
+        let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))"]
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", proxy.server(for: server)])
+        require("settings.row.general", timeout: 90, "the first launch's hub")
+        // Its sign-in made the profile and stored its connection.
+        sleep(8)
+        app.terminate()
+        proxy.hold(everyPathContaining: "Views")
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "Settings")
+        #if os(tvOS)
+        XCTAssertTrue(focus("settings.row.manage_libraries"), "Manage libraries focused")
+        XCUIRemote.shared.press(.select)
+        #else
+        press(reveal("settings.row.manage_libraries"))
+        #endif
+        require("settings.page.manage_libraries", "Manage libraries")
+        // The page's transition ends with nothing to wait on before the shot.
+        Thread.sleep(forTimeInterval: 2)
+        shot("\(platform) settings manage libraries loading")
+        let page = element("settings.page.manage_libraries")
+        XCTAssertTrue(page.activityIndicators.firstMatch.exists || page.progressIndicators.firstMatch.exists, "a spinner while the libraries load")
+    }
+
     #if !os(tvOS)
     /// Every page with values, shot a screen at a time from its top to its foot: where each row's value sits beside
     /// its title and where it goes under it.
