@@ -443,7 +443,17 @@ class JellyfinConnectorTest {
 
         assertEquals("https://jf.example.com", client.connection.baseUrl)
         assertTrue(client.authorizeDownloadUrl(queued).startsWith("https://jf.example.com/Items/7/Download?mediaSourceId=9&"))
-        val elsewhere = "https://cdn.example.net/Items/7/Download?mediaSourceId=9"
-        assertTrue(client.authorizeDownloadUrl(elsewhere).startsWith(elsewhere))
+    }
+
+    @Test fun aDownloadOnAnAddressTheServerDoesNotHaveGetsNoToken() = runTest {
+        val server = JellyfinTestServer { req ->
+            FakeResponse(body = """{"Id":"${if (req.url.host == "jf.local") "srv-other" else "machine-1"}","ServerName":"Home"}""")
+        }
+        val client = connector(server, this).createClient(base, Events())
+        assertEquals(listOf("https://jf.example.com"), client.connection.baseUrls, "the other address answered as another server")
+
+        for (url in listOf("http://jf.local:8096/Items/7/Download?mediaSourceId=9", "https://cdn.example.net/Items/7/Download?mediaSourceId=9")) {
+            assertEquals(url, client.authorizeDownloadUrl(url))
+        }
     }
 }

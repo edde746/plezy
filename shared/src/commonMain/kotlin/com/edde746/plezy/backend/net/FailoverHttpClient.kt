@@ -62,12 +62,13 @@ class FailoverHttpClient(
 
     /**
      * [url] on the endpoint requests go to now: a download queued over another of the server's endpoints (a local
-     * address away from home, a name that stopped resolving) continues over the current one. Any other URL as it is.
+     * address away from home, a name that stopped resolving) continues over the current one. Null for a URL on none of
+     * the server's endpoints, which must not get its token.
      */
-    fun onCurrentEndpoint(url: String): String {
+    fun onCurrentEndpoint(url: String): String? {
         val current = baseUrl.trimEnd('/')
-        val queuedOn = endpoints.map { it.trimEnd('/') }.filter { url.startsWith("$it/") }.maxByOrNull { it.length }
-        return if (queuedOn == null || queuedOn == current) url else current + url.removePrefix(queuedOn)
+        val queuedOn = (endpoints.map { it.trimEnd('/') } + current).filter { url.startsWith("$it/") }.maxByOrNull { it.length } ?: return null
+        return current + url.removePrefix(queuedOn)
     }
 
     /** Replaces the endpoint list, pointing at [currentBaseUrl] when it is in it. */

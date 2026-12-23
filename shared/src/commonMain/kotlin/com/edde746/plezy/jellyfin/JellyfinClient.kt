@@ -148,8 +148,10 @@ class JellyfinClient(
     /** The token rides in each URL's query, so players send no headers. */
     override val streamHeaders: Map<String, String> get() = playback.streamHeaders
 
-    override fun authorizeDownloadUrl(url: String): String =
-        JellyfinImageAbsolutizer.setQueryParam(core.transport.onCurrentEndpoint(url), core.dialect.tokenQueryParam, core.connection.accessToken)
+    override fun authorizeDownloadUrl(url: String): String {
+        val own = core.transport.onCurrentEndpoint(url) ?: return url
+        return JellyfinImageAbsolutizer.setQueryParam(own, core.dialect.tokenQueryParam, core.connection.accessToken)
+    }
 
     override suspend fun watchedRule(itemId: String): WatchedRule = core.onRequests { watchState.watchedRule(itemId) }
 

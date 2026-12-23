@@ -299,7 +299,7 @@ class PlexClient internal constructor(
 
     override val streamHeaders: Map<String, String> get() = config.headers
 
-    override fun authorizeDownloadUrl(url: String): String = withPlexToken(http.onCurrentEndpoint(url), config.token)
+    override fun authorizeDownloadUrl(url: String): String = http.onCurrentEndpoint(url)?.let { withPlexToken(it, config.token) } ?: url
 
     override val liveTv: LiveTvSupport = PlexLiveTvSupport(this)
 
