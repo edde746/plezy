@@ -200,6 +200,11 @@ struct PlayerMenuContent {
         }
     }
 
+    /// The sleep timer's entries by group: Stop at (Off, the end of the video) and the durations.
+    static func sleepGroups(_ entries: [Entry]) -> (stopAt: [Entry], durations: [Entry]) {
+        (entries.filter { !($0.command is PlayerCommandSetSleepTimer) }, entries.filter { $0.command is PlayerCommandSetSleepTimer })
+    }
+
     /// Tracks as entries, a pick of which selects its track (`source`: the server's, which reopens the video). A
     /// subtitle row's hold toggles the second subtitle (`PlayerUiState.secondSubtitleAction`).
     private static func tracks(_ tracks: [TrackItem], kind: TrackKind, source: Bool, state: PlayerUiState, store: PlayerStore) -> [Entry] {
@@ -812,8 +817,7 @@ private struct NativeMenu {
     /// then Stop at (Off, the end of the video), untitled under the submenu's own title, and the durations under theirs.
     private static func sleepTimerMenu(_ base: NativeMenu, option: PlayerOption, banner: SleepTimerBanner?, store: PlayerStore) -> NativeMenu {
         let entries = PlayerMenuContent.choices(option.choices, store: store)
-        let stopAt = entries.filter { !($0.command is PlayerCommandSetSleepTimer) }
-        let durations = entries.filter { $0.command is PlayerCommandSetSleepTimer }
+        let (stopAt, durations) = PlayerMenuContent.sleepGroups(entries)
         var groups = [NativeMenu]()
         if let banner {
             var active = [NativeMenu]()
