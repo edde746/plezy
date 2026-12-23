@@ -139,7 +139,7 @@ class PlaylistDetailStore(
         }
         scope.launch {
             deletions.collect {
-                if (pages.holds(it::isOrHolds)) cancelMove()
+                if (!it.isDownloadOnly && pages.holds(it::isOrHolds)) cancelMove()
                 if (pages.onDeletion(removed, it)) refresh()
             }
         }

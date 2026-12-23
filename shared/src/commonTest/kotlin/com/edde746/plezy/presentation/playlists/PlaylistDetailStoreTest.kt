@@ -353,6 +353,19 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun aDeletedDownloadLeavesThePlaylistAndAMoveInItAlone() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        store.startMove(0)
+        store.step(1)
+        deletions.notifyDeletedItem(server.entries[0], isDownloadOnly = true)
+        advanceUntilIdle()
+        assertEquals(listOf("e-2", "e-1", "e-3"), ids(store))
+        assertEquals(1, store.state.value.moving)
+    }
+
+    @Test
     fun anItemAnotherAppDeletedLeavesTheRowsOnceAChangeOnItsWayIsDone() = runTest {
         server.entries = entries(3)
         val store = store()
