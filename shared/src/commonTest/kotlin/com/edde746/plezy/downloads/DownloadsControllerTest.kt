@@ -85,7 +85,7 @@ class DownloadsControllerTest {
             h.controller.downloads["srv:m"]?.let { it.status == status && it.waitingForServer == waiting && it.progress == 40 } == true
         }
         reads(QUEUED, waiting = true)
-        h.controller.refresh()
+        h.controller.loadPersistedDownloads()
         reads(QUEUED, waiting = true)
 
         h.controller.retryDownload("srv:m", FakeMediaBackend("srv"))
@@ -121,7 +121,7 @@ class DownloadsControllerTest {
         h.dms.library.updateBgTaskId("srv:other", "t2")
 
         h.dms.report(downloader, TaskStatusUpdate(downloadTask("t2", "srv:other"), TaskStatus.FAILED, TaskException.FileSystem(StorageFloor.REFUSAL)))
-        h.controller.refresh()
+        h.controller.loadPersistedDownloads()
 
         val failed = h.controller.downloads.getValue("srv:m")
         assertEquals(DownloadedMediaStatus.FAILED, failed.status)
@@ -143,27 +143,9 @@ class DownloadsControllerTest {
         assertTrue(c.downloadedMovies.isEmpty())
         assertNull(c.getMetadata("srv:none"))
         assertNull(c.getProgress("srv:none"))
-        assertFalse(c.isDownloaded("srv:none"))
-        assertFalse(c.isDownloading("srv:none"))
-        assertFalse(c.isQueued("srv:none"))
         assertFalse(c.isQueueing("srv:none"))
         assertFalse(c.hasSyncRule("srv:none"))
         assertNull(c.getSyncRule("srv:none"))
-    }
-
-    @Test
-    fun logoutDetachesOwnershipWithoutDeletingPhysicalDownloads() = runTest {
-        val h = harness()
-        h.dms.data.insertDownload("srv", "preserved", status = COMPLETED)
-        h.dms.library.addDownloadOwner("test-profile", "srv:preserved")
-        h.load()
-        assertTrue("srv:preserved" in h.controller.downloads)
-
-        h.controller.detachDownloadsForLogout()
-
-        assertNotNull(h.dms.library.getDownloadedMedia("srv:preserved"))
-        assertTrue(h.dms.library.getValidDownloadOwnersForKey("srv:preserved").isEmpty())
-        assertTrue(h.controller.downloads.isEmpty())
     }
 
     @Test

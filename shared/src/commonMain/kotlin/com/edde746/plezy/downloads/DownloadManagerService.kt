@@ -244,14 +244,6 @@ class DownloadManagerService internal constructor(
     suspend fun fetchAndPinMetadata(serverId: ServerId, itemId: String, preferActiveScope: Boolean = false, activeProfileId: String? = null): MediaItem? =
         metadata.fetchAndPinMetadata(serverId, itemId, preferActiveScope, activeProfileId)
 
-    /**
-     * Keeps Plex downloads' metadata through a full logout, which leaves them without an owner for a while: each moves
-     * to its server's neutral transfer scope with its metadata sanitized, in one transaction.
-     */
-    suspend fun preparePlexMetadataForLogoutTransfer() {
-        database.preparePlexMetadataForLogoutTransfer { serverId -> metadata.client(ServerId(serverId))?.backend == BackendKind.PLEX }
-    }
-
     /** Moves transferred Plex metadata into [profileId]'s private scope before the profile's downloads load. */
     suspend fun adoptTransferredPlexMetadataForProfile(profileId: String, isStillActive: (() -> Boolean)? = null) =
         database.adoptTransferredPlexMetadataForProfile(profileId, isStillActive)

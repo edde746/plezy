@@ -315,21 +315,6 @@ class DownloadsController internal constructor(
     /** Releases every download [profileId] owns; rows no other valid profile owns are deleted with their files. */
     override suspend fun deleteDownloadsForProfile(profileId: String) = releaseDownloadsForProfileWhere(profileId) { true }
 
-    /** Keeps the files through a full logout: ownership is detached and the next profile adopts the rows. */
-    suspend fun detachDownloadsForLogout() {
-        activeProfileId = null
-        metadataStore.setActiveProfileId(null)
-        profileGeneration++
-        initialized.await()
-        profileScopedReload?.join()
-        manager.preparePlexMetadataForLogoutTransfer()
-        library.clearAllDownloadOwners()
-        ownedDownloadKeys.clear()
-        syncRulesMap.clear()
-        collections.clear()
-        notifyChanged()
-    }
-
     /** Releases [profileId]'s downloads from [serverIds] (a removed connection); shared rows stay for their owners. */
     override suspend fun releaseDownloadsForProfileServers(profileId: String, serverIds: Set<String>) {
         if (serverIds.isEmpty()) return
@@ -374,7 +359,8 @@ class DownloadsController internal constructor(
         loadSyncRules()
     }
 
-    private suspend fun loadPersistedDownloads() {
+    /** Loads every download and its metadata from the database and cache. */
+    internal suspend fun loadPersistedDownloads() {
         try {
             manager.awaitRecovery()
             downloadsMap.clear()
@@ -548,9 +534,6 @@ class DownloadsController internal constructor(
             Log.w(TAG, e) { "Failed to load download ownership" }
         }
     }
-
-    /** Reloads every download and its metadata from the database and cache. */
-    suspend fun refresh() = loadPersistedDownloads()
 
     /**
      * Reloads the profile's downloaded metadata and its rules' targets from the cache (after a watch-state sync),
@@ -979,12 +962,6 @@ class DownloadsController internal constructor(
         return leafDownloads(serverId, grandparentId = id).ifEmpty { leafDownloads(serverId, parentId = id) }
             .filter { it.status in statuses }.map { it.globalKey }
     }
-
-    fun isDownloaded(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.COMPLETED
-
-    fun isDownloading(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.DOWNLOADING
-
-    fun isQueued(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.QUEUED
 
     /** Whether [globalKey] is being expanded into its downloads right now. */
     fun isQueueing(globalKey: String) = globalKey in queueing

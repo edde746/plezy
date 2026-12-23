@@ -357,11 +357,6 @@ internal class DownloadLibraryRepository(private val db: Db) {
     suspend fun getDownloadOwner(profileId: String, globalKey: String): Download_owners? =
         db.read { downloadedMediaQueries.selectOwner(profileId, globalKey).executeAsOneOrNull() }
 
-    /** Removes every owner row and sync rule link, marking every rule's links as not built yet. */
-    suspend fun clearAllDownloadOwners() {
-        db.write { clearOwners() }
-    }
-
     private fun Tx.clearOwners() {
         val m = q.downloadedMediaQueries
         m.deleteAllSyncRuleLinks()
@@ -489,17 +484,9 @@ internal class DownloadLibraryRepository(private val db: Db) {
      */
     suspend fun detachDownloadsForLogout() {
         db.write {
-            transferPlexDownloads { false }
+            transferPlexDownloads()
             clearOwners()
         }
-    }
-
-    /**
-     * The Plex half of [detachDownloadsForLogout] on its own, owners kept: every Plex download moves to its server's
-     * transfer scope with its sanitized metadata. [isPlexServer] names further servers known to be Plex (a live client).
-     */
-    suspend fun preparePlexMetadataForLogoutTransfer(isPlexServer: (String) -> Boolean) {
-        db.write { transferPlexDownloads(isPlexServer) }
     }
 
     /** Moves [profileId]'s Plex downloads in a transfer scope into its own scope ([adoptLegacyDownloadsForProfile]'s last step). */
@@ -508,7 +495,7 @@ internal class DownloadLibraryRepository(private val db: Db) {
         db.write { adoptTransferredPlexMetadata(profileId) }
     }
 
-    private fun Tx.transferPlexDownloads(isPlexServer: (String) -> Boolean) {
+    private fun Tx.transferPlexDownloads() {
         val m = q.downloadedMediaQueries
         val connections = m.selectConnectionIdentities().executeAsList()
         val validity = OwnerValidity(m.selectLocalProfileIds().executeAsList().toSet(), connections.mapTo(mutableSetOf()) { it.id })
@@ -520,7 +507,7 @@ internal class DownloadLibraryRepository(private val db: Db) {
             val isPlex = rowScope != null ||
                 row.client_scope_id?.let(PlexTransferScopeId::tryParse) != null ||
                 owners.any { it.backend == PLEX || it.client_scope_id?.let(PlexProfileScopeId::tryParse) != null } ||
-                row.server_id in plexServers || isPlexServer(row.server_id)
+                row.server_id in plexServers
             if (!isPlex) continue
             val server = ServerId(row.server_id)
             val sources = linkedSetOf<String>()

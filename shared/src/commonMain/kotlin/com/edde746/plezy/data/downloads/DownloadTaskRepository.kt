@@ -32,9 +32,6 @@ internal class DownloadTaskRepository(private val db: Db) {
     /** Every task, in the order they were enqueued. */
     suspend fun all(): List<StoredTask> = db.read { downloadQueries.selectAll().executeAsList().map { it.toModel() } }
 
-    /** The sequence the next enqueued task takes. */
-    suspend fun nextSequence(): Long = db.read { downloadQueries.nextSequence().executeAsOne() }
-
     /** Writes [stored] whole, as a new row or over the task's. */
     suspend fun save(stored: StoredTask) {
         db.write { q.downloadQueries.upsert(stored.toRow()) }

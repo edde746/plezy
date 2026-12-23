@@ -142,7 +142,7 @@ internal class ControllerHarness(
     /** Loads the stored downloads as a start does: the manager's startup recovery, then the controller's reload. */
     suspend fun load() {
         recover()
-        controller.refresh()
+        controller.loadPersistedDownloads()
     }
 
     /**
@@ -175,7 +175,7 @@ internal class ControllerHarness(
             }
         }
         dms.pin(metadata.values)
-        controller.refresh()
+        controller.loadPersistedDownloads()
         for (key in downloads.keys - owned) if (key in metadata) controller.deleteDownload(key)
     }
 
