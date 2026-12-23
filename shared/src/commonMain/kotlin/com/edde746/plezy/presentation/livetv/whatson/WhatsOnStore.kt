@@ -66,6 +66,8 @@ class WhatsOnStore(
     /** Each row's entries, by row id, in item order. */
     private var entries: Map<String, List<LiveTvHubEntry>> = emptyMap()
 
+    private var loads = 0
+
     private val mutableState = MutableStateFlow(WhatsOnUiState())
     val state: StateFlow<WhatsOnUiState> = mutableState.asStateFlow()
 
@@ -151,6 +153,7 @@ class WhatsOnStore(
 
     private suspend fun load() {
         if (state.value.hubs.isEmpty()) update { it.copy(loading = true) }
+        val load = ++loads
         val hubs = mutableListOf<MediaHub>()
         val loaded = LinkedHashMap<String, List<LiveTvHubEntry>>()
         var answered = false
@@ -179,6 +182,8 @@ class WhatsOnStore(
                 )
             }
         }
+        // A later load knows the servers better.
+        if (load != loads) return
         val error = failure
         if (error != null && !answered) {
             // Nothing replaces what shows: the rows stay, or the error shows with none.

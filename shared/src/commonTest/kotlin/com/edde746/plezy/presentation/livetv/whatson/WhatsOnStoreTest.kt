@@ -18,6 +18,7 @@ import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -105,6 +106,21 @@ class WhatsOnStoreTest {
         assertNull(store.state.value.emptyText)
         store.tap(store.state.value.hubs.single().id, 0)
         assertEquals(1, launches.size, "the kept rows still open")
+    }
+
+    @Test
+    fun anOlderLoadAnsweringLastReplacesNothing() = runTest {
+        val first = CompletableDeferred<List<LiveTvHub>>()
+        plexTv.hubs = { first.await() }
+        val store = open()
+        plexTv.hubs = { listOf(LiveTvHub("New", "hub-new", listOf(entry("Pilot", MediaKind.EPISODE, NOW - 600)))) }
+        store.reload()
+        runCurrent()
+        first.complete(listOf(LiveTvHub("Old", "hub-old", listOf(entry("Film", MediaKind.MOVIE, NOW + 3_600)))))
+        runCurrent()
+        assertEquals(listOf("New"), store.state.value.hubs.map { it.title })
+        store.tap(store.state.value.hubs.single().id, 0)
+        assertEquals(1, launches.size)
     }
 
     @Test
