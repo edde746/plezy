@@ -10,16 +10,6 @@ import AppKit
 /// opens; Theme → Light repainting the app's background; Library Density changing the Libraries grid's cards. On
 /// Apple TV everything goes through the remote, and focus comes back to the hub row that opened a page.
 final class SettingsTourTests: PlezyUITestCase {
-    /// The test server: the Mac reaches it through a loopback tunnel, the simulators over the network.
-    private var server: String {
-        if let given = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"], !given.isEmpty { return given }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     private var platform: String {
         #if os(macOS)
         "mac"
@@ -38,7 +28,7 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Starts a session on `destination` in `theme` and waits for `screen`.
     private func open(_ destination: String, screen: String, theme: String = "dark") {
-        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-open", destination, "--dev-server", server])
+        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-open", destination, "--dev-server", Self.testServer])
         require(screen, timeout: 90, "the \(destination) screen")
         // The first frames fade in: the shots and pixel reads that follow have no element to wait on.
         Thread.sleep(forTimeInterval: 2)
@@ -181,12 +171,12 @@ final class SettingsTourTests: PlezyUITestCase {
     /// profile card, no rows arriving above them), Manage Libraries among them from the start.
     func testHubRowsKeepTheirPlacesWhileTheSessionLoads() throws {
         let data = ["--dev-data", "hubrows\(Int(Date().timeIntervalSince1970))"]
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.row.general", timeout: 90, "the first launch's hub")
         // Its sign-in made the profile and stored its connection.
         sleep(8)
         app.terminate()
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.screen", timeout: 90, "the settings screen")
         let ids: Set<String> = ["settings.profile.switch", "settings.row.general", "settings.row.manage_libraries", "settings.row.services",
                                 "settings.row.add_connection", "settings.row.profiles", "settings.row.account_preferences", "settings.row.logout"]
@@ -249,7 +239,7 @@ final class SettingsTourTests: PlezyUITestCase {
     /// App Store's iPhone, iPad and Apple TV builds (the test build's flavor; Apple TV in every build) sell the perks,
     /// so the Supporter tile leads the hub; the Mac's DMG gives them free and links to donations instead.
     func testSupporterTileFollowsTheBuild() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", server, "--dev-supporter", "build"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", Self.testServer, "--dev-supporter", "build"])
         require("settings.screen", timeout: 90, "the settings screen")
         let general = require("settings.row.general", "the hub's General row")
         // The hidden tile must not turn up while the hub settles.
@@ -268,7 +258,7 @@ final class SettingsTourTests: PlezyUITestCase {
     /// In a build that sells it (`--dev-supporter iap`), the hub's top tile names the purchase, the Theme & Icon Pack,
     /// and opens its sheet.
     func testSupporterTileOpensTheThemeAndIconPack() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", server, "--dev-supporter", "iap"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", Self.testServer, "--dev-supporter", "iap"])
         require("settings.screen", timeout: 90, "the settings screen")
         let tile = require("settings.supporter", "the hub's Supporter tile")
         _ = waitUntil(5) { tile.label.contains("Theme & Icon Pack") }
@@ -320,7 +310,7 @@ final class SettingsTourTests: PlezyUITestCase {
         ]
         for (language, value) in immediate.sorted(by: { $0.key < $1.key }) {
             launchDev(settings: ["theme_mode=dark"], languages: [language], arguments: [
-                "--dev-open", "settings", "--dev-server", server, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
+                "--dev-open", "settings", "--dev-server", Self.testServer, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
             ])
             require("settings.screen", timeout: 90, "the settings screen in \(language)")
             let playback = reveal("settings.row.playback")
@@ -747,7 +737,7 @@ final class SettingsTourTests: PlezyUITestCase {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPhone has no sidebar") }
         turn(to: .landscapeLeft)
         #endif
-        launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", Self.testServer])
         require("home.screen", timeout: 90, "Home")
         let library = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nav.library.'")).firstMatch
         XCTAssertTrue(hittable(library, within: 20), "the sidebar shows from the start")

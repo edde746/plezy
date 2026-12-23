@@ -1,8 +1,8 @@
 import XCTest
 
 /// The player's controls and each of its menus and sheets, shot over a test server's episode: a `--dev` session signed
-/// in with `PLEZY_SERVER` (`--dev-server`'s `<kind>=<user>:<password>@<url>`) playing `PLEZY_PLAY` (`--dev-play`'s
-/// `<server>:<item>`, percent-encoded so a title's spaces survive the run's environment). Skipped without them.
+/// in to the test server playing `PLEZY_PLAY` (`--dev-play`'s
+/// `<server>:<item>`, percent-encoded so a title's spaces survive the run's environment). Skipped without it.
 ///
 /// iPhone, iPad and the Mac: the audio and subtitle buttons open native menus listing the track playing, the audio's
 /// with the audio settings after its sync; the options button (`player.more`) a native menu with the speed, version and
@@ -108,10 +108,10 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// In German the audio menu's entries keep the German strings' own casing: title case is for English alone.
     func testGermanMenuEntriesKeepTheirCasing() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
-        launchDev(languages: ["de"], arguments: ["--dev-server", server, "--dev-play", play])
+        launchDev(languages: ["de"], arguments: ["--dev-server", Self.testServer, "--dev-play", play])
         require("player.video", timeout: 90, "the player opening on \(play)")
         sleep(8)
         raiseControls()
@@ -152,7 +152,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
     #if os(iOS)
     /// On a slow server a quality pick shows the player loading at once, and a second pick made while the first switch
     /// still resolves replaces it: once the new stream is up, the second is the quality checked. Runs with
-    /// `PLEZY_SLOW_SERVER` set, `PLEZY_SERVER` through a proxy that holds each request a few seconds and `PLEZY_PLAY` an
+    /// `PLEZY_SLOW_SERVER` set, `PLEZY_DEV_SERVER` through a proxy that holds each request a few seconds and `PLEZY_PLAY` an
     /// item whose menu offers 240p and 320p (Codec Remux); skipped otherwise, since on a fast server the first switch is
     /// over before the second pick.
     func testAQualityPickedWhileAnotherResolvesReplacesIt() throws {
@@ -259,11 +259,11 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// left and its extension in German units.
     func testSleepTimerBannerInGerman() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
         // openPlayer's checks read the English play/pause label: this test opens the player itself.
-        launchDev(languages: ["de"], arguments: ["--dev-server", server, "--dev-play", play])
+        launchDev(languages: ["de"], arguments: ["--dev-server", Self.testServer, "--dev-play", play])
         require("player.video", timeout: 90, "the player opening on \(play)")
         sleep(5)
         raiseControls()
@@ -551,13 +551,13 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// no frame has come (`player.state`'s firstFrame), the loading line over it, for as long as none comes.
     func testSurfaceStaysBlackUntilTheFirstFrame() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
-        launchDev(arguments: ["--dev-server", server, "--dev-play", play, "-mpvOption", "vd-lavc-skipframe=all"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", play, "-mpvOption", "vd-lavc-skipframe=all"])
         require("player.video", timeout: 90, "the player opening on \(play)")
         // Past the player's opening transition, and long after a frame would have come.
         sleep(6)
@@ -623,12 +623,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// while it is down, and the press pauses the video as it lifts.
     func testAControlHeldPastTheTimerActsAsItLifts() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
         // The player holds landscape on a phone: the device turned to match.
         if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
-        launchDev(arguments: ["--dev-server", server, "--dev-play", play])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", play])
         require("player.video", timeout: 90, "the player opening on \(play)")
         if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
         raiseControls()
@@ -779,10 +779,10 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// Opens the player on `PLEZY_PLAY` and waits for its first frame, playing.
     private func openPlaying() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
-        launchDev(arguments: ["--dev-server", server, "--dev-play", play])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", play])
         require("player.video", timeout: 90, "the player opening on \(play)")
         if !waitUntil(30, { self.state("firstFrame") == "true" }) { return fail("no first frame: \(stateReading)") }
         _ = waitUntil(10) { (self.enginePosition() ?? 0) >= 3 }
@@ -843,10 +843,10 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// Escape leaves it.
     func testEscapeLeavesThePlayerWhileOpening() throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
-        launchDev(arguments: ["--dev-server", server, "--dev-play", play, "-mpvOption", "vd-lavc-skipframe=all"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", play, "-mpvOption", "vd-lavc-skipframe=all"])
         require("player.video", timeout: 90, "the player opening on \(play)")
         sleep(3)
         if state("firstFrame") != "false" { return fail("a first frame came with no frame decoded: \(stateReading)") }
@@ -954,14 +954,14 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// and the server's extras (chapters, markers, thumbnails), pauses and shoots the controls.
     private func openPlayer(settings: [String] = [], arguments: [String] = []) throws {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and PLEZY_PLAY name the server and the item to play")
+        guard let play = env["PLEZY_PLAY"]?.removingPercentEncoding else {
+            throw XCTSkip("PLEZY_PLAY names the item to play")
         }
         #if os(iOS)
         // The player holds landscape on a phone: the device turned to match, so the shots come out upright.
         if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
-        launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-play", play] + arguments)
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-play", play] + arguments)
         require("player.video", timeout: 90, "the player opening on \(play)")
         // The first frame and the server's extras (chapters, markers, thumbnails) come in; the extras signal nothing.
         sleep(8)

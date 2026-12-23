@@ -6,8 +6,8 @@ import XCTest
 final class MusicRemoteTests: PlezyUITestCase {
     /// Two tracks of the test Plex server's Sine Album (unclaimed: no token).
     private static let tracks = [
-        "http://192.168.0.15:32400/library/parts/121/1793975694/file.flac",
-        "http://192.168.0.15:32400/library/parts/122/1793975694/file.flac",
+        "\(testPlex)/library/parts/121/1793975694/file.flac",
+        "\(testPlex)/library/parts/122/1793975694/file.flac",
     ]
 
     func testPlayPauseOffThePlayerTogglesTheMusic() {

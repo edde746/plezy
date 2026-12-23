@@ -8,25 +8,14 @@ import XCTest
 /// - Downloads opened as the app starts signed in to a server: titled, it answers its menus, and iPad's and the Mac's
 ///   sidebar has its row; Home's Downloads chip opens it (on iPhone its tab, in the bar from the start, selected then);
 ///   Libraries' view menu lists no Downloads; a session started offline lands on it;
-/// - a movie and a season downloaded from the dev Jellyfin server (`--dev-download`, `PLEZY_JELLYFIN` overriding the
-///   server's address; `_` stands for a space in its titles) shown completed in Manage's tree, the show opened down to
-///   its episodes, and in the Movies and TV Shows tabs (TV Shows also grouped by Episodes); then the device offline (the
-///   session's `offline` switch: the network reported gone and every request of the app failing) with its downloads
-///   still there, its episodes, and back online;
+/// - a movie and a season downloaded from the test Jellyfin server (`--dev-download`; `_` stands for a space in its
+///   titles) shown completed in Manage's tree, the show opened down to its episodes, and in the Movies and TV Shows
+///   tabs (TV Shows also grouped by Episodes); then the device offline (the session's `offline` switch: the network
+///   reported gone and every request of the app failing) with its downloads still there, its episodes, and back online;
 /// - a codec sample downloaded, then played offline, its timeline previewed from the thumbnails saved with it (iPhone,
 ///   iPad);
 /// - Settings' Downloads section: the Mac's location row and its dialog, no location row on iPhone and iPad.
 final class DownloadsTests: PlezyUITestCase {
-    /// The dev Jellyfin server: the Mac reaches it on its own loopback (a tunnel), a simulator at its LAN address.
-    private var server: String {
-        if let address = ProcessInfo.processInfo.environment["PLEZY_JELLYFIN"] { return address }
-        #if os(macOS)
-        return "http://127.0.0.1:28096"
-        #else
-        return "http://192.168.0.15:28096"
-        #endif
-    }
-
     /// The movie (a 30-s film) and the season (three episodes) the download test takes from the dev server.
     private let movie = "Maestro Movie"
     private let show = "Maestro Show"
@@ -97,7 +86,7 @@ final class DownloadsTests: PlezyUITestCase {
         #endif
         launchDev(
             settings: pad ? ["always_keep_sidebar_open=true"] : [],
-            arguments: ["--dev-open", "downloads", "--dev-server", "jellyfin=maestro:maestro@\(server)"]
+            arguments: ["--dev-open", "downloads", "--dev-server", Self.testServer]
         )
         opened()
         XCTAssertFalse(element("downloads.title").exists, "the page's header row starts with its view menu, under no title")
@@ -122,7 +111,7 @@ final class DownloadsTests: PlezyUITestCase {
 
     /// Libraries' view menu lists the library's tabs alone: Downloads is a destination of its own.
     func testLibrariesViewMenuHasNoDownloads() {
-        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", "jellyfin=maestro:maestro@\(server)"])
+        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", Self.testServer])
         require("libraries.screen", timeout: 60, "Libraries")
         let steps = LibrarySteps(test: self)
         steps.pickLibrary("Movies")
@@ -179,7 +168,7 @@ final class DownloadsTests: PlezyUITestCase {
     func testDownloadedThenOffline() {
         launchDev(arguments: [
             "--dev-open", "downloads",
-            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-server", Self.testServer,
             "--dev-download", movie.replacingOccurrences(of: " ", with: "_"),
             "--dev-download", "\(show)/\(season)".replacingOccurrences(of: " ", with: "_"),
         ])
@@ -283,7 +272,7 @@ final class DownloadsTests: PlezyUITestCase {
     func testOfflineDetailShowsDownloadedArtwork() {
         launchDev(arguments: [
             "--dev-open", "downloads",
-            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-server", Self.testServer,
             "--dev-download", movie.replacingOccurrences(of: " ", with: "_"),
         ])
         opened()
@@ -325,7 +314,7 @@ final class DownloadsTests: PlezyUITestCase {
         let sample = "Codec H264 SDR"
         launchDev(arguments: [
             "--dev-open", "downloads",
-            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-server", Self.testServer,
             "--dev-download", sample.replacingOccurrences(of: " ", with: "_"),
             "-timelinePreview", "0.4",
         ])

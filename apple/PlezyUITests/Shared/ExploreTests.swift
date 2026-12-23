@@ -1,21 +1,13 @@
 import XCTest
 
-/// Explore over a Seerr instance (`--dev-seerr`, the fake Seerr at `PLEZY_SEERR_URL`, else the default: on the Mac
-/// through its loopback): its header row (the search field and Refresh; Apple TV: Search and Refresh, reachable from the
-/// shelves) over its shelves, a shelf's View all as a grid, an available title's detail (Available in its stats, the
-/// title or its logo), then (not on Apple TV) the requestable movie Unrequested Utopia requested through the request
-/// sheet, which the detail then shows as requested and the instance records. The test takes a run of its own on the
-/// fake (its `/run/<id>`), which starts from the fixtures: the movie is requestable, and other test runs sharing the
-/// fake neither see nor undo the request.
+/// Explore over a Seerr instance (`--dev-seerr`, the fake Seerr): its header row (the search field and Refresh; Apple
+/// TV: Search and Refresh, reachable from the shelves) over its shelves, a shelf's View all as a grid, an available
+/// title's detail (Available in its stats, the title or its logo), then (not on Apple TV) the requestable movie
+/// Unrequested Utopia requested through the request sheet, which the detail then shows as requested and the instance
+/// records. The test takes a run of its own on the fake (its `/run/<id>`), which starts from the fixtures: the movie is
+/// requestable, and other test runs sharing the fake neither see nor undo the request.
 final class ExploreTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac's test runs reach the test servers through tunnels on its loopback: an app started there unattended gets
-    // no local network access, and a development launch whose Seerr it can't reach ends before it shows a window.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-    private let seerrUrl = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://\(ExploreTests.host):28099")/run/\(UUID().uuidString)"
+    private let seerrUrl = "\(testSeerr)/run/\(UUID().uuidString)"
 
     func testRequestFromExplore() throws {
         launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
@@ -223,7 +215,7 @@ final class ExploreTests: PlezyUITestCase {
     /// text in the theme's muted colour) read at least 4.5:1 on the page.
     func testCatalogFactsReadInTheLightTheme() throws {
         launchDev(settings: ["theme_mode=light"], arguments: [
-            "--dev-open", "explore", "--dev-server", "jellyfin=maestro:maestro@http://\(Self.host):28096",
+            "--dev-open", "explore", "--dev-server", Self.testServer,
             "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)",
         ])
         require("explore.screen", timeout: 60, "Explore")
@@ -250,9 +242,9 @@ final class ExploreTests: PlezyUITestCase {
     /// copy of it in its library section, a row that opens the copy's own detail.
     func testLibraryCopiesOnCatalogDetail() throws {
         launchDev(arguments: [
-            "--dev-open", "explore", "--dev-server", "jellyfin=maestro:maestro@http://\(Self.host):28096",
+            "--dev-open", "explore", "--dev-server", Self.testServer,
             "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)",
-            "--dev-trackers", "http://\(Self.host):28100/run/\(UUID().uuidString)", "--dev-trackers-connected",
+            "--dev-trackers", "\(Self.testTrackers)/run/\(UUID().uuidString)", "--dev-trackers-connected",
         ])
         require("explore.screen", timeout: 60, "Explore")
         let source = require("explore.source", timeout: 30, "the source switcher")

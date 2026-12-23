@@ -3,22 +3,12 @@ import XCTest
 /// Back on a show's page or Home from its episode played into the credits, the next episode is offered: the page's Play
 /// names it, Home's Continue Watching holds it.
 final class ShowNextEpisodeTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     /// Pattern Report's Part 21 (1751 s, Part 22 after it) on the test server.
     private static let part21 = "37004f2a0f04984c4f8f8874f62fa2b8"
 
     func testBackFromTheCreditsOffersTheNextEpisode() {
         launchDev(
-            arguments: ["--dev-server", Self.server, "--dev-open-item", "Pattern_Report", "--dev-play", "jellyfin:\(Self.part21)"],
+            arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Pattern_Report", "--dev-play", "jellyfin:\(Self.part21)"],
             playFrom: 1650
         )
         require("player.video", timeout: 90, "the episode playing in its credits")
@@ -34,7 +24,7 @@ final class ShowNextEpisodeTests: PlezyUITestCase {
 
     /// Back on Home from an episode played into the credits, Continue Watching offers the show's next episode.
     func testHomeAfterTheCreditsOffersTheNextEpisode() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-play", "jellyfin:\(Self.part21)"], playFrom: 1650)
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", "jellyfin:\(Self.part21)"], playFrom: 1650)
         require("player.video", timeout: 90, "the episode playing in its credits")
         sleep(8)
         shot("playing in the credits")

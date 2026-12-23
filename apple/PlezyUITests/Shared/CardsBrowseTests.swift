@@ -10,20 +10,8 @@ import XCTest
 /// the Mac underlines a link under the pointer); a library's and Search's list rows (the metadata line, Search's
 /// source line); the hub headers' "N results" over the fake Seerr's Explore shelves and a catalog detail's stats.
 final class CardsBrowseTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac runs reach the test servers through loopback tunnels: the local network needs a prompt answered.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://\(host):28096" : value
-    }
-
     private func launch(_ destination: String, settings: [String] = [], extra: [String] = []) {
-        launchDev(settings: settings, arguments: ["--dev-server", Self.server, "--dev-open", destination] + extra)
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-open", destination] + extra)
     }
 
     // MARK: - Cards
@@ -107,7 +95,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// Explore over the fake Seerr: the shelves' headers count their results (not on Apple TV's rail), and a catalog
     /// detail's stats line shows its rating and votes but not the availability that Request shows in its place.
     func testExploreHeadersAndCatalogStats() {
-        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@http://\(Self.host):28099"])
+        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
         // Lets the shelves' artwork load before the shot; nothing signals it.
@@ -142,7 +130,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// while the second match pass (the full details' wider lookup) refreshes the list, opens the library's detail on
     /// Select, and has focus again once Menu comes back from it.
     func testTvLibraryCopiesTakeAndKeepFocus() {
-        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@http://\(Self.host):28099"])
+        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
         require("hub.explore:seerr:popularMovies", timeout: 60, "the Popular Movies shelf")
         // The focus engine drops presses made before the screen settles its focus.
         sleep(3)
@@ -253,7 +241,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// Puts the test server's two Continue Watching items back as its seed leaves them (Maestro Episode 2 at 70 s,
     /// Resume Movie at 90 s, in progress): other runs play or mark them watched, and the episode card needs both.
     private func restoreContinueWatching() {
-        let base = "http://\(Self.host):28096"
+        let base = Self.testJellyfin
         let client = "MediaBrowser Client=\"Plezy UI tests\", Device=\"ui-tests\", DeviceId=\"plezy-ui-tests\", Version=\"1\""
         guard let auth = jellyfin("POST", "\(base)/Users/AuthenticateByName", client: client, token: nil,
                                   body: ["Username": "maestro", "Pw": "maestro"]),

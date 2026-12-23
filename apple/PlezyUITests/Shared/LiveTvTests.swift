@@ -2,24 +2,12 @@ import XCTest
 
 /// Live TV against the Jellyfin test server (`--dev-server`, its three M3U/XMLTV channels): the guide, a focused
 /// program (Apple TV: the remote's presses), the program details sheet, the Recordings tab and its rules, the reorder
-/// favourites sheet and a show's schedule, each kept as a screenshot. The server's address and account are
-/// `PLEZY_LIVETV_SERVER`'s (`jellyfin=<user>:<password>@<url>`), else the default test server; what a test adds there
-/// (favourites, a recording rule) its teardown takes away through the server's API.
+/// favourites sheet and a show's schedule, each kept as a screenshot; what a test adds there (favourites, a recording
+/// rule) its teardown takes away through the server's API.
 final class LiveTvTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_LIVETV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        // The Mac app gets no local network access unattended: the test server comes through a loopback tunnel.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     /// Starts a dev session signed in to the test server on Live TV and waits for its guide.
     private func openGuide() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv"])
         require("livetv.screen", timeout: 90, "the Live TV screen")
         // The guide's channels, then the first channel's blocks.
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels")
@@ -31,8 +19,8 @@ final class LiveTvTests: PlezyUITestCase {
 
     /// The guide shows its spinner alone until its programs are in (the test's proxy holds them), then its grid.
     func testGuideShowsASpinnerUntilItsPrograms() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -42,7 +30,7 @@ final class LiveTvTests: PlezyUITestCase {
             proxy.stop()
         }
         proxy.hold(path: "/LiveTv/Programs")
-        launchDev(arguments: ["--dev-server", proxy.server(for: Self.server), "--dev-open", "live_tv"])
+        launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "live_tv"])
         if proxy.heldPath(within: 90) == nil { fail("the guide asked for no programs") }
         _ = element("livetv.guide.loading").exists(within: 10)
         shot("livetv loading")
@@ -295,7 +283,7 @@ final class LiveTvTests: PlezyUITestCase {
     /// the reopened sheet keep the new order; both removed in the sheet, which closes with the last, then all channels
     /// shown again.
     func testReorderFavorites() throws {
-        let api = try JellyfinApi(server: Self.server)
+        let api = try JellyfinApi(server: Self.testServer)
         let favoritesBefore = try api.favoriteChannels()
         addTeardownBlock {
             XCTAssertNoThrow(try api.favoriteChannels().subtracting(favoritesBefore).forEach { try api.setFavorite($0, false) }, "the favourites taken off")
@@ -396,7 +384,7 @@ final class LiveTvTests: PlezyUITestCase {
     /// asks and removes it ("Recording rule deleted", gone from the server). The show is one not on now, so that the
     /// rule starts no recording, and one no rule records yet, so that Recordings lists its rule alone under its title.
     func testEditRule() throws {
-        let api = try JellyfinApi(server: Self.server)
+        let api = try JellyfinApi(server: Self.testServer)
         let before = try api.seriesTimers()
         let rulesBefore = before.map(\.id)
         let show = try api.seriesNotAiringNow(excluding: Set(before.map(\.name)))
@@ -407,7 +395,7 @@ final class LiveTvTests: PlezyUITestCase {
             XCTAssertNoThrow(try added().forEach { try api.deleteSeriesTimer($0.id) }, "the rule deleted")
             XCTAssertEqual(try added().count, 0, "no rule left on the server")
         }
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-open-show-schedule", show])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv", "--dev-open-show-schedule", show])
         let record = require("livetv.schedule.record", timeout: 90, "Record show in the schedule of \(show)")
         // The airings come in and take focus.
         require("livetv.schedule.row.0", timeout: 30, "the schedule's airings")
@@ -524,18 +512,18 @@ final class LiveTvTests: PlezyUITestCase {
         #if os(tvOS)
         throw XCTSkip("the guide's later airings are reached by taps here; the stores' tests cover the waits")
         #else
-        let api = try JellyfinApi(server: Self.server)
+        let api = try JellyfinApi(server: Self.testServer)
         let timersBefore = try api.timers()
         let rulesBefore = try api.seriesTimers().map(\.id)
         addTeardownBlock {
             XCTAssertNoThrow(try api.timers().filter { !timersBefore.contains($0) }.forEach { try api.deleteTimer($0) }, "the recording cancelled")
             XCTAssertNoThrow(try api.seriesTimers().filter { !rulesBefore.contains($0.id) }.forEach { try api.deleteSeriesTimer($0.id) }, "the rule deleted")
         }
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
-        launchDev(arguments: ["--dev-server", proxy.server(for: Self.server), "--dev-open", "live_tv"])
+        launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "live_tv"])
         require("livetv.guide.channel.0", timeout: 90, "the guide's channels")
         let programs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'livetv.guide.program.0.'"))
         if !programs.firstMatch.exists(within: 30) { fail("the guide's programs") }
@@ -587,7 +575,7 @@ final class LiveTvTests: PlezyUITestCase {
     /// The guide whose airings couldn't load (`--dev-fail-live-tv guide`: its first request fails as an unreachable
     /// server) says so with Retry in the grid's place; Retry loads the guide.
     func testGuideFailureOffersRetry() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-fail-live-tv", "guide"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv", "--dev-fail-live-tv", "guide"])
         // The error is the guide's only content on iPhone and iPad, where it takes the guide's identifier.
         require("state.retry", timeout: 90, "the guide's error with Retry")
         XCTAssertTrue(element("livetv.guide").staticTexts[Self.unreachable].exists, "the guide says the server is unreachable")
@@ -603,8 +591,8 @@ final class LiveTvTests: PlezyUITestCase {
     /// A show's schedule that couldn't load (`--dev-fail-live-tv schedule`) says so with Retry, not that nothing airs;
     /// Retry loads the airings.
     func testShowScheduleFailureOffersRetry() throws {
-        let show = try JellyfinApi(server: Self.server).seriesAiringNow()
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-open-show-schedule", show, "--dev-fail-live-tv", "schedule"])
+        let show = try JellyfinApi(server: Self.testServer).seriesAiringNow()
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv", "--dev-open-show-schedule", show, "--dev-fail-live-tv", "schedule"])
         require("state.retry", timeout: 90, "the schedule's error with Retry")
         XCTAssertTrue(element("livetv.schedule").staticTexts[Self.unreachable].exists, "the schedule says the server is unreachable")
         XCTAssertFalse(element("livetv.schedule.empty").exists, "not the empty state")
@@ -635,8 +623,8 @@ final class LiveTvTests: PlezyUITestCase {
     /// A show's schedule (`--dev-open-show-schedule`, a series on now): its title and airings, Record show reached and
     /// its sheet cancelled, a later airing's details, the airing on now tuned into the player, then Back to Live TV.
     func testShowSchedule() throws {
-        let show = try JellyfinApi(server: Self.server).seriesAiringNow()
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "live_tv", "--dev-open-show-schedule", show])
+        let show = try JellyfinApi(server: Self.testServer).seriesAiringNow()
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv", "--dev-open-show-schedule", show])
         require("livetv.schedule.row.0", timeout: 90, "the schedule's airings of \(show)")
         XCTAssertTrue(app.staticTexts[show].exists, "the show's title")
         let onNow = NSPredicate(format: "identifier BEGINSWITH 'livetv.schedule.row.' AND label CONTAINS 'min left'")

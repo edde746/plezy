@@ -7,21 +7,10 @@ import XCTest
 final class SearchKeysTests: PlezyUITestCase {
     private static let query = "Maestro Show"
 
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     #if os(macOS)
     func testFieldBackAndDown() throws {
         try requireKeyboardNavigation()
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let field = require("search.field", "the search field")
         type(Self.query, into: field)
@@ -56,7 +45,7 @@ final class SearchKeysTests: PlezyUITestCase {
 
     func testReturnSubmitsThenOpensTheResult() throws {
         try requireKeyboardNavigation()
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let field = require("search.field", "the search field")
         field.click()

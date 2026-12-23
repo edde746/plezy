@@ -11,18 +11,8 @@ import XCTest
 /// keyboard navigation on, Tab reaches an episode row and its ⋯, and a season's own extras show in the Extras shelf
 /// while it is picked. Each step is kept as a screenshot.
 final class DetailEpisodesTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     func testSeasonTabsMenuAndEpisodeDownload() {
-        openMaestroShow(as: Self.server)
+        openMaestroShow(as: Self.testServer)
         let tab = require("detail.season.1", timeout: 30, "the show's season chips")
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')")).firstMatch
@@ -74,7 +64,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
     /// Maestro Show has no extras of its own; its Season 2 has the featurette Season Two Gag Reel. Picking Season 2 shows
     /// it in the Extras shelf; picking Season 1 takes the shelf away again.
     func testPickedSeasonShowsItsOwnExtras() {
-        openMaestroShow(as: Self.server)
+        openMaestroShow(as: Self.testServer)
         let seasonTwo = require("detail.season.2", timeout: 30, "the show's season chips")
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')")).firstMatch
@@ -124,7 +114,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
     /// doesn't count), Season 2 none. The chips say so (VoiceOver's value: watched, 33 percent watched, nothing), and
     /// Season 1's follows Maestro Episode 2 marked watched from its row's menu.
     func testSeasonChipsSayHowMuchIsWatched() throws {
-        let records = try WatchRecords.ownAccount(on: Self.server)
+        let records = try WatchRecords.ownAccount(on: Self.testServer)
         addTeardownBlock { try records.removeAccount() }
         try records.set("Behind the Pattern", seconds: 0, played: true, ago: 120)
         try records.set("Maestro Episode 1", seconds: 0, played: true, ago: 60)
@@ -151,7 +141,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
 
     /// Signed in as the server's admin, an episode row's menu offers Edit..., which opens the episode's editor.
     func testEpisodeMenuEditOpensTheEditor() {
-        openMaestroShow(as: Self.server)
+        openMaestroShow(as: Self.testServer)
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')")).firstMatch
         if !row.exists(within: 30) { fail("the show lists no episode") }
@@ -168,12 +158,12 @@ final class DetailEpisodesTests: PlezyUITestCase {
     /// slow one: the run's `DEV_SERVER` behind a proxy that holds writes for seconds), opens the editor at once, loading
     /// in place; the mark still reaches the server. Maestro Episode 3 is unwatched again as the test ends.
     func testEditRightAfterAMarkOpensTheEditorAtOnce() throws {
-        let records = try WatchRecords(server: Self.server)
+        let records = try WatchRecords(server: Self.testServer)
         addTeardownBlock {
             // Unwatched and never played, as the seed has it (a last played date the API can't clear goes to 2001).
             try records.set("Maestro Episode 3", seconds: 0, ago: Date().timeIntervalSince(Date(timeIntervalSince1970: 978_307_200)))
         }
-        openMaestroShow(as: Self.server)
+        openMaestroShow(as: Self.testServer)
         let row = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu') AND label CONTAINS 'Maestro Episode 3'")).firstMatch
         if !row.exists(within: 30) { return fail("the show lists no Maestro Episode 3") }
@@ -206,7 +196,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
     /// reach the edge.
     func testHoldOnARowCutByTheBottomEdgeOpensItsMenu() {
         let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        openMaestroShow(as: Self.server, arguments: UIDevice.current.userInterfaceIdiom == .pad ? largeText : [])
+        openMaestroShow(as: Self.testServer, arguments: UIDevice.current.userInterfaceIdiom == .pad ? largeText : [])
         let rows = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.' AND NOT (identifier ENDSWITH '.menu')"))
         if !rows.firstMatch.exists(within: 30) { return fail("the show lists no episode") }
@@ -250,7 +240,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
     /// press at the bottom of a season chip's target picks the season, at the leading edge of the ⋯'s, beside the row's
     /// Play, the episode's menu opens. As an account of the test's own: a press that misses the ⋯ plays the episode.
     func testShowControlsTakePressesOverTheirTouchTarget() throws {
-        let records = try WatchRecords.ownAccount(on: Self.server)
+        let records = try WatchRecords.ownAccount(on: Self.testServer)
         addTeardownBlock { try records.removeAccount() }
         openMaestroShow(as: records.server)
         let first = require("detail.season.0", timeout: 30, "the show's season chips")
@@ -295,7 +285,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         guard [2, 3].contains(UserDefaults.standard.integer(forKey: "AppleKeyboardUIMode")) else {
             throw XCTSkip("the system's keyboard navigation is off")
         }
-        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", Self.testServer])
         require("libraries.screen", timeout: 90, "Libraries")
         LibrarySteps(test: self).openCard("Maestro Show", in: "Shows")
         require("detail.title", timeout: 30, "Maestro Show's title")
@@ -331,7 +321,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
 
     func testOfflineEpisodeMenuMarksItWatched() {
         launchDev(arguments: [
-            "--dev-open", "downloads", "--dev-server", Self.server, "--dev-download", "Maestro_Show/Season_1/Maestro_Episode_3",
+            "--dev-open", "downloads", "--dev-server", Self.testServer, "--dev-download", "Maestro_Show/Season_1/Maestro_Episode_3",
         ])
         require("downloads.screen", timeout: 60, "the Downloads screen")
         #if os(macOS)
@@ -386,7 +376,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
     }
 
     func testContinueWatchingEpisodeOpensAtItsRow() {
-        launchDev(settings: ["continue_watching_action=details"], arguments: ["--dev-server", Self.server])
+        launchDev(settings: ["continue_watching_action=details"], arguments: ["--dev-server", Self.testServer])
         let hub = require("hub.continue_watching", timeout: 60, "Continue Watching")
         let card = hub.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND (label CONTAINS 'Episode' OR label CONTAINS 'Maestro Show')")).firstMatch

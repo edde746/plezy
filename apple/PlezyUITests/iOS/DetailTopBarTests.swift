@@ -7,14 +7,9 @@ import XCTest
 /// position, as a bar coming with the title would push the page down by its height. A page that fits its window (iPad's
 /// wide layout) doesn't scroll. On a phone also on its side. Each state is kept as a screenshot.
 final class DetailTopBarTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
-
     func testBarNamesThePageOnceItsTitleHasScrolledUnderIt() {
         for theme in ["dark", "light"] {
-            launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-server", Self.server, "--dev-open-item", "Maestro_Show"])
+            launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Maestro_Show"])
             let heading = require("detail.title", timeout: 60, "Maestro Show's title")
             // The backdrop loads over the network.
             sleep(3)
@@ -47,7 +42,7 @@ final class DetailTopBarTests: PlezyUITestCase {
     /// page (beside iOS 27.1's vertical bar a bar coming with the title would push it down by its 58 points). Read from
     /// the window's shots, as the page is drawn.
     func testPageMovesOnlyWithTheDragPastItsTitle() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-item", "Maestro_Show"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Maestro_Show"])
         let heading = require("detail.title", timeout: 60, "Maestro Show's title")
         // The backdrop loads over the network.
         sleep(3)

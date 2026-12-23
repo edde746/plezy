@@ -245,7 +245,7 @@ final class CastReceiverTests: CastTestCase {
     }
 
     func testPromptOverThePlayerAndCastingFrom() {
-        launchDev(settings: ["cast.demo=sender"], arguments: ["--dev-server", Self.server, "--dev-play", Self.play])
+        launchDev(settings: ["cast.demo=sender"], arguments: ["--dev-server", Self.testServer, "--dev-play", Self.play])
         require("player.video", timeout: 90, "the player")
         requirePrompt()
         shot("receiver prompt over the player")
@@ -313,16 +313,6 @@ class CastTestCase: PlezyUITestCase {
     /// Which way the remote moves focus towards a control (`activate`); unused off Apple TV.
     enum Move { case right, left, down }
 
-    static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     /// Maestro Episode 2, whose watch state goes back as it was when the class ends (`launchDev`).
     static var play: String {
         let value = ProcessInfo.processInfo.environment["PLEZY_DEV_PLAY"] ?? ""
@@ -332,7 +322,7 @@ class CastTestCase: PlezyUITestCase {
     /// Starts on Search with `settings`, types Maestro Movie and opens its detail.
     func openMovie(settings: [String]) {
         let title = "Maestro Movie"
-        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type(title)
         let result = app.descendants(matching: .any)

@@ -10,18 +10,9 @@ import XCTest
 /// (their `/run/<id>`), which other test runs sharing the fakes (other platforms, other checkouts) can't reset or write
 /// to.
 final class TrackersTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac's test runs reach the test servers through tunnels on its loopback: an app started there unattended gets
-    // no local network access.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-    private let fakeTrackers = "http://\(TrackersTests.host):28100/run/\(UUID().uuidString)"
-    private static let testServer = "jellyfin=maestro:maestro@http://\(host):28096"
+    private let fakeTrackers = "\(testTrackers)/run/\(UUID().uuidString)"
     private static let fakeUser = "plezy-tester"
-    private nonisolated static let fakeSeerr = "http://\(host):28099"
-    private let seerrAccount = "maestro@plezy.test:maestro@\(TrackersTests.fakeSeerr)/run/\(UUID().uuidString)"
+    private let seerrAccount = "maestro@plezy.test:maestro@\(testSeerr)/run/\(UUID().uuidString)"
 
     /// Settings → Services' Seerr row with the profile signed in to the fake Seerr: its settings (who, how, where), then
     /// Disconnect (asked first) leaves the row not connected, and the row opens the connect form's address step; on
@@ -52,16 +43,16 @@ final class TrackersTests: PlezyUITestCase {
             // The iPad simulator ends the app when typeText switches it to the hardware keyboard while the software one
             // shows: the software keyboard's keys instead.
             if !app.keyboards.firstMatch.exists(within: 10) { fail("the address field opens no keyboard") }
-            tapKeys(Self.fakeSeerr)
+            tapKeys(Self.testSeerr)
             press(require("seerrConnect.continue", "the address step's Continue"))
         } else {
             // Keys typed while the keyboard still slides in are lost ("h:/92.168…").
             if !app.keyboards.firstMatch.exists(within: 10) { fail("the address field opens no keyboard") }
             Thread.sleep(forTimeInterval: 1)
-            field.typeText(Self.fakeSeerr + "\n")
+            field.typeText(Self.testSeerr + "\n")
         }
         #else
-        field.typeText(Self.fakeSeerr + "\n")
+        field.typeText(Self.testSeerr + "\n")
         #endif
         require("seerrConnect.change", timeout: 30, "the instance answers with its sign-in step")
         settledShot("seerr sign in")
@@ -80,7 +71,7 @@ final class TrackersTests: PlezyUITestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "typeText on the iPad simulator ends the app")
         #endif
         let run = UUID().uuidString
-        let address = "\(Self.fakeSeerr)/run/\(run)"
+        let address = "\(Self.testSeerr)/run/\(run)"
         launchDev(arguments: ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.screen", timeout: 60, "Settings")
         openServices()
@@ -112,7 +103,7 @@ final class TrackersTests: PlezyUITestCase {
         require("settings.screen", timeout: 60, "Settings")
         openServices()
         select("settings.seerr", "Services lists Seerr")
-        typeAtOnce("\(Self.fakeSeerr)/run/\(UUID().uuidString)\n", into: require("seerrConnect.url", "the connect form asks for the address"))
+        typeAtOnce("\(Self.testSeerr)/run/\(UUID().uuidString)\n", into: require("seerrConnect.url", "the connect form asks for the address"))
         require("seerrConnect.change", timeout: 30, "the instance answers with its sign-in step")
         press(require("seerrConnect.method.local", "the instance offers its local sign-in"))
         let identifier = require("seerrConnect.identifier", "the local sign-in's email")
