@@ -5,6 +5,7 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.catalog.matching.WatchlistCandidate
+import com.edde746.plezy.catalog.matching.settleWatchlist
 import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
@@ -217,22 +218,13 @@ class DetailWatchlistStore internal constructor(
             try {
                 // The change goes ahead when the screen is left meanwhile.
                 withContext(NonCancellable) {
-                    var bound: WatchlistCandidate? = null
-                    var applied: Boolean? = null
-                    while (true) {
-                        // Each request goes through the source bound now; none while it is being looked up or gone.
-                        val current = found.firstOrNull { it.source.id == id } ?: break
-                        if (current != bound) {
-                            bound = current
-                            applied = null
-                            if (current.isMember() == null) current.source.ensureWatchlistLoaded()
-                            continue
-                        }
-                        val target = wanted.getValue(id)
-                        if (target == applied) break
-                        if ((current.isMember() ?: !target) != target) candidates.mutateWatchlistMembership(kind, current, target)
-                        applied = target
-                    }
+                    settleWatchlist(
+                        kind,
+                        // The source bound now; none while it is being looked up or gone.
+                        bound = { found.firstOrNull { it.source.id == id } },
+                        wanted = { wanted.getValue(id) },
+                        send = { current, target -> candidates.mutateWatchlistMembership(kind, current, target) },
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e

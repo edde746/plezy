@@ -1,6 +1,8 @@
 package com.edde746.plezy.presentation.catalog
 
 import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.matching.WatchlistCandidate
+import com.edde746.plezy.catalog.matching.settleWatchlist
 import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.catalog.youTubeAppUrl
 import com.edde746.plezy.log.Log
@@ -96,17 +98,9 @@ class CatalogItemMenu(
         wanted[key] = add
         if (running) return null
         return try {
-            if (source.isOnWatchlist(item.kind, item.ids) == null) source.ensureWatchlistLoaded()
-            var applied: Boolean? = null
-            while (true) {
-                val target = wanted.getValue(key)
-                if (target == applied) break
-                if ((source.isOnWatchlist(item.kind, item.ids) ?: !target) != target) {
-                    if (target) source.addToWatchlist(item.kind, item.ids) else source.removeFromWatchlist(item.kind, item.ids)
-                }
-                applied = target
-            }
-            if (applied == true) T.explore.addedToWatchlist else T.explore.removedFromWatchlist
+            val candidate = WatchlistCandidate(source, item.ids)
+            settleWatchlist(item.kind, bound = { candidate }, wanted = { wanted.getValue(key) })
+            if (wanted.getValue(key)) T.explore.addedToWatchlist else T.explore.removedFromWatchlist
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

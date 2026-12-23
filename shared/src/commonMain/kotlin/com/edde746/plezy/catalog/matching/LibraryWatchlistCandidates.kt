@@ -20,7 +20,39 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val TAG = "WatchlistCandidates"
 
 /** A watchlist-capable catalog source paired with a library item's ids in that source's terms. */
-data class WatchlistCandidate(val source: CatalogSource, val ids: CatalogItemIds)
+data class WatchlistCandidate(val source: CatalogSource, val ids: CatalogItemIds) {
+    suspend fun send(kind: MediaKind, add: Boolean) {
+        if (add) source.addToWatchlist(kind, ids) else source.removeFromWatchlist(kind, ids)
+    }
+}
+
+/**
+ * Has a title of [kind] end on its watchlist or off it, as [wanted] says; that may change meanwhile, and the title ends
+ * as it says last. Each request ([send]) goes through what [bound] gives then, none once it gives null. An unknown
+ * membership loads first; still unknown, the change is sent as asked.
+ */
+suspend fun settleWatchlist(
+    kind: MediaKind,
+    bound: () -> WatchlistCandidate?,
+    wanted: () -> Boolean,
+    send: suspend (WatchlistCandidate, Boolean) -> Unit = { candidate, add -> candidate.send(kind, add) },
+) {
+    var current: WatchlistCandidate? = null
+    var applied: Boolean? = null
+    while (true) {
+        val now = bound() ?: return
+        if (now != current) {
+            current = now
+            applied = null
+            if (now.source.isOnWatchlist(kind, now.ids) == null) now.source.ensureWatchlistLoaded()
+            continue
+        }
+        val target = wanted()
+        if (target == applied) return
+        if ((now.source.isOnWatchlist(kind, now.ids) ?: !target) != target) send(now, target)
+        applied = target
+    }
+}
 
 /**
  * Which of [sources] can hold library item [itemId] on their watchlist, with the ids each needs for membership and
@@ -154,11 +186,7 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
         }
         try {
             previous?.done?.join()
-            if (add) {
-                candidate.source.addToWatchlist(kind, candidate.ids)
-            } else {
-                candidate.source.removeFromWatchlist(kind, candidate.ids)
-            }
+            candidate.send(kind, add)
             return true
         } finally {
             change.done.complete()

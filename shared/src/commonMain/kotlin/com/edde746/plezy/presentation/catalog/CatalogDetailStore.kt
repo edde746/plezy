@@ -11,6 +11,8 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.label
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
+import com.edde746.plezy.catalog.matching.WatchlistCandidate
+import com.edde746.plezy.catalog.matching.settleWatchlist
 import com.edde746.plezy.catalog.matching.uncheckedServerIds
 import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.catalog.youTubeAppUrl
@@ -234,23 +236,11 @@ class CatalogDetailStore internal constructor(
             try {
                 // The change goes ahead when the screen is left meanwhile.
                 withContext(NonCancellable) {
-                    var bound: CatalogSource? = null
-                    var applied: Boolean? = null
-                    while (true) {
-                        val target = wantedOnWatchlist ?: break
-                        val now = watchlistSource ?: break
-                        if (now !== bound) {
-                            bound = now
-                            applied = null
-                            if (now.isOnWatchlist(current.kind, current.ids) == null) now.ensureWatchlistLoaded()
-                            continue
-                        }
-                        if (target == applied) break
-                        if ((now.isOnWatchlist(current.kind, current.ids) ?: !target) != target) {
-                            if (target) now.addToWatchlist(current.kind, current.ids) else now.removeFromWatchlist(current.kind, current.ids)
-                        }
-                        applied = target
-                    }
+                    settleWatchlist(
+                        current.kind,
+                        bound = { watchlistSource?.let { WatchlistCandidate(it, current.ids) } },
+                        wanted = { wantedOnWatchlist == true },
+                    )
                 }
             } catch (e: CancellationException) {
                 throw e
