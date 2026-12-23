@@ -6,6 +6,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.strings.T
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -28,6 +29,9 @@ class WatchActionsTest {
     private val offlineMode = ToggleOfflineMode()
 
     private val movie = MediaItem(id = "42", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, serverId = "srv", libraryId = "1")
+
+    @AfterTest
+    fun close() = data.close()
 
     private fun TestScope.actions() = watchActions(notifier, clients, offlineMode, trackers, data.offlineWatch)
 

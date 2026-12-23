@@ -18,10 +18,18 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 
 /** The queue of offline watch actions, in an in-memory database whose work runs where it is called. */
 internal fun offlineWatchData(): LocalData = testData(dispatcher = Dispatchers.Unconfined)
+
+/** An [offlineWatchData] queue whose database closes as the test ends. */
+private fun TestScope.offlineWatchQueue(): OfflineWatchQueue {
+    val data = offlineWatchData()
+    backgroundScope.coroutineContext.job.invokeOnCompletion { data.close() }
+    return data.offlineWatch
+}
 
 /** Every queued action's row, in queue order. */
 internal val LocalData.queuedWatchRows: List<Offline_watch_progress>
@@ -36,7 +44,7 @@ internal fun TestScope.offlineWatchSync(
     clients: WatchClients = FakeWatchClients(),
     offlineMode: OfflineModeSource = ToggleOfflineMode(),
     trackers: ProfileTrackerWatchMarks = RecordingTrackers(),
-    queue: OfflineWatchQueue = offlineWatchData().offlineWatch,
+    queue: OfflineWatchQueue = offlineWatchQueue(),
     downloads: OfflineWatchDownloads = FakeOfflineWatchDownloads(),
     cachedThresholdPercent: () -> Int? = { null },
     minSyncInterval: Duration = Duration.ZERO,
@@ -60,7 +68,7 @@ internal fun TestScope.watchActions(
     clients: WatchClients = FakeWatchClients(),
     offlineMode: OfflineModeSource = ToggleOfflineMode(),
     trackers: RecordingTrackers = RecordingTrackers(),
-    queue: OfflineWatchQueue = offlineWatchData().offlineWatch,
+    queue: OfflineWatchQueue = offlineWatchQueue(),
 ): WatchActions {
     val downloads = FakeOfflineWatchDownloads()
     val sync = offlineWatchSync(notifier, clients, offlineMode, trackers, queue, downloads)

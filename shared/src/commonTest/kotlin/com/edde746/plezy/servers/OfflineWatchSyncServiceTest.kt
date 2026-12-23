@@ -8,6 +8,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.strings.T
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,6 +37,9 @@ class OfflineWatchSyncServiceTest {
     private val jf = ServerId("jf-machine")
     private val plex = ServerId("plex-machine")
     private val emby = ServerId("emby-machine")
+
+    @AfterTest
+    fun close() = data.close()
 
     private fun TestScope.service(
         minSyncInterval: Duration = Duration.ZERO,

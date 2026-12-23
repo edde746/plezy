@@ -5,6 +5,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -19,6 +20,9 @@ class OfflineWatchProviderTest {
     private val downloads = FakeOfflineWatchDownloads()
     private val notifier = WatchStateNotifier()
     private var autoRemove = false
+
+    @AfterTest
+    fun close() = data.close()
 
     private fun TestScope.provider(): Pair<OfflineWatchProvider, OfflineWatchSyncService> {
         val sync = offlineWatchSync(notifier, offlineMode = ToggleOfflineMode(offline = true), queue = data.offlineWatch, downloads = downloads)
