@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
@@ -70,6 +71,7 @@ import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** A catalog title's detail over states built here: its action bar, and the D-pad through its sections and library copies. */
 @OptIn(ExperimentalTestApi::class)
@@ -141,6 +143,21 @@ class CatalogDetailScreenTest {
     fun aCastWithARepeatedNameShowsEveryMember() = runComposeUiTest {
         detail(FormFactor.HANDHELD, state().copy(cast = List(2) { CatalogCastMember("Guard", "Supporting") }))
         onAllNodesWithText("Guard").assertCountEquals(2)
+    }
+
+    /** On TV a press opens a long overview whole in a sheet, its text focused, and Down scrolls through it. */
+    @Test
+    fun aLongOverviewOpensInASheetThatDownScrollsOnTv() = runComposeUiTest {
+        val overview = (1..80).joinToString("\n") { "Line $it of the plot" }
+        detail(FormFactor.TV, state().copy(overview = overview))
+        press(Key.DirectionDown)
+        assertEquals("catalogDetail.overview", probe.focused)
+        press(Key.DirectionCenter)
+        val text = onNode(hasText(overview) and isFocused() and !hasClickAction())
+        val top = text.fetchSemanticsNode().positionInRoot.y
+        press(Key.DirectionDown)
+        text.assertIsFocused()
+        assertTrue(text.fetchSemanticsNode().positionInRoot.y < top, "Down scrolls the overview")
     }
 
     /** A later lookup that adds a copy before the focused one and re-sorts the list leaves focus on the same copy. */
