@@ -139,6 +139,7 @@ class GuideStore(
     )
 
     init {
+        refreshScheduledKeys()
         load()
     }
 
@@ -260,8 +261,8 @@ class GuideStore(
     }
 
     /**
-     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until a window
-     * loaded after it has the server's recordings, whatever they say meanwhile. They are asked for again now.
+     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until
+     * the recordings are next asked for and all come, whatever the servers' lists, asked for now, say meanwhile.
      */
     fun setRecordingOverride(program: LiveTvProgram, scheduled: Boolean) {
         val keys = guideRecordingKeys(program)
@@ -270,7 +271,7 @@ class GuideStore(
             invalidateRows()
             publish()
         }
-        refreshScheduledKeys()
+        refreshScheduledKeys(keepsOverrides = true)
     }
 
     /** A key went down ([repeat]: the platform's auto-repeat). Returns whether the guide used it. */
@@ -556,12 +557,14 @@ class GuideStore(
     }
 
     /** The servers with Live TV changed: the window's airings again, those that show staying in place meanwhile. */
-    fun serversChanged() = load(quiet = !isLoading && loadError == null)
+    fun serversChanged() {
+        refreshScheduledKeys()
+        load(quiet = !isLoading && loadError == null)
+    }
 
     /** Loads the window; [quiet] keeps the airings and the view that show, also when it fails. */
     private fun load(quiet: Boolean = false) {
         loadJob?.cancel()
-        refreshScheduledKeys(endsOverrides = true)
         if (!quiet) {
             isLoading = true
             loadError = null
@@ -635,12 +638,13 @@ class GuideStore(
 
     /**
      * The servers' scheduled recordings and their rules' grabs that still record; a request that fails keeps what it
-     * last answered. [endsOverrides]: the dots follow the servers again ([setRecordingOverride]).
+     * last answered. Once all came the dots follow the servers again, unless [keepsOverrides] ([setRecordingOverride]).
      */
-    private fun refreshScheduledKeys(endsOverrides: Boolean = false) {
+    private fun refreshScheduledKeys(keepsOverrides: Boolean = false) {
         scheduledKeysJob?.cancel()
         scheduledKeysJob = scope.launch {
             val answered = HashMap<String, Set<String>>()
+            var failed = false
             servers.forEachLiveTvServer { client, entry ->
                 val dvr = client.liveTvDvr ?: return@forEachLiveTvServer
                 suspend fun ask(what: String, grabs: suspend () -> List<MediaGrabOperation>) {
@@ -651,6 +655,7 @@ class GuideStore(
                         throw e
                     } catch (e: Exception) {
                         Log.d(TAG, e) { "Failed to load the $request" }
+                        failed = true
                         scheduledByRequest[request].orEmpty()
                     }
                 }
@@ -659,7 +664,7 @@ class GuideStore(
             }
             scheduledByRequest = answered
             scheduledKeys = answered.values.flatMapTo(HashSet()) { it }
-            if (endsOverrides) recordingOverrides = emptyMap()
+            if (!keepsOverrides && !failed) recordingOverrides = emptyMap()
             invalidateRows()
             publish()
         }

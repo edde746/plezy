@@ -74,6 +74,13 @@ class GuideRecordingIndicatorTest {
         return h
     }
 
+    /** Another tab, then the guide again: the recordings are asked for again. */
+    private fun GuideHarness.comeBack(test: TestScope) {
+        store.refresh.setSelected(false)
+        store.refresh.setSelected(true)
+        test.runCurrent()
+    }
+
     private fun GuideHarness.dot(): Boolean = cell(title).second.isRecordingScheduled
 
     @Test
@@ -126,21 +133,48 @@ class GuideRecordingIndicatorTest {
         assertTrue(h.dot())
 
         h.serverA.liveTv.scheduled = { error("unreachable") }
-        h.foreground.value = false
-        runCurrent()
-        h.foreground.value = true
-        runCurrent()
+        h.comeBack(this)
         assertTrue(h.dot())
 
         h.serverA.liveTv.scheduled = { awaitCancellation() }
-        h.store.selectTimeNav(GuideTimeNavItem.LATER)
+        h.store.serversChanged()
         runCurrent()
         assertFalse(h.state.isLoading)
         assertTrue(h.dot())
     }
 
     @Test
-    fun cancellingFromTheGuideHidesTheDotDespiteStaleGridAttributesUntilTheNextLoad() = runTest {
+    fun movingTheWindowAsksForNoRecordings() = runTest {
+        val recordings = Recordings().apply { grabs = listOf(MediaGrabOperation.fromJson(json(scheduledGrab))) }
+        val h = guide(recordings)
+        val fetches = recordings.scheduledFetches
+        h.store.selectTimeNav(GuideTimeNavItem.LATER)
+        runCurrent()
+        assertEquals(fetches, recordings.scheduledFetches)
+        assertTrue(h.dot())
+    }
+
+    @Test
+    fun aRecordingCancelledFromTheGuideStaysSoUntilEveryListCame() = runTest {
+        val recordings = Recordings().apply { grabs = listOf(MediaGrabOperation.fromJson(json(scheduledGrab))) }
+        val h = guide(recordings)
+        val answer = h.serverA.liveTv.scheduled
+        h.serverA.liveTv.scheduled = { error("unreachable") }
+        h.store.setRecordingOverride(h.cell(title).second.program, scheduled = false)
+        runCurrent()
+        h.comeBack(this)
+        assertFalse(h.dot(), "the failed list's old answer isn't the server's word")
+
+        h.serverA.liveTv.scheduled = answer
+        h.comeBack(this)
+        assertTrue(h.dot(), "still scheduled there")
+        recordings.grabs = emptyList()
+        h.comeBack(this)
+        assertFalse(h.dot())
+    }
+
+    @Test
+    fun cancellingFromTheGuideHidesTheDotDespiteStaleGridAttributesUntilTheRecordingsAreReadAgain() = runTest {
         val h = guide(airing = { gridAiring(it, extra = ""","grandparentSubscriptionID": "1106"""") })
         assertTrue(h.dot())
 
@@ -148,10 +182,13 @@ class GuideRecordingIndicatorTest {
         runCurrent()
         assertFalse(h.dot())
 
-        // A full load brings the grid's attributes back, and with them the dot.
         h.store.selectTimeNav(GuideTimeNavItem.LATER)
         h.store.selectTimeNav(GuideTimeNavItem.EARLIER)
         runCurrent()
+        assertFalse(h.dot())
+
+        // The servers' word counts again, and with it the grid's attributes.
+        h.comeBack(this)
         assertTrue(h.dot())
     }
 
