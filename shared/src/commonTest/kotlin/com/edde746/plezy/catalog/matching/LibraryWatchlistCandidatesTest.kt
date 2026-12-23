@@ -294,6 +294,24 @@ class LibraryWatchlistCandidatesTest {
     }
 
     @Test
+    fun anOppositeMutationWaitsForTheOneInFlight() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val source = FakeWatchlistSource(CatalogSourceId.TRAKT, mutationGate = gate)
+        val candidates = LibraryWatchlistCandidates { emptyList() }
+        val candidate = WatchlistCandidate(source, CatalogItemIds(imdb = "tt1"))
+
+        val add = async { candidates.mutateWatchlistMembership(MediaKind.MOVIE, candidate, add = true) }
+        runCurrent()
+        val remove = async { candidates.mutateWatchlistMembership(MediaKind.MOVIE, candidate, add = false) }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertTrue(add.await())
+        assertTrue(remove.await())
+        assertEquals(listOf(true, false), source.mutations.map { it.add })
+    }
+
+    @Test
     fun anIdenticalMutationAlreadyInFlightIsRefusedInsteadOfDoubleFiring() = runTest {
         val gate = CompletableDeferred<Unit>()
         val source = FakeWatchlistSource(CatalogSourceId.TRAKT, mutationGate = gate)

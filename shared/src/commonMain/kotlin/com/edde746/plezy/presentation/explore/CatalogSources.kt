@@ -137,7 +137,7 @@ class CatalogSources internal constructor(
 
     /**
      * The watchlist sources each library item can go on, resolved once per session from the connected sources and
-     * forgotten on every rebind. Catalog-card menus mutate through it too, so they share its in-flight guard.
+     * forgotten on every rebind.
      */
     val watchlistCandidates = LibraryWatchlistCandidates { mutableState.value.connected }
 

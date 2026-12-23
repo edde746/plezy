@@ -7,6 +7,8 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -72,13 +74,17 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     /** A load in flight, started under cache [generation]. */
     private class Load(val generation: Int, val result: CompletableDeferred<List<WatchlistCandidate>>)
 
+    /** A watchlist change under way: an add or a removal, [done] once it ended. */
+    private class Change(val add: Boolean, val done: CompletableJob = Job())
+
     /** Completes a load whose owner was cancelled: its waiters start a load of their own. */
     private class OwnerCancelled : Exception()
 
     private val cache = AtomicReference(Cache(0, emptyMap()))
     private val lock = Mutex()
     private val loads = HashMap<String, Load>()
-    private val mutationsInFlight = HashSet<String>()
+    /** The newest watchlist change of each title under way. */
+    private val changes = HashMap<String, Change>()
 
     /**
      * Every watchlist-capable source item [itemId] on [serverId] exists in, with its ids there. A complete answer is
@@ -136,14 +142,18 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     }
 
     /**
-     * Adds [candidate]'s item to its source's watchlist, or removes it. False when the identical mutation (same
-     * source, [kind] and canonical id) is already in flight and nothing ran: surfaces that outlive their tap (menus)
-     * can't double-fire. API failures propagate to the caller, which owns the user feedback.
+     * Adds [candidate]'s item to its source's watchlist, or removes it. False when the title's newest
+     * change under way (same source, [kind] and canonical id) is the same one and nothing ran: surfaces that outlive
+     * their tap (menus) can't double-fire. An opposite one runs after it. API failures propagate to the caller, which owns the user feedback.
      */
     suspend fun mutateWatchlistMembership(kind: MediaKind, candidate: WatchlistCandidate, add: Boolean): Boolean {
         val key = "${candidate.source.id.id}/${kind.id}/${candidate.ids.canonicalKey.orEmpty()}"
-        if (!lock.withLock { mutationsInFlight.add(key) }) return false
+        val change = Change(add)
+        val previous = lock.withLock {
+            changes[key]?.also { if (it.add == add) return false }.also { changes[key] = change }
+        }
         try {
+            previous?.done?.join()
             if (add) {
                 candidate.source.addToWatchlist(kind, candidate.ids)
             } else {
@@ -151,7 +161,8 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
             }
             return true
         } finally {
-            withContext(NonCancellable) { lock.withLock { mutationsInFlight.remove(key) } }
+            change.done.complete()
+            withContext(NonCancellable) { lock.withLock { if (changes[key] === change) changes.remove(key) } }
         }
     }
 
