@@ -63,7 +63,17 @@ internal object NativeCrashes {
         if (reports.isEmpty()) return
         val sink = CrashCapture.awaitSink(wait)
         for (file in reports) {
-            val report = parse(read(file))
+            val text = try {
+                read(file)
+            } catch (e: IOException) {
+                Log.w(TAG, e) { "Can't read the crash report ${file.name}" }
+                continue
+            }
+            val report = try {
+                parse(text)
+            } catch (_: IllegalArgumentException) {
+                null // Damaged: an address or a path in it is none.
+            }
             if (report == null) {
                 Log.w(TAG) { "${file.name} isn't a fatal error report: deleted" }
             } else if (sink == null) {
@@ -71,7 +81,11 @@ internal object NativeCrashes {
             } else {
                 sink.capture(report)
             }
-            Files.delete(file)
+            try {
+                Files.delete(file)
+            } catch (e: IOException) {
+                Log.w(TAG, e) { "Can't delete the crash report ${file.name}" }
+            }
         }
     }
 

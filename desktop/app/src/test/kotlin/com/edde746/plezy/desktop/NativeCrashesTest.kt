@@ -7,6 +7,7 @@ import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
+import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.writeText
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -195,6 +196,34 @@ class NativeCrashesTest {
 
         assertEquals(listOf("libmpv-2.dll"), sent.map { it.tags["crash.module"] })
         assertFalse(database.resolve("hs_err_pid100.log").exists())
+    }
+
+    @Test
+    fun aDamagedReportIsDeletedAndTheOthersAreSent() = runBlocking {
+        Files.createDirectories(database)
+        database.resolve("hs_err_pid100.log").writeText(WINDOWS.replace("[libmpv-2.dll+0x5219ec0]  (no", "[libmpv-2.dll+0x15219ec0ffffffffff]  (no"))
+        database.resolve("hs_err_pid200.log").writeText(WINDOWS)
+        database.resolve("hs_err_pid300.log").writeText(WINDOWS.replace("""x86_64\libmpv-2.dll""", "x86_64\u0000\\libmpv-2.dll"))
+        val sent = mutableListOf<CrashReport>()
+        CrashCapture.sink = CrashCapture.Sink { sent += it; true }
+
+        NativeCrashes.report(database, wait = 1.minutes)
+
+        assertEquals(listOf("libmpv-2.dll"), sent.map { it.tags["crash.module"] })
+        assertEquals(emptyList(), database.listDirectoryEntries())
+    }
+
+    @Test
+    fun aReportThatCantBeReadHoldsUpNoOther() = runBlocking {
+        val unreadable = Files.createDirectories(database.resolve("hs_err_pid100.log"))
+        database.resolve("hs_err_pid200.log").writeText(WINDOWS)
+        val sent = mutableListOf<CrashReport>()
+        CrashCapture.sink = CrashCapture.Sink { sent += it; true }
+
+        NativeCrashes.report(database, wait = 1.minutes)
+
+        assertEquals(1, sent.size)
+        assertEquals(listOf(unreadable), database.listDirectoryEntries())
     }
 
     @Test
