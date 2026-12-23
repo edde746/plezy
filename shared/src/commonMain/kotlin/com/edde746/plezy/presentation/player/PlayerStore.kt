@@ -2918,9 +2918,9 @@ class PlayerStore(
             skip.reset()
             upNext.reset()
             nextRetries = 0
-            stoppedAtEnd = false
             dismissSkipBadge()
         }
+        if (old.eof && !new.eof) stoppedAtEnd = false
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
             stoppedAtEnd = true
