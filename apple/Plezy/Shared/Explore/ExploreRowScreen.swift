@@ -13,6 +13,7 @@ struct ExploreRowScreen: View {
     let route: RouteExploreRow
 
     @State private var model: StoreModel<ExploreRowStore, ExploreRowUiState>?
+    @State private var kept = Kept<[MediaItem], [MediaCardUi]>()
     @State private var actions: CatalogActions
     @State private var firstFocus = ScreenFirstFocus(pending: true)
     @FocusState private var focus: String?
@@ -35,7 +36,7 @@ struct ExploreRowScreen: View {
             let state = model.state.state
             let items = state.body.items
             let tv = app.appearance.state.tv
-            let cards = items.compactMap { $0.toCatalogCard(posterPx: tv ? 500 : 360, backdropPx: 1280) }
+            let cards = kept.value(for: items) { items.compactMap { $0.toCatalogCard(posterPx: tv ? 500 : 360, backdropPx: 1280) } }
             Group {
                 switch onEnum(of: state.body) {
                 case .items(let body):

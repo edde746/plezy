@@ -18,6 +18,7 @@ struct ExploreScreen: View {
     let route: any Route
 
     @State private var model: StoreModel<ExploreStore, ExploreUiState>?
+    @State private var hubs = Kept<[ExploreRow], [HubUi]>()
     @State private var actions: CatalogActions
     @State private var firstFocus = ScreenFirstFocus(pending: true)
     @FocusState private var focus: String?
@@ -37,7 +38,7 @@ struct ExploreScreen: View {
         if let model {
             let state = model.state.now
             let store = model.store
-            let content = ExploreContent(state: state, tv: app.appearance.state.tv, buildHubs: state.search == nil)
+            let content = ExploreContent(state: state, tv: app.appearance.state.tv, kept: hubs)
             page(state: state, store: store, content: content)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .navigationTitle(state.title)
@@ -168,7 +169,7 @@ struct ExploreScreen: View {
             focus = search.results.first?.id ?? Self.searchField
             return
         }
-        guard let hub = ExploreContent(state: state, tv: false).hubs.first, !hub.items.isEmpty else { return }
+        guard let hub = ExploreContent(state: state, tv: app.appearance.state.tv, kept: hubs).hubs.first, !hub.items.isEmpty else { return }
         let keys = hub.items.map { HubShelf.focusKey(hub: hub, card: $0) }
         focus = FirstShelfFocus.of(model.store).key.flatMap { keys.contains($0) ? $0 : nil } ?? keys[0]
     }
@@ -193,6 +194,20 @@ private final class FirstShelfFocus {
 }
 #endif
 
+/// What a view makes of `Key`, made again only when the key changes: its body runs as each focus move and typed key
+/// redraws it. Held in the view's `@State`; not observed, so the first body already has the value.
+@MainActor
+final class Kept<Key: Equatable, Value> {
+    private var made: (key: Key, value: Value)?
+
+    func value(for key: Key, make: () -> Value) -> Value {
+        if let made, made.key == key { return made.value }
+        let value = make()
+        made = (key, value)
+        return value
+    }
+}
+
 /// Explore's state as the hub views take it: the shelves as rows of catalog cards (`toHubUi`), the load state, and
 /// the error's or empty state's text.
 @MainActor
@@ -203,7 +218,7 @@ private struct ExploreContent {
     let error: String?
     let emptyMessage: String
 
-    init(state: ExploreUiState, tv: Bool, buildHubs: Bool = true) {
+    init(state: ExploreUiState, tv: Bool, kept: Kept<[ExploreRow], [HubUi]>) {
         var rows: [ExploreRow] = []
         var load = LoadState.content
         var error: String?
@@ -220,7 +235,10 @@ private struct ExploreContent {
         }
         let posterPx: Int32 = tv ? 500 : 360
         let backdropPx: Int32 = tv ? 1920 : 1280
-        hubs = buildHubs ? rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } : []
+        // None under a search's results.
+        hubs = state.search == nil
+            ? kept.value(for: rows) { rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } }
+            : []
         items = rows.flatMap(\.hub.items)
         self.load = load
         self.error = error
