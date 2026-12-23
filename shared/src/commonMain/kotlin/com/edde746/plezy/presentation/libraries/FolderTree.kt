@@ -17,6 +17,7 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.formatRating
 import com.edde746.plezy.presentation.browse.showsWatched
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -135,9 +136,9 @@ class FolderTree internal constructor(
     }
 
     private fun loadChildren(id: String, item: MediaItem) {
-        val client = context.client() ?: return
         loading[id] = scope.launch {
             try {
+                val client = checkNotNull(context.client()) { T.errors.noClientAvailable }
                 val list = client.fetchFolderChildren(item, library.id, library.title) { page ->
                     children[id] = page
                     publish()
@@ -191,8 +192,15 @@ class FolderTree internal constructor(
         root = emptyList()
     }
 
-    /** The card settings or the known watch state changed: the rows are made anew under them. */
+    /** The card settings changed: the rows are made anew under them. */
     fun refreshRows() = publish()
+
+    /** The marks the app knows changed: those the server took go into the listings, and the rows are made anew. */
+    fun onMarks(known: WatchStateStore) {
+        root = known.settled(root)
+        for (listing in children.entries) listing.setValue(known.settled(listing.value))
+        publish()
+    }
 
     private fun publish() {
         val rows = mutableListOf<FolderRowUi>()

@@ -27,6 +27,8 @@ import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.layout.CardShape
+import com.edde746.plezy.servers.HierarchicalEvent
+import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.settings.LibraryPrefs
@@ -185,24 +187,21 @@ class LibraryBrowseStore(
     /** The library's server, which a filter value's remembered title is keyed by. */
     val serverId: String get() = library.serverId.orEmpty()
 
-    /**
-     * The deleted items already taken off their parents' counts: one deletion can come as the user's removal, the
-     * deletion and the server's push.
-     */
-    private val countedDown = mutableSetOf<String>()
-
     init {
         scope.launch {
             context.deletions.collect { event ->
                 if (event.isDownloadOnly || event.serverId.value != library.serverId) return@collect
-                onDeleted(event.itemId, event.parentChain, event.leafCount)
+                // A server's push names no parents: the row does.
+                val parents = event.parentChain.ifEmpty { pages.items.values.firstOrNull { it.id == event.itemId }?.parentChain.orEmpty() }
+                drop(event)
+                scope.launch { refetch { it.id in parents } }
             }
         }
-        context.watchState?.let { known -> scope.launch { known.changes.collect { folderTree?.refreshRows() } } }
-        scope.launch { context.removals.collect { if (it.refused) countedDown -= it.itemId } }
+        context.watchState?.let { known -> scope.launch { known.changes.collect { folderTree?.onMarks(known) } } }
         followRemovals { event ->
-            if (event.from != RemovedFrom.Server || pages.items.values.none { it.id == event.itemId || it.id in event.parentChain }) return@followRemovals false
-            onDeleted(event.itemId, event.parentChain, event.leafCount)
+            if (event.from != RemovedFrom.Server || pages.items.values.none { event.isOrHolds(it) || it.id in event.parentChain }) return@followRemovals false
+            drop(event)
+            countDown(event)
             true
         }
         scope.launch {
@@ -210,20 +209,7 @@ class LibraryBrowseStore(
                 val type = event.changeType
                 if (type == WatchStateChangeType.PROGRESS_UPDATE || type == WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING) return@collect
                 if (event.serverId.value != library.serverId) return@collect
-                // Pairs, not the map's entries: on Native an entry reads the live map and throws once it changed.
-                for ((index, item) in pages.items.toList()) {
-                    if (!event.affectsItem(item.id)) continue
-                    val fresh = try {
-                        requireClient().fetchItem(item.id)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, e) { "Refreshing ${item.id} failed" }
-                        null
-                    }
-                    // A reload, re-sort or deletion meanwhile may have put another title in this slot.
-                    if (fresh != null) pages.replace(index, item, fresh)
-                }
+                refetch { event.affectsItem(it.id) }
             }
         }
     }
@@ -624,13 +610,36 @@ class LibraryBrowseStore(
         context.client()?.let { loadFiltersInBackground(it, ++contentLoad) }
     }
 
-    private fun onDeleted(itemId: String, parentChain: List<String>, leafCount: Int) {
-        folderTree?.onDeleted(itemId)
-        pages.items.entries.firstOrNull { it.value.id == itemId }?.let { pages.removeAndShift(it.key) }
-        if (!countedDown.add(itemId)) return
-        for (parentId in parentChain) {
+    /** Fetches the listed titles [affected] names again and swaps them in; a container left empty goes. */
+    private suspend fun refetch(affected: (MediaItem) -> Boolean) {
+        // Pairs, not the map's entries: on Native an entry reads the live map and throws once it changed.
+        for ((index, item) in pages.items.toList()) {
+            if (!affected(item)) continue
+            val fresh = try {
+                requireClient().fetchItem(item.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Refreshing ${item.id} failed" }
+                null
+            } ?: continue
+            // A reload, re-sort or deletion meanwhile may have put another title in this slot.
+            if (fresh.leafCount == 0 && pages.items[index] === item) pages.removeAndShift(index) else pages.replace(index, item, fresh)
+        }
+    }
+
+    /** Takes [event]'s item, and what it held, out of the grid and the folders. */
+    private fun drop(event: HierarchicalEvent) {
+        folderTree?.onDeleted(event.itemId)
+        // From the end: each one taken out moves up those after it.
+        pages.items.filterValues(event::isOrHolds).keys.sortedDescending().forEach(pages::removeAndShift)
+    }
+
+    /** Takes the episodes being deleted off their parents' counts, which are read again once they are ([refetch]). */
+    private fun countDown(event: RemovalEvent) {
+        for (parentId in event.parentChain) {
             val (index, parent) = pages.items.entries.firstOrNull { it.value.id == parentId }?.toPair() ?: continue
-            val left = (parent.leafCount ?: continue) - leafCount
+            val left = (parent.leafCount ?: continue) - event.leafCount
             if (left <= 0) pages.removeAndShift(index) else pages.replace(index, parent, parent.copy(leafCount = left))
         }
     }

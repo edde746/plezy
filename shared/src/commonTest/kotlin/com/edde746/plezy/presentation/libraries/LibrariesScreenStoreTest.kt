@@ -1204,6 +1204,8 @@ class LibraryBrowseStoreTest {
         settle()
         assertEquals(listOf<Pair<String?, Int?>>("a" to 3, "c" to 5, "d" to 1), ids(), "later items move down")
 
+        val left = mutableMapOf("c" to 4, "a" to 0)
+        h.backend.items = { id -> mediaItem(id, MediaKind.SHOW).copy(leafCount = left.getValue(id)) }
         h.deletions.emit(DeletionEvent("ep", ServerId("s1"), listOf("season", "c"), MediaKind.EPISODE, origin = DeletionOrigin.SERVER_PUSH))
         settle()
         assertEquals(listOf<Pair<String?, Int?>>("a" to 3, "c" to 4, "d" to 1), ids())
@@ -1215,17 +1217,37 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aDeletedShowTakesItsEpisodesOutOfTheGrid() = runTest {
+        val h = Harness(this, listOf(shows)).start()
+        fun episode(id: String, show: String) = mediaItem(id, MediaKind.EPISODE).copy(parentId = "$show-1", grandparentId = show)
+        h.backend.pageItems = listOf(episode("a1", "a"), episode("b1", "b"), episode("a2", "a"), episode("b2", "b"))
+        val store = browse(h, shows)
+
+        h.deletions.emit(DeletionEvent("a", ServerId("s1"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        settle()
+
+        assertEquals(listOf("b1", "b2"), (0 until store.state.value.total).map { store.item(store.state.value.cards.getValue(it).id)?.id })
+    }
+
+    @Test
     fun deletingAnEpisodeHereCountsItsShowDownOnce() = runTest {
         val h = Harness(this, listOf(shows)).start()
         h.backend.pageItems = listOf(mediaItem("a", MediaKind.SHOW).copy(leafCount = 2))
         val store = browse(h, shows)
         val episode = mediaItem("ep", MediaKind.EPISODE).copy(parentId = "season", grandparentId = "a")
 
+        fun leaves() = store.item(store.state.value.cards.getValue(0).id)?.leafCount
+
         h.removals.remove(episode, RemovedFrom.Server) { true }
+        settle()
+        assertEquals(1, leaves(), "at once")
+
+        // Deleting the watched one leaves an unwatched show: the server knows.
+        h.backend.items = { mediaItem("a", MediaKind.SHOW).copy(leafCount = 1, viewedLeafCount = 0) }
         h.deletionNotifier.notifyDeletedItem(episode)
         settle()
-
-        assertEquals(1, store.item(store.state.value.cards.getValue(0).id)?.leafCount)
+        assertEquals(1, leaves())
+        assertEquals(false, store.item(store.state.value.cards.getValue(0).id)?.isWatched)
     }
 
     @Test
