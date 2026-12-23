@@ -485,8 +485,7 @@ class ActiveProfileBinderTest {
             secrets.failPutNumber = 2
             h.mediaBrowser.race = { it.copy(baseUrl = "https://jellyfin.example") }
 
-            h.services.start()
-            h.services.awaitBindingSettle()
+            h.startAndSettle()
 
             assertTrue(h.manager.isServerOnline(ServerId("jf-machine")))
             assertEquals(jf, h.connections.get(jf.id)?.mediaBrowser())
