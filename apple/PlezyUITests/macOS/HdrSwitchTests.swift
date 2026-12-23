@@ -14,14 +14,15 @@ final class HdrSwitchTests: PlezyUITestCase {
         require("player.video", timeout: 90, "the player opening \(mediaUrl)")
         let probe = require("player.engine", timeout: 60, "the player's engine probe")
         guard waitUntil(60, { !reading(probe).contains("video=no") }) else { return fail("no video: \(reading(probe))") }
-        guard let start = hint(probe, until: { $0 != "none" }) else { return fail("mpv never reported target-colorspace-hint") }
-        let hdrDisplay = start == "auto"
-        record("before the switch: target-colorspace-hint=\(start), \(hdrDisplay ? "an EDR display" : "no EDR display")")
+        let hdrDisplay = NSScreen.screens.contains { $0.maximumPotentialExtendedDynamicRangeColorComponentValue > 1 }
+        let expected = hdrDisplay ? "auto" : "no"
+        record("\(hdrDisplay ? "an EDR display" : "no EDR display"): target-colorspace-hint \(expected) with the switch on")
+        // mpv starts at `auto`; the output plan follows.
+        guard hint(probe, until: { $0 == expected }) == expected else { return fail("before the switch: expected \(expected), \(reading(probe))") }
         toggleHdr()
         guard hint(probe, until: { $0 == "no" }) == "no" else { return fail("the switch off never reached mpv: \(reading(probe))") }
         shot("hdr off")
         toggleHdr()
-        let expected = hdrDisplay ? "auto" : "no"
         guard hint(probe, until: { $0 == expected }) == expected else { return fail("the switch on: expected \(expected), \(reading(probe))") }
         shot("hdr on")
     }
