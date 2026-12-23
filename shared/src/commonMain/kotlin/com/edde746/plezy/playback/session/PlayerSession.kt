@@ -228,6 +228,8 @@ data class QueueEntry(
  * @param posterUrl the poster (an episode's series poster), the image Discord shows
  *   ([com.edde746.plezy.presentation.player.DiscordActivity]); null when there is none.
  * @param resolving the session is still getting the video's playable URL from its server; shown apart from buffering.
+ * @param opensPaused the video was paused while it opens and opens that way: the OS media controls show it paused.
+ *   Only a URL's session says so ([UrlPlaybackSession]).
  * @param episode the video is one of a series' episodes: the controls show the previous and next buttons, as for an
  *   item of a [queue] ([com.edde746.plezy.presentation.player.EpisodeButtons]).
  * @param trailer the video is a trailer of the title.
@@ -288,6 +290,7 @@ data class SessionInfo(
     /** The server's item playing; null for a URL's video and before the first item loads. */
     val item: MediaItem? = null,
     val resolving: Boolean = false,
+    val opensPaused: Boolean = false,
     val episode: Boolean = false,
     val trailer: Boolean = false,
     val nextEpisode: NextEpisode? = null,

@@ -4,6 +4,7 @@ import com.edde746.plezy.playback.PlaybackFailure
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.PlaybackOptions
 import dev.edde746.mpv.engine.SubtitleStyle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -30,6 +31,20 @@ class UrlPlaybackSessionTest {
         assertEquals(options, load.options)
         assertEquals(false, engine.pauses.last())
         assertEquals(listOf(SubtitleStyle.DEFAULT), engine.subtitleStyles)
+    }
+
+    /** The file loads once the options are read: a pause asked for before that holds. */
+    @Test
+    fun aPauseAskedForWhileTheUrlOpensHolds() = runTest {
+        val engine = ScriptedEngine()
+        val read = CompletableDeferred<PlaybackOptions>()
+        val session = UrlPlaybackSession(engine, "https://media.example/a.mkv", read::await, flowOf(SubtitleStyle.DEFAULT), backgroundScope)
+        runCurrent()
+        session.engine.setPaused(true)
+        read.complete(options)
+        runCurrent()
+        assertEquals(1, engine.loads.size)
+        assertEquals(true, engine.pauses.last())
     }
 
     @Test
