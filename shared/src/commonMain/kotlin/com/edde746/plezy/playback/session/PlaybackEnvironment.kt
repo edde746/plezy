@@ -42,6 +42,7 @@ import kotlin.time.Clock
  *   opens paused while it says no.
  * @param downloadedEpisodes the completed downloads of a show (its global key) the active profile owns, any order: the
  *   offline library's next and previous episodes.
+ * @param scrubPreviews whether the player draws the seek bar's thumbnails, which are loaded only then.
  * @param requests where a play's start reads the database and asks the server for its item and source
  *   ([PlaybackSession.prepare]): the app's is off the main thread, so the start never waits behind the frames that
  *   present the player. In place by default.
@@ -69,5 +70,6 @@ class PlaybackEnvironment(
     val meteredNetwork: () -> Boolean = { false },
     val playbackAllowed: () -> Boolean = { true },
     val downloadedEpisodes: suspend (showGlobalKey: String) -> List<MediaItem> = { emptyList() },
+    val scrubPreviews: Boolean = true,
     val requests: CoroutineContext = EmptyCoroutineContext,
 )

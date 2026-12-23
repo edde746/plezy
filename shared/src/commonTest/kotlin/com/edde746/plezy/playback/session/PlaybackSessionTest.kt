@@ -1235,6 +1235,17 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aPlayerWithoutScrubPreviewsNeverAsksForThem() = runTest {
+        with(SessionRig(this, scrubPreviews = false)) {
+            backend.scrubPreviews = { FakeScrubPreview() }
+            play(movie())
+            open(600.0)
+            idle()
+            assertEquals(0, backend.scrubPreviewRequests)
+        }
+    }
+
+    @Test
     fun aDownloadedCopyPreviewsFromWhatItsDownloadSavedWithoutAskingTheServer() = runTest {
         with(rig()) {
             downloads.add(FakeDownloads.Copy("srv", "m1", listOf("content://sdcard/m1.mkv")))

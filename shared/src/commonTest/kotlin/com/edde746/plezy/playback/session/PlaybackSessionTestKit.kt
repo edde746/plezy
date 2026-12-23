@@ -241,7 +241,12 @@ private class Online(private val backend: MediaBackend) : OnlineServers {
  * sidecar subtitles' fetches (recorded in [subtitleRequests]) on the test's clock, which the session saves under
  * [subtitleDirectory]. [queueServer] answers the queue's requests (a Plex show's server queue); [backend] by default.
  */
-internal class SessionRig(scope: TestScope, val backend: SessionBackend = SessionBackend(), queueServer: MediaBackend = backend) {
+internal class SessionRig(
+    scope: TestScope,
+    val backend: SessionBackend = SessionBackend(),
+    queueServer: MediaBackend = backend,
+    scrubPreviews: Boolean = true,
+) {
     var subtitleServer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { error("no subtitle fetch expected") }
     val subtitleRequests = mutableListOf<HttpRequestData>()
     val subtitleDirectory = Path(SystemTemporaryDirectory, "plezy-session-test-${Uuid.random()}")
@@ -311,6 +316,7 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
             remembers
         },
         meteredNetwork = { metered },
+        scrubPreviews = scrubPreviews,
     )
     val session = PlaybackSession(engine, HardwareDecoder.APPLE, env, scope.backgroundScope)
 

@@ -702,7 +702,7 @@ class PlaybackSession(
             env.sleepTimer?.bindPlayback(this) { output.setPaused(true) }
             env.sleepTimer?.restartIfNeeded()
         }
-        if (mutableInfo.value.scrubPreview == null) {
+        if (env.scrubPreviews && mutableInfo.value.scrubPreview == null) {
             val mediaInfo = playing.result.mediaInfo
             // A downloaded copy previews from what its download saved, offline too; a stream asks its server.
             val load: (suspend () -> ScrubPreviewSource?)? = when {

@@ -221,6 +221,7 @@ internal class PlaybackController(
             meteredNetwork = { graph.network.value.metered },
             playbackAllowed = ::playbackAllowed,
             downloadedEpisodes = downloadedEpisodes,
+            scrubPreviews = !platform.appleTv,
             requests = graph.requestDispatcher,
         )
     }
@@ -603,6 +604,7 @@ internal class PlaybackController(
             meteredNetwork = { graph.network.value.metered },
             profile = { preferences },
             playbackAllowed = ::playbackAllowed,
+            scrubPreviews = !platform.appleTv,
             requests = graph.requestDispatcher,
         )
     }
