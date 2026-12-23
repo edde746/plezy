@@ -59,6 +59,16 @@ class FailoverHttpClient(
 
     val endpoints: List<String> get() = endpointManager?.endpoints ?: emptyList()
 
+    /**
+     * [url] on the endpoint requests go to now: a download queued over another of the server's endpoints (a local
+     * address away from home, a name that stopped resolving) continues over the current one. Any other URL as it is.
+     */
+    fun onCurrentEndpoint(url: String): String {
+        val current = baseUrl.trimEnd('/')
+        val queuedOn = endpoints.map { it.trimEnd('/') }.filter { url.startsWith("$it/") }.maxByOrNull { it.length }
+        return if (queuedOn == null || queuedOn == current) url else current + url.removePrefix(queuedOn)
+    }
+
     /** Replaces the endpoint list, pointing at [currentBaseUrl] when it is in it. */
     fun resetEndpoints(prioritizedEndpoints: List<String>, currentBaseUrl: String? = null) {
         endpointManager?.reset(prioritizedEndpoints, currentBaseUrl)

@@ -427,4 +427,23 @@ class JellyfinConnectorTest {
         assertEquals("https://jf.example.com", client.connection.baseUrl)
         assertEquals(client.connection, events.updates.last())
     }
+
+    @Test fun aDownloadQueuedOnAUrlTheClientHasLeftGoesToTheCurrentOne() = runTest {
+        var home = true
+        val server = JellyfinTestServer { req ->
+            if ((req.url.host == "jf.local") != home) throw IOException("unreachable")
+            FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
+        }
+        val client = connector(server, this).createClient(base, Events())
+        val queued = "http://jf.local:8096/Items/7/Download?mediaSourceId=9"
+        assertTrue(client.authorizeDownloadUrl(queued).startsWith(queued))
+
+        home = false
+        client.checkHealth()
+
+        assertEquals("https://jf.example.com", client.connection.baseUrl)
+        assertTrue(client.authorizeDownloadUrl(queued).startsWith("https://jf.example.com/Items/7/Download?mediaSourceId=9&"))
+        val elsewhere = "https://cdn.example.net/Items/7/Download?mediaSourceId=9"
+        assertTrue(client.authorizeDownloadUrl(elsewhere).startsWith(elsewhere))
+    }
 }

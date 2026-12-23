@@ -149,7 +149,7 @@ class JellyfinClient(
     override val streamHeaders: Map<String, String> get() = playback.streamHeaders
 
     override fun authorizeDownloadUrl(url: String): String =
-        JellyfinImageAbsolutizer.setQueryParam(url, core.dialect.tokenQueryParam, core.connection.accessToken)
+        JellyfinImageAbsolutizer.setQueryParam(core.transport.onCurrentEndpoint(url), core.dialect.tokenQueryParam, core.connection.accessToken)
 
     override suspend fun watchedRule(itemId: String): WatchedRule = core.onRequests { watchState.watchedRule(itemId) }
 
