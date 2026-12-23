@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -45,6 +46,22 @@ class UrlPlaybackSessionTest {
         runCurrent()
         assertEquals(1, engine.loads.size)
         assertEquals(true, engine.pauses.last())
+    }
+
+    /** The app may open the player before it is in front: paused then, the video plays once it is. */
+    @Test
+    fun aUrlSaysItIsAboutToPlayUntilItLoadsOrIsPaused() = runTest {
+        val engine = ScriptedEngine()
+        val session = session(engine)
+        assertTrue(session.opensPlaying(), "opening")
+        session.engine.setPaused(true)
+        assertFalse(session.opensPlaying(), "paused meanwhile")
+        session.engine.setPaused(false)
+        assertTrue(session.opensPlaying(), "asked to play again")
+        engine.open(600.0)
+        engine.play(1.0)
+        runCurrent()
+        assertFalse(session.opensPlaying(), "it plays")
     }
 
     @Test

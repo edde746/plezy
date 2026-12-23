@@ -104,6 +104,12 @@ class UrlPlaybackSession(
         load(position)
     }
 
+    override fun opensPlaying(): Boolean {
+        val state = mutableEngineState.value
+        val info = mutableInfo.value
+        return !closed && !info.opensPaused && info.failure == null && (state.loadId != loadId || !state.loaded)
+    }
+
     override fun close() {
         if (closed) return
         closed = true
