@@ -49,6 +49,7 @@ import com.edde746.plezy.presentation.player.BuildDiscordConfig
 import com.edde746.plezy.presentation.player.DiscordPresenceHost
 import com.edde746.plezy.presentation.player.MediaControlsHost
 import com.edde746.plezy.presentation.player.PlayerConfig
+import com.edde746.plezy.presentation.player.residentMemoryBytes
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.settings.HdrToneMapping
@@ -583,7 +584,7 @@ private class DesktopApp(
     private val placement = if (isWindows && (test == null || test.windowPlacement)) WindowsWindowPlacement(window) else null
 
     /** The image caches go before the process's memory grows past 1.5 GiB (1 GiB minimized). */
-    private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, DesktopMemory::residentBytes, ImageMemory::bytes, ImageMemory::evict)
+    private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, ::residentMemoryBytes, ImageMemory::bytes, ImageMemory::evict)
 
     /**
      * The product's root, whose start prepares the app from here on, while the splash still shows ([HeldUiThread]);
