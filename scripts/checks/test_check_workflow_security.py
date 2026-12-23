@@ -56,9 +56,23 @@ jobs:
         workflow = f"jobs:\n  test:\n    steps:\n      - uses: actions/setup-go@{'b' * 40}\n"
         self.assertEqual(self.check(workflow), [])
 
-    def test_rejects_mutable_action_reference(self) -> None:
-        errors = self.check("jobs:\n  test:\n    steps:\n      - uses: actions/checkout@v7\n")
-        self.assertTrue(any("full commit SHA" in error for error in errors))
+    def test_rejects_action_references_that_are_not_a_full_commit_sha(self) -> None:
+        for reference in (
+            "actions/checkout@v7",
+            "owner/action@main",
+            "owner/action@0123456",
+            "owner/action@${{ inputs.ref }}",
+            "docker://alpine:3",
+            "not-a-reference",
+        ):
+            with self.subTest(reference=reference):
+                errors = self.check(f"jobs:\n  test:\n    steps:\n      - uses: {reference}\n")
+                self.assertTrue(any("full commit SHA" in error for error in errors))
+
+    def test_accepts_local_actions_and_reusable_workflows_by_commit(self) -> None:
+        for reference in ("./.github/actions/local", f"owner/repository/sub/action@{SAFE_SHA}"):
+            with self.subTest(reference=reference):
+                self.assertEqual(self.check(f"jobs:\n  test:\n    steps:\n      - uses: {reference}\n"), [])
 
     def test_rejects_missing_checkout_credential_guard_on_pull_requests(self) -> None:
         errors = self.check(
