@@ -41,7 +41,6 @@ import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -1856,7 +1855,7 @@ class DownloadsController internal constructor(
 
     // region triggers
 
-    private var autoDeleteRun: CompletableDeferred<Unit>? = null
+    private var autoDeleteRunning = false
     private val pendingSyncKeys = LinkedHashSet<String>()
     private var watchDebounce: Job? = null
     private var lastHadWifi: Boolean? = null
@@ -1896,11 +1895,11 @@ class DownloadsController internal constructor(
      * cooldown). Passes run one at a time; target keys arriving meanwhile run after the current pass.
      */
     suspend fun autoDeleteAndSync(targetKeys: List<String>? = null, force: Boolean = false) {
-        autoDeleteRun?.let {
+        if (autoDeleteRunning) {
             if (targetKeys != null) pendingSyncKeys += targetKeys
             return
         }
-        val run = CompletableDeferred<Unit>().also { autoDeleteRun = it }
+        autoDeleteRunning = true
         try {
             refreshMetadataFromCache()
             if (autoRemoveWatchedDownloads()) {
@@ -1923,8 +1922,7 @@ class DownloadsController internal constructor(
                 if (synced.isNotEmpty()) _syncedNewEpisodes.tryEmit(syncedMessage(synced))
             }
         } finally {
-            autoDeleteRun = null
-            run.complete(Unit)
+            autoDeleteRunning = false
             if (pendingSyncKeys.isNotEmpty() && !disposed) {
                 val keys = pendingSyncKeys.toList()
                 pendingSyncKeys.clear()
