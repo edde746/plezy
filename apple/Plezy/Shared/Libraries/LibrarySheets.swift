@@ -423,7 +423,7 @@ private struct ValuesPage: View {
         }
         Section {
             if failed {
-                Button(T.shared.errors.unableToLoad(context: field.title)) { Task { await load() } }
+                Button(T.shared.errors.unableToLoad(context: field.title)) { failed = false }
                     .accessibilityIdentifier("libraries.values.retry")
             } else if let values {
                 if values.count > 15 {
@@ -451,7 +451,6 @@ private struct ValuesPage: View {
     }
 
     private func load() async {
-        failed = false
         // The Kotlin store and filter aren't Sendable; `filterValues` runs on the main thread, so they stay there.
         nonisolated(unsafe) let browse = browse
         nonisolated(unsafe) let field = field
