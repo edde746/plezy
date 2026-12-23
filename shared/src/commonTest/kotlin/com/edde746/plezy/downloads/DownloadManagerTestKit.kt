@@ -116,6 +116,10 @@ internal class FakeNativeDownloader : NativeDownloader {
 
     override suspend fun resume(task: DownloadTask): Boolean = resumeHandler(task)
 
+    override suspend fun retryUnreachable() {
+        calls += "retryUnreachable"
+    }
+
     override suspend fun reset(): Int = resetHandler()
 
     override suspend fun cleanUpOrphanedTempFiles(): Int = 0

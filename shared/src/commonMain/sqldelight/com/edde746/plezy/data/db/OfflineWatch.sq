@@ -49,9 +49,9 @@ SELECT * FROM offline_watch_progress ORDER BY created_at, id;
 selectPendingForProfile:
 SELECT * FROM offline_watch_progress WHERE profile_id = ? ORDER BY created_at, id;
 
--- Newest first: the latest revision, the latest row among equal revisions.
-selectForKeys:
-SELECT * FROM offline_watch_progress WHERE global_key IN ? ORDER BY updated_at DESC, id DESC;
+-- A profile's (every profile's for null), newest first: the latest revision, the latest row among equal revisions.
+selectNewestFirst:
+SELECT * FROM offline_watch_progress WHERE :profileId IS NULL OR profile_id = :profileId ORDER BY updated_at DESC, id DESC;
 
 -- An item's actions in one profile and client scope (nulls matching nulls), oldest row first.
 selectForItem:

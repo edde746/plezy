@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 
 /** A server's token never lands in the task table: tasks are kept without it, and each request gets it back. */
 class TaskCredentialsTest {
@@ -47,15 +48,25 @@ class TaskCredentialsTest {
     }
 
     @Test
-    fun aRunWhoseServerHasNoCredentialsSendsNothingAndWaitsToRetry() = downloadsTest { h ->
-        h.credentials = TaskCredentials { null }
+    fun aTaskWhoseServerHasNoCredentialsWaitsForThemAndNeverFails() = downloadsTest { h ->
+        var signedIn = false
+        h.credentials = TaskCredentials { task -> task.takeIf { signedIn } }
         val downloader = h.start()
 
-        downloader.enqueue(task())
+        downloader.enqueue(task(retries = 2))
         h.settle()
+        h.advance(1.hours)
 
         assertTrue(h.fakeTransport.started.isEmpty())
-        assertEquals(TaskStatus.WAITING_TO_RETRY, h.callbacks.statusesOf("film").last())
+        assertEquals(TaskStatus.ENQUEUED, h.callbacks.statusesOf("film").last())
+        assertTrue(TaskStatus.FAILED !in h.callbacks.statusesOf("film"))
+        assertTrue(h.callbacks.statuses.last().waitingForServer)
+
+        signedIn = true
+        downloader.retryUnreachable()
+        h.settle()
+
+        assertEquals(1, h.fakeTransport.started.size)
     }
 
     @Test

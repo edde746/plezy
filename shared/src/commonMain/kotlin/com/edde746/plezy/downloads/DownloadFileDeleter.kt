@@ -15,7 +15,8 @@ import kotlinx.coroutines.CancellationException
 /**
  * Deletes a download's files: its video (and the later files of a stacked version), the `.part` and subtitle
  * sidecars, episode thumbnails, chapter thumbnails no other download uses, and the folders that leaves empty, on the
- * file system or through the storage access framework alike. A folder is never deleted with files in it: it is named
+ * file system or through the storage access framework alike. Files go by the paths the row stores, never by a name built
+ * for the folder downloads go to now, which can hold a file the download didn't write. A folder is never deleted with files in it: it is named
  * by title, so it can hold another copy of the title or the user's own files.
  */
 internal class DownloadFileDeleter(
@@ -58,9 +59,9 @@ internal class DownloadFileDeleter(
                 return@deletion
             }
             when (item.kind) {
-                MediaKind.EPISODE -> deleteEpisodeFiles(item, serverId, scopeId)
+                MediaKind.EPISODE -> deleteEpisodeFiles(item, record, serverId, scopeId)
                 MediaKind.SEASON, MediaKind.SHOW -> deleteEpisodeContainerFiles(item, serverId, children.orEmpty(), scopeId)
-                MediaKind.MOVIE -> deleteMovieFiles(item, serverId, scopeId)
+                MediaKind.MOVIE -> deleteMovieFiles(item, record, serverId, scopeId)
                 // A track deletes from its row: the stored path covers every layout, and the album and artist folders
                 // go once empty.
                 MediaKind.TRACK -> if (record != null) deleteTrackByRecord(record)
@@ -72,10 +73,10 @@ internal class DownloadFileDeleter(
                     containerTitle = item.displayTitle,
                     leafNoun = "track",
                 ) { track, _ -> deleteTrackByRecord(track) }
-                else -> Log.w(TAG) { "Unknown type for deletion: ${item.kind}" }
+                else -> if (record != null) deleteByFilePath(record, deleteThumb = false)
             }
         }
-        // Scrub previews live in app storage by item, whatever the download's layout.
+        // Scrub previews live in the artwork folder by item, whatever the download's layout.
         guarded("Error deleting scrub previews", warn = true) {
             for (key in listOf(ratingKey) + children.orEmpty().map { it.rating_key }) {
                 if (files.deleteRecursively(storage.getScrubPreviewsDirectory(serverId, key))) Log.i(TAG) { "Deleted scrub previews of $key" }
@@ -91,16 +92,23 @@ internal class DownloadFileDeleter(
         if (isVideoPathSharedWithOtherDownload(record, storedPath)) return
         if (storage.isSafUri(storedPath)) {
             tryDeleteSaf(storedPath, isDir = false, description = "SAF video file ${partIndex + 1}")
+            // A later file's subtitles have a folder of their own.
+            if (partIndex > 0) deleteSubtitles(storage.documentSubtitlesDirectory(ServerId(record.server_id), record.rating_key, partIndex))
         } else {
-            deleteFilesystemVideoAssets(storage.ensureAbsolutePath(storedPath))
+            deleteFilesystemVideoAssets(storage.writtenPath(storedPath))
         }
-        if (partIndex == 0) return
-        // A later file's subtitles live in an app-managed folder of their own.
-        val subsDir = storage.getPartSubtitlesDirectory(ServerId(record.server_id), record.rating_key, partIndex)
-        if (files.deleteRecursively(subsDir)) {
-            Log.i(TAG) { "Deleted subtitles: $subsDir" }
-            cleanupEmptyParentDirectories(LocalPath.dirname(subsDir))
-        }
+    }
+
+    /** Deletes the video at [path] (a document's URI) no row stores, with its sidecars; throws when it stays. */
+    suspend fun deleteFile(path: String) {
+        if (storage.isSafUri(path)) tryDeleteSaf(path, isDir = false, description = "SAF video file") else deleteFilesystemVideoAssets(path)
+    }
+
+    /** Deletes the subtitle folder [directory] and the folders that leaves empty. */
+    private suspend fun deleteSubtitles(directory: String) {
+        if (!files.deleteRecursively(directory)) return
+        Log.i(TAG) { "Deleted subtitles: $directory" }
+        cleanupEmptyParentDirectories(LocalPath.dirname(directory))
     }
 
     // Chapter thumbnails
@@ -164,23 +172,13 @@ internal class DownloadFileDeleter(
 
     // Episodes, seasons, shows
 
-    private suspend fun deleteEpisodeFiles(
-        episode: MediaItem,
-        serverId: ServerId,
-        clientScopeId: String?,
-        skipStorageVideoAndParents: Boolean = false,
-        batchRatingKeys: Set<String> = emptySet(),
-    ) {
+    private suspend fun deleteEpisodeFiles(episode: MediaItem, record: Downloaded_media?, serverId: ServerId, clientScopeId: String?) {
+        deleteChapterThumbnails(serverId, episode.id, clientScopeId)
+        if (record != null) deleteByFilePath(record, deleteThumb = false)
+        val base = storage.safBaseUri ?: return
         val showYear = episode.grandparentId?.let { metadata.lookup(serverId, it, clientScopeId) }?.year
-        val storageDeletion = deleteEpisodeStorageVideo(episode, showYear, skipStorageVideoAndParents)
-        files.deleteIfExists(storage.getEpisodeThumbnailPath(episode, showYear), "episode thumbnail")
-        val subsDir = storage.getEpisodeSubtitlesDirectory(episode, showYear)
-        if (files.deleteRecursively(subsDir)) Log.i(TAG) { "Deleted episode subtitles: $subsDir" }
-        deleteChapterThumbnails(serverId, episode.id, clientScopeId, batchRatingKeys)
-        if (!skipStorageVideoAndParents) {
-            cleanupEpisodeStorageParents(episode, showYear, storageDeletion)
-            ensureDbFileDeleted(serverId, episode.id)
-        }
+        val folders = listOf(storage.getEpisodeSafPathComponents(episode, showYear), storage.getShowSafPathComponents(episode, showYear))
+        deleteEmptySafDirsInOrder(folders.map { safStorage.getChild(base, it)?.uri })
     }
 
     private suspend fun deleteEpisodeContainerFiles(container: MediaItem, serverId: ServerId, episodes: List<Downloaded_media>, clientScopeId: String?) {
@@ -200,21 +198,12 @@ internal class DownloadFileDeleter(
         parentKey: String,
         parentTitle: String,
     ) {
-        val isSaf = storage.isUsingSaf
         // Every row of this batch, the container's included, is about to go: none of them retains chapter thumbnails.
         val batchRatingKeys = buildSet {
             add(parentKey)
             episodes.forEach { add(it.rating_key) }
         }
         deleteLeavesInContainer(episodes, serverId, clientScopeId, parentKey, parentTitle, "episode") { episode, scopeId ->
-            if (isSaf) {
-                val episodeMetadata = metadata.lookup(serverId, episode.rating_key, scopeId)
-                if (episodeMetadata != null) {
-                    deleteEpisodeFiles(episodeMetadata, serverId, scopeId, skipStorageVideoAndParents = true, batchRatingKeys = batchRatingKeys)
-                    deleteByFilePath(episode)
-                    return@deleteLeavesInContainer
-                }
-            }
             deleteChapterThumbnails(serverId, episode.rating_key, scopeId, batchRatingKeys)
             deleteByFilePath(episode)
         }
@@ -253,10 +242,9 @@ internal class DownloadFileDeleter(
 
     // Movies
 
-    private suspend fun deleteMovieFiles(movie: MediaItem, serverId: ServerId, clientScopeId: String?) {
-        deleteMovieStorageVideo(movie)
+    private suspend fun deleteMovieFiles(movie: MediaItem, record: Downloaded_media?, serverId: ServerId, clientScopeId: String?) {
         deleteChapterThumbnails(serverId, movie.id, clientScopeId)
-        ensureDbFileDeleted(serverId, movie.id)
+        if (record != null) deleteByFilePath(record, deleteThumb = false)
         pruneStorageDirectory(storage.getMovieSafPathComponents(movie))
     }
 
@@ -272,72 +260,6 @@ internal class DownloadFileDeleter(
         }
         val dir = LocalPath.join(storage.getDownloadsDirectory(), *components.toTypedArray())
         if (pruneEmptySubdirectories(dir)) cleanupEmptyParentDirectories(dir)
-    }
-
-    /**
-     * The movie's video at its current path, with its sidecars and the later files of a stacked version named after
-     * it. A download recorded under an older, title-only name goes in [ensureDbFileDeleted] instead.
-     */
-    private suspend fun deleteMovieStorageVideo(movie: MediaItem) {
-        if (storage.isUsingSaf) {
-            val base = storage.safBaseUri ?: return
-            val movieDir = safStorage.getChild(base, storage.getMovieSafPathComponents(movie)) ?: return
-            val baseName = storage.getMovieSafBaseName(movie)
-            findSafFileByBaseName(movieDir.uri, baseName)?.let { tryDeleteSaf(it.uri, isDir = false, description = "SAF movie video") }
-            deleteSafPartFiles(movieDir.uri, baseName)
-            return
-        }
-        val template = storage.getMovieVideoPath(movie, "tmp")
-        val withoutExt = template.substring(0, template.lastIndexOf('.'))
-        deleteFilesystemPartFiles(withoutExt)
-        val actual = findFileWithAnyExtension(withoutExt)
-        if (actual != null) {
-            deleteFilesystemVideoAssets(actual)
-            return
-        }
-        files.deleteRecursively(storage.sidecarSubtitlesDirectoryPath(template))
-    }
-
-    private data class EpisodeStorageDeletion(val seasonDirUri: String?, val showDirUri: String?)
-
-    private suspend fun deleteEpisodeStorageVideo(episode: MediaItem, showYear: Int?, skipVideo: Boolean): EpisodeStorageDeletion {
-        if (storage.isUsingSaf) {
-            if (skipVideo) return EpisodeStorageDeletion(null, null)
-            val base = storage.safBaseUri ?: return EpisodeStorageDeletion(null, null)
-            val seasonDirUri = safStorage.getChild(base, storage.getEpisodeSafPathComponents(episode, showYear))?.uri
-            val showDirUri = safStorage.getChild(base, storage.getShowSafPathComponents(episode, showYear))?.uri
-            if (seasonDirUri != null) {
-                val baseName = storage.getEpisodeSafBaseName(episode)
-                findSafFileByBaseName(seasonDirUri, baseName)?.let { tryDeleteSaf(it.uri, isDir = false, description = "SAF episode video") }
-                deleteSafPartFiles(seasonDirUri, baseName)
-            }
-            return EpisodeStorageDeletion(seasonDirUri, showDirUri)
-        }
-        if (!skipVideo) {
-            val template = storage.getEpisodeVideoPath(episode, "tmp", showYear)
-            val withoutExt = template.substring(0, template.lastIndexOf('.'))
-            deleteFilesystemPartFiles(withoutExt)
-            findFileWithAnyExtension(withoutExt)?.let { actual ->
-                deleteMediaFile(actual, "episode video")
-                deleteMediaFile("$actual.part", "partial download")
-            }
-        }
-        return EpisodeStorageDeletion(null, null)
-    }
-
-    private suspend fun cleanupEpisodeStorageParents(episode: MediaItem, showYear: Int?, deletion: EpisodeStorageDeletion) {
-        if (storage.isUsingSaf) {
-            deleteEmptySafDirsInOrder(listOf(deletion.seasonDirUri, deletion.showDirUri))
-            return
-        }
-        val seasonKey = episode.parentId
-        val deleted = deleteDirectoryIfUnused(
-            storage.getSeasonDirectory(episode, showYear),
-            "season",
-            { if (seasonKey == null) emptyList() else database.getEpisodesBySeason(seasonKey) },
-            episode.globalKey,
-        )
-        if (deleted) cleanupShowDirectory(episode, showYear)
     }
 
     private suspend fun deleteSeasonStorageDirectory(season: MediaItem, showYear: Int?) {
@@ -369,44 +291,38 @@ internal class DownloadFileDeleter(
         return true
     }
 
-    /** After the deletion by metadata, makes sure the files the row records are gone too. */
-    private suspend fun ensureDbFileDeleted(serverId: ServerId, ratingKey: String) {
-        val record = database.getDownloadedMedia(buildGlobalKey(serverId, ratingKey)) ?: return
-        deleteAdditionalPartFiles(record)
-        val storedPath = record.video_file_path ?: return
-        if (isVideoPathSharedWithOtherDownload(record, storedPath)) return
-        if (storage.isSafUri(storedPath)) {
-            if (safStorage.exists(storedPath, isDir = false)) {
-                Log.w(TAG) { "Safety net: SAF video still exists after metadata deletion, deleting: $storedPath" }
-                tryDeleteSaf(storedPath, isDir = false, description = "SAF video file")
-            }
-            return
-        }
-        val videoPath = storage.ensureAbsolutePath(storedPath)
-        if (files.exists(videoPath)) Log.w(TAG) { "Safety net: video still exists after metadata deletion, deleting: $videoPath" }
-        deleteFilesystemVideoAssets(videoPath, withThumbnail = record.type == MediaKind.EPISODE.id)
-    }
-
     // Shared helpers
 
     /** Deletes the files [record] stores (another download's file stays), and its thumbnail when [deleteThumb]. */
     suspend fun deleteByFilePath(record: Downloaded_media, deleteThumb: Boolean = true) {
         val storedPath = record.video_file_path
+        val serverId = ServerId(record.server_id)
         if (storedPath != null && !isVideoPathSharedWithOtherDownload(record, storedPath)) {
             if (storage.isSafUri(storedPath)) {
                 tryDeleteSaf(storedPath, isDir = false, description = "SAF video file")
             } else {
-                deleteFilesystemVideoAssets(storage.ensureAbsolutePath(storedPath), withThumbnail = record.type == MediaKind.EPISODE.id)
+                val path = storage.writtenPath(storedPath)
+                storage.itemFolderSubtitlesDirectory(serverId, record.rating_key, path)?.let { deleteSubtitles(it) }
+                deleteFilesystemVideoAssets(path, withThumbnail = record.type == MediaKind.EPISODE.id)
             }
         }
         deleteAdditionalPartFiles(record)
+        if (storedPath != null && storage.isSafUri(storedPath)) deleteDocumentSidecars(record, serverId)
         // thumb_path is the server's artwork path; the stored blob is named after it.
         val thumb = record.thumb_path
         if (deleteThumb && thumb != null) {
-            parseGlobalKey(record.global_key)?.let { (serverId, _) ->
-                files.deleteIfExists(storage.getArtworkPathFromThumb(serverId, thumb), "thumbnail")
-            }
+            files.deleteIfExists(storage.getArtworkPathFromThumb(serverId, thumb), "thumbnail")
         }
+    }
+
+    /** Deletes what a document download keeps in the app's storage: its subtitles, also where earlier releases put them. */
+    private suspend fun deleteDocumentSidecars(record: Downloaded_media, serverId: ServerId) {
+        deleteSubtitles(storage.documentSubtitlesDirectory(serverId, record.rating_key))
+        val item = metadata.lookup(serverId, record.rating_key, record.client_scope_id) ?: return
+        val showYear = item.grandparentId?.let { metadata.lookup(serverId, it, record.client_scope_id) }?.year
+        val base = storage.earlierDocumentSidecarBase(item, showYear) ?: return
+        files.deleteIfExists("$base.jpg", "episode thumbnail")
+        deleteSubtitles("${base}_subs")
     }
 
     private suspend fun deleteAdditionalPartFiles(record: Downloaded_media) {
@@ -432,35 +348,12 @@ internal class DownloadFileDeleter(
         cleanupEmptyParentDirectories(LocalPath.dirname(videoPath))
     }
 
-    /** Deletes the later files of a stacked download named after [firstWithoutExt], with their sidecars. */
-    private suspend fun deleteFilesystemPartFiles(firstWithoutExt: String) {
-        val dir = LocalPath.dirname(firstWithoutExt)
-        val firstBaseName = LocalPath.basename(firstWithoutExt)
-        for (path in files.list(dir)) {
-            val name = LocalPath.basename(path)
-            if (!files.isFile(path) || extensionOf(name) !in VIDEO_EXTENSIONS) continue
-            if (!storage.isPartFileBaseName(firstBaseName, LocalPath.withoutExtension(name))) continue
-            deleteMediaFile(path, "stacked video file")
-            deleteMediaFile("$path.part", "partial download")
-            val subs = storage.sidecarSubtitlesDirectoryPath(path)
-            if (files.deleteRecursively(subs)) Log.i(TAG) { "Deleted subtitles: $subs" }
-        }
-    }
-
-    private suspend fun findFileWithAnyExtension(withoutExt: String): String? {
-        val baseName = LocalPath.basename(withoutExt)
-        return files.list(LocalPath.dirname(withoutExt)).firstOrNull { path ->
-            val name = LocalPath.basename(path)
-            LocalPath.withoutExtension(name) == baseName && extensionOf(name) in VIDEO_EXTENSIONS && files.isFile(path)
-        }
-    }
-
-    /** Walks up from [dir] toward the downloads root, deleting each empty folder. */
+    /** Walks up from [dir] toward the downloads root it is in (the chosen folder or the app's), deleting each empty folder. */
     private suspend fun cleanupEmptyParentDirectories(dir: String) {
         guarded("Error cleaning up parent directories", warn = true) {
-            val root = storage.getDownloadsDirectory()
+            val root = listOf(storage.getDownloadsDirectory(), storage.appDownloadsDirectory).firstOrNull { LocalPath.isWithin(it, dir) } ?: return@guarded
             var current = dir
-            while (current != root && LocalPath.isWithin(root, current)) {
+            while (LocalPath.isWithin(root, current)) {
                 if (files.exists(current)) {
                     if (files.list(current).isNotEmpty()) break
                     files.deleteIfExists(current, "empty directory")
@@ -522,17 +415,6 @@ internal class DownloadFileDeleter(
         }
     }
 
-    private suspend fun findSafFileByBaseName(dirUri: String, baseName: String): SafDocumentFile? =
-        safStorage.list(dirUri)?.firstOrNull { !it.isDir && LocalPath.withoutExtension(it.name) == baseName }
-
-    private suspend fun deleteSafPartFiles(dirUri: String, firstBaseName: String) {
-        for (child in safStorage.list(dirUri).orEmpty()) {
-            if (!child.isDir && storage.isPartFileBaseName(firstBaseName, LocalPath.withoutExtension(child.name))) {
-                tryDeleteSaf(child.uri, isDir = false, description = "SAF stacked video file")
-            }
-        }
-    }
-
     /** Runs a best-effort deletion step: a failure is logged, the deletion goes on. */
     private suspend fun guarded(message: String, warn: Boolean = false, block: suspend () -> Unit) {
         try {
@@ -546,9 +428,5 @@ internal class DownloadFileDeleter(
 
     companion object {
         private const val TAG = "DownloadDeletion"
-        private val VIDEO_EXTENSIONS = setOf(".mp4", ".ogv", ".mkv", ".m4v", ".avi")
-
-        /** The extension of file [name] with its dot, lowercased; empty when it has none. */
-        fun extensionOf(name: String): String = name.removePrefix(LocalPath.withoutExtension(name)).lowercase()
     }
 }

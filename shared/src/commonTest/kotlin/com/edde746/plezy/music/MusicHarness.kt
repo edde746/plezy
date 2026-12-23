@@ -177,6 +177,9 @@ internal class MusicHarness(
     val coordinator: PlaybackCoordinator = PlaybackCoordinator(),
 ) {
     val backend = MusicBackend()
+
+    /** Whether the tracks' server has a client: none until it connects. */
+    var connected = true
     val resolver = resolver ?: FakeMusicSourceResolver(backend)
     val controls = FakeControlsHost()
     val system = FakeMusicSystem(car)
@@ -194,7 +197,7 @@ internal class MusicHarness(
         scope = test.backgroundScope,
         audioPlayerFactory = { FakeAudioPlayer().also { it.failingSetNextUris += failingSetNextUris; players += it } },
         resolver = this.resolver,
-        clients = { if (it == ServerId("srv")) backend else null },
+        clients = { if (connected && it == ServerId("srv")) backend else null },
         settings = data.deviceSettings,
         coordinator = coordinator,
         foreground = foreground,

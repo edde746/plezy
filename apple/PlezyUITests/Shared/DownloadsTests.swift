@@ -10,8 +10,10 @@ import XCTest
 ///   Libraries' view menu lists no Downloads; a session started offline lands on it;
 /// - a movie and a season downloaded from the test Jellyfin server (`--dev-download`; `_` stands for a space in its
 ///   titles) shown completed in Manage's tree, the show opened down to its episodes, and in the Movies and TV Shows
-///   tabs (TV Shows also grouped by Episodes); then the device offline (the session's `offline` switch: the network
-///   reported gone and every request of the app failing) with its downloads still there, its episodes, and back online;
+///   tabs (TV Shows also grouped by Episodes), whose filters Cancel drops and Apply applies; then the device offline (the
+///   session's `offline` switch: the network reported gone and every request of the app failing) with its downloads
+///   still there, its episodes, and back online;
+/// - an album downloaded, its header in the Music tab opening its screen;
 /// - a codec sample downloaded, then played offline, its timeline previewed from the thumbnails saved with it (iPhone,
 ///   iPad);
 /// - Settings' Downloads section: the Mac's location row and its dialog, no location row on iPhone and iPad.
@@ -225,6 +227,21 @@ final class DownloadsTests: PlezyUITestCase {
         if !waitUntil(5, { (unwatched.value as? String) == "No" }) { fail("the Unwatched menu didn't pick No") }
         #else
         press(unwatched)
+        // Let the stepped filter and the sheet settle before the screenshot.
+        Thread.sleep(forTimeInterval: 1)
+        shot("downloads movies filters edited")
+        press(require("downloads.filters.library", "the filters' Library"))
+        require("downloads.filters.all", "the Library page's All")
+        Thread.sleep(forTimeInterval: 1)
+        shot("downloads movies filters library page")
+        app.navigationBars.buttons.firstMatch.tap()
+        // Cancel drops the edits; the tab behind the sheet hasn't changed.
+        press(require("downloads.filters.cancel", "the filters' Cancel"))
+        if !sheet.waitForNonExistence(timeout: 5) { fail("the filters sheet stays after Cancel") }
+        if element("downloads.filters").label.contains("1") { fail("Cancel applied the Unwatched filter") }
+        press(element("downloads.filters"))
+        press(require("downloads.filters.unwatched", "the filters' Unwatched"))
+        press(unwatched)
         #endif
         let clearAll = require("downloads.filters.clearAll", "the filters' Clear all")
         // Lets the stepped filter and the sheet settle before the screenshot.
@@ -265,6 +282,30 @@ final class DownloadsTests: PlezyUITestCase {
         // The page reloads over the network before the screenshot; nothing signals it.
         Thread.sleep(forTimeInterval: 2)
         shot("downloads online again")
+    }
+
+    /// A downloaded album in the Music tab, its header over its tracks: the header opens the album's screen.
+    func testDownloadedAlbumOpensItsScreen() {
+        let album = "Sine Album"
+        launchDev(arguments: [
+            "--dev-open", "downloads",
+            "--dev-server", "jellyfin=maestro:maestro@\(server)",
+            "--dev-download", album.replacingOccurrences(of: " ", with: "_"),
+        ])
+        opened()
+        let albumRow = row(album)
+        if !albumRow.exists(within: 180) { fail("no Manage row of \(album) after 180 s") }
+        if !waitUntil(300, every: 5, { !offers(albumRow, "pauseAll") }) { fail("\(album) was still downloading after 300 s") }
+        show("Music")
+        let header = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'downloads.album.'")).firstMatch
+        if !header.exists(within: 10) { fail("the Music tab lists no \(album)") }
+        // The album's artwork loads before the screenshot; nothing signals it.
+        Thread.sleep(forTimeInterval: 2)
+        shot("downloads music")
+        press(header)
+        require("music.album", timeout: 30, "\(album)'s screen")
+        Thread.sleep(forTimeInterval: 2)
+        shot("downloads album opened")
     }
 
     /// A downloaded movie's detail opened offline shows its downloaded poster, the server out of reach: the band above
@@ -419,16 +460,12 @@ final class DownloadsTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 1)
     }
 
-    /// Closes the open sheet: its Close where it shows one, else a swipe down (iPhone); Escape on the Mac.
+    /// Closes the open filters, applying them: Apply on iPhone and iPad, Escape on the Mac.
     private func closeSheet() {
         #if os(macOS)
         app.typeKey(.escape, modifierFlags: [])
         #else
-        if element("sheet.close").exists {
-            press(element("sheet.close"))
-        } else {
-            element("downloads.filtersSheet").swipeDown(velocity: .fast)
-        }
+        press(require("downloads.filters.apply", "the filters' Apply"))
         #endif
     }
 
