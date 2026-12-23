@@ -471,7 +471,7 @@ class AppServersTest {
             NothingDownloaded,
             isOffline = { false },
             plexCatalog = { plex },
-            stopPlayback = {},
+            beforeSwitch = {},
             screensFor = {},
             launch = { link, resolver -> resolved.complete(resolver.resolve(link as DeepLink.Play)) },
             externalPlayerReturn = {},

@@ -556,6 +556,7 @@ class AppSession(
                 last = id
                 // One Plex Home user's cached answers never serve the next.
                 graph.data.apiCache.clearVolatile()
+                closeRatingSheet()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
@@ -629,10 +630,12 @@ class AppSession(
      * Stops the video playing, if any, and closes the player and the rating sheet (a link switching the profile, before
      * the switch): their last report and rating go out as the profile that made them.
      */
-    private fun stopVideo() {
-        closeRatingSheet()
+    private suspend fun leaveProfile() {
         playbacks.stop()
         navigator.remove(Route.Player)
+        val sheet = ratingSheet.value?.store
+        closeRatingSheet()
+        sheet?.awaitSaves()
     }
 
     /** The navigation chrome: the destinations it shows, the selected one, back at a root. */
@@ -1044,7 +1047,7 @@ class AppSession(
             downloadedItems,
             isOffline = { offline },
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
-            stopPlayback = ::stopVideo,
+            beforeSwitch = ::leaveProfile,
             screensFor = ::awaitScreensFor,
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
@@ -1284,6 +1287,8 @@ class AppSession(
                     onServerFavoriteChanged = { itemUpdated(item) },
                 )
                 closeRatingSheet()
+                // The profile switched while the sheet opened: it was the last one's.
+                if (profiles.active.value?.id != profileId) return@RateMenuEntries store.release()
                 mutableRatingSheet.value = OpenRatingSheet(store, item.backend)
             },
             WatchlistMenuEntries(

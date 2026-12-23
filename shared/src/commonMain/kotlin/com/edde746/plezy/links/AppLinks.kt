@@ -57,14 +57,14 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
      * [downloads] for downloaded copies, no wait for a server while [isOffline], the connected Plex catalog
      * ([plexCatalog]) for a catalogue link's Plex GUID) and handed to [launch] once the screens are the profile's
      * ([screensFor]), external player returns to [externalPlayerReturn]. A link's profile switch first ends the video
-     * playing ([stopPlayback]), so its last progress report goes out as the profile it played for.
+     * playing ([beforeSwitch]), so its last progress report goes out as the profile it played for.
      */
     internal fun start(
         servers: AppServers,
         downloads: OfflineWatchDownloads,
         isOffline: () -> Boolean,
         plexCatalog: () -> CatalogSource?,
-        stopPlayback: () -> Unit,
+        beforeSwitch: suspend () -> Unit,
         screensFor: suspend (profileId: String) -> Unit,
         launch: suspend (DeepLink, PlayLinkResolver) -> Unit,
         externalPlayerReturn: suspend (String) -> Unit,
@@ -76,7 +76,7 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
             override val activeProfileId: String? get() = profiles.active.value?.id
 
             override suspend fun switchTo(profile: Profile): Boolean {
-                stopPlayback()
+                beforeSwitch()
                 val prompt = profiles.pinPrompt ?: { _, _ -> null }
                 return profiles.switchProfile(profile, prompt) == ProfileSwitchResult.SWITCHED
             }

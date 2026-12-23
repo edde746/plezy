@@ -23,7 +23,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.SupervisorJob
 
 /** A row of the rating sheet. */
 sealed interface RatingRowKey {
@@ -98,6 +98,12 @@ class RatingSheetStore internal constructor(
     private val autoSaves = mutableMapOf<RatingRowKey, Job>()
     private var released = false
 
+    /** The saves under way, in [appScope]. */
+    private val saves = SupervisorJob(appScope.coroutineContext[Job])
+
+    /** The server's sign-in the sheet opened under: a client can go over to another profile's. */
+    private val session = backend?.authenticationSessionId
+
     private val mutableState = MutableStateFlow(initialState())
 
     val state: StateFlow<RatingSheetUiState> = mutableState.asStateFlow()
@@ -113,7 +119,7 @@ class RatingSheetStore internal constructor(
         autoSaves[key] = scope.launch {
             delay(AUTO_SAVE_DELAY)
             autoSaves.remove(key)
-            appScope.launch { save(key) }
+            launchSave(key)
         }
     }
 
@@ -136,7 +142,7 @@ class RatingSheetStore internal constructor(
         val next = value ?: if (key == RatingRowKey.Server && server?.favoriteOnly == true) (if (server.favorite) 0 else 1) else null
         if (next != null) update(key, next)
         autoSaves.remove(key)?.cancel()
-        appScope.launch { save(key) }
+        launchSave(key)
     }
 
     fun messageShown() {
@@ -147,10 +153,17 @@ class RatingSheetStore internal constructor(
     fun release() {
         released = true
         scope.cancel()
-        // Undispatched: a request leaves before what closed the sheet goes on, such as a switch to another profile.
-        for (key in autoSaves.keys.toList()) appScope.launch(start = CoroutineStart.UNDISPATCHED) { save(key) }
+        for (key in autoSaves.keys) launchSave(key)
+        saves.complete()
         autoSaves.clear()
         ratings.close()
+    }
+
+    /** Once every save of the [release]d sheet has ended. */
+    suspend fun awaitSaves() = saves.join()
+
+    private fun launchSave(key: RatingRowKey) {
+        appScope.launch(saves) { save(key) }
     }
 
     private suspend fun loadScores() {
@@ -216,6 +229,7 @@ class RatingSheetStore internal constructor(
 
     private suspend fun saveServer(row: ServerRatingRow) {
         val backend = backend ?: return
+        check(backend.authenticationSessionId === session) { "the server is another profile's now" }
         if (row.favoriteOnly) {
             backend.setFavorite(item, row.favorite)
             onServerFavoriteChanged(row.favorite)
