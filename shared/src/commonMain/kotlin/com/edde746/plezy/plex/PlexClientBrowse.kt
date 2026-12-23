@@ -184,14 +184,14 @@ internal suspend fun PlexClient.fetchAllPagesResponse(path: String, headers: Map
     return first!!.copy(data = JsonObject(mapOf("MediaContainer" to container)))
 }
 
-/** The first `Metadata` row of a body. */
+/** The first `Metadata` object of a body, or a lone one; the strict reading is [PlexCacheParser.extractFirstMetadata]. */
 internal fun JsonObject?.firstMetadata(): JsonObject? = mediaContainer()?.get("Metadata").firstObject()
 
 /**
- * The first `Metadata` row of `/library/metadata/{ratingKey}`, cache first. A miss fetches [query] under [context], so
- * the token sent and the cache scope written belong to one profile.
+ * The body of `/library/metadata/{ratingKey}`, cache first. A miss fetches [query] under [context], so the token sent
+ * and the cache scope written belong to one profile.
  */
-internal suspend fun PlexClient.fetchRawMetadataJsonCacheFirst(
+internal suspend fun PlexClient.fetchMetadataBodyCacheFirst(
     ratingKey: String,
     context: PlexClient.RequestContext = captureRequestContext(),
     query: Map<String, Any?> = FULL_METADATA_QUERY,
@@ -204,11 +204,11 @@ internal suspend fun PlexClient.fetchRawMetadataJsonCacheFirst(
         networkCall = { http.get(endpoint, query, context.headers) },
         parseCache = { it },
         parseResponse = { it.data as? JsonObject },
-    ).firstMetadata()
+    )
 }
 
-/** [fetchRawMetadataJsonCacheFirst]'s row read from the server; the cached one answers after any failure. */
-internal suspend fun PlexClient.fetchRawMetadataJson(ratingKey: String, context: PlexClient.RequestContext): JsonObject? {
+/** [fetchMetadataBodyCacheFirst]'s body read from the server; the cached one answers after any failure. */
+internal suspend fun PlexClient.fetchMetadataBody(ratingKey: String, context: PlexClient.RequestContext): JsonObject? {
     val endpoint = plexMetadataPath(ratingKey)
     return fetchWithCacheFallback(
         cache = cache.store,
@@ -217,7 +217,7 @@ internal suspend fun PlexClient.fetchRawMetadataJson(ratingKey: String, context:
         networkCall = { http.get(endpoint, FULL_METADATA_QUERY, context.headers) },
         parseCache = { it },
         parseResponse = { it.data as? JsonObject },
-    ).firstMetadata()
+    )
 }
 
 // Server state.
@@ -374,7 +374,7 @@ internal suspend fun PlexClient.fetchPlayableDescendantsImpl(parentId: String): 
 }
 
 private suspend fun PlexClient.fetchItemKind(ratingKey: String): MediaKind = try {
-    MediaKind.fromString(fetchRawMetadataJsonCacheFirst(ratingKey)?.get("type").stringOrNull())
+    MediaKind.fromString(PlexCacheParser.extractFirstMetadata(fetchMetadataBodyCacheFirst(ratingKey))?.get("type").stringOrNull())
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -403,8 +403,8 @@ internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
  */
 internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo? = try {
     val context = captureRequestContext()
-    var json = fetchRawMetadataJsonCacheFirst(item.id, context)
-    if (!hasStreamDetail(json)) json = fetchRawMetadataJson(item.id, context) ?: json
+    var json = PlexCacheParser.extractFirstMetadata(fetchMetadataBodyCacheFirst(item.id, context))
+    if (!hasStreamDetail(json)) json = PlexCacheParser.extractFirstMetadata(fetchMetadataBody(item.id, context)) ?: json
     parsePlexFileInfoFromJson(json)
 } catch (e: CancellationException) {
     throw e

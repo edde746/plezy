@@ -673,7 +673,8 @@ internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     forceRefresh: Boolean,
 ): PlaybackExtras = try {
     val context = captureRequestContext()
-    val metadata = if (forceRefresh) fetchRawMetadataJson(itemId, context) else fetchRawMetadataJsonCacheFirst(itemId, context)
+    val body = if (forceRefresh) fetchMetadataBody(itemId, context) else fetchMetadataBodyCacheFirst(itemId, context)
+    val metadata = body.firstMetadata()
     val extras = plexPlaybackExtrasFromCacheJson(
         metadata,
         ChapterMarkerClassifier.bundled,
@@ -683,7 +684,7 @@ internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     )
     // A show's row not cached yet is read as its detail screen does.
     plexApplyCreditsDetectionPreference(extras, metadata) { ratingKey ->
-        fetchRawMetadataJsonCacheFirst(ratingKey, context, DETAIL_METADATA_QUERY)
+        fetchMetadataBodyCacheFirst(ratingKey, context, DETAIL_METADATA_QUERY).firstMetadata()
     }
 } catch (e: CancellationException) {
     throw e
@@ -848,7 +849,7 @@ internal suspend fun PlexClient.fetchInstantMixImpl(itemId: String, limit: Int):
  */
 internal suspend fun PlexClient.fetchLyricsImpl(track: MediaItem): Lyrics? = try {
     val context = captureRequestContext()
-    var metadata = fetchRawMetadataJsonCacheFirst(track.id, context)
+    var metadata = fetchMetadataBodyCacheFirst(track.id, context).firstMetadata()
     var streamKey = lyricStreamKey(metadata)
     if (streamKey == null && !hasStreamMetadata(metadata)) {
         metadata = getWithFailover(plexMetadataPath(track.id), mapOf("checkFiles" to 1, "includeStreams" to 1), context.headers).firstMetadata()
