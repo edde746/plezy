@@ -468,13 +468,13 @@ class OnboardingNavigationTest {
         val onboarding = onboarding(navigator)
         onboarding.enter(BootRoute.SIGN_IN, recoveryRequired = true)
         assertEquals(listOf<Route>(Route.SignIn), navigator.backStack.value)
-        assertTrue(onboarding.gated)
+        assertTrue(navigator.gated)
 
         onboarding.open(Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null))
         onboarding.connectionAdded(Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null), pickProfile = false)
         assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
         assertFalse(onboarding.recoveryRequired)
-        assertFalse(onboarding.gated)
+        assertFalse(navigator.gated)
     }
 
     @Test
@@ -531,7 +531,7 @@ class OnboardingNavigationTest {
 
         assertTrue(pick.await())
         assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
-        assertFalse(onboarding.gated)
+        assertFalse(navigator.gated)
     }
 
     @Test

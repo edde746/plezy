@@ -53,6 +53,9 @@ class PlezyNavigator(start: NavigationStacks) {
     /** The top screen. */
     val current: Route get() = shownStack.value.last()
 
+    /** The sign-in or the required picker is the bottom of the shown stack: the app isn't entered yet. */
+    val gated: Boolean get() = shownStack.value.first().let { it == Route.SignIn || it == Route.ProfilePicker(required = true) }
+
     /** The destination [back] returns to from another's root: the first the chrome shows. */
     var first: TopLevelDestination = TopLevelDestination.HOME
 

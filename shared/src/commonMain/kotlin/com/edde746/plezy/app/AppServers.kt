@@ -464,7 +464,7 @@ internal fun videoCodecSupport(capabilities: VideoCapabilities, refused: List<St
     return VideoCodecSupport(hevc = accepts("hevc", VideoCodec.HEVC), av1 = accepts("av1", VideoCodec.AV1), refused = refused)
 }
 
-/** The language Plex metadata is asked in for the interface language [tag]: its language, Traditional Chinese as `zh-TW`. */
+/** The language Plex, Plex Discover and Seerr are asked in for the interface language [tag]: its language, Traditional Chinese as `zh-TW`. */
 internal fun plexLanguageCode(tag: String): String {
     val shown = Locales.resolve(tag)
     return if (shown == "zh-Hant") "zh-TW" else shown.substringBefore('-')

@@ -189,7 +189,6 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.trackers.TrackerHub
-import com.edde746.plezy.strings.Locales
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.trackers.TrackerBinding
 import dev.edde746.trackers.Rating
@@ -390,7 +389,7 @@ class AppSession(
         graph.secrets,
         scope,
         plexToken = { activePlexToken()?.token },
-        language = ::serviceLanguage,
+        language = { plexLanguageCode(T.locale) },
         dispatcher = graph.requestDispatcher,
     )
 
@@ -405,7 +404,7 @@ class AppSession(
         settings = graph.data.profileSettings,
         isTv = appearance.value.tv,
         trackerSource = ::trackerCatalogSource,
-        plexSource = { session, imageVariants -> PlexCatalogSource(PlexDiscoverClient(session, graph.http, ::serviceLanguage), imageVariants) },
+        plexSource = { session, imageVariants -> PlexCatalogSource(PlexDiscoverClient(session, graph.http, { plexLanguageCode(T.locale) }), imageVariants) },
         seerrSource = ::SeerrCatalogSource,
         parentScope = scope,
     )
@@ -577,7 +576,7 @@ class AppSession(
                 // stays, to enter the app ([Onboarding]).
                 availability.first { it.decided }
                 libraryRow.awaitKnown()
-                val gated = onboarding.gated
+                val gated = navigator.gated
                 navigator.restart { gated || it is Route.ProfilePicker || fromNone && it == Route.Player }
                 mutableProfileSession.value++
                 screensProfile.value = id
@@ -1880,12 +1879,6 @@ class AppSession(
     private suspend fun plexDiscoverSession(): PlexDiscoverSession? {
         val token = activePlexToken() ?: return null
         return PlexDiscoverSession(token.token, servers.identity.getOrCreateClientIdentifier()).takeIf { it.isUsable }
-    }
-
-    /** The interface language as Plex Discover and Seerr take it: `zh-TW` for Traditional Chinese, else its language code. */
-    private fun serviceLanguage(): String {
-        val shown = Locales.resolve(T.locale)
-        return if (shown == "zh-Hant") "zh-TW" else shown.substringBefore('-')
     }
 
     private fun detailDeps() = DetailDeps(

@@ -31,6 +31,7 @@ import com.edde746.plezy.importer.EarlierReleasePrefValue.StringValue
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.plex.tv.PlexUserIdentity
+import com.edde746.plezy.profiles.PLEX_HOME_PREFIX
 import com.edde746.plezy.profiles.PlexHomeUser
 import com.edde746.plezy.profiles.ProfileKind
 import com.edde746.plezy.profiles.decodePlexHomeUsers
@@ -675,7 +676,6 @@ private fun liveTvFavorites(prefs: EarlierReleasePrefs, connections: List<Stored
 
 private const val TAG = "import"
 private const val LEGACY_PLEX_TOKEN = "plex_token"
-private const val PLEX_HOME_PREFIX = "plex-home-"
 private const val FAVORITE_CHANNELS_PREFIX = "jellyfin_fav_channels:"
 private const val WATCHED_THRESHOLD_PREFIX = "watched_threshold_"
 private const val SERVER_ENDPOINT_PREFIX = "server_endpoint_"

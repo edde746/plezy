@@ -143,7 +143,8 @@ data class DeviceSettings(
      * which hands the bitstream to the TV or receiver over HDMI, and off on phones, tablets and desktops, whose routes
      * (headphones, speakers) are verified less.
      */
-    fun audioPassthroughOn(formFactor: FormFactor): Boolean = audioPassthrough ?: (formFactor == FormFactor.TV)
+    fun audioPassthroughOn(formFactor: FormFactor): Boolean =
+        AppSettings.audioPassthroughOn(audioPassthrough, isTv = formFactor == FormFactor.TV)
 
     companion object {
         val DEFAULT: DeviceSettings = fromStored(emptyMap())
