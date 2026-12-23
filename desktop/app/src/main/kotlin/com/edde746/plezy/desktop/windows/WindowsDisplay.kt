@@ -2,6 +2,7 @@ package com.edde746.plezy.desktop.windows
 
 import com.edde746.plezy.desktop.bind
 import com.edde746.plezy.desktop.int
+import com.edde746.plezy.playback.output.OutputPolicy.windowsRefreshRate
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.MemorySegment
@@ -16,8 +17,8 @@ import java.nio.charset.StandardCharsets.UTF_16LE
  * A Windows display (a GDI device such as `\\.\DISPLAY1`): its modes at the current resolution, its HDR state, and
  * switching both for playback.
  *
- * - Modes come from `EnumDisplaySettingsExW`, whose rates are whole hertz rounded down (23 is 23.976 Hz); [refreshOf]
- *   reads them the way mpv does. The current mode's exact rate comes from the DisplayConfig API (239.991 Hz).
+ * - Modes come from `EnumDisplaySettingsExW`, whose rates are whole hertz rounded down (23 is 23.976 Hz);
+ *   [windowsRefreshRate] reads them. The current mode's exact rate comes from the DisplayConfig API (239.991 Hz).
  * - [setMode] switches with `ChangeDisplaySettingsExW(CDS_FULLSCREEN)`: a temporary mode that Windows drops when the
  *   process ends, however it ends; [restoreMode] goes back to the mode in the registry.
  * - HDR ("Use HDR") through `DisplayConfigGetDeviceInfo`/`DisplayConfigSetDeviceInfo`: the HDR info and state of
@@ -38,7 +39,7 @@ internal class WindowsDisplay(val device: String) {
         val mode = a.devMode()
         if (Api.enumDisplaySettingsExW.int(a.wide(device), ENUM_CURRENT_SETTINGS, mode, 0) == 0) return null
         val frequency = mode.get(JAVA_INT, DM_FREQUENCY)
-        Mode(mode.get(JAVA_INT, DM_WIDTH), mode.get(JAVA_INT, DM_HEIGHT), frequency, target()?.refreshHz ?: refreshOf(frequency))
+        Mode(mode.get(JAVA_INT, DM_WIDTH), mode.get(JAVA_INT, DM_HEIGHT), frequency, target()?.refreshHz ?: windowsRefreshRate(frequency))
     }
 
     /** The progressive modes at the current resolution, one per rate, slowest first. */
@@ -56,7 +57,7 @@ internal class WindowsDisplay(val device: String) {
             mode.fill(0)
             mode.set(JAVA_SHORT, DM_SIZE, DEVMODE_BYTES.toShort())
         }
-        frequencies.filter { it > 1 }.map { f -> if (f == current.frequency) current else Mode(current.width, current.height, f, refreshOf(f)) }
+        frequencies.filter { it > 1 }.map { f -> if (f == current.frequency) current else Mode(current.width, current.height, f, windowsRefreshRate(f)) }
     }
 
     /**
@@ -103,7 +104,7 @@ internal class WindowsDisplay(val device: String) {
             val current = currentMode()
             if (current != null && current.width == width && current.height == height && current.frequency == frequency) return true
         }
-        return setMode(Mode(width, height, frequency, refreshOf(frequency)))
+        return setMode(Mode(width, height, frequency, windowsRefreshRate(frequency)))
     }
 
     /** Whether Windows still has this display. */
@@ -240,15 +241,6 @@ internal class WindowsDisplay(val device: String) {
         private const val SET_HDR_STATE = 16
 
         private const val MONITOR_DEFAULTTONEAREST = 2
-
-        /**
-         * The rate a GDI frequency stands for: GDI rounds down, so 23, 29, 59, 119… are the NTSC rates (24/1.001 Hz and
-         * multiples), as mpv reads them (`get_refresh_rate_from_gdi`).
-         */
-        fun refreshOf(frequency: Int): Double =
-            if (frequency in NTSC_FLOORS) (frequency + 1) / 1.001 else frequency.toDouble()
-
-        private val NTSC_FLOORS = setOf(23, 29, 47, 59, 71, 89, 95, 119, 143, 164, 239, 359, 479)
 
         /**
          * The primary display's current mode as width to height in pixels; null while Windows has no display attached

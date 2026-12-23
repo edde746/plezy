@@ -204,9 +204,10 @@ object OutputPolicy {
     /**
      * The rate a Windows mode really runs at: Windows reports whole hertz, and the NTSC family's 1000/1001 rates
      * (23.976, 29.97, 59.94 and multiples such as 47.952 or 119.88) as one below the nominal rate: 23, 29, 59, 47, 119.
+     * So does a 165 Hz monitor's 164.835.
      */
     fun windowsRefreshRate(hertz: Int): Double {
         val nominal = hertz + 1
-        return if (nominal % 24 == 0 || nominal % 30 == 0) nominal * 1000.0 / 1001 else hertz.toDouble()
+        return if (nominal % 24 == 0 || nominal % 30 == 0 || nominal == 165) nominal * 1000.0 / 1001 else hertz.toDouble()
     }
 }

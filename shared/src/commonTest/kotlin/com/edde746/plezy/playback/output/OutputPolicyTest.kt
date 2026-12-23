@@ -41,6 +41,7 @@ class OutputPolicyTest {
         assertEquals(ntsc(119), windows(23.976, 59, 119))
         assertEquals(24000.0 / 1001, ntsc(23))
         assertEquals(48000.0 / 1001, ntsc(47))
+        assertEquals(165000.0 / 1001, ntsc(164))
         assertEquals(60.0, ntsc(60))
     }
 
