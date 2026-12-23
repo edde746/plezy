@@ -18,10 +18,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,6 +77,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Explore over states built here: the source switcher as the filter row's first chip, the inline search in place of
@@ -230,6 +235,20 @@ class ExploreScreenTest {
         onNodeWithContentDescription("Bravo").assertIsFocused()
     }
 
+    /** The open menu's watchlist entry takes no press until its membership is known, then changes in place. */
+    @Test
+    fun theOpenMenusWatchlistEntryKeepsItsSizeAsItsMembershipLoads() = runComposeUiTest {
+        val details = menuEntries.value
+        menuEntries.value = details + CatalogMenuEntry(T.explore.rows.watchlist, CatalogMenuAction.Watchlist(add = true), enabled = false)
+        explore(FormFactor.DESKTOP) { uiState(body = ExploreBody.Rows(listOf(shelf("Alpha")))) }
+        onNodeWithContentDescription("Alpha").performSemanticsAction(SemanticsActions.OnLongClick)
+        val size = onNode(hasText(T.explore.rows.watchlist) and hasClickAction()).assertIsNotEnabled().fetchSemanticsNode().size
+
+        menuEntries.value = details + CatalogMenuEntry(T.explore.removeFromWatchlist, CatalogMenuAction.Watchlist(add = false))
+        waitForIdle()
+        assertEquals(size, onNode(hasText(T.explore.removeFromWatchlist) and hasClickAction()).assertIsEnabled().fetchSemanticsNode().size)
+    }
+
     /** A refresh that takes a card while its menu is open: the closed menu gives focus to the card in its place. */
     @Test
     fun aMenuClosingOverACardARefreshTookGivesFocusToTheCardInItsPlace() = runComposeUiTest {
@@ -371,9 +390,11 @@ class ExploreScreenTest {
         openViewAll = { calls += "viewAll:${it.hub.id}" },
     )
 
+    private val menuEntries = MutableStateFlow(listOf(CatalogMenuEntry("View details", CatalogMenuAction.ViewDetails)))
+
     private fun actions() = CatalogCardActions(
         open = { calls += "open:${it.title}" },
-        menuEntries = { listOf(CatalogMenuEntry("View details", CatalogMenuAction.ViewDetails)) },
+        menuEntries = { menuEntries },
         runMenu = { _, _ -> null },
     )
 

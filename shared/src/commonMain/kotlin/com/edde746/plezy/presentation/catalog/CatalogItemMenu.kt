@@ -11,7 +11,9 @@ import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -30,8 +32,8 @@ sealed interface CatalogMenuAction {
     data class Watchlist(val add: Boolean) : CatalogMenuAction
 }
 
-/** One entry of a catalog card's menu, its [label] ready to show. */
-data class CatalogMenuEntry(val label: String, val action: CatalogMenuAction)
+/** One entry of a catalog card's menu, its [label] ready to show; it takes no press while not [enabled]. */
+data class CatalogMenuEntry(val label: String, val action: CatalogMenuAction, val enabled: Boolean = true)
 
 /**
  * A catalog card's menu (Explore's shelves, catalog search, More like this): its entries for an item and what they do.
@@ -40,10 +42,9 @@ data class CatalogMenuEntry(val label: String, val action: CatalogMenuAction)
  * - View details; Watch trailer when this device can open the trailer (the web link, or without a browser the YouTube
  *   app's link once [CatalogDetailHost.youTubeAppInstalled]); "Open on <site>" for each http(s) link with a name
  *   (none without a browser); Add to or Remove from Watchlist where the title has a watchlist
- *   ([CatalogSourcesState.watchlistSourceFor]): Remove when it is known to be on it, else Add. Unknown membership
- *   loads in the background, so the entry reads right when the entries are read again.
- * - A watchlist pick has the title end as it asks: one made while the membership is unknown waits for it to load
- *   (still unknown: the change is sent as asked), one made while the title's change runs does nothing. It says what
+ *   ([CatalogSourcesState.watchlistSourceFor]): "Watchlist", which takes no press, while its membership loads
+ *   ([openEntries]), then Remove when it is on it, else Add, also when the load failed.
+ * - A watchlist pick has the title end as it asks; one made while the title's change runs does nothing. It says what
  *   happened ("Added to watchlist") or that it failed.
  *
  * Its state is main-thread state: [entries] and [run] run on the main thread whichever thread calls (Swift's calls
@@ -55,11 +56,20 @@ class CatalogItemMenu(
     private val host: CatalogDetailHost,
     private val scope: CoroutineScope,
 ) {
-    /** [item]'s entries, in order. */
-    suspend fun entries(item: CatalogItem): List<CatalogMenuEntry> = withContext(Dispatchers.Main.immediate) {
+    /** [item]'s entries for its open menu: at once, then again once the watchlist membership they waited for loaded. */
+    fun openEntries(item: CatalogItem): Flow<List<CatalogMenuEntry>> = flow {
+        val entries = entries(item, loaded = false)
+        emit(entries)
+        if (entries.all { it.enabled }) return@flow
+        // The load goes on when the menu closes meanwhile.
+        scope.launch { sources.value.watchlistSourceFor(item)?.ensureWatchlistLoaded() }.join()
+        emit(entries(item, loaded = true))
+    }
+
+    /** [item]'s entries, in order. [loaded]: its watchlist's load has ended, whether or not it brought the membership. */
+    suspend fun entries(item: CatalogItem, loaded: Boolean): List<CatalogMenuEntry> = withContext(Dispatchers.Main.immediate) {
         val source = sources.value.watchlistSourceFor(item)
         val onWatchlist = source?.isOnWatchlist(item.kind, item.ids)
-        if (source != null && onWatchlist == null) scope.launch { source.ensureWatchlistLoaded() }
         val entries = mutableListOf(CatalogMenuEntry(T.mediaMenu.viewDetails, CatalogMenuAction.ViewDetails))
         trailerUrl(item)?.let { entries += CatalogMenuEntry(T.explore.detail.watchTrailer, CatalogMenuAction.Trailer(it)) }
         if (host.hasBrowser) {
@@ -69,8 +79,13 @@ class CatalogItemMenu(
             }
         }
         if (source != null) {
-            val label = if (onWatchlist == true) T.explore.removeFromWatchlist else T.explore.addToWatchlist
-            entries += CatalogMenuEntry(label, CatalogMenuAction.Watchlist(add = onWatchlist != true))
+            val known = onWatchlist != null || loaded
+            val label = when {
+                !known -> T.explore.rows.watchlist
+                onWatchlist == true -> T.explore.removeFromWatchlist
+                else -> T.explore.addToWatchlist
+            }
+            entries += CatalogMenuEntry(label, CatalogMenuAction.Watchlist(add = onWatchlist != true), enabled = known)
         }
         entries
     }
