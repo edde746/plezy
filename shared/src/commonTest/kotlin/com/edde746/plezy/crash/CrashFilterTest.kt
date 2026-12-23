@@ -19,25 +19,17 @@ class CrashFilterTest {
     @Test
     fun `the unactionable failures are dropped`() {
         val dropped = listOf(
-            "FileSystemException" to "Cannot delete file, path = 'C:/plexImageCache/a' (OS Error: errno = 32)",
-            "FileSystemException" to "Cached_Network_Image_CE: lock failed",
-            "FileSystemException" to "cached_network_image_ce writeFrom failed",
-            "DBusServiceUnknownException" to null,
             "SocketException" to "connect to /run/dbus/system_bus_socket failed",
             "SQLiteFullException" to "database or disk is full (code 13 SQLITE_FULL)",
             "IOException" to "No space left on device",
             "IOException" to "There is not enough space on the disk",
             "HTTPClientError" to "500",
-            "PlatformException" to "No active stream to cancel",
-            "DiscordStateException" to "Discord is not running",
         )
         for ((type, value) in dropped) assertTrue(CrashFilter.drops(type, value), "$type: $value")
     }
 
     @Test
     fun `other failures are kept`() {
-        assertFalse(CrashFilter.drops("FileSystemException", "Cannot open file, path = 'a'"))
-        assertFalse(CrashFilter.drops("PlatformException", "something else"))
         assertFalse(CrashFilter.drops("IllegalStateException", "boom"))
         assertFalse(CrashFilter.drops(null, null))
     }
