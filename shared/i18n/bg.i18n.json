@@ -257,6 +257,8 @@
     "cellularQualitySameAsDefault": "Като общото",
     "directPlayCoveredQuality": "Пускай по-малките видеа в оригинално качество",
     "directPlayCoveredQualityDescription": "Не транскодирай видеата, които вече са в лимита за качество",
+    "liveTvAlwaysTranscode": "Винаги транскодирай телевизия на живо",
+    "liveTvAlwaysTranscodeDescription": "Сървърът да прекодира каналите на живо, вместо да ги предава директно – за телевизори, които накъсват или дават грешки при някои канали",
     "videoCodecs": "Видео кодеци",
     "videoCodecsDescription": "Сървърът транскодира кодеците без отметка",
     "videoCodecsAlwaysAccepted": "Винаги се приема",

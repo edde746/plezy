@@ -142,13 +142,13 @@ internal class PlexLiveTvSupport(
         }
     }
 
-    /** Plex tunes through a DVR: without [dvrKey] there is nothing to tune. */
-    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? {
+    /** Plex tunes through a DVR: without [dvrKey] there is nothing to tune. A forced transcode still copies the audio. */
+    override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset, forceTranscode: Boolean): LiveTvPlaybackSession? {
         if (dvrKey == null) {
             Log.w(TAG) { "Plex live playback requires a dvrKey to tune $channelKey" }
             return null
         }
-        return PlexLiveTvPlaybackSession.start(client, scope, dvrKey, channelKey, quality, directStream = true, directStreamAudio = true)
+        return PlexLiveTvPlaybackSession.start(client, scope, dvrKey, channelKey, quality, directStream = !forceTranscode, directStreamAudio = true)
     }
 
     /** `server://{machineId}/{provider}` for the first provider serving [lineup]. */

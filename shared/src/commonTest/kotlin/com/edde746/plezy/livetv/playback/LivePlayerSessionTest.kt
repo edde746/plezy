@@ -58,6 +58,7 @@ class LivePlayerSessionTest {
         startPosition: LiveTvStartPosition = LiveTvStartPosition.ASK,
         tv: Boolean = false,
         start: Int = 0,
+        forceTranscode: Boolean = false,
     ) {
         val engine = ScriptedEngine()
         val liveTv = FakeLiveTv()
@@ -113,6 +114,7 @@ class LivePlayerSessionTest {
                 client = { if (it == backend.serverId) backend else null },
                 playbackOptions = { OPTIONS },
                 quality = { TranscodeQualityPreset.ORIGINAL },
+                alwaysTranscode = { forceTranscode },
                 subtitleStyle = emptyFlow(),
                 videoClick = videoClick,
                 foreground = foreground,
@@ -495,6 +497,36 @@ class LivePlayerSessionTest {
         assertEquals(3, tuned.recoveries.size)
         assertEquals(listOf<String?>(T.messages.playbackFailedDetail("segment 404")), rig.leftWith, "the ladder is spent: it leaves with the error")
         assertNull(rig.session.info.value.failure)
+    }
+
+    @Test
+    fun tunesAskForATranscodeOnlyWhenTheSettingIsOn() = runTest {
+        val rig = Rig(this)
+        rig.session
+        assertEquals(listOf(false), rig.liveTv.forceTranscodes)
+
+        val forced = Rig(this, forceTranscode = true)
+        forced.session
+        forced.engine.open(0.0)
+        runCurrent()
+        forced.session.playNextEpisode()
+        runCurrent()
+        assertEquals(listOf(true, true), forced.liveTv.forceTranscodes, "the start and the zap")
+    }
+
+    @Test
+    fun aForcedTranscodeIsNeverRetriedAsARemux() = runTest {
+        val rig = Rig(this, forceTranscode = true)
+        rig.session
+        val tuned = rig.sessions.getValue("ch-1")
+        rig.engine.open(0.0)
+        // A server limit leaves the ladder at its first rung; the retry from its error must not remux.
+        rig.engine.fail("transcoder busy", httpStatus = 500)
+        runCurrent()
+        assertTrue(tuned.recoveries.isEmpty())
+        rig.session.retry()
+        runCurrent()
+        assertEquals(listOf(false to true), tuned.recoveries)
     }
 
     @Test

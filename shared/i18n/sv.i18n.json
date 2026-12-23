@@ -257,6 +257,8 @@
     "cellularQualitySameAsDefault": "Som standard",
     "directPlayCoveredQuality": "Spela mindre videor i originalkvalitet",
     "directPlayCoveredQualityDescription": "Transkoda inte videor som redan ligger inom kvalitetsgränsen",
+    "liveTvAlwaysTranscode": "Transkoda alltid live-tv",
+    "liveTvAlwaysTranscodeDescription": "Låt servern koda om livekanaler i stället för att skicka dem rakt igenom, för tv-apparater som hackar eller får fel på vissa kanaler",
     "videoCodecs": "Videokodekar",
     "videoCodecsDescription": "Kodekar utan bock transkodas av servern",
     "videoCodecsAlwaysAccepted": "Accepteras alltid",
