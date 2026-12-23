@@ -2,11 +2,10 @@ import XCTest
 
 /// Picture in picture on the Mac: a playing video goes into the system's PiP window from the player's button, and the
 /// player shows its placeholder where the video was until the button brings the video back.
-/// `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else Apple's public HLS sample.
+/// `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else the test Jellyfin's `testVideo`.
 final class PictureInPictureTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     func testButtonMovesTheVideoIntoPictureInPictureAndBack() {

@@ -310,6 +310,16 @@ class CatalogDetailScreenTest {
         onNode(hasContentDescription(T.explore.detail.watchTrailer)).assertIsFocused()
     }
 
+    /** On TV a title whose actions take no press opens with focus on its first library copy, once the copies are in. */
+    @Test
+    fun focusStartsOnTheFirstCopyWhereNoActionTakesAPress() = runComposeUiTest {
+        val available = state().copy(watchlist = null, request = CatalogRequestAction(329865, "Arrival", SeerrBlock.AVAILABLE), hasTrailer = false)
+        detail(FormFactor.TV, available.copy(library = CatalogLibrarySection.Checking))
+        runOnIdle { shown = available.copy(library = copies(MOVIES, UHD)) }
+        waitForIdle()
+        onNode(button(MOVIES)).assertIsFocused()
+    }
+
     /**
      * The Ratings section names each score's source as people know it (Rotten Tomatoes' two panels, IMDb), never by
      * its key, and writes the score as that source does; a tracker's score for a source the title already carries

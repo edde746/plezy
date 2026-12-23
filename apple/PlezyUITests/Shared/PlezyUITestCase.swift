@@ -17,6 +17,8 @@ class PlezyUITestCase: XCTestCase {
     nonisolated static let testHost = ProcessInfo.processInfo.environment["PLEZY_TEST_HOST"].flatMap { $0.isEmpty ? nil : $0 } ?? "127.0.0.1"
     nonisolated static let testJellyfin = "http://\(testHost):28096"
     nonisolated static let testEmby = "http://\(testHost):28097"
+    /// A video played by its address, with no sign-in: the test Jellyfin's Codec Numbered Chapters (420 s).
+    nonisolated static let testVideo = "\(testJellyfin)/Videos/53a72229cd0ed5cfd0cb5f9a1b251a35/stream?static=true"
     nonisolated static let testPlex = "http://\(testHost):32400"
     /// The fake Seerr and the fake trackers; `/run/<id>` on each is a run of its own.
     nonisolated static let testSeerr = "http://\(testHost):28099"
@@ -109,6 +111,19 @@ class PlezyUITestCase: XCTestCase {
         for setting in Self.harnessSettings + settings { arguments += ["--dev-setting", setting] }
         if let failure = WatchStateRestore.keep(extra, from: seconds) { fail(failure) }
         launch(arguments + extra, languages: languages)
+    }
+
+    /// A new account of the test Jellyfin (`testServer`, an administrator's), on which nothing is played or picked but
+    /// what the test does, deleted as the test ends: tests running at the same time, on other platforms too, share no
+    /// state on it.
+    func newAccount() throws -> MediaBrowserTestAccount {
+        let account = try MediaBrowserTestAccount.create(on: Self.testServer, allowedKinds: ["jellyfin"])
+        addTeardownBlock { @MainActor in
+            // Stops the app and writes watch states back, which can't be done once the account is gone.
+            for failure in WatchStateRestore.restoreAll() { XCTFail(failure) }
+            try account.remove()
+        }
+        return account
     }
 
     /// Device settings every `--dev` launch of the run starts with: `PLEZY_DEV_SETTINGS` (`enable_hdr=false`, a run
@@ -656,24 +671,23 @@ class PlezyUITestCase: XCTestCase {
     #endif
 
     #if !os(tvOS)
-    /// Shows Downloads from the chrome: its tab or sidebar row; beside Live TV, iPhone's profile menu entry and iPad's
-    /// sidebar (opened from the floating tab bar), whose bar leaves it out.
-    func showDownloads() {
-        let row = element("nav.downloads")
+    func showDownloads() { showTab("nav.downloads", "Downloads") }
+
+    /// Shows Downloads or Explore (`id`, named `label`) from the chrome: its tab or sidebar row; beside Live TV, iPhone's
+    /// profile menu entry and iPad's sidebar (opened from the floating tab bar), whose bar leaves it out.
+    func showTab(_ id: String, _ label: String) {
+        let row = element(id)
         #if os(iOS)
         if !(row.exists && row.isHittable) {
             if UIDevice.current.userInterfaceIdiom == .phone {
-                require("nav.profile", "the profile's tab").tap()
-                let entry = app.buttons.matching(NSPredicate(format: "label == 'Downloads' AND identifier == ''")).firstMatch
-                if !entry.exists(within: 5) { return fail("the profile menu has no Downloads") }
-                return entry.tap()
+                return pickProfileEntry(label)
             }
             let sidebar = app.buttons["ToggleSideBar"]
             if sidebar.exists(within: 5) { sidebar.tap() }
         }
-        require("nav.downloads", timeout: 10, "Downloads in the chrome").tap()
+        require(id, timeout: 10, "\(label) in the chrome").tap()
         #else
-        require("nav.downloads", timeout: 30, "Downloads in the sidebar").click()
+        require(id, timeout: 30, "\(label) in the sidebar").click()
         #endif
     }
     #endif
@@ -760,6 +774,11 @@ class PlezyUITestCase: XCTestCase {
     /// language the app runs in).
     func pickSettings(_ label: String = "Settings") {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return revealTab("nav.settings").tap() }
+        pickProfileEntry(label)
+    }
+
+    /// Picks iPhone's profile tab's menu's entry `label`.
+    private func pickProfileEntry(_ label: String) {
         require("nav.profile", "the profile's tab").tap()
         let entry = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", label)).firstMatch
         if !entry.exists(within: 5) { return fail("the profile menu has no entry '\(label)'") }
@@ -1086,6 +1105,28 @@ class PlezyUITestCase: XCTestCase {
     /// A row of the sidebar (`nav.<name>`, `nav.library.<title>`) has focus.
     var sidebarFocused: Bool {
         app.collectionViews["Sidebar"].cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
+    }
+
+    /// Walks focus onto `target`: each press the way it lies from the focused element (down while it isn't drawn yet),
+    /// across that way where the last press moved nothing, and out of the sidebar first.
+    func walkFocus(to target: XCUIElement) {
+        let steps = LibrarySteps(test: self)
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let place = { (try? focused.snapshot())?.frame ?? .zero }
+        var stuck: Set<XCUIRemote.Button> = []
+        for _ in 0..<40 {
+            if steps.hasFocus(target) { return }
+            let from = place()
+            let to = (try? target.snapshot())?.frame ?? CGRect(x: from.midX, y: .greatestFiniteMagnitude, width: 0, height: 0)
+            let along: XCUIRemote.Button = to.midX > from.midX ? .right : .left
+            let across: XCUIRemote.Button = to.midY > from.midY ? .down : .up
+            let sameLine = to.minY < from.maxY - 1 && to.maxY > from.minY + 1
+            let ways = sidebarFocused ? [.right] : sameLine ? [along, across] : [across, along]
+            let way = ways.first { !stuck.contains($0) } ?? ways[0]
+            XCUIRemote.shared.press(way)
+            if waitUntil(1, { steps.hasFocus(target) || place() != from }) { stuck = [] } else { stuck.insert(way) }
+        }
+        fail("focus never reached \(target.identifier)")
     }
 
     /// Opens the sidebar with Menu from a destination's page: again while it stays shut, as a press while the page still

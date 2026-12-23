@@ -748,7 +748,7 @@ final class DetailSearchTests: PlezyUITestCase {
     func testPlayVersionChecksTheDefaultQuality() {
         openDetail(of: "Two Versions", settings: ["default_quality_preset=p720_4mbps"])
         tap(require("detail.versions", "Play's chevron"))
-        tap(require("detail.quality", timeout: 10, "the versions' menu offers Quality"))
+        tapSettled(require("detail.quality", timeout: 10, "the versions' menu offers Quality"))
         let quality = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '720p 4'")).firstMatch
         if !quality.exists(within: 10) { fail("Quality's submenu lists no 720p 4 Mbps") }
         // Settle: the submenu finishes presenting before its screenshot.
