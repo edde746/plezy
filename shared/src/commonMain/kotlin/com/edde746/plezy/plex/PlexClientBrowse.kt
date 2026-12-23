@@ -218,19 +218,15 @@ internal suspend fun PlexClient.fetchMediaProviders(headers: Map<String, String>
                 if (type == "continuewatching") continueWatchingHubKey = continueWatchingHubKey ?: feature["key"].stringOrNull()
                 if (type != "content") continue
                 for (dir in (feature["Directory"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()) {
-                    try {
-                        val id = dir["id"].scalarString()
-                        if (id == null) {
-                            homeHubKey = homeHubKey ?: dir["hubKey"].stringOrNull()
-                            continue
-                        }
-                        if (dir["type"].stringOrNull() == "playlist") continue
-                        val isShared = id.toIntOrNull() == null && dir["key"].scalarString()?.startsWith("/library/shared") == true
-                        if (id.toIntOrNull() == null && !isShared) continue
-                        libraries += PlexMappers.mediaLibrary(JsonObject(dir + ("key" to JsonPrimitive(id))), serverId, serverName, isShared)
-                    } catch (e: IllegalArgumentException) {
-                        Log.w(TAG, e) { "Failed to parse a media provider directory entry" }
+                    val id = dir["id"].scalarString()
+                    if (id == null) {
+                        homeHubKey = homeHubKey ?: dir["hubKey"].stringOrNull()
+                        continue
                     }
+                    if (dir["type"].stringOrNull() == "playlist") continue
+                    val isShared = id.toIntOrNull() == null && dir["key"].scalarString()?.startsWith("/library/shared") == true
+                    if (id.toIntOrNull() == null && !isShared) continue
+                    libraries += PlexMappers.mediaLibrary(JsonObject(dir + ("key" to JsonPrimitive(id))), serverId, serverName, isShared)
                 }
             }
         }
@@ -685,11 +681,7 @@ private suspend fun PlexClient.searchByTypes(query: String, searchTypes: String,
     for (result in searchResults) {
         val metadata = (result as? JsonObject)?.get("Metadata") as? JsonObject ?: continue
         if (MediaKind.fromString(metadata["type"].stringOrNull()) !in SEARCH_KINDS) continue
-        try {
-            items += mediaItemFromJson(metadata)
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, e) { "Failed to parse a search result" }
-        }
+        items += mediaItemFromJson(metadata)
     }
     return items to searchResults.size
 }

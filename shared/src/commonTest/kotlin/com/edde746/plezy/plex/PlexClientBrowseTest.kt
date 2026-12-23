@@ -179,6 +179,22 @@ class PlexClientBrowseTest {
         client.close()
     }
 
+    @Test
+    fun `a row with fields of another shape opens with the rest of its list`() = runTest {
+        val odd = """{"ratingKey":"2","type":"movie","title":1917,"tagline":{},"Role":[{"id":1},{"id":2,"tag":"Actor"},"x"],"Media":{"id":7,"height":1080}}"""
+        val client = pathClient("/library/metadata/show/children" to container("""${movie("1")},$odd,${movie("3")}""", """"totalSize":3,"""))
+
+        val page = client.fetchChildrenPage("show", 0, 50)
+
+        assertEquals(listOf("Movie 1", "1917", "Movie 3"), page.items.map { it.title })
+        assertEquals(3, page.totalCount)
+        val item = page.items[1]
+        assertEquals(null, item.tagline)
+        assertEquals(listOf("Actor"), item.roles?.map { it.tag })
+        assertEquals(listOf("7"), item.mediaVersions?.map { it.id })
+        client.close()
+    }
+
     // Hubs.
 
     @Test
