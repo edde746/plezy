@@ -1,13 +1,10 @@
 package com.edde746.plezy.servers
 
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.ServerUnavailableException
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,7 +12,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -25,8 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class WatchActionsTest {
-    private val queue = InMemoryOfflineWatchQueue()
-    private val downloads = FakeOfflineWatchDownloads()
+    private val data = offlineWatchData()
     private val clients = FakeWatchClients()
     private val notifier = WatchStateNotifier()
     private val trackers = RecordingTrackers()
@@ -34,22 +29,7 @@ class WatchActionsTest {
 
     private val movie = MediaItem(id = "42", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, serverId = "srv", libraryId = "1")
 
-    private fun TestScope.actions(): WatchActions {
-        val sync = OfflineWatchSyncService(
-            queue, downloads, clients, notifier, trackers,
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: MediaBackend): Boolean = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = offlineMode,
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
-        val offlineWatch = OfflineWatchProvider(sync, downloads, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
-        return WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope)
-    }
+    private fun TestScope.actions() = watchActions(notifier, clients, offlineMode, trackers, data.offlineWatch)
 
     private fun TestScope.collectEvents(): List<WatchStateEvent> {
         val events = mutableListOf<WatchStateEvent>()
@@ -68,7 +48,7 @@ class WatchActionsTest {
         assertEquals(WatchMarkOutcome.QUEUED_OFFLINE, actions.setWatched(movie, watched = true))
 
         assertTrue(client.watched.isEmpty())
-        assertEquals(OfflineWatchActionType.WATCHED, queue.latest("srv:42")?.type)
+        assertEquals(OfflineWatchActionType.WATCHED, data.offlineWatch.latest("srv:42")?.type)
     }
 
     @Test
@@ -88,7 +68,7 @@ class WatchActionsTest {
         assertEquals("srv", event.cacheServerId)
         assertEquals("1", event.librarySectionId)
         assertEquals(listOf("42" to false), trackers.marks)
-        assertTrue(queue.rows.isEmpty())
+        assertTrue(data.queuedWatchRows.isEmpty())
     }
 
     @Test

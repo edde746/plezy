@@ -1,6 +1,5 @@
 package com.edde746.plezy.servers
 
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -10,35 +9,19 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class OfflineWatchProviderTest {
-    private val queue = InMemoryOfflineWatchQueue()
+    private val data = offlineWatchData()
     private val downloads = FakeOfflineWatchDownloads()
     private val notifier = WatchStateNotifier()
     private var autoRemove = false
 
     private fun TestScope.provider(): Pair<OfflineWatchProvider, OfflineWatchSyncService> {
-        val sync = OfflineWatchSyncService(
-            queue = queue,
-            downloads = downloads,
-            clients = FakeWatchClients(),
-            notifier = notifier,
-            trackers = RecordingTrackers(),
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: MediaBackend): Boolean = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = ToggleOfflineMode(offline = true),
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
+        val sync = offlineWatchSync(notifier, offlineMode = ToggleOfflineMode(offline = true), queue = data.offlineWatch, downloads = downloads)
         val provider = OfflineWatchProvider(sync, downloads, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { autoRemove })
         return provider to sync
     }
@@ -96,11 +79,11 @@ class OfflineWatchProviderTest {
         runCurrent()
 
         assertEquals(true, sync.getLocalWatchStatusesBatched(setOf("srv:50"))["srv:50"])
-        val row = queue.rows.single()
+        val row = data.queuedWatchRows.single()
         val event = events.single()
         assertEquals(WatchStateChangeType.WATCHED, event.changeType)
         assertEquals(listOf("season-1", "show-123"), event.parentChain)
-        assertEquals(WatchPatchId.offlineAction(null, row.rowId, row.updatedAt), event.patchId)
+        assertEquals(WatchPatchId.offlineAction(null, row.id, row.updated_at), event.patchId)
     }
 
     @Test

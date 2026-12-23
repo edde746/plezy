@@ -1,7 +1,6 @@
 package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
@@ -16,16 +15,12 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
-import com.edde746.plezy.servers.FakeWatchClients
-import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
 import com.edde746.plezy.servers.OfflineWatchProvider
-import com.edde746.plezy.servers.OfflineWatchSyncService
-import com.edde746.plezy.servers.RecordingTrackers
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
-import com.edde746.plezy.servers.WatchedThresholdSource
+import com.edde746.plezy.servers.offlineWatchSync
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -40,7 +35,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 
 class DownloadsControllerTest {
     private var harness: ControllerHarness? = null
@@ -848,22 +842,7 @@ class DownloadsControllerTest {
         val messages = FlowRecorder(h.controller.autoRemovedMessages, backgroundScope)
         val items = DownloadOfflineWatchItems(h.dms.library) { h.controller }
         val notifier = WatchStateNotifier()
-        val sync = OfflineWatchSyncService(
-            queue = InMemoryOfflineWatchQueue(),
-            downloads = items,
-            clients = FakeWatchClients(),
-            notifier = notifier,
-            trackers = RecordingTrackers(),
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: MediaBackend): Boolean = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = ToggleOfflineMode(offline = true),
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
+        val sync = offlineWatchSync(notifier, offlineMode = ToggleOfflineMode(offline = true), downloads = items)
         val provider = OfflineWatchProvider(sync, items, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { true })
 
         provider.markAsWatched(srv, "e1")

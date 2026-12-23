@@ -1,7 +1,6 @@
 package com.edde746.plezy.presentation.downloads
 
 import com.edde746.plezy.backend.artworkStorageKey
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.FAILED
@@ -21,19 +20,10 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.layout.CardShape
-import com.edde746.plezy.servers.FakeOfflineWatchDownloads
-import com.edde746.plezy.servers.FakeWatchClients
-import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
-import com.edde746.plezy.servers.OfflineWatchProvider
-import com.edde746.plezy.servers.OfflineWatchSyncService
-import com.edde746.plezy.servers.RecordingTrackers
-import com.edde746.plezy.servers.ToggleOfflineMode
-import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
-import com.edde746.plezy.servers.WatchedThresholdSource
+import com.edde746.plezy.servers.watchActions
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -45,7 +35,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 
 class DownloadsStoreTest {
     private var harness: ControllerHarness? = null
@@ -57,28 +46,12 @@ class DownloadsStoreTest {
 
     private fun TestScope.store(h: ControllerHarness, cardOptions: () -> CardOptions = { CardOptions() }): DownloadsStore {
         val data = testData()
-        val notifier = WatchStateNotifier()
-        val clients = FakeWatchClients()
-        val offlineMode = ToggleOfflineMode()
-        val sync = OfflineWatchSyncService(
-            InMemoryOfflineWatchQueue(), FakeOfflineWatchDownloads(), clients, notifier, RecordingTrackers(),
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: MediaBackend) = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = offlineMode,
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
-        val offlineWatch = OfflineWatchProvider(sync, FakeOfflineWatchDownloads(), notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         return DownloadsStore(
             controller = h.controller,
             prefs = data.libraryPrefs,
             warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), data.deviceSettings, {}, { true }, backgroundScope),
             diagnostics = MutableStateFlow(BackgroundWorkStatus()),
-            watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, RecordingTrackers(), backgroundScope),
+            watchActions = watchActions(WatchStateNotifier()),
             offline = MutableStateFlow(false),
             clientFor = { null },
             serverNameOf = { null },
