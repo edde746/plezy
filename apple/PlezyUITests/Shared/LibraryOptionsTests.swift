@@ -1236,8 +1236,8 @@ final class LibraryOptionsTests: PlezyUITestCase {
         }
     }
 
-    /// Left from the alphabet index while its letter's films load goes to them once they are in.
-    func testLeftFromTheIndexWhileItsLetterLoads() throws {
+    /// Menu on the alphabet index while its letter's films load goes to them once they are in.
+    func testMenuOnTheIndexWhileItsLetterLoads() throws {
         let server = try steps.libraryServer()
         guard let upstream = ServerProxy.upstream(of: server), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(server)")
@@ -1250,7 +1250,7 @@ final class LibraryOptionsTests: PlezyUITestCase {
         proxy.hold(everyPathContaining: "/Items")
         XCUIRemote.shared.press(.down)
         XCTAssertNotNil(proxy.heldPath(within: 10), "the letter's films asked for")
-        XCUIRemote.shared.press(.left)
+        XCUIRemote.shared.press(.menu)
         // Gives a stray focus move time to show before the films come in.
         sleep(1)
         XCTAssertTrue(steps.focused(prefix: "libraries.alpha."), "focus stays on the index while the films load")

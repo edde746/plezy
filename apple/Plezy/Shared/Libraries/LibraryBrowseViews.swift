@@ -18,7 +18,7 @@ struct BrowseTab: View {
     @State private var indexFocused = false
     /// Asks the grid to take focus back on a visible item (Left or Back from the index on Apple TV).
     @State private var gridFocusRequest = 0
-    /// Left the index while a reload had no grid to take focus: the next grid takes it, as without the index.
+    /// Menu on the index while a reload had no grid to take focus: the next grid takes it, as without the index.
     @State private var leftIndex = false
     /// The index's letters as last shown: a reload empties the items (and the store's letters with them), and the index
     /// stays through it so focus on it does too.
