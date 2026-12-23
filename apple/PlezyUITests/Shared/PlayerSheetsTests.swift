@@ -32,21 +32,23 @@ final class PlayerSheetsTests: PlezyUITestCase {
     }
 
     /// While the server transcodes (the lowest quality), the subtitle menu lists the server's subtitles, and a pick of
-    /// one reopens the video with it: the subtitle button then shows it. Over Codec Many Tracks, which has a Spanish
-    /// subtitle among several.
+    /// one reopens the video with it: the subtitle button then shows it. Over Codec Many Tracks, which has a French and
+    /// a Spanish subtitle among several, as an account of the test's own: the server keeps the pick.
     func testTranscodeListsTheServersSubtitles() throws {
         #if os(tvOS)
         throw XCTSkip("the iPhone, iPad and Mac menus")
         #else
-        try openPlayer(item: "jellyfin:6df9a90dfad5e1d4913adaedefd517ba", settings: ["default_quality_preset=p240_320"])
+        try openPlayer(item: "jellyfin:6df9a90dfad5e1d4913adaedefd517ba", on: newAccount().spec, settings: ["default_quality_preset=p240_320"])
         let listed = Int(state("sourceSubtitles")) ?? 0
         if listed < 3 { fail("the transcode's subtitle menu lists \(listed) of the server's subtitles (Off counted): \(stateReading)") }
+        let shown = { (self.element("player.subtitles").value as? String) ?? "" }
+        // Jellyfin starts a new account with the pick of a deleted one: the language that isn't showing.
+        let language = shown().hasPrefix("Spanish") ? "French" : "Spanish"
         activate("player.subtitles")
         shotOfMenu("transcode subtitles")
-        pick(entry("Spanish", "the transcode's subtitle menu lists the server's Spanish subtitle"))
-        let shown = { (self.element("player.subtitles").value as? String) ?? "" }
-        if !waitUntil(60, every: 2, { self.raiseControls(); return shown().hasPrefix("Spanish") }) {
-            fail("the subtitle button shows '\(shown())' after picking Spanish")
+        pick(entry(language, "the transcode's subtitle menu lists the server's \(language) subtitle"))
+        if !waitUntil(60, every: 2, { self.raiseControls(); return shown().hasPrefix(language) }) {
+            fail("the subtitle button shows '\(shown())' after picking \(language)")
         }
         activate("player.subtitles")
         shotOfMenu("transcode subtitles after the pick")
@@ -960,10 +962,10 @@ final class PlayerSheetsTests: PlezyUITestCase {
         !(ProcessInfo.processInfo.environment["PLEZY_PLAY_LACKS"] ?? "").split(separator: ",").contains(Substring(part))
     }
 
-    /// Opens the player on `item`, else on `PLEZY_PLAY`'s (with this device's `settings` and the launch's extra
-    /// `arguments`), waits for the first frame and the server's extras (chapters, markers, thumbnails), pauses and
-    /// shoots the controls.
-    private func openPlayer(item: String? = nil, settings: [String] = [], arguments: [String] = []) throws {
+    /// Opens the player on `item`, else on `PLEZY_PLAY`'s, signed in to `server` (with this device's `settings` and the
+    /// launch's extra `arguments`), waits for the first frame and the server's extras (chapters, markers, thumbnails),
+    /// pauses and shoots the controls.
+    private func openPlayer(item: String? = nil, on server: String = testServer, settings: [String] = [], arguments: [String] = []) throws {
         let env = ProcessInfo.processInfo.environment
         guard let play = item ?? env["PLEZY_PLAY"]?.removingPercentEncoding else {
             throw XCTSkip("PLEZY_PLAY names the item to play")
@@ -972,7 +974,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         // The player holds landscape on a phone: the device turned to match, so the shots come out upright.
         if UIDevice.current.userInterfaceIdiom == .phone { turn(to: .landscapeLeft) }
         #endif
-        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-play", play] + arguments)
+        launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-play", play] + arguments)
         require("player.video", timeout: 90, "the player opening on \(play)")
         // The first frame and the server's extras (chapters, markers, thumbnails) come in; the extras signal nothing.
         sleep(8)

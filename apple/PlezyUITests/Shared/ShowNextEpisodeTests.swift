@@ -1,18 +1,14 @@
 import XCTest
 
 /// Back on a show's page or Home from its episode played into the credits, the next episode is offered: the page's Play
-/// names it, Home's Continue Watching holds it.
+/// names it, Home's Continue Watching holds it. Each test signs in as an account of its own (`newAccount`).
 final class ShowNextEpisodeTests: PlezyUITestCase {
     /// Pattern Report's Part 21 (1751 s, Part 22 after it) on the test server.
     private static let part21 = "37004f2a0f04984c4f8f8874f62fa2b8"
     private static let part22 = "f7f960f7ef6d8a66ecebe429d8b0c9d3"
 
-    func testBackFromTheCreditsOffersTheNextEpisode() {
-        launchDev(
-            arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Pattern_Report", "--dev-play", "jellyfin:\(Self.part21)"],
-            playFrom: 1650
-        )
-        requireCreditsPlayed()
+    func testBackFromTheCreditsOffersTheNextEpisode() throws {
+        try playCredits(["--dev-open-item", "Pattern_Report"])
         shot("playing in the credits")
         closePlayer()
         let play = require("detail.play", timeout: 20, "the show's Play button")
@@ -23,9 +19,8 @@ final class ShowNextEpisodeTests: PlezyUITestCase {
     }
 
     /// Back on Home from an episode played into the credits, Continue Watching offers the show's next episode.
-    func testHomeAfterTheCreditsOffersTheNextEpisode() {
-        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-play", "jellyfin:\(Self.part21)"], playFrom: 1650)
-        requireCreditsPlayed()
+    func testHomeAfterTheCreditsOffersTheNextEpisode() throws {
+        try playCredits()
         shot("playing in the credits")
         closePlayer()
         require("home.screen", timeout: 20, "Home")
@@ -36,10 +31,16 @@ final class ShowNextEpisodeTests: PlezyUITestCase {
         let offered = next.exists(within: 20)
         shot("back on home")
         XCTAssertTrue(offered, "Continue Watching offers the show's next episode")
+        #if !os(macOS)
+        XCTAssertEqual(next.label, "Pattern Report", "the card names the show")
+        XCTAssertTrue((next.value as? String ?? "").contains("S1 E22 · Part 22"), "the card names the episode: \(next.value ?? "none")")
+        #endif
     }
 
-    /// The episode has played some seconds of its credits: counted from its first frame, however long it took to open.
-    private func requireCreditsPlayed() {
+    /// Plays Part 21 as a new account, launched with `arguments`, for some seconds of its credits: counted from its
+    /// first frame, however long it took to open.
+    private func playCredits(_ arguments: [String] = []) throws {
+        try launchDev(arguments: ["--dev-server", newAccount().spec] + arguments + ["--dev-play", "jellyfin:\(Self.part21)"], playFrom: 1650)
         require("player.video", timeout: 90, "the episode's player")
         let shown = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier == 'player.state' AND (label CONTAINS %@ OR value CONTAINS %@)", "firstFrame=true", "firstFrame=true"

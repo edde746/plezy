@@ -113,6 +113,19 @@ class PlezyUITestCase: XCTestCase {
         launch(arguments + extra, languages: languages)
     }
 
+    /// A new account of the test Jellyfin (`testServer`, an administrator's), on which nothing is played or picked but
+    /// what the test does, deleted as the test ends: tests running at the same time, on other platforms too, share no
+    /// state on it.
+    func newAccount() throws -> MediaBrowserTestAccount {
+        let account = try MediaBrowserTestAccount.create(on: Self.testServer, allowedKinds: ["jellyfin"])
+        addTeardownBlock { @MainActor in
+            // Stops the app and writes watch states back, which can't be done once the account is gone.
+            for failure in WatchStateRestore.restoreAll() { XCTFail(failure) }
+            try account.remove()
+        }
+        return account
+    }
+
     /// Device settings every `--dev` launch of the run starts with: `PLEZY_DEV_SETTINGS` (`enable_hdr=false`, a run
     /// with HDR output off), passed as `TEST_RUNNER_PLEZY_DEV_SETTINGS`, split at spaces. A test's own settings come
     /// after them and win.
