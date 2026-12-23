@@ -56,7 +56,8 @@ class ConnectionStoreConsistencyTest {
 
     @Test
     fun concurrentUpsertsEndWithTheLaterOnesConfigurationAndTokens() = runTest {
-        val store = ConnectionStore(testData(dispatcher = StandardTestDispatcher(testScheduler)), secrets)
+        val data = testData(dispatcher = StandardTestDispatcher(testScheduler))
+        val store = ConnectionStore(data, secrets)
         val held = secrets.holdNextPut()
         val first = launch { store.upsert(plex("account-1", "server-1")) }
         held.await()
@@ -66,6 +67,7 @@ class ConnectionStoreConsistencyTest {
         joinAll(first, second)
         assertEquals(plex("account-2", "server-2", label = "Second").config, store.get("plex.a")!!.config)
         assertEquals(setOf("account-2", "server-2"), secrets.tokens())
+        data.close()
     }
 
     @Test

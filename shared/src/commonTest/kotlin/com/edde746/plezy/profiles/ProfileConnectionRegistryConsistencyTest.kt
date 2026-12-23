@@ -1,5 +1,6 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.testData
@@ -21,12 +22,20 @@ class ProfileConnectionRegistryConsistencyTest {
     private val secrets = ControllableSecretStore()
     private val registry = ProfileConnectionRegistry(data, secrets)
 
+    private var scheduledData: LocalData? = null
+
     @AfterTest
-    fun close() = data.close()
+    fun close() {
+        data.close()
+        scheduledData?.close()
+    }
 
     /** A registry on the test's scheduler, where [runCurrent] takes a change started on another coroutine as far as it can go. */
-    private fun TestScope.scheduledRegistry() =
-        ProfileConnectionRegistry(testData(dispatcher = StandardTestDispatcher(testScheduler)).withConnections("c1"), secrets)
+    private fun TestScope.scheduledRegistry(): ProfileConnectionRegistry {
+        val data = testData(dispatcher = StandardTestDispatcher(testScheduler)).withConnections("c1")
+        scheduledData = data
+        return ProfileConnectionRegistry(data, secrets)
+    }
 
     @Test
     fun concurrentUpsertsEndWithTheLaterOnesRowAndToken() = runTest {
