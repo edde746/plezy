@@ -217,7 +217,6 @@ class PlaybackSession(
     private val syncOffsets = PlayerSyncOffsets(env.settings) { kind, seconds ->
         if (kind == SyncOffsetKind.AUDIO) output.setAudioDelay(seconds) else output.setSubtitleDelay(seconds)
     }
-    private val firstFrame = FirstFrameGate()
     private val latch = CompletionLatch()
     private val eofRecovery = SpuriousEofRecovery(scope, { at -> recover(at) }) {
         fail(PlaybackFailure.Engine(EngineError("the stream was interrupted", kind = EngineErrorKind.CUT_SHORT)))
@@ -473,8 +472,6 @@ class PlaybackSession(
         file = newFile
         trackPlayer.reset()
         fatal = false
-        firstFrame.resetUiForOpen()
-        firstFrame.resetRenderedForAttempt()
         watchdog.disarm()
         // A file replaced before its first picture has no say in the one after it.
         newFile.outcome = OpenOutcome(scope) { if (file === newFile) onOpenFailure(FailureCause.OPEN_TIMED_OUT, EngineError("no load progress for ${OpenOutcome.DEADLINE.inWholeSeconds}s", kind = EngineErrorKind.OPEN)) }
@@ -611,7 +608,7 @@ class PlaybackSession(
                 suspend { markSameFileSiblingsWatched(env.playbackState.sameFileSiblings(context.item, context.result.mediaInfo?.partId?.toString()), b, env.notifier, marks) }
             },
             onPausedKeepalive = (backend as? PlexClient)?.takeIf { context.result.isTranscoding }?.let { plex -> suspend { plex.pingTranscodeSession(ids.transcode) } },
-            canReportPlayback = { this.file === file && firstFrame.rendered && !fatal },
+            canReportPlayback = { this.file === file && file.rendered && !fatal },
             hasRenderedPlayback = { file.rendered },
             subtitleOffIsDeliberate = { playing.subtitleOffIsDeliberate },
             burnedSubtitleStreamIndex = { playing.subtitleSourceId.takeIf { context.result.isTranscoding } },
@@ -722,7 +719,6 @@ class PlaybackSession(
         file.startsPlaying = null
         file.rollback?.let(::release)
         file.rollback = null
-        firstFrame.markReady()
         file.outcome.onFirstFrame()
         watchdog.disarm()
         eofRecovery.clearPark()
@@ -918,7 +914,6 @@ class PlaybackSession(
         watchdog.disarm()
         endStall()
         file?.outcome?.abort("failed")
-        firstFrame.forceUiReadyOnFailure()
         output.setPaused(true)
         tracker?.stopTracking()
         if (trackedVideo && trackedPlaying) {
@@ -1628,7 +1623,7 @@ class PlaybackSession(
             val previous = current ?: return@launch
             val fileBefore = file
             val back = reload.carried?.copy(showError = showError, restoreFailure = restoreFailure) ?: Rollback(
-                playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
+                playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value,
                 request = request, quality = quality, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker,
                 trackManager = trackManager, fatal = fatal, wasPlaying = reload.played ?: isPlaying(), showError = showError, restoreFailure = restoreFailure,
             )
@@ -1733,7 +1728,6 @@ class PlaybackSession(
         back.tracks?.let(::carry)
         back.speed?.let(output::setSpeed)
         fatal = back.fatal
-        firstFrame.restore(back.gate)
         mutablePlayingKey.value = back.key
         mutableOpened.value = back.opened
         // The last message stays, so the next one's serial is new. What the item's lookups found meanwhile stays too:
@@ -2251,7 +2245,6 @@ class PlaybackSession(
         val file: EngineFile?,
         var info: SessionInfo,
         val key: String?,
-        val gate: FirstFrameGate.Snapshot,
         val request: PlayRequest.Item?,
         val quality: StartupQuality?,
         val opened: OpenedFile?,
