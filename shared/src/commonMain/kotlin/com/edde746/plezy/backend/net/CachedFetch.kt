@@ -6,23 +6,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Network first with the cache as fallback. Offline ([offline]): the cached row only, null on a miss, never the
- * network. Online: the response must pass [throwIfHttpError], is parsed, then stored. On a failure, [shouldFallback]
- * (null: every failure) decides whether the cached row may answer instead: a rejected failure rethrows without reading
- * the cache; an accepted one serves the cached row, or rethrows on a miss. A response that fails to parse is never
- * cached.
+ * Network first with the cache as fallback: the response must pass [throwIfHttpError], is parsed, then stored. On a
+ * failure, [shouldFallback] (null: every failure) decides whether the cached row may answer instead: a rejected failure
+ * rethrows without reading the cache; an accepted one serves the cached row, or rethrows on a miss. A response that
+ * fails to parse is never cached.
  */
 suspend fun <T> fetchWithCacheFallback(
     cache: ApiCacheStore,
     cacheServerId: String,
     cacheKey: String,
-    offline: Boolean,
     networkCall: suspend () -> MediaServerResponse,
     parseCache: suspend (JsonObject) -> T?,
     parseResponse: suspend (MediaServerResponse) -> T?,
     shouldFallback: ((Throwable) -> Boolean)? = null,
 ): T? {
-    if (offline) return cache.get(cacheServerId, cacheKey)?.let { parseCache(it) }
     try {
         val response = networkCall()
         throwIfHttpError(response)
@@ -40,20 +37,18 @@ suspend fun <T> fetchWithCacheFallback(
 }
 
 /**
- * Cache first: a cached row answers without touching the network or [parseResponse]. On a miss: null offline, else the
- * network, validated by [throwIfHttpError], parsed, then stored.
+ * Cache first: a cached row answers without touching the network or [parseResponse]. On a miss: the network, validated
+ * by [throwIfHttpError], parsed, then stored.
  */
 suspend fun <T> fetchWithCacheFirst(
     cache: ApiCacheStore,
     cacheServerId: String,
     cacheKey: String,
-    offline: Boolean,
     networkCall: suspend () -> MediaServerResponse,
     parseCache: suspend (JsonObject) -> T?,
     parseResponse: suspend (MediaServerResponse) -> T?,
 ): T? {
     cache.get(cacheServerId, cacheKey)?.let { return parseCache(it) }
-    if (offline) return null
     val response = networkCall()
     throwIfHttpError(response)
     val parsed = parseResponse(response)

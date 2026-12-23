@@ -24,7 +24,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -35,8 +34,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 
 class JellyfinClientTest {
     private val data = testData()
@@ -277,26 +274,6 @@ class JellyfinClientTest {
     }
 
     // External ids.
-
-    @Test fun offlineOnlyCachedRowsAnswerExternalIdsAndNothingIsKeptForWhenTheServerIsBack() = runTest {
-        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[{"Id":"item-2","ProviderIds":{"Tmdb":"2"}}]}""") }
-        val jellyfin = client(server)
-        server.store.put(
-            jellyfin.cacheServerId,
-            "/Users/user-1/Items/item-1",
-            Json.parseToJsonElement("""{"Id":"item-1","Type":"Movie","ProviderIds":{"Tmdb":"1"}}""").jsonObject,
-        )
-        server.store.now = { 60.minutes.inWholeMilliseconds }
-        jellyfin.isOfflineMode = true
-
-        assertEquals(mapOf("item-1" to ExternalIds(tmdb = 1), "item-2" to ExternalIds()), jellyfin.fetchExternalIds(listOf("item-1", "item-2")))
-        assertFalse(jellyfin.fetchExternalIds("item-2").hasAny)
-        assertTrue(server.requests.isEmpty(), "offline asks the server nothing")
-
-        jellyfin.isOfflineMode = false
-        assertEquals(2, jellyfin.fetchExternalIds("item-2").tmdb)
-        assertEquals(listOf("/Items"), server.requests.map { it.path })
-    }
 
     @Test fun closingTheClientFailsItsExternalIdAsksWithoutCancellingTheirCallers() = runTest {
         val server = JellyfinTestServer { awaitCancellation() }

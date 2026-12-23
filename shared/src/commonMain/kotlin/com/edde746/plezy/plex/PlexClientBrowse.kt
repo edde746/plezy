@@ -191,7 +191,6 @@ internal suspend fun PlexClient.fetchRawMetadataJsonCacheFirst(ratingKey: String
         cache = cache.store,
         cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
-        offline = isOfflineMode,
         networkCall = { http.get(endpoint, FULL_METADATA_QUERY, context.headers) },
         parseCache = { it },
         parseResponse = { it.data as? JsonObject },
@@ -294,7 +293,6 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
         cache = cache.store,
         cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
-        offline = isOfflineMode,
         networkCall = { http.get(endpoint, query, context.headers) },
         parseCache = { cached -> ItemWithOnDeck(metadataItemsFromCache(cached).firstOrNull(), null) },
         parseResponse = { response ->
@@ -313,7 +311,7 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
     ) ?: ItemWithOnDeck(null, null)
 }
 
-/** The item, with chapters, markers and streams; a 404 is no item. The cache answers offline or after a transient failure. */
+/** The item, with chapters, markers and streams; a 404 is no item. The cache answers after a transient failure. */
 internal suspend fun PlexClient.fetchItemImpl(id: String): MediaItem? = lookupItem(id, includeOnDeck = false).item
 
 /** [fetchItemImpl] plus the show's on-deck episode, from one request; a cached answer carries no on-deck episode. */
@@ -326,7 +324,7 @@ private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean): I
     ItemWithOnDeck(null, null)
 }
 
-/** Every child (every page), cached as one row; the cache answers offline or after any failure. */
+/** Every child (every page), cached as one row; the cache answers after any failure. */
 internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaItem> {
     val endpoint = "${plexMetadataPath(parentId)}/children"
     val context = captureRequestContext()
@@ -334,7 +332,6 @@ internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaI
         cache = cache.store,
         cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
-        offline = isOfflineMode,
         networkCall = { fetchAllPagesResponse(endpoint, context.headers, mapOf("includeStreams" to 1)) },
         parseCache = { metadataItemsFromCache(it) },
         parseResponse = { metadataItems(it) },
@@ -363,7 +360,7 @@ private suspend fun PlexClient.fetchItemKind(ratingKey: String): MediaKind = try
     MediaKind.UNKNOWN
 }
 
-/** Trailers and other extras; the cache answers offline or after any failure. */
+/** Trailers and other extras; the cache answers after any failure. */
 internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
     val endpoint = "${plexMetadataPath(id)}/extras"
     val context = captureRequestContext()
@@ -371,7 +368,6 @@ internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
         cache = cache.store,
         cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
-        offline = isOfflineMode,
         networkCall = { http.get(endpoint, headers = context.headers) },
         parseCache = { metadataItemsFromCache(it) },
         parseResponse = { metadataItems(it) },
@@ -380,19 +376,18 @@ internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
 
 /**
  * The file-info sheet's metadata: the cached row, unless it lacks the stream detail (some part without `Stream`,
- * `exists` or `accessible`), then refetched in full under the same profile (online only; a failed refetch keeps the
- * lean row). Any failure is no info.
+ * `exists` or `accessible`), then refetched in full under the same profile (a failed refetch keeps the lean row). Any
+ * failure is no info.
  */
 internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo? = try {
     val context = captureRequestContext()
     var json = fetchRawMetadataJsonCacheFirst(item.id, context)
-    if (!hasStreamDetail(json) && !isOfflineMode) {
+    if (!hasStreamDetail(json)) {
         val endpoint = plexMetadataPath(item.id)
         val refetched = fetchWithCacheFallback(
             cache = cache.store,
             cacheServerId = context.cacheServerId,
             cacheKey = endpoint,
-            offline = false,
             networkCall = { http.get(endpoint, FULL_METADATA_QUERY, context.headers) },
             parseCache = { it },
             parseResponse = { it.data as? JsonObject },

@@ -119,9 +119,6 @@ interface MediaBackend {
      */
     val cacheServerId: String get() = serverId.value
 
-    /** Cache-only mode: reads serve cached rows and never touch the network. */
-    var isOfflineMode: Boolean
-
     val cache: BackendCache
 
     /** Releases HTTP resources and long-lived state. Idempotent. */

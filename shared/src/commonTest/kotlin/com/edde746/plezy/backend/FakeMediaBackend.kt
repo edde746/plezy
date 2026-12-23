@@ -48,7 +48,6 @@ open class FakeMediaBackend(
     override val serverId: ServerId = ServerId(serverId)
     override val cacheServerId: String get() = scopeId ?: serverId.value
     override var authenticationSessionId: Any = Any()
-    override var isOfflineMode: Boolean = false
     /** What [watchedRule] answers for every item (not recorded in [calls]). */
     var rule: WatchedRule = WatchedRule.Plex()
     override var marksWatchedOnPlaybackStopped: Boolean = false

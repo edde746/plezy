@@ -213,9 +213,6 @@ class PlexClient internal constructor(
 
     override val cacheServerId: String get() = profileScopeId.value
 
-    @Volatile
-    override var isOfflineMode: Boolean = false
-
     /** Runs a member on [requests]: its caller resumes with the result. */
     internal suspend fun <T> onRequests(block: suspend CoroutineScope.() -> T): T = withContext(requests, block)
 
@@ -239,7 +236,7 @@ class PlexClient internal constructor(
         val session = state.authSession
         externalIds?.takeIf { it.first === session }?.let { return it.second }
         val context = captureRequestContext()
-        return ExternalIdLookup(scope, { cachedExternalIdsImpl(it, context) }, { isOfflineMode }) { itemIds ->
+        return ExternalIdLookup(scope, { cachedExternalIdsImpl(it, context) }) { itemIds ->
             onRequests { fetchExternalIdsImpl(itemIds, context) }
         }.also { externalIds = session to it }
     }

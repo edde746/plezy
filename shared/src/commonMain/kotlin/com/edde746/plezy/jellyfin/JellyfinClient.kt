@@ -114,7 +114,7 @@ class JellyfinClient(
         cachedItem = { id -> cache.getMetadata(core.cacheServerId, id) },
         warmImage = warmImage,
     )
-    private val externalIds = ExternalIdLookup(scope, browse::cachedExternalIds, { core.offlineMode }) { itemIds ->
+    private val externalIds = ExternalIdLookup(scope, browse::cachedExternalIds) { itemIds ->
         core.onRequests { search.fetchExternalIds(itemIds) }
     }
     private val watchState = JellyfinWatchState(core)
@@ -141,11 +141,6 @@ class JellyfinClient(
     override val liveTv: LiveTvSupport = JellyfinLiveTvSupport(core, playback, watchState::setItemFavorite, favorites::favorites, favorites::replace, scope)
     override val authenticationSessionId: Any = Any()
     override val cacheServerId: String get() = core.cacheServerId
-    override var isOfflineMode: Boolean
-        get() = core.offlineMode
-        set(value) {
-            core.offlineMode = value
-        }
 
     /** The token rides in each URL's query, so players send no headers. */
     override val streamHeaders: Map<String, String> get() = playback.streamHeaders

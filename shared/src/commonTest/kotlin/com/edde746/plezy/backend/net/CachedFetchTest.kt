@@ -48,7 +48,7 @@ class CachedFetchTest {
 
             val error = assertFailsWith<MediaServerHttpException> {
                 fetchWithCacheFirst(
-                    cache, server, key, offline = false,
+                    cache, server, key,
                     networkCall = { networkCalls++; response(status, metadata) },
                     parseCache = { "cached" },
                     parseResponse = { parserCalls++; "parsed" },
@@ -69,7 +69,7 @@ class CachedFetchTest {
 
         val thrown = assertFailsWith<SerializationException> {
             fetchWithCacheFirst<String>(
-                cache, server, key, offline = false,
+                cache, server, key,
                 networkCall = { response(200, buildJsonObject { put("value", "invalid") }) },
                 parseCache = { "cached" },
                 parseResponse = { throw parseError },
@@ -86,7 +86,7 @@ class CachedFetchTest {
         var parserCalls = 0
 
         val result = fetchWithCacheFirst(
-            cache, server, "/metadata/success", offline = false,
+            cache, server, "/metadata/success",
             networkCall = { networkCalls++; response(200, metadata) },
             parseCache = { "cached" },
             parseResponse = { parserCalls++; it.data!!.jsonObject.getValue("MediaContainer").toString() },
@@ -104,7 +104,7 @@ class CachedFetchTest {
         var responseParserCalls = 0
 
         val result = fetchWithCacheFirst(
-            cache, server, "/metadata/cached", offline = false,
+            cache, server, "/metadata/cached",
             networkCall = { fail("the network must not be called for a cache hit") },
             parseCache = { it.getValue("cached").jsonPrimitive.content },
             parseResponse = { responseParserCalls++; "network" },
@@ -114,45 +114,7 @@ class CachedFetchTest {
         assertEquals(0, responseParserCalls)
     }
 
-    @Test
-    fun anOfflineCacheMissReturnsNullWithoutNetworkOrParsers() = runTest {
-        var cacheParserCalls = 0
-        var responseParserCalls = 0
-
-        val result = fetchWithCacheFirst(
-            cache, server, "/metadata/offline-miss", offline = true,
-            networkCall = { fail("the network must not be called while offline") },
-            parseCache = { cacheParserCalls++; "cached" },
-            parseResponse = { responseParserCalls++; "network" },
-        )
-
-        assertNull(result)
-        assertEquals(0, cacheParserCalls)
-        assertEquals(0, responseParserCalls)
-    }
-
     // Network first, cache as fallback.
-
-    @Test
-    fun offlineFallbackReadsOnlyTheCache() = runTest {
-        cache.put(server, "/metadata/offline-hit", cachedBody)
-
-        val hit = fetchWithCacheFallback(
-            cache, server, "/metadata/offline-hit", offline = true,
-            networkCall = { fail("the network must not be called while offline") },
-            parseCache = ::value,
-            parseResponse = { "network" },
-        )
-        val miss = fetchWithCacheFallback(
-            cache, server, "/metadata/offline-miss", offline = true,
-            networkCall = { fail("the network must not be called while offline") },
-            parseCache = ::value,
-            parseResponse = { "network" },
-        )
-
-        assertEquals("cached", hit)
-        assertNull(miss)
-    }
 
     @Test
     fun anOnlineSuccessIsParsedThenCached() = runTest {
@@ -160,7 +122,7 @@ class CachedFetchTest {
         val fresh = buildJsonObject { put("value", "fresh") }
 
         val result = fetchWithCacheFallback(
-            cache, server, "/metadata/fresh", offline = false,
+            cache, server, "/metadata/fresh",
             networkCall = { response(200, fresh) },
             parseCache = { "cached" },
             parseResponse = { value(it.data!!.jsonObject) },
@@ -178,7 +140,7 @@ class CachedFetchTest {
         var responseParserCalls = 0
 
         val result = fetchWithCacheFallback(
-            cache, server, key, offline = false,
+            cache, server, key,
             networkCall = { response(500, buildJsonObject { put("value", "server error") }) },
             parseCache = { cacheParserCalls++; value(it) },
             parseResponse = { responseParserCalls++; "network" },
@@ -196,7 +158,7 @@ class CachedFetchTest {
         var cacheParserCalls = 0
 
         val result = fetchWithCacheFallback<String>(
-            cache, server, key, offline = false,
+            cache, server, key,
             networkCall = { response(200, buildJsonObject { put("value", "invalid") }) },
             parseCache = { cacheParserCalls++; value(it) },
             parseResponse = { throw SerializationException("invalid metadata") },
@@ -213,7 +175,7 @@ class CachedFetchTest {
 
         val thrown = assertFailsWith<MediaServerHttpException> {
             fetchWithCacheFallback(
-                cache, server, "/metadata/miss", offline = false,
+                cache, server, "/metadata/miss",
                 networkCall = { throw transportFailure },
                 parseCache = { "cached" },
                 parseResponse = { "network" },
@@ -233,7 +195,7 @@ class CachedFetchTest {
 
         val error = assertFailsWith<MediaServerHttpException> {
             fetchWithCacheFallback(
-                cache, server, key, offline = false,
+                cache, server, key,
                 networkCall = { response(500, buildJsonObject { put("value", "server error") }) },
                 parseCache = { cacheParserCalls++; "cached" },
                 parseResponse = { responseParserCalls++; "network" },
@@ -258,7 +220,7 @@ class CachedFetchTest {
         var responseParserCalls = 0
 
         val result = fetchWithCacheFallback(
-            cache, server, key, offline = false,
+            cache, server, key,
             networkCall = { throw transient },
             parseCache = { cacheParserCalls++; value(it) },
             parseResponse = { responseParserCalls++; "network" },
@@ -280,7 +242,7 @@ class CachedFetchTest {
     fun onlyAJsonObjectBodyIsCached() = runTest {
         for ((key, data) in listOf("/array" to buildJsonArray { add(JsonPrimitive(1)) }, "/text" to JsonPrimitive("plain"), "/empty" to null)) {
             val result = fetchWithCacheFirst(
-                cache, server, key, offline = false,
+                cache, server, key,
                 networkCall = { response(200, data) },
                 parseCache = { "cached" },
                 parseResponse = { "parsed" },
@@ -301,13 +263,13 @@ class CachedFetchTest {
         }
 
         val first = fetchWithCacheFirst(
-            failingWrites, server, "/metadata/write-fails", offline = false,
+            failingWrites, server, "/metadata/write-fails",
             networkCall = { response(200, metadata) },
             parseCache = { "cached" },
             parseResponse = { "parsed" },
         )
         val fallback = fetchWithCacheFallback(
-            failingWrites, server, "/metadata/write-fails", offline = false,
+            failingWrites, server, "/metadata/write-fails",
             networkCall = { response(200, metadata) },
             parseCache = { "cached" },
             parseResponse = { "parsed" },
@@ -322,13 +284,13 @@ class CachedFetchTest {
         cache.put("profile-a", "/metadata/1", cachedBody)
 
         val otherProfile = fetchWithCacheFirst(
-            cache, "profile-b", "/metadata/1", offline = true,
-            networkCall = { fail("offline") },
+            cache, "profile-b", "/metadata/1",
+            networkCall = { response(200, metadata) },
             parseCache = ::value,
             parseResponse = { "network" },
         )
 
-        assertNull(otherProfile)
-        assertEquals(listOf("profile-a:/metadata/1"), cache.rowsMatching("profile-a:", "").map { it.key })
+        assertEquals("network", otherProfile)
+        assertEquals(cachedBody, cache.get("profile-a", "/metadata/1"))
     }
 }

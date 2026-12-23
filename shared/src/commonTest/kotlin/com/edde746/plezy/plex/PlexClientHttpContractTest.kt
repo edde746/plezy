@@ -132,25 +132,6 @@ class PlexClientHttpContractTest {
     }
 
     @Test
-    fun `offline lookups use the profile scoped cache without HTTP`() = forEachLookup { onDeck ->
-        val id = "item-$onDeck-offline"
-        seedItem(id)
-        var requests = 0
-        val client = testPlexClient({
-            requests++
-            jsonResponse("""{"mustNotReachNetwork":true}""", 500)
-        }, store)
-        client.isOfflineMode = true
-
-        val result = lookup(client, id, onDeck)
-
-        assertEquals("Cached item", result.item?.title)
-        assertNull(result.onDeckEpisode)
-        assertEquals(0, requests)
-        client.close()
-    }
-
-    @Test
     fun `the item request asks for chapters markers streams and guids plus on deck when wanted but leaves the files unchecked`() = runTest {
         val queries = mutableListOf<Map<String, String>>()
         val client = testPlexClient({ request ->

@@ -387,11 +387,11 @@ internal suspend fun PlexClient.fetchPersonMediaPageImpl(personId: String, start
 
 /**
  * A person's biography from Plex Discover, reached through the tag's plex.tv id with the bound plex.tv user's token.
- * Empty offline, without a plex.tv user, or for a tag with no plex.tv id.
+ * Empty without a plex.tv user, or for a tag with no plex.tv id.
  */
 internal suspend fun PlexClient.fetchPersonDetailsImpl(personId: String): MediaPersonDetails {
     val accountToken = plexTvUser?.token
-    if (isOfflineMode || accountToken.isNullOrEmpty()) return MediaPersonDetails.EMPTY
+    if (accountToken.isNullOrEmpty()) return MediaPersonDetails.EMPTY
     val tagKey = getWithFailover("/library/people/$personId").directories().firstOrNull()?.get("tagKey").stringOrNull()
     if (tagKey.isNullOrEmpty()) return MediaPersonDetails.EMPTY
     // A plex.tv failure says nothing about this server's endpoints, so it must not walk the failover list.
@@ -442,12 +442,10 @@ internal suspend fun PlexClient.searchPeopleImpl(query: String, limit: Int, excl
  * An item's ids from its cached row, without a request; null when the row can't say. Every read that caches an item's
  * row asks for its `Guid` tags (`includeGuids`), so a row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (the
  * detail screen's own read, playback's) answers when it holds the `Guid` array; a row without it (an item without
- * modern ids, which the server then omits, or a row an earlier version cached) can't. Offline any cached row answers.
+ * modern ids, which the server then omits, or a row an earlier version cached) can't.
  */
 internal suspend fun PlexClient.cachedExternalIdsImpl(itemId: String, context: PlexClient.RequestContext): ExternalIds? {
-    val endpoint = plexMetadataPath(itemId)
-    if (isOfflineMode) return cache.store.get(context.cacheServerId, endpoint).mediaContainer()?.get("Metadata").firstObject()?.let(::plexExternalIds)
-    val row = cache.store.getIfFresh(context.cacheServerId, endpoint, PLAYBACK_METADATA_CACHE_FRESHNESS)
+    val row = cache.store.getIfFresh(context.cacheServerId, plexMetadataPath(itemId), PLAYBACK_METADATA_CACHE_FRESHNESS)
     return row.mediaContainer()?.get("Metadata").firstObject()?.takeIf { it["Guid"] is JsonArray }?.let(::plexExternalIds)
 }
 
@@ -580,7 +578,7 @@ private suspend fun PlexClient.searchTitleForLookup(title: String, plexType: Int
 
 /**
  * Every album row of the artist's section filtered to the artist (the artist's `/children` holds only the primary
- * album bucket), newest first. Cached under the artist's children key so offline fallback and invalidation cover it.
+ * album bucket), newest first. Cached under the artist's children key so the fallback and invalidation cover it.
  */
 internal suspend fun PlexClient.fetchArtistAlbums(artist: MediaItem): List<MediaItem> {
     val sectionId = artist.libraryId?.takeIf { it.isNotEmpty() } ?: fetchItemImpl(artist.id)?.libraryId
@@ -590,7 +588,6 @@ internal suspend fun PlexClient.fetchArtistAlbums(artist: MediaItem): List<Media
         cache = cache.store,
         cacheServerId = context.cacheServerId,
         cacheKey = "/library/metadata/${artist.id}/children",
-        offline = isOfflineMode,
         networkCall = {
             fetchAllPagesResponse(
                 "/library/sections/$sectionId/all",
@@ -633,7 +630,6 @@ private suspend fun PlexClient.fetchDiscographyKinds(artistId: String, albumIds:
                     cache = cache.store,
                     cacheServerId = context.cacheServerId,
                     cacheKey = "/library/metadata/$artistId/discography-tags/$index",
-                    offline = isOfflineMode,
                     networkCall = { http.get("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size), context.headers) },
                     parseCache = { PlexCacheParser.extractMetadataList(it).objectList() },
                     parseResponse = { it.data.mediaContainer()?.get("Metadata").objectList() },

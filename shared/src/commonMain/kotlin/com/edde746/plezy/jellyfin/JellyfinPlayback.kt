@@ -127,14 +127,13 @@ internal class JellyfinPlayback(
     }
 
     /**
-     * Jellyfin's segments, cached under `/MediaSegments/{id}` (served offline and after a failed request). Emby answers
+     * Jellyfin's segments, cached under `/MediaSegments/{id}` (served after a failed request). Emby answers
      * the route with 404, so it is never asked. A failure means no native markers, never a failed load.
      */
     private suspend fun fetchSegmentMarkers(itemId: String): List<MediaMarker> {
         if (!core.dialect.supportsMediaSegments) return emptyList()
         val endpoint = segmentsEndpoint(itemId)
         val store = core.store
-        if (core.offlineMode) return JellyfinMediaInfo.segmentMarkers(store?.get(core.cacheServerId, endpoint))
         return try {
             val response = core.get(endpoint)
             if (response.status == 404) return emptyList()
