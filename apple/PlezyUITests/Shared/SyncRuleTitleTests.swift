@@ -27,12 +27,12 @@ final class SyncRuleTitleTests: PlezyUITestCase {
         // (the second), then the pre-flight's Download where it asks.
         let first = require("downloads.dialog.option.0", timeout: 10, "the download dialog's which-episodes options")
         // The Mac asks in menus, whose entries have a title and no label.
-        let which = first.label + first.title
+        let which = NSPredicate(format: "label == %@ AND title == %@", first.label, first.title)
         // An iPad's popover takes no tap while it still animates in.
         sleep(1)
         press(first)
-        let next = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'downloads.dialog.option.0' AND label != %@ AND title != %@", which, which)).firstMatch
+        let next = app.descendants(matching: .any).matching(identifier: "downloads.dialog.option.0")
+            .matching(NSCompoundPredicate(notPredicateWithSubpredicate: which)).firstMatch
         if !next.exists(within: 10) { fail("the download doesn't ask whether to keep it synced") }
         sleep(1)
         press(require("downloads.dialog.option.1", "the download dialog's Keep synced"))
