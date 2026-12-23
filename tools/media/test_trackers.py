@@ -54,6 +54,7 @@ Simkl under /simkl (api.simkl.com and its CDN data.simkl.in):
   POST /simkl/scrobble/{start,pause,stop}   as Trakt's
   POST /simkl/sync/history[/remove]         marks (fail while writes fail); /remove also takes items off plan to watch
   POST /simkl/sync/ratings[/remove]         ratings; GET /simkl/sync/ratings[/{movies,shows,anime}] reads them
+  POST /simkl/sync/watched                  each looked-up title's list: `plantowatch` while on the watchlist, else null
   POST /simkl/sync/add-to-list              an item `to: plantowatch` goes on the watchlist
   GET  /simkl/sync/all-items/{all,movies,shows,anime}/plantowatch  the watchlist
   GET  /simkl/redirect?{imdb,tmdb,tvdb}=<id> 301 to /simkl/{movies,tv}/<simkl id> (unknown: 404)
@@ -573,6 +574,12 @@ def main():
                 if m:
                     op = "remove" if m.group(2) else "add"
                     return (self.mark if m.group(1) == "history" else self.rate)("simkl", op, body)
+                if path == "/sync/watched":
+                    with self.state.lock:
+                        listed = [e["ids"] for e in self.state.watchlists["simkl"]]
+                    return self.reply(200, [{"ids": item["ids"], "result": False, "list":
+                                             "plantowatch" if any(ids_match(e, item["ids"]) for e in listed) else None}
+                                            for item in body])
                 if path == "/sync/add-to-list":
                     if any(item.get("to") == "plantowatch" for _, _, item in items_of(body)):
                         return self.watchlist_write("simkl", "add", body)
