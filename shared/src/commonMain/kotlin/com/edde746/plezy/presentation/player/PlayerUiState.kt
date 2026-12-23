@@ -203,10 +203,19 @@ data class PlayerUiState(
      */
     val selectedEntry: Int
         get() = when (menu) {
-            PlayerMenu.AUDIO -> sourceAudioTracks.ifEmpty { audioTracks }.indexOfFirst { it.selected }
-            PlayerMenu.SUBTITLES -> sourceSubtitleTracks.ifEmpty { subtitleTracks }.indexOfFirst { it.selected }
+            PlayerMenu.AUDIO -> shownAudioTracks.indexOfFirst { it.selected }
+            PlayerMenu.SUBTITLES -> shownSubtitleTracks.indexOfFirst { it.selected }
             else -> openOption?.choices?.indexOfFirst { it.selected } ?: 0
         }.coerceAtLeast(0)
+
+    /** The audio menu's tracks: the server's while it offers any (it transcodes, or serves the file's audio), else the player's. */
+    val shownAudioTracks: List<TrackItem> get() = sourceAudioTracks.ifEmpty { audioTracks }
+
+    /** The subtitle menu's tracks: the server's while it offers any (it transcodes, or the stream is live), else the player's. */
+    val shownSubtitleTracks: List<TrackItem> get() = sourceSubtitleTracks.ifEmpty { subtitleTracks }
+
+    /** The video has shown its first frame: before it (the session resolving, the file opening) the bottom controls stay away. */
+    val hasFirstFrame: Boolean get() = status != PlaybackStatus.RESOLVING && status != PlaybackStatus.OPENING
 
     /** Play, pause, seeking and the speed are this device's to change: not a guest's in a host-only room. */
     val canControl: Boolean get() = watch?.canControl ?: true
@@ -232,6 +241,16 @@ data class PlayerUiState(
     /** The subtitle menu's button shows: there is a track besides Off, the server's subtitles, or a search for one. */
     val showsSubtitleMenu: Boolean
         get() = subtitleTracks.size > 1 || sourceSubtitleTracks.isNotEmpty() || subtitleSearch != null
+
+    /**
+     * The name of what [PlayerCommand.ToggleSecondSubtitle] does with [track]'s row in the subtitle menu: shows it as the
+     * second subtitle, or removes the second (its own row's, or Off's while there is one). Null where it does nothing.
+     */
+    fun secondSubtitleAction(track: TrackItem): String? = when {
+        track.second || (track.id == null && subtitleTracks.any { it.second }) -> T.player.track.removeSecond
+        track.id == null || track.selected -> null
+        else -> T.player.track.showAsSecond
+    }
 
     /**
      * The controls show more than the title and Back (where the platform's controls have them): the transport, the

@@ -68,6 +68,14 @@ class PlayerSecondSubtitleTest {
         }
     }
 
+    /** Without a second subtitle there is none to remove: Off's second action, which does nothing, has no name. */
+    @Test
+    fun offOffersNoRemovalWithoutASecondSubtitle() = runComposeUiTest {
+        player(FormFactor.HANDHELD) { state.copy(subtitleTracks = state.subtitleTracks.map { it.copy(second = false) }) }
+        onNode(row("Off")).assert(longClickLabel(null))
+        onNode(row("German")).assert(longClickLabel(text.showAsSecond))
+    }
+
     @Test
     fun onDesktopARightClickShowsTheTrackAsTheSecond() = runComposeUiTest {
         player(FormFactor.DESKTOP, onCommand = { commands += it }) { state }

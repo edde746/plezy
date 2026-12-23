@@ -359,11 +359,11 @@ private fun PlayerMenuContent(
             val from = pages.from
             val backFromPage = state.audioOptions.any { it.page != null && it.page == from }
             TrackList(
-                if (source) state.sourceAudioTracks else state.audioTracks,
+                state.shownAudioTracks,
                 select = { track ->
                     if (source) PlayerCommand.SelectSourceTrack(TrackKind.AUDIO, track.id?.toInt()) else PlayerCommand.SelectTrack(TrackKind.AUDIO, track.id)
                 },
-                second = false,
+                secondAction = null,
                 initial,
                 focusSelected = !backFromPage,
                 onCommand,
@@ -381,11 +381,11 @@ private fun PlayerMenuContent(
             // While the server transcodes, its subtitles (the source's) in place of the stream's; no second subtitle.
             val source = state.sourceSubtitleTracks.isNotEmpty()
             TrackList(
-                if (source) state.sourceSubtitleTracks else state.subtitleTracks,
+                state.shownSubtitleTracks,
                 select = { track ->
                     if (source) PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, track.id?.toInt()) else PlayerCommand.SelectTrack(TrackKind.SUBTITLE, track.id)
                 },
-                second = !source,
+                secondAction = if (source) null else state::secondSubtitleAction,
                 initial,
                 focusSelected = !backFromSearch,
                 onCommand,
@@ -823,15 +823,15 @@ private fun ShaderList(option: PlayerOption?, focused: Int, initial: FocusReques
  * scrolls when it doesn't fit: nothing pinned under the tracks takes the list's room, and a list cut by the sheet's edge
  * shows its cut row. A pick is [select]'s command. The selected track takes focus and comes to the list's middle as the
  * menu opens (a forced track the player picked by itself too, however far down), unless [focusSelected] is false (an
- * entry of [footer] takes it). With [second] (the subtitles) a row's second action (a long press, a held Select, a
- * right-click or the menu key) shows its track as the second subtitle or takes it away
+ * entry of [footer] takes it). With [secondAction] (the subtitles; its name for a row) a row's second action (a long
+ * press, a held Select, a right-click or the menu key) shows its track as the second subtitle or takes it away
  * ([PlayerCommand.ToggleSecondSubtitle]); the second's row has a "2" badge.
  */
 @Composable
 private fun TrackList(
     tracks: List<TrackItem>,
     select: (TrackItem) -> PlayerCommand,
-    second: Boolean,
+    secondAction: ((TrackItem) -> String?)?,
     initial: FocusRequester,
     focusSelected: Boolean,
     onCommand: (PlayerCommand) -> Unit,
@@ -856,19 +856,14 @@ private fun TrackList(
             track.label,
             onClick = { onCommand(select(track)) },
             modifier = rowModifier.menuItem(index, index == selected, initial)
-                .then(if (second) Modifier.menuGestures(toggleSecond) else Modifier),
+                .then(if (secondAction != null) Modifier.menuGestures(toggleSecond) else Modifier),
             selected = track.selected,
             detail = track.detail,
             // A file's track title or our language name ("Track 2" without either, which opens on a letter of
             // the interface's own script in every language we ship).
             contentLabel = true,
-            onLongClick = if (second) toggleSecond else null,
-            onLongClickLabel = when {
-                !second -> null
-                track.second || track.id == null -> T.player.track.removeSecond
-                track.selected -> null
-                else -> T.player.track.showAsSecond
-            },
+            onLongClick = if (secondAction != null) toggleSecond else null,
+            onLongClickLabel = secondAction?.invoke(track),
             badge = if (track.second) ({ SecondBadge(Modifier.layoutProbe("player.menu.item.$index.second")) }) else null,
         )
     }

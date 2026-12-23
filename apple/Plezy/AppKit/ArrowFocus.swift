@@ -1,4 +1,5 @@
 import AppKit
+import PlezyKit
 
 /// The Mac's arrow keys (and so a controller's D-pad, `GamepadInput`) between the window's focusable views: an arrow
 /// that no view in the window took (a text field's caret, a list's selection, the player's seek) comes up the window's
@@ -49,32 +50,28 @@ final class ArrowFocus: NSResponder {
             }
             return
         }
-        guard let direction = Direction(event), let window = event.window, move(direction, in: window) else {
+        guard let key = Self.arrow(event), let window = event.window, move(key, in: window) else {
             return super.keyDown(with: event)
         }
     }
 
     private static let `return`: UInt16 = 36
 
-    enum Direction {
-        case up, down, left, right
-
-        /// An arrow key without ⌘, ⌃, ⌥ or ⇧ (its numeric pad and function flags are the arrows' own).
-        init?(_ event: NSEvent) {
-            guard event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) else { return nil }
-            switch event.keyCode {
-            case 126: self = .up
-            case 125: self = .down
-            case 123: self = .left
-            case 124: self = .right
-            default: return nil
-            }
+    /// An arrow key without ⌘, ⌃, ⌥ or ⇧ (its numeric pad and function flags are the arrows' own).
+    private static func arrow(_ event: NSEvent) -> InputKey? {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) else { return nil }
+        return switch event.keyCode {
+        case 126: .up
+        case 125: .down
+        case 123: .left
+        case 124: .right
+        default: nil
         }
     }
 
-    /// Focus onto the key view loop's view nearest the focused view toward `direction`; false where there is none. A view
+    /// Focus onto the key view loop's view nearest the focused view toward `key`; false where there is none. A view
     /// out of sight in a scrolled row or page counts: focused, it scrolls into view, as with Tab.
-    private func move(_ direction: Direction, in window: NSWindow) -> Bool {
+    private func move(_ key: InputKey, in window: NSWindow) -> Bool {
         guard let focused = window.firstResponder as? NSView, focused !== window.contentView else { return false }
         let from = Self.frame(of: focused)
         var loop: [NSView] = []
@@ -85,7 +82,7 @@ final class ArrowFocus: NSResponder {
         }
         let best = loop.compactMap { view -> (NSView, CGFloat)? in
             let to = Self.frame(of: view)
-            guard !to.isEmpty, let score = Self.score(from: from, to: to, direction: direction) else { return nil }
+            guard !to.isEmpty, let score = key.focusDistance(from: from, to: to) else { return nil }
             return (view, score)
         }.min { $0.1 < $1.1 }
         guard let target = best?.0, window.makeFirstResponder(target) else { return false }
@@ -125,20 +122,5 @@ final class ArrowFocus: NSResponder {
         let rect = view.convert(view.bounds, to: nil)
         let height = view.window?.contentView?.frame.height ?? 0
         return CGRect(x: rect.minX, y: height - rect.maxY, width: rect.width, height: rect.height)
-    }
-
-    /// How far `to` is from `from` toward `direction`: the distance along the press plus twice the distance across it;
-    /// nil when `to` isn't that way.
-    private static func score(from: CGRect, to: CGRect, direction: Direction) -> CGFloat? {
-        let along: CGFloat
-        let across: CGFloat
-        switch direction {
-        case .up: (along, across) = (from.minY - to.maxY, abs(to.midX - from.midX))
-        case .down: (along, across) = (to.minY - from.maxY, abs(to.midX - from.midX))
-        case .left: (along, across) = (from.minX - to.maxX, abs(to.midY - from.midY))
-        case .right: (along, across) = (to.minX - from.maxX, abs(to.midY - from.midY))
-        }
-        guard along > -1 else { return nil }
-        return max(along, 0) + 2 * across
     }
 }

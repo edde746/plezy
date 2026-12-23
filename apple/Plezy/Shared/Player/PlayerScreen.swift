@@ -5,10 +5,6 @@ import PlezyKit
 import Combine
 #endif
 
-#if os(macOS)
-import Carbon.HIToolbox
-#endif
-
 /// The player (the shared `PlayerStore` decides, this only renders its state and forwards input): mpv's
 /// surface under a layer of controls (`PlayerOverlay`). Input goes to the store's keymap first, as the platform's raw
 /// events:

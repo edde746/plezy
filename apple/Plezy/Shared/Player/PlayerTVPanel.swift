@@ -216,8 +216,7 @@ private struct MenuCard: View {
             }
         case .sleepTimer:
             let entries = PlayerMenuContent(.sleepTimer, state: state, store: store).entries
-            let stopAt = entries.filter { !($0.command is PlayerCommandSetSleepTimer) }
-            let durations = entries.filter { $0.command is PlayerCommandSetSleepTimer }
+            let (stopAt, durations) = PlayerMenuContent.sleepGroups(entries)
             rows {
                 if let banner = state.sleepTimer {
                     Text(banner.text)

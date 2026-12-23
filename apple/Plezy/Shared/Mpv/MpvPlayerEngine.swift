@@ -70,6 +70,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// teardown block). Let go of on the main thread (`deinit`).
     private let surface: VideoSurface
 
+    #if !os(macOS)
+    /// Set by `init` alone.
+    private var renderingObserver: (any NSObjectProtocol)?
+    #endif
+
     // Confined to `queue`.
     private var listener: (any PlayerEngineListener)?
     /// Each file's lifecycle and the state mpv's properties make (the shared `MpvLifecycle`); it holds while the start
@@ -221,7 +226,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
         #endif
         queue.async { [self] in create(layer: layer.value, environment: environment, startup: startup) }
         #if !os(macOS)
-        queue.async { [self] in readAudioRendering() }
+        // The system knows the mode from iOS 17.2 on (`PlaybackAudioSession.rendering`).
+        if #available(iOS 17.2, *) {
+            renderingObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.renderingModeChangeNotification, object: nil, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                queue.async { self.readAudioRendering() }
+            }
+            queue.async { [self] in readAudioRendering() }
+        }
         #endif
     }
 
@@ -229,12 +241,15 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// came after it. The surface (a view, with its picture in picture) goes on the main thread, as UIKit and AppKit
     /// require: the block takes it before the engine lets go of it.
     deinit {
+        #if !os(macOS)
+        if let renderingObserver { NotificationCenter.default.removeObserver(renderingObserver) }
+        #endif
         DispatchQueue.main.async { [surface] in withExtendedLifetime(surface) {} }
     }
 
     #if !os(macOS)
-    /// How the system renders the audio (`PlaybackAudioSession.rendering`), read every 2 s while the engine lives (the
-    /// system resolves it as the route changes), and published when it changes.
+    /// How the system renders the audio (`PlaybackAudioSession.rendering`), read at the start and each time the system
+    /// says it changed, and published when it did.
     private func readAudioRendering() {
         guard !released else { return }
         let rendering = PlaybackAudioSession.rendering
@@ -242,7 +257,6 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             lifecycle.audioRendering(rendering: rendering)
             publish()
         }
-        queue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.readAudioRendering() }
     }
     #endif
 

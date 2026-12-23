@@ -1,10 +1,7 @@
 package com.edde746.plezy.input
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** A game controller's buttons that move through the app, in the standard (W3C, Xbox) layout. */
@@ -43,7 +40,7 @@ sealed interface GamepadAction {
  * - [engineOwnsNavigation] (Apple TV): the focus engine moves for the D-pad, the stick, A and B itself.
  */
 class GamepadNavigator(
-    private val scope: CoroutineScope,
+    scope: CoroutineScope,
     private val engineOwnsNavigation: Boolean = false,
     private val now: () -> Long,
     private val emit: (GamepadAction) -> Unit,
@@ -54,7 +51,7 @@ class GamepadNavigator(
 
     private val pressed = mutableSetOf<GamepadButton>()
     private val dropped = mutableSetOf<GamepadButton>()
-    private var repeat: Job? = null
+    private val repeat = KeyRepeat(scope, REPEAT_DELAY_MILLIS, REPEAT_INTERVAL_MILLIS)
     private var repeating: InputKey? = null
     private var stickX: InputKey? = null
     private var stickY: InputKey? = null
@@ -168,18 +165,11 @@ class GamepadNavigator(
         stopRepeat()
         repeating = key
         emit(GamepadAction.KeyDown(key))
-        repeat = scope.launch {
-            delay(REPEAT_DELAY_MILLIS)
-            while (true) {
-                emit(GamepadAction.KeyDown(key, repeat = true))
-                delay(REPEAT_INTERVAL_MILLIS)
-            }
-        }
+        repeat.hold { emit(GamepadAction.KeyDown(key, repeat = true)) }
     }
 
     private fun stopRepeat() {
-        repeat?.cancel()
-        repeat = null
+        repeat.stop()
         repeating?.let { emit(GamepadAction.KeyUp(it)) }
         repeating = null
     }
