@@ -1251,6 +1251,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         require(sheet, timeout: 5, "\(button) opens its sheet")
         // The sheet's presentation and its scroll to the current row end before the shot and the frame reads.
         sleep(2)
+        requireRowsShownOnMac(name)
         shot(name)
         let items = rows()
         guard let current = items.firstIndex(where: \.isSelected) else { return fail("the \(name) sheet marks no row as the current one") }
@@ -1286,6 +1287,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         require("player.queue.sheet", timeout: 5, "the queue button opens its sheet")
         // The sheet's presentation and its scroll to the current row end before the shot and the frame reads.
         sleep(2)
+        requireRowsShownOnMac("queue")
         shot("queue")
         let items = rows()
         guard let current = items.firstIndex(where: \.isSelected) else { return fail("the queue marks no item as playing") }
@@ -1325,6 +1327,28 @@ final class PlayerSheetsTests: PlezyUITestCase {
         // Inside the sheet's frame, not just hittable: a row clipped at the sheet's foot reads as hittable.
         let hidden = all.filter { !bounds.contains($0.frame) }.map(\.identifier)
         if !hidden.isEmpty || all.count < items.count { fail("the \(name) sheet hides \(hidden) of \(all.count) rows on iPad") }
+        #endif
+    }
+
+    /// The Mac's sheet opens as tall as its rows: up to six show whole between its title and Close. The rows are in the
+    /// element tree even while the list has no height to show them in, and reading single elements lays the sheet out
+    /// again, so this reads one snapshot, before anything else reads the open sheet.
+    private func requireRowsShownOnMac(_ name: String) {
+        #if os(macOS)
+        var frames: [String: CGRect] = [:]
+        func collect(_ node: any XCUIElementSnapshot) {
+            if !node.identifier.isEmpty { frames[node.identifier] = node.frame }
+            node.children.forEach(collect)
+        }
+        guard let window = try? app.windows.firstMatch.snapshot() else { return fail("no snapshot of the \(name) sheet's window") }
+        collect(window)
+        guard let title = frames["player.list.title"], let close = frames["player.menu.close"] else { return fail("the \(name) sheet has no title or no Close") }
+        let rows = frames.filter { $0.key.hasPrefix("player.menu.item.") }
+        guard rows.count <= 6 else { return }
+        let hidden = rows.filter { $0.value.minY < title.maxY - 0.5 || $0.value.maxY > close.minY + 0.5 }.keys.sorted()
+        if rows.isEmpty || !hidden.isEmpty {
+            fail("the \(name) sheet hides \(hidden) of \(rows.count) rows: its list has \(Int(title.maxY)) to \(Int(close.minY)) pt")
+        }
         #endif
     }
 
