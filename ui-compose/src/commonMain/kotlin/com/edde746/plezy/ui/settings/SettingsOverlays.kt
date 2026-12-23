@@ -35,7 +35,6 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -53,6 +52,7 @@ import com.edde746.plezy.presentation.settings.SettingChecklistRow
 import com.edde746.plezy.presentation.settings.SettingColorRow
 import com.edde746.plezy.presentation.settings.SettingNumberRow
 import com.edde746.plezy.presentation.settings.SettingTextRow
+import com.edde746.plezy.presentation.theme.Hsv
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.OverlayActions
@@ -215,15 +215,15 @@ internal fun ChecklistSheet(row: SettingChecklistRow, onSave: (List<String>) -> 
  */
 @Composable
 internal fun ColorSheet(row: SettingColorRow, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    val start = remember { Hsv.of(parseHex(row.hex)) }
+    val start = remember { Hsv.ofHex(row.hex) }
     var hsv by remember { mutableStateOf(start) }
-    val hex = hsv.color().toHex(alpha = false)
+    val hex = hsv.toHex(alpha = false)
     val first = remember { FocusRequester() }
     PlezySheet(onDismiss = onDismiss, title = row.title, initialFocus = first, probe = "settings.color") {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ColorDot(hsv.color(), 48)
-                HexField(hex, Modifier.weight(1f).focusRequester(first)) { hsv = Hsv.of(it) }
+                HexField(hex, Modifier.weight(1f).focusRequester(first)) { hsv = it }
             }
             ColorSliders(hsv, onChange = { hsv = it }, opacity = false)
         }
@@ -231,7 +231,7 @@ internal fun ColorSheet(row: SettingColorRow, onSave: (String) -> Unit, onDismis
             PlezyButton(
                 T.common.save,
                 {
-                    if (hex != parseHex(row.hex).toHex(alpha = false)) onSave(hex)
+                    if (hex != start.toHex(alpha = false)) onSave(hex)
                     onDismiss()
                 },
                 Modifier.layoutProbe("settings.color.save"),
@@ -253,7 +253,7 @@ internal fun ColorDot(color: Color, size: Int, modifier: Modifier = Modifier) {
  * leave the field.
  */
 @Composable
-private fun HexField(hex: String, modifier: Modifier, onColor: (Color) -> Unit) {
+private fun HexField(hex: String, modifier: Modifier, onColor: (Hsv) -> Unit) {
     val keyboard = rememberKeyboardOnSelect()
     val text = remember { TextFieldState(hex.removePrefix("#")) }
     LaunchedEffect(hex) {
@@ -273,7 +273,7 @@ private fun HexField(hex: String, modifier: Modifier, onColor: (Color) -> Unit) 
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
         modifier = modifier.then(keyboard.modifier).remoteLeavesField(text, keyboard).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
     )
-    OnTextChange(text) { typed -> if (typed.length == 6) onColor(parseHex(typed)) }
+    OnTextChange(text) { typed -> if (typed.length == 6) onColor(Hsv.ofHex(typed)) }
 }
 
 /**
@@ -351,42 +351,4 @@ internal fun PlezySlider(
     )
 }
 
-/** A colour as hue (0–360), saturation, value (0–1) and alpha (0–1). */
-internal data class Hsv(val hue: Float, val saturation: Float, val value: Float, val alpha: Float = 1f) {
-    fun color(): Color = Color.hsv(hue.coerceIn(0f, 360f), saturation.coerceIn(0f, 1f), value.coerceIn(0f, 1f), alpha.coerceIn(0f, 1f))
-
-    companion object {
-        fun of(color: Color): Hsv {
-            val r = color.red
-            val g = color.green
-            val b = color.blue
-            val max = maxOf(r, g, b)
-            val min = minOf(r, g, b)
-            val delta = max - min
-            val hue = when {
-                delta == 0f -> 0f
-                max == r -> 60f * (((g - b) / delta).mod(6f))
-                max == g -> 60f * ((b - r) / delta + 2f)
-                else -> 60f * ((r - g) / delta + 4f)
-            }
-            return Hsv(hue, if (max == 0f) 0f else delta / max, max, color.alpha)
-        }
-    }
-}
-
-/** `#RRGGBB` or `#AARRGGBB` (the `#` optional) as a colour; anything else black. */
-internal fun parseHex(hex: String): Color {
-    val digits = hex.removePrefix("#")
-    val value = digits.toLongOrNull(16) ?: return Color.Black
-    return when (digits.length) {
-        6 -> Color(0xFF000000 or value)
-        8 -> Color(value)
-        else -> Color.Black
-    }
-}
-
-/** This colour as `#RRGGBB`, or with [alpha] `#AARRGGBB`, upper case. */
-internal fun Color.toHex(alpha: Boolean): String {
-    val argb = toArgb().toLong() and 0xFFFFFFFF
-    return if (alpha) "#" + argb.toString(16).uppercase().padStart(8, '0') else "#" + (argb and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
-}
+internal fun Hsv.color(): Color = Color(toArgb())

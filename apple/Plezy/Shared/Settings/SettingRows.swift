@@ -637,25 +637,17 @@ struct SettingsHsv: Equatable {
     var hue: Double
     var saturation: Double
     var brightness: Double
-    var opacity: Double = 1
+    var opacity: Double
 
-    init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1) {
-        self.hue = hue
-        self.saturation = saturation
-        self.brightness = brightness
-        self.opacity = opacity
+    init(_ hsv: Hsv) {
+        hue = Double(hsv.hue)
+        saturation = Double(hsv.saturation)
+        brightness = Double(hsv.value)
+        opacity = Double(hsv.alpha)
     }
 
     /// `#RRGGBB` or `#AARRGGBB` (the `#` optional); anything else black.
-    init(hex: String) {
-        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
-        guard let value = UInt32(digits, radix: 16), digits.count == 6 || digits.count == 8 else {
-            self.init(hue: 0, saturation: 0, brightness: 0)
-            return
-        }
-        let alpha = digits.count == 8 ? Double((value >> 24) & 0xFF) / 255 : 1
-        self.init(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255, alpha: alpha)
-    }
+    init(hex: String) { self.init(Hsv.companion.ofHex(hex: hex)) }
 
     /// The colour the system's colour picker chose, in sRGB.
     init(color: Color) {
@@ -667,25 +659,7 @@ struct SettingsHsv: Equatable {
         #else
         UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         #endif
-        self.init(red: Double(red), green: Double(green), blue: Double(blue), alpha: Double(alpha))
-    }
-
-    private init(red: Double, green: Double, blue: Double, alpha: Double) {
-        let maxC = Swift.max(red, green, blue)
-        let minC = Swift.min(red, green, blue)
-        let delta = maxC - minC
-        var hue: Double
-        if delta == 0 {
-            hue = 0
-        } else if maxC == red {
-            hue = 60 * ((green - blue) / delta).truncatingRemainder(dividingBy: 6)
-        } else if maxC == green {
-            hue = 60 * ((blue - red) / delta + 2)
-        } else {
-            hue = 60 * ((red - green) / delta + 4)
-        }
-        if hue < 0 { hue += 360 }
-        self.init(hue: hue, saturation: maxC == 0 ? 0 : delta / maxC, brightness: maxC, opacity: alpha)
+        self.init(Hsv.companion.of(red: Float(red), green: Float(green), blue: Float(blue), alpha: Float(alpha)))
     }
 
     var color: Color {
@@ -694,20 +668,7 @@ struct SettingsHsv: Equatable {
 
     /// The colour as `#RRGGBB`, or with `alpha` `#AARRGGBB`, upper case.
     func hex(alpha: Bool) -> String {
-        let c = brightness * saturation
-        let x = c * (1 - abs((hue / 60).truncatingRemainder(dividingBy: 2) - 1))
-        let m = brightness - c
-        let (r, g, b): (Double, Double, Double) = switch hue {
-        case ..<60: (c, x, 0)
-        case ..<120: (x, c, 0)
-        case ..<180: (0, c, x)
-        case ..<240: (0, x, c)
-        case ..<300: (x, 0, c)
-        default: (c, 0, x)
-        }
-        func byte(_ value: Double) -> Int { Int(((value + m) * 255).rounded()) }
-        let rgb = String(format: "%02X%02X%02X", byte(r), byte(g), byte(b))
-        return alpha ? String(format: "#%02X", Int((opacity * 255).rounded())) + rgb : "#" + rgb
+        Hsv(hue: Float(hue), saturation: Float(saturation), value: Float(brightness), alpha: Float(opacity)).toHex(alpha: alpha)
     }
 
     /// Material's primary swatches, then white and black: the colour dialog's quick picks.
