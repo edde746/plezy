@@ -82,6 +82,25 @@ class UrlPlaybackSessionTest {
     }
 
     @Test
+    fun aRetrySaysItIsAboutToPlayBeforeItsFileLoads() = runTest {
+        val engine = ScriptedEngine()
+        var read = CompletableDeferred(options)
+        val session = UrlPlaybackSession(engine, "https://media.example/a.mkv", { read.await() }, flowOf(SubtitleStyle.DEFAULT), backgroundScope)
+        runCurrent()
+        engine.open(600.0)
+        engine.play(42.0)
+        runCurrent()
+        engine.fail("the connection was lost", kind = EngineErrorKind.OPEN)
+        runCurrent()
+        assertFalse(session.opensPlaying(), "failed")
+        read = CompletableDeferred()
+        session.retry()
+        runCurrent()
+        assertTrue(session.opensPlaying(), "retrying")
+        assertEquals(1, engine.loads.size)
+    }
+
+    @Test
     fun closingReleasesTheEngine() = runTest {
         val engine = ScriptedEngine()
         session(engine).close()
