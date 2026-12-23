@@ -46,7 +46,6 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import coil3.request.transformations
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.image.Artwork
@@ -193,7 +192,6 @@ private fun FolderBackdrop(key: Any, backdrops: List<Artwork>) {
                             .data(SizedArtwork(artwork, display, density))
                             .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)
                             .transformations(BackdropBlur)
-                            .crossfade(false)
                             .build()
                     }
                     AsyncImage(
