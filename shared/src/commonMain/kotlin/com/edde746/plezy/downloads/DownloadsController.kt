@@ -1409,7 +1409,7 @@ class DownloadsController internal constructor(
         val profileId = requireActiveProfileId()
         val removed = metadataMap[globalKey]
         var released = releaseDownloadForProfile(globalKey, profileId, onlyIfShared = true)
-        if (!released) released = removeExclusiveDownload(globalKey, profileId) { manager.deleteDownload(globalKey) }
+        if (!released) released = removeExclusiveDownload(globalKey, profileId) { manager.cancelAndRemoveDownload(globalKey) }
         if (removed != null) {
             deletionNotifier.notifyDeletedItem(removed, isDownloadOnly = true)
         } else if (!released) {

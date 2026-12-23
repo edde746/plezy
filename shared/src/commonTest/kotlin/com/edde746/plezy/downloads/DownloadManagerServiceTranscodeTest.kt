@@ -141,7 +141,7 @@ class DownloadManagerServiceTranscodeTest {
         val client = TranscodingBackend(item)
         val manager = started(harness.manager(clientResolver = { _, _ -> client }, downloader = downloader, queueProcessorOverride = {}))
 
-        manager.deleteDownload(globalKey)
+        manager.cancelDownload(globalKey)
         harness.idle()
 
         assertEquals(listOf(streamUrl), client.stopped)
@@ -153,7 +153,7 @@ class DownloadManagerServiceTranscodeTest {
         val client = TranscodingBackend(item)
         val manager = started(harness.manager(clientResolver = { _, _ -> client }, downloader = downloader, queueProcessorOverride = {}))
 
-        manager.deleteDownload(globalKey)
+        manager.cancelDownload(globalKey)
         harness.idle()
 
         assertTrue(client.stopped.isEmpty())

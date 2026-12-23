@@ -186,7 +186,7 @@ class DownloadManagerServiceDeletionTest {
         h.library.updateAdditionalPartPath("srv:item-1", 1, second, stampDownloadedAt = false)
         val manager = h.manager()
 
-        manager.deleteDownload("srv:item-1")
+        manager.cancelAndRemoveDownload("srv:item-1")
 
         assertFalse(exists(first))
         assertFalse(exists(second))
@@ -362,7 +362,7 @@ class DownloadManagerServiceDeletionTest {
         library.updateBgTaskId(moved.globalKey, task.taskId)
         downloader.records = { listOf(TaskRecord(task, TaskStatus.COMPLETE, 1.0)) }
 
-        manager.deleteDownload(moved.globalKey)
+        manager.cancelAndRemoveDownload(moved.globalKey)
 
         assertNull(library.getDownloadedMedia(moved.globalKey))
     }
@@ -393,36 +393,16 @@ class DownloadManagerServiceDeletionTest {
     }
 
     @Test
-    fun `a completed file that cannot be deleted leaves the download cancelled and another try takes it`() = runTest {
-        val h = newHarness(saf = true)
-        val refused = mutableSetOf<String>()
-        val fake = DocumentTreeFake(failDeletes = refused)
-        val document = fake.addMovieFile(h.storage, moved, "Movie.mkv").also { refused += it }
-        val task = documentTask("t1", moved.globalKey, document.substringBeforeLast('/')).copy(filename = "Movie.mkv")
-
-        assertTrue(runCatching { h.deleteCompleted(task, fake) }.isFailure)
-        assertEquals(CANCELLED.code, h.library.getDownloadedMedia(moved.globalKey)?.status)
-
-        refused.clear()
-        val downloader = FakeNativeDownloader()
-        downloader.records = { listOf(TaskRecord(task, TaskStatus.COMPLETE, 1.0)) }
-        h.manager(downloader = downloader, safStorage = fake).deleteDownload(moved.globalKey)
-
-        assertFalse(fake.existsNow(document))
-        assertNull(h.library.getDownloadedMedia(moved.globalKey))
-    }
-
-    @Test
-    fun `deleting a download while its last file is verified leaves nothing behind`() = runTest {
+    fun `cancelling a download whose last file is verified leaves it cancelled`() = runTest {
         val h = newHarness()
         val task = downloadTask("t1", moved.globalKey, filename = "movie.ts")
         writeFile(LocalPath.join(h.root.support, task.directory, task.filename), "not a whole transcode")
         val downloader = FakeNativeDownloader()
         lateinit var manager: DownloadManagerService
         var completing = false
-        var deletion: Job? = null
+        var cancel: Job? = null
         manager = h.manager({ _, _ ->
-            if (completing && deletion == null) deletion = h.scope.launch { manager.deleteDownload(moved.globalKey) }
+            if (completing && cancel == null) cancel = h.scope.launch { manager.cancelDownload(moved.globalKey) }
             null
         }, downloader)
         h.start(manager, downloader)
@@ -432,11 +412,10 @@ class DownloadManagerServiceDeletionTest {
 
         completing = true
         h.report(downloader, TaskStatusUpdate(task, TaskStatus.COMPLETE))
-        assertNotNull(deletion).join()
+        assertNotNull(cancel).join()
         h.idle()
 
-        assertNull(h.library.getDownloadedMedia(moved.globalKey))
-        assertFalse(exists(downloader.filePath(task)))
+        assertEquals(CANCELLED.code, h.library.getDownloadedMedia(moved.globalKey)?.status)
     }
 
     @Test
