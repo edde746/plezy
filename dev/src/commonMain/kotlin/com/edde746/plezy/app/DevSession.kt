@@ -73,7 +73,7 @@ fun AppGraph.devAppSession(launch: DevLaunch, platform: AppPlatform, failed: (St
         musicSources = musicSources,
         supporterPlatform = launch.supporter?.let(platform.supporter::withMode) ?: platform.supporter,
         serverTaskServers = if (launch.serverTasks) DevServerTasks() else null,
-        liveTvServerStandIns = launch.failLiveTv?.let { DevLiveTvFailures(it)::wrap } ?: { it },
+        liveTvServerStandIns = launch.failLiveTv?.let { DevLiveTvFailures(it)::wrap } ?: launch.liveHistory?.let { DevLiveHistory(it)::wrap } ?: { it },
         detailClientStandIn = launch.failDetail?.let { DevDetailFailures(it)::wrap } ?: { it },
         libraryClient = launch.failLibrary?.let { DevLibraryFailures(it)::wrap } ?: { it },
     )
