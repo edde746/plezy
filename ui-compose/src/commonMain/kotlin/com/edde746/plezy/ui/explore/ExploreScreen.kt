@@ -41,6 +41,7 @@ import com.edde746.plezy.presentation.explore.ExploreBody
 import com.edde746.plezy.presentation.explore.ExploreRow
 import com.edde746.plezy.presentation.explore.ExploreUiState
 import com.edde746.plezy.presentation.explore.countedAt
+import com.edde746.plezy.presentation.explore.countingItems
 import com.edde746.plezy.presentation.explore.toCatalogCard
 import com.edde746.plezy.presentation.explore.toHubUi
 import com.edde746.plezy.presentation.layout.CardShape
@@ -351,14 +352,16 @@ private fun BodyState(body: ExploreBody, onRetry: () -> Unit) {
 @Composable
 internal fun rememberHubs(rows: List<ExploreRow>, now: Instant, posterPx: Int, backdropPx: Int): List<HubUi> {
     val hubs = remember(rows, posterPx, backdropPx) { rows.map { it.toHubUi(now, posterPx, backdropPx) } }
-    return remember(hubs, now) { hubs.zip(rows) { hub, row -> hub.copy(items = hub.items.countedAt(now, row.hub.items)) } }
+    val counting = remember(rows) { rows.map { it.hub.items.countingItems() } }
+    return remember(hubs, now) { hubs.zip(counting) { hub, items -> hub.copy(items = hub.items.countedAt(now, items)) } }
 }
 
 /** [items]' cards, their countdowns as of [now] ([rememberHubs]). */
 @Composable
 internal fun rememberCatalogCards(items: List<MediaItem>, now: Instant, posterPx: Int): List<MediaCardUi> {
     val cards = remember(items, posterPx) { items.mapNotNull { it.toCatalogCard(now, posterPx, 0) } }
-    return remember(cards, now) { cards.countedAt(now, items) }
+    val counting = remember(items) { items.countingItems() }
+    return remember(cards, now) { cards.countedAt(now, counting) }
 }
 
 /** The width the cards' posters are asked for. */
