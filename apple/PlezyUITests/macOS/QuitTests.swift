@@ -41,6 +41,7 @@ private struct Jellyfin {
     let url: String
     let token: String
     let userId: String
+    private static let client = MediaBrowserTestAccount.makeClient()
 
     init(spec: String) throws {
         // jellyfin=<user>:<password>@<url>
@@ -80,7 +81,7 @@ private struct Jellyfin {
     private static func call(_ base: String, _ path: String, method: String, body: [String: Any]?, token: String?, wrapArray: Bool = false) throws -> [String: Any] {
         try MediaBrowserTestAccount.call(
             method, base + path,
-            client: MediaBrowserTestAccount.makeClient("plezy-ui-test-quit"),
+            client: client,
             token: token, body: body, wrapArray: wrapArray
         )
     }

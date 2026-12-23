@@ -46,8 +46,9 @@ struct MediaBrowserTestAccount {
 
     static let defaultClient = makeClient()
 
-    static func makeClient(_ deviceId: String = "plezy-ui-tests-\(UUID().uuidString)") -> String {
-        "MediaBrowser Client=\"Plezy UI tests\", Device=\"ui-tests\", DeviceId=\"\(deviceId)\", Version=\"1\""
+    /// A new device: Jellyfin signs out a user's earlier sign-in on the same one, another run's too.
+    static func makeClient() -> String {
+        "MediaBrowser Client=\"Plezy UI tests\", Device=\"ui-tests\", DeviceId=\"plezy-ui-tests-\(UUID().uuidString)\", Version=\"1\""
     }
 
     static func create(
