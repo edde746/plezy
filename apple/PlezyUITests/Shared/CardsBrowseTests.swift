@@ -102,8 +102,10 @@ final class CardsBrowseTests: PlezyUITestCase {
         sleep(4)
         shot("explore headers")
         #if !os(tvOS)
-        // The count's text is its label on iPhone and iPad, its value on the Mac.
-        let counted = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' results' OR value CONTAINS ' results'")).firstMatch
+        // The count's text is its label on iPhone and iPad, its value on the Mac, whose tree takes minutes to give every
+        // element's value: asked of the counts alone.
+        let counted = app.staticTexts.matching(identifier: "hub.totalResults")
+            .matching(NSPredicate(format: "label CONTAINS ' results' OR value CONTAINS ' results'")).firstMatch
         if !counted.exists(within: 10) { fail("a shelf's header counts its results") }
         let movie = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Maestro Movie'")).firstMatch
