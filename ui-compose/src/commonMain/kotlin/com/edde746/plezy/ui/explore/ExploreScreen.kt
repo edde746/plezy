@@ -160,9 +160,10 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
                 refresh
             },
     ) {
-        // Focus sent into the screen from outside by keys (the navigation opening it) goes to the first card, not the
-        // filter row's first chip; while the shelves load it waits for them ([RestoreFocus] brings it). A click or a
-        // tap goes where it lands: the field it was on takes the typing.
+        // Focus sent into the screen from outside by keys (the navigation opening it) enters the header first: it goes on
+        // to the first card, not the filter row's first chip; while the shelves load it waits for them ([RestoreFocus]
+        // brings it). Focus going back to a header control (its menu closed) stays there. A click or a tap goes where it
+        // lands: the field it was on takes the typing.
         val inputModes = LocalInputModeManager.current
         HeaderScaffold(
             filters = { padding, _ ->
@@ -187,9 +188,10 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
                     }
                 }
             },
-            modifier = Modifier.focusProperties {
+            headerModifier = Modifier.focusProperties {
                 onEnter = {
-                    if (requestedFocusDirection == FocusDirection.Enter && state.search == null && inputModes.inputMode != InputMode.Touch) {
+                    val back = memory.lastFocused?.let { it.startsWith(FILTER_PREFIX) || it == SEARCH_FIELD_KEY } == true
+                    if (requestedFocusDirection == FocusDirection.Enter && !back && state.search == null && inputModes.inputMode != InputMode.Touch) {
                         if (first != null) memory.focus(first) else if (state.body == ExploreBody.Loading) cancelFocusChange()
                     }
                 }
@@ -253,6 +255,9 @@ private fun cardKey(hub: HubUi, id: String) = "${hub.id}/$id"
 /** The focus key of a search result's row. */
 private fun resultKey(item: MediaItem): String = "result/${item.id}"
 
+/** The focus keys of the filter row's chips. */
+private const val FILTER_PREFIX = "filter:"
+
 /** The focus key of the inline search field. */
 private const val SEARCH_FIELD_KEY = "search"
 
@@ -282,18 +287,18 @@ private fun FilterRow(state: ExploreUiState, intents: ExploreIntents, memory: Fo
                     },
                     onPick = { intents.selectSource(state.sources[it].id) },
                     probe = "explore.switcher",
-                    modifier = Modifier.rememberFocus(memory, "filter:source"),
+                    modifier = Modifier.rememberFocus(memory, "${FILTER_PREFIX}source"),
                 )
             }
         }
         if (tv && active != null) {
             item(key = "search") {
-                PlezyChip(T.common.search, false, { intents.openSearch(active.id) }, Modifier.rememberFocus(memory, "filter:search").layoutProbe("explore.openSearch"), leadingIcon = PlezyIcons.Search)
+                PlezyChip(T.common.search, false, { intents.openSearch(active.id) }, Modifier.rememberFocus(memory, "${FILTER_PREFIX}search").layoutProbe("explore.openSearch"), leadingIcon = PlezyIcons.Search)
             }
         }
         if (tv) {
             item(key = "refresh") {
-                PlezyChip(T.common.refresh, false, intents.refresh, Modifier.rememberFocus(memory, "filter:refresh").layoutProbe("explore.refresh"), leadingIcon = PlezyIcons.Refresh)
+                PlezyChip(T.common.refresh, false, intents.refresh, Modifier.rememberFocus(memory, "${FILTER_PREFIX}refresh").layoutProbe("explore.refresh"), leadingIcon = PlezyIcons.Refresh)
             }
         }
     }

@@ -15,11 +15,11 @@ import com.edde746.plezy.trackers.FakeRelaySignIn
 import dev.edde746.trackers.RelayResult
 import com.edde746.plezy.trackers.TrackerFixture
 import dev.edde746.trackers.TrackerService
-import dev.edde746.trackers.TrackerService.Companion.ANILIST
-import dev.edde746.trackers.TrackerService.Companion.MDBLIST
-import dev.edde746.trackers.TrackerService.Companion.MYANIMELIST
-import dev.edde746.trackers.TrackerService.Companion.SIMKL
-import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.TrackerService.ANILIST
+import dev.edde746.trackers.TrackerService.MDBLIST
+import dev.edde746.trackers.TrackerService.MYANIMELIST
+import dev.edde746.trackers.TrackerService.SIMKL
+import dev.edde746.trackers.TrackerService.TRAKT
 import dev.edde746.trackers.TrackerSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow

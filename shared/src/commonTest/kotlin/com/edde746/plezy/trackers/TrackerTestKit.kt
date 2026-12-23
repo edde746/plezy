@@ -38,6 +38,10 @@ import dev.edde746.trackers.TrackerCredentials
 import dev.edde746.trackers.TrackerException
 import dev.edde746.trackers.TrackerMediaKind
 import dev.edde746.trackers.TrackerProvider
+import dev.edde746.trackers.catalog.TrackerCatalogSource
+import dev.edde746.trackers.ratings.RatingTitle
+import dev.edde746.trackers.ratings.TitleRating
+import dev.edde746.trackers.ratings.TrackerRatingsSource
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import dev.edde746.trackers.TrackerSignIn
@@ -178,7 +182,8 @@ internal class FakeAnimeTracker(service: TrackerService, scope: TestScope, log: 
 
 /**
  * A provider for one service whose trackers are fakes; [trackers] holds each binding's tracker, newest last. Its
- * sessions refresh through [refresher] where a test sets one; [revoked] holds the sessions revoked at disconnect.
+ * sessions refresh through [refresher] where a test sets one; [revoked] holds the sessions revoked at disconnect. Its
+ * accounts publish no scores, and the app reads no catalog of theirs.
  */
 internal class FakeProvider(
     override val service: TrackerService,
@@ -200,6 +205,14 @@ internal class FakeProvider(
         }
         trackers += tracker
         return tracker
+    }
+
+    override fun catalog(credentials: TrackerCredentials): TrackerCatalogSource = throw UnsupportedOperationException("no catalog")
+
+    override fun ratings(credentials: TrackerCredentials): TrackerRatingsSource = object : TrackerRatingsSource {
+        override val service = this@FakeProvider.service
+
+        override suspend fun ratings(title: RatingTitle): List<TitleRating> = emptyList()
     }
 
     override suspend fun revoke(session: TrackerSession) {
@@ -274,12 +287,13 @@ internal class FakeRelay : OAuthRelay {
 /**
  * A platform secret store that fails as Android's does when `commit()` can't write (a full disk), or when the Keystore
  * fails for a moment: every read while [failReads], every write while [failWrites], every delete while [failDeletes]
- * throws [IllegalStateException]. Its entries are [memory]'s.
+ * throws [IllegalStateException]; a write waits for [writeGate] while one is set. Its entries are [memory]'s.
  */
 internal class FailingSecretStore(val memory: MemorySecretStore = MemorySecretStore()) : SecretStore {
     var failReads = false
     var failWrites = false
     var failDeletes = false
+    var writeGate: CompletableDeferred<Unit>? = null
 
     override suspend fun get(key: String): ByteArray? {
         check(!failReads) { "Keystore operation failed" }
@@ -287,6 +301,7 @@ internal class FailingSecretStore(val memory: MemorySecretStore = MemorySecretSt
     }
 
     override suspend fun put(key: String, value: ByteArray) {
+        writeGate?.await()
         check(!failWrites) { "commit() failed" }
         memory.put(key, value)
     }

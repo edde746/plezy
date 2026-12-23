@@ -239,15 +239,6 @@ internal class JellyfinHubs(
         ).filter { it.items.isNotEmpty() }
     }
 
-    /** [fetchMoreHubItemsPage]'s first page; a failure reads as empty, a cancellation propagates. */
-    suspend fun fetchMoreHubItems(hubId: String, limit: Int? = null): List<MediaItem> = try {
-        fetchMoreHubItemsPage(hubId, start = 0, size = limit ?: DEFAULT_SEE_ALL_PAGE).items
-    } catch (e: Exception) {
-        if (e.isDisruption()) throw e
-        Log.w(TAG, e) { "hub items for $hubId failed (treating as empty)" }
-        emptyList()
-    }
-
     /** A hub's see-all page, by the id's suffix; `library.{id}.{suffix}` scopes to that library. Unknown ids are empty. */
     suspend fun fetchMoreHubItemsPage(hubId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem> {
         val offset = start ?: 0

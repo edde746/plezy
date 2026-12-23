@@ -2153,6 +2153,10 @@
     "unknownSeason": "Nomaʼlum mavsum",
     "unknownAlbum": "Nomaʼlum albom",
     "completedOfTotal": "${completed}/${total} ta yakunlandi",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} qism",
+      "other": "${completed}/${n} qism"
+    },
     "errorFileNotFound": "Fayl topilmadi (404)",
     "errorDownloadNotAllowed": "Server yuklab olishga ruxsat bermaydi (403)",
     "errorDownloadFailed": "Yuklab boʻlmadi",

@@ -608,6 +608,14 @@ class LibraryBrowseStore(
         if (old != null && new != null && old != new && !scrolling && scrollStarts == starts) mutableJumps.tryEmit(new)
     }
 
+    /** Never the folders: their tree refreshes its root alone, not the folders opened in it. */
+    override val showsWhole: Boolean
+        get() = mutableState.value.let { it.load == LoadState.CONTENT && it.grouping != BrowseGrouping.FOLDERS } && pages.error == null && !pages.isLoading
+
+    override fun refreshOptions() {
+        context.client?.let { loadFiltersInBackground(it, ++contentLoad) }
+    }
+
     private fun onDeleted(itemId: String, parentChain: List<String>, leafCount: Int) {
         folderTree?.onDeleted(itemId)
         pages.items.entries.firstOrNull { it.value.id == itemId }?.let { pages.removeAndShift(it.key) }

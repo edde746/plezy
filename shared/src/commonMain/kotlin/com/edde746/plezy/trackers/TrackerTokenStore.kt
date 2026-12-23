@@ -58,8 +58,7 @@ internal object StoredSessionSerializer : KSerializer<TrackerSession> {
 /**
  * Whether a kept session has what [service]'s sessions always have: MyAnimeList, Trakt and MDBList a refresh token
  * and an expiry, AniList an expiry, Simkl's AUTH V2 sessions both and its legacy (V1) ones neither. A session
- * without them could never be renewed, so the store treats it as absent and the user signs in again. A service this
- * build doesn't know has none.
+ * without them could never be renewed, so the store treats it as absent and the user signs in again.
  */
 internal fun TrackerSession.isValidFor(service: TrackerService): Boolean {
     val refreshable = !refreshToken.isNullOrEmpty()
@@ -67,7 +66,6 @@ internal fun TrackerSession.isValidFor(service: TrackerService): Boolean {
         TrackerService.MYANIMELIST, TrackerService.TRAKT, TrackerService.MDBLIST -> refreshable && expiresAt != null
         TrackerService.ANILIST -> expiresAt != null
         TrackerService.SIMKL -> !SimklProvider.isV2AccessToken(accessToken) || (refreshable && expiresAt != null)
-        else -> false
     }
 }
 

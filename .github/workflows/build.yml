@@ -6,10 +6,8 @@ run-name: ${{ inputs.release_tag != '' && format('Release {0}', inputs.release_t
 # A draft needs all five platforms.
 #
 #   Android    APKs per ABI (arm64-v8a, armeabi-v7a, x86_64) for the release, each plezy-android-<abi>.tar.gz holding
-#              plezy.apk; as artifacts only the AAB for Google Play and the Amazon Appstore's APK (the ARM ABIs in one
-#              APK). All signed with the upload keystore. The AAB is the store build, the Amazon APK the amazon one,
-#              the release's APKs sideloaded ones (-Pplezy.flavor, settings.gradle.kts; versionCodes per channel in
-#              android/app/build.gradle.kts).
+#              plezy.apk, signed with the upload keystore: sideloaded builds (-Pplezy.flavor, settings.gradle.kts).
+#              scripts/release/deploy.py builds Google Play's bundle and the Amazon Appstore's APK.
 #   iOS        the unsigned IPA (sideloaded build), for the release; tvOS's unsigned IPA as an artifact only.
 #   macOS      the Developer ID-signed, notarized DMG and its Sparkle signature, for the release.
 #   Windows    each architecture's app image built on its own runner (x64, arm64), then one job packs both into the
@@ -40,7 +38,7 @@ run-name: ${{ inputs.release_tag != '' && format('Release {0}', inputs.release_t
 #   BUGS_ADMIN_TOKEN (bugs.plezy.app's admin token: the Android, Windows and Linux jobs upload their native libraries'
 #     symbols with it, the Apple jobs their dSYMs; the server takes no R8 mapping, so the Android job keeps those as an
 #     artifact)
-# Without them a build still runs: the APKs and the AAB are debug-signed, the macOS app keeps Xcode's ad-hoc signature
+# Without them a build still runs: the APKs are debug-signed, the macOS app keeps Xcode's ad-hoc signature
 # and is not notarized, the DMG and the installer have no Sparkle signature (and no appcast enclosure), no build sends
 # crash reports and no symbols are uploaded. A release tag requires the signing ones.
 
@@ -196,48 +194,25 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-      # Three builds: AGP refuses to build the bundle while the per-ABI APK splits are on, and Amazon's APK is one APK
-      # of its own flavor. Each runs R8 once; bugs.plezy.app takes no mapping, so each mapping file is kept as
-      # r8-mappings/<uuid>.txt, by the UUID its app carries and its reports name (assets/sentry-debug-meta.properties,
-      # android/app/build.gradle.kts). Each build's outputs are copied out before the next writes the same paths.
-      - name: Build the Play bundle
-        run: |
-          ./gradlew --console=plain -Pplezy.flavor=store :app-android:bundleRelease
-          uuid=$(unzip -p android/app/build/outputs/bundle/release/app-android-release.aab \
-            base/assets/sentry-debug-meta.properties | sed -n 's/^io\.sentry\.ProguardUuids=//p')
-          [[ -n $uuid ]] || { echo "The bundle names no R8 mapping UUID." >&2; exit 1; }
-          mkdir -p r8-mappings
-          cp android/app/build/outputs/mapping/release/mapping.txt "r8-mappings/$uuid.txt"
-          cp android/app/build/outputs/bundle/release/app-android-release.aab plezy-android.aab
-
-      # Amazon's: one APK with the ARM ABIs (Fire devices are ARM), versionCode N + 3000.
-      - name: Build the Amazon APK
-        run: |
-          ./gradlew --console=plain -Pplezy.flavor=amazon :app-android:assembleRelease
-          uuid=$(unzip -p android/app/build/outputs/apk/release/app-android-release.apk \
-            assets/sentry-debug-meta.properties | sed -n 's/^io\.sentry\.ProguardUuids=//p')
-          [[ -n $uuid ]] || { echo "The Amazon APK names no R8 mapping UUID." >&2; exit 1; }
-          cp android/app/build/outputs/mapping/release/mapping.txt "r8-mappings/$uuid.txt"
-          cp android/app/build/outputs/apk/release/app-android-release.apk plezy-amazon.apk
-
+      # R8 runs once; bugs.plezy.app takes no mapping, so the mapping file is kept as r8-mappings/<uuid>.txt, by the UUID
+      # the app carries and its reports name (assets/sentry-debug-meta.properties, android/app/build.gradle.kts).
       - name: Build APKs
         run: |
           ./gradlew --console=plain -Pplezy.flavor=sideloaded -Pplezy.abiSplits=true :app-android:assembleRelease
           uuid=$(unzip -p android/app/build/outputs/apk/release/app-android-arm64-v8a-release.apk \
             assets/sentry-debug-meta.properties | sed -n 's/^io\.sentry\.ProguardUuids=//p')
           [[ -n $uuid ]] || { echo "The APKs name no R8 mapping UUID." >&2; exit 1; }
+          mkdir -p r8-mappings
           cp android/app/build/outputs/mapping/release/mapping.txt "r8-mappings/$uuid.txt"
 
-      # The debug files of the native libraries the bundle and the APKs ship (every ABI; mpv-build's unstripped copies
-      # of libmpv, FFmpeg and the JNI glue, pinned in mpv-build.lock.json, matched by build ID), so the reports' native
-      # frames, libmpv's among them, symbolicate.
+      # The debug files of the native libraries the APKs ship (every ABI; mpv-build's unstripped copies of libmpv, FFmpeg
+      # and the JNI glue, pinned in mpv-build.lock.json, matched by build ID), so the reports' native frames, libmpv's
+      # among them, symbolicate.
       - name: Upload native symbols
         if: ${{ env.HAS_SYMBOL_UPLOAD == 'true' }}
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.BUGS_ADMIN_TOKEN }}
-        run: >
-          tools/upload_symbols.sh android plezy-android.aab plezy-amazon.apk
-          android/app/build/outputs/apk/release/app-android-*-release.apk
+        run: tools/upload_symbols.sh android android/app/build/outputs/apk/release/app-android-*-release.apk
 
       - name: Clean up keystore
         if: always()
@@ -258,8 +233,6 @@ jobs:
             plezy-android-arm64-v8a.tar.gz
             plezy-android-armeabi-v7a.tar.gz
             plezy-android-x86_64.tar.gz
-            plezy-android.aab
-            plezy-amazon.apk
 
       - name: Upload APKs
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -269,20 +242,6 @@ jobs:
             plezy-android-arm64-v8a.tar.gz
             plezy-android-armeabi-v7a.tar.gz
             plezy-android-x86_64.tar.gz
-
-      # For the Play Console only; not attached to the release.
-      - name: Upload Play bundle
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: android-aab
-          path: plezy-android.aab
-
-      # For the Amazon Appstore only; not attached to the release.
-      - name: Upload Amazon APK
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: android-amazon
-          path: plezy-amazon.apk
 
       # Not attached to the release: a report's debug_meta names the UUID of the mapping that retraces it.
       - name: Upload R8 mappings

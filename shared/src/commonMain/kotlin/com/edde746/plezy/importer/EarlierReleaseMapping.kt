@@ -601,7 +601,6 @@ private fun trackerSessionOf(service: TrackerService, raw: String): TrackerSessi
         TrackerService.MYANIMELIST, TrackerService.TRAKT, TrackerService.MDBLIST -> session.refreshable()
         TrackerService.ANILIST -> session.expiresAt != null
         TrackerService.SIMKL -> !session.accessToken.startsWith(SIMKL_V2_TOKEN_PREFIX) || session.refreshable()
-        else -> false
     }
     if (!loads) {
         Log.w(TAG) { "a ${service.id} session the earlier release wouldn't load isn't imported" }

@@ -11,6 +11,7 @@ import com.edde746.plezy.playback.output.OutputPolicy
 import com.edde746.plezy.playback.output.PlaybackOutputHost
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -18,6 +19,18 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Runs [switch] on the [display] thread, then [settle] when it switched anything, and [release]s the playback it held
+ * however that ends: a switch can't be interrupted, so one whose plan was cancelled meanwhile has held it all the same.
+ */
+internal suspend fun heldSwitch(display: CoroutineDispatcher, switch: () -> Boolean, settle: suspend () -> Unit, release: () -> Unit) {
+    try {
+        if (withContext(display) { switch() }) settle()
+    } finally {
+        release()
+    }
+}
 
 /**
  * Display matching on Windows: each playback's [PlaybackOutputHost] ([host]) switches the display the window is on to
@@ -111,16 +124,14 @@ internal class WindowsDisplayMatching(
             if (thread.isShutdown) return false
             val hold = holds.incrementAndGet()
             val hdrTaken = CompletableDeferred<Boolean>()
-            val held = withContext(dispatcher) { applyPlan(plan, engine) { hdrTaken.complete(it) } }
-            if (held) {
+            heldSwitch(
+                dispatcher,
+                switch = { applyPlan(plan, engine) { hdrTaken.complete(it) } },
                 // The switch has landed (the calls return once the display reports it); the display switch delay
-                // follows, the playback still held. A newer plan cancels this one, and its own hold carries on.
-                try {
-                    delay(plan.switchDelaySeconds * 1000L)
-                } finally {
-                    if (holds.get() == hold) engine.holdForDisplay(false)
-                }
-            }
+                // follows, the playback still held.
+                settle = { delay(plan.switchDelaySeconds * 1000L) },
+                release = { if (holds.get() == hold) engine.holdForDisplay(false) },
+            )
             return hdrTaken.await()
         }
 
@@ -164,7 +175,8 @@ internal class WindowsDisplayMatching(
 
     /**
      * Switches the display to [plan]; true when it switched anything, the playback then held
-     * ([MpvPlayerEngine.holdForDisplay]). [hdrTaken] hears whether the engine took the plan's HDR output.
+     * ([MpvPlayerEngine.holdForDisplay]) until [heldSwitch] releases it. [hdrTaken] hears whether the engine took the
+     * plan's HDR output.
      */
     private fun applyPlan(plan: OutputPlan, engine: MpvPlayerEngine, hdrTaken: (Boolean) -> Unit): Boolean {
         // A plan before the playback read the display has nothing to switch here.
@@ -176,12 +188,7 @@ internal class WindowsDisplayMatching(
         val hdrOn = originalHdr != null
         val held = plan.enableHdr != hdrOn || (if (mode == null) switchedTo != null else switchedTo?.frequency != mode.id)
         if (held) engine.holdForDisplay(true)
-        val (hdrSet, modeSet) = try {
-            switch(display, plan, engine)
-        } catch (e: Exception) {
-            if (held) engine.holdForDisplay(false)
-            throw e
-        }
+        val (hdrSet, modeSet) = switch(display, plan, engine)
         // Without HDR output (the Hdr setting off) mpv tone-maps to SDR, even on a display whose HDR is on; set again
         // after an HDR switch, as the swapchain follows the display's new state.
         engine.setHdrOutput(plan.hdrOutput, hdrTaken)

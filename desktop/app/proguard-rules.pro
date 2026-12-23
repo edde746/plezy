@@ -63,8 +63,6 @@
 # exported objects by reflection. Absent from the Windows image.
 -keep class org.freedesktop.dbus.** { *; }
 -dontwarn org.freedesktop.dbus.**
-# JetBrains Runtime's API, bound to the runtime by name.
--keep class com.jetbrains.** { *; }
 
 # MethodHandle.invokeExact's signature-polymorphic calls (FFM downcalls), which no library class declares.
 -dontwarn java.lang.invoke.MethodHandle

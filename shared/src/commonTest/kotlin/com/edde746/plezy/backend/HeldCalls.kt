@@ -89,7 +89,6 @@ internal class HeldCalls(private val scope: TestScope) {
         call("fetchContinueWatching") { client.fetchContinueWatching() }
         call("fetchGlobalHubs") { client.fetchGlobalHubs() }
         call("fetchLibraryHubs") { client.fetchLibraryHubs("1", "Movies") }
-        call("fetchMoreHubItems") { client.fetchMoreHubItems(hubId) }
         call("fetchMoreHubItemsPage") { client.fetchMoreHubItemsPage(hubId) }
         call("searchItems") { client.searchItems("title") }
         call("searchPeople") { client.searchPeople("name") }

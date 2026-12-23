@@ -165,7 +165,7 @@ class LibrariesScreenStore(
     init {
         scope.launch {
             combine(libraries.state, hidden.state, settings.observe(AppSettings.groupLibrariesByServer)) { list, hiddenState, group ->
-                Snapshot(list.libraries, list.loadState, list.errorMessage, hiddenState.hiddenLibraryKeys, hiddenState.isInitialized, group)
+                Snapshot(list.libraries, list.listedServerIds, list.loadState, list.errorMessage, hiddenState.hiddenLibraryKeys, hiddenState.isInitialized, group)
             }.collect(::onLibraries)
         }
         scope.launch {
@@ -182,6 +182,7 @@ class LibrariesScreenStore(
 
     private data class Snapshot(
         val libraries: List<MediaLibrary>,
+        val listedServers: Set<ServerId>,
         val load: LibrariesLoadState,
         val error: String?,
         val hidden: Set<String>,
@@ -190,6 +191,10 @@ class LibrariesScreenStore(
     )
 
     private fun onLibraries(snapshot: Snapshot) {
+        // Its server answered without the selected library: it is gone. One that didn't answer says nothing of it.
+        mutableState.value.selected?.let { old ->
+            if (ServerId.tryParse(old.serverId) in snapshot.listedServers && snapshot.libraries.none { it.globalKey == old.globalKey }) deselect()
+        }
         val state = mutableState.value
         val visible = snapshot.libraries.filter { it.globalKey !in snapshot.hidden }
         val selected = state.selected?.globalKey?.let { key -> snapshot.libraries.firstOrNull { it.globalKey == key } } ?: state.selected
@@ -211,6 +216,13 @@ class LibrariesScreenStore(
             groupByServer = snapshot.groupByServer,
         )
         if (selected == null && visible.isNotEmpty() && snapshot.hiddenReady) initialize()
+    }
+
+    private fun deselect() {
+        closeTabs()
+        mutableState.update {
+            it.copy(selected = null, tabs = emptyList(), tab = LibraryTab.BROWSE, canShuffle = false, filtersActive = false)
+        }
     }
 
     /** Selects the saved library if it is still visible, else the first visible; a selection made meanwhile wins. */
@@ -341,26 +353,25 @@ class LibrariesScreenStore(
         tabStores.clear()
     }
 
-    /** The screen came into view: the visible tab reloads if a push marked it stale, or replays a dropped push. */
+    /** The screen came into view: the visible tab takes in what a push changed meanwhile. */
     private fun onShown() {
-        val store = tabStores[mutableState.value.tab] ?: return
-        store.refreshIfStale()
-        store.onSurfaceVisible()
+        tabStores[mutableState.value.tab]?.onSurfaceVisible()
     }
 
-    /** Pull to refresh: the current tab loads again (folder grouping: the tree from its root). */
+    /** Pull to refresh: the library list and the current tab load again (folder grouping: the tree from its root). */
     fun refreshTab() {
+        scope.launch { libraries.refresh() }
         tabStores[mutableState.value.tab]?.reload()
     }
 
-    /** The toolbar's refresh: the library list without a selection, else every tab made so far. */
+    /** The toolbar's refresh: the library list and every tab made so far. */
     fun refresh() {
-        if (mutableState.value.selected == null) {
-            scope.launch { libraries.refresh() }
-            return
-        }
-        tabStores.values.forEach { it.reload() }
+        scope.launch { libraries.refresh() }
+        reloadTabs()
     }
+
+    /** Every tab made so far loads again. */
+    fun reloadTabs() = tabStores.values.forEach { it.reload() }
 
     /** Opens the Browse tab filtered to the genre [filterValue] alone, in the library's default grouping. */
     fun openGenre(filterValue: String) {
@@ -389,15 +400,8 @@ class LibrariesScreenStore(
             if (!hide || state.selected?.globalKey != globalKey) return@launch
             val first = state.libraries.firstOrNull { it.globalKey !in hidden.hiddenLibraryKeys }
             if (first != null) return@launch selectLibrary(first.globalKey)
-            closeTabs()
-            mutableState.value = state.copy(
-                load = LibrariesLoad.ALL_HIDDEN,
-                selected = null,
-                tabs = emptyList(),
-                tab = LibraryTab.BROWSE,
-                canShuffle = false,
-                filtersActive = false,
-            )
+            deselect()
+            mutableState.update { it.copy(load = LibrariesLoad.ALL_HIDDEN) }
         }
     }
 

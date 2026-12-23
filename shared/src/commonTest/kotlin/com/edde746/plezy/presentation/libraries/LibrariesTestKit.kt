@@ -30,7 +30,7 @@ fun mediaItem(id: String, kind: MediaKind = MediaKind.MOVIE, server: String = "s
     MediaItem(id = id, backend = backend, kind = kind, title = id, serverId = server)
 
 /**
- * A server answering a library's browse calls; each records its query in [queries]. [gate] holds page fetches open. A
+ * A server answering a library's browse calls; each records its query in [queries]. [gate] holds the tabs' content fetches open. A
  * name prefix keeps the [pageItems] whose title starts with it.
  */
 class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.JELLYFIN) : FakeMediaBackend(serverId, backend) {
@@ -90,7 +90,13 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
         return hubs
     }
 
-    override suspend fun fetchLibraryGenres(libraryId: String, libraryKind: MediaKind): List<LibraryGenre> = genres
+    var genreCalls = 0
+
+    override suspend fun fetchLibraryGenres(libraryId: String, libraryKind: MediaKind): List<LibraryGenre> {
+        genreCalls++
+        gate?.await()
+        return genres
+    }
 
     var rootFolders: List<MediaItem> = emptyList()
 
@@ -128,6 +134,7 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
 
     override suspend fun fetchCollectionsPage(libraryId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
         collectionRequests += Triple(libraryId, start, size)
+        gate?.await()
         collectionsFailure?.let { throw it }
         val from = start ?: 0
         return LibraryPage(collections.drop(from).take(size ?: collections.size), collections.size, from)
@@ -138,19 +145,27 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
 
     override suspend fun fetchPlaylistsPage(playlistType: String, smart: Boolean?, start: Int?, size: Int?): LibraryPage<MediaPlaylist> {
         playlistRequests += playlistType to size
+        gate?.await()
         val from = start ?: 0
         val typed = playlists.filter { it.playlistType == playlistType }
         return LibraryPage(typed.drop(from).take(size ?: typed.size), typed.size, from)
     }
 }
 
-/** A library list over fixed [libraries], loaded at once. */
-suspend fun loadedLibraries(prefs: LibraryPreferences, scope: CoroutineScope, events: Flow<LibraryChangeEvent>, libraries: () -> List<MediaLibrary>): LibrariesStore {
+/** A library list over fixed [libraries], loaded at once; their servers answer, [empty] ones with none, [failed] ones don't. */
+suspend fun loadedLibraries(
+    prefs: LibraryPreferences,
+    scope: CoroutineScope,
+    events: Flow<LibraryChangeEvent>,
+    empty: () -> Set<ServerId> = { emptySet() },
+    failed: () -> Set<ServerId> = { emptySet() },
+    libraries: () -> List<MediaLibrary>,
+): LibrariesStore {
     val store = LibrariesStore(prefs, scope, events)
     store.initialize(
-        LibrariesFetcher {
+        LibrariesFetcher { _, _ ->
             val list = libraries()
-            LibraryAggregationResult(list, list.mapNotNull { ServerId.tryParse(it.serverId) }.toSet(), emptySet(), emptySet())
+            LibraryAggregationResult(list, list.mapNotNull { ServerId.tryParse(it.serverId) }.toSet() + empty(), emptySet(), failed())
         },
     )
     store.loadLibraries()

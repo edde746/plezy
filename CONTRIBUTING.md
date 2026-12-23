@@ -88,7 +88,7 @@ CI runs these on every pull request; all must pass before a change is merged.
 4. **Generated code:** `python3 scripts/codegen/generate_relay_protocol.py` and
    `python3 scripts/codegen/generate_ducet_order.py` must leave no diff.
 5. **Repository:** the Python tests under `tools/`, `scripts/` and `desktop/app/packaging/`, and
-   `scripts/checks/check_workflow_action_pins.py` and `scripts/checks/check_workflow_security.py`.
+   `scripts/checks/check_workflow_security.py`.
 
 ### Production container image updates
 

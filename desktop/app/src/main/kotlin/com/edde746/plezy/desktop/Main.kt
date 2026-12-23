@@ -282,7 +282,6 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
     val app = DesktopApp(cli, test, boot, network, startup, instance, window)
     uiThread.execute {
         if (window.closing) return@execute
-        test?.mark("edt")
         app.show()
     }
 }
@@ -499,7 +498,7 @@ private class DesktopApp(
         override val isFullscreen: Boolean get() = window.isFullscreen
 
         override fun setFullscreen(fullscreen: Boolean) {
-            val before = WindowProbe.frameRect(window)
+            val before = test?.let { WindowProbe.frameRect(window) }
             val changes = fullscreen != window.isFullscreen
             if (changes) placement?.fullscreenChanging(entering = fullscreen)
             window.setFullscreen(fullscreen)

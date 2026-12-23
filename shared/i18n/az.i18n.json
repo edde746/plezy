@@ -2153,6 +2153,10 @@
     "unknownSeason": "Məlum olmayan mövsüm",
     "unknownAlbum": "Məlum olmayan albom",
     "completedOfTotal": "${completed}/${total} tamamlandı",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} seriya",
+      "other": "${completed}/${n} seriya"
+    },
     "errorFileNotFound": "Fayl tapılmadı (404)",
     "errorDownloadNotAllowed": "Server yükləməyə icazə vermir (403)",
     "errorDownloadFailed": "Yükləmə uğursuz oldu",

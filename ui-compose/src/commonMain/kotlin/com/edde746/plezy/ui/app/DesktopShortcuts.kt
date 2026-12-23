@@ -124,7 +124,7 @@ internal fun Modifier.desktopShortcuts(app: AppSession): Modifier {
         val systemBack = DirectNavigationEventInput()
         dispatcher?.addInput(systemBack)
         overlays?.mouseBack = {
-            when (mouseBack(overlays.entries.isNotEmpty(), app.navigator.backStack.value.size)) {
+            when (mouseBack(overlays.covering != null, app.navigator.backStack.value.size)) {
                 MouseBack.OVERLAY -> systemBack.backCompleted()
                 MouseBack.SCREEN -> app.navigator.back()
                 null -> Unit

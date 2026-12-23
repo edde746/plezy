@@ -18,6 +18,8 @@ import com.edde746.plezy.model.LibrarySortDirection
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaHub
+import com.edde746.plezy.model.LibraryGenre
+import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
@@ -52,6 +54,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -83,10 +86,14 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     var episodeAction = EpisodeAction.PLAY
     var fetches = 0
     lateinit var libraries: LibrariesStore
+
+    /** Servers that answer without a library, and those that don't answer. */
+    var empty: Set<ServerId> = emptySet()
+    var failed: Set<ServerId> = emptySet()
     val hidden = HiddenLibrariesStore(prefs, scope = test.backgroundScope)
 
     suspend fun start(): Harness {
-        libraries = loadedLibraries(prefs, test.backgroundScope, events) { fetches++; list }
+        libraries = loadedLibraries(prefs, test.backgroundScope, events, { empty }, { failed }) { fetches++; list }
         return this
     }
 
@@ -195,6 +202,66 @@ class LibrariesScreenStoreTest {
         settle()
         assertEquals(2, h.fetches, "the toolbar refresh reloads the library list while none is selected")
         assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+    }
+
+    @Test
+    fun aRefreshWithALibraryOpenReloadsTheLibraryListToo() = runTest {
+        for (refresh in listOf(LibrariesScreenStore::refresh, LibrariesScreenStore::refreshTab)) {
+            val h = Harness(this, listOf(movies)).start()
+            val screen = h.screen()
+            settle()
+            h.list = listOf(movies, shows)
+            refresh(screen)
+            settle()
+            assertEquals(2, h.fetches)
+            assertEquals(listOf(movies, shows), screen.state.value.libraries)
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+        }
+    }
+
+    @Test
+    fun aSelectedLibraryGoneFromItsServerLeavesTheFirstVisibleOneSelected() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        val screen = h.screen()
+        settle()
+        assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+
+        h.list = listOf(shows)
+        screen.refresh()
+        settle()
+        assertEquals(shows.globalKey, screen.state.value.selected?.globalKey)
+    }
+
+    @Test
+    fun aServersOnlyLibraryClosesOnceTheServerAnswersWithoutItAndNotWhileItDoesNotAnswer() = runTest {
+        val elsewhere = shows.copy(serverId = "server_2")
+        for (others in listOf(emptyList(), listOf(elsewhere))) {
+            val h = Harness(this, listOf(movies) + others).start()
+            val screen = h.screen()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+            val server = setOf(ServerId(movies.serverId!!))
+
+            h.list = others
+            h.failed = server
+            screen.refresh()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+            assertTrue(movies in screen.state.value.libraries)
+
+            // A rebind clears the list, and the server still doesn't answer.
+            h.libraries.clear()
+            h.libraries.loadLibraries()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+
+            h.failed = emptySet()
+            h.empty = server
+            screen.refresh()
+            settle()
+            assertEquals(others.firstOrNull()?.globalKey, screen.state.value.selected?.globalKey)
+            assertEquals(if (others.isEmpty()) LibrariesLoad.NO_LIBRARIES else LibrariesLoad.CONTENT, screen.state.value.load)
+        }
     }
 
     @Test
@@ -536,7 +603,7 @@ class LibrariesScreenStoreTest {
         assertEquals(hubs + 1, h.backend.hubCalls, "Recommended loads again")
         assertEquals(pages + 1, h.backend.queries.size, "Browse loads again")
         assertTrue(h.backend.collectionRequests.isEmpty(), "a tab never made stays unmade")
-        assertEquals(1, h.fetches, "the library list isn't refetched")
+        assertEquals(2, h.fetches, "the library list loads again too")
         assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
     }
 
@@ -651,6 +718,128 @@ class LibraryTabStoreTest {
         store.onSurfaceVisible()
         settle()
         assertEquals(2, h.backend.hubCalls, "the push dropped while hidden replays once visible")
+    }
+
+    /**
+     * Back from a playlist, a collection or a title after a push: the tab asks for its content at once, the card it was
+     * opened from still there meanwhile, and shows what changed once it comes.
+     */
+    @Test
+    fun aTabAPushMarkedWhileCoveredRefreshesInPlaceAsSoonAsItIsBack() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        fun serve(id: String) {
+            h.backend.hubs = listOf(hub(id))
+            h.backend.pageItems = listOf(mediaItem(id))
+            h.backend.collections = listOf(mediaItem(id))
+            h.backend.playlists = listOf(playlist(id))
+            h.backend.genres = listOf(LibraryGenre(id, id))
+        }
+        serve("old")
+        val screen = h.screen()
+        settle()
+        val recommended = screen.recommended()!!.state
+        val browse = screen.browse()!!.state
+        val collections = screen.collections()!!.state
+        val playlists = screen.playlists()!!.state
+        val genres = screen.genres()!!.state
+        val tabs = mapOf(
+            LibraryTab.RECOMMENDED to (recommended.map { it.load to it.items.flatMap { hub -> hub.items.map { card -> card.title } } } to { h.backend.hubCalls }),
+            LibraryTab.BROWSE to (browse.map { it.load to it.cards.toSortedTitles() } to { h.backend.queries.size }),
+            LibraryTab.COLLECTIONS to (collections.map { it.load to it.cards.toSortedTitles() } to { h.backend.collectionRequests.size }),
+            LibraryTab.PLAYLISTS to (playlists.map { it.load to it.cards.toSortedTitles() } to { h.backend.playlistRequests.size }),
+            LibraryTab.GENRES to (genres.map { it.load to it.items.map { genre -> genre.title } } to { h.backend.genreCalls }),
+        )
+        for ((tab, shown) in tabs) {
+            val (state, requests) = shown
+            serve("old")
+            screen.selectTab(tab)
+            settle()
+            h.visible.value = false
+            serve("new")
+            h.events.emit(LibraryChangeEvent(ServerId("s1"), emptySet(), itemsUpdated = true))
+            settle()
+            val asked = requests()
+            val seen = mutableListOf<Pair<LoadState, List<String>>>()
+            val watch = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { state.collect { seen += it } }
+            val gate = CompletableDeferred<Unit>()
+            h.backend.gate = gate
+
+            h.visible.value = true
+            runCurrent()
+            assertEquals(asked + 1, requests(), "$tab asks as it comes back")
+            assertEquals(setOf(LoadState.CONTENT to listOf("old")), seen.toSet(), "$tab keeps its card meanwhile")
+
+            h.backend.gate = null
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(LoadState.CONTENT to listOf("new"), seen.last(), "$tab")
+            assertTrue(seen.all { it.first == LoadState.CONTENT }, "$tab emptied on the way")
+            h.visible.value = false
+            runCurrent()
+            h.visible.value = true
+            settle()
+            assertEquals(asked + 1, requests(), "$tab took the push in once")
+            watch.cancel()
+        }
+    }
+
+    private fun Map<Int, MediaCardUi>.toSortedTitles() = entries.sortedBy { it.key }.map { it.value.title }
+
+    /** A push while the tab shows, the screen covered and back before its pass: the return's refresh takes it in alone. */
+    @Test
+    fun aPassOwedFromBeforeTheTabWasCoveredIsNotRunAgainAfterItsReturn() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.hubs = listOf(hub("a"))
+        val store = LibraryRecommendedStore(h.context(movies), backgroundScope)
+        store.setActive(true)
+        store.reload()
+        settle()
+        h.events.emit(LibraryChangeEvent(ServerId("s1"), setOf("movies"), itemsAdded = true))
+        runCurrent()
+        h.visible.value = false
+        advanceTimeBy(1.seconds)
+        h.visible.value = true
+        store.onSurfaceVisible()
+        runCurrent()
+        assertEquals(2, h.backend.hubCalls)
+        settle()
+        assertEquals(2, h.backend.hubCalls)
+    }
+
+    /** What failed before the tab was covered doesn't outlive a refresh on its return: the tab loads from the start. */
+    @Test
+    fun aTabWithAFailureLoadsFromTheStartAsItComesBackAfterAPush() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.collections = (0 until 37).map { mediaItem("c$it") }
+        val store = LibraryCollectionsStore(h.context(movies), backgroundScope)
+        store.setActive(true)
+        store.reload()
+        settle()
+        suspend fun comeBack() {
+            h.visible.value = false
+            h.events.emit(LibraryChangeEvent(ServerId("s1"), setOf("movies"), itemsUpdated = true))
+            settle()
+            h.backend.collectionsFailure = null
+            h.visible.value = true
+            store.onSurfaceVisible()
+            assertEquals(LoadState.LOADING, store.state.value.load)
+            settle()
+        }
+        h.backend.collectionsFailure = IllegalStateException("down")
+        store.ensureIndexLoaded(36)
+        settle()
+        assertNotNull(store.state.value.pageError)
+        h.backend.collections = h.backend.collections.take(36)
+        comeBack()
+        assertEquals(36, store.state.value.total)
+        assertNull(store.state.value.pageError, "the page that failed is gone from the server")
+
+        h.backend.collectionsFailure = IllegalStateException("down")
+        store.reload()
+        settle()
+        assertEquals(LoadState.ERROR, store.state.value.load)
+        comeBack()
+        assertEquals(LoadState.CONTENT, store.state.value.load)
     }
 
     @Test
@@ -1276,6 +1465,53 @@ class LibraryBrowseStoreTest {
         settle()
         assertEquals(listOf("dir", "b"), tree.state.rows.map { it.title })
         assertTrue(tree.state.rows.first().expanded)
+    }
+
+    /** The folders after a push while covered load from the start: an opened folder's kept children would stay old. */
+    @Test
+    fun foldersLoadFromTheStartAsBrowseComesBackAfterAPush() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.rootFolders = listOf(mediaItem("dir", MediaKind.FOLDER))
+        h.backend.folderPages = listOf(listOf(mediaItem("old")))
+        val store = browse(h)
+        store.setActive(true)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        store.folders!!.toggle(store.folders!!.state.rows.single().id)
+        settle()
+        fun titles() = store.state.value.folders?.rows?.map { it.title }
+        assertEquals(listOf("dir", "old"), titles())
+
+        h.visible.value = false
+        h.backend.folderPages = listOf(listOf(mediaItem("new")))
+        h.events.emit(LibraryChangeEvent(ServerId("s1"), setOf("movies"), itemsUpdated = true))
+        settle()
+        h.visible.value = true
+        store.onSurfaceVisible()
+        assertEquals(LoadState.LOADING, store.state.value.load)
+        settle()
+        store.folders!!.toggle(store.folders!!.state.rows.single().id)
+        settle()
+        assertEquals(listOf("dir", "new"), titles())
+        assertFalse(store.isStale)
+    }
+
+    @Test
+    fun theFilterOptionsLoadAgainAsBrowseComesBackAfterAPush() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.pageItems = listOf(mediaItem("m"))
+        h.backend.filters = LibraryFilterResult(listOf(MediaFilter("genre", "Genre")), emptyMap())
+        val store = browse(h)
+        store.setActive(true)
+        h.visible.value = false
+        h.backend.filters = LibraryFilterResult(listOf(MediaFilter("genre", "Genre"), MediaFilter("tag", "Tag")), emptyMap())
+        h.events.emit(LibraryChangeEvent(ServerId("s1"), setOf("movies"), itemsUpdated = true))
+        settle()
+        h.visible.value = true
+        store.onSurfaceVisible()
+        assertEquals(listOf("Genre"), store.state.value.filters.map { it.title }, "the chips stay as they are meanwhile")
+        settle()
+        assertEquals(listOf("Genre", "Tag"), store.state.value.filters.map { it.title })
     }
 
     @Test

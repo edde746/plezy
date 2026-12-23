@@ -123,8 +123,7 @@ import com.edde746.plezy.presentation.probeName
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowSize
 import com.edde746.plezy.ui.adaptive.NavigationKind
-import dev.edde746.focus.FocusHost
-import dev.edde746.focus.FocusOpener
+import dev.edde746.focus.FocusPlace
 import dev.edde746.focus.LocalFocusHost
 import dev.edde746.focus.LocalOverlayOpeners
 import com.edde746.plezy.ui.components.PlezySurface
@@ -331,21 +330,21 @@ private class SideFocus {
     /** The screen's place: [screenGroup], left to the navigation and returned to from it. */
     val screen = FocusRequester()
 
-    /** The screen's element focus left the screen from last ([FocusHost.opener]); null where none knows it. */
-    var left: FocusOpener? = null
+    /** The screen's element focus left the screen from last; null where none knows it. */
+    var left: FocusPlace? = null
 
     /**
-     * Focus back to the screen's element it left from, as an overlay closing gives it back ([FocusHost.closed]): to the
+     * Focus back to the screen's element it left from, as an overlay closing gives it back ([FocusPlace.returnFocus]): to the
      * element itself, else, once it is gone, to the screen's place for it. The screen group's own restorer reaches only
      * its child that had focus (the screen shown), which focus then enters at its first element: a card in a shelf
      * below the first lost its place. An element no focus memory or opener knows goes back through that restorer,
      * else focus enters the screen.
      */
-    fun back(host: FocusHost?): Boolean {
-        val opener = left
+    fun back(): Boolean {
+        val place = left
         left = null
-        if (host == null || opener == null) return screen.restoreFocusedChild() || screen.requestFocus(FocusDirection.Enter)
-        host.closed(opener, held = true)
+        if (place == null) return screen.restoreFocusedChild() || screen.requestFocus(FocusDirection.Enter)
+        place.returnFocus()
         return true
     }
 
@@ -913,7 +912,7 @@ private fun TvSideNavigation(
 
 /**
  * The screen's place as a focus group whose last focused element [backToScreen] returns to: kept as it leaves, by the
- * element itself ([FocusHost.opener]) and by the group's child that had focus.
+ * element itself ([SideFocus.left]) and by the group's child that had focus.
  */
 @Composable
 private fun Modifier.screenGroup(nav: SideFocus): Modifier {
@@ -921,7 +920,7 @@ private fun Modifier.screenGroup(nav: SideFocus): Modifier {
     return focusRequester(nav.screen).focusProperties {
         onExit = {
             nav.screen.saveFocusedChild()
-            nav.left = host?.opener()
+            nav.left = host?.focusedPlace()
         }
     }.focusGroup()
 }
@@ -933,9 +932,8 @@ private fun Modifier.screenGroup(nav: SideFocus): Modifier {
 @Composable
 private fun Modifier.backToScreen(nav: SideFocus): Modifier {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val host = LocalFocusHost.current
     return onPreviewKeyEvent { event ->
-        event.type == KeyEventType.KeyDown && event.key == (if (rtl) Key.DirectionLeft else Key.DirectionRight) && nav.back(host)
+        event.type == KeyEventType.KeyDown && event.key == (if (rtl) Key.DirectionLeft else Key.DirectionRight) && nav.back()
     }
 }
 
