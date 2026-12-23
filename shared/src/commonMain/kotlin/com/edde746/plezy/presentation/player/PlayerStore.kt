@@ -2191,12 +2191,14 @@ class PlayerStore(
                 showOsd(T.messages.burnedSubtitlesUseMenu)
             shown != null -> {
                 hiddenSubtitle = shown
+                session.onSubtitlesHidden(true)
                 subtitleTrack.request(TrackChoice(null))
                 engine.selectTrack(TrackKind.SUBTITLE, null)
                 if (menu == null) showOsd(T.player.osd.subtitlesOff)
             }
             hidden != null && engineState.tracks.any { it.kind == TrackKind.SUBTITLE && it.id == hidden } -> {
                 hiddenSubtitle = null
+                session.onSubtitlesHidden(false)
                 subtitleTrack.request(TrackChoice(hidden))
                 engine.selectTrack(TrackKind.SUBTITLE, hidden)
                 val track = engineState.tracks.first { it.kind == TrackKind.SUBTITLE && it.id == hidden }
@@ -2910,6 +2912,7 @@ class PlayerStore(
             subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
+            hiddenSubtitle = null
             secondSubtitleTrack.clear()
             roomSpeed = null
             skip.reset()

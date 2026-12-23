@@ -58,6 +58,9 @@ interface PlayerSession {
      */
     fun onSecondSubtitleSelected(id: Long?) {}
 
+    /** The subtitle shortcut hid the subtitles ([hidden]) or showed them again: no choice of track, none is kept. */
+    fun onSubtitlesHidden(hidden: Boolean) {}
+
     /**
      * The user picked [SessionInfo.moreSubtitles]' subtitle at [url]: the session adds it to the file and selects it
      * once the engine lists it, as a pick of the user's ([onTrackSelected]).

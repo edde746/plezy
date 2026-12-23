@@ -1089,6 +1089,11 @@ class PlaybackSession(
         }
     }
 
+    /** Hidden isn't off: the reports say nothing of the subtitle, which the server would keep as the item's choice. */
+    override fun onSubtitlesHidden(hidden: Boolean) {
+        current?.subtitleOffIsDeliberate = !hidden
+    }
+
     override fun onSecondSubtitleSelected(id: Long?) {
         val track = mutableEngineState.value.tracks.firstOrNull { it.kind == TrackKind.SUBTITLE && it.id == id }
         secondarySubtitlePreference = track?.let { PreferredSubtitle.Native(it.toNativeSubtitleTrack(trackPlayer.uriOf(it.id))) } ?: PreferredSubtitle.Off

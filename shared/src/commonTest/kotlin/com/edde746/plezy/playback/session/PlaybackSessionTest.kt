@@ -34,6 +34,7 @@ import com.edde746.plezy.model.SubtitlePlaybackMode
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.queue.maestroEpisodes
 import com.edde746.plezy.playback.queue.maestroServer
+import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.playback.source.FakeDownloads
 import com.edde746.plezy.playback.tracks.TrackType
 import com.edde746.plezy.plex.PlexClientEnvironment
@@ -1770,6 +1771,25 @@ class PlaybackSessionTest {
             open(1200.0)
             idle()
             assertEquals(TrackKind.AUDIO to 2L, engine.selections.last { it.first == TrackKind.AUDIO }, "the account's German")
+        }
+    }
+
+    @Test
+    fun subtitlesHiddenByTheShortcutAreNotReportedOff() {
+        for (hidden in listOf(true, false)) runTest {
+            with(rig(BackendKind.JELLYFIN)) {
+                engine.fileTracks = EPISODE_1_TRACKS
+                play(movie(backend = BackendKind.JELLYFIN))
+                open(600.0)
+                idle()
+                session.onSubtitlesHidden(true)
+                if (!hidden) session.onSubtitlesHidden(false)
+                session.engine.selectTrack(TrackKind.SUBTITLE, null)
+                idle()
+                session.close()
+                idle()
+                assertEquals(if (hidden) null else -1, backend.reports.last { it.kind == ReportKind.STOPPED }.subtitleStreamIndex, "hidden $hidden")
+            }
         }
     }
 
