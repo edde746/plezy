@@ -220,7 +220,7 @@ struct DetailEpisodesSection: View {
     @ViewBuilder
     private var episodes: some View {
         if let list = state.episodes {
-            DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFound, onRetry: store.retryEpisodes) {
+            DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFoundGeneral, onRetry: store.retryEpisodes) {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(list.rows, id: \.id) { row in
                         episodeRow(row)

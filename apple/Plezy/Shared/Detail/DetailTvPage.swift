@@ -346,7 +346,7 @@ struct DetailTvPage: View {
                 }
             }
             if let list = state.episodes {
-                DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFound, onRetry: store.retryEpisodes) {
+                DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFoundGeneral, onRetry: store.retryEpisodes) {
                     ScrollViewReader { reader in
                         SideScroll {
                             LazyHStack(alignment: .top, spacing: dimens.gutter) {
