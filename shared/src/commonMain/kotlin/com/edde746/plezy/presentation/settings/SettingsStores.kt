@@ -135,7 +135,7 @@ internal interface SettingsSession {
     /** Where those accounts' preferences are read and written: one cache, which playback reads too. */
     val accountPreferences: AccountPreferencesController
 
-    /** The libraries and hidden libraries read again after an import. */
+    /** The libraries, the hidden ones and the open screens' sorts, filters and groupings, read again after an import. */
     suspend fun reloadLibraries()
 
     /** Puts downloads back in the default folder (Reset Settings does this first); nothing without downloads. */

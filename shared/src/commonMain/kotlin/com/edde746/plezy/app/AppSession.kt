@@ -2005,6 +2005,8 @@ class AppSession(
 
         override suspend fun reloadLibraries() {
             servers.hiddenLibraries.refresh()
+            (navigator.retained(Route.Libraries) as LibrariesScreenStore?)?.readOptionsAgain()
+            (navigator.retained(Route.Downloads) as DownloadsStore?)?.readOptionsAgain()
             scope.launch { servers.libraries.loadLibraries() }
         }
 
