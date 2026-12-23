@@ -587,6 +587,24 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun aFileThatNeverShowedAPictureDoesntFailTheOneAfterIt() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.selectQuality(TranscodeQualityPreset.P480_1_5MBPS)
+            idle()
+            assertEquals(3, engine.loads.size)
+            open(600.0)
+            elapse(OpenOutcome.DEADLINE * 2)
+            assertNull(session.info.value.failure)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
     fun aFailedNextEpisodeKeepsTheTracksSpeedAndSettingsOfTheOnePlaying() {
         for (refused in listOf(false, true)) runTest {
             val case = if (refused) "refused by the engine" else "not resolved"

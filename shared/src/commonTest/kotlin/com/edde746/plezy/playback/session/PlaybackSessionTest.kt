@@ -533,6 +533,119 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun aSeekInsideThePartWhileTheDisplaySwitchesIsWhereItsOneLoadOpens() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            at(60.0)
+            val settled = CompletableDeferred<Unit>()
+            session.beforeOpen = { settled.await() }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.engine.seek(120.0, exact = true)
+            settled.complete(Unit)
+            idle()
+            assertEquals(2, engine.loads.size, "the switch loads once")
+            assertEquals(120.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekIntoAnotherPartWhileTheDisplaySwitchesLoadsOnlyThatPart() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            at(60.0)
+            val settled = CompletableDeferred<Unit>()
+            session.beforeOpen = { settled.await() }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.engine.seek(4200.0, exact = true)
+            settled.complete(Unit)
+            idle()
+            assertEquals(listOf("https://srv/m1/part0", "https://srv/m1/part1"), engine.loads.map { it.url })
+            assertEquals(1200.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekWhileAVersionInPartsResolvesOpensThePartHoldingIt() = runTest {
+        with(rig()) {
+            stackParts()
+            val stacked = backend.initialize
+            backend.initialize = { if (it.selectedMediaIndex == 1) stacked(it) else SessionBackend.streamOf(it) }
+            play(movie(durationMs = 5_400_000))
+            open(5400.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectVersion(1)
+            runCurrent()
+            session.engine.seek(600.0, exact = true)
+            session.engine.seek(4200.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals(listOf("https://srv/m1/v1080", "https://srv/m1/part1"), engine.loads.map { it.url })
+            assertEquals(1200.0, engine.loads.last().startSeconds)
+            open(2400.0)
+
+            val back = CompletableDeferred<Unit>()
+            backend.initializationGate = back
+            session.selectVersion(0)
+            runCurrent()
+            session.engine.seek(30.0, exact = true)
+            back.complete(Unit)
+            idle()
+            assertEquals("https://srv/m1/v1080", engine.loads.last().url)
+            assertEquals(30.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekInsideThePartKeepsTheAudioPickedWhileItResolves() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000)) { it.copy(qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+            open(3000.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectSourceTrack(TrackKind.AUDIO, 2)
+            runCurrent()
+            session.engine.seek(120.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals(2, backend.initializations.last().selectedAudioStreamId)
+            assertEquals(120.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekIntoAnotherPartWhileTheNextEpisodeResolvesLeavesTheNextEpisodeComing() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            stackParts()
+            val stacked = backend.initialize
+            backend.initialize = { if (it.metadata.id == "e1") stacked(it) else SessionBackend.streamOf(it) }
+            val first = episode("e1", 1, durationMs = 5_400_000)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(3000.0)
+            at(60.0)
+            idle()
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.playNextEpisode()
+            runCurrent()
+            session.engine.seek(4200.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals("https://srv/e2/v1080", engine.loads.last().url)
+        }
+    }
+
+    @Test
     fun theCreditsOfAPartBeforeTheLastDontFinishTheItem() = runTest {
         with(rig()) {
             stackParts()
