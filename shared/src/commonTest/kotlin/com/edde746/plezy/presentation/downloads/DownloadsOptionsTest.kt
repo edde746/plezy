@@ -71,6 +71,22 @@ class DownloadsOptionsTest {
     }
 
     @Test
+    fun choicesStoredByAnImportShowOnceReadAgain() = runTest {
+        val prefs = prefs()
+        val options = options(DownloadsTab.MOVIES, prefs)
+        options.setSort(options.sortOptions.first { it.key == MEDIA_SORT_KEY_TITLE }, descending = false)
+        options.awaitSaved()
+        prefs.setSort("downloads:movies", MEDIA_SORT_KEY_SIZE, descending = true)
+        prefs.setGrouping("downloads:movies", DownloadsGrouping.LIBRARY.id)
+
+        options.readAgain()
+        options.awaitSaved()
+
+        val shown = options.state.value
+        assertEquals(Triple(MEDIA_SORT_KEY_SIZE, true, DownloadsGrouping.LIBRARY), Triple(shown.sort?.key, shown.sortDescending, shown.grouping))
+    }
+
+    @Test
     fun sortingByTitleReordersTheMoviesAndPersists() = runTest {
         val prefs = prefs()
         val options = options(DownloadsTab.MOVIES, prefs)

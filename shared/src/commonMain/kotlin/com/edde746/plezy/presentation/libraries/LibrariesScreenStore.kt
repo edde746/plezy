@@ -376,6 +376,11 @@ class LibrariesScreenStore(
     /** Every tab made so far loads again. */
     fun reloadTabs() = tabStores.values.forEach { it.reload() }
 
+    /** The stored sorts, filters and groupings changed under the screen (a settings import): an open Browse tab loads by them. */
+    fun readOptionsAgain() {
+        tabStores[LibraryTab.BROWSE]?.reload()
+    }
+
     /** Opens the Browse tab filtered to the genre [filterValue] alone, in the library's default grouping. */
     fun openGenre(filterValue: String) {
         val library = mutableState.value.selected ?: return

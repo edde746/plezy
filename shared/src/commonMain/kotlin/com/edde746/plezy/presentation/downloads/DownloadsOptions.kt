@@ -157,6 +157,9 @@ class DownloadsTabOptions(val tab: DownloadsTab, private val prefs: LibraryPrefs
     /** Waits until every choice made so far is stored. */
     suspend fun awaitSaved() = lastSave.join()
 
+    /** Takes the stored choices again (a settings import wrote them), after every choice made so far is stored. */
+    fun readAgain() = save { restore() }
+
     private suspend fun restore() {
         val grouping = DownloadsGrouping.of(prefs.grouping(sectionId))?.takeIf { it in tab.groupings }
         val stored = prefs.sort(sectionId)
