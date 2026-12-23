@@ -319,6 +319,7 @@ interface MediaBackend {
         itemId: String,
         position: Duration,
         duration: Duration? = null,
+        isPaused: Boolean = false,
         playSessionId: String? = null,
         playMethod: String? = null,
         liveStreamId: String? = null,

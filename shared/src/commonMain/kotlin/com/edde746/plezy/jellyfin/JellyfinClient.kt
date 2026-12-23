@@ -321,13 +321,14 @@ class JellyfinClient(
         itemId: String,
         position: Duration,
         duration: Duration?,
+        isPaused: Boolean,
         playSessionId: String?,
         playMethod: String?,
         liveStreamId: String?,
         mediaSourceId: String?,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
-    ) = core.onRequests { playback.reportPlaybackStarted(itemId, position, duration, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex) }
+    ) = core.onRequests { playback.reportPlaybackStarted(itemId, position, duration, isPaused, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex) }
     override suspend fun reportPlaybackProgress(
         itemId: String,
         position: Duration,

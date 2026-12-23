@@ -622,13 +622,14 @@ class PlexClient internal constructor(
         itemId: String,
         position: Duration,
         duration: Duration?,
+        isPaused: Boolean,
         playSessionId: String?,
         playMethod: String?,
         liveStreamId: String?,
         mediaSourceId: String?,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
-    ) = onRequests { updateProgress(itemId, position, "playing", duration, playSessionId) }
+    ) = onRequests { updateProgress(itemId, position, if (isPaused) "paused" else "playing", duration, playSessionId) }
 
     override suspend fun reportPlaybackProgress(
         itemId: String,
