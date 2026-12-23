@@ -1,8 +1,9 @@
 import XCTest
 
 /// The player's controls and each of its menus and sheets, shot over a test server's episode: a `--dev` session signed
-/// in to the test server playing `PLEZY_PLAY` (`--dev-play`'s
-/// `<server>:<item>`, percent-encoded so a title's spaces survive the run's environment). Skipped without it.
+/// in to the test server playing `PLEZY_PLAY` (`--dev-play`'s `<server>:<item>`, percent-encoded so a title's spaces
+/// survive the run's environment); what the item lacks, `PLEZY_PLAY_LACKS` names (`subtitles,chapters`), and the rest
+/// of them have to show. Skipped without an item.
 ///
 /// iPhone, iPad and the Mac: the audio and subtitle buttons open native menus listing the track playing, the audio's
 /// with the audio settings after its sync; the options button (`player.more`) a native menu with the speed, version and
@@ -14,17 +15,19 @@ final class PlayerSheetsTests: PlezyUITestCase {
     func testControlsAndSheets() throws {
         try openPlayer()
         trackMenu("player.audio", "audio", sync: "Audio Sync")
-        trackMenu("player.subtitles", "subtitles", sync: "Subtitle Sync")
-        subtitleSearch()
+        if itemHas("subtitles") {
+            trackMenu("player.subtitles", "subtitles", sync: "Subtitle Sync")
+            if itemHas("subtitleSearch") { subtitleSearch() }
+        }
         #if os(iOS)
-        optionsKeepsItsOwnFrame()
+        if itemHas("chapters") { optionsKeepsItsOwnFrame() }
         #endif
         options()
         #if os(tvOS)
         panel()
         #else
-        listSheet("player.chapters", sheet: "player.chapters.sheet", "chapters")
-        queueSheet(picks: false)
+        if itemHas("chapters") { listSheet("player.chapters", sheet: "player.chapters.sheet", "chapters") }
+        if itemHas("queue") { queueSheet(picks: false) }
         #endif
     }
 
@@ -950,6 +953,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
 
     // MARK: - Steps
 
+    /// Whether the item played has `part`: `PLEZY_PLAY_LACKS` names those it has none of (`subtitles`, `subtitleSearch`
+    /// for a server without one, `chapters`, `queue`), split at commas.
+    private func itemHas(_ part: String) -> Bool {
+        !(ProcessInfo.processInfo.environment["PLEZY_PLAY_LACKS"] ?? "").split(separator: ",").contains(Substring(part))
+    }
+
     /// Opens the player (with this device's `settings` and the launch's extra `arguments`), waits for the first frame
     /// and the server's extras (chapters, markers, thumbnails), pauses and shoots the controls.
     private func openPlayer(settings: [String] = [], arguments: [String] = []) throws {
@@ -1001,7 +1010,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// Reset takes it back (iOS and macOS).
     private func trackMenu(_ button: String, _ name: String, sync: String) {
         raiseControls()
-        guard element(button).exists(within: 3) else { return }
+        guard element(button).exists(within: 3) else { return fail("no \(button) with the controls up: \(stateReading)") }
         let playing = element(button).value as? String ?? ""
         #if !os(tvOS)
         let lit = videoPatchLuminance()
@@ -1088,10 +1097,10 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// The subtitle menu's Search Subtitles, where the server offers a search: its sheet (Apple TV: its page).
     private func subtitleSearch() {
         raiseControls()
-        guard element("player.subtitles").exists(within: 3) else { return }
+        guard element("player.subtitles").exists(within: 3) else { return fail("no subtitle button: \(stateReading)") }
         activate("player.subtitles")
         #if os(tvOS)
-        guard element("player.menu.search").exists(within: 3) else { return dismissMenu() }
+        guard element("player.menu.search").exists(within: 3) else { return fail("the subtitle card offers no search") }
         activate("player.menu.search")
         require("player.search.title", timeout: 5, "Search Subtitles opens its page")
         // The search's results load from the network before the shot.
@@ -1099,8 +1108,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         shot("subtitle-search")
         dismissMenu()
         #else
-        guard let search = optionalEntry("Search Subtitles") else { return dismissMenu() }
-        pick(search)
+        pick(entry("Search Subtitles", "the subtitle menu offers Search Subtitles"))
         require("player.search.sheet", timeout: 5, "Search Subtitles opens its sheet")
         // The search's results load from the network before the shot.
         sleep(3)
@@ -1182,11 +1190,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
         raiseControls()
         guard focus(on: transport, at: element(transport).frame) else { return fail("the timeline never took focus") }
         XCUIRemote.shared.press(.down)
-        let tabs = ["chapters", "queue"].map { "player.panel.\($0)" }
+        let tabs = ["chapters", "queue"].filter(itemHas).map { "player.panel.\($0)" }
         guard waitUntil(5, { tabs.contains { self.element($0).exists } }) else { return fail("Down from the timeline opens no panel") }
         // The panel's slide-in ends before its tabs are read.
         sleep(1)
         let shown = tabs.filter { element($0).exists }
+        if shown != tabs { fail("the panel's tabs are \(shown), not \(tabs)") }
         for tab in shown {
             guard focusTab(tab, among: shown) else { return fail("\(tab) never took focus: focus on \(focusedId)") }
             _ = element("player.menu.item.0").exists(within: 5)
@@ -1246,7 +1255,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// closes it; the second row seeks there and closes it, and the sheet opened again has that row as the current one.
     private func listSheet(_ button: String, sheet: String, _ name: String) {
         raiseControls()
-        guard element(button).exists(within: 3) else { return }
+        guard element(button).exists(within: 3) else { return fail("no \(button) with the controls up: \(stateReading)") }
         activate(button)
         require(sheet, timeout: 5, "\(button) opens its sheet")
         // The sheet's presentation and its scroll to the current row end before the shot and the frame reads.
@@ -1263,7 +1272,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         let row = element("player.menu.item.1")
         raiseControls()
         activate(button)
-        guard element(sheet).exists(within: 5), row.exists(within: 2) else { return }
+        guard element(sheet).exists(within: 5), row.exists(within: 2) else { return fail("\(button) opened again shows no second row") }
         // The sheet's presentation ends before the tap: a tap read mid-slide (iPad's form sheet) lands where the row was.
         sleep(1)
         tap(row)
@@ -1280,7 +1289,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
     /// (the title changes) and closes the sheet.
     private func queueSheet(picks: Bool) {
         raiseControls()
-        guard element("player.queue").exists(within: 3) else { return }
+        guard element("player.queue").exists(within: 3) else { return fail("no queue button: \(stateReading)") }
         let before = state("item")
         activate("player.queue")
         require("player.queue.sheet", timeout: 5, "the queue button opens its sheet")
@@ -1293,11 +1302,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
         requireCurrentRowInView(items[current], sheet: "player.queue.sheet", "queue")
         requireEveryRowShownOnIPad(items, sheet: "player.queue.sheet", "queue")
         requireFirstRowNearTop(items, sheet: "player.queue.sheet", "queue")
-        guard picks, current + 1 < items.count else {
+        guard picks else {
             closeSheet("player.queue.sheet")
             if !waitUntil(5, { !self.element("player.queue.sheet").exists }) { fail("Close leaves the queue sheet open") }
             return
         }
+        guard current + 1 < items.count else { return fail("the queue holds nothing after the item playing") }
         tap(items[current + 1])
         if !waitUntil(5, { !self.element("player.queue.sheet").exists }) { fail("picking a queue item leaves the sheet open") }
         // The playing item as the state has it (`player.state`'s item: the title and the episode line the top bar shows).

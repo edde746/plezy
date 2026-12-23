@@ -118,9 +118,7 @@ final class ShellMenusTests: PlezyUITestCase {
         // Gives the banner time to settle over the sign-in; checked after that it doesn't offer Sign in again.
         sleep(1)
         shot("sign in again")
-        if element("app.authBanner.expired").exists {
-            XCTAssertFalse(element("app.authBanner.signIn").exists, "the banner offers Sign in again over its open sign-in")
-        }
+        XCTAssertFalse(element("app.authBanner.signIn").exists, "the banner offers Sign in again over its open sign-in")
     }
 
     // MARK: - Server Tasks
