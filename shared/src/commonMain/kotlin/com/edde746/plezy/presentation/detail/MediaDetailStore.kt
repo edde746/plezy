@@ -1080,11 +1080,18 @@ class MediaDetailStore(
         }
     }
 
-    /** Swaps in a show's seasons read again, the selected season kept (gone: its place, within the list). */
+    /**
+     * Swaps in a show's seasons read again, the selected season kept (gone: its place, within the list), its episodes
+     * loaded when they aren't.
+     */
     private fun replaceSeasons(fresh: List<MediaItem>) {
+        if (seasonsLoad == SectionLoad.LOADING) return
         val selectedId = selectedSeasonItem()?.id
         seasons = fresh
         selectedSeason = seasons.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 } ?: selectedSeason.coerceAtMost((seasons.size - 1).coerceAtLeast(0))
+        seasonsLoad = if (seasons.isEmpty() && pagers[FLAT_KEY] == null) SectionLoad.EMPTY else SectionLoad.CONTENT
+        val season = selectedSeasonItem() ?: return
+        if (pagers[season.id] == null) scope.launch { loadFirstPage(season) }
     }
 
     /**
@@ -1108,7 +1115,7 @@ class MediaDetailStore(
             val watermark = deps.watchState.observationWatermark
             val fetch = ++itemFetchesSent
             val fresh = bestEffort("reload") { client.fetchItemWithOnDeck(itemId) } ?: return@launch
-            val freshSeasons = if (shown.kind == MediaKind.SHOW && seasons.isNotEmpty()) {
+            val freshSeasons = if (shown.kind == MediaKind.SHOW && (whole || seasons.isNotEmpty())) {
                 bestEffort("seasons") { client.fetchChildren(shown.id).filter { it.kind == MediaKind.SEASON }.map { it.stamped(client, shown) } }
             } else {
                 null

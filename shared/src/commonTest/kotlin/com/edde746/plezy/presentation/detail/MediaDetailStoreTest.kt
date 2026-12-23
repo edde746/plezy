@@ -1415,6 +1415,22 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `a refused deletion of the only season brings its episodes back`() = runTest {
+        scriptShow()
+        backend.children = { listOf(s1) }
+        val store = store("show")
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(s1, RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertEquals(SectionLoad.EMPTY, store.state.value.episodes!!.load)
+        gate.complete(false)
+        runCurrent()
+        assertEquals(listOf("s1e1", "s1e2", "s1e3"), rows(store))
+        assertEquals(SectionLoad.CONTENT, store.state.value.episodes!!.load)
+    }
+
+    @Test
     fun `a title deleted while its page is covered leaves when the page shows again`() = runTest {
         backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
         val store = store("m")
