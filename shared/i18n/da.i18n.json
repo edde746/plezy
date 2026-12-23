@@ -2607,7 +2607,6 @@
     "menu": {
       "audio": "Lyd",
       "subtitles": "Undertekster",
-      "moreSubtitles": "Flere undertekster",
       "reset": "Nulstil",
       "subtitleDelayEarlier": "Undertekstforsinkelse: tidligere",
       "subtitleDelayLater": "Undertekstforsinkelse: senere",
@@ -2625,7 +2624,6 @@
       "second": "Anden undertekst",
       "showAsSecond": "Vis som anden undertekst",
       "removeSecond": "Fjern anden undertekst",
-      "otherLanguage": "Andet",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

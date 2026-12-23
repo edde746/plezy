@@ -215,7 +215,6 @@ internal fun testPlayerState(
     audioTracks = emptyList(),
     subtitleTracks = emptyList(),
     customSpeed = testCustomSpeed(1.0, "1×"),
-    speedLabel = "Normal",
     subtitleDelay = testDelay(subtitles = true),
     audioDelay = testDelay(subtitles = false),
     volume = VolumeState(100, 1f, muted = false, label = "100%"),

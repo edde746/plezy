@@ -363,6 +363,30 @@ class AppSessionPlayTest {
     }
 
     @Test
+    fun aQuitWhileAPlayWaitsForTheRoomToLetGoOpensNothing() = runTest {
+        val (app, platform) = app()
+        val held = Job()
+        app.playbacks.roomRelease = { _, _ -> held }
+        app.play(FIRST)
+        runCurrent()
+        app.play(SECOND)
+        runCurrent()
+        val quit = backgroundScope.launch { app.playbacks.shutdownVideo() }
+        runCurrent()
+        assertFalse(quit.isCompleted, "the first player still has its room")
+
+        held.complete()
+        runCurrent()
+        assertTrue(quit.isCompleted)
+        assertTrue(platform.playbacks.single().scripted.released, "the waiting play opened no player")
+        app.play(SECOND)
+        runCurrent()
+        assertEquals(1, platform.playbacks.size, "nor does a later one")
+        app.playbacks.roomRelease = null
+        app.close()
+    }
+
+    @Test
     fun fullscreenThePlayerEnteredCarriesToTheNextEpisodeAndOutlivesThePlayerByDefault() = runTest {
         val (app, platform) = app()
         app.play(FIRST)

@@ -201,23 +201,19 @@ object PlaybackSubtitleResolver {
     }
 
     /**
-     * The player track for row [source]. A sidecar (its file at [sidecarUrl]) matches a container track by container
-     * position, else the external track whose URI holds the row's key, else the selected external track when the row is
-     * the current choice and that track's file, if known, is the sidecar's. Rows without a sidecar match by metadata.
+     * The player track for row [source]. A sidecar (its file at [sidecarUrl]) matches the external track whose URI
+     * holds the row's key, else the selected external track when the row is the current choice and that track's file,
+     * if known, is the sidecar's. Rows without a sidecar match by metadata.
      */
     fun nativeTrackForSource(
         source: MediaSubtitleTrack,
         nativeTracks: List<NativeSubtitleTrack>,
         allSourceTracks: List<MediaSubtitleTrack>,
         sidecarUrl: String?,
-        isContainerSidecar: Boolean,
         currentSourceStreamId: Int? = null,
         selectedNativeTrack: NativeSubtitleTrack? = null,
     ): NativeSubtitleTrack? {
         if (sidecarUrl == null) return findNativeTrackForSourceSubtitle(source, nativeTracks, allSourceTracks)
-        if (isContainerSidecar) {
-            return findNativeTrackForSourceSubtitle(source, nativeTracks.filter { it.isContainer }, allSourceTracks)
-        }
         val key = source.key
         if (!key.isNullOrEmpty()) {
             nativeTracks.firstOrNull { it.isExternal && it.uri?.contains(key) == true }?.let { return it }

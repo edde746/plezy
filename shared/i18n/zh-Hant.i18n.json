@@ -2568,7 +2568,6 @@
     "menu": {
       "audio": "音訊",
       "subtitles": "字幕",
-      "moreSubtitles": "更多字幕",
       "reset": "重設",
       "subtitleDelayEarlier": "字幕延遲：提前",
       "subtitleDelayLater": "字幕延遲：延後",
@@ -2586,7 +2585,6 @@
       "second": "第二字幕",
       "showAsSecond": "顯示為第二字幕",
       "removeSecond": "移除第二字幕",
-      "otherLanguage": "其他",
       "mono": "單聲道",
       "stereo": "立體聲",
       "channels": {

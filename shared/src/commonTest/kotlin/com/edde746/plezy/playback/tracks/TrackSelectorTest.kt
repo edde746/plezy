@@ -306,24 +306,7 @@ class TrackSelectorTest {
     }
 
     @Test
-    fun `a preferred source waits for its position in a partial identical container catalog`() {
-        val info = sourceInfo(
-            subs = listOf(
-                sourceSub(30, index = 0, language = "eng", title = "English", codec = "ass"),
-                sourceSub(31, index = 1, language = "eng", title = "English", codec = "ass", selected = true),
-            ),
-        )
-        val uri = "https://example.test/video.mkv"
-        val preferred = sub("source:31", lang = "eng", title = "English", codec = "ass", isExternal = true, isContainer = true, uri = uri)
-        val first = sub("native-0", lang = "eng", title = "English", codec = "ass", isExternal = true, isContainer = true, uri = uri)
-        val second = sub("native-1", lang = "eng", title = "English", codec = "ass", isExternal = true, isContainer = true, uri = uri)
-        val s = selector(info = info)
-        assertNull(s.selectSubtitleTrack(listOf(first), native(preferred), null))
-        assertEquals("native-1", s.selectSubtitleTrack(listOf(first, second), native(preferred), null)?.track?.id)
-    }
-
-    @Test
-    fun `a preferred keyed source never fuzzy matches an early same language container track`() {
+    fun `a preferred keyed source never fuzzy matches an early same language file`() {
         val info = sourceInfo(
             subs = listOf(
                 sourceSub(10, language = "eng", codec = "srt", external = true, key = "/library/streams/10"),
@@ -331,7 +314,7 @@ class TrackSelectorTest {
             ),
         )
         val preferred = sub("source:10", lang = "eng", codec = "srt", isExternal = true, uri = "https://example.test/library/streams/10.srt")
-        val early = sub("native-0", lang = "eng", codec = "srt", isExternal = true, isContainer = true, uri = "https://example.test/video.mkv")
+        val early = sub("native-0", lang = "eng", codec = "srt", isExternal = true, uri = "https://example.test/video.mkv")
         assertNull(selector(info = info).selectSubtitleTrack(listOf(early), native(preferred), null))
     }
 

@@ -94,7 +94,8 @@ data class NowPlaying(
                 positionSeconds = timeline.positionSeconds.coerceAtLeast(0.0),
                 rate = engine.speed,
                 status = when (ui.status) {
-                    PlaybackStatus.RESOLVING, PlaybackStatus.OPENING, PlaybackStatus.BUFFERING -> NowPlayingStatus.BUFFERING
+                    PlaybackStatus.RESOLVING, PlaybackStatus.OPENING -> if (info.opensPaused) NowPlayingStatus.PAUSED else NowPlayingStatus.BUFFERING
+                    PlaybackStatus.BUFFERING -> NowPlayingStatus.BUFFERING
                     PlaybackStatus.PLAYING -> NowPlayingStatus.PLAYING
                     PlaybackStatus.PAUSED -> NowPlayingStatus.PAUSED
                     PlaybackStatus.ENDED, PlaybackStatus.FAILED -> NowPlayingStatus.STOPPED

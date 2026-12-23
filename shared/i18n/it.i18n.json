@@ -2653,7 +2653,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Sottotitoli",
-      "moreSubtitles": "Altri sottotitoli",
       "reset": "Ripristina",
       "subtitleDelayEarlier": "Ritardo sottotitoli: anticipa",
       "subtitleDelayLater": "Ritardo sottotitoli: posticipa",
@@ -2671,7 +2670,6 @@
       "second": "Secondi sottotitoli",
       "showAsSecond": "Mostra come secondi sottotitoli",
       "removeSecond": "Rimuovi i secondi sottotitoli",
-      "otherLanguage": "Altro",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

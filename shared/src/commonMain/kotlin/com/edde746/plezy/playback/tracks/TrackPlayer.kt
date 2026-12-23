@@ -13,9 +13,6 @@ interface TrackPlayer {
     /** The player was released: nothing may be sent to it any more. */
     val disposed: Boolean
 
-    /** The player can show a second subtitle (mpv's `secondary-sid`). */
-    val supportsSecondarySubtitles: Boolean
-
     suspend fun selectAudioTrack(track: NativeAudioTrack)
 
     /** [NativeSubtitleTrack.OFF] turns subtitles off. */

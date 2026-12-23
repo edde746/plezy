@@ -2607,7 +2607,6 @@
     "menu": {
       "audio": "Ljud",
       "subtitles": "Undertexter",
-      "moreSubtitles": "Fler undertexter",
       "reset": "Återställ",
       "subtitleDelayEarlier": "Undertextfördröjning: tidigare",
       "subtitleDelayLater": "Undertextfördröjning: senare",
@@ -2625,7 +2624,6 @@
       "second": "Andra undertext",
       "showAsSecond": "Visa som andra undertext",
       "removeSecond": "Ta bort andra undertext",
-      "otherLanguage": "Övriga",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
