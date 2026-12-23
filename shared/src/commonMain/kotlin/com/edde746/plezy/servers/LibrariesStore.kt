@@ -30,6 +30,8 @@ data class LibrariesState(
      * still being asked, so its libraries may yet join the list.
      */
     val answeredServerIds: Set<ServerId> = emptySet(),
+    /** Servers whose own answer [libraries] shows, one without a library too: what else they had is gone. */
+    val listedServerIds: Set<ServerId> = emptySet(),
 ) {
     val isLoading: Boolean get() = loadState == LibrariesLoadState.LOADING
     val hasLoaded: Boolean get() = loadState == LibrariesLoadState.LOADED
@@ -222,6 +224,7 @@ class LibrariesStore(
             _state.value = current.copy(
                 libraries = inOrder(merged, order),
                 answeredServerIds = current.answeredServerIds + succeeded + result.failedServerIds,
+                listedServerIds = loadedServerIds,
             )
         } catch (e: CancellationException) {
             throw e
@@ -273,6 +276,7 @@ class LibrariesStore(
                 LibrariesLoadState.LOADED,
                 null,
                 answeredServerIds = result.succeededServerIds + result.failedServerIds,
+                listedServerIds = result.succeededServerIds,
             )
         } catch (e: CancellationException) {
             throw e

@@ -165,7 +165,7 @@ class LibrariesScreenStore(
     init {
         scope.launch {
             combine(libraries.state, hidden.state, settings.observe(AppSettings.groupLibrariesByServer)) { list, hiddenState, group ->
-                Snapshot(list.libraries, list.loadState, list.errorMessage, hiddenState.hiddenLibraryKeys, hiddenState.isInitialized, group)
+                Snapshot(list.libraries, list.listedServerIds, list.loadState, list.errorMessage, hiddenState.hiddenLibraryKeys, hiddenState.isInitialized, group)
             }.collect(::onLibraries)
         }
         scope.launch {
@@ -182,6 +182,7 @@ class LibrariesScreenStore(
 
     private data class Snapshot(
         val libraries: List<MediaLibrary>,
+        val listedServers: Set<ServerId>,
         val load: LibrariesLoadState,
         val error: String?,
         val hidden: Set<String>,
@@ -190,10 +191,9 @@ class LibrariesScreenStore(
     )
 
     private fun onLibraries(snapshot: Snapshot) {
-        // The selected library went from its server, whose other libraries are listed.
+        // Its server answered without the selected library: it is gone. One that didn't answer says nothing of it.
         mutableState.value.selected?.let { old ->
-            val server = snapshot.libraries.filter { it.serverId == old.serverId }
-            if (server.isNotEmpty() && server.none { it.globalKey == old.globalKey }) deselect()
+            if (ServerId.tryParse(old.serverId) in snapshot.listedServers && snapshot.libraries.none { it.globalKey == old.globalKey }) deselect()
         }
         val state = mutableState.value
         val visible = snapshot.libraries.filter { it.globalKey !in snapshot.hidden }

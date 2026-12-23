@@ -86,10 +86,14 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     var episodeAction = EpisodeAction.PLAY
     var fetches = 0
     lateinit var libraries: LibrariesStore
+
+    /** Servers that answer without a library, and those that don't answer. */
+    var empty: Set<ServerId> = emptySet()
+    var failed: Set<ServerId> = emptySet()
     val hidden = HiddenLibrariesStore(prefs, scope = test.backgroundScope)
 
     suspend fun start(): Harness {
-        libraries = loadedLibraries(prefs, test.backgroundScope, events) { fetches++; list }
+        libraries = loadedLibraries(prefs, test.backgroundScope, events, { empty }, { failed }) { fetches++; list }
         return this
     }
 
@@ -226,6 +230,38 @@ class LibrariesScreenStoreTest {
         screen.refresh()
         settle()
         assertEquals(shows.globalKey, screen.state.value.selected?.globalKey)
+    }
+
+    @Test
+    fun aServersOnlyLibraryClosesOnceTheServerAnswersWithoutItAndNotWhileItDoesNotAnswer() = runTest {
+        val elsewhere = shows.copy(serverId = "server_2")
+        for (others in listOf(emptyList(), listOf(elsewhere))) {
+            val h = Harness(this, listOf(movies) + others).start()
+            val screen = h.screen()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+            val server = setOf(ServerId(movies.serverId!!))
+
+            h.list = others
+            h.failed = server
+            screen.refresh()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+            assertTrue(movies in screen.state.value.libraries)
+
+            // A rebind clears the list, and the server still doesn't answer.
+            h.libraries.clear()
+            h.libraries.loadLibraries()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+
+            h.failed = emptySet()
+            h.empty = server
+            screen.refresh()
+            settle()
+            assertEquals(others.firstOrNull()?.globalKey, screen.state.value.selected?.globalKey)
+            assertEquals(if (others.isEmpty()) LibrariesLoad.NO_LIBRARIES else LibrariesLoad.CONTENT, screen.state.value.load)
+        }
     }
 
     @Test
