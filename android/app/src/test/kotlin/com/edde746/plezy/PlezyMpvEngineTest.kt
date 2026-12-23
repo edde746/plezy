@@ -17,7 +17,7 @@ class PlezyMpvEngineTest {
 
     @Test
     fun aLoadsStartRecordsThePlaybackBeforeMpvOpensTheFile() {
-        val diagnostics = PlaybackDiagnostics(context, PlaybackDiagnostics.PLAYER_MPV)
+        val diagnostics = PlaybackDiagnostics(context)
         diagnostics.released()
         awaitStored("player_disposed")
         var loads = 0

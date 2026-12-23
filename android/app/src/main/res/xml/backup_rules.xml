@@ -4,9 +4,9 @@
      Keystore-sealed data. The earlier release's files stay out too: its database and the downloads under app_flutter,
      and both preference stores holding the key to its credentials (the datastore file and the shared preferences).
      Completed downloads would also push a backup past its size limit, and then nothing is backed up.
-     Everything else goes, on purpose: the database (plezy.db, its -wal and -shm), addon links and the keys in them
-     included, so a restored device has its addons back and signs in again. It holds no media server's token: those
-     live in the secret store, and download tasks are kept without them (the downloader adds them to each request).
+     Everything else goes, on purpose: the database (plezy.db, its -wal and -shm) included, so a restored device keeps
+     what it holds and signs in again. It holds no media server's token: those live in the secret store, and download
+     tasks are kept without them (the downloader adds them to each request).
      Downloads in progress (noBackupFilesDir) and the caches never go. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="com.edde746.plezy.secrets.xml" />
