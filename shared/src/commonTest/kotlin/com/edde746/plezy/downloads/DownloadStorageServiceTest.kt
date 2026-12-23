@@ -356,6 +356,19 @@ class DownloadStorageServiceTest {
     }
 
     @Test
+    fun aFileOfTheAppsMovedContainerIsWhereTheContainerIsNow() = runTest {
+        val container = { id: String -> root.path("Application", id, "Documents") }
+        root.base = container("2F0E9D0B-7C1A-4B7E-9A55-0C3D1E2F4A5B")
+        val storage = initialized()
+        val file = join(storage.getDownloadsDirectory(), "srv", "1", "video.mkv")
+        writeFile(file)
+
+        assertEquals(file, storage.writtenPath(join(container("11111111-2222-3333-4444-555555555555"), "downloads", "srv", "1", "video.mkv")))
+        val card = join(root.path("Application", "card", "Documents"), "downloads", "srv", "1", "video.mkv")
+        assertEquals(card, storage.writtenPath(card))
+    }
+
+    @Test
     fun fallsBackToTheFirstCandidateWhenNothingExistsOnDisk() = runTest {
         val storage = initialized()
         val stored = "downloads/missing/never.mkv"

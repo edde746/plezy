@@ -333,16 +333,24 @@ class DownloadStorageService(
 
     /**
      * The file a download wrote as [storedPath], to delete: unlike [ensureAbsolutePath], never a same-named file in the
-     * app's storage while the folder it was written to is away. An absolute path of the app's own storage follows it
-     * when that moved (its directory keeps its name).
+     * app's storage while the folder it was written to is away. Only a path inside the app's storage, or inside its
+     * container before that moved ([isMovedContainer]), follows it.
      */
     fun writtenPath(storedPath: String): String {
         val resolved = ensureAbsolutePath(storedPath)
         if (!LocalPath.isAbsolute(storedPath)) return resolved
         val base = baseAppDirectoryPath()
-        val written = LocalPath.normalize(storedPath)
-        val root = storedPath.substringBeforeLast("$DOWNLOADS/").trimEnd('/', '\\')
-        return if (base in storedPath || LocalPath.basename(root) == LocalPath.basename(base)) resolved else written
+        val root = storedPath.substringBeforeLast("/$DOWNLOADS/")
+        return if (LocalPath.isWithin(base, storedPath) || isMovedContainer(root, base)) resolved else LocalPath.normalize(storedPath)
+    }
+
+    /** Whether [earlier] and [now] are one directory of an iOS container that moved: the same but for its UUID. */
+    private fun isMovedContainer(earlier: String, now: String): Boolean {
+        val before = earlier.split('/')
+        val after = now.split('/')
+        if (before.size != after.size) return false
+        val changed = before.indices.filter { before[it] != after[it] }
+        return changed.size == 1 && CONTAINER_ID.matches(before[changed[0]]) && CONTAINER_ID.matches(after[changed[0]])
     }
 
     /** `["Movies", "<Title> (<Year>)"]`. */
@@ -459,6 +467,7 @@ class DownloadStorageService(
         private const val PREVIEWS = "previews"
         private val EXTENSION = Regex("""\.[^.]+$""")
         private val ILLEGAL = Regex("""[<>:"/\\|?*\u0000-\u001F\u007F]""")
+        private val CONTAINER_ID = Regex("[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
         private val EDGE_DOTS = Regex("""^\.+|\.+$""")
 
         /** The most UTF-8 bytes a name part takes, leaving room in a 255-byte file name for its prefix, tag and suffix. */
