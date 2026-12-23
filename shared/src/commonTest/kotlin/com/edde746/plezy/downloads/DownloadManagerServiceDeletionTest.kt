@@ -122,9 +122,9 @@ class DownloadManagerServiceDeletionTest {
         val filesystemVideoPath = h.storage.getEpisodeVideoPath(episode, "mkv", 2000)
         if (!saf) writeFile(filesystemVideoPath, "video")
         h.library.updateVideoFilePath(globalKey, if (saf) safVideoUri else filesystemVideoPath)
-        val thumbnail = h.storage.getEpisodeThumbnailPath(episode, 2000)
+        val thumbnail = "${LocalPath.withoutExtension(filesystemVideoPath)}.jpg"
         writeFile(thumbnail, "thumbnail")
-        val subtitles = h.storage.getEpisodeSubtitlesDirectory(episode, 2000)
+        val subtitles = h.storage.sidecarSubtitlesDirectoryPath(filesystemVideoPath)
         writeFile(LocalPath.join(subtitles, "1.srt"), "subtitle")
         val fake = DocumentTreeFake(failDeletes = if (failVideoDeletion) setOf(safVideoUri) else emptySet())
         if (saf) fake.addEpisode(h.storage, episode, safVideoUri, 2000)
@@ -322,6 +322,79 @@ class DownloadManagerServiceDeletionTest {
     @Test
     fun `a title only path recorded by two downloads survives deleting one of them`() = runTest {
         for (saf in listOf(false, true)) assertTrue(runSameTitleMovieDeletion(saf, legacySharedPath = true), "saf: $saf")
+    }
+
+    private suspend fun DmsHarness.storeIn(path: String?) {
+        data.deviceSettings.setCustomDownloadPath(path)
+        storage.refreshCustomPath()
+    }
+
+    private val moved = testMediaItem("movie-1", MediaKind.MOVIE, "srv", title = "Movie", year = 2000)
+
+    private suspend fun DmsHarness.seedMoved(storedPath: String) {
+        putPlexMetadata("srv", "movie-1", plexFields("ratingKey" to "movie-1", "type" to "movie", "title" to "Movie", "year" to 2000))
+        data.insertDownload("srv", "movie-1", status = COMPLETED)
+        library.updateVideoFilePath(moved.globalKey, storedPath)
+    }
+
+    /** The movie's file and its subtitle under [downloads], as a download there writes them. */
+    private fun DmsHarness.movieFiles(downloads: String): List<String> {
+        val video = LocalPath.join(downloads, *storage.getMovieSafPathComponents(moved).toTypedArray(), storage.getMovieSafFileName(moved, "mkv"))
+        return listOf(video, LocalPath.join(storage.sidecarSubtitlesDirectoryPath(video), "1.srt"))
+    }
+
+    @Test
+    fun `a download made before the folder changed goes from where it was written and nowhere else`() = runTest {
+        for (writtenInApp in listOf(true, false)) {
+            val h = newHarness()
+            val app = LocalPath.join(h.root.support, "downloads")
+            val card = h.root.path("card", "downloads")
+            val (own, other) = if (writtenInApp) app to card else card to app
+            val item = arrayOf("srv", "movie-1", "subtitles", "mine.srt")
+            val kept = h.movieFiles(other) + LocalPath.join(app, *item) + LocalPath.join(card, *item)
+            (h.movieFiles(own) + kept).forEach(::writeFile)
+            h.storeIn(other.takeIf { writtenInApp })
+            h.seedMoved(h.storage.toRelativePath(h.movieFiles(own).first()))
+
+            h.manager().deleteDownload(moved.globalKey)
+
+            assertNull(h.library.getDownloadedMedia(moved.globalKey))
+            h.movieFiles(own).forEach { assertFalse(exists(it), it) }
+            kept.forEach { assertTrue(exists(it), "$it isn't the download's (written in the app: $writtenInApp)") }
+        }
+    }
+
+    @Test
+    fun `a download in a folder that is gone leaves the same named files elsewhere`() = runTest {
+        val h = newHarness()
+        val files = h.movieFiles(LocalPath.join(h.root.support, "downloads"))
+        files.forEach(::writeFile)
+        h.seedMoved(h.movieFiles(h.root.path("card", "downloads")).first())
+
+        h.manager().deleteDownload(moved.globalKey)
+
+        assertNull(h.library.getDownloadedMedia(moved.globalKey))
+        files.forEach { assertTrue(exists(it), it) }
+    }
+
+    @Test
+    fun `a document download made before the folder changed takes its subtitles from the app storage alone`() = runTest {
+        val h = newHarness(saf = true)
+        val card = h.root.path("card", "downloads")
+        val subtitle = arrayOf("srv", "movie-1", "subtitles", "9.srt")
+        val own = LocalPath.join(h.root.support, "downloads", *subtitle)
+        val kept = h.movieFiles(card) + LocalPath.join(card, *subtitle)
+        (kept + own).forEach(::writeFile)
+        val fake = DocumentTreeFake()
+        val document = fake.addMovieFile(h.storage, moved, h.storage.getMovieSafFileName(moved, "mkv"))
+        h.seedMoved(document)
+        h.storeIn(card)
+
+        h.manager(safStorage = fake).deleteDownload(moved.globalKey)
+
+        assertFalse(fake.existsNow(document))
+        assertFalse(exists(own))
+        kept.forEach { assertTrue(exists(it), it) }
     }
 
     private val sharedThumb = "/library/parts/1/indexes/sd/1000"

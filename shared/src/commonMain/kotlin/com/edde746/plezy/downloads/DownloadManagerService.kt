@@ -1568,7 +1568,7 @@ class DownloadManagerService internal constructor(
                 val client = ctx?.client ?: metadata.clientForDownloadKey(globalKey)
                 if (item != null && client != null) {
                     val settled = runSupplementaryDownloads(
-                        globalKey, item, client, isRepair = false, downloadArtwork, downloadSubtitles, existingCheck, ctx?.showYear,
+                        globalKey, item, client, isRepair = false, downloadArtwork, downloadSubtitles, existingCheck,
                         partPaths = recorded?.let(::partPathsOf) ?: listOf(storedPath),
                         preresolvedSubtitles = ctx?.subtitlesPerPart,
                     ) ?: return
@@ -1676,13 +1676,12 @@ class DownloadManagerService internal constructor(
         downloadArtwork: Boolean,
         downloadSubtitles: Boolean,
         record: Downloaded_media?,
-        showYear: Int?,
         partPaths: List<String?>,
         preresolvedSubtitles: List<List<DownloadSubtitleSpec>>? = null,
     ): Pair<Boolean, Boolean>? {
         if (isCancelledOrDeleted(globalKey) || globalKey in cancellingKeys) return null
         val work = scope.async {
-            fetchSupplementaryFiles(globalKey, item, client, isRepair, downloadArtwork, downloadSubtitles, record, showYear, partPaths, preresolvedSubtitles)
+            fetchSupplementaryFiles(globalKey, item, client, isRepair, downloadArtwork, downloadSubtitles, record, partPaths, preresolvedSubtitles)
         }
         supplementaryDownloads[globalKey] = work
         return try {
@@ -1703,7 +1702,6 @@ class DownloadManagerService internal constructor(
         downloadArtwork: Boolean,
         downloadSubtitles: Boolean,
         record: Downloaded_media?,
-        showYear: Int?,
         partPaths: List<String?>,
         preresolvedSubtitles: List<List<DownloadSubtitleSpec>>?,
     ): Pair<Boolean, Boolean> {
@@ -1722,7 +1720,7 @@ class DownloadManagerService internal constructor(
                     val resolution = resolveDownload(client, item, record?.media_index?.toInt() ?: 0, record?.media_source_id, record?.transcodeQuality ?: TranscodeQualityPreset.ORIGINAL)
                     if (resolution.externalSubtitlesResolved) subtitles = resolution.subtitlesPerPart() else Log.d(TAG) { "Subtitle enrichment remains deferred for $globalKey" }
                 }
-                if (subtitles != null) subtitlesSettled = downloadSubtitles(globalKey, item, subtitles, isRepair, showYear, partPaths)
+                if (subtitles != null) subtitlesSettled = downloadSubtitles(globalKey, item, subtitles, isRepair, partPaths)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1827,49 +1825,23 @@ class DownloadManagerService internal constructor(
         item: MediaItem,
         subtitlesPerPart: List<List<DownloadSubtitleSpec>>,
         isRepair: Boolean,
-        showYear: Int?,
         partPaths: List<String?>,
     ): Boolean {
         if (!isRepair) emitProgress(globalKey, DOWNLOADING, 0, currentFile = "subtitles")
         var allSettled = true
         for (partIndex in 0 until minOf(partPaths.size, subtitlesPerPart.size)) {
-            val videoFilePath = partPaths[partIndex]
-            val sidecarDirectory: String? = if (partIndex == 0) {
-                // Movie and episode sidecars sit next to the video as named on disk, where playback looks.
-                if ((item.isMovie || item.isEpisode) && videoFilePath != null && !storage.isSafUri(videoFilePath)) {
-                    storage.sidecarSubtitlesDirectoryPath(storage.ensureAbsolutePath(videoFilePath))
-                } else {
-                    null
-                }
+            val videoFilePath = partPaths[partIndex] ?: continue
+            val directory = if (storage.isSafUri(videoFilePath)) {
+                storage.documentSubtitlesDirectory(ServerId(item.serverId!!), item.id, partIndex)
             } else {
-                if (videoFilePath == null) continue
-                try {
-                    if (storage.isSafUri(videoFilePath)) {
-                        storage.getPartSubtitlesDirectory(ServerId(item.serverId!!), item.id, partIndex)
-                    } else {
-                        storage.sidecarSubtitlesDirectoryPath(storage.ensureAbsolutePath(videoFilePath))
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    allSettled = false
-                    Log.w(TAG, e) { "No subtitle folder for file ${partIndex + 1} of $globalKey" }
-                    continue
-                }
+                // Next to the video as named on disk, where playback looks.
+                storage.sidecarSubtitlesDirectoryPath(storage.ensureAbsolutePath(videoFilePath))
             }
             for (subtitle in subtitlesPerPart[partIndex]) {
                 try {
-                    val extension = subtitleExtension(subtitle.codec)
-                    val serverId = ServerId(item.serverId!!)
-                    val subtitlePath = when {
-                        sidecarDirectory != null -> LocalPath.join(sidecarDirectory, "${subtitle.id}.$extension")
-                        storage.isUsingSaf -> storage.getSubtitlePath(serverId, item.id, subtitle.id, extension)
-                        item.isEpisode -> storage.getEpisodeSubtitlePath(item, subtitle.id, extension, showYear)
-                        item.isMovie -> storage.getMovieSubtitlePath(item, subtitle.id, extension)
-                        else -> storage.getSubtitlePath(serverId, item.id, subtitle.id, extension)
-                    }
+                    val subtitlePath = LocalPath.join(directory, "${subtitle.id}.${subtitleExtension(subtitle.codec)}")
                     if (files.exists(subtitlePath)) continue
-                    files.createDirectories(LocalPath.dirname(subtitlePath))
+                    files.createDirectories(directory)
                     http.downloadFile(subtitle.url, subtitlePath)
                 } catch (e: CancellationException) {
                     throw e
@@ -1974,13 +1946,8 @@ class DownloadManagerService internal constructor(
                 val client = metadata.clientForDownloadKey(globalKey) ?: continue
                 val item = metadata.metadataFor(globalKey) ?: continue
                 val record = database.getDownloadedMedia(globalKey)
-                val showYear = if (item.isEpisode && item.grandparentId != null && item.serverId != null) {
-                    metadata.showYear(ServerId(item.serverId), item.grandparentId, record?.client_scope_id)
-                } else {
-                    null
-                }
                 val (artworkSettled, subtitlesSettled) = runSupplementaryDownloads(
-                    globalKey, item, client, isRepair = true, queueItem.download_artwork, queueItem.download_subtitles, record, showYear,
+                    globalKey, item, client, isRepair = true, queueItem.download_artwork, queueItem.download_subtitles, record,
                     partPaths = partPathsOf(record),
                 ) ?: continue
                 if (artworkSettled && subtitlesSettled) {

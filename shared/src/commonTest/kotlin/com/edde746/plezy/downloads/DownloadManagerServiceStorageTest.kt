@@ -523,9 +523,9 @@ class DownloadManagerServiceStackedTest {
         )
         harness.library.updateVideoFilePath(movie.globalKey, uris.first())
         harness.library.updateAdditionalPartPaths(movie.globalKey, uris.drop(1))
-        val partSubtitles = listOf(1, 2).map { harness.storage.getPartSubtitlesDirectory(ServerId("srv"), "movie-1", it) }
+        val partSubtitles = listOf(1, 2).map { harness.storage.documentSubtitlesDirectory(ServerId("srv"), "movie-1", it) }
         partSubtitles.forEach { writeFile(LocalPath.join(it, "9.srt"), "subtitle") }
-        writeFile(harness.storage.getSubtitlePath(ServerId("srv"), "movie-1", 9, "srt"), "subtitle")
+        writeFile(LocalPath.join(harness.storage.documentSubtitlesDirectory(ServerId("srv"), "movie-1"), "9.srt"), "subtitle")
         val manager = harness.manager(safStorage = fake)
 
         manager.deleteDownload(movie.globalKey)
