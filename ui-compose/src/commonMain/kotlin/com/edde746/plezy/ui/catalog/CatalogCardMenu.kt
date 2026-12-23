@@ -27,12 +27,14 @@ import com.edde746.plezy.presentation.catalog.CatalogItemMenu
 import com.edde746.plezy.presentation.catalog.CatalogMenuAction
 import com.edde746.plezy.presentation.catalog.CatalogMenuEntry
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.ItemMenu
 import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.use24HourClock
 import com.edde746.plezy.ui.icons.PlezyIcons
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -42,7 +44,7 @@ import kotlinx.coroutines.withContext
  */
 class CatalogCardActions(
     val open: (CatalogItem) -> Unit,
-    val menuEntries: suspend (CatalogItem) -> List<CatalogMenuEntry>,
+    val menuEntries: (CatalogItem) -> Flow<List<CatalogMenuEntry>>,
     val runMenu: suspend (CatalogItem, CatalogMenuAction) -> String?,
 )
 
@@ -54,7 +56,7 @@ fun rememberCatalogCardActions(app: AppSession): CatalogCardActions {
         val menu = app.catalogMenu(host)
         CatalogCardActions(
             open = { app.navigator.navigate(Route.CatalogDetail(it)) },
-            menuEntries = menu::entries,
+            menuEntries = menu::openEntries,
             runMenu = menu::run,
         )
     }
@@ -127,7 +129,7 @@ fun CatalogMenuHost(state: CatalogMenuState, actions: CatalogCardActions, onMess
         content()
         val shown = state.shown ?: return@Box
         var entries by remember(shown) { mutableStateOf<List<CatalogMenuEntry>?>(null) }
-        LaunchedEffect(shown) { entries = actions.menuEntries(shown.item) }
+        LaunchedEffect(shown) { actions.menuEntries(shown.item).collect { entries = it } }
         val anchor = state.bounds(shown.cardId, root) ?: Rect.Zero
         val density = LocalDensity.current
         Box(
@@ -139,7 +141,13 @@ fun CatalogMenuHost(state: CatalogMenuState, actions: CatalogCardActions, onMess
                 expanded = entries != null,
                 onDismiss = { state.shown = null },
                 entries = entries.orEmpty().map { entry ->
-                    ItemMenuEntry(entry.label, icon = entry.action.icon) {
+                    // The watchlist entry's words change as its membership loads.
+                    val widthOf = if (entry.action is CatalogMenuAction.Watchlist) {
+                        listOf(T.explore.addToWatchlist, T.explore.removeFromWatchlist)
+                    } else {
+                        emptyList()
+                    }
+                    ItemMenuEntry(entry.label, icon = entry.action.icon, enabled = entry.enabled, widthOf = widthOf) {
                         val action = entry.action
                         if (action == CatalogMenuAction.ViewDetails) {
                             actions.open(shown.item)

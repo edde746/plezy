@@ -20,6 +20,8 @@ struct ItemMenuEntry {
     /// The entries of the submenu the entry opens (its `action` then goes unused); empty for an entry that acts itself.
     var submenu: [ItemMenuEntry] = []
     var dividerBefore = false
+    /// Whether it takes a pick; it reads dimmed else.
+    var enabled = true
     let action: () -> Void
 }
 
@@ -41,7 +43,7 @@ extension View {
     /// down, Remove), on every platform. Entries that act themselves: a submenu's entries aren't reached from here.
     func accessibilityActions(_ entries: [ItemMenuEntry]) -> some View {
         accessibilityActions {
-            ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+            ForEach(Array(entries.filter(\.enabled).enumerated()), id: \.offset) { _, entry in
                 Button(entry.label, action: entry.action)
             }
         }
@@ -168,6 +170,7 @@ struct ItemMenuEntries: View {
                 Button(role: entry.destructive ? .destructive : nil, action: entry.action) {
                     EntryLabel(entry: entry)
                 }
+                .disabled(!entry.enabled)
                 .accessibilityIdentifier(id)
             } else {
                 Menu {
@@ -196,6 +199,7 @@ extension [ItemMenuEntry] {
             if entry.submenu.isEmpty {
                 let action = UIAction(title: entry.label, image: image, attributes: entry.destructive ? .destructive : []) { _ in entry.action() }
                 if let selected = entry.selected { action.state = selected ? .on : .off }
+                if !entry.enabled { action.attributes.insert(.disabled) }
                 element = action
             } else {
                 element = UIMenu(title: entry.label, image: image, children: entry.submenu.menuElements(probe: id))
@@ -229,6 +233,7 @@ private struct DialogRow {
     let id: String
     let destructive: Bool
     let selected: Bool
+    let enabled: Bool
     let action: () -> Void
 
     static func rows(_ entries: [ItemMenuEntry], probe: String, prefix: String? = nil) -> [DialogRow] {
@@ -236,7 +241,7 @@ private struct DialogRow {
             let id = entry.id ?? "\(probe).\(index)"
             let label = prefix.map { "\($0) · \(entry.label)" } ?? entry.label
             if entry.submenu.isEmpty {
-                return [DialogRow(label: label, id: id, destructive: entry.destructive, selected: entry.selected == true, action: entry.action)]
+                return [DialogRow(label: label, id: id, destructive: entry.destructive, selected: entry.selected == true, enabled: entry.enabled, action: entry.action)]
             }
             return rows(entry.submenu, probe: id, prefix: label)
         }
@@ -331,6 +336,7 @@ private struct EntriesDialog: ViewModifier {
                 picked = presented
                 row.action()
             }
+            .disabled(!row.enabled)
             .accessibilityIdentifier(row.id)
             .accessibilityAddTraits(row.selected ? .isSelected : [])
         }
@@ -403,6 +409,7 @@ private enum PointerMenu {
             item.image = entry.systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
             item.identifier = NSUserInterfaceItemIdentifier(id)
             item.state = entry.selected == true ? .on : .off
+            item.isEnabled = entry.enabled
             if !entry.submenu.isEmpty {
                 let submenu = NSMenu()
                 add(entry.submenu, probe: id, to: submenu, pick: pick)
