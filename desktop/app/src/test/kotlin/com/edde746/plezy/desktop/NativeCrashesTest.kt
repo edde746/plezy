@@ -3,6 +3,7 @@ package com.edde746.plezy.desktop
 import com.edde746.plezy.crash.CrashCapture
 import com.edde746.plezy.crash.CrashReport
 import com.edde746.plezy.crash.NativeCrash
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.exists
@@ -163,6 +164,21 @@ class NativeCrashesTest {
         assertTrue(temporary.resolve("hs_err_pid300.log").exists(), "another program's report was taken")
         assertTrue(temporary.resolve("notes.log").exists())
         assertFalse(database.resolve("hs_err_pid300.log").exists())
+    }
+
+    /** HotSpot writes paths in the system's code page, not UTF-8: here a user folder named Jürgen in Windows-1252. */
+    @Test
+    fun aReportWithPathsInTheSystemsCodePageIsTakenAndSent() = runBlocking {
+        temporary.resolve("hs_err_pid100.log").writeText(WINDOWS.replace("""\user\""", """\Jürgen\"""), Charset.forName("windows-1252"))
+        val sent = mutableListOf<CrashReport>()
+        CrashCapture.sink = CrashCapture.Sink { sent += it; true }
+
+        NativeCrashes.collect(listOf(temporary), database)
+        NativeCrashes.report(database, wait = 1.minutes)
+
+        assertEquals(listOf("libmpv-2.dll"), sent.map { it.tags["crash.module"] })
+        assertFalse(temporary.resolve("hs_err_pid100.log").exists())
+        assertFalse(database.resolve("hs_err_pid100.log").exists())
     }
 
     @Test
