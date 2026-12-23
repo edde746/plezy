@@ -2,9 +2,7 @@ package com.edde746.plezy.app
 
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.net.MediaServerHttpClient
-import com.edde746.plezy.downloads.BackgroundSettingsTarget
 import com.edde746.plezy.downloads.BackgroundWorkDiagnosticsService
-import com.edde746.plezy.downloads.BackgroundWorkProbe
 import com.edde746.plezy.downloads.DownloadArtworkService
 import com.edde746.plezy.downloads.DownloadManagerService
 import com.edde746.plezy.downloads.DownloadServers
@@ -163,8 +161,7 @@ class AppDownloads internal constructor(
 
     /** The background-work verdict the downloads warnings read (silent where [PlatformDownloads.backgroundWork] is null). */
     private val diagnostics = BackgroundWorkDiagnosticsService(
-        probe = platform.backgroundWork ?: NoBackgroundWork,
-        isSupported = platform.backgroundWork != null,
+        probe = platform.backgroundWork,
         foreground = graph.foreground,
         networkProbe = {
             val links = servers.connectivity.check()
@@ -197,7 +194,7 @@ class AppDownloads internal constructor(
         }
         controller.setOfflineSource(servers.offlineMode)
         diagnostics.bindActivitySource(controller::downloadActivitySnapshot)
-        scope.launch { servers.profiles.active.map { it?.id }.distinctUntilChanged().collect(controller::setActiveProfileId) }
+        scope.launch { servers.profiles.activeId.collect(controller::setActiveProfileId) }
         scope.launch {
             controller.onConnectivityChanged(servers.connectivity.check())
             servers.connectivity.changes.collect(controller::onConnectivityChanged)
@@ -329,11 +326,4 @@ internal fun downloadedScreen(item: MediaItem): Route? {
         MediaKind.COLLECTION -> Route.CollectionDetail(serverId(), item.id, offline = true)
         else -> null
     }
-}
-
-/** A platform that tells no background-work signals: nothing to probe, no settings to open. */
-private object NoBackgroundWork : BackgroundWorkProbe {
-    override suspend fun backgroundWorkSignals(): Map<String, Any?>? = null
-
-    override suspend fun openBackgroundSettings(target: BackgroundSettingsTarget): Boolean = false
 }

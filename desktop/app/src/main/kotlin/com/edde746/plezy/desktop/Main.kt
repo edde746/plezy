@@ -49,6 +49,7 @@ import com.edde746.plezy.presentation.player.BuildDiscordConfig
 import com.edde746.plezy.presentation.player.DiscordPresenceHost
 import com.edde746.plezy.presentation.player.MediaControlsHost
 import com.edde746.plezy.presentation.player.PlayerConfig
+import com.edde746.plezy.presentation.player.residentMemoryBytes
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.settings.HdrToneMapping
@@ -373,16 +374,15 @@ private class DesktopApp(
         ?.let(::DesktopDiscordPresence)
 
     /**
-     * The device settings this desktop offers: hardware decoding everywhere; HDR where the display under the window
-     * can switch it (Windows) or the compositor can show an HDR video plane (Linux); frame-rate matching on Windows;
-     * passthrough on Windows and Linux whatever the output, which says nothing there of the formats it takes undecoded;
-     * and the total memory, which a large Buffer Size is warned against. Crash reporting isn't integrated. Detected when
-     * Settings first shows.
+     * What this desktop does: HDR where the display under the window can switch it (Windows) or the compositor can show
+     * an HDR video plane (Linux); passthrough on Windows and Linux whatever the output, which says nothing there of the
+     * formats it takes undecoded; and the total memory, which a large Buffer Size is warned against. Detected when first
+     * read.
      */
     private val deviceFeatures by lazy {
         (
             displayMatching?.features()
-                ?: DeviceFeatures(hardwareDecoding = true, hdr = isLinux && WaylandSession.compositorDescribesHdr, matchFrameRate = false, audioPassthrough = isLinux)
+                ?: DeviceFeatures(hdr = isLinux && WaylandSession.compositorDescribesHdr, audioPassthrough = isLinux)
             ).copy(memoryBytes = DesktopMemory.totalBytes())
     }
 
@@ -584,7 +584,7 @@ private class DesktopApp(
     private val placement = if (isWindows && (test == null || test.windowPlacement)) WindowsWindowPlacement(window) else null
 
     /** The image caches go before the process's memory grows past 1.5 GiB (1 GiB minimized). */
-    private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, DesktopMemory::residentBytes, ImageMemory::bytes, ImageMemory::evict)
+    private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, ::residentMemoryBytes, ImageMemory::bytes, ImageMemory::evict)
 
     /**
      * The product's root, whose start prepares the app from here on, while the splash still shows ([HeldUiThread]);

@@ -306,21 +306,7 @@ struct DetailTvPage: View {
             if !state.cast.isEmpty {
                 DetailCastRow(cast: state.cast, store: store, navigate: navigate)
             }
-            if !state.extras.isEmpty {
-                DetailExtrasRow(extras: state.extras, store: store, menu: menu)
-            }
-            ForEach(state.related, id: \.id) { hub in
-                HubShelf(
-                    hub: hub,
-                    onOpen: { card in if let route = store.relatedRoute(cardId: card.id) { navigate(route) } },
-                    onMenu: { card in
-                        if let item = store.relatedItem(cardId: card.id) {
-                            menu.open(item: item, place: store.menuPlace, extras: [], playTrailer: nil, onRow: [])
-                        }
-                    },
-                    onViewAll: { if let route = store.relatedHubRoute(hubId: hub.id) { navigate(route) } }
-                )
-            }
+            DetailSupplements(state: state, store: store, menu: menu, navigate: navigate)
         }
         .environment(\.dimens.screenPadding, sides)
     }

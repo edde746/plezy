@@ -2607,7 +2607,6 @@
     "menu": {
       "audio": "Hang",
       "subtitles": "Feliratok",
-      "moreSubtitles": "További feliratok",
       "reset": "Visszaállítás",
       "subtitleDelayEarlier": "Felirat késleltetése: korábban",
       "subtitleDelayLater": "Felirat késleltetése: később",
@@ -2625,7 +2624,6 @@
       "second": "Második felirat",
       "showAsSecond": "Megjelenítés második feliratként",
       "removeSecond": "Második felirat eltávolítása",
-      "otherLanguage": "Egyéb",
       "mono": "Monó",
       "stereo": "Sztereó",
       "channels": {

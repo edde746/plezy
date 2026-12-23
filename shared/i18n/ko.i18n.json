@@ -2568,7 +2568,6 @@
     "menu": {
       "audio": "오디오",
       "subtitles": "자막",
-      "moreSubtitles": "더 많은 자막",
       "reset": "재설정",
       "subtitleDelayEarlier": "자막 싱크: 빠르게",
       "subtitleDelayLater": "자막 싱크: 느리게",
@@ -2586,7 +2585,6 @@
       "second": "두 번째 자막",
       "showAsSecond": "두 번째 자막으로 표시",
       "removeSecond": "두 번째 자막 제거",
-      "otherLanguage": "기타",
       "mono": "모노",
       "stereo": "스테레오",
       "channels": {

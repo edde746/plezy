@@ -2630,7 +2630,6 @@
     "menu": {
       "audio": "Zvuk",
       "subtitles": "Titulky",
-      "moreSubtitles": "Další titulky",
       "reset": "Obnovit výchozí",
       "subtitleDelayEarlier": "Zpoždění titulků: dříve",
       "subtitleDelayLater": "Zpoždění titulků: později",
@@ -2648,7 +2647,6 @@
       "second": "Druhé titulky",
       "showAsSecond": "Zobrazit jako druhé titulky",
       "removeSecond": "Odebrat druhé titulky",
-      "otherLanguage": "Jiné",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

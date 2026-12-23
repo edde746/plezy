@@ -33,8 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +46,7 @@ import com.edde746.plezy.presentation.player.FileInfoGrid
 import com.edde746.plezy.presentation.player.FileInfoSections
 import com.edde746.plezy.presentation.player.FileInfoVersion
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.TimedToast
 import com.edde746.plezy.ui.components.use24HourClock
 import dev.edde746.focus.isFocusVisible
@@ -67,7 +66,7 @@ import com.edde746.plezy.ui.theme.PlezyColors
 internal fun FileInfoContent(info: MediaFileInfo, title: String, probe: String, modifier: Modifier = Modifier) {
     val clock = use24HourClock()
     val page = remember(info, title, clock) { FileInfoSections.page(info, title, clock) }
-    val clipboard = LocalClipboardManager.current
+    val platform = LocalPlezyPlatform.current
     var copied by remember { mutableStateOf(false) }
     Box(modifier) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -78,7 +77,7 @@ internal fun FileInfoContent(info: MediaFileInfo, title: String, probe: String, 
             page.versions.forEachIndexed { versionIndex, version ->
                 if (versionIndex > 0) Spacer(Modifier.height(20.dp))
                 VersionBlock(version, versionIndex, probe) { path ->
-                    clipboard.setText(AnnotatedString(path))
+                    platform.setClipboardText(path)
                     copied = true
                 }
             }

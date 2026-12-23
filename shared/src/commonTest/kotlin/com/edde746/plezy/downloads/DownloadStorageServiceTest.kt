@@ -436,12 +436,6 @@ class DownloadStorageServiceTest {
     }
 
     @Test
-    fun seasonComponentsUseTheSeasonIndexForItsNumber() {
-        val season = MediaItem(id = "season-3", backend = BackendKind.PLEX, kind = MediaKind.SEASON, title = "Season 3", grandparentTitle = "Show A", year = 2019, index = 3)
-        assertEquals(listOf("TV Shows", "Show A (2019)", "Season 03"), storage().getSeasonSafPathComponents(season))
-    }
-
-    @Test
     fun anExplicitShowYearOverridesTheEpisodeYearForTheShowFolder() {
         val episode = episode("Year Mismatch", 2010, season = 2, number = 1, title = "Title")
         assertEquals(listOf("TV Shows", "Year Mismatch (2008)", "Season 02"), storage().getEpisodeSafPathComponents(episode, showYear = 2008))

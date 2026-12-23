@@ -213,7 +213,6 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
     val trackPicks = mutableListOf<Pair<TrackKind, Long?>>()
     val secondSubtitlePicks = mutableListOf<Long?>()
     val autoPlayNext = mutableListOf<Boolean>()
-    val addedSubtitles = mutableListOf<String>()
 
     /** The live seeks asked for ([seekLive]): seconds behind the live edge. */
     val liveSeeks = mutableListOf<Double>()
@@ -240,10 +239,6 @@ class FakeSession(title: String = "Big Buck Bunny") : PlayerSession {
 
     override fun onSecondSubtitleSelected(id: Long?) {
         secondSubtitlePicks += id
-    }
-
-    override fun addSubtitle(url: String) {
-        addedSubtitles += url
     }
 
     override fun setAutoPlayNext(enabled: Boolean) {

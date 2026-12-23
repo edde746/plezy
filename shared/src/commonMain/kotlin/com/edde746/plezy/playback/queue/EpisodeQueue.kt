@@ -1,15 +1,11 @@
 package com.edde746.plezy.playback.queue
 
-import com.edde746.plezy.backend.AudioTrackPreference
-import com.edde746.plezy.backend.SubtitlePreference
-import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.jellyfin.JellyfinClient
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LocalPlayQueue
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.formatQueueItemSubtitle
@@ -42,41 +38,6 @@ data class AdjacentEpisodes(
 
         /** The queue could not be built or read. */
         val FAILED = AdjacentEpisodes(nextStatus = QueueNavigationStatus.FAILED)
-    }
-}
-
-/**
- * What moves on with the viewer to the next or previous item: the playing version by its signature (another item
- * lists its versions in its own order), the quality, and the audio and subtitle choices. With
- * `follow_server_track_selections` on, no track choice moves on and the server's selection plays.
- */
-data class EpisodeCarry(
-    val versionSignature: String? = null,
-    val quality: TranscodeQualityPreset? = null,
-    val audio: AudioTrackPreference? = null,
-    val subtitle: SubtitlePreference? = null,
-    val secondarySubtitle: SubtitlePreference? = null,
-) {
-    companion object {
-        /**
-         * The carry from the item playing [versions]'s [versionIndex] at [quality]; [audio], [subtitle] and
-         * [secondarySubtitle] are the session's preferences, dropped when [followServerTrackSelections].
-         */
-        fun of(
-            versions: List<MediaVersion>,
-            versionIndex: Int,
-            quality: TranscodeQualityPreset?,
-            audio: AudioTrackPreference?,
-            subtitle: SubtitlePreference?,
-            secondarySubtitle: SubtitlePreference?,
-            followServerTrackSelections: Boolean,
-        ): EpisodeCarry = EpisodeCarry(
-            versionSignature = versions.getOrNull(versionIndex)?.signature,
-            quality = quality,
-            audio = audio.takeUnless { followServerTrackSelections },
-            subtitle = subtitle.takeUnless { followServerTrackSelections },
-            secondarySubtitle = secondarySubtitle.takeUnless { followServerTrackSelections },
-        )
     }
 }
 

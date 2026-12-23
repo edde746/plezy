@@ -156,6 +156,45 @@ struct TrackDragHandle: View {
             .accessibilityIdentifier(id)
     }
 }
+
+/// A playlist's Edit, Done in Edit mode, in the Mac window's toolbar (an audio or a video playlist's).
+struct PlaylistEditToolbar: ToolbarContent {
+    let editing: Bool
+    let id: String
+    let onEdit: (Bool) -> Void
+
+    var body: some ToolbarContent {
+        // The window toolbar's trailing end, past Back (macOS 26 lines its items up after Back).
+        if #available(macOS 26, *) {
+            ToolbarSpacer(.flexible)
+            ToolbarItem { toggle }
+        } else {
+            ToolbarItem(placement: .primaryAction) { toggle }
+        }
+    }
+
+    private var toggle: some View {
+        Button(editing ? T.shared.common.doneEditing : T.shared.common.edit) { onEdit(!editing) }
+            // Escape is Done: with no view focused (keyboard navigation off) the page's own Escape (`backAction`)
+            // never runs, and the window's Back would leave the page in Edit mode.
+            .keyboardShortcut(editing ? .cancelAction : nil)
+            .accessibilityIdentifier(id)
+    }
+}
+
+extension View {
+    /// A row of a playlist in Edit mode, at `index` of `keys` (none outside it): a row dragged by its handle
+    /// (`TrackDragHandle`) onto this one takes its place.
+    func takesDraggedRow(
+        at index: Int, of keys: @autoclosure @escaping () -> [String], onMove: @escaping (Int32, Int32) -> Void
+    ) -> some View {
+        dropDestination(for: String.self) { dropped, _ in
+            guard let key = dropped.first, let from = keys().firstIndex(of: key), from != index else { return false }
+            onMove(Int32(from), Int32(index))
+            return true
+        }
+    }
+}
 #endif
 
 /// A row's × (a track row's, a playlist entry's in Edit mode): the glyph alone at rest, on the focused surface on
@@ -271,6 +310,15 @@ struct PlaylistEditButton: View {
 #endif
 
 extension View {
+    /// A playlist's row as move mode moves it: tinted and ringed in the accent.
+    func movingRowLook(_ moving: Bool, cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background(moving ? Palette.primary.opacity(0.2) : .clear, in: shape)
+            .overlay {
+                if moving { shape.strokeBorder(Palette.primary, lineWidth: 2.5) }
+            }
+    }
+
     /// `focused(_:equals:)` where `focus` is given (a row's key in its list's focus, a page's Play), else the view as is.
     @ViewBuilder
     func optionalFocus(_ focus: (binding: FocusState<String?>.Binding, key: String)?) -> some View {

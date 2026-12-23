@@ -46,9 +46,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -441,21 +439,9 @@ private fun RecentRoomRow(room: RecentRoomUi, labels: RecentRoomActionsUi, index
 }
 
 /** The room, laid out by [WatchRoomContent]: its controls copy with the clipboard and say so in [toasts]. */
-@Suppress("DEPRECATION")
 @Composable
 private fun Room(room: WatchRoomUi, actions: WatchScreenActions, toasts: WatchToasts, wide: Boolean, first: FocusRequester) {
-    val clipboard = LocalClipboardManager.current
-    val current by rememberUpdatedState(actions)
-    val roomActions = remember(clipboard, toasts) {
-        RoomActions(
-            execute = { current.execute(it) },
-            copy = { text, done ->
-                clipboard.setText(AnnotatedString(text))
-                toasts.show(done)
-            },
-        )
-    }
-    WatchRoomContent(room, roomActions, wide, qrSize(), firstFocus = first)
+    WatchRoomContent(room, rememberRoomActions(toasts, actions::execute), wide, qrSize(), firstFocus = first)
 }
 
 /**

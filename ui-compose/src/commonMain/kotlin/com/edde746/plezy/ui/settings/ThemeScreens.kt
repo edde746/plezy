@@ -51,6 +51,7 @@ import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.presentation.settings.ThemePickerEvent
 import com.edde746.plezy.presentation.settings.ThemePickerPage
 import com.edde746.plezy.presentation.settings.ThemeRowUi
+import com.edde746.plezy.presentation.theme.Hsv
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.ThemeMode
 import com.edde746.plezy.strings.T
@@ -212,7 +213,7 @@ internal fun CustomThemeEditorScreen(app: AppSession, route: Route) {
                             shape = shape,
                             value = slot.hex,
                             selected = index == state.selectedSlot,
-                            leading = { ColorDot(parseHex(slot.hex), 24) },
+                            leading = { ColorDot(Hsv.ofHex(slot.hex).color(), 24) },
                         )
                     }
                 },
@@ -297,7 +298,7 @@ private fun SlotEditor(state: CustomThemeEditorUiState, store: CustomThemeEditor
                 T.themeEditor.fromOtherThemes,
                 null,
                 state.quickSwatches.map { hex ->
-                    MenuChoice(hex, hex.equals(state.hexText, ignoreCase = true), leading = { ColorDot(parseHex(hex), 20) })
+                    MenuChoice(hex, hex.equals(state.hexText, ignoreCase = true), leading = { ColorDot(Hsv.ofHex(hex).color(), 20) })
                 },
                 { store.pickSwatch(state.quickSwatches[it]) },
                 MaterialTheme.shapes.large,

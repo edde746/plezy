@@ -58,12 +58,11 @@ fun LoadingState(modifier: Modifier = Modifier) {
 fun ErrorState(
     message: String,
     modifier: Modifier = Modifier,
-    title: String? = null,
     onRetry: (() -> Unit)? = null,
     retryLabel: String = T.common.retry,
 ) {
     val retryFocus = remember { FocusRequester() }
-    MessageState(icon = PlezyIcons.ErrorOutline, title = title, message = message, modifier = modifier) {
+    MessageState(icon = PlezyIcons.ErrorOutline, title = null, message = message, modifier = modifier) {
         if (onRetry != null) {
             PlezyButton(retryLabel, onRetry, Modifier.focusRequester(retryFocus), style = ButtonStyle.PRIMARY, icon = PlezyIcons.Refresh)
             LaunchedEffect(Unit) { retryFocus.requestFocus() }

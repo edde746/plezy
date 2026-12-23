@@ -53,6 +53,9 @@ class PlezyNavigator(start: NavigationStacks) {
     /** The top screen. */
     val current: Route get() = shownStack.value.last()
 
+    /** The sign-in or the required picker is the bottom of the shown stack: the app isn't entered yet. */
+    val gated: Boolean get() = shownStack.value.first().let { it == Route.SignIn || it == Route.ProfilePicker(required = true) }
+
     /** The destination [back] returns to from another's root: the first the chrome shows. */
     var first: TopLevelDestination = TopLevelDestination.HOME
 
@@ -207,8 +210,11 @@ class PlezyNavigator(start: NavigationStacks) {
         return create().also { forRoute[key] = Retained(it, release) }
     }
 
-    /** What [retain] keeps for [route] under [key], if anything (diagnostics and test reports). */
-    fun retained(route: Route, key: String): Any? = retained[route]?.get(key)?.value
+    /** [retain] for the one store most routes have, under a key of its own. */
+    fun <S : Any> retain(route: Route, create: () -> S, release: (S) -> Unit): S? = retain(route, STORE, create, release)
+
+    /** What [retain] keeps for [route] under [key], if anything. */
+    fun retained(route: Route, key: String = STORE): Any? = retained[route]?.get(key)?.value
 
     /** Calls [listener] with every route that leaves the last stack it was on. */
     fun addRemovalListener(listener: (Route) -> Unit) {
@@ -289,6 +295,9 @@ class PlezyNavigator(start: NavigationStacks) {
     }
 
     private companion object {
+        /** The key of a route's one store. */
+        const val STORE = "store"
+
         /** This stack with [route] on top: pushed, or popped back to where it is (a route is on a stack once). */
         fun List<Route>.opened(route: Route): List<Route> = indexOf(route).let { if (it < 0) this + route else take(it + 1) }
     }

@@ -46,12 +46,11 @@ class StartupChoicesTest {
     private fun startup(
         requested: TranscodeQualityPreset? = null,
         offlineLibraryMode: Boolean = false,
-        live: Boolean = false,
         serverSupportsTranscoding: Boolean = true,
         onCellularOnly: Boolean = false,
         cellularDefault: TranscodeQualityPreset? = null,
         generalDefault: TranscodeQualityPreset = TranscodeQualityPreset.P720_2MBPS,
-    ) = QualityChoice.atStartup(requested, offlineLibraryMode, live, serverSupportsTranscoding, onCellularOnly, cellularDefault, generalDefault)
+    ) = QualityChoice.atStartup(requested, offlineLibraryMode, serverSupportsTranscoding, onCellularOnly, cellularDefault, generalDefault)
 
     @Test
     fun aPerPlayPickWinsAndIsExplicit() {
@@ -76,11 +75,6 @@ class StartupChoicesTest {
     @Test
     fun aServerThatCannotTranscodeStartsAtOriginal() {
         assertEquals(TranscodeQualityPreset.ORIGINAL, startup(serverSupportsTranscoding = false).preset)
-    }
-
-    @Test
-    fun liveTvHonoursTheSavedDefaultWhateverTheServerReports() {
-        assertEquals(TranscodeQualityPreset.P720_2MBPS, startup(live = true, serverSupportsTranscoding = false).preset)
     }
 
     @Test

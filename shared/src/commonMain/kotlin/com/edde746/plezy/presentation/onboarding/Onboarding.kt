@@ -65,9 +65,6 @@ class Onboarding(
         }
     }
 
-    /** The sign-in or the required picker is the bottom of the shown stack: the app isn't entered yet. */
-    val gated: Boolean get() = navigator.backStack.value.first().let { it == Route.SignIn || it == Route.ProfilePicker(required = true) }
-
     override fun open(route: Route) = navigator.navigate(route)
 
     /** Settings' Add connection: for the profile active now, so Borrow is offered and a Plex account attaches to it. */

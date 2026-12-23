@@ -134,8 +134,6 @@ class SyncRuleRepository internal constructor(private val db: Db) {
         episodeCount: Int? = null,
         downloadFilter: SyncRuleFilter? = null,
         enabled: Boolean? = null,
-        includeSpecials: Boolean? = null,
-        mediaIndex: Int? = null,
     ): SyncRule = db.write {
         val queries = q.syncRuleQueries
         val current = queries.selectByKey(expected.globalKey).executeAsOneOrNull()
@@ -144,8 +142,6 @@ class SyncRuleRepository internal constructor(private val db: Db) {
             episodeCount?.toLong() ?: current.episode_count,
             downloadFilter?.id ?: current.download_filter,
             enabled ?: current.enabled,
-            includeSpecials ?: current.include_specials,
-            mediaIndex?.toLong() ?: current.media_index,
             current.id,
         )
         queries.selectByKey(expected.globalKey).executeAsOne().toModel()

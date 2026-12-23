@@ -38,9 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -234,21 +231,6 @@ fun DownloadsContentView(
         val key = tabFocusKey(tab)
         if (memory.focus(key)) memory.focus(key)
     }
-    // The bar control that opened the options gets focus back once they close (after the screen's own restore, which
-    // would put it on the selected tab).
-    var opener by remember { mutableStateOf<String?>(null) }
-    var refocus by remember { mutableStateOf<String?>(null) }
-    val inputMode = LocalInputModeManager.current
-    LaunchedEffect(refocus) {
-        val key = refocus ?: return@LaunchedEffect
-        repeat(3) { withFrameNanos { } }
-        if (inputMode.inputMode == InputMode.Keyboard) memory.focus(key)
-        refocus = null
-    }
-    val open = { page: OptionsPage ->
-        opener = memory.focusedKey
-        optionsPage = page
-    }
     Box(modifier.fillMaxSize()) {
         HeaderScaffold(
             filters = { padding, measuring ->
@@ -256,7 +238,7 @@ fun DownloadsContentView(
                     if (tabState != null) {
                         val tabOptions = optionsOf(tabState.tab)
                         val choices = OptionsChoices(tabOptions?.sortOptions.orEmpty(), tabOptions?.filterDefinitions.orEmpty(), state.libraryFilterValues)
-                        OptionChips(tabState.tab, tabState.options, sorts, choices, memory, measuring, actions) { open(OptionsPage.FILTERS) }
+                        OptionChips(tabState.tab, tabState.options, sorts, choices, memory, measuring, actions) { optionsPage = OptionsPage.FILTERS }
                     }
                 }
             },
@@ -273,7 +255,7 @@ fun DownloadsContentView(
                         PlezyChip(
                             "",
                             selected = tabState.options.hasActiveFilters,
-                            onClick = { open(OptionsPage.ROOT) },
+                            onClick = { optionsPage = OptionsPage.ROOT },
                             leadingIcon = PlezyIcons.Tune,
                             dropdown = true,
                             modifier = Modifier.semantics { contentDescription = state.optionsLabel }.barControl(memory, "options"),
@@ -307,10 +289,7 @@ fun DownloadsContentView(
             OptionsChoices(tabOptions?.sortOptions.orEmpty(), tabOptions?.filterDefinitions.orEmpty(), state.libraryFilterValues),
             start,
             actions,
-        ) {
-            optionsPage = null
-            refocus = opener
-        }
+        ) { optionsPage = null }
     }
 }
 

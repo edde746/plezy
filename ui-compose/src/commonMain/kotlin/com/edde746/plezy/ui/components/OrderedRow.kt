@@ -28,7 +28,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
@@ -81,8 +80,6 @@ fun OrderedRow(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     surfaceModifier: Modifier = Modifier,
-    horizontalPadding: Dp = 12.dp,
-    verticalPadding: Dp = 10.dp,
     contentTitle: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
@@ -118,7 +115,7 @@ fun OrderedRow(
             grows = false,
         ) {
             Row(
-                Modifier.padding(start = horizontalPadding, end = if (more) 4.dp else horizontalPadding, top = verticalPadding, bottom = verticalPadding),
+                Modifier.padding(start = 12.dp, end = if (more) 4.dp else 12.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {

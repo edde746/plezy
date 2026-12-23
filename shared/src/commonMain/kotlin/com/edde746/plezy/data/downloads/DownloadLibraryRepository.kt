@@ -260,34 +260,13 @@ internal class DownloadLibraryRepository(private val db: Db) {
     suspend fun getDownloadsByServerId(serverId: String): List<Downloaded_media> =
         db.read { downloadedMediaQueries.selectMediaByServer(serverId).executeAsList() }
 
-    /**
-     * The downloads of season [seasonKey], of [serverId] only when given. A [clientScopeId] keeps that scope's; with
-     * [filterClientScope] and no scope, only unscoped ones.
-     */
-    suspend fun getEpisodesBySeason(seasonKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByParent(seasonKey).executeAsList() }.filtered(null, serverId, clientScopeId, filterClientScope)
+    /** The downloads below season (or album) [seasonKey] of [serverId]. */
+    suspend fun getEpisodesBySeason(seasonKey: String, serverId: String): List<Downloaded_media> =
+        db.read { downloadedMediaQueries.selectMediaByParent(seasonKey).executeAsList() }.filter { it.server_id == serverId }
 
-    /** The downloads of show [showKey], filtered as [getEpisodesBySeason]. */
-    suspend fun getEpisodesByShow(showKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByGrandparent(showKey).executeAsList() }.filtered(null, serverId, clientScopeId, filterClientScope)
-
-    /** The downloaded tracks of album [albumKey] (tracks only, whatever else shares the key), filtered as [getEpisodesBySeason]. */
-    suspend fun getTracksByAlbum(albumKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByParent(albumKey).executeAsList() }.filtered(TRACK, serverId, clientScopeId, filterClientScope)
-
-    /** The downloaded tracks of artist [artistKey], filtered as [getTracksByAlbum]. */
-    suspend fun getTracksByArtist(artistKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByGrandparent(artistKey).executeAsList() }.filtered(TRACK, serverId, clientScopeId, filterClientScope)
-
-    private fun List<Downloaded_media>.filtered(type: String?, serverId: String?, clientScopeId: String?, filterClientScope: Boolean) = filter { row ->
-        (type == null || row.type == type) &&
-            (serverId.isNullOrBlank() || row.server_id == serverId) &&
-            when {
-                !clientScopeId.isNullOrEmpty() -> row.client_scope_id == clientScopeId
-                filterClientScope -> row.client_scope_id.isNullOrEmpty()
-                else -> true
-            }
-    }
+    /** The downloads below show (or artist) [showKey] of [serverId]. */
+    suspend fun getEpisodesByShow(showKey: String, serverId: String): List<Downloaded_media> =
+        db.read { downloadedMediaQueries.selectMediaByGrandparent(showKey).executeAsList() }.filter { it.server_id == serverId }
 
     /** Whether a download other than [excludingGlobalKey] records [videoFilePath] as one of its files. */
     suspend fun isVideoFilePathRecordedByOtherDownload(videoFilePath: String, excludingGlobalKey: String): Boolean =
@@ -365,11 +344,6 @@ internal class DownloadLibraryRepository(private val db: Db) {
 
     suspend fun getDownloadOwner(profileId: String, globalKey: String): Download_owners? =
         db.read { downloadedMediaQueries.selectOwner(profileId, globalKey).executeAsOneOrNull() }
-
-    /** Removes every owner row and sync rule link, marking every rule's links as not built yet. */
-    suspend fun clearAllDownloadOwners() {
-        db.write { clearOwners() }
-    }
 
     private fun Tx.clearOwners() {
         val m = q.downloadedMediaQueries
@@ -498,17 +472,9 @@ internal class DownloadLibraryRepository(private val db: Db) {
      */
     suspend fun detachDownloadsForLogout() {
         db.write {
-            transferPlexDownloads { false }
+            transferPlexDownloads()
             clearOwners()
         }
-    }
-
-    /**
-     * The Plex half of [detachDownloadsForLogout] on its own, owners kept: every Plex download moves to its server's
-     * transfer scope with its sanitized metadata. [isPlexServer] names further servers known to be Plex (a live client).
-     */
-    suspend fun preparePlexMetadataForLogoutTransfer(isPlexServer: (String) -> Boolean) {
-        db.write { transferPlexDownloads(isPlexServer) }
     }
 
     /** Moves [profileId]'s Plex downloads in a transfer scope into its own scope ([adoptLegacyDownloadsForProfile]'s last step). */
@@ -517,7 +483,7 @@ internal class DownloadLibraryRepository(private val db: Db) {
         db.write { adoptTransferredPlexMetadata(profileId) }
     }
 
-    private fun Tx.transferPlexDownloads(isPlexServer: (String) -> Boolean) {
+    private fun Tx.transferPlexDownloads() {
         val m = q.downloadedMediaQueries
         val connections = m.selectConnectionIdentities().executeAsList()
         val validity = OwnerValidity(m.selectLocalProfileIds().executeAsList().toSet(), connections.mapTo(mutableSetOf()) { it.id })
@@ -529,7 +495,7 @@ internal class DownloadLibraryRepository(private val db: Db) {
             val isPlex = rowScope != null ||
                 row.client_scope_id?.let(PlexTransferScopeId::tryParse) != null ||
                 owners.any { it.backend == PLEX || it.client_scope_id?.let(PlexProfileScopeId::tryParse) != null } ||
-                row.server_id in plexServers || isPlexServer(row.server_id)
+                row.server_id in plexServers
             if (!isPlex) continue
             val server = ServerId(row.server_id)
             val sources = linkedSetOf<String>()
@@ -632,7 +598,6 @@ internal class DownloadLibraryRepository(private val db: Db) {
     }
 
     private companion object {
-        const val TRACK = "track"
         const val PLEX = "plex"
         const val JELLYFIN = "jellyfin"
         const val EMBY = "emby"

@@ -214,9 +214,16 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
         const val LIBRARY_ORDER = "library_order"
         const val HIDDEN_LIBRARIES = "hidden_libraries"
         private const val LIBRARY_PREFIX = "library_"
+
+        /** The library settings with one value a profile, each kept as JSON. */
+        val JSON_KEYS = setOf(LIBRARY_FILTERS, LIBRARY_ORDER, HIDDEN_LIBRARIES)
         private const val TAG = "settings"
 
         fun filtersKey(sectionId: String?) = if (sectionId == null) LIBRARY_FILTERS else LibraryPreference.FILTERS.prefix + sectionId
+
+        /** Whether the library setting [key] is kept as JSON (a list or a map) rather than as text. */
+        fun isJson(key: String): Boolean =
+            key in JSON_KEYS || key.startsWith(LibraryPreference.FILTERS.prefix) || key.startsWith(LibraryPreference.SORT.prefix)
 
         /**
          * Whether [value] reads as a setting of the profile library [key], as the reads decode it (a filter selection
@@ -240,7 +247,7 @@ class LibraryPrefs internal constructor(private val db: Db) : LibraryPreferences
          * [value], or the JSON a string holds: Plezy's earlier releases kept these lists and maps as JSON in a string,
          * which an import may have kept as it was.
          */
-        private fun unwrapped(value: JsonElement): JsonElement {
+        fun unwrapped(value: JsonElement): JsonElement {
             if (value !is JsonPrimitive || !value.isString) return value
             val inner = try {
                 settingsJson.parseToJsonElement(value.content)

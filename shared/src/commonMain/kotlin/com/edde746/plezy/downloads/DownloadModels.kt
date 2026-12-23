@@ -52,15 +52,13 @@ data class DownloadProgress(
 }
 
 /**
- * How far deleting [globalKey] (a single item, or a season, show, album or artist with its downloaded leaves) has got:
- * [currentItem] of [totalItems] leaves.
+ * How far deleting the download [globalKey] has got: [currentItem] of [totalItems] items.
  */
 data class DeletionProgress(
     val globalKey: String,
     val itemTitle: String,
     val currentItem: Int,
     val totalItems: Int,
-    val currentOperation: String? = null,
 ) {
     val progressPercent: Double get() = if (totalItems > 0) currentItem.toDouble() / totalItems else 0.0
 

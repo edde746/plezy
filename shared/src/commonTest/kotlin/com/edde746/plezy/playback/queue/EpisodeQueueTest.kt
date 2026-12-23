@@ -1,9 +1,6 @@
 package com.edde746.plezy.playback.queue
 
-import com.edde746.plezy.backend.AudioTrackPreference
 import com.edde746.plezy.backend.MediaBackend
-import com.edde746.plezy.backend.SubtitlePreference
-import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LocalPlayQueue
 import com.edde746.plezy.model.MediaBrowserDialect
@@ -735,33 +732,12 @@ class EpisodeQueueTest {
         assertEquals(AdjacentEpisodes.FAILED, EpisodeQueue.offlineAdjacent(downloaded("gone", 1, "/g.mkv"), episodes, SpecialsOrdering.SPECIALS_LAST))
     }
 
-    // Previous and the carry to another item.
+    // Previous.
 
     @Test
     fun previousRestartsOnlyPastThreeSeconds() {
         assertFalse(shouldRestartBeforePreviousItem(0.0))
         assertFalse(shouldRestartBeforePreviousItem(3.0))
         assertTrue(shouldRestartBeforePreviousItem(3.001))
-    }
-
-    @Test
-    fun theCarryKeepsTheVersionBySignatureAndDropsTracksWhenFollowingTheServer() {
-        val versions = listOf(MediaVersion("a", videoResolution = "1080", videoCodec = "h264"), MediaVersion("b", videoResolution = "4k", videoCodec = "hevc"))
-        val audio = AudioTrackPreference(language = "ja")
-        val subtitle = SubtitlePreference.Off
-
-        val carried = EpisodeCarry.of(versions, 1, TranscodeQualityPreset.entries.last(), audio, subtitle, null, followServerTrackSelections = false)
-        assertEquals(versions[1].signature, carried.versionSignature)
-        assertEquals(TranscodeQualityPreset.entries.last(), carried.quality)
-        assertEquals(audio, carried.audio)
-        assertEquals(subtitle, carried.subtitle)
-
-        val following = EpisodeCarry.of(versions, 1, null, audio, subtitle, subtitle, followServerTrackSelections = true)
-        assertEquals(versions[1].signature, following.versionSignature)
-        assertNull(following.audio)
-        assertNull(following.subtitle)
-        assertNull(following.secondarySubtitle)
-
-        assertNull(EpisodeCarry.of(versions, 5, null, null, null, null, followServerTrackSelections = false).versionSignature)
     }
 }

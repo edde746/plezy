@@ -14,6 +14,7 @@ import coil3.intercept.Interceptor
 import coil3.request.ErrorResult
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
+import coil3.request.crossfade
 import com.edde746.plezy.ui.image.SizedArtwork
 import org.jetbrains.skia.Bitmap
 import kotlin.math.roundToInt
@@ -30,7 +31,8 @@ private val COLOURS = mapOf(RED_ART to 0xFFFF0000.toInt(), GREEN_ART to 0xFF00FF
 
 /**
  * Makes Coil's singleton loader (until [SingletonImageLoader.reset]) load [RED_ART], [GREEN_ART] and [BLUE_ART] as
- * their colours and fail every other image, noting each artwork path asked for in [requested].
+ * their colours and fail every other image, noting each artwork path asked for in [requested]. It fades images in by
+ * default, as the app's loader does.
  */
 internal fun colourImages(requested: MutableList<String>) {
     val loader = object : Interceptor {
@@ -45,7 +47,7 @@ internal fun colourImages(requested: MutableList<String>) {
             return SuccessResult(bitmap.asImage(), chain.request, DataSource.NETWORK)
         }
     }
-    SingletonImageLoader.setUnsafe(ImageLoader.Builder(PlatformContext.INSTANCE).components { add(loader) }.build())
+    SingletonImageLoader.setUnsafe(ImageLoader.Builder(PlatformContext.INSTANCE).components { add(loader) }.crossfade(true).build())
 }
 
 /** The colour drawn at ([x], [y]) dp: `red`, `green` or `blue` where that channel stands out, else `none`. */

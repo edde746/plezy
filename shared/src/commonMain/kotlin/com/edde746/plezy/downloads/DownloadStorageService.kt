@@ -256,11 +256,10 @@ class DownloadStorageService(
     fun getMovieVideoPath(movie: MediaItem, extension: String): String =
         LocalPath.join(getMovieDirectory(movie), getMovieSafFileName(movie, extension))
 
-    /** `<downloads>/TV Shows/<Show> (<Year>)`; [showYear] is the show's premiere year (an episode's year can differ). */
-    fun getShowDirectory(metadata: MediaItem, showYear: Int? = null): String =
-        downloadsSubdirectory(getShowSafPathComponents(metadata, showYear))
-
-    /** The season directory of an episode ([MediaItem.parentIndex] is its season). */
+    /**
+     * The season directory of an episode ([MediaItem.parentIndex] is its season); [showYear] is the show's premiere
+     * year (an episode's year can differ).
+     */
     fun getSeasonDirectory(metadata: MediaItem, showYear: Int? = null): String =
         downloadsSubdirectory(getEpisodeSafPathComponents(metadata, showYear))
 
@@ -362,10 +361,6 @@ class DownloadStorageService(
 
     fun getShowSafPathComponents(metadata: MediaItem, showYear: Int? = null): List<String> =
         listOf("TV Shows", showFolderName(metadata, showYear))
-
-    /** A season's own components: its number is [MediaItem.index]. */
-    fun getSeasonSafPathComponents(season: MediaItem, showYear: Int? = null): List<String> =
-        listOf("TV Shows", showFolderName(season, showYear), "Season ${pad(season.index ?: 0)}")
 
     /** `["Music", "<Album artist>", "<Album>"]`, `Unknown Artist`/`Unknown Album` when missing or emptied. */
     fun getTrackSafPathComponents(track: MediaItem): List<String> {

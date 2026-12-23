@@ -80,7 +80,6 @@ class ErrorFlowTest {
         assertFalse(state.showsPlaybackControls)
         assertNull(state.menu)
         dispatch(PlayerCommand.OpenMenu(PlayerMenu.OPTIONS))
-        dispatch(PlayerCommand.OpenSubtitleLanguage("en"))
         press(InputKey.MENU)
         advance(30.seconds)
         assertNull(state.menu, "no menu opens over the error")

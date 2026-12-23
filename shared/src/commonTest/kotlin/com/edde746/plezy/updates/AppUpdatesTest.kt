@@ -124,7 +124,7 @@ class AppUpdatesTest {
 
     @Test
     fun `a manual check that finds no newer release returns null`() = runTest {
-        val updates = updates { release("""{"tag_name":"v1.0.0","html_url":"https://example.com","published_at":"2026-01-01"}""") }
+        val updates = updates { release("""{"tag_name":"v1.0.0","html_url":"https://example.com"}""") }
 
         assertNull(updates.checkNow())
     }
@@ -160,7 +160,7 @@ class AppUpdatesTest {
         lateinit var seen: HttpRequestData
         val updates = updates { request ->
             seen = request
-            release("""{"tag_name":"v1.2.0","html_url":"https://github.com/edde746/plezy/releases/tag/1.2.0","name":"Plezy 1.2","body":"- fixes","published_at":"2026-10-01T10:00:00Z"}""")
+            release("""{"tag_name":"v1.2.0","html_url":"https://github.com/edde746/plezy/releases/tag/1.2.0","body":"- fixes"}""")
         }
 
         val update = updates.checkNow()
@@ -172,29 +172,26 @@ class AppUpdatesTest {
                 currentVersion = "1.0.0",
                 latestVersion = "1.2.0",
                 releaseUrl = "https://github.com/edde746/plezy/releases/tag/1.2.0",
-                releaseName = "Plezy 1.2",
                 releaseNotes = "- fixes",
-                publishedAt = "2026-10-01T10:00:00Z",
             ),
             update,
         )
     }
 
     @Test
-    fun `a release without a name or notes is offered as its version`() = runTest {
-        val updates = updates { release("""{"tag_name":"2.0.0","html_url":"https://example.com/2.0.0","published_at":"2026-10-01"}""") }
+    fun `a release without notes is offered`() = runTest {
+        val updates = updates { release("""{"tag_name":"2.0.0","html_url":"https://example.com/2.0.0"}""") }
 
         val update = assertNotNull(updates.checkNow())
 
         assertEquals("2.0.0", update.latestVersion)
-        assertEquals("Version 2.0.0", update.releaseName)
         assertEquals("", update.releaseNotes)
     }
 
     @Test
     fun `a skipped release is not offered but a later one is`() = runTest {
         var tag = "v1.1.0"
-        val updates = updates { release("""{"tag_name":"$tag","html_url":"https://example.com","published_at":"2026-10-01"}""") }
+        val updates = updates { release("""{"tag_name":"$tag","html_url":"https://example.com"}""") }
         updates.skip("1.1.0").join()
 
         assertNull(updates.checkNow())
@@ -205,7 +202,7 @@ class AppUpdatesTest {
     @Test
     fun `the launch check runs only for the GitHub updater with the setting on`() = runTest {
         val newer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
-            { release("""{"tag_name":"v1.1.0","html_url":"https://example.com","published_at":"2026-10-01"}""") }
+            { release("""{"tag_name":"v1.1.0","html_url":"https://example.com"}""") }
 
         assertNull(updates(Updater.NATIVE, newer).releaseAtLaunch())
         assertNull(updates(Updater.NONE, newer).releaseAtLaunch())
@@ -224,7 +221,7 @@ class AppUpdatesTest {
     @Test
     fun `the launch check hands the updater of the platform or the release on`() = runTest {
         val newer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData =
-            { release("""{"tag_name":"v1.1.0","html_url":"https://example.com","published_at":"2026-10-01"}""") }
+            { release("""{"tag_name":"v1.1.0","html_url":"https://example.com"}""") }
         val events = mutableListOf<String>()
         val native = { events += "native" }
         val offer = { update: ReleaseUpdate -> events += "offer ${update.latestVersion}" }

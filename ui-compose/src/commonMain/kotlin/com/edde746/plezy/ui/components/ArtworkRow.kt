@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,7 +34,7 @@ import com.edde746.plezy.presentation.layout.ListRowLayout
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.adaptive.largeFontScale
-import com.edde746.plezy.ui.onboarding.OnboardingMarks
+import com.edde746.plezy.ui.ratings.BackendLogo
 import com.edde746.plezy.ui.ratings.RatingBadge
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.contentDirection
@@ -84,10 +82,10 @@ val RowInset = 12.dp
  * row's artwork width) beside its title (two lines, a link to its detail), metadata line ([MediaCardUi.listMetadata]),
  * subtitle ([MediaCardUi.listSubtitle], its season a link) and summary (more lines at a roomier
  * library [density]); at a large font scale the text goes under the artwork, whole ([ArtworkRow]). The row is one
- * focusable element ([PlezySurface], a row of a list: its fill alone shows focus, no growth) in [rowShape]
- * ([groupShape] in a group). With [source] it says where the item lives after [backend]'s mark ([SourceLine]), a wide
- * row giving up a summary line for it. [onClick] opens it; [onLongClick] is its menu (a long press, a held Select, a right click
- * or the Menu key, [menuGestures]). Screen readers hear [label] (its title by default) with its state ([cardState]).
+ * focusable element ([PlezySurface], a row of a list: its fill alone shows focus, no growth). With [source] it says
+ * where the item lives after [backend]'s mark ([SourceLine]), a wide row giving up a summary line for it. [onClick] opens
+ * it; [onLongClick] is its menu (a long press, a held Select, a right click or the Menu key, [menuGestures]). Screen
+ * readers hear [label] (its title by default) with its state ([cardState]).
  */
 @Composable
 fun MediaRow(
@@ -97,7 +95,6 @@ fun MediaRow(
     shape: CardShape = item.shape,
     density: Int = 3,
     onLongClick: (() -> Unit)? = null,
-    rowShape: Shape = MaterialTheme.shapes.medium,
     source: String? = null,
     backend: BackendKind? = null,
     label: String = item.title,
@@ -112,7 +109,7 @@ fun MediaRow(
                 if (state != null) stateDescription = state
             }
             .then(if (onLongClick != null) Modifier.menuGestures(onLongClick) else Modifier),
-        shape = rowShape,
+        shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
         onLongClick = onLongClick,
         grows = false,
@@ -192,7 +189,7 @@ fun rowArtworkWidth(shape: CardShape): Dp {
 fun SourceLine(backend: BackendKind, text: String) {
     val tint = PlezyColors.MutedContent
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(OnboardingMarks.backend(backend), contentDescription = null, Modifier.size(14.dp), tint = tint)
+        BackendLogo(backend, size = 14.dp, tint = tint)
         Text(text, style = MaterialTheme.typography.bodySmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

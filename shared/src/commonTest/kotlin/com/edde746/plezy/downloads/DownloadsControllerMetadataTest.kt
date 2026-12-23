@@ -329,9 +329,8 @@ class DownloadsControllerMetadataTest {
         val transferScope = PlexTransferScopeId.of(srv).value
         val scopeB = plexScope("profile-b")
         dms.pinPlex(plexScope("profile-old-co-owner"), "Preserved download", viewCount = 1, viewOffset = 12000)
-        val h = controller(dms, "profile-a")
 
-        h.controller.detachDownloadsForLogout()
+        dms.library.detachDownloadsForLogout()
 
         assertEquals(transferScope, dms.library.getDownloadedMedia(key)?.client_scope_id)
         assertTrue(dms.library.getValidDownloadOwnersForKey(key).isEmpty())
@@ -365,11 +364,9 @@ class DownloadsControllerMetadataTest {
         dms.data.db.write { q.downloadedMediaQueries.setClientScope(null, key) }
         val transferScope = PlexTransferScopeId.of(srv).value
         dms.pinPlex(plexScope("profile-b"), "Legacy owner snapshot", viewCount = 1, viewOffset = 4000)
-        val h = controller(dms, "profile-a")
 
-        h.manager.preparePlexMetadataForLogoutTransfer()
+        dms.library.detachDownloadsForLogout()
 
-        assertTrue(dms.library.getValidDownloadOwnersForKey(key).isNotEmpty())
         assertEquals(transferScope, dms.library.getDownloadedMedia(key)?.client_scope_id)
         val transferred = assertNotNull(dms.plexCache.getMetadata(transferScope, "123"))
         assertEquals("Legacy owner snapshot", transferred.title)

@@ -268,7 +268,6 @@ internal class SessionRig(
         trackers = trackers,
         trackerMarks = null,
         videoSessions = videoSessions,
-        sleepTimer = null,
         reportScope = scope.backgroundScope,
         sidecars = SidecarFetcher(subtitleHttp, { subtitleDirectory }, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),
         playbackAllowed = { allowed && allows() },

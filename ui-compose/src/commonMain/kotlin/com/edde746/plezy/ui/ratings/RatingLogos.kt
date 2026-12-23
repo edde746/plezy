@@ -78,9 +78,9 @@ fun RatingBadge(badge: InlineRatingBadge, mark: Dp, style: TextStyle, color: Col
     }
 }
 
-/** [service]'s mark, [size] square, in [tint]: a rating sheet's row, a Services list's entry. */
+/** [service]'s mark, [size] square, in the content colour: a rating sheet's row, a Services list's entry. */
 @Composable
-fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp = 20.dp, tint: Color = LocalContentColor.current) {
+fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp = 20.dp) {
     val mark = when (service) {
         TrackerService.TRAKT -> RatingLogos.Trakt
         TrackerService.SIMKL -> RatingLogos.Simkl
@@ -88,18 +88,13 @@ fun TrackerLogo(service: TrackerService, modifier: Modifier = Modifier, size: Dp
         TrackerService.MYANIMELIST -> RatingLogos.MyAnimeList
         TrackerService.ANILIST -> RatingLogos.AniList
     }
-    TintedMark(mark, modifier.size(size), tint)
+    TintedMark(mark, modifier.size(size), LocalContentColor.current)
 }
 
 /** [backend]'s mark (Plex's chevron, Jellyfin's, Emby's), [size] square, in [tint]. */
 @Composable
 fun BackendLogo(backend: BackendKind, modifier: Modifier = Modifier, size: Dp = 16.dp, tint: Color = LocalContentColor.current) {
-    val mark = when (backend) {
-        BackendKind.PLEX -> RatingLogos.Plex
-        BackendKind.JELLYFIN -> RatingLogos.Jellyfin
-        BackendKind.EMBY -> RatingLogos.Emby
-    }
-    TintedMark(mark, modifier.size(size), tint)
+    TintedMark(RatingLogos.backend(backend), modifier.size(size), tint)
 }
 
 @Composable
@@ -571,6 +566,13 @@ internal object RatingLogos {
                 "M9.223 7.367c.091.038 7.951 4.608 7.957 4.627.003.013-1.781 1.056-3.965 2.32a999.898 999.898 0 01-3.996 2.307" +
                 "c-.019.006-.026-1.266-.026-4.629 0-3.7.007-4.634.03-4.625Z",
         )
+    }
+
+    /** [kind]'s mark, of the content colour alone. */
+    fun backend(kind: BackendKind): Mark = when (kind) {
+        BackendKind.PLEX -> Plex
+        BackendKind.JELLYFIN -> Jellyfin
+        BackendKind.EMBY -> Emby
     }
 }
 

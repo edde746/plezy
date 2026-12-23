@@ -2610,7 +2610,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Untertitel",
-      "moreSubtitles": "Weitere Untertitel",
       "reset": "Zurücksetzen",
       "subtitleDelayEarlier": "Untertitelversatz: früher",
       "subtitleDelayLater": "Untertitelversatz: später",
@@ -2628,7 +2627,6 @@
       "second": "Zweite Untertitel",
       "showAsSecond": "Als zweite Untertitel anzeigen",
       "removeSecond": "Zweite Untertitel entfernen",
-      "otherLanguage": "Andere",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

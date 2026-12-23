@@ -24,30 +24,13 @@ internal class DownloadFileDeleter(
     private val storage: DownloadStorageService,
     private val safStorage: SafStorageOperations,
     private val metadata: DownloadMetadataScopes,
-    private val ledger: SafGrantLedger,
     private val files: LocalFiles,
-    private val emitDeletionProgress: (DeletionProgress) -> Unit,
 ) {
-    /** The downloaded leaves of a container (season, show, album, artist), loaded once; null for a leaf. */
-    suspend fun containerChildren(item: MediaItem, serverId: ServerId): List<Downloaded_media>? = when (item.kind) {
-        MediaKind.SEASON -> database.getEpisodesBySeason(item.id, serverId.value)
-        MediaKind.SHOW -> database.getEpisodesByShow(item.id, serverId.value)
-        MediaKind.ALBUM -> database.getTracksByAlbum(item.id, serverId.value)
-        MediaKind.ARTIST -> database.getTracksByArtist(item.id, serverId.value)
-        else -> null
-    }
-
     /**
-     * Deletes the files of [ratingKey] from the loaded [record], [item] and container [children]. Throws when a media
-     * file stays: the caller keeps the record so a retry finds it.
+     * Deletes the files of [ratingKey] from the loaded [record] and [item]. Throws when a media file stays: the caller
+     * keeps the record so a retry finds it.
      */
-    suspend fun deleteMediaFiles(
-        serverId: ServerId,
-        ratingKey: String,
-        record: Downloaded_media?,
-        item: MediaItem?,
-        children: List<Downloaded_media>? = null,
-    ) {
+    suspend fun deleteMediaFiles(serverId: ServerId, ratingKey: String, record: Downloaded_media?, item: MediaItem?) {
         run deletion@{
             val scopeId = record?.client_scope_id
             if (item == null) {
@@ -60,27 +43,16 @@ internal class DownloadFileDeleter(
             }
             when (item.kind) {
                 MediaKind.EPISODE -> deleteEpisodeFiles(item, record, serverId, scopeId)
-                MediaKind.SEASON, MediaKind.SHOW -> deleteEpisodeContainerFiles(item, serverId, children.orEmpty(), scopeId)
                 MediaKind.MOVIE -> deleteMovieFiles(item, record, serverId, scopeId)
                 // A track deletes from its row: the stored path covers every layout, and the album and artist folders
                 // go once empty.
                 MediaKind.TRACK -> if (record != null) deleteTrackByRecord(record)
-                MediaKind.ALBUM, MediaKind.ARTIST -> deleteLeavesInContainer(
-                    leaves = children.orEmpty(),
-                    serverId = serverId,
-                    clientScopeId = scopeId,
-                    containerKey = item.id,
-                    containerTitle = item.displayTitle,
-                    leafNoun = "track",
-                ) { track, _ -> deleteTrackByRecord(track) }
                 else -> if (record != null) deleteByFilePath(record, deleteThumb = false)
             }
         }
         // Scrub previews live in the artwork folder by item, whatever the download's layout.
         guarded("Error deleting scrub previews", warn = true) {
-            for (key in listOf(ratingKey) + children.orEmpty().map { it.rating_key }) {
-                if (files.deleteRecursively(storage.getScrubPreviewsDirectory(serverId, key))) Log.i(TAG) { "Deleted scrub previews of $key" }
-            }
+            if (files.deleteRecursively(storage.getScrubPreviewsDirectory(serverId, ratingKey))) Log.i(TAG) { "Deleted scrub previews of $ratingKey" }
         }
     }
 
@@ -128,16 +100,10 @@ internal class DownloadFileDeleter(
     }
 
     /**
-     * Deletes [ratingKey]'s chapter thumbnails no other download on the server uses. [batchRatingKeys] are rows deleted
-     * in the same operation: they neither keep thumbnails nor, missing from the cache, hold all of them back. Any other
-     * row whose references are unknown keeps every candidate.
+     * Deletes [ratingKey]'s chapter thumbnails no other download on the server uses. A row whose references are unknown
+     * keeps every candidate.
      */
-    private suspend fun deleteChapterThumbnails(
-        serverId: ServerId,
-        ratingKey: String,
-        clientScopeId: String?,
-        batchRatingKeys: Set<String> = emptySet(),
-    ) {
+    private suspend fun deleteChapterThumbnails(serverId: ServerId, ratingKey: String, clientScopeId: String?) {
         guarded("Error deleting chapter thumbnails for $ratingKey", warn = true) {
             val record = database.getDownloadedMedia(buildGlobalKey(serverId, ratingKey))
             val thumbPaths = chapterThumbPaths(serverId, ratingKey, clientScopeId ?: record?.client_scope_id)
@@ -147,7 +113,7 @@ internal class DownloadFileDeleter(
             }
             val inUse = mutableSetOf<String>()
             for (item in database.getDownloadsByServerId(serverId.value)) {
-                if (item.rating_key == ratingKey || item.rating_key in batchRatingKeys) continue
+                if (item.rating_key == ratingKey) continue
                 val paths = chapterThumbPaths(serverId, item.rating_key, item.client_scope_id)
                 if (paths == null) {
                     Log.d(TAG) { "Retaining chapter thumbnails for $ratingKey: references of ${item.rating_key} unknown (not cached)" }
@@ -170,7 +136,7 @@ internal class DownloadFileDeleter(
         }
     }
 
-    // Episodes, seasons, shows
+    // Episodes
 
     private suspend fun deleteEpisodeFiles(episode: MediaItem, record: Downloaded_media?, serverId: ServerId, clientScopeId: String?) {
         deleteChapterThumbnails(serverId, episode.id, clientScopeId)
@@ -179,56 +145,6 @@ internal class DownloadFileDeleter(
         val showYear = episode.grandparentId?.let { metadata.lookup(serverId, it, clientScopeId) }?.year
         val folders = listOf(storage.getEpisodeSafPathComponents(episode, showYear), storage.getShowSafPathComponents(episode, showYear))
         deleteEmptySafDirsInOrder(folders.map { safStorage.getChild(base, it)?.uri })
-    }
-
-    private suspend fun deleteEpisodeContainerFiles(container: MediaItem, serverId: ServerId, episodes: List<Downloaded_media>, clientScopeId: String?) {
-        val isSeason = container.kind == MediaKind.SEASON
-        val label = if (isSeason) "season" else "show"
-        // The season folder sits under the show's year-qualified folder: resolve it before any episode row goes.
-        val showYear = if (isSeason) container.parentId?.let { metadata.lookup(serverId, it, clientScopeId) }?.year else null
-        Log.d(TAG) { "Deleting ${episodes.size} episodes in $label ${container.id}" }
-        deleteEpisodesInCollection(episodes, serverId, clientScopeId, container.id, container.displayTitle)
-        if (isSeason) deleteSeasonStorageDirectory(container, showYear) else pruneStorageDirectory(storage.getShowSafPathComponents(container, null))
-    }
-
-    private suspend fun deleteEpisodesInCollection(
-        episodes: List<Downloaded_media>,
-        serverId: ServerId,
-        clientScopeId: String?,
-        parentKey: String,
-        parentTitle: String,
-    ) {
-        // Every row of this batch, the container's included, is about to go: none of them retains chapter thumbnails.
-        val batchRatingKeys = buildSet {
-            add(parentKey)
-            episodes.forEach { add(it.rating_key) }
-        }
-        deleteLeavesInContainer(episodes, serverId, clientScopeId, parentKey, parentTitle, "episode") { episode, scopeId ->
-            deleteChapterThumbnails(serverId, episode.rating_key, scopeId, batchRatingKeys)
-            deleteByFilePath(episode)
-        }
-    }
-
-    /** Deletes each leaf of a container: progress under the container's key, its files, its cached rows, its row. */
-    private suspend fun deleteLeavesInContainer(
-        leaves: List<Downloaded_media>,
-        serverId: ServerId,
-        clientScopeId: String?,
-        containerKey: String,
-        containerTitle: String,
-        leafNoun: String,
-        deleteFiles: suspend (Downloaded_media, String?) -> Unit,
-    ) {
-        val containerGlobalKey = buildGlobalKey(serverId, containerKey)
-        leaves.forEachIndexed { i, leaf ->
-            val scopeId = leaf.client_scope_id ?: clientScopeId
-            emitDeletionProgress(
-                DeletionProgress(containerGlobalKey, containerTitle, i + 1, leaves.size, "Deleting $leafNoun ${i + 1} of ${leaves.size}"),
-            )
-            deleteFiles(leaf, scopeId)
-            metadata.deleteForItemByServer(serverId, leaf.rating_key, scopeId)
-            ledger.deleteDownloadRowAndRelease(buildGlobalKey(serverId, leaf.rating_key))
-        }
     }
 
     /** A track's files from its row; the album cover blob stays while another track of the server uses it. */
@@ -260,35 +176,6 @@ internal class DownloadFileDeleter(
         }
         val dir = LocalPath.join(storage.getDownloadsDirectory(), *components.toTypedArray())
         if (pruneEmptySubdirectories(dir)) cleanupEmptyParentDirectories(dir)
-    }
-
-    private suspend fun deleteSeasonStorageDirectory(season: MediaItem, showYear: Int?) {
-        pruneStorageDirectory(storage.getSeasonSafPathComponents(season, showYear))
-        // The show folder goes too once the season leaves it empty.
-        if (storage.isUsingSaf) {
-            val base = storage.safBaseUri ?: return
-            deleteEmptySafDirsInOrder(listOf(safStorage.getChild(base, storage.getShowSafPathComponents(season, showYear))?.uri))
-            return
-        }
-        cleanupShowDirectory(season, showYear)
-    }
-
-    private suspend fun cleanupShowDirectory(item: MediaItem, showYear: Int?) {
-        val showKey = item.grandparentId ?: item.parentId ?: item.id
-        deleteDirectoryIfUnused(storage.getShowDirectory(item, showYear), "show", { database.getEpisodesByShow(showKey) }, item.globalKey)
-    }
-
-    /** Deletes [dir] once empty and no row but [excludingGlobalKey] of [remainingRows] still writes into it. */
-    private suspend fun deleteDirectoryIfUnused(
-        dir: String,
-        label: String,
-        remainingRows: suspend () -> List<Downloaded_media>,
-        excludingGlobalKey: String,
-    ): Boolean {
-        if (!files.isDirectory(dir) || files.list(dir).isNotEmpty()) return false
-        if (remainingRows().any { it.global_key != excludingGlobalKey }) return false
-        files.deleteIfExists(dir, "empty $label directory")
-        return true
     }
 
     // Shared helpers

@@ -122,9 +122,8 @@ val CardShape.aspectRatio: Float get() = aspect.toFloat()
  * (a tap, a click, Select), [onLongClick] is its menu: a long press, a held Select, a right click or the Menu key
  * ([menuGestures]). Screen readers take that element alone: named by the title, its state the caption, the progress or
  * "watched", the unwatched count and the quality labels ([cardState]), then [position] (where it sits in a grid: "Row 2
- * of 5, column 3 of 4"); the text under it is hidden from them. Without [caption] the card is the artwork alone; on TV
- * the room stays and the focused card alone shows its caption, so the row keeps its height as the focus moves. Under a
- * remote or a keyboard, the focused card's title scrolls when it is cut short ([CardLabel]).
+ * of 5, column 3 of 4"); the text under it is hidden from them. Under a remote or a keyboard, the focused card's title
+ * scrolls when it is cut short ([CardLabel]).
  */
 @Composable
 fun PosterCard(
@@ -134,7 +133,6 @@ fun PosterCard(
     shape: CardShape = item.shape,
     onLongClick: (() -> Unit)? = null,
     width: Dp = rowCardWidth(shape),
-    caption: Boolean = true,
     position: String? = null,
     titleLines: Int = 1,
 ) {
@@ -178,12 +176,9 @@ fun PosterCard(
             // The card's clip above (around its click, so the press ripple is rounded) already clips the artwork.
             clip = false,
         )
-        if (!caption && !tv) return@Column
         // On TV the focused artwork grows over the gap: the caption stays clear of it.
         Spacer(Modifier.height(if (tv) 10.dp else 6.dp))
         val lines = if (largeFontScale()) 2 else 1
-        // A TV card without its caption keeps the room, shown while focused.
-        val shown = caption || focus.value
         val cardText = LocalCardText.current ?: rememberCardText()
         val titleStyle = cardText.titleStyle
         val captionStyle = cardText.captionStyle
@@ -192,7 +187,6 @@ fun PosterCard(
         if (links && LocalOpenRoute.current != null && !isFocusVisible()) {
             // Links under a pointer or a touch; the text under the artwork is hidden from screen readers: one cleared
             // node, not one per line.
-            val alpha = if (shown) Modifier else Modifier.alpha(0f)
             // The title's reserved lines as room under the caption (a one-line title keeps its caption close), behind.
             Box(Modifier.clearAndSetSemantics {}) {
                 Column(Modifier.alpha(0f)) {
@@ -200,8 +194,8 @@ fun PosterCard(
                     Text("", style = captionStyle, minLines = lines)
                 }
                 Column {
-                    DetailLinkText(item.title, item.titleLink, titleStyle, LocalContentColor.current, alpha, maxOf(lines, titleLines), minLines = lines)
-                    LinkedLine(captionText, item.captionLink, captionStyle, PlezyColors.TextMuted, alpha, lines)
+                    DetailLinkText(item.title, item.titleLink, titleStyle, LocalContentColor.current, maxLines = maxOf(lines, titleLines), minLines = lines)
+                    LinkedLine(captionText, item.captionLink, captionStyle, PlezyColors.TextMuted, maxLines = lines)
                 }
             }
         } else {
@@ -210,7 +204,6 @@ fun PosterCard(
                     LabelLine(item.title, titleStyle, LocalContentColor.current, maxOf(lines, titleLines)),
                     LabelLine(captionText, captionStyle, PlezyColors.TextMuted, lines, item.captionLink?.prefix),
                 ),
-                shown,
                 focused = { focus.value },
             )
         }
@@ -298,7 +291,6 @@ internal data class LabelLine(val text: String, val style: TextStyle, val color:
  * A card's [lines] (its title over its caption) laid out and drawn as a column of [Text]s at its start would (each cut
  * short with an ellipsis, its lines reserved), by one element with no semantics: no layout node and no semantics node
  * per line, which a grid lays out, and an accessibility service walks, for every card it brings in as it scrolls.
- * Drawn while [shown]; the room stays either way.
  *
  * While [focused] (read here alone, so a focus move recomposes no more than the two labels) and the focus shows
  * ([isFocusVisible]: a remote's or a keyboard's, not a pointer's or a touch's), a title on one line that is cut short
@@ -306,10 +298,10 @@ internal data class LabelLine(val text: String, val style: TextStyle, val color:
  * until the marquee actually starts avoids tearing down and re-measuring the label on every focus move.
  */
 @Composable
-internal fun CardLabel(lines: List<LabelLine>, shown: Boolean, focused: () -> Boolean = { false }) {
+internal fun CardLabel(lines: List<LabelLine>, focused: () -> Boolean = { false }) {
     val text = LocalCardText.current ?: rememberCardText()
     val overflows = remember { mutableStateOf(false) }
-    val canScroll = shown && lines.first().lines == 1 && focused() && isFocusVisible() && overflows.value
+    val canScroll = lines.first().lines == 1 && focused() && isFocusVisible() && overflows.value
     val waited = if (canScroll) {
         produceState(false, lines.first().text) {
             delay(MARQUEE_DELAY_MILLIS)
@@ -320,10 +312,10 @@ internal fun CardLabel(lines: List<LabelLine>, shown: Boolean, focused: () -> Bo
     }
     val scrolls = if (waited) !LocalPlezyPlatform.current.reducedMotion else false
     if (!scrolls) {
-        Spacer(CardLabelElement(lines, text, shown, overflows))
+        Spacer(CardLabelElement(lines, text, overflows))
     } else {
         Box(Modifier.clearAndSetSemantics {}) {
-            Spacer(CardLabelElement(lines, text, shown = true, overflows, hidesTitle = true))
+            Spacer(CardLabelElement(lines, text, overflows, hidesTitle = true))
             val title = lines.first()
             Text(
                 title.text,
@@ -402,19 +394,17 @@ internal fun rememberCardText(): CardText {
 private data class CardLabelElement(
     val lines: List<LabelLine>,
     val text: CardText,
-    val shown: Boolean,
     val overflows: MutableState<Boolean>? = null,
     val hidesTitle: Boolean = false,
 ) : ModifierNodeElement<CardLabelNode>() {
-    override fun create() = CardLabelNode(lines, text, shown, overflows, hidesTitle)
+    override fun create() = CardLabelNode(lines, text, overflows, hidesTitle)
 
-    override fun update(node: CardLabelNode) = node.update(lines, text, shown, overflows, hidesTitle)
+    override fun update(node: CardLabelNode) = node.update(lines, text, overflows, hidesTitle)
 }
 
 private class CardLabelNode(
     private var lines: List<LabelLine>,
     private var text: CardText,
-    private var shown: Boolean,
     private var overflows: MutableState<Boolean>?,
     private var hidesTitle: Boolean,
 ) : Modifier.Node(),
@@ -423,15 +413,14 @@ private class CardLabelNode(
     private var laid: List<LaidLine> = emptyList()
     private var tops = IntArray(0)
 
-    fun update(lines: List<LabelLine>, text: CardText, shown: Boolean, overflows: MutableState<Boolean>?, hidesTitle: Boolean) {
+    fun update(lines: List<LabelLine>, text: CardText, overflows: MutableState<Boolean>?, hidesTitle: Boolean) {
         if (lines != this.lines || text !== this.text || overflows !== this.overflows) {
             this.lines = lines
             this.text = text
             this.overflows = overflows
             invalidateMeasurement()
         }
-        if (shown != this.shown || hidesTitle != this.hidesTitle) {
-            this.shown = shown
+        if (hidesTitle != this.hidesTitle) {
             this.hidesTitle = hidesTitle
             invalidateDraw()
         }
@@ -475,7 +464,6 @@ private class CardLabelNode(
     }
 
     override fun ContentDrawScope.draw() {
-        if (!shown) return
         val rtl = layoutDirection == LayoutDirection.Rtl
         laid.forEachIndexed { i, line ->
             if (i == 0 && hidesTitle) return@forEachIndexed
@@ -554,11 +542,11 @@ fun ArtworkProgress(progress: Float, modifier: Modifier = Modifier) {
  * its style ([BlankLine]), so the cards that take its place are as tall. Takes no focus.
  */
 @Composable
-fun BlankCard(shape: CardShape, modifier: Modifier = Modifier, width: Dp = rowCardWidth(shape)) {
+fun BlankCard(shape: CardShape, modifier: Modifier = Modifier) {
     val fill = PlezyColors.SurfaceHigh
     val tv = LocalPlezyDimens.current.focusGrows
     val lines = if (largeFontScale()) 2 else 1
-    Column(modifier.width(width)) {
+    Column(modifier.width(rowCardWidth(shape))) {
         Box(Modifier.fillMaxWidth().aspectRatio(shape.aspectRatio).background(fill, MaterialTheme.shapes.medium))
         Spacer(Modifier.height(if (tv) 10.dp else 6.dp))
         BlankLine(MaterialTheme.typography.titleSmall, lines, 0.7f, 12.dp)

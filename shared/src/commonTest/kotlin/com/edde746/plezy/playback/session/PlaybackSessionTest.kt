@@ -1229,13 +1229,13 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun closingHandsTheLastStoppedReportToTheVideoRegistry() = runTest {
+    fun aStopWaitsForTheLastStoppedReportOfAClosedPlayer() = runTest {
         with(rig()) {
             play(movie())
             open(600.0)
             backend.reports.clear()
             session.close()
-            val stop = async(start = CoroutineStart.UNDISPATCHED) { videoSessions.shutdownVideo() }
+            val stop = async(start = CoroutineStart.UNDISPATCHED) { videoSessions.awaitRetirements() }
             assertFalse(stop.isCompleted, "a stop waits for the stopped report")
             idle()
             assertTrue(stop.isCompleted)
