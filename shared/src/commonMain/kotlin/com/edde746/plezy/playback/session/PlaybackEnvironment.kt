@@ -23,7 +23,7 @@ import kotlin.time.Clock
 
 /**
  * What every [PlaybackSession] of one app session shares: the servers and how a play resolves on them, the queue, the
- * reports' destinations, the trackers, the one-video-at-a-time registry. Built once per signed-in
+ * reports' destinations, the trackers, the sessions that ended ([VideoSessions]). Built once per signed-in
  * app session; each playback takes it with its own engine.
  *
  * @param serverStatus each server's online state as it changes ([com.edde746.plezy.servers.MultiServerManager.statusUpdates]):

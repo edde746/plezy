@@ -706,8 +706,8 @@ internal class PlaybackController(
      * any earlier playback's.
      */
     suspend fun shutdownVideo() {
-        stopPlayback(replaced = false)?.join()
-        videoSessions.shutdownVideo()
+        stopPlayback(replaced = false)
+        awaitEnded()
         liveReleases.coroutineContext.job.children.toList().joinAll()
     }
 

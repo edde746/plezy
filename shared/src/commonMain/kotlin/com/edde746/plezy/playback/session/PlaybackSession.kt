@@ -123,8 +123,7 @@ import kotlin.time.Duration.Companion.seconds
  *   starts. The file loads with the server's headers at the resume point ([resolveOpenResumePosition]: the request's
  *   position, the start for a shuffle that starts episodes over, the server's offset). The startup quality is the
  *   request's, else the saved default (the cellular one on a metered network) ([StartupQuality.atStartup]); a
- *   download may replace a default, never a quality picked here. Before the engine opens anything the session
- *   registers as the app's one video ([VideoSessions]).
+ *   download may replace a default, never a quality picked here.
  * - Tracks: the server's subtitle catalog is resolved before the open ([PlaybackSubtitleResolver]), its sidecars are
  *   fetched to this device ([SidecarFetcher]) and added to the file as they come while it opens and plays (one that
  *   fails or times out is left out), and a [TrackManager] picks the engine's tracks once listed, keeps the viewer's
@@ -251,9 +250,6 @@ class PlaybackSession(
     /** The video given back in the background ([suspendInBackground]), until [restoreAfterBackground]. */
     private var suspended: Suspended? = null
 
-    /** The last reports and the engine's release after [close]. */
-    private var retirement: Deferred<Unit>? = null
-
     /** The last target whose file showed a frame: what [retry] restores after a switch away from it failed. */
     private var workingTarget: Target? = null
 
@@ -290,7 +286,6 @@ class PlaybackSession(
     /** The server's probe of the stream waiting for data ([followStall]); null while it doesn't wait. */
     private var stallProbe: Job? = null
     private var fatal = false
-    private var registered = false
     private var queueJoined = false
     private var closed = false
 
@@ -323,9 +318,8 @@ class PlaybackSession(
         scope.launch { followServers() }
     }
 
-    /** Plays [request]; an item playing in this session is reported stopped and left first, then it resolves. */
+    /** Plays [request] in a session that has opened nothing yet: another item opens in place ([reload]). */
     fun start(request: PlayRequest.Item) = start(request) {
-        leaveFile(stoppedReport = true)
         val found = Found.of(request, env)
         val playIds = ids
         withContext(env.requests) { prepared(request, env, playIds, found) }
@@ -345,7 +339,6 @@ class PlaybackSession(
         workingTarget = null
         mutablePlayingKey.value = request.globalKey
         val item = request.item
-        mutableInfo.value.scrubPreview?.dispose()
         mutableInfo.value = SessionInfo(
             title = item?.let(::titleOf).orEmpty(),
             subtitle = item?.let(::subtitleOf),
@@ -366,15 +359,11 @@ class PlaybackSession(
         when (prepared) {
             Prepared.Unavailable -> fail(PlaybackFailure.Server(PlaybackFailureReason.SERVER_UNAVAILABLE, T.messages.errorLoading(T.messages.serverUnavailableForProfile)))
             is Prepared.Failed -> {
-                if (prepared.startup != null) {
-                    quality = prepared.startup
-                    register()
-                }
+                prepared.startup?.let { quality = it }
                 failStart(prepared.error)
             }
             is Prepared.Ready -> {
                 quality = prepared.startup
-                register()
                 noFile(prepared.target, prepared.context)?.let { return fail(it) }
                 val options = settle(prepared.context)
                 // A watch-together room starts the file itself, once everyone is ready.
@@ -386,13 +375,6 @@ class PlaybackSession(
     private suspend fun resolve(target: Target, offline: Boolean, downloadOutranksQuality: Boolean): PlaybackContext {
         val client = env.resolver.playbackClient(target.item.serverId?.let(::ServerId), offline)
         return resolveSource(env, ids, target, client, offline, downloadOutranksQuality, audioPreference?.toPreference(), subtitlePreference?.toPreference())
-    }
-
-    /** Registers as the app's video, once: stopping it from outside closes the session. */
-    private fun register() {
-        if (registered) return
-        registered = true
-        env.videoSessions.register(this, shutdown = { close() })
     }
 
     // Opening
@@ -1526,8 +1508,7 @@ class PlaybackSession(
             tracker?.dispose()
             stops.joinAll()
         }
-        this.retirement = retirement
-        env.videoSessions.unregister(this, retirement)
+        env.videoSessions.retire(retirement)
         scope.cancel()
         output.release()
     }
@@ -1967,23 +1948,6 @@ class PlaybackSession(
     private fun restart(block: suspend CoroutineScope.() -> Unit) {
         attempt?.cancel()
         attempt = scope.launch(block = block)
-    }
-
-    /** Leaves the file playing before another starts: its stopped report, trackers. */
-    private suspend fun leaveFile(stoppedReport: Boolean) {
-        val file = file ?: return
-        trackStop(trackedNow(file))
-        if (stoppedReport) tracker?.sendStoppedProgressOnce(currentItemSeconds().seconds)
-        tracker?.dispose()
-        tracker = null
-        trackManager?.dispose()
-        trackManager = null
-        file.cancelSidecarFetches()
-        file.rollback?.let(::release)
-        file.rollback = null
-        this.file = null
-        current = null
-        trackPlayer.reset()
     }
 
     private suspend fun plexSelect(plex: PlexClient, partId: Int, type: TrackType, streamId: Int): Boolean = when (type) {
