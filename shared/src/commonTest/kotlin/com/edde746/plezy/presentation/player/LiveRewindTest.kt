@@ -101,6 +101,24 @@ class LiveRewindTest {
     }
 
     @Test
+    fun goToLivePlaysFromAPauseAndASeekToTheEdgeKeepsIt() = liveTest {
+        joined()
+        dispatch(PlayerCommand.Pause)
+        advance(5.seconds)
+        dispatch(PlayerCommand.SeekBy(30.0))
+        dispatch(PlayerCommand.SeekToFraction(1.0))
+        assertEquals(true, engine.paused.last(), "a seek to the edge")
+
+        dispatch(PlayerCommand.GoToLive)
+        assertEquals(false, engine.paused.last(), "at the edge already, nothing opens again: it plays on")
+
+        host.playbackAllowed = false
+        dispatch(PlayerCommand.Pause)
+        dispatch(PlayerCommand.GoToLive)
+        assertEquals(true, engine.paused.last(), "a car that forbids video")
+    }
+
+    @Test
     fun aSeekPastEitherEndOfTheWindowStopsThere() = liveTest {
         joined()
         dispatch(PlayerCommand.SeekBy(30.0))

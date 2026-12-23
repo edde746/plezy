@@ -333,6 +333,36 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aMoveInTheWindowAndASubtitleKeepAPause() = runTest {
+        val rig = Rig(this)
+        val finnish = MediaSubtitleTrack(id = 5, languageCode = "fin", selected = false, forced = false)
+        rig.sessions["ch-1"] = rig.fake("ch-1", CaptureBuffer(NOW - 600.0, 0.0, 600.0), subtitles = listOf(finnish))
+        rig.session
+        rig.engine.open(0.0)
+        runCurrent()
+        rig.session.engine.setPaused(true)
+
+        rig.session.seekLive(120.0)
+        rig.advance(300.milliseconds)
+        assertEquals(2, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "a rewind")
+        rig.engine.open(0.0)
+        runCurrent()
+
+        rig.session.selectSourceTrack(TrackKind.SUBTITLE, 5)
+        runCurrent()
+        assertEquals(3, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "a subtitle")
+        rig.engine.open(0.0)
+        runCurrent()
+
+        rig.session.seekLive(0.0)
+        runCurrent()
+        assertEquals(4, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "a move to the edge")
+    }
+
+    @Test
     fun aZapNamesTheChannelTunedToFromThePressOn() = runTest {
         val rig = Rig(this)
         rig.session
