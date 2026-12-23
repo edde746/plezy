@@ -458,6 +458,7 @@ private struct ArtworkPickerSheet: View {
                         .accessibilityIdentifier("metadata.artwork.url")
                     #if !os(tvOS)
                     Button(state.uploadLabel, systemImage: "square.and.arrow.up") {
+                        reading?.cancel()
                         unreadable = false
                         importing = true
                     }
@@ -487,12 +488,10 @@ private struct ArtworkPickerSheet: View {
         #if !os(tvOS)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return unreadable = true }
-            reading?.cancel()
-            unreadable = false
             reading = Task {
                 let data = await importedData(url)
                 if Task.isCancelled { return }
-                guard let data else { return unreadable = true }
+                guard let data, !data.isEmpty else { return unreadable = true }
                 store.upload(bytes: data.kotlinBytes, fileName: url.lastPathComponent)
             }
         }
