@@ -1216,8 +1216,12 @@ private fun RepeatButton(
                         delay(RepeatMillis)
                     }
                 }
-                waitForUpOrCancellation(PointerEventPass.Initial)
-                job.cancel()
+                // Also when the button turns off under the press, at the end of the range, which cancels this block.
+                try {
+                    waitForUpOrCancellation(PointerEventPass.Initial)
+                } finally {
+                    job.cancel()
+                }
             }
         },
         probe = probe,
