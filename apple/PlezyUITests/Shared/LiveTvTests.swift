@@ -400,16 +400,10 @@ final class LiveTvTests: PlezyUITestCase {
     /// rule starts no recording, and one no rule records yet, so that Recordings lists its rule alone under its title.
     func testEditRule() throws {
         let api = try JellyfinApi(server: Self.testServer)
-        let show = try api.claimSeriesToRecord()
+        try api.deleteLeftRules()
+        let show = try api.seriesToRecord()
         let rulesBefore = try api.seriesTimers().map(\.id)
-        let added: @Sendable () throws -> [JellyfinApi.SeriesTimer] = {
-            try api.seriesTimers().filter { !rulesBefore.contains($0.id) && $0.name == show }
-        }
-        addTeardownBlock {
-            XCTAssertNoThrow(try added().forEach { try api.deleteSeriesTimer($0.id) }, "the rule deleted")
-            // One left keeps its claim, by which a later run deletes it.
-            if try added().isEmpty { try api.releaseSeries(show) } else { XCTFail("a rule is left on the server") }
-        }
+        let added = { try api.seriesTimers().filter { !rulesBefore.contains($0.id) && $0.name == show } }
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv", "--dev-open-show-schedule", show])
         let record = require("livetv.schedule.record", timeout: 90, "Record show in the schedule of \(show)")
         // The airings come in and take focus.
@@ -457,6 +451,8 @@ final class LiveTvTests: PlezyUITestCase {
         saveRecordOptions()
         _ = waitUntil(20, every: 1) { (try? added().first) != nil }
         guard let rule = try added().first else { return fail("no series rule on the server") }
+        try api.noteMadeRule(rule.id)
+        addTeardownBlock { XCTAssertNoThrow(try api.deleteMadeRule(rule.id), "the rule deleted") }
         XCTAssertEqual(rule.name, show, "the rule records the show")
 
         // Back to Live TV, its Recordings tab: the rule.
@@ -522,26 +518,21 @@ final class LiveTvTests: PlezyUITestCase {
         throw XCTSkip("the guide's later airings are reached by taps here; the stores' tests cover the waits")
         #else
         let api = try JellyfinApi(server: Self.testServer)
-        let timersBefore = try api.timers()
-        let rulesBefore = try api.seriesTimers().map(\.id)
-        addTeardownBlock {
-            XCTAssertNoThrow(try api.timers().filter { !timersBefore.contains($0) }.forEach { try api.deleteTimer($0) }, "the recording cancelled")
-            XCTAssertNoThrow(try api.seriesTimers().filter { !rulesBefore.contains($0.id) }.forEach { try api.deleteSeriesTimer($0.id) }, "the rule deleted")
-        }
+        let row = JellyfinApi.device
         guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
         launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "live_tv"])
         require("livetv.guide.channel.0", timeout: 90, "the guide's channels")
-        let programs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'livetv.guide.program.0.'"))
+        let programs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "livetv.guide.program.\(row)."))
         if !programs.firstMatch.exists(within: 30) { fail("the guide's programs") }
-        // An airing of the first channel still to start, clear of the channel column: its details offer Watch Channel
+        // An airing of this device's channel still to start, clear of the channel column: its details offer Watch Channel
         // and Record (one on now offers Play, and its recording would start at once and leave a file on the server; one
         // that ended offers no Record). A block past the window's edge can't be asked whether it is hittable.
         let channelEnd = element("livetv.guide.channel.0").frame.maxX
         let window = app.windows.firstMatch.frame
-        let inView = Array((0..<16).lazy.map { self.element("livetv.guide.program.0.\($0)") }
+        let inView = Array((0..<16).lazy.map { self.element("livetv.guide.program.\(row).\($0)") }
             .filter { $0.exists && $0.frame.minX >= channelEnd - 1 && window.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) && $0.isHittable })
         let details = element("livetv.details")
         var later = false
@@ -555,6 +546,11 @@ final class LiveTvTests: PlezyUITestCase {
             }
         }
         guard later else { return fail("an airing still to start in view") }
+        let show = text(element("livetv.details.title"))
+        let timersBefore = try api.timers(of: show)
+        addTeardownBlock {
+            XCTAssertNoThrow(try api.timers(of: show).filter { !timersBefore.contains($0) }.forEach { try api.deleteTimer($0) }, "the recording cancelled")
+        }
         let record = require("livetv.details.action.record", timeout: 10, "Record on a later airing")
         // The sheet's presentation animation.
         Thread.sleep(forTimeInterval: 1)
@@ -960,48 +956,55 @@ private struct JellyfinApi: Sendable {
         return name
     }
 
-    /// The title of a series on later but not now, which no rule records, claimed for this test's rule: another run at
-    /// the same time takes another. The rules of runs that ended without deleting theirs (their claim is older than a
-    /// test may run) go first.
-    func claimSeriesToRecord() throws -> String {
-        var claims = try seriesClaims()
-        let over = claims.filter { Date().timeIntervalSince1970 - (Double($0.value) ?? 0) > 300 }
-        for rule in try seriesTimers() where over[rule.name] != nil { try deleteSeriesTimer(rule.id) }
-        for name in over.keys { claims[name] = nil }
-        let show = try seriesNotAiringNow(excluding: Set(seriesTimers().map(\.name)).union(claims.keys))
-        claims[show] = String(Date().timeIntervalSince1970)
-        try setSeriesClaims(claims)
-        return show
+    /// The kind of device the test runs on. Runs on different kinds may share the server at the same time: each kind
+    /// records shows and a channel of its own.
+    static var device: Int {
+        #if os(tvOS)
+        3
+        #elseif os(macOS)
+        2
+        #else
+        MainActor.assumeIsolated { UIDevice.current.userInterfaceIdiom == .pad } ? 1 : 0
+        #endif
     }
 
-    func releaseSeries(_ show: String) throws {
-        var claims = try seriesClaims()
-        claims[show] = nil
-        try setSeriesClaims(claims)
+    /// The title of a series on later but not now, which no rule records: one of the two that are this device's.
+    func seriesToRecord() throws -> String {
+        let own = try seriesNames(airing: false).sorted().dropFirst(Self.device * 2).prefix(2)
+        let taken = try seriesNames(airing: true).union(seriesTimers().map(\.name))
+        guard let name = own.first(where: { !taken.contains($0) }) else { throw Failure(description: "each of \(own) is on now or has a rule") }
+        return name
     }
 
-    /// The claimed series' titles, each with when (Unix seconds), in display preferences of the tests' own on the server.
-    private static let claims = "/DisplayPreferences/recorded-series?client=plezy-ui-tests&userId="
-    private static let claimKey = "series:"
+    /// The ids of the rules this kind of device's tests made and haven't deleted yet, each with when (Unix seconds), in
+    /// display preferences of the tests' own on the server.
+    private static let madeRules = "/DisplayPreferences/recording-rules-\(device)?client=plezy-ui-tests&userId="
+    private static let madeRuleKey = "rule:"
 
-    private func seriesClaims() throws -> [String: String] {
-        let all = try call("GET", Self.claims + userId)?["CustomPrefs"] as? [String: Any] ?? [:]
-        return all.reduce(into: [:]) { claims, entry in
-            if entry.key.hasPrefix(Self.claimKey) { claims[String(entry.key.dropFirst(Self.claimKey.count))] = entry.value as? String }
+    /// Notes that the test made the rule `id`, until `deleteMadeRule`.
+    func noteMadeRule(_ id: String) throws {
+        try editMadeRules { $0[Self.madeRuleKey + id] = String(Date().timeIntervalSince1970) }
+    }
+
+    func deleteMadeRule(_ id: String) throws {
+        if try seriesTimers().contains(where: { $0.id == id }) { try deleteSeriesTimer(id) }
+        try editMadeRules { $0[Self.madeRuleKey + id] = nil }
+    }
+
+    /// Deletes the rules of runs that were cut off before they did: made longer ago than a test may run.
+    func deleteLeftRules() throws {
+        for (key, made) in try call("GET", Self.madeRules + userId)?["CustomPrefs"] as? [String: Any] ?? [:] {
+            guard key.hasPrefix(Self.madeRuleKey), let made = (made as? String).flatMap(Double.init) else { continue }
+            if Date().timeIntervalSince1970 - made > 300 { try deleteMadeRule(String(key.dropFirst(Self.madeRuleKey.count))) }
         }
     }
 
-    private func setSeriesClaims(_ claims: [String: String]) throws {
-        var preferences = try call("GET", Self.claims + userId) ?? [:]
-        preferences["CustomPrefs"] = Dictionary(uniqueKeysWithValues: claims.map { (Self.claimKey + $0.key, $0.value) })
-        _ = try Self.call(url, token, "POST", Self.claims + userId, body: preferences)
-    }
-
-    /// The title of a series on later but not now, none of `excluding`.
-    private func seriesNotAiringNow(excluding: Set<String>) throws -> String {
-        let later = try seriesNames(airing: false).subtracting(seriesNames(airing: true)).subtracting(excluding)
-        guard let name = later.max() else { throw Failure(description: "no series on later but not now, none of \(excluding)") }
-        return name
+    private func editMadeRules(_ edit: (inout [String: Any]) -> Void) throws {
+        var preferences = try call("GET", Self.madeRules + userId) ?? [:]
+        var rules = preferences["CustomPrefs"] as? [String: Any] ?? [:]
+        edit(&rules)
+        preferences["CustomPrefs"] = rules
+        _ = try Self.call(url, token, "POST", Self.madeRules + userId, body: preferences)
     }
 
     /// The titles of the series on now (`airing`), else of those still to end.
@@ -1011,10 +1014,10 @@ private struct JellyfinApi: Sendable {
         return Set(items.compactMap { $0["Name"] as? String })
     }
 
-    /// The ids of the account's one-off recordings.
-    func timers() throws -> [String] {
+    /// The ids of the one-off recordings of `name`, not those a rule made.
+    func timers(of name: String) throws -> [String] {
         let items = try call("GET", "/LiveTv/Timers")?["Items"] as? [[String: Any]] ?? []
-        return items.compactMap { $0["Id"] as? String }
+        return items.filter { $0["Name"] as? String == name && ($0["SeriesTimerId"] as? String ?? "").isEmpty }.compactMap { $0["Id"] as? String }
     }
 
     func deleteTimer(_ id: String) throws {
