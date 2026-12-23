@@ -130,7 +130,7 @@ class CastLoopbackTest {
 
     @Test
     fun `a receiver that never answers fails as unreachable rather than as cancelled`() = runBlocking<Unit> {
-        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { silent ->
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { silent ->
             assertFailsWith<IOException> { connectCast(selector, scope, "127.0.0.1", silent.localPort, timeoutMs = 200) }
         }
     }
