@@ -24,7 +24,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #endif
         options()
         #if os(tvOS)
-        panel()
+        if itemHas("chapters") || itemHas("queue") { panel() }
         #else
         if itemHas("chapters") { listSheet("player.chapters", sheet: "player.chapters.sheet", "chapters") }
         if itemHas("queue") { queueSheet(picks: false) }
@@ -954,7 +954,8 @@ final class PlayerSheetsTests: PlezyUITestCase {
     // MARK: - Steps
 
     /// Whether the item played has `part`: `PLEZY_PLAY_LACKS` names those it has none of (`subtitles`, `subtitleSearch`
-    /// for a server without one, `chapters`, `queue`), split at commas.
+    /// for a server without one, `versions` for one without other versions or qualities, `fileInfo`, `chapters`,
+    /// `queue`), split at commas.
     private func itemHas(_ part: String) -> Bool {
         !(ProcessInfo.processInfo.environment["PLEZY_PLAY_LACKS"] ?? "").split(separator: ",").contains(Substring(part))
     }
@@ -1124,13 +1125,16 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #if os(tvOS)
         require("player.menu", timeout: 5, "the options button opens its card")
         shot("options")
-        for (option, name) in [("speed", "speed"), ("versions", "quality"), ("sleepTimer", "sleep timer"), ("fileInfo", "file info")] {
+        for (option, name) in [("speed", "speed"), ("versions", "quality"), ("sleepTimer", "sleep timer"), ("fileInfo", "file info")] where itemHas(option) {
             let id = "player.option.\(option)"
             if !element(id).exists(within: 2) {
                 raiseControls()
                 activate("player.more")
             }
-            guard element(id).exists(within: 3) else { continue }
+            guard element(id).exists(within: 3) else {
+                fail("the options card has no \(option)")
+                continue
+            }
             activate(id)
             // The page's animation and contents settle before the shot.
             sleep(2)
@@ -1143,43 +1147,36 @@ final class PlayerSheetsTests: PlezyUITestCase {
         #else
         shotOfMenu("options")
         dismissMenu()
-        for (label, name) in [("Playback Speed", "speed"), ("Version & Quality", "quality"), ("Sleep Timer", "sleep timer")] {
+        for (option, label, name) in [("speed", "Playback Speed", "speed"), ("versions", "Version & Quality", "quality"), ("sleepTimer", "Sleep Timer", "sleep timer")] where itemHas(option) {
             raiseControls()
             activate("player.more")
-            guard let page = optionalEntry(label) else {
-                dismissMenu()
-                continue
-            }
-            open(page)
+            open(entry(label, "the options menu holds \(label)"))
             // The submenu's opening animation ends before the shot.
             sleep(1)
             shotOfMenu(name)
             dismissMenu()
         }
+        guard itemHas("fileInfo") else { return }
         raiseControls()
         activate("player.more")
-        if let info = optionalEntry("File Info") {
-            pick(info)
-            require("player.fileInfo.sheet", timeout: 5, "File Info opens its sheet")
-            // The sheet's presentation ends before the shot.
-            sleep(2)
-            shot("file info")
-            #if os(iOS)
-            // A path copied says so in a toast at the sheet's bottom edge, not over the fields mid-sheet. (The Mac's copy
-            // would write the host's own pasteboard: there the toast's place is read from the sheet's layout instead.)
-            let path = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.fileInfo.path.'")).firstMatch
-            if path.exists(within: 5) {
-                tap(path)
-                let toast = require("player.fileInfo.copied", timeout: 5, "the toast saying the path was copied")
-                shot("file info path copied")
-                let sheet = element("player.fileInfo.sheet").frame
-                XCTAssertGreaterThan(toast.frame.maxY, sheet.maxY - 100, "the copied toast sits at the sheet's bottom edge (toast \(toast.frame), sheet \(sheet))")
-            }
-            #endif
-            closeSheet("player.fileInfo.sheet")
-        } else {
-            dismissMenu()
+        pick(entry("File Info", "the options menu holds File Info"))
+        require("player.fileInfo.sheet", timeout: 5, "File Info opens its sheet")
+        // The sheet's presentation ends before the shot.
+        sleep(2)
+        shot("file info")
+        #if os(iOS)
+        // A path copied says so in a toast at the sheet's bottom edge, not over the fields mid-sheet. (The Mac's copy
+        // would write the host's own pasteboard: there the toast's place is read from the sheet's layout instead.)
+        let path = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'player.fileInfo.path.'")).firstMatch
+        if path.exists(within: 5) {
+            tap(path)
+            let toast = require("player.fileInfo.copied", timeout: 5, "the toast saying the path was copied")
+            shot("file info path copied")
+            let sheet = element("player.fileInfo.sheet").frame
+            XCTAssertGreaterThan(toast.frame.maxY, sheet.maxY - 100, "the copied toast sits at the sheet's bottom edge (toast \(toast.frame), sheet \(sheet))")
         }
+        #endif
+        closeSheet("player.fileInfo.sheet")
         #endif
     }
 
@@ -1211,18 +1208,18 @@ final class PlayerSheetsTests: PlezyUITestCase {
             // Down from the tab to the chapters' cards, then along to the second.
             XCUIRemote.shared.press(.down)
             let second = "player.menu.item.1"
-            if element(second).exists(within: 2), focus(on: second, at: element(second).frame) {
-                XCUIRemote.shared.press(.select)
-                if !waitUntil(5, { !self.element("player.chapters.panel").exists }) { fail("picking a chapter leaves the panel open") }
-                raiseControls()
-                guard focus(on: transport, at: element(transport).frame) else { return }
-                XCUIRemote.shared.press(.down)
-                _ = element(shown[0]).exists(within: 5)
-                _ = waitUntil(3) { self.element(second).isSelected }
-                // The chapter picked is the current one now (its card selected, its check and bold name).
-                if element(second).exists(within: 3), !element(second).isSelected {
-                    fail("after picking the second chapter it isn't the current one")
-                }
+            guard element(second).exists(within: 2), focus(on: second, at: element(second).frame) else {
+                return fail("the second chapter never took focus: focus on \(focusedId)")
+            }
+            XCUIRemote.shared.press(.select)
+            if !waitUntil(5, { !self.element("player.chapters.panel").exists }) { fail("picking a chapter leaves the panel open") }
+            raiseControls()
+            guard focus(on: transport, at: element(transport).frame) else { return fail("the timeline never took focus after the pick") }
+            XCUIRemote.shared.press(.down)
+            require(shown[0], timeout: 5, "Down from the timeline opens the panel again")
+            // The chapter picked is the current one now (its card selected, its check and bold name).
+            if !waitUntil(5, { self.element(second).exists && self.element(second).isSelected }) {
+                fail("after picking the second chapter it isn't the current one")
             }
         }
         // Up from the tabs closes the panel.
@@ -1260,6 +1257,9 @@ final class PlayerSheetsTests: PlezyUITestCase {
         require(sheet, timeout: 5, "\(button) opens its sheet")
         // The sheet's presentation and its scroll to the current row end before the shot and the frame reads.
         sleep(2)
+        #if os(macOS)
+        requireRowsShown(name)
+        #endif
         shot(name)
         let items = rows()
         guard let current = items.firstIndex(where: \.isSelected) else { return fail("the \(name) sheet marks no row as the current one") }
@@ -1295,6 +1295,9 @@ final class PlayerSheetsTests: PlezyUITestCase {
         require("player.queue.sheet", timeout: 5, "the queue button opens its sheet")
         // The sheet's presentation and its scroll to the current row end before the shot and the frame reads.
         sleep(2)
+        #if os(macOS)
+        requireRowsShown("queue")
+        #endif
         shot("queue")
         let items = rows()
         guard let current = items.firstIndex(where: \.isSelected) else { return fail("the queue marks no item as playing") }
