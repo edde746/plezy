@@ -44,6 +44,7 @@ import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.formatRating
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.browse.hubKey
+import com.edde746.plezy.presentation.browse.showsWatched
 import com.edde746.plezy.presentation.browse.toHubUi
 import com.edde746.plezy.presentation.downloads.DownloadButtonSpec
 import com.edde746.plezy.presentation.metadata.EditedItem
@@ -1545,7 +1546,7 @@ class MediaDetailStore(
                 episode.originallyAvailableAt?.let { formatDate(it, DateLength.LONG) },
                 episode.userRating?.let { "★ ${formatRating(it / 2)}" },
             ) + mediaQualityLabels(episode) + listOfNotNull(mediaSizeLabel(episode)),
-            watched = options.showWatchedIndicators && episode.isWatched && !episode.hasActiveProgress,
+            watched = episode.showsWatched(options),
             progress = if (episode.hasActiveProgress && offset != null && duration != null && duration > 0) {
                 (offset.toDouble() / duration).coerceIn(0.0, 1.0)
             } else {

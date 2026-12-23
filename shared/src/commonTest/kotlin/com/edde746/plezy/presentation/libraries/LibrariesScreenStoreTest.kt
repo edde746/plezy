@@ -1224,6 +1224,22 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aFolderRowFollowsTheCardsRuleForTheWatchedMark() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val watched = mediaItem("seen").copy(viewCount = 1)
+        h.backend.rootFolders = listOf(watched, watched.copy(id = "again", viewOffsetMs = 60_000, durationMs = 600_000), mediaItem("song", MediaKind.TRACK).copy(viewCount = 1))
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        fun marks() = store.folders!!.state.rows.map { it.watched }
+        assertEquals(listOf(true, false, false), marks())
+
+        h.options = CardOptions(showWatchedIndicators = false)
+        store.refreshCards()
+        assertEquals(listOf(false, false, false), marks())
+    }
+
+    @Test
     fun theRestoredSortRidesOnTheFirstPageRequest() = runTest {
         val h = Harness(this, listOf(movies)).start()
         h.backend.pageItems = (1..5).map { mediaItem("m$it") }
