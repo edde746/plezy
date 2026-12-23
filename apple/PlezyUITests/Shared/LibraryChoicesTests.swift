@@ -422,10 +422,16 @@ final class LibraryChoicesTests: PlezyUITestCase {
 
         steps.openFilters()
         let title = element("libraries.filter.title")
-        // Title lies past the yes/no fields.
-        for _ in 0..<8 where !(title.exists && title.isHittable) { element("libraries.filters.sheet").swipeUp(velocity: .slow) }
-        XCTAssertTrue(title.isHittable, "the Title field")
-        steps.press(title)
+        let sheet = element("libraries.filters.sheet")
+        // Title lies past the yes/no fields, and Clear All pushes it further down once a filter is staged: past an iPad
+        // sheet's foot, where it counts as hittable and a tap closes the sheet.
+        let openTitle = { [self] in
+            func inSheet() -> Bool { title.exists && sheet.frame.contains(CGPoint(x: title.frame.midX, y: title.frame.midY)) }
+            for _ in 0..<8 where !inSheet() { sheet.swipeUp(velocity: .slow) }
+            XCTAssertTrue(inSheet(), "the Title field")
+            steps.press(title)
+        }
+        openTitle()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.exists(within: 10), "the Title page's text field")
         field.tap()
@@ -433,7 +439,7 @@ final class LibraryChoicesTests: PlezyUITestCase {
         backButton.tap()
         XCTAssertTrue(waitUntil(10) { title.label.contains("Big") }, "the Title row sums up the text: \(title.label)")
 
-        steps.press(title)
+        openTitle()
         XCTAssertTrue(field.exists(within: 10), "the Title page's text field")
         XCTAssertEqual(field.value as? String, "Big", "the page opens on the staged text")
         shot("text filter reopened")
