@@ -333,7 +333,7 @@ targets:
   Plezy-iOS-UITests:
     templates: [PlezyUITests]
     platform: iOS
-    sources: [PlezyUITests/Shared, PlezyUITests/iOS]
+    sources: [PlezyUITests/Shared, PlezyUITests/iOS, Plezy/Shared/StoreObserver.swift]
     dependencies:
       - target: Plezy-iOS
     settings:
@@ -343,7 +343,7 @@ targets:
   Plezy-tvOS-UITests:
     templates: [PlezyUITests]
     platform: tvOS
-    sources: [PlezyUITests/Shared, PlezyUITests/tvOS]
+    sources: [PlezyUITests/Shared, PlezyUITests/tvOS, Plezy/Shared/StoreObserver.swift]
     dependencies:
       - target: Plezy-tvOS
     settings:
@@ -356,6 +356,7 @@ targets:
     sources:
       - PlezyUITests/Shared
       - PlezyUITests/macOS
+      - Plezy/Shared/StoreObserver.swift
       # The full-screen title bar's placement, a pure function the tests check with screens (a camera housing's) the
       # test Mac may not have.
       - Plezy/AppKit/FullScreenTitleBarPlacement.swift
