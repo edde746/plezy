@@ -3,6 +3,7 @@ package com.edde746.plezy.playback.session
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackFailureReason
+import com.edde746.plezy.backend.TranscodeFallbackReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
@@ -507,6 +508,52 @@ class PlaybackSessionReloadTest {
                 assertFalse(engine.state.paused, case)
                 assertEquals(250.0, session.engineState.value.positionSeconds, "$case: later ones reach the file")
             }
+        }
+    }
+
+    @Test
+    fun aSwitchThatFailsKeepsTheNextEpisodeFoundMeanwhile() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            val series = CompletableDeferred<Unit>()
+            backend.episodeQueueGate = series
+            play(first)
+            open(1200.0)
+            at(600.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            series.complete(Unit)
+            idle()
+            gate.complete(Unit)
+            idle()
+            assertFalse(session.info.value.resolving)
+            assertEquals("Episode 2", session.info.value.nextEpisode?.title)
+
+            backend.initialize = { SessionBackend.streamOf(it) }
+            session.playNextEpisode()
+            idle()
+            assertEquals("https://srv/e2/v1080", engine.loads.last().url)
+        }
+    }
+
+    @Test
+    fun aRefusedSwitchThatFellBackToOriginalFirstShowsBothMessages() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            backend.initialize = { options -> SessionBackend.streamOf(options).copy(fallbackReason = TranscodeFallbackReason.DECISION_FAILED) }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            val fellBack = assertNotNull(session.info.value.notice)
+            engine.refuse("loadfile failed")
+            idle()
+            val failed = assertNotNull(session.info.value.notice)
+            assertTrue(failed.serial > fellBack.serial, "a new message, not the one shown before")
         }
     }
 }

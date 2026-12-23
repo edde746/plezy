@@ -1671,6 +1671,7 @@ class PlaybackSession(
      */
     private fun rollBack(back: Rollback, message: String) {
         val failed = file
+        val sameItem = current?.item?.globalKey == back.playing.item.globalKey
         if (failed !== back.file) {
             failed?.cancelSidecarFetches()
             failed?.outcome?.abort("rolled back")
@@ -1683,12 +1684,23 @@ class PlaybackSession(
         quality = back.quality
         tracker = back.tracker
         trackManager = back.trackManager
-        adjacency = back.adjacency
+        if (!sameItem) adjacency = back.adjacency
         fatal = back.fatal
         firstFrame.restore(back.gate)
         mutablePlayingKey.value = back.key
         mutableOpened.value = back.opened
-        mutableInfo.value = back.info.copy(failure = back.restoreFailure ?: back.info.failure, resolving = false)
+        // The last message stays, so the next one's serial is new. What the item's lookups found meanwhile stays too:
+        // they aren't asked again.
+        val now = mutableInfo.value
+        val info = back.info.copy(failure = back.restoreFailure ?: back.info.failure, resolving = false, notice = now.notice)
+        mutableInfo.value = if (!sameItem) info else info.copy(
+            chapters = now.chapters,
+            segments = now.segments,
+            nextEpisode = now.nextEpisode ?: info.nextEpisode,
+            hasPreviousEpisode = now.hasPreviousEpisode,
+            queue = now.queue,
+            shuffled = now.shuffled,
+        )
         tracker?.resumeAfterStoppedReport()
         val fileBefore = back.file
         // The open cancelled what this file was still fetching, and the reload retired the selection waiting on it.
