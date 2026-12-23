@@ -1033,3 +1033,31 @@ class ProfileDetailStoreTest {
         assertNull(stored.pinHash)
     }
 }
+
+class BorrowStoreTest {
+    @Test
+    fun `a borrow that is not stored says so and can be tried again`() = profileTest { h ->
+        h.services.start()
+        val source = h.services.createLocalProfile("Source")
+        val target = h.services.createLocalProfile("Target")
+        val jf = jellyfin()
+        h.store(jf)
+        h.bindings.upsert(ProfileConnection(source.id, jf.id, jf.accessToken, jf.userId))
+        advanceTimeBy(5_000)
+        val host = FakeHost()
+        val store = BorrowStore(Route.BorrowConnection(target.id), h.services, PinPrompter(), host, backgroundScope)
+        advanceTimeBy(5_000)
+
+        h.data.driver.execute(null, "CREATE TRIGGER refuse_binding BEFORE INSERT ON profile_connections BEGIN SELECT RAISE(ABORT, 'refused'); END", 0)
+        store.borrow(0)
+        advanceTimeBy(5_000)
+        assertFalse(store.state.value.busy)
+        assertEquals(T.profiles.borrowFailed, store.state.value.message)
+
+        h.data.driver.execute(null, "DROP TRIGGER refuse_binding", 0)
+        store.borrow(0)
+        advanceTimeBy(5_000)
+        assertEquals(listOf(jf.id), h.bindings.listForProfile(target.id).map { it.connectionId })
+        assertEquals(1, host.added.size)
+    }
+}
