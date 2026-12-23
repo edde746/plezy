@@ -3,6 +3,7 @@ package com.edde746.plezy.seerr
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.seerr.SeerrAuthService.Companion.ME_PATH
 import com.edde746.plezy.seerr.SeerrAuthService.Companion.SETTINGS_PATH
+import com.edde746.plezy.servers.KeyedLoads
 import com.edde746.plezy.strings.T
 import io.ktor.http.HttpMethod
 import kotlin.concurrent.Volatile
@@ -42,8 +43,8 @@ class SeerrClient(
     private val onSessionInvalidated: () -> Unit,
 ) {
     private val http = SeerrHttp(session.baseUrl, auth.http, session.cookie)
-    private val reauth = SerialCoalescer<Unit>()
-    private val settingsLoad = SerialCoalescer<SeerrPublicSettings>()
+    private val reauth = KeyedLoads<Unit, Unit>(memoize = false)
+    private val settingsLoad = KeyedLoads<Unit, SeerrPublicSettings>(memoize = false)
     private var settingsCache: SeerrPublicSettings? = null
 
     @Volatile
@@ -83,7 +84,7 @@ class SeerrClient(
      * instance's product on the session (MediaStatus codes 6 and 7 depend on it).
      */
     suspend fun getPublicSettings(): SeerrPublicSettings = confined {
-        settingsCache ?: settingsLoad.run { loadPublicSettings() }
+        settingsCache ?: settingsLoad.run(Unit) { loadPublicSettings() }
     }
 
     private suspend fun loadPublicSettings(): SeerrPublicSettings {
@@ -232,7 +233,7 @@ class SeerrClient(
                         if (attempt == 0) {
                             if (isCurrentCookie(generation)) {
                                 try {
-                                    reauth.run { reauthenticate(generation) }
+                                    reauth.run(Unit) { reauthenticate(generation) }
                                 } catch (e: SeerrException.Auth) {
                                     if (isCurrentCookie(generation)) onSessionInvalidated()
                                     throw e

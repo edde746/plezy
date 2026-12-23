@@ -6,7 +6,7 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
-import kotlinx.coroutines.CompletableDeferred
+import com.edde746.plezy.servers.KeyedLoads
 import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -103,18 +103,13 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     /** Complete answers by item key; [generation] advances on [invalidate]. */
     private class Cache(val generation: Int, val results: Map<String, List<WatchlistCandidate>>)
 
-    /** A load in flight, started under cache [generation]. */
-    private class Load(val generation: Int, val result: CompletableDeferred<List<WatchlistCandidate>>)
-
     /** A watchlist change under way: an add or a removal, [done] once it ended. */
     private class Change(val add: Boolean, val done: CompletableJob = Job())
 
-    /** Completes a load whose owner was cancelled: its waiters start a load of their own. */
-    private class OwnerCancelled : Exception()
-
     private val cache = AtomicReference(Cache(0, emptyMap()))
+    /** By cache generation and item key. */
+    private val loads = KeyedLoads<Pair<Int, String>, List<WatchlistCandidate>>(memoize = false)
     private val lock = Mutex()
-    private val loads = HashMap<String, Load>()
     /** The newest watchlist change of each title under way. */
     private val changes = HashMap<String, Change>()
 
@@ -126,35 +121,13 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
      */
     suspend fun watchlistCandidatesFor(serverId: ServerId, itemId: String, kind: MediaKind, client: MediaBackend?): List<WatchlistCandidate> {
         val key = itemKey(serverId, itemId)
-        while (true) {
-            val known = cache.load()
-            known.results[key]?.let { return it }
-            if (client == null) return emptyList()
-            var owner = false
-            val load = lock.withLock {
-                loads[key]?.takeIf { it.generation == known.generation }
-                    ?: Load(known.generation, CompletableDeferred()).also {
-                        loads[key] = it
-                        owner = true
-                    }
-            }
-            if (!owner) {
-                try {
-                    return load.result.await()
-                } catch (_: OwnerCancelled) {
-                    continue
-                }
-            }
-            val candidates = try {
-                var complete = true
-                resolveWatchlistCandidates(client, itemId, kind, sources().filter { it.supportsWatchlist }) { complete = false }
-                    .also { if (complete) store(load.generation, key, it) }
-            } catch (e: Throwable) {
-                settle(key, load) { load.result.completeExceptionally(if (e is CancellationException) OwnerCancelled() else e) }
-                throw e
-            }
-            settle(key, load) { load.result.complete(candidates) }
-            return candidates
+        val known = cache.load()
+        known.results[key]?.let { return it }
+        if (client == null) return emptyList()
+        return loads.run(known.generation to key) {
+            var complete = true
+            resolveWatchlistCandidates(client, itemId, kind, sources().filter { it.supportsWatchlist }) { complete = false }
+                .also { if (complete) store(known.generation, key, it) }
         }
     }
 
@@ -201,11 +174,6 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
             if (known.generation != generation) return
             if (cache.compareAndSet(known, Cache(generation, known.results + (key to candidates)))) return
         }
-    }
-
-    private suspend fun settle(key: String, load: Load, complete: () -> Unit) = withContext(NonCancellable) {
-        lock.withLock { if (loads[key] === load) loads.remove(key) }
-        complete()
     }
 
     private fun itemKey(serverId: ServerId, itemId: String): String = "$serverId/$itemId"

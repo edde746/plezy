@@ -3,6 +3,7 @@ package com.edde746.plezy.seerr
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.servers.KeyedLoads
 import io.ktor.client.HttpClient
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
@@ -52,7 +53,7 @@ class SeerrAccounts(
 
     private val store = SeerrSessionStore(secrets)
     private val serial = dispatcher.limitedParallelism(1)
-    private val userRefresh = SerialCoalescer<Unit>()
+    private val userRefresh = KeyedLoads<Unit, Unit>(memoize = false)
 
     private val sessionState = MutableStateFlow<SeerrSession?>(null)
     private val clientState = MutableStateFlow<SeerrClient?>(null)
@@ -112,7 +113,7 @@ class SeerrAccounts(
      */
     suspend fun refreshUser() {
         withContext(serial) {
-            userRefresh.run {
+            userRefresh.run(Unit) {
                 val client = clientState.value
                 if (!closed && client != null) {
                     try {
@@ -186,7 +187,7 @@ class SeerrAccounts(
 
     private fun rebind(profileId: String?, generation: Int, session: SeerrSession?) {
         if (!isCurrent(profileId, generation)) return
-        userRefresh.reset()
+        userRefresh.remove(Unit)
         clientState.value?.dispose()
         clientState.value = session?.let { bind(checkNotNull(profileId), generation, it) }
         sessionState.value = session

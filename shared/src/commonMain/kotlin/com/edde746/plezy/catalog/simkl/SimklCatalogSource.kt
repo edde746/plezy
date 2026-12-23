@@ -31,7 +31,7 @@ import com.edde746.plezy.catalog.body
 import com.edde746.plezy.catalog.objects
 import com.edde746.plezy.catalog.requireFound
 import com.edde746.plezy.catalog.string
-import com.edde746.plezy.trackers.ids.KeyedLoads
+import com.edde746.plezy.servers.KeyedLoads
 import dev.edde746.trackers.ApiBody
 import dev.edde746.trackers.SimklApiClient
 import io.ktor.http.encodeURLParameter
