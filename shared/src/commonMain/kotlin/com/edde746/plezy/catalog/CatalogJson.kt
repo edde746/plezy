@@ -62,34 +62,10 @@ internal inline fun <reified E> JsonObject.catalogEnum(key: String): E? where E 
 
 private fun JsonObject.number(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { !it.isString }?.content
 
-internal fun JsonObjectBuilder.putOpt(key: String, value: String?) {
-    if (value != null) put(key, value)
-}
-
-internal fun JsonObjectBuilder.putOpt(key: String, value: Number?) {
-    if (value != null) put(key, value)
-}
-
-internal fun JsonObjectBuilder.putOpt(key: String, value: Boolean?) {
-    if (value != null) put(key, value)
-}
-
-internal fun JsonObjectBuilder.putOpt(key: String, value: JsonElement?) {
-    if (value != null) put(key, value)
-}
-
 internal fun JsonObjectBuilder.putOpt(key: String, value: CatalogWireEnum?) {
     if (value != null) put(key, value.id)
 }
 
 internal fun JsonObjectBuilder.putOpt(key: String, value: Instant?) {
     if (value != null) put(key, value.toString())
-}
-
-internal fun JsonObjectBuilder.putStrings(key: String, values: List<String>?) {
-    if (values != null) put(key, JsonArray(values.map(::JsonPrimitive)))
-}
-
-internal fun <T> JsonObjectBuilder.putObjects(key: String, values: List<T>?, toJson: (T) -> JsonObject) {
-    if (values != null) put(key, JsonArray(values.map(toJson)))
 }

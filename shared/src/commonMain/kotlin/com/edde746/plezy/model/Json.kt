@@ -4,7 +4,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
 
 // Lenient readers for server JSON, where a number may arrive as a string (Plex's XML-to-JSON conversion), a boolean as
 // 0/1, and a one-element list as the bare element. JSON `null` reads like a missing value everywhere.
@@ -135,3 +137,29 @@ fun stringListFromRaw(raw: JsonElement?, mapKey: String? = null, stringify: Bool
  * than omitting it, so a plain `?:` chain would pick the blank.
  */
 fun firstNonBlank(values: Iterable<String?>): String? = values.firstNotNullOfOrNull { it?.trim()?.takeIf { t -> t.isNotEmpty() } }
+
+// Optional fields: a null value leaves its key out.
+
+internal fun JsonObjectBuilder.putOpt(key: String, value: String?) {
+    if (value != null) put(key, value)
+}
+
+internal fun JsonObjectBuilder.putOpt(key: String, value: Number?) {
+    if (value != null) put(key, value)
+}
+
+internal fun JsonObjectBuilder.putOpt(key: String, value: Boolean?) {
+    if (value != null) put(key, value)
+}
+
+internal fun JsonObjectBuilder.putOpt(key: String, value: JsonElement?) {
+    if (value != null) put(key, value)
+}
+
+internal fun JsonObjectBuilder.putStrings(key: String, values: List<String>?) {
+    if (values != null) put(key, JsonArray(values.map(::JsonPrimitive)))
+}
+
+internal fun <T> JsonObjectBuilder.putObjects(key: String, values: List<T>?, toJson: (T) -> JsonObject) {
+    if (values != null) put(key, JsonArray(values.map(toJson)))
+}

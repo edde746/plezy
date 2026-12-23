@@ -8,13 +8,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 
 /*
  * Lenient readers for tracker answers: services disagree on whether an id is a number or
@@ -51,14 +48,6 @@ internal val JsonElement?.flexibleBool: Boolean
         val p = this as? JsonPrimitive ?: return false
         return p.booleanOrNull ?: (p.content == "1" || p.content.equals("true", ignoreCase = true))
     }
-
-internal fun JsonObjectBuilder.putIfNotNull(key: String, value: String?) {
-    if (value != null) put(key, value)
-}
-
-internal fun JsonObjectBuilder.putIfNotNull(key: String, value: Number?) {
-    if (value != null) put(key, value)
-}
 
 /**
  * The body of a tracker's answer to [service]'s catalog call as JSON.
