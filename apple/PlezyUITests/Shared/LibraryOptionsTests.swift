@@ -1236,6 +1236,31 @@ final class LibraryOptionsTests: PlezyUITestCase {
         }
     }
 
+    /// An item that a later page lists again shows and takes focus in both places. The proxy gives the last film the first
+    /// one's id, read in a launch before.
+    func testAnItemListedTwiceShowsInBothPlaces() throws {
+        let server = try steps.libraryServer()
+        guard let upstream = ServerProxy.upstream(of: server), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(server)")
+        }
+        addTeardownBlock { proxy.stop() }
+        try launch(server: proxy.server(for: server))
+        steps.pickLibrary("Movies")
+        let first = steps.card(prefix: "Alpha Archive")
+        XCTAssertTrue(first.exists(within: 30), "the first film")
+        let id = first.identifier.split(separator: ":")[1]
+        try proxy.rewriteJSON(#""Name":"Zulu Zone 4"([^{}]*?)"Id":"[^"]+""#, with: #""Name":"Zulu Zone 4"$1"Id":"\#(id)""#)
+        try launch(server: proxy.server(for: server))
+        steps.pickLibrary("Movies")
+        XCTAssertTrue(waitUntil(30) { focusedCard()?.hasPrefix("Alpha Archive") == true }, "focus on the first film")
+        while move(.down) {}
+        while focusedCard()?.hasPrefix("Zulu Zone 4") != true, move(.right) {}
+        XCTAssertEqual(focusedCard()?.hasPrefix("Zulu Zone 4"), true, "focus on the last film, listed under the first one's id")
+        shot("the item's second place")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(waitUntil(5) { focusedCard()?.hasPrefix("Alpha Archive") == true }, "Menu goes back to its first place")
+    }
+
     /// Right on the alphabet index, the last thing on the screen, stays on its letter.
     func testRightStaysOnTheAlphabetIndex() throws {
         try launch()

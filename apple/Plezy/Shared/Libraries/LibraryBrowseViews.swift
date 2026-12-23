@@ -299,14 +299,14 @@ struct LibraryPagedGrid: View {
         let onOpen: (MediaCardUi) -> Void = { card in
             if let index = collection.index(of: card.id) { open(card, at: index) }
         }
-        // Once the menu it was deleted from, and the question, have gone.
-        let focusedGone: ((String) -> Void)? = { next in
+        // Asked again until a menu or a question over the grid has gone.
+        let moveFocus: ((String) -> Void)? = { next in
             Task { await FocusRestore.restore(focus, to: next, hold: 1, replacing: true) }
         }
         #else
         let identifier: String? = "libraries.grid"
         let underTop = scrolledUnderTop?.report
-        let focusedGone: ((String) -> Void)? = nil
+        let moveFocus: ((String) -> Void)? = nil
         #endif
         return GeometryReader { proxy in
             let layout = dimens.grid(width: proxy.size.width + trailingRoom - sides.horizontal, shape: shape, appearance: appearance)
@@ -332,7 +332,7 @@ struct LibraryPagedGrid: View {
                         safeArea: outside, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
                         onVisible: onVisible, onScrolling: onScrolling, onMove: onMove, onScrolledUnderTop: underTop,
                         onMissing: onMissing, onOpen: onOpen, onMenu: onMenu, identifier: identifier,
-                        onFocusedGone: focusedGone
+                        onFocus: moveFocus
                     )
                     // Up and down under the bars, as a scroll view reaches, its items starting below them.
                     .ignoresSafeArea(.container, edges: .vertical)
@@ -427,9 +427,7 @@ struct LibraryPagedGrid: View {
                 collectionGrid(list: false)
                     .focused($cellFocus, equals: Self.collectionFocus)
                     .background {
-                        ScrollStandIn(scrolled: collectionScrolled) {
-                            if collection.focused == nil { collection.scrollToTop() } else if let first = card(0) { _ = collection.focus(first.id) }
-                        }
+                        ScrollStandIn(scrolled: collectionScrolled) { collection.backToTop() }
                     }
             } else {
                 lazyGrid(list: list)
@@ -458,7 +456,7 @@ struct LibraryPagedGrid: View {
         }
         .onChange(of: focusRequest) {
             if collects {
-                focus.wrappedValue = collection.firstShown
+                if collection.focusFirstShown() { cellFocus = Self.collectionFocus }
             } else if let first = shown.indices.min(), let item = card(first) {
                 cellFocus = item.id
             }

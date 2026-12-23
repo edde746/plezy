@@ -8,7 +8,7 @@ import UIKit
 /// whose cells show the cards, the grid's as UIKit cells (`PosterCell`), the list's rows and the blank cards until an
 /// item loads as hosted SwiftUI (`MediaListRow`, `BlankCard`, and `PosterCard` for the cards `PosterCell` doesn't draw),
 /// reused as the grid scrolls, so a scroll builds no new card views, and UIKit prepares the next cells ahead of the frame
-/// that shows them. The cells are keyed by their items' ids (an unloaded slot, or a second copy of an item, by its
+/// that shows them. The cells are keyed by their items' ids (an unloaded slot by its index, a second copy of an item by its
 /// index): a refetch that moves an item moves its cell, and one that changes an item redraws its cell.
 ///
 /// Grid: `cells`' columns at the leading margin, the rows `cells.spacing` × 1.5 apart and `cardHeight` tall; list: the
@@ -55,8 +55,9 @@ struct CardCollection: UIViewRepresentable {
     /// Each card's own menu (an Explore card's), shown by a long press on its artwork instead of the shared item menu;
     /// a controller's X still calls `onMenu`.
     var menu: ((MediaCardUi) -> [ItemMenuEntry])?
-    /// Apple TV: the item that had focus, or whose menu has it, is gone (deleted); the one now in its place.
-    var onFocusedGone: ((String) -> Void)?
+    /// Apple TV: asks for focus on an item's card: the one in the place of the item that had focus, or whose menu has it,
+    /// now gone (deleted), or the grid's first, loaded late (`CardCollectionModel.backToTop`).
+    var onFocus: ((String) -> Void)?
 
     #if os(tvOS)
     /// The room a card's text takes under its artwork.
@@ -72,14 +73,24 @@ struct CardCollection: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: UICollectionView, coordinator: CardCollectionModel) {
-        coordinator.stop()
+        coordinator.dismantle(view)
     }
 }
 
-/// A cell's identity: its item's id, else its slot (not loaded yet, or a second copy of an item already shown).
+/// A cell's identity: its item's id, with its index too for a further copy of an item an earlier cell shows (pages that
+/// overlap), or its slot while no item is loaded there.
 enum CardCellID: Hashable {
     case item(String)
+    case copy(String, at: Int)
     case slot(Int)
+
+    /// The item's id.
+    var item: String? {
+        switch self {
+        case .item(let id), .copy(let id, _): id
+        case .slot: nil
+        }
+    }
 }
 
 /// The collection behind a `CardCollection`, kept by its grid's view: its data source, what it last showed, and its
@@ -97,9 +108,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var layout: LayoutKey?
     /// The state whose cards were last applied (`sameCards`).
     private var cardsToken: AnyObject?
-    /// The cells' ids as last applied, and the card each item's cell shows.
+    /// The cells' ids as last applied, and the card each loaded cell shows.
     private var ids: [CardCellID] = []
-    private var cards: [String: MediaCardUi] = [:]
+    private var cards: [CardCellID: MediaCardUi] = [:]
     /// What was last told: the visible span, scrolled under the top.
     private var visible: (first: Int, count: Int)?
     private var scrolledUnderTop: Bool?
@@ -115,9 +126,13 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private let cellMenu = ItemMenuOpener()
     #else
     /// The item whose card has focus.
-    private(set) var focused: String?
-    /// The item whose card had focus last.
-    private var lastFocused: String?
+    var focused: String? { focusedCell?.item }
+    private var focusedCell: CardCellID?
+    /// The cell that had focus last.
+    private var lastFocused: CardCellID?
+    /// The first card gets focus once it has loaded (`backToTop`), while the user's moves (`FocusRestore.userMoves`) are
+    /// still these.
+    private var firstAwaited: Int?
     /// The user moved focus out of the grid, not a menu or an alert that took it.
     private var movedOut = false
     /// The place of the card focus goes to as it is next given to the grid: asked for (`focus`), the row jumped to, or
@@ -265,24 +280,29 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     }
 
     /// The items' ids and cards as `props` has them, applied: every cell made again on `reload` (a new layout or look),
-    /// else the cells whose card changed; nothing when the cards are those last applied. An item in two slots shows in
-    /// the first, the other a slot of its own.
+    /// else the cells whose card changed; nothing when the cards are those last applied.
     private func apply(_ props: CardCollection, to dataSource: UICollectionViewDiffableDataSource<Int, CardCellID>, reload: Bool) {
         if !reload, let last = cardsToken, props.sameCards(last) { return }
         cardsToken = props.cardsToken
         var ids = (0..<props.total).map(CardCellID.slot)
-        var cards: [String: MediaCardUi] = [:]
+        var cards: [CardCellID: MediaCardUi] = [:]
         var shownAt: [String: Int] = [:]
         // The loaded cards come in no order.
         props.forEachCard { index, card in
             guard index < ids.count else { return }
+            let item = CardCellID.item(card.id)
             if let other = shownAt[card.id] {
-                guard index < other else { return }
-                ids[other] = .slot(other)
+                let copy = CardCellID.copy(card.id, at: max(index, other))
+                ids[max(index, other)] = copy
+                if index > other {
+                    cards[copy] = card
+                    return
+                }
+                cards[copy] = cards[item]
             }
             shownAt[card.id] = index
-            cards[card.id] = card
-            ids[index] = .item(card.id)
+            cards[item] = card
+            ids[index] = item
         }
         var changed: [CardCellID] = []
         var remade: [CardCellID] = []
@@ -290,7 +310,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             for (id, card) in cards {
                 guard let shown = self.cards[id], shown !== card, !shown.isEqual(card) else { continue }
                 // A card that moves between the UIKit and the hosted cell takes the other kind of cell.
-                if drawsPlain(shown) == drawsPlain(card) { changed.append(.item(id)) } else { remade.append(.item(id)) }
+                if drawsPlain(shown) == drawsPlain(card) { changed.append(id) } else { remade.append(id) }
             }
         }
         self.cards = cards
@@ -299,10 +319,15 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         // UIKit remembers the focused card by its place and its cell: a refetch moves the item, a reload makes cells anew,
         // and a deleted item's place goes to the card after it.
         if let last = lastFocused, !ids.isEmpty {
-            let old = index(of: last)
-            let place = ids.firstIndex(of: .item(last)) ?? old.map { min($0, ids.count - 1) }
-            if let place, reload || place != old || ids[place] != .item(last) { focusTarget = place }
-            if let place, cards[last] == nil, !movedOut, case .item(let next) = ids[place] { props.onFocusedGone?(next) }
+            let old = self.ids.firstIndex(of: last)
+            let kept = ids.firstIndex(of: last) ?? last.item.flatMap { ids.firstIndex(of: .item($0)) }
+            let place = kept ?? old.map { min($0, ids.count - 1) }
+            if let place, reload || place != old || ids[place] != last { focusTarget = place }
+            if let place, kept == nil, !movedOut, let next = ids[place].item { props.onFocus?(next) }
+        }
+        if let moves = firstAwaited, let first = ids.first?.item {
+            firstAwaited = nil
+            if moves == FocusRestore.userMoves { props.onFocus?(first) }
         }
         #endif
         self.ids = ids
@@ -332,7 +357,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private func configure(_ cell: PosterCell, at index: Int) {
         guard let props, let style, let card = props.card(index) else { return }
         cell.show(card, style: style)
-        cell.onOpen = { props.onOpen(card) }
+        cell.onOpen = { [onOpen = props.onOpen] in onOpen(card) }
         #if os(iOS)
         cell.onFocus = { [weak self] focused in if focused { self?.focusMenu(at: index) } }
         #endif
@@ -444,6 +469,26 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         #endif
     }
 
+    /// `view` is gone: lets go of what holds the grid's stores and, through its closures, this model.
+    func dismantle(_ view: UICollectionView) {
+        guard self.view === view else { return }
+        // A scroll that ends with the view reports its end too: live refreshes wait for it.
+        if dragging { settle() }
+        stop()
+        self.view = nil
+        dataSource = nil
+        props = nil
+        environment = nil
+        style = nil
+        cardsToken = nil
+        cards = [:]
+        missing = []
+        #if os(tvOS)
+        focusedCell = nil
+        firstAwaited = nil
+        #endif
+    }
+
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         dragging = true
         fullRate.running = true
@@ -456,7 +501,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     /// as the card's artwork needs, not its text; and all the way to the grid's end or top, short of its last row, where
     /// the artwork still shows whole there.
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
-        guard let view, let props, let index = focused.flatMap(index(of:)),
+        guard let view, let props, let index = focusedCell.flatMap(ids.firstIndex(of:)),
               let card = view.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame else { return }
         let now = view.contentOffset.y
         let top = -view.adjustedContentInset.top
@@ -684,26 +729,44 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     /// Focus onto `id`'s card: moved there from another card, or as focus next comes into the grid. False where the grid
     /// doesn't hold the item.
     func focus(_ id: String) -> Bool {
-        guard let view, let index = index(of: id) else { return false }
+        index(of: id).map(focus(at:)) ?? false
+    }
+
+    private func focus(at index: Int) -> Bool {
+        guard let view, ids.indices.contains(index), ids[index].item != nil else { return false }
         focusTarget = index
-        if focused != nil { UIFocusSystem.focusSystem(for: view)?.requestFocusUpdate(to: view) }
+        if focusedCell != nil { UIFocusSystem.focusSystem(for: view)?.requestFocusUpdate(to: view) }
         return true
     }
 
-    /// Where the grid holds `id`'s card.
-    func index(of id: String) -> Int? { ids.firstIndex(of: .item(id)) }
+    /// Focus onto the first card that shows (`focus(_:)`).
+    func focusFirstShown() -> Bool {
+        view?.indexPathsForVisibleItems.map(\.item).min().map(focus(at:)) ?? false
+    }
 
-    /// The first item that shows.
-    var firstShown: String? {
-        view?.indexPathsForVisibleItems.map(\.item).min().flatMap { props?.card($0)?.id }
+    /// Back to the grid's top. Focus on a card goes to the first one, once it has loaded where its page isn't (dropped as
+    /// the grid scrolled away from it), unless the user moves focus first; focus elsewhere stays, and next comes in there.
+    func backToTop() {
+        if focusedCell != nil, focus(at: 0) { return }
+        lastFocused = nil
+        focusTarget = 0
+        scrollToTop()
+        guard props?.card(0) == nil else { return }
+        ask(missing: 0)
+        if focusedCell != nil { firstAwaited = FocusRestore.userMoves }
+    }
+
+    /// Where the grid holds `id`'s card: of its copies, the one that had focus last, else the first.
+    func index(of id: String) -> Int? {
+        lastFocused.flatMap { $0.item == id ? ids.firstIndex(of: $0) : nil } ?? ids.firstIndex(of: .item(id))
     }
 
     /// Down from a card with none under it, above a short last row, lands on the last card: the focus engine finds
     /// nothing straight below.
     private func focusShortRow() {
-        guard let props, let focused, let index = index(of: focused),
-              let last = shortRowTarget(from: index, columns: props.cells.columns, total: props.total), let card = props.card(last) else { return }
-        _ = focus(card.id)
+        guard let props, let index = focusedCell.flatMap(ids.firstIndex(of:)),
+              let last = shortRowTarget(from: index, columns: props.cells.columns, total: props.total) else { return }
+        _ = focus(at: last)
     }
 
     /// The cards take focus once loaded.
@@ -722,10 +785,10 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     ) {
         guard let props else { return }
         let card = context.nextFocusedIndexPath.flatMap { props.card($0.item) }
-        focused = card?.id
+        focusedCell = card == nil ? nil : context.nextFocusedIndexPath.map { ids[$0.item] }
         movedOut = card == nil && !context.focusHeading.isEmpty
         guard let card else { return }
-        lastFocused = card.id
+        lastFocused = focusedCell
         focusTarget = nil
         if context.previouslyFocusedIndexPath != nil { props.onMove() }
         environment?.mediaMenu?.menu.warm(request: { props.onMenu(card) })
