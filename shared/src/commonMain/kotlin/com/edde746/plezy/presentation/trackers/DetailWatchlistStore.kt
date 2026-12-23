@@ -5,7 +5,6 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.catalog.matching.WatchlistCandidate
-import com.edde746.plezy.catalog.matching.settleWatchlist
 import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
@@ -60,10 +59,10 @@ internal fun watchlistSourceOption(source: CatalogSourceId, member: Boolean?): W
  * The watchlist button of a movie's or show's detail page ([state] null: no button, as for other kinds). [item] waits
  * for the page's item (null: none); its candidates come from the session's [candidates] (shared with the item menus),
  * every source's watchlist loads as the page opens, and the button follows each source's changes. A press toggles the
- * one candidate, or opens the chooser of several ([choose] toggles the picked source by its own membership). Every
- * press counts: the button shows what it asked for at once, a press before the candidates or a membership are known is
- * applied once they are ([DetailWatchlistUi.busy] meanwhile), and a press while a change runs is applied after it, so
- * each source ends as the last press asked. A failed change leaves a message. [release] when the page goes.
+ * one candidate, or opens the chooser of several ([choose] toggles the picked source by its own membership). The button
+ * shows what a press asked for at once; a press before the candidates or a membership are known is applied once they
+ * are ([DetailWatchlistUi.busy] meanwhile), and one while the source's change runs does nothing. A failed change leaves
+ * a message. [release] when the page goes.
  *
  * [reserved]: a connected source may hold the item (known at once, before any request), so a movie's or show's page
  * keeps the button's place from its first frame, drawing [placeholder] wherever [state] has no button: the candidates
@@ -72,7 +71,7 @@ internal fun watchlistSourceOption(source: CatalogSourceId, member: Boolean?): W
  * again and is applied once they are (a press made before then says the lookup failed).
  *
  * [sources] are the connected watchlist sources: when they change the candidates are looked up again, those of a source
- * no longer bound dropped at once, and a change in progress sends each of its requests through the source bound then.
+ * no longer bound dropped at once; a change in progress stays with the account it was made on.
  */
 class DetailWatchlistStore internal constructor(
     item: suspend () -> MediaItem?,
@@ -102,7 +101,7 @@ class DetailWatchlistStore internal constructor(
     private var waiting = false
 
     /** The membership each pressed source ends at, while its change runs or waits. */
-    private val wanted = mutableMapOf<CatalogSourceId, Boolean>()
+    private val wanted = mutableMapOf<CatalogSource, Boolean>()
 
     /** Advanced by a press that looks the candidates up again. */
     private val retries = MutableStateFlow(0)
@@ -204,35 +203,23 @@ class DetailWatchlistStore internal constructor(
         }
     }
 
-    /**
-     * Has [candidate] end on its watchlist ([add]) or off it. While its change runs this only moves where it ends; the
-     * change first waits for an unknown membership to load (unknown after that: the change is sent as asked).
-     */
+    /** Has [candidate] end on its watchlist ([add]) or off it; nothing while its change runs. */
     private fun want(candidate: WatchlistCandidate, add: Boolean) {
-        val id = candidate.source.id
-        val running = id in wanted
-        wanted[id] = add
+        val source = candidate.source
+        if (source in wanted) return
+        wanted[source] = add
         publish()
-        if (running) return
         scope.launch {
             try {
                 // The change goes ahead when the screen is left meanwhile.
-                withContext(NonCancellable) {
-                    settleWatchlist(
-                        kind,
-                        // The source bound now; none while it is being looked up or gone.
-                        bound = { found.firstOrNull { it.source.id == id } },
-                        wanted = { wanted.getValue(id) },
-                        send = { current, target -> candidates.mutateWatchlistMembership(kind, current, target) },
-                    )
-                }
+                withContext(NonCancellable) { candidates.mutateWatchlistMembership(kind, candidate, add) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, e) { "Watchlist change on ${id.id} failed" }
+                Log.w(TAG, e) { "Watchlist change on ${source.id.id} failed" }
                 message = watchlistFailureText(e)
             } finally {
-                wanted.remove(id)
+                wanted.remove(source)
                 publish()
             }
         }
@@ -260,14 +247,14 @@ class DetailWatchlistStore internal constructor(
             chooser = chooser?.map { it.option() },
             message = message,
             sources = found.takeIf { it.size > 1 }?.map { it.option() },
-            busy = found.any { it.source.id in wanted && it.isMember() == null },
+            busy = found.any { it.source in wanted && it.isMember() == null },
         )
     }
 
     private fun WatchlistCandidate.option(): WatchlistSourceOption = watchlistSourceOption(source.id, shown())
 
     /** The membership the button shows: where a press asked it to end, else the source's. */
-    private fun WatchlistCandidate.shown(): Boolean? = wanted[source.id] ?: isMember()
+    private fun WatchlistCandidate.shown(): Boolean? = wanted[source] ?: isMember()
 
     private fun WatchlistCandidate.isMember(): Boolean? = source.isOnWatchlist(kind, ids)
 

@@ -14,8 +14,10 @@ import com.edde746.plezy.model.ServerId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -39,6 +41,10 @@ private class FakeWatchlistSource(
     override val supportsWatchlist: Boolean = true,
 ) : CatalogSource {
     var resolveCalls = 0
+    /** Its membership: a change flips it at once. */
+    var member: Boolean? = null
+    /** Every change sent, before its answer. */
+    val sent = mutableListOf<Boolean>()
     val mutations = mutableListOf<Mutation>()
 
     override val supportedRows: List<CatalogRowId> = emptyList()
@@ -52,7 +58,7 @@ private class FakeWatchlistSource(
 
     override suspend fun ensureWatchlistLoaded() = Unit
 
-    override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = null
+    override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = member
 
     override suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds? {
         resolveCalls++
@@ -65,6 +71,8 @@ private class FakeWatchlistSource(
     override suspend fun removeFromWatchlist(kind: MediaKind, ids: CatalogItemIds) = mutate(kind, ids, add = false)
 
     private suspend fun mutate(kind: MediaKind, ids: CatalogItemIds, add: Boolean) {
+        sent += add
+        if (member != null) member = add
         mutationGate?.await()
         mutationError?.let { throw it }
         mutations += Mutation(kind, ids, add)
@@ -294,21 +302,50 @@ class LibraryWatchlistCandidatesTest {
     }
 
     @Test
-    fun anOppositeMutationWaitsForTheOneInFlight() = runTest {
+    fun anOppositeMutationDuringAChangeIsNotDone() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val source = FakeWatchlistSource(CatalogSourceId.TRAKT, mutationGate = gate)
+        val source = FakeWatchlistSource(CatalogSourceId.TRAKT, mutationGate = gate).apply { member = false }
         val candidates = LibraryWatchlistCandidates { emptyList() }
         val candidate = WatchlistCandidate(source, CatalogItemIds(imdb = "tt1"))
 
         val add = async { candidates.mutateWatchlistMembership(MediaKind.MOVIE, candidate, add = true) }
         runCurrent()
-        val remove = async { candidates.mutateWatchlistMembership(MediaKind.MOVIE, candidate, add = false) }
-        runCurrent()
+        source.mutationGate = null
+        assertFalse(candidates.mutateWatchlistMembership(MediaKind.MOVIE, candidate, add = false))
+        assertEquals(true, source.member)
         gate.complete(Unit)
 
         assertTrue(add.await())
-        assertTrue(remove.await())
-        assertEquals(listOf(true, false), source.mutations.map { it.add })
+        assertEquals(listOf(true), source.sent)
+        assertEquals(true, source.member)
+    }
+
+    @Test
+    fun aMutationOnAnotherAccountOfTheServiceWaitsForNone() = runTest {
+        val old = FakeWatchlistSource(CatalogSourceId.TRAKT, mutationGate = CompletableDeferred())
+        val new = FakeWatchlistSource(CatalogSourceId.TRAKT)
+        val candidates = LibraryWatchlistCandidates { emptyList() }
+        val ids = CatalogItemIds(imdb = "tt1")
+
+        backgroundScope.launch { candidates.mutateWatchlistMembership(MediaKind.MOVIE, WatchlistCandidate(old, ids), add = true) }
+        runCurrent()
+
+        assertTrue(candidates.mutateWatchlistMembership(MediaKind.MOVIE, WatchlistCandidate(new, ids), add = true))
+        assertEquals(listOf(true), new.sent)
+    }
+
+    @Test
+    fun callersLeftByACancelledLoadShareTheNextOnesAnswer() = runTest {
+        val source = FakeWatchlistSource(CatalogSourceId.TRAKT)
+        val server = ExternalIdsServer(ExternalIds(imdb = "tt1")).apply { gate = CompletableDeferred() }
+        val candidates = LibraryWatchlistCandidates { listOf(source) }
+        val callers = List(3) { async { candidates.watchlistCandidatesFor(serverId, ITEM, MediaKind.MOVIE, server) }.also { runCurrent() } }
+
+        server.gate = null
+        callers.first().cancel()
+
+        assertEquals(1, callers.drop(1).awaitAll().toSet().size)
+        assertEquals(2, server.fetches)
     }
 
     @Test

@@ -46,13 +46,12 @@ class CatalogCardActions(
     val runMenu: suspend (CatalogItem, CatalogMenuAction) -> String?,
 )
 
-/** [app]'s catalog card actions: the detail screen opens on [app]'s stack, the menu is [CatalogItemMenu]'s. */
+/** [app]'s catalog card actions: the detail screen opens on [app]'s stack, the menu is [AppSession.catalogMenu]'s. */
 @Composable
 fun rememberCatalogCardActions(app: AppSession): CatalogCardActions {
     val host = rememberCatalogDetailHost(app)
-    val scope = rememberCoroutineScope()
     return remember(app, host) {
-        val menu = CatalogItemMenu(app.catalogSources, host, scope)
+        val menu = app.catalogMenu(host)
         CatalogCardActions(
             open = { app.navigator.navigate(Route.CatalogDetail(it)) },
             menuEntries = menu::entries,

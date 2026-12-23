@@ -1,8 +1,8 @@
 package com.edde746.plezy.presentation.catalog
 
 import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.catalog.matching.WatchlistCandidate
-import com.edde746.plezy.catalog.matching.settleWatchlist
 import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.catalog.youTubeAppUrl
 import com.edde746.plezy.log.Log
@@ -43,20 +43,18 @@ data class CatalogMenuEntry(val label: String, val action: CatalogMenuAction)
  *   ([CatalogSourcesState.watchlistSourceFor]): Remove when it is known to be on it, else Add. Unknown membership
  *   loads in the background, so the entry reads right when the entries are read again.
  * - A watchlist pick has the title end as it asks: one made while the membership is unknown waits for it to load
- *   (still unknown: the change is sent as asked), one made while the title's change runs moves where that change
- *   ends. It says what happened ("Added to watchlist") or that it failed.
+ *   (still unknown: the change is sent as asked), one made while the title's change runs does nothing. It says what
+ *   happened ("Added to watchlist") or that it failed.
  *
  * Its state is main-thread state: [entries] and [run] run on the main thread whichever thread calls (Swift's calls
  * arrive on another).
  */
 class CatalogItemMenu(
     private val sources: StateFlow<CatalogSourcesState>,
+    private val watchlistCandidates: LibraryWatchlistCandidates,
     private val host: CatalogDetailHost,
     private val scope: CoroutineScope,
 ) {
-    /** Where each title's watchlist membership ends (by source and title), while a pick's change runs or waits. */
-    private val wanted = mutableMapOf<String, Boolean>()
-
     /** [item]'s entries, in order. */
     suspend fun entries(item: CatalogItem): List<CatalogMenuEntry> = withContext(Dispatchers.Main.immediate) {
         val source = sources.value.watchlistSourceFor(item)
@@ -79,8 +77,8 @@ class CatalogItemMenu(
 
     /**
      * Does [action] for [item], except [CatalogMenuAction.ViewDetails], which is the UI's. Returns the message to show:
-     * a watchlist change's outcome ("Added to watchlist", "Couldn't update watchlist"; none for a pick a running change
-     * takes over), or why a link didn't open ("Couldn't open the trailer on this device"); else null.
+     * a watchlist change's outcome ("Added to watchlist", "Couldn't update watchlist"; none for a pick while the title's
+     * change runs), or why a link didn't open ("Couldn't open the trailer on this device"); else null.
      */
     suspend fun run(item: CatalogItem, action: CatalogMenuAction): String? = withContext(Dispatchers.Main.immediate) {
         when (action) {
@@ -93,21 +91,17 @@ class CatalogItemMenu(
 
     private suspend fun toggleWatchlist(item: CatalogItem, add: Boolean): String? {
         val source = sources.value.watchlistSourceFor(item) ?: return null
-        val key = "${source.id.id}/${item.identityKey}"
-        val running = key in wanted
-        wanted[key] = add
-        if (running) return null
         return try {
-            val candidate = WatchlistCandidate(source, item.ids)
-            settleWatchlist(item.kind, bound = { candidate }, wanted = { wanted.getValue(key) })
-            if (wanted.getValue(key)) T.explore.addedToWatchlist else T.explore.removedFromWatchlist
+            when {
+                !watchlistCandidates.mutateWatchlistMembership(item.kind, WatchlistCandidate(source, item.ids), add) -> null
+                add -> T.explore.addedToWatchlist
+                else -> T.explore.removedFromWatchlist
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Catalog menu watchlist update failed for ${item.identityKey}" }
             watchlistFailureText(e)
-        } finally {
-            wanted.remove(key)
         }
     }
 

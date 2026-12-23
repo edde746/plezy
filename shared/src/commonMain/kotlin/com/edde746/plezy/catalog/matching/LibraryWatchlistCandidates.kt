@@ -7,8 +7,6 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.KeyedLoads
-import kotlinx.coroutines.CompletableJob
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,39 +18,7 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val TAG = "WatchlistCandidates"
 
 /** A watchlist-capable catalog source paired with a library item's ids in that source's terms. */
-data class WatchlistCandidate(val source: CatalogSource, val ids: CatalogItemIds) {
-    suspend fun send(kind: MediaKind, add: Boolean) {
-        if (add) source.addToWatchlist(kind, ids) else source.removeFromWatchlist(kind, ids)
-    }
-}
-
-/**
- * Has a title of [kind] end on its watchlist or off it, as [wanted] says; that may change meanwhile, and the title ends
- * as it says last. Each request ([send]) goes through what [bound] gives then, none once it gives null. An unknown
- * membership loads first; still unknown, the change is sent as asked.
- */
-suspend fun settleWatchlist(
-    kind: MediaKind,
-    bound: () -> WatchlistCandidate?,
-    wanted: () -> Boolean,
-    send: suspend (WatchlistCandidate, Boolean) -> Unit = { candidate, add -> candidate.send(kind, add) },
-) {
-    var current: WatchlistCandidate? = null
-    var applied: Boolean? = null
-    while (true) {
-        val now = bound() ?: return
-        if (now != current) {
-            current = now
-            applied = null
-            if (now.source.isOnWatchlist(kind, now.ids) == null) now.source.ensureWatchlistLoaded()
-            continue
-        }
-        val target = wanted()
-        if (target == applied) return
-        if ((now.source.isOnWatchlist(kind, now.ids) ?: !target) != target) send(now, target)
-        applied = target
-    }
-}
+data class WatchlistCandidate(val source: CatalogSource, val ids: CatalogItemIds)
 
 /**
  * Which of [sources] can hold library item [itemId] on their watchlist, with the ids each needs for membership and
@@ -93,7 +59,7 @@ internal suspend fun resolveWatchlistCandidates(
 
 /**
  * The watchlist candidates of library items for one session, shared by the media detail screen and the item menus so an
- * item fetches its external ids at most once per session; and the watchlist mutations those surfaces start.
+ * item fetches its external ids at most once per session; and every surface's watchlist changes, one of a title at a time.
  *
  * [sources] are the connected catalog sources, read when a load starts; only those with a watchlist are asked. The
  * owner calls [invalidate] whenever the sources rebind.
@@ -103,15 +69,12 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     /** Complete answers by item key; [generation] advances on [invalidate]. */
     private class Cache(val generation: Int, val results: Map<String, List<WatchlistCandidate>>)
 
-    /** A watchlist change under way: an add or a removal, [done] once it ended. */
-    private class Change(val add: Boolean, val done: CompletableJob = Job())
-
     private val cache = AtomicReference(Cache(0, emptyMap()))
     /** By cache generation and item key. */
     private val loads = KeyedLoads<Pair<Int, String>, List<WatchlistCandidate>>(memoize = false)
     private val lock = Mutex()
-    /** The newest watchlist change of each title under way. */
-    private val changes = HashMap<String, Change>()
+    /** The titles whose watchlist change runs, by account ([CatalogSource]), kind and canonical id. */
+    private val changing = HashSet<Triple<CatalogSource, MediaKind, String?>>()
 
     /**
      * Every watchlist-capable source item [itemId] on [serverId] exists in, with its ids there. A complete answer is
@@ -125,9 +88,12 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
         known.results[key]?.let { return it }
         if (client == null) return emptyList()
         return loads.run(known.generation to key) {
+            // A load waited for and cancelled leaves this one to start: another may have answered since.
+            val now = cache.load()
+            now.results[key]?.let { return@run it }
             var complete = true
             resolveWatchlistCandidates(client, itemId, kind, sources().filter { it.supportsWatchlist }) { complete = false }
-                .also { if (complete) store(known.generation, key, it) }
+                .also { if (complete) store(now.generation, key, it) }
         }
     }
 
@@ -147,23 +113,23 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     }
 
     /**
-     * Adds [candidate]'s item to its source's watchlist, or removes it. False when the title's newest
-     * change under way (same source, [kind] and canonical id) is the same one and nothing ran: surfaces that outlive
-     * their tap (menus) can't double-fire. An opposite one runs after it. API failures propagate to the caller, which owns the user feedback.
+     * Has [candidate]'s item end on its source's watchlist ([add]) or off it: an unknown membership loads first (still
+     * unknown, the change is sent as asked), and an item already as asked needs no request. False when a change of the
+     * title, either way, is already running on that account: nothing was done. API failures propagate to the caller,
+     * which owns the user feedback.
      */
     suspend fun mutateWatchlistMembership(kind: MediaKind, candidate: WatchlistCandidate, add: Boolean): Boolean {
-        val key = "${candidate.source.id.id}/${kind.id}/${candidate.ids.canonicalKey.orEmpty()}"
-        val change = Change(add)
-        val previous = lock.withLock {
-            changes[key]?.also { if (it.add == add) return false }.also { changes[key] = change }
-        }
+        val (source, ids) = candidate
+        val title = Triple(source, kind, ids.canonicalKey)
+        if (!lock.withLock { changing.add(title) }) return false
         try {
-            previous?.done?.join()
-            candidate.send(kind, add)
+            if (source.isOnWatchlist(kind, ids) == null) source.ensureWatchlistLoaded()
+            if (source.isOnWatchlist(kind, ids) != add) {
+                if (add) source.addToWatchlist(kind, ids) else source.removeFromWatchlist(kind, ids)
+            }
             return true
         } finally {
-            change.done.complete()
-            withContext(NonCancellable) { lock.withLock { if (changes[key] === change) changes.remove(key) } }
+            withContext(NonCancellable) { lock.withLock { changing.remove(title) } }
         }
     }
 
