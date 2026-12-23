@@ -52,12 +52,9 @@ class JellyfinMetadataEditTest {
     }
 
     @Test
-    fun editableItemIsNullOn404AndOffline() = runTest {
+    fun editableItemIsNullOn404() = runTest {
         val server = JellyfinTestServer { FakeResponse(404, "") }
-        val core = server.core()
-        assertNull(JellyfinMetadataEdit(core) {}.fetchEditableMetadataItem("item-1"))
-        core.offlineMode = true
-        assertNull(JellyfinMetadataEdit(core) {}.fetchEditableMetadataItem("item-1"))
+        assertNull(JellyfinMetadataEdit(server.core()) {}.fetchEditableMetadataItem("item-1"))
         assertEquals(1, server.requests.size)
     }
 

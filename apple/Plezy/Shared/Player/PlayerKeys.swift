@@ -217,6 +217,13 @@ extension InputKey {
         }
     }
 
+    /// The shared key for a key event, as the player reads its key press.
+    init?(_ event: NSEvent) {
+        guard let character = event.characters(byApplyingModifiers: [])?.first else { return nil }
+        // AppKit's Backspace types DEL, which SwiftUI's key isn't.
+        self.init(character == "\u{7F}" ? .delete : KeyEquivalent(character), characters: String(character), keyCode: event.keyCode)
+    }
+
     /// What the keys the keymaps use type on a US keyboard, by the Mac's key code for their place.
     private static let usCharacters: [Int: Character] = [
         kVK_ANSI_A: "a", kVK_ANSI_B: "b", kVK_ANSI_C: "c", kVK_ANSI_D: "d", kVK_ANSI_E: "e", kVK_ANSI_F: "f",

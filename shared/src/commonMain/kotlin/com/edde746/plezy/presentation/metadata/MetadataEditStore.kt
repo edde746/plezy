@@ -29,11 +29,12 @@ import kotlinx.coroutines.launch
  * The metadata editor of [route]'s item: its sections of field tiles, each opening the dialog of its type, Save for the
  * fields that wait for it, and the immediate fields (artwork, Plex's preferences) saved as they are picked. One commit
  * at a time: while one runs, every tile, Save and Back wait ([MetadataEditUiState.committing]). A successful Save
- * leaves the screen; a failure says so and keeps every edit.
+ * leaves the screen; a failure says so and keeps every edit. The recent tags are [profileId]'s, who opened the editor.
  */
 class MetadataEditStore(
     private val route: Route.MetadataEdit,
     private val deps: MetadataEditDeps,
+    private val profileId: String?,
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
@@ -67,7 +68,7 @@ class MetadataEditStore(
         } catch (e: Exception) {
             Log.e(TAG, e) { "Failed to load metadata editor" }
             load = EditorLoad.FAILED
-            deps.notify(T.metadataEdit.metadataUpdateFailed)
+            deps.notify(T.metadataEdit.metadataUpdateFailed, true)
         }
         render()
     }
@@ -129,7 +130,7 @@ class MetadataEditStore(
                 draft = current.copy(originalValues = current.originalValues + (field.id to value))
             } else {
                 if (current != null && current.values[field.id] == value) draft = current.with(field.id, previous)
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
             }
             render()
         }
@@ -154,16 +155,16 @@ class MetadataEditStore(
         val added = draft.addedTags(fields())
         scope.launch {
             val saved = attempt("Failed to update metadata") { adapter.save(draft) }
+            if (saved != null) for ((fieldId, tags) in added) deps.recordTags(tags, profileId, route.serverId, fieldId)
             committing = false
             if (saved != null) {
                 this@MetadataEditStore.draft = saved
-                for ((fieldId, tags) in added) scope.launch { deps.addRecentTags(tags, route.serverId.value, fieldId) }
                 render()
-                deps.notify(T.metadataEdit.metadataUpdated)
+                deps.notify(T.metadataEdit.metadataUpdated, false)
                 deps.close(route)
             } else {
                 render()
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
             }
         }
     }
@@ -220,7 +221,7 @@ class MetadataEditStore(
 
     /** Recent tags, then the server's, without the item's; the recent ones alone when the server's fail. */
     private suspend fun tagSuggestions(adapter: MetadataEditAdapter, draft: MetadataDraft, field: MetadataField, existing: List<String>): List<String> {
-        val recent = deps.recentTags(route.serverId.value, field.id)
+        val recent = deps.recentTags(profileId, route.serverId, field.id)
         return try {
             RecentTags.mergeSuggestions(recent, adapter.tagSuggestions(draft, field), existing)
         } catch (e: CancellationException) {
@@ -378,7 +379,7 @@ class ArtworkPickerStore internal constructor(
     private val adapter: MetadataEditAdapter,
     private val draft: MetadataDraft,
     private val field: MetadataField,
-    private val notify: (String) -> Unit,
+    private val notify: (text: String, isError: Boolean) -> Unit,
     private val onApplied: () -> Unit,
     parentScope: CoroutineScope,
 ) {
@@ -451,10 +452,10 @@ class ArtworkPickerStore internal constructor(
             }
             mutableState.update { it.copy(applying = false) }
             if (success) {
-                notify(T.metadataEdit.artworkUpdated)
+                notify(T.metadataEdit.artworkUpdated, false)
                 onApplied()
             } else {
-                notify(T.metadataEdit.artworkUpdateFailed)
+                notify(T.metadataEdit.artworkUpdateFailed, true)
             }
         }
     }

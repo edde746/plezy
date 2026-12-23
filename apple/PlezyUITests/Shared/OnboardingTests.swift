@@ -10,19 +10,12 @@ import XCTest
 /// a profile's detail lists its connections and edits one, Settings adds a Plex account, and an offline device offers
 /// Reconnect; on Apple TV the PIN's keypad.
 final class OnboardingTests: PlezyUITestCase {
-    /// The Jellyfin test server; on the Mac through the run's loopback tunnel, the app having no Local Network access
-    /// there.
-    #if os(macOS)
-    private static let server = "http://127.0.0.1:28096"
-    #else
-    private static let server = "http://192.168.0.15:28096"
-    #endif
     private static let user = "maestro"
     private static let password = "maestro"
-    /// The same server and user signed in at the launch (`--dev-server`).
-    private static let devServer = ["--dev-server", "jellyfin=\(user):\(password)@\(server)"]
+    /// The test Jellyfin and that user signed in at the launch (`--dev-server`).
+    private static let devServer = ["--dev-server", "jellyfin=\(user):\(password)@\(testJellyfin)"]
     /// The Emby test server, a second connection for the same profile.
-    private static let embyServer = ["--dev-server", "emby=\(user):\(password)@http://192.168.0.15:28097"]
+    private static let embyServer = ["--dev-server", "emby=\(user):\(password)@\(testEmby)"]
 
     func testJellyfinSignIn() {
         launchDev(arguments: ["--dev-entry", "boot"])
@@ -815,13 +808,13 @@ final class OnboardingTests: PlezyUITestCase {
     /// On Connect to Jellyfin: the test server's URL typed and found, its username field showing (on Apple TV Quick
     /// Connect, which starts by itself, cancelled).
     private func findJellyfin() {
-        type(Self.server + "\n", into: "addserver.url", "the server's URL")
+        type(Self.testJellyfin + "\n", into: "addserver.url", "the server's URL")
         // Return finds the server; on the Mac and iPhone Find server is pressed too where Return didn't.
         let username = element("addserver.username")
         let quickConnect = element("addserver.qc.cancel")
         if !waitUntil(30, { username.exists || quickConnect.exists }) {
             if element("addserver.find").exists { activate("addserver.find", "Find server") }
-            if !waitUntil(30, { username.exists || quickConnect.exists }) { fail("Find server doesn't find \(Self.server)") }
+            if !waitUntil(30, { username.exists || quickConnect.exists }) { fail("Find server doesn't find \(Self.testJellyfin)") }
         }
         #if os(tvOS)
         if quickConnect.exists(within: 10) {
@@ -838,7 +831,7 @@ final class OnboardingTests: PlezyUITestCase {
     /// From the sign-in through Plex's QR code, as the account that owns the test Plex server (`--dev-plex <server
     /// url>`; the run's `PLEX_SERVER` when set).
     private func signInToPlex() {
-        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
+        let plex = Self.testPlex
         launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
         if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }

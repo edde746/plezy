@@ -9,6 +9,9 @@ import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.model.asStringOrNull
 import com.edde746.plezy.model.catalogItemJson
 import com.edde746.plezy.model.fromJson
+import com.edde746.plezy.model.putObjects
+import com.edde746.plezy.model.putOpt
+import com.edde746.plezy.model.putStrings
 import com.edde746.plezy.model.toJson
 import kotlin.time.Instant
 import kotlinx.serialization.json.JsonObject

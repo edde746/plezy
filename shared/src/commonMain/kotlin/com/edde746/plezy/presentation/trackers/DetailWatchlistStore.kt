@@ -5,6 +5,7 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.catalog.matching.WatchlistCandidate
+import com.edde746.plezy.catalog.watchlistFailureText
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -237,7 +238,7 @@ class DetailWatchlistStore internal constructor(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "Watchlist change on ${id.id} failed" }
-                message = T.explore.watchlistUpdateFailed
+                message = watchlistFailureText(e)
             } finally {
                 wanted.remove(id)
                 publish()

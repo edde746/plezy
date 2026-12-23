@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.simkl
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAudiencePeriod
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
@@ -29,8 +30,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TestTimeSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -38,7 +42,7 @@ import kotlinx.serialization.json.jsonObject
 
 /**
  * Simkl's Explore catalog against its documented answers (api.simkl.org): the public trending CDN, `/tv|anime/best`,
- * `/sync/all-items`, `/search/{type}`, `/{type}/{id}`, `/sync/add-to-list` and `/sync/history/remove`.
+ * `/sync/all-items`, `/search/{type}`, `/{type}/{id}`, `/sync/watched`, `/sync/add-to-list` and `/sync/history/remove`.
  */
 class SimklCatalogSourceTest {
     private val clock = TestTimeSource()
@@ -299,21 +303,24 @@ class SimklCatalogSourceTest {
         val (service, source) = source { request ->
             when (request.path) {
                 "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"ids":{"simkl":1},"result":false,"simkl":1,"list":null,"last_watched_at":null}]""")
                 "/sync/add-to-list" -> json("""{"added":{},"not_found":{}}""", 201)
                 else -> json("""{"deleted":{},"not_found":{}}""")
             }
         }
         val ids = CatalogItemIds(simkl = 1, slug = "response-only", imdb = "tt1375666", tmdb = 27205)
 
+        source.ensureWatchlistLoaded()
+        service.requests.clear()
         source.addToWatchlist(MediaKind.MOVIE, ids)
         source.removeFromWatchlist(MediaKind.MOVIE, ids)
 
         // The removal re-reads Plan to Watch before touching history.
         assertEquals(
-            listOf("/sync/add-to-list", "/sync/all-items/all/plantowatch", "/sync/history/remove"),
+            listOf("/sync/watched", "/sync/add-to-list", "/sync/all-items/all/plantowatch", "/sync/history/remove"),
             service.requests.map { it.path },
         )
-        val added = service.requests.first().json()["movies"]!!.jsonArray.single().jsonObject
+        val added = service.to("/sync/add-to-list").single().json()["movies"]!!.jsonArray.single().jsonObject
         assertEquals(parse("\"plantowatch\""), added["to"])
         assertEquals(parse("""{"simkl":1,"imdb":"tt1375666","tmdb":27205}"""), added["ids"])
         val removed = service.requests.last().json()["movies"]!!.jsonArray.single().jsonObject
@@ -321,9 +328,79 @@ class SimklCatalogSourceTest {
     }
 
     @Test
+    fun addLeavesATitleOnAnotherListAlone() = runTest {
+        val (service, source) = source { request ->
+            when (request.path) {
+                "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"ids":{"tmdb":603},"result":true,"simkl":53434,"list":"completed","last_watched_at":"2026-05-15T00:35:15Z"}]""")
+                else -> json("{}", 201)
+            }
+        }
+
+        assertFailsWith<AlreadyOnListException> { source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 603)) }
+
+        assertEquals(parse("""[{"type":"movie","ids":{"tmdb":603}}]"""), parse(service.to("/sync/watched").single().body))
+        assertTrue(service.to("/sync/add-to-list").isEmpty())
+        assertEquals(false, source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 603)))
+    }
+
+    @Test
+    fun anAddWhoseLookupDoesntSayTheListFailsWithoutAdding() = runTest {
+        val (service, source) = source { request ->
+            if (request.path == "/sync/all-items/all/plantowatch") json(ALL_ITEMS) else json("[]")
+        }
+
+        assertFailsWith<IllegalStateException> { source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 603)) }
+
+        assertTrue(service.to("/sync/add-to-list").isEmpty())
+    }
+
+    @Test
+    fun anAddSimklAnswersAsNotFoundFails() = runTest {
+        val (_, source) = source { request ->
+            when (request.path) {
+                "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"ids":{"tmdb":424242},"result":"not_found"}]""")
+                else -> json("""{"added":{"movies":[],"shows":[]},"not_found":{"movies":[{"ids":{"tmdb":424242}}],"shows":[]}}""", 201)
+            }
+        }
+        source.ensureWatchlistLoaded()
+
+        assertFailsWith<TrackerException.Unsupported> { source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)) }
+
+        assertEquals(false, source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)))
+    }
+
+    /** The one download's first asker left (its screen closed): a caller waiting on it downloads the list itself. */
+    @Test
+    fun aRowWaitingOnADownloadWhoseAskerLeftStillLoads() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var held = true
+        val service = ScriptedService(this) {
+            if (held) gate.await()
+            json(ALL_ITEMS)
+        }
+        val simkl = SimklProvider(service.setup(), "client-id")
+        val source = SimklCatalogSource(simkl.client(credentials), simkl::publicData, clock)
+        val first = launch { source.ensureWatchlistLoaded() }
+        runCurrent()
+        val row = async { source.fetchRow(CatalogRowId.WATCHLIST) }
+        runCurrent()
+
+        held = false
+        first.cancel()
+
+        assertTrue(row.await().items.isNotEmpty())
+    }
+
+    @Test
     fun successfulMutationsInvalidateTheSharedWatchlistDownload() = runTest {
         val (service, source) = source { request ->
-            if (request.path == "/sync/all-items/all/plantowatch") json(ALL_ITEMS) else json("{}", 201)
+            when (request.path) {
+                "/sync/all-items/all/plantowatch" -> json(ALL_ITEMS)
+                "/sync/watched" -> json("""[{"result":false,"list":null}]""")
+                else -> json("{}", 201)
+            }
         }
 
         source.fetchRow(CatalogRowId.WATCHLIST)

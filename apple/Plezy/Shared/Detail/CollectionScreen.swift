@@ -88,7 +88,6 @@ struct CollectionScreen: View {
                     }
                     PagedGrid(
                         grid: state.grid, shape: shape, cells: cells, emptyMessage: T.shared.collections.empty,
-                        caption: !(tv && appearance.tvFullCardLayout),
                         onOpen: { card in if let route = model.store.routeFor(cardId: card.id) { app.navigator.navigate(route: route) } },
                         // Inside the collection, an item's menu offers Remove from collection.
                         onMenu: { card in

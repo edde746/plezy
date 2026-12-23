@@ -615,7 +615,6 @@ class ProfileDetailStore(
                 return@ask
             }
             settle(profiles, host)
-            profiles.rebindIfActive(route.profileId)
         }
     }
 
@@ -769,7 +768,14 @@ class BorrowStore(
         if (mutableState.value.busy) return
         mutableState.value = mutableState.value.copy(busy = true)
         scope.launch {
-            val result = profiles.borrow(profile, candidate, pins::ask)
+            val result = try {
+                profiles.borrow(profile, candidate, pins::ask)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Profiles", e) { "Borrowing ${candidate.connection.id} into ${profile.id} failed" }
+                BorrowResult.FAILED
+            }
             mutableState.value = mutableState.value.copy(
                 busy = false,
                 message = when (result) {

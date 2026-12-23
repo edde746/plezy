@@ -87,6 +87,25 @@ class LiveLinkTest {
     }
 
     @Test
+    fun aLinkZapsThroughTheChannelsTheDvrHasEnabledInTheirOrder() = runTest {
+        val h = ManagerHarness(this)
+        val client = h.addJellyfin("u", machineId = "srv-1")
+        val dvr = LiveTvDvr(
+            key = "dvr-1",
+            channelMappings = listOf(ChannelMapping("c1", enabled = true), ChannelMapping("c2", enabled = false), ChannelMapping("c3", enabled = true)),
+        )
+        val store = MultiServerStore(h.manager, { listOf(LiveTvServerEntry(it.serverId, "dvr-1", dvrs = listOf(dvr))) }, backgroundScope)
+        store.checkLiveTvAvailability()
+        (client.liveTv as FakeLiveTv).channels = {
+            listOf(LiveTvChannel(key = "c1", number = "7"), LiveTvChannel(key = "c2", number = "5"), LiveTvChannel(key = "c3", number = "2"), LiveTvChannel(key = "c1", number = "7"))
+        }
+
+        val launch = assertIs<LiveTvLaunchResult.Ready>(LiveLink("7").resolve(store, isOffline = false)).launch
+        assertEquals(listOf("c3", "c1"), launch.channels.map { it.key })
+        assertEquals(LiveTvLaunchResult.Failed(T.deepLinks.channelNotFound(channel = "c2")), LiveLink("c2").resolve(store, isOffline = false))
+    }
+
+    @Test
     fun withoutLiveTvOfflineTheLinkFailsAtOnce() = runTest {
         val h = ManagerHarness(this)
         val store = store(h)

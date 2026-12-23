@@ -1,6 +1,8 @@
 package com.edde746.plezy.settings
 
 import com.edde746.plezy.input.HidUsage
+import com.edde746.plezy.input.InputKey
+import com.edde746.plezy.input.KeyModifiers
 import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.strings.T
 import kotlinx.serialization.json.JsonArray
@@ -29,19 +31,28 @@ enum class HotkeyModifier(val id: String) {
  * A keyboard shortcut: the physical [key] as its USB HID usage (`0x00070004` is A) pressed with exactly [modifiers].
  * Two hotkeys are the same shortcut when key and modifiers match, in any order.
  */
-data class Hotkey(val key: Long, val modifiers: Set<HotkeyModifier> = emptySet())
+data class Hotkey(val key: Long, val modifiers: Set<HotkeyModifier> = emptySet()) {
+    /** What the player reads it as: a keypad key as the main key it stands for, without the modifiers it ignores. */
+    internal fun asPressed() = Hotkey(HidUsage.key(key)?.let(HidUsage::of) ?: key, modifiers - HotkeyModifier.CAPS_LOCK - HotkeyModifier.FN)
 
-/** The action's default shortcut in the USB HID form `keyboard_hotkeys` stores. */
-val ShortcutAction.defaultHotkey: Hotkey
-    get() = Hotkey(
-        key = checkNotNull(HidUsage.of(default.key)),
-        modifiers = buildSet {
-            if (default.modifiers.shift) add(HotkeyModifier.SHIFT)
-            if (default.modifiers.ctrl) add(HotkeyModifier.CONTROL)
-            if (default.modifiers.alt) add(HotkeyModifier.ALT)
-            if (default.modifiers.meta) add(HotkeyModifier.META)
-        },
-    )
+    companion object {
+        /** The player's [key] with [modifiers] in the USB HID form `keyboard_hotkeys` stores; null for a key without one. */
+        internal fun of(key: InputKey, modifiers: KeyModifiers): Hotkey? = HidUsage.of(key)?.let { usage ->
+            Hotkey(
+                usage,
+                buildSet {
+                    if (modifiers.shift) add(HotkeyModifier.SHIFT)
+                    if (modifiers.ctrl) add(HotkeyModifier.CONTROL)
+                    if (modifiers.alt) add(HotkeyModifier.ALT)
+                    if (modifiers.meta) add(HotkeyModifier.META)
+                },
+            )
+        }
+    }
+}
+
+/** The action's default shortcut as `keyboard_hotkeys` stores it. */
+val ShortcutAction.defaultHotkey: Hotkey get() = checkNotNull(Hotkey.of(default.key, default.modifiers))
 
 /** The action's name as Settings lists it; the seek actions name their steps ([seekSmall], [seekLarge] seconds). */
 fun ShortcutAction.label(seekSmall: Int, seekLarge: Int): String {
@@ -147,14 +158,17 @@ object Hotkeys {
         }
     }
 
-    /** The action other than [except] that [hotkey] already triggers in [hotkeys]; null when none does. */
-    fun conflict(hotkeys: Map<String, Hotkey?>, hotkey: Hotkey, except: String): String? =
-        hotkeys.entries.firstOrNull { (id, assigned) -> id != except && assigned == hotkey && ShortcutAction.fromId(id) != null }?.key
+    /** The action other than [except] that [hotkey] already triggers in the player in [hotkeys]; null when none does. */
+    fun conflict(hotkeys: Map<String, Hotkey?>, hotkey: Hotkey, except: String): String? {
+        val pressed = hotkey.asPressed()
+        return hotkeys.entries.firstOrNull { (id, assigned) -> id != except && assigned?.asPressed() == pressed && ShortcutAction.fromId(id) != null }?.key
+    }
 
     /**
      * Throws IllegalArgumentException unless [stored] is shortcuts a settings file may bring in: every entry a known
      * action, either `{"disabled": true}` or exactly `{"key", "modifiers"}` with the key 8 hex digits other than 0 and
-     * the modifiers known and none twice; and, merged over the defaults ([effective]), no two actions on one shortcut.
+     * the modifiers known and none twice; and, merged over the defaults ([effective]), no two actions on one shortcut (a
+     * keypad key and the main key it stands for, which earlier releases could store, are two).
      */
     fun validate(stored: JsonObject) {
         for ((id, value) in stored) {
@@ -175,10 +189,8 @@ object Hotkeys {
                 "keyboard_hotkeys: $id has an unknown or repeated modifier"
             }
         }
-        val assigned = effective(stored)
-        for ((id, hotkey) in assigned) {
-            if (hotkey != null) require(conflict(assigned, hotkey, id) == null) { "keyboard_hotkeys: $id shares its shortcut" }
-        }
+        val assigned = effective(stored).values.filterNotNull()
+        require(assigned.toSet().size == assigned.size) { "keyboard_hotkeys: two actions share a shortcut" }
     }
 
     private val HID_KEY = Regex("^[0-9a-fA-F]{8}$")

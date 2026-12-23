@@ -333,7 +333,7 @@ private fun PageHeader(title: String, style: TextStyle, onCommand: (PlayerComman
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PlayerButton(
             PlezyIcons.ArrowBack,
-            T.nav.back,
+            T.common.back,
             onClick = { onCommand(PlayerCommand.Back) },
             modifier = Modifier.wrapContentHeight(unbounded = true),
             probe = "player.menu.back",
@@ -1216,8 +1216,12 @@ private fun RepeatButton(
                         delay(RepeatMillis)
                     }
                 }
-                waitForUpOrCancellation(PointerEventPass.Initial)
-                job.cancel()
+                // Also when the button turns off under the press, at the end of the range, which cancels this block.
+                try {
+                    waitForUpOrCancellation(PointerEventPass.Initial)
+                } finally {
+                    job.cancel()
+                }
             }
         },
         probe = probe,

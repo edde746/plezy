@@ -105,6 +105,22 @@ class PlaybackReportSessionTest {
     }
 
     @Test
+    fun aPauseAndResumeDuringTheStartLeaveTheServerPlaying() = runTest {
+        val server = Server().apply { startGate = CompletableDeferred() }
+        val session = session(server)
+
+        val reports = listOf(PlaybackReportState.PLAYING, PlaybackReportState.PAUSED, PlaybackReportState.PLAYING).mapIndexed { i, state ->
+            async { session.report(snapshot(state, positionMs = 1000L * (i + 1))) }
+        }
+        runCurrent()
+
+        server.startGate!!.complete(Unit)
+        reports.awaitAll()
+
+        assertEquals(listOf("started:1000:null:null:null", "playing:3000"), server.calls)
+    }
+
+    @Test
     fun aNewerPendingProgressReplacesTheOlderOneWhichResolvesFalse() = runTest {
         val server = Server()
         val session = session(server)
@@ -193,6 +209,37 @@ class PlaybackReportSessionTest {
         session.report(snapshot(PlaybackReportState.STOPPED, positionMs = 3000))
 
         assertEquals(listOf("stopped-attempt:1000:null", "stopped-attempt:3000:null", "stopped:3000:null"), server.calls)
+    }
+
+    @Test
+    fun aStartWhilePausedReachesTheServerAsPaused() = runTest {
+        val server = Server()
+        val gate = CompletableDeferred<Unit>()
+        server.startGate = gate
+        val session = session(server)
+
+        val start = async { session.report(snapshot(PlaybackReportState.PAUSED)) }
+        runCurrent()
+        val heartbeat = async { session.report(snapshot(PlaybackReportState.PAUSED, 2000)) }
+        runCurrent()
+        gate.complete(Unit)
+        awaitAll(start, heartbeat)
+
+        assertEquals(listOf(ReportKind.STARTED to "paused"), server.backend.reports.map { it.kind to it.state })
+    }
+
+    @Test
+    fun aFailedStartRetriedWhilePausedReachesTheServerAsPaused() = runTest {
+        val server = Server()
+        val session = session(server)
+        server.backend.failNext = IllegalStateException("start failed")
+
+        assertFailsWith<IllegalStateException> { session.report(snapshot(PlaybackReportState.PLAYING)) }
+        session.report(snapshot(PlaybackReportState.PAUSED, 2000))
+        assertEquals(listOf(ReportKind.STARTED to "paused"), server.backend.reports.map { it.kind to it.state })
+
+        session.report(snapshot(PlaybackReportState.PLAYING, 3000))
+        assertEquals(ReportKind.PROGRESS to "playing", server.backend.reports.last().let { it.kind to it.state })
     }
 
     @Test

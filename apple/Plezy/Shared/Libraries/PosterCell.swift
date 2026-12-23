@@ -25,8 +25,7 @@ import UIKit
 ///
 /// Apple TV: the cell takes focus and the artwork is a system card (`TVCardView`), which follows it: the lift, tilt, rim
 /// and light of SwiftUI's card button style, in the corners it gives every card (never a circle: a grid of artists isn't
-/// drawn with these, `BrowseTab`). The focused card's title, cut short, scrolls (`MarqueeTitle`), and its text shows
-/// where the others' doesn't (the full-card layout).
+/// drawn with these, `BrowseTab`). The focused card's title, cut short, scrolls (`MarqueeTitle`).
 ///
 /// To accessibility the card is the artwork's element, `card.<id>`: the title, the card's state, and "View details"
 /// where the title links.
@@ -46,8 +45,6 @@ final class PosterCell: UICollectionViewCell {
         let captionColor: UIColor
         let surface: UIColor
         let ring: UIColor
-        /// The text shows on every card, not the focused one's alone.
-        let caption: Bool
         let displayScale: CGFloat
         let tv: Bool
         let visualEffects: VisualEffects
@@ -55,7 +52,7 @@ final class PosterCell: UICollectionViewCell {
         let environment: CardEnvironment
 
         @MainActor
-        init(cells: GridCells, shape: CardShape_, caption: Bool, environment: CardEnvironment, values: EnvironmentValues, displayScale: CGFloat,
+        init(cells: GridCells, shape: CardShape_, environment: CardEnvironment, values: EnvironmentValues, displayScale: CGFloat,
              tv: Bool, visualEffects: VisualEffects) {
             width = cells.cell
             aspect = CGFloat(shape.aspect)
@@ -75,7 +72,6 @@ final class PosterCell: UICollectionViewCell {
             captionColor = UIColor(Palette.onSurfaceVariant)
             surface = UIColor(Palette.surfaceContainerHighest)
             ring = UIColor(Palette.focusRing)
-            self.caption = caption
             self.displayScale = displayScale
             self.tv = tv
             self.visualEffects = visualEffects
@@ -117,7 +113,7 @@ final class PosterCell: UICollectionViewCell {
 
         /// What tells two looks apart (the theme's colours, the text size and lines, the display).
         var key: [AnyHashable] {
-            [titleFont, captionFont, titleColor, captionColor, surface, ring, displayScale, titleLines, accessibilitySize, caption]
+            [titleFont, captionFont, titleColor, captionColor, surface, ring, displayScale, titleLines, accessibilitySize]
         }
     }
 
@@ -290,12 +286,11 @@ final class PosterCell: UICollectionViewCell {
         showFocus()
     }
 
-    /// The text of the card as it has focus or not: shown, its title scrolling where it is cut short on its one line.
+    /// The card's title as the card has focus or not: scrolling where it is cut short on its one line.
     private func showFocus() {
         guard let card, let style else { return }
-        caption.isHidden = !style.caption && !isFocused
         let scrolls = isFocused && title.numberOfLines == 1 && title.intrinsicContentSize.width > style.width
-        title.isHidden = caption.isHidden || scrolls
+        title.isHidden = scrolls
         guard scrolls else {
             marquee?.removeFromSuperview()
             marquee = nil

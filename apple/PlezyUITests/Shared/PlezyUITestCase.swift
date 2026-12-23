@@ -13,6 +13,20 @@ class PlezyUITestCase: XCTestCase {
     lazy var app = XCUIApplication()
     private var shots = 0
 
+    /// Where the run's test servers answer: `PLEZY_TEST_HOST`, passed as `TEST_RUNNER_PLEZY_TEST_HOST`, else this machine.
+    nonisolated static let testHost = ProcessInfo.processInfo.environment["PLEZY_TEST_HOST"].flatMap { $0.isEmpty ? nil : $0 } ?? "127.0.0.1"
+    nonisolated static let testJellyfin = "http://\(testHost):28096"
+    nonisolated static let testEmby = "http://\(testHost):28097"
+    nonisolated static let testPlex = "http://\(testHost):32400"
+    /// The fake Seerr and the fake trackers; `/run/<id>` on each is a run of its own.
+    nonisolated static let testSeerr = "http://\(testHost):28099"
+    nonisolated static let testTrackers = "http://\(testHost):28100"
+
+    /// The media server a test signs in to, as `--dev-server` takes it (`<kind>=<user>:<password>@<url>`):
+    /// `PLEZY_DEV_SERVER`, else the test Jellyfin's administrator.
+    nonisolated static let testServer = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 }
+        ?? "jellyfin=maestro:maestro@\(testJellyfin)"
+
     #if os(iOS)
     /// Starts every test with the device upright: the simulator keeps the orientation a test turned it to (the player's
     /// landscape on a phone, an iPad's wide layout) into the tests after it, in its run and the next. On iPad without
@@ -145,15 +159,19 @@ class PlezyUITestCase: XCTestCase {
     /// first failure. On the Mac, AppKit would take unknown arguments' values for documents to open and open no window,
     /// and would restore the window as the last run left it, so each launch ignores the saved state and opens the window
     /// at `launchWindowFrame`, with no crash alert over it (`closeCrashAlerts`). With `PLEZY_MUTE=1` (passed as
-    /// `TEST_RUNNER_PLEZY_MUTE` for a run on the Mac someone works at) the player starts muted (`-mpvMute YES`).
+    /// `TEST_RUNNER_PLEZY_MUTE` for a run on the Mac someone works at) the player starts muted (`-mpvMute YES`); with
+    /// `PLEZY_CLOCK=24` the app's clock is a 24-hour one, whatever the device's.
     func launch(_ arguments: [String], languages: [String]? = nil) {
         continueAfterFailure = false
-        // The app starts with the languages as the system's, its region the first one's.
+        // The app starts with the languages as the system's, its region the first one's. A 24-hour clock is the locale's
+        // hour cycle, as the system keeps its 24-Hour Time switch.
         let languages = languages ?? Self.languages
+        let clock24 = ProcessInfo.processInfo.environment["PLEZY_CLOCK"] == "24"
         var arguments = arguments + [
             "-AppleLanguages", "(\(languages.joined(separator: ",")))",
-            "-AppleLocale", languages[0].replacingOccurrences(of: "-", with: "_"),
+            "-AppleLocale", languages[0].replacingOccurrences(of: "-", with: "_") + (clock24 ? "@hours=h23" : ""),
         ]
+        if clock24 { arguments += ["-AppleICUForce24HourTime", "YES"] }
         if ProcessInfo.processInfo.environment["PLEZY_MUTE"] == "1" { arguments += ["-mpvMute", "YES"] }
         #if os(macOS)
         Self.closeCrashAlerts()
@@ -359,6 +377,28 @@ class PlezyUITestCase: XCTestCase {
         if !found.exists(within: timeout) { fail("\(what): no \(id) after \(Int(timeout)) s") }
         return found
     }
+
+    #if os(macOS)
+    /// The Mac player's list sheet `name` opens as tall as its rows: up to six show whole between its title and Close.
+    /// The rows are in the element tree even while the list has no height to show them in, and reading single elements
+    /// lays the sheet out again, so this reads one snapshot, before anything else reads the open sheet.
+    func requireRowsShown(_ name: String) {
+        var frames: [String: CGRect] = [:]
+        func collect(_ node: any XCUIElementSnapshot) {
+            if !node.identifier.isEmpty { frames[node.identifier] = node.frame }
+            node.children.forEach(collect)
+        }
+        guard let window = try? app.windows.firstMatch.snapshot() else { return fail("no snapshot of the \(name) sheet's window") }
+        collect(window)
+        guard let title = frames["player.list.title"], let close = frames["player.menu.close"] else { return fail("the \(name) sheet has no title or no Close") }
+        let rows = frames.filter { $0.key.hasPrefix("player.menu.item.") }
+        guard rows.count <= 6 else { return }
+        let hidden = rows.filter { $0.value.minY < title.maxY - 0.5 || $0.value.maxY > close.minY + 0.5 }.keys.sorted()
+        if rows.isEmpty || !hidden.isEmpty {
+            fail("the \(name) sheet hides \(hidden) of \(rows.count) rows: its list has \(Int(title.maxY)) to \(Int(close.minY)) pt")
+        }
+    }
+    #endif
 
     #if !os(tvOS)
     /// Waits for Search's field: on iPhone the system's search field (`searchable`), docked in the tab bar while Search's
@@ -1031,11 +1071,9 @@ class PlezyUITestCase: XCTestCase {
         return focusedElement.exists && focusedElement.descendants(matching: .any).matching(identifier: id).count > 0
     }
 
-    /// Signed in to the run's Plex (`PLEZY_PLEX_SERVER`, the lab's by default) through its sign-in, on Home once a card
-    /// holds focus.
+    /// Signed in to the test Plex server through its sign-in, on Home once a card holds focus.
     func launchSignedInToPlex(settings: [String] = []) {
-        let plex = ProcessInfo.processInfo.environment["PLEZY_PLEX_SERVER"] ?? "http://192.168.0.15:32400"
-        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", plex])
+        launchDev(settings: settings, arguments: ["--dev-entry", "boot", "--dev-plex", Self.testPlex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Plex button")
         if !waitUntil(20, { qr.isEnabled }) { fail("the Plex sign-in stays disabled") }
         if !focus("signin.qr", presses: 6) { fail("no focus on the Plex sign-in") }
@@ -1118,13 +1156,13 @@ class PlezyUITestCase: XCTestCase {
 
 /// Whether `condition` holds within `timeout` seconds, looked at every `interval` seconds and once more at the end.
 @MainActor
-func waitUntil(_ timeout: TimeInterval, every interval: TimeInterval = 0.25, _ condition: () -> Bool) -> Bool {
+func waitUntil(_ timeout: TimeInterval, every interval: TimeInterval = 0.25, _ condition: () throws -> Bool) rethrows -> Bool {
     let end = Date().addingTimeInterval(timeout)
     while Date() < end {
-        if condition() { return true }
+        if try condition() { return true }
         Thread.sleep(forTimeInterval: interval)
     }
-    return condition()
+    return try condition()
 }
 
 @MainActor

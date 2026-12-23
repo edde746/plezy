@@ -118,7 +118,6 @@ struct PersonPageView: View {
                     }
                     PagedGrid(
                         grid: grid(tv), shape: .poster, cells: cells, emptyMessage: T.shared.discover.noContentAvailable,
-                        caption: !(tv && appearance.tvFullCardLayout),
                         onOpen: onOpen,
                         onMenu: onMenu,
                         onReach: onReach,

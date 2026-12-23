@@ -316,7 +316,7 @@ internal fun HomeContent(
         }
         // The screens' scroll edge behind the status bar, on a phone, where Home reaches up under it.
         if (statusBarOverlap > 0.dp) ScrollEdgeScrim({ list.canScrollBackward }, statusBarOverlap)
-        state.message?.let { TimedToast(it, "home.message", actions.messageShown, Modifier.align(Alignment.BottomCenter)) }
+        state.message?.let { TimedToast(it, "home.message", actions.messageShown, Modifier.align(Alignment.BottomCenter), isError = true) }
     }
     // In touch mode (a phone, or after a tap or a click) the cards take no focus, as Android focuses nothing while the
     // user touches the screen; the key that ends the touch brings focus to the first card.

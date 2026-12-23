@@ -51,6 +51,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -61,9 +62,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToLong
 import kotlin.time.Clock
@@ -97,8 +101,9 @@ import kotlin.time.TimeSource
  * - A stream opens paused while the device forbids video ([playbackAllowed]: a car's driving restrictions).
  * - Server subtitles (Plex's DVB bitmap subtitles) are burned in by rebuilding the stream ([selectSourceTrack]).
  * - On a TV, a session that can't be kept ([com.edde746.plezy.livetv.LiveTvBackgroundPolicy.STOP_AND_EXIT]) is stopped
- *   when the app goes to the background and the player leaves when it returns ([close]); anywhere else the heartbeats
- *   pause in the background and resume on return.
+ *   when the app goes to the background and the player leaves when it returns ([close]); any other session's heartbeats
+ *   pause there and resume on return. Anywhere else the video may play on out of the app's window or behind another
+ *   one (a Mac's, picture in picture), so the heartbeats go on.
  * - The player and the OS media controls are titled by the programme airing (from the server's guide, read again as
  *   it ends), with the channel's name under it, else by the channel's name; they show the channel's logo. Nothing is
  *   scrobbled, bookmarked or queued.
@@ -120,7 +125,7 @@ class LivePlayerSession(
     /** What a click on the video does (the click-toggles-playback setting), followed as it changes. */
     videoClick: Flow<VideoClickAction>,
     /** Whether the app is in the foreground. */
-    foreground: StateFlow<Boolean>,
+    private val foreground: StateFlow<Boolean>,
     /** The device is a TV (Android TV, Apple TV). */
     private val tv: Boolean,
     /** Leaves the player, with the message the app shows over it once it's gone (why the channel stopped), or none. */
@@ -141,6 +146,9 @@ class LivePlayerSession(
     private val mutableInfo = MutableStateFlow(SessionInfo(title = launch.channel.displayName, live = true))
     override val info: StateFlow<SessionInfo> = mutableInfo.asStateFlow()
     private val states = Channel<EngineState>(Channel.UNLIMITED)
+
+    /** The servers' reports and releases, which outlive the player. */
+    private val releases = backgroundScope.childScope()
 
     private val live = LiveSessionState(clock)
     private val liveSeek = LiveSeekAccumulator(
@@ -169,7 +177,9 @@ class LivePlayerSession(
     private var loadId = 0L
     private var readyLoadId = 0L
     private var failedLoadId = 0L
-    private var playbackRestarts = 0
+
+    /** The position load [readyLoadId] first played at. */
+    private var playedFrom = 0.0
 
     private var transition: Transition? = null
     private var transitionLease = 0
@@ -180,7 +190,7 @@ class LivePlayerSession(
     private val subtitleSwitches = Mutex()
     private var noticeSerial = 0
 
-    /** The session left the player ([leaveWith]): what is still on its way is ignored. */
+    /** The session or its player is leaving ([leaving]): what is still on its way is ignored. */
     private var leaving = false
     private var closed = false
 
@@ -211,12 +221,12 @@ class LivePlayerSession(
         scope.launch {
             val replacement = live.beginReplacement()
             var committed = false
+            var tuned: LiveTvPlaybackSession? = null
             try {
-                val session = tuning(channel)?.let { startSession(it) } ?: throw PlaybackException(T.liveTv.failedToStartChannel, PlaybackFailureReason.SERVER_UNAVAILABLE)
-                if (!owns(lease, Transition.STARTING)) {
-                    discard(session)
-                    return@launch
-                }
+                // Never cut short: a tuner the server opened is known here, to be let go.
+                withContext(NonCancellable) { tuned = tuning(channel)?.let { startSession(it) } }
+                val session = tuned ?: throw PlaybackException(T.liveTv.failedToStartChannel, PlaybackFailureReason.SERVER_UNAVAILABLE)
+                if (!owns(lease, Transition.STARTING)) return@launch
                 adopt(session, streamOpen = false)
                 val offset = startOffset(session)
                 if (!owns(lease, Transition.STARTING)) return@launch
@@ -246,6 +256,7 @@ class LivePlayerSession(
                 mutableInfo.update { it.copy(resolving = false) }
                 leaveWith(T.liveTv.playbackStartFailed(localizedErrorReason(failure)))
             } finally {
+                discardUnadopted(tuned)
                 finishReplacement(lease, replacement, committed)
             }
         }
@@ -331,9 +342,9 @@ class LivePlayerSession(
         if (streamOpen) publishWindow()
     }
 
-    /** Releases a session nothing adopted, so its server frees the tuner now rather than at an idle timeout. */
-    private fun discard(session: LiveTvPlaybackSession) {
-        backgroundScope.launch { session.discard() }
+    /** Releases [session] unless it was adopted, so its server frees the tuner now rather than at an idle timeout. */
+    private fun discardUnadopted(session: LiveTvPlaybackSession?) {
+        if (session != null && session !== live.session) releases.launch { session.discard() }
     }
 
     // Opening streams
@@ -350,9 +361,8 @@ class LivePlayerSession(
         timeShifted: Boolean = false,
         title: String = channel.displayName,
     ): Boolean {
-        if (closed) return false
         val options = playbackOptions()
-        if (closed) return false
+        if (closed || leaving) return false
         live.streamGeneration++
         val request = LoadRequest(
             url = url,
@@ -396,22 +406,31 @@ class LivePlayerSession(
             }
             return
         }
+        // A stream the server ended (its playlist gone) plays out what was read and never goes on by itself; one that
+        // only stops growing for a while buffers instead.
+        if (state.eof && state.loadId == loadId && failedLoadId != loadId) {
+            failedLoadId = loadId
+            onStreamError(EngineError("the live stream ended"))
+            return
+        }
         if (state.loaded && state.playbackRestarts > 0 && readyLoadId != state.loadId) {
             readyLoadId = state.loadId
+            playedFrom = state.positionSeconds
             if (live.calibrateClockSource(state.loadId, state.positionSeconds)) publishWindow()
         }
-        if (state.loadId == loadId && state.playbackRestarts > playbackRestarts) {
-            // The stream plays again: the ladder's level works.
+        if (state.loadId == loadId && readyLoadId == loadId && state.positionSeconds - playedFrom >= STEADY_SECONDS) {
+            // The stream plays steadily: the ladder's level works. One that shows a picture and breaks off climbs on.
             live.fallbackLevel = 0
             live.retryFailed = false
         }
-        playbackRestarts = if (state.loadId == loadId) state.playbackRestarts else 0
     }
 
     // Heartbeats
 
+    /** Starts the heartbeats of what was just opened; opened while a TV app is hidden, it goes to the background now. */
     private fun startHeartbeat() {
         if (closed) return
+        if (tv && !foreground.value) return hide(reporting = true)
         val generation = ++live.timelineGeneration
         heartbeat?.cancel()
         heartbeat = scope.launch {
@@ -441,7 +460,7 @@ class LivePlayerSession(
         val generation = live.timelineGeneration
         val stream = live.streamGeneration
         val positionMs = live.playbackStartedAt?.let { (clock.now() - it).inWholeMilliseconds } ?: 0
-        val sent = live.timelineReports.send(backgroundScope, stopped = state == LiveTimelineState.STOPPED) {
+        val sent = live.timelineReports.send(releases, stopped = state == LiveTimelineState.STOPPED) {
             runLiveTimelineReport(session, generation, state, positionMs, { live.session }, { live.timelineGeneration }, { !closed }) {
                 commitTimeline(it, stream)
             }
@@ -551,7 +570,7 @@ class LivePlayerSession(
     override fun playPreviousEpisode() = switchChannel(-1)
 
     private fun switchChannel(delta: Int) {
-        if (closed) return
+        if (closed || leaving) return
         val index = channelIndex + delta
         if (index !in launch.channels.indices) return
         // A zap away from a failing channel doesn't wait out its recovery: it replaces that stream.
@@ -571,34 +590,25 @@ class LivePlayerSession(
             var session: LiveTvPlaybackSession? = null
             try {
                 val tuned = tuning(target)
-                session = tuned?.let { startSession(it) }
-                if (tuned == null || session == null) {
+                withContext(NonCancellable) { session = tuned?.let { startSession(it) } }
+                val next = session
+                if (!owns(lease, Transition.SWITCHING)) return@launch
+                if (tuned == null || next == null) {
                     notice(T.liveTv.failedToStartChannel)
                     return@launch
                 }
-                if (!owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
-                val url = session.streamUrlAt()
-                if (url == null || !owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
-                live.markStreamRestartedAtLiveEdge(session.captureBuffer)
-                openStream(url, session.captureBuffer?.let { live.streamStartEpoch.roundToLong() }, title = target.displayName)
-                if (!owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
+                val url = next.streamUrlAt()
+                if (url == null || !owns(lease, Transition.SWITCHING)) return@launch
+                live.markStreamRestartedAtLiveEdge(next.captureBuffer)
+                // The stream that failed is replaced: its error goes, and this one's own errors count.
+                mutableInfo.update { it.copy(failure = null) }
+                openStream(url, next.captureBuffer?.let { live.streamStartEpoch.roundToLong() }, title = target.displayName)
+                if (!owns(lease, Transition.SWITCHING)) return@launch
                 // The new stream plays: the old session's last report goes out before the new one is adopted.
                 stopHeartbeat()
                 if (previous != null) sendTimeline(LiveTimelineState.STOPPED)?.join()
-                if (!owns(lease, Transition.SWITCHING)) {
-                    discard(session)
-                    return@launch
-                }
-                adopt(session, streamOpen = true)
+                if (!owns(lease, Transition.SWITCHING)) return@launch
+                adopt(next, streamOpen = true)
                 live.fallbackLevel = 0
                 committed = true
                 channelIndex = index
@@ -608,11 +618,11 @@ class LivePlayerSession(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                session?.let { if (live.session !== it) discard(it) }
                 if (!owns(lease, Transition.SWITCHING)) return@launch
                 Log.e(TAG, failure) { "the channel switch failed" }
                 notice(T.liveTv.channelSwitchFailed(localizedErrorReason(failure)))
             } finally {
+                discardUnadopted(session)
                 // Not switched (failed, or nothing to switch to) and no other zap since: back to the channel playing.
                 if (!committed && owns(lease, Transition.SWITCHING)) publishTitle()
                 finishReplacement(lease, replacement, committed)
@@ -686,7 +696,8 @@ class LivePlayerSession(
     // Stream errors and the retry ladder
 
     private fun onStreamError(error: EngineError) {
-        if (leaving || mutableInfo.value.failure != null) return
+        // A session stopped as a TV app went to the background isn't tuned again: the player leaves on return.
+        if (leaving || live.exitOnResume || mutableInfo.value.failure != null) return
         val shown = error.withoutSecrets()
         Log.w(TAG) { "live stream error (${shown.kind}, HTTP ${shown.httpStatus}): ${shown.message}" }
         when {
@@ -694,7 +705,7 @@ class LivePlayerSession(
             shown.httpStatus == 500 -> mutableInfo.update { it.copy(failure = PlaybackFailure.ServerLimit(transcodeOffered = false)) }
             live.retrying -> Unit
             live.fallbackLevel < MAX_FALLBACK_LEVEL -> beginLadderRetry()
-            live.retryFailed -> interrupted()
+            live.retryFailed || readyLoadId == loadId -> interrupted()
             // A dead live session has nothing to reload: the player leaves with the error.
             else -> leaveWith(T.messages.playbackFailedDetail(shown.message))
         }
@@ -736,7 +747,7 @@ class LivePlayerSession(
     }
 
     private suspend fun recover(session: LiveTvPlaybackSession, lease: Int) {
-        val isCurrent = { !closed && owns(lease, Transition.RECOVERING) }
+        val isCurrent = { !live.exitOnResume && owns(lease, Transition.RECOVERING) }
         val directStream = live.fallbackLevel < 1
         val directStreamAudio = live.fallbackLevel < 2
         Log.i(TAG) { "retrying the live stream: directStream=$directStream directStreamAudio=$directStreamAudio" }
@@ -773,7 +784,7 @@ class LivePlayerSession(
                 live.retryFailed = true
                 interrupted()
             },
-            discardSession = ::discard,
+            discardSession = ::discardUnadopted,
             onFinished = { if (isCurrent()) live.retrying = false },
         )
         if (result == LiveStreamRetryResult.SUCCEEDED && isCurrent()) live.retryFailed = false
@@ -787,9 +798,13 @@ class LivePlayerSession(
     /** Leaves the player with [notice] shown over the app, once; the heartbeats stop first. */
     private fun leaveWith(notice: String) {
         if (closed || leaving) return
+        leaving()
+        leave(notice)
+    }
+
+    override fun leaving() {
         leaving = true
         stopHeartbeat()
-        leave(notice)
     }
 
     override fun retry() {
@@ -874,7 +889,11 @@ class LivePlayerSession(
     // Background
 
     private fun onBackground() {
-        if (closed) return
+        if (!closed && tv) hide(reporting = heartbeat != null)
+    }
+
+    /** A TV app hidden: a session that can't be kept is stopped, another's heartbeats, if [reporting], pause until the return. */
+    private fun hide(reporting: Boolean) {
         if (shouldStopLiveSessionForTvBackground(tv, live.session?.backgroundPolicy)) {
             live.exitOnResume = true
             live.resumeTimelineOnResume = false
@@ -883,14 +902,14 @@ class LivePlayerSession(
             sendTimeline(LiveTimelineState.STOPPED)
             return
         }
-        live.resumeTimelineOnResume = heartbeat != null
+        live.resumeTimelineOnResume = live.resumeTimelineOnResume || reporting
         stopHeartbeat()
     }
 
     private fun onForeground() {
         if (closed) return
         if (live.exitOnResume) {
-            live.exitOnResume = false
+            leaving = true
             leave(null)
             return
         }
@@ -909,7 +928,7 @@ class LivePlayerSession(
         return ++transitionLease
     }
 
-    private fun owns(lease: Int, expected: Transition): Boolean = !closed && transitionLease == lease && transition == expected
+    private fun owns(lease: Int, expected: Transition): Boolean = !closed && !leaving && transitionLease == lease && transition == expected
 
     private fun release(lease: Int) {
         if (transitionLease == lease) transition = null
@@ -934,8 +953,15 @@ class LivePlayerSession(
         live.cancelClockOpens()
         engine.setListener(null)
         states.close()
-        scope.cancel()
+        val running = scope.coroutineContext.job
+        running.cancel()
         engine.release()
+        // What still runs is a tune on its way, let go once it is in; the server's last word goes out before this ends.
+        backgroundScope.launch {
+            running.join()
+            releases.coroutineContext.job.children.toList().joinAll()
+            releases.cancel()
+        }
     }
 
     // Live has no file info or subtitle search.
@@ -951,6 +977,9 @@ class LivePlayerSession(
 
         /** History beyond this, in seconds, asks whether to watch from the start. */
         private const val PROMPT_HISTORY_SECONDS = 60
+
+        /** How far, in seconds, a stream plays before the retry ladder starts anew. */
+        private const val STEADY_SECONDS = 30.0
 
         /** The highest rung of the retry ladder. */
         private const val MAX_FALLBACK_LEVEL = 2

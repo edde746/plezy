@@ -169,6 +169,8 @@ class DevLaunch private constructor(
      * as an unreachable server ([DevLiveTvFailures]); later ones go through, so Retry loads.
      */
     val failLiveTv: DevLiveTvFailure?,
+    /** `--dev-live-history <minutes>`: every channel tuned comes with that much history to rewind into ([DevLiveHistory]). */
+    val liveHistory: Int?,
     /**
      * `--dev-unsynced-watch <n>`: once signed in, [n] watched marks of items the first server doesn't have are queued
      * for the active profile with every attempt used, as the server's refusals leave them ([seedDevSyncFailures]):
@@ -239,6 +241,7 @@ class DevLaunch private constructor(
             var serverTasks = false
             var noAudio = false
             var failLiveTv: DevLiveTvFailure? = null
+            var liveHistory: Int? = null
             var unsyncedWatch = 0
             var failingSyncRule = false
             var failDetail: DevDetailFailure? = null
@@ -293,6 +296,7 @@ class DevLaunch private constructor(
                     PLAYLIST -> playlist = read(name, value(), DevPlaylist::parse)
                     WATCH_ROOM -> watchRoom = read(name, value(), ::roomCode)
                     FAIL_LIVE_TV -> failLiveTv = read(name, value()) { v -> oneOf(DevLiveTvFailure.entries, v) }
+                    LIVE_HISTORY -> liveHistory = read(name, value()) { v -> v.toIntOrNull()?.takeIf { it > 0 } ?: throw IllegalArgumentException("not a number of minutes: $v") }
                     UNSYNCED_WATCH -> unsyncedWatch = read(name, value(), ::markCount)
                     FAIL_DETAIL -> failDetail = read(name, value()) { v -> oneOf(DevDetailFailure.entries, v) }
                     FAIL_LIBRARY -> failLibrary = read(name, value()) { v -> oneOf(DevLibraryFailure.entries, v) }
@@ -317,7 +321,7 @@ class DevLaunch private constructor(
                 dev, open, settings + listOfNotNull(language), servers, downloads, discord, crashReports, data, slowStartMillis, url, play,
                 trackers, trackersConnected, entry, plex, musicUrls, openMusic, openItem, openShowSchedule, seerr, supporter, edit, playlist, watchRoom,
                 automotive,
-                revokeToken, serverTasks, noAudio, failLiveTv, unsyncedWatch, failingSyncRule, failDetail, failLibrary, memoryMegabytes,
+                revokeToken, serverTasks, noAudio, failLiveTv, liveHistory, unsyncedWatch, failingSyncRule, failDetail, failLibrary, memoryMegabytes,
             )
         }
 
@@ -438,6 +442,7 @@ class DevLaunch private constructor(
         private const val SERVER_TASKS = "--dev-server-tasks"
         private const val NO_AUDIO = "--dev-no-audio"
         private const val FAIL_LIVE_TV = "--dev-fail-live-tv"
+        private const val LIVE_HISTORY = "--dev-live-history"
         private const val UNSYNCED_WATCH = "--dev-unsynced-watch"
         private const val FAILING_SYNC_RULE = "--dev-failing-sync-rule"
         private const val MAX_DEV_MARKS = 50

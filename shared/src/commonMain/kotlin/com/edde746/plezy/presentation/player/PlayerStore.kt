@@ -383,8 +383,8 @@ class PlayerStore(
     private var pinchToZoom = true
     /** The volume's top, in percent ([PlayerChoices.maxVolume]). */
     private var maxVolume = 100
-    /** The rotation lock ([PlayerChoices.rotationLocked]); the platform's player follows the setting. */
-    private var rotationLocked = true
+    /** The rotation lock ([PlayerChoices.rotationLocked]), null until the choices came; the platform's player follows the setting. */
+    private var rotationLocked: Boolean? = null
     /** Always on top ([PlayerChoices.alwaysOnTop]); null until the stored value came, then as the host was last told. */
     private var alwaysOnTop: Boolean? = null
     /** Playback opens at the brightness a swipe last settled on ([PlayerChoices.rememberBrightness]), null for none. */
@@ -493,7 +493,7 @@ class PlayerStore(
     private val moreSubtitles = Memo<MoreKey, List<SubtitleLanguage>> { MoreSubtitles.languages(it.subtitles, it.tracks, it.locale) }
     private val customSpeed = Memo<Pair<Double, String>, SpeedControl> { PlayerStates.customSpeed(it.first) }
     private val chapterMarks = Memo<Pair<List<Chapter>, Double>, List<Float>> { PlayerStates.chapterMarks(it.first, it.second) }
-    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { SkipSegments.of(it.first, it.second) }
+    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { session.chapterSegments(engineState) }
     private val options = Memo<PlayerOptions.Values, List<PlayerOption>> { PlayerOptions.build(it) }
     private val audioOptions = Memo<PlayerOptions.AudioValues, List<PlayerOption>> { PlayerOptions.audio(it) }
 
@@ -789,9 +789,15 @@ class PlayerStore(
             update {
                 mutablePictureInPicture.value = active
                 // Picture in picture shows no bars: ambient lighting waits outside it.
+                watchLiveUnasked()
                 if (active) ambientLighting?.enterPictureInPicture() else if (ambientLighting?.exitPictureInPicture() == true) onAmbientLightingOn()
             }
         }
+    }
+
+    /** Picture in picture shows no question and takes no answer: the session's is dismissed. */
+    private fun watchLiveUnasked() {
+        if (pictureInPicture && info.choice != null) session.answerChoice(null)
     }
 
     /** The video went to an external screen ([shows]), or came back from it to the device. */
@@ -817,12 +823,14 @@ class PlayerStore(
     /**
      * The app went to the background where video pauses there ([PlayerLifecycle]): a video that plays pauses here
      * alone (a room this device is in stops waiting for it rather than pausing for everyone), and up next's countdown
-     * holds until [resumeAfterBackground]: nobody is there to answer it. True when it played.
+     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused. True when it
+     * played, or was about to.
      */
     internal fun pauseForBackground(): Boolean {
         if (released) return false
         update { backgrounded = true }
-        if (!engineState.loaded || engineState.eof || paused.resolve(engineState.paused)) return false
+        val plays = engineState.loaded && !engineState.eof && !paused.resolve(engineState.paused)
+        if (!plays && !session.opensPlaying()) return false
         setPaused(true)
         return true
     }
@@ -934,8 +942,8 @@ class PlayerStore(
             consumedKeys += key
             return true
         }
-        // The sleep timer's question and the error card hold buttons of their own.
-        if ((sleep.asking != null || info.failure != null) && (PlayerKeys.isDirection(key) || key == InputKey.SELECT)) return false
+        // The sleep timer's question, the session's and the error card hold buttons of their own.
+        if ((sleep.asking != null || info.choice != null || info.failure != null) && (PlayerKeys.isDirection(key) || key == InputKey.SELECT)) return false
         zapDirection(key)?.let { up ->
             if (!event.repeat) zap(up)
             consumedKeys += key
@@ -1514,8 +1522,9 @@ class PlayerStore(
             }
             is PlayerCommand.AnswerChoice -> if (info.choice != null) session.answerChoice(command.index)
             PlayerCommand.ToggleRotationLock -> if (config.profile == InputProfile.TOUCH) update {
-                rotationLocked = !rotationLocked
-                preferences.setRotationLocked(rotationLocked)
+                val locked = rotationLocked != true
+                rotationLocked = locked
+                preferences.setRotationLocked(locked)
             }
             PlayerCommand.ToggleAlwaysOnTop -> if (host.keepsOnTop) update {
                 val onTop = alwaysOnTop != true
@@ -2189,12 +2198,14 @@ class PlayerStore(
                 showOsd(T.messages.burnedSubtitlesUseMenu)
             shown != null -> {
                 hiddenSubtitle = shown
+                session.onSubtitlesHidden(true)
                 subtitleTrack.request(TrackChoice(null))
                 engine.selectTrack(TrackKind.SUBTITLE, null)
                 if (menu == null) showOsd(T.player.osd.subtitlesOff)
             }
             hidden != null && engineState.tracks.any { it.kind == TrackKind.SUBTITLE && it.id == hidden } -> {
                 hiddenSubtitle = null
+                session.onSubtitlesHidden(false)
                 subtitleTrack.request(TrackChoice(hidden))
                 engine.selectTrack(TrackKind.SUBTITLE, hidden)
                 val track = engineState.tracks.first { it.kind == TrackKind.SUBTITLE && it.id == hidden }
@@ -2908,14 +2919,15 @@ class PlayerStore(
             subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
+            hiddenSubtitle = null
             secondSubtitleTrack.clear()
             roomSpeed = null
             skip.reset()
             upNext.reset()
             nextRetries = 0
-            stoppedAtEnd = false
             dismissSkipBadge()
         }
+        if (old.eof && !new.eof) stoppedAtEnd = false
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
             stoppedAtEnd = true
@@ -2935,6 +2947,7 @@ class PlayerStore(
         val another = previous != null && new.item != null && new.item.id != previous.id
         if (failed || another) chrome.show()
         info = new
+        watchLiveUnasked()
         if (nextFailed) offerNextAgain()
         // The timeline goes while live without a window, its focus with it: Left and Right move focus along the buttons
         // again.

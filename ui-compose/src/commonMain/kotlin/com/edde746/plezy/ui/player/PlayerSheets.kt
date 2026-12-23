@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -45,16 +44,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.presentation.player.ChapterItem
 import com.edde746.plezy.presentation.player.FileInfoState
 import com.edde746.plezy.presentation.player.OptionChoice
 import com.edde746.plezy.presentation.player.PlayerOption
-import com.edde746.plezy.presentation.player.PlayerUiState
 import com.edde746.plezy.presentation.player.QueueItem
 import com.edde746.plezy.presentation.player.SleepTimerBanner
 import com.edde746.plezy.presentation.player.SubtitleSearchState
@@ -63,7 +59,7 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.PlezyChip
-import com.edde746.plezy.ui.components.PlezySurface
+import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.RemoteImage
 import com.edde746.plezy.ui.music.EqualizerIcon
@@ -75,65 +71,8 @@ import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-import com.edde746.plezy.ui.theme.contentDirection
 import androidx.compose.foundation.border
 import kotlin.math.roundToInt
-
-/** Disabled rows (a quality the server can't reach) draw their content at this alpha. */
-private const val DisabledAlpha = 0.38f
-
-/**
- * One row of a player page: [leading] (a thumbnail), [label] (bold where it is the [current] one) over [detail], then
- * [trailing] (a check where [selected], by default). A disabled row draws at 38 %.
- */
-@Composable
-internal fun SheetRow(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    detail: String? = null,
-    selected: Boolean = false,
-    enabled: Boolean = true,
-    current: Boolean = false,
-    contentLabel: Boolean = false,
-    leading: (@Composable () -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = if (selected) ({ Icon(PlezyIcons.Check, contentDescription = null, Modifier.size(20.dp)) }) else null,
-) {
-    val content = MaterialTheme.colorScheme.onSurface
-    PlezySurface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().heightIn(min = LocalPlezyDimens.current.controlHeight),
-        shape = MaterialTheme.shapes.medium,
-        color = Color.Transparent,
-        contentColor = if (enabled) content else content.copy(alpha = DisabledAlpha),
-        enabled = enabled,
-        selected = selected,
-        contentAlignment = Alignment.CenterStart,
-        grows = false,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            leading?.invoke()
-            Column(Modifier.weight(1f)) {
-                val base = MaterialTheme.typography.bodyLarge.let { if (current) it.copy(fontWeight = FontWeight.SemiBold) else it }
-                Text(label, style = if (contentLabel) base.contentDirection() else base, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (detail != null) {
-                    Text(
-                        detail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = PlezyColors.MutedContent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            trailing?.invoke()
-        }
-    }
-}
 
 /** A section's heading in a one-list page (the versions above the qualities): muted, small. */
 @Composable
@@ -192,7 +131,7 @@ internal fun VersionsPage(menu: VersionsMenu?, initial: FocusRequester, onComman
 private fun ChoiceRows(section: String, choices: List<OptionChoice>, focus: Boolean, initial: FocusRequester, onCommand: (PlayerCommand) -> Unit) {
     val focused = choices.indexOfFirst { it.selected }.coerceAtLeast(0)
     choices.forEachIndexed { index, choice ->
-        SheetRow(
+        SheetOption(
             choice.label,
             onClick = { onCommand(choice.command) },
             modifier = Modifier.layoutProbe("player.versions.$section.$index")
@@ -295,17 +234,16 @@ internal fun ChapterList(chapters: List<ChapterItem>, playing: Boolean, initial:
     CentredList(chapters.size, current, modifier) { index, rowModifier ->
         val chapter = chapters[index]
         val command = chapter.command
-        SheetRow(
+        SheetOption(
             chapter.title,
             onClick = { command?.let(onCommand) },
             modifier = rowModifier.menuItem(index, index == current, initial),
             detail = chapter.start,
-            selected = chapter.current,
+            choice = false,
             enabled = command != null,
             current = chapter.current,
             contentLabel = true,
             leading = { Thumbnail(chapter.imageUrl, PlaceholderKind.MOVIE, nowPlaying = chapter.current, playing = playing) },
-            trailing = null,
         )
     }
 }
@@ -321,16 +259,15 @@ internal fun QueueList(queue: List<QueueItem>, playing: Boolean, initial: FocusR
     val current = queue.indexOfFirst { it.current }.coerceAtLeast(0)
     CentredList(queue.size, current, modifier) { index, rowModifier ->
         val item = queue[index]
-        SheetRow(
+        SheetOption(
             item.title,
             onClick = { onCommand(PlayerCommand.PlayQueueItem(item.key)) },
             modifier = rowModifier.menuItem(index, index == current, initial),
             detail = item.subtitle,
-            selected = item.current,
+            choice = false,
             current = item.current,
             contentLabel = true,
             leading = { Thumbnail(item.imageUrl, PlaceholderKind.EPISODE, nowPlaying = item.current, playing = playing, blurred = item.spoiler) },
-            trailing = null,
         )
     }
 }
@@ -360,7 +297,7 @@ internal fun SleepTimerPage(option: PlayerOption?, banner: SleepTimerBanner?, in
     MenuList(modifier) {
         banner?.let { SleepTimerActive(it, initial, onCommand) }
         choices.forEachIndexed { index, choice ->
-            SheetRow(
+            SheetOption(
                 choice.label,
                 onClick = { onCommand(choice.command) },
                 modifier = Modifier.menuItem(index, banner == null && index == focused, initial),
@@ -436,7 +373,7 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
         ) { picking = !picking }
         if (picking) {
             search.languages.forEachIndexed { index, choice ->
-                SheetRow(
+                SheetOption(
                     choice.label,
                     onClick = {
                         picking = false
@@ -463,14 +400,15 @@ internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusReq
             search.searching -> SheetSpinner()
             else -> search.results.forEachIndexed { index, result ->
                 val downloading = search.downloading == result.key
-                SheetRow(
+                SheetOption(
                     result.label,
                     onClick = { onCommand(result.command) },
                     modifier = Modifier.layoutProbe("player.search.result.$index"),
                     detail = result.detail,
+                    choice = false,
                     enabled = search.downloading == null,
                     contentLabel = true,
-                    trailing = if (downloading) {
+                    badge = if (downloading) {
                         { LoadingIndicator(Modifier.size(20.dp)) }
                     } else {
                         { Icon(PlezyIcons.Download, contentDescription = null, Modifier.size(20.dp)) }

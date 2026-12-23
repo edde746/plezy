@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Afficher les numéros de saison et d’épisode sur les cartes d’épisode",
     "showSeasonPostersOnTabs": "Afficher les affiches de saison sur les onglets",
     "showSeasonPostersOnTabsDescription": "Afficher l’affiche de chaque saison au-dessus de son onglet",
-    "tvFullCardLayout": "Cartes TV plein format",
-    "tvFullCardLayoutDescription": "Utiliser des cartes TV composées uniquement d’une image, avec le nom des acteurs en surimpression",
     "visualEffects": "Effets visuels",
     "visualEffectsAuto": "Automatique",
     "visualEffectsAutoDescription": "Réduire automatiquement les effets sur les appareils peu puissants",
@@ -1459,6 +1457,7 @@
     "addedToWatchlist": "Ajouté à la liste de suivi",
     "removedFromWatchlist": "Retiré de la liste de suivi",
     "watchlistUpdateFailed": "Impossible de mettre à jour la liste de suivi",
+    "alreadyOnList": "Déjà dans votre liste",
     "watchlistNoMatch": "Impossible d’associer cet élément à une liste de suivi",
     "watchlistLookupFailed": "Impossible de vérifier vos listes de suivi. Vérifiez votre connexion et réessayez.",
     "notInLibrary": "Absent de votre bibliothèque",
@@ -1676,8 +1675,6 @@
     "live": "EN DIRECT",
     "premiereBadge": "NOUVEAU",
     "endedBadge": "TERMINÉ",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Recharger le guide",
     "searchGuide": "Rechercher dans le guide",
     "searchHint": "Rechercher des chaînes et des programmes",
@@ -2621,8 +2618,7 @@
     "live": {
       "badge": "EN DIRECT",
       "atEdge": "En direct",
-      "behind": "En direct · ${time} de retard",
-      "goToLive": "Revenir au direct"
+      "behind": "En direct · ${time} de retard"
     },
     "nextEpisode": "Épisode suivant",
     "previousEpisode": "Épisode précédent",
@@ -2650,9 +2646,7 @@
     "volume": {
       "title": "Volume",
       "level": "${percent} %",
-      "muted": "Son coupé",
-      "mute": "Couper le son",
-      "unmute": "Réactiver le son"
+      "muted": "Son coupé"
     },
     "menu": {
       "audio": "Audio",
@@ -2884,18 +2878,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Retour",
-    "retry": "Réessayer",
-    "close": "Fermer",
     "dismiss": "Ignorer",
     "qrFailed": "Ce lien ne peut pas être affiché sous forme de code QR.",
     "player": {
       "close": "Fermer le lecteur",
-      "fullscreen": "Plein écran",
-      "exitFullscreen": "Quitter le plein écran",
       "rewind": "Retour rapide",
-      "fastForward": "Avance rapide",
-      "pictureInPicture": "Image dans l’image"
+      "fastForward": "Avance rapide"
     },
     "menu": {
       "playback": "Lecture",

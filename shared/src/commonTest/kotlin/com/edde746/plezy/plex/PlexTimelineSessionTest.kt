@@ -31,6 +31,13 @@ class PlexTimelineSessionTest {
     }
 
     @Test
+    fun `reportPlaybackStarted while paused sends the paused state`() = runTest {
+        client.reportPlaybackStarted("42", 12.seconds, 90.minutes, isPaused = true)
+
+        assertEquals("paused", timeline().url.parameters["state"])
+    }
+
+    @Test
     fun `reportPlaybackProgress sends the session identifier`() = runTest {
         client.reportPlaybackProgress("42", 5.minutes, 90.minutes, playSessionId = "session-abc", playMethod = "Transcode")
 

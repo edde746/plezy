@@ -7,6 +7,7 @@ import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.isWellFormedItemId
+import com.edde746.plezy.net.UriComponent
 import com.edde746.plezy.profiles.PlexHomeProfile
 import com.edde746.plezy.profiles.Profile
 
@@ -287,21 +288,8 @@ fun linkProfileRef(profile: Profile): String = (profile as? PlexHomeProfile)?.pl
  * query malformed. A name given twice keeps its last value.
  */
 internal object QueryString {
-    private const val HEX = "0123456789ABCDEF"
-
-    fun encode(params: List<Pair<String, String>>): String = params.joinToString("&") { (name, value) -> component(name) + "=" + component(value) }
-
-    private fun component(value: String): String = buildString {
-        for (byte in value.encodeToByteArray()) {
-            val b = byte.toInt() and 0xFF
-            val c = b.toChar()
-            when {
-                b < 0x80 && (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '-' || c == '.' || c == '_' || c == '~') -> append(c)
-                c == ' ' -> append('+')
-                else -> append('%').append(HEX[b shr 4]).append(HEX[b and 0x0F])
-            }
-        }
-    }
+    fun encode(params: List<Pair<String, String>>): String =
+        params.joinToString("&") { (name, value) -> UriComponent.encodeForm(name) + "=" + UriComponent.encodeForm(value) }
 
     /** [query]'s parameters, or null when it is malformed. */
     fun parse(query: String): Map<String, String>? {

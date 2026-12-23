@@ -16,7 +16,6 @@ import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.settings.Hotkey
 import com.edde746.plezy.settings.Hotkeys as StoredHotkeys
-import com.edde746.plezy.ui.settings.hidUsage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -41,17 +40,18 @@ class PlayerKeysTest {
     }
 
     /**
-     * A shortcut recorded on the numeric keypad (the keypad's own key, as Settings stores it) acts when that key is
-     * pressed in the player, which reads the keypad's digits, plus and minus as the main keyboard's.
+     * A shortcut recorded on the numeric keypad by an earlier release (the keypad's own key) acts when that key is pressed
+     * in the player, which reads the keypad's digits, plus and minus as the main keyboard's.
      */
     @Test
-    fun aShortcutRecordedOnTheNumericKeypadActsOnThatKey() {
+    fun aShortcutStoredForTheNumericKeypadActsOnThatKey() {
         val keypad = listOf(
-            Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6, Key.NumPad7, Key.NumPad8,
-            Key.NumPad9, Key.NumPadAdd, Key.NumPadSubtract,
+            Key.NumPad0 to 0x00070062L, Key.NumPad1 to 0x00070059L, Key.NumPad2 to 0x0007005AL, Key.NumPad3 to 0x0007005BL,
+            Key.NumPad4 to 0x0007005CL, Key.NumPad5 to 0x0007005DL, Key.NumPad6 to 0x0007005EL, Key.NumPad7 to 0x0007005FL,
+            Key.NumPad8 to 0x00070060L, Key.NumPad9 to 0x00070061L, Key.NumPadAdd to 0x00070057L, Key.NumPadSubtract to 0x00070056L,
         )
-        for (key in keypad) {
-            val hotkeys = Hotkeys.decode(StoredHotkeys.encode(mapOf(ShortcutAction.CHAPTER_NEXT.id to Hotkey(hidUsage(key)!!))))
+        for ((key, usage) in keypad) {
+            val hotkeys = Hotkeys.decode(StoredHotkeys.encode(mapOf(ShortcutAction.CHAPTER_NEXT.id to Hotkey(usage))))
             val pressed = KeyEvent(key, KeyEventType.KeyDown).toInputKey()!!
             assertEquals(ShortcutAction.CHAPTER_NEXT, hotkeys.actionFor(pressed, KeyModifiers.NONE), "$key")
         }

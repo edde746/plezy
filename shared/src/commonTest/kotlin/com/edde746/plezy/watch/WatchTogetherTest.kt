@@ -909,6 +909,26 @@ class WatchTogetherTest {
     }
 
     @Test
+    fun `a guest whose open player cant switch to the rooms next file is told and holds nobody up`() = runTest {
+        watchWorld {
+            val room = following()
+            room.guest.watch.registerPlayer(room.screen, WatchPlayerHooks({ false }) {})
+            val sequel = alien("aliens", "host-nas")
+            guestAnswer = { lookup(listOf(alien("g-aliens", "guest-nas")), succeeded = setOf("guest-nas")) }
+            hostServer.externalIds = { ExternalIds(imdb = "tt0090605", tmdb = 679) }
+            val next = openPlayer(copyOf(sequel))
+            room.host.watch.playerOpened(next.adapter, shareable = true, roomLaunch = false)
+
+            noticed<WatchNotice.OpenFailed>(room.guest, "the guest is told")
+            assertFalse(room.guest.watch.isFollowing)
+            assertTrue(room.guest.state.canJoinPlayback)
+            val since = test.testScheduler.currentTime
+            until("the host plays on without the guest") { room.host.state.room?.phase == Phase.PLAYING }
+            assertTrue(test.testScheduler.currentTime - since < 5_000, "the room didn't wait for the guest")
+        }
+    }
+
+    @Test
     fun `the newest player screen gets the room switch and close and only its own owner takes its hooks away`() = runTest {
         watchWorld {
             val h = host()

@@ -119,7 +119,8 @@ internal class CatalogSearch(
             results = found.orEmpty().toMediaItems()
             failed = found == null
             searching = false
-            lastSearchedQuery = query
+            // A failed query was not answered: going back to it searches again.
+            lastSearchedQuery = if (failed) "" else query
             changed()
         }.also { searchJob = it }
     }

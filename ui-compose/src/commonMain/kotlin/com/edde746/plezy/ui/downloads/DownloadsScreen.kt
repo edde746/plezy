@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.edde746.plezy.format.formatTimecode
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaFilter
@@ -422,7 +423,7 @@ private fun FiltersMenu(tab: DownloadsTab, options: DownloadsOptionsState, choic
     Column(Modifier.width(380.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (library != null) {
-                PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, { libraryPage = false }, Modifier.layoutProbe("downloads.filters.back"), style = IconButtonStyle.PLAIN)
+                PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, { libraryPage = false }, Modifier.layoutProbe("downloads.filters.back"), style = IconButtonStyle.PLAIN)
             } else {
                 androidx.compose.material3.Icon(PlezyIcons.FilterAlt, contentDescription = null, Modifier.padding(horizontal = 12.dp).size(20.dp))
             }
@@ -486,7 +487,7 @@ private fun OptionsSheet(
         header = if (pageHeader) {
             {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, { back?.let { page = it } }, style = IconButtonStyle.PLAIN)
+                    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, { back?.let { page = it } }, style = IconButtonStyle.PLAIN)
                     Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -811,14 +812,9 @@ private fun TrackRow(track: MediaItem, onClick: () -> Unit, showAlbum: Boolean =
                 val detail = if (showAlbum) listOfNotNull(track.trackArtistTitle, track.albumTitle).joinToString(" · ") else track.trackArtistTitle
                 detail?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = lines) }
             }
-            track.durationMs?.let { Text(formatDuration(it), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
+            track.durationMs?.let { Text(formatTimecode(it / 1000.0), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
         }
     }
-}
-
-private fun formatDuration(ms: Long): String {
-    val seconds = ms / 1000
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
 @Composable

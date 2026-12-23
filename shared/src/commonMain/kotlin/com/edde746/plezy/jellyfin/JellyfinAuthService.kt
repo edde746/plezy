@@ -9,6 +9,8 @@ import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.model.MediaBrowserDialect
+import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.servers.mediaBrowserScopeId
 import com.edde746.plezy.strings.T
 import io.ktor.client.HttpClient
 import io.ktor.http.HttpHeaders
@@ -287,7 +289,7 @@ class JellyfinAuthService(
     ): JellyfinConnection {
         val at = now()
         return JellyfinConnection(
-            id = "${info.machineId}/${auth.userId}",
+            id = mediaBrowserScopeId(ServerId(info.machineId), auth.userId),
             baseUrl = baseUrl,
             baseUrls = baseUrls,
             serverName = info.serverName,

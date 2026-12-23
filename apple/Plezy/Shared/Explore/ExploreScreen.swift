@@ -35,7 +35,7 @@ struct ExploreScreen: View {
 
     var body: some View {
         if let model {
-            let state = model.state.state
+            let state = model.state.now
             let store = model.store
             let content = ExploreContent(state: state, tv: app.appearance.state.tv, buildHubs: state.search == nil)
             page(state: state, store: store, content: content)

@@ -106,7 +106,7 @@ struct EditConnectionScreen: View {
 
     var body: some View {
         if let model {
-            let state = model.state.state
+            let state = model.state.now
             Form {
                 Section {
                     StoreText(value: state.urls, send: { model.store.setUrls(text: $0) }) { text in
@@ -189,7 +189,7 @@ struct AddMediaBrowserScreen: View {
 
     var body: some View {
         if let model {
-            let state = model.state.state
+            let state = model.state.now
             Group {
                 if let code = state.quickConnectCode {
                     quickConnect(code, store: model.store)

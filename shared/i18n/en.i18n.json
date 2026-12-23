@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Show season and episode number on episode cards",
     "showSeasonPostersOnTabs": "Show Season Posters on Tabs",
     "showSeasonPostersOnTabsDescription": "Show each season's poster above its tab",
-    "tvFullCardLayout": "Full TV Cards",
-    "tvFullCardLayoutDescription": "Use image-only TV cards with actor names overlaid",
     "visualEffects": "Visual Effects",
     "visualEffectsAuto": "Auto",
     "visualEffectsAutoDescription": "Reduce effects automatically on low-power devices",
@@ -1447,6 +1445,7 @@
     "addedToWatchlist": "Added to watchlist",
     "removedFromWatchlist": "Removed from watchlist",
     "watchlistUpdateFailed": "Couldn't update watchlist",
+    "alreadyOnList": "Already on your list",
     "watchlistNoMatch": "Couldn't match this item to a watchlist",
     "watchlistLookupFailed": "Couldn't check your watchlists. Check your connection and try again.",
     "notInLibrary": "Not in your library",
@@ -1646,8 +1645,6 @@
     "live": "LIVE",
     "premiereBadge": "NEW",
     "endedBadge": "ENDED",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Reload Guide",
     "searchGuide": "Search Guide",
     "searchHint": "Search channels & programs",
@@ -2577,8 +2574,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} behind",
-      "goToLive": "Go to live"
+      "behind": "Live · ${time} behind"
     },
     "nextEpisode": "Next episode",
     "previousEpisode": "Previous episode",
@@ -2606,9 +2602,7 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Muted",
-      "mute": "Mute",
-      "unmute": "Unmute"
+      "muted": "Muted"
     },
     "menu": {
       "audio": "Audio",
@@ -2836,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Back",
-    "retry": "Retry",
-    "close": "Close",
     "dismiss": "Dismiss",
     "qrFailed": "This link can't be shown as a QR code.",
     "player": {
       "close": "Close player",
-      "fullscreen": "Full screen",
-      "exitFullscreen": "Exit full screen",
       "rewind": "Rewind",
-      "fastForward": "Fast forward",
-      "pictureInPicture": "Picture in picture"
+      "fastForward": "Fast forward"
     },
     "menu": {
       "playback": "Playback",

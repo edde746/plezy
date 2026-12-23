@@ -13,6 +13,10 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.drainPages
+import com.edde746.plezy.model.firstObject
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
+import com.edde746.plezy.model.objectList
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -21,9 +25,6 @@ import kotlinx.serialization.json.JsonObject
 
 private const val TAG = "PlexCollections"
 private const val DEFAULT_PLAYLIST_PAGE_SIZE = 100
-
-/** PMS caps `X-Plex-Container-Size` at 120 on `/library/collections/{id}/children`; larger pages may answer 400. */
-private const val COLLECTION_CHILDREN_MAX_PAGE_SIZE = 120
 
 /** Ids per batched `/library/metadata/{ids}` membership lookup. */
 private const val MEMBERSHIP_LOOKUP_CHUNK_SIZE = 100
@@ -34,18 +35,11 @@ private const val COLLECTION_MODE_HIDDEN = "0"
 private const val COLLECTION_SORT_ALPHABETICAL = "1"
 private const val COLLECTION_SORT_CUSTOM = "2"
 
-/** `server://{machineId}/com.plexapp.plugins.library/library/metadata/{ratingKey}`; throws when the machine id is unknown. */
-suspend fun PlexClient.buildMetadataUri(ratingKey: String): String = onRequests {
-    "server://${requireMachineIdentifier()}/com.plexapp.plugins.library/library/metadata/$ratingKey"
-}
+/** `server://{machineId}/com.plexapp.plugins.library/library/metadata/{ratingKey}`. */
+fun PlexClient.buildMetadataUri(ratingKey: String): String = buildFolderUri("/library/metadata/$ratingKey")
 
 /** A play-queue URI for a library path: a folder key or a section's `/library/sections/{id}/all`. */
-suspend fun PlexClient.buildFolderUri(folderKey: String): String = onRequests {
-    "server://${requireMachineIdentifier()}/com.plexapp.plugins.library$folderKey"
-}
-
-private suspend fun PlexClient.requireMachineIdentifier(): String =
-    config.machineIdentifier ?: getMachineIdentifier() ?: throw IllegalStateException("Could not get server machine identifier")
+fun PlexClient.buildFolderUri(folderKey: String): String = "server://${serverId.value}/com.plexapp.plugins.library$folderKey"
 
 /** A mutation's outcome: true on any 2xx, false on another status below 400; 400 or more throws. */
 private fun mutationSucceeded(response: MediaServerResponse): Boolean {

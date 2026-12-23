@@ -39,7 +39,6 @@ class PlexClientCallsTest {
         scope = backgroundScope,
         requests = StandardTestDispatcher(testScheduler),
         mapping = mapping,
-        machineIdentifier = "machine-1",
         providers = PlexMediaProviders(epg = listOf(PlexEpgProvider("provider-a", "/provider-a/grid", "2"))),
     ).also { it.bindPlexTvUser(PlexTvUser("plex.account-1", "account-token")) }
 
@@ -50,8 +49,6 @@ class PlexClientCallsTest {
             callBackend(client)
             call("applyProfileUpdate") { client.applyProfileUpdate("token-2", testProfileScope) }
             call("fetchSortOptions") { client.fetchSortOptions("1") }
-            call("buildMetadataUri") { client.buildMetadataUri("1") }
-            call("buildFolderUri") { client.buildFolderUri("/library/sections/1/all") }
             call("serverSupportsVideoTranscoding") { client.serverSupportsVideoTranscoding() }
             call("createPlaylistFromUri") { client.createPlaylistFromUri("List", uri = "server://machine-1/x") }
             call("addItemsToPlaylistByUri") { client.addItemsToPlaylistByUri("1", "server://machine-1/x") }
@@ -62,7 +59,6 @@ class PlexClientCallsTest {
             call("emptyLibraryTrash") { client.emptyLibraryTrash("1") }
             call("fetchFilterValues") { client.fetchFilterValues("/library/sections/1/genre") }
             call("getLibraryFilters") { client.getLibraryFilters("1") }
-            call("getFilterValues") { client.getFilterValues("/library/sections/1/genre") }
             call("fetchFirstCharacters") { client.fetchFirstCharacters("1") }
             call("getVideoPlaybackData") { client.getVideoPlaybackData("1") }
             call("buildTranscodeStartPath") {

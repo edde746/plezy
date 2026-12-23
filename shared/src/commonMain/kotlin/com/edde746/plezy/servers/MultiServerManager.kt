@@ -286,14 +286,15 @@ class MultiServerManager(
     /**
      * Marks every server of [account] offline and refused for its token, without a client: a sign-in that failed at
      * startup still needs a server name for the "Sign in again" banner. A registration another profile left on one of
-     * these servers is dropped first. One snapshot.
+     * these servers is dropped first; [profileId]'s own stays as it is, with the user it was bound as. A server without
+     * one is only named: nothing connects it, or acts as the account's owner on it, until a new sign-in binds the
+     * profile again. One snapshot.
      */
     fun markPlexConnectionAuthError(account: PlexAccountServers, profileId: String) {
         for (server in account.servers) {
             val id = server.serverId
             if (isRegisteredForOtherProfile(id, profileId)) forgetServer(id)?.let { closeLater(it) }
-            // The account's token was refused: nothing reaches plex.tv until a new sign-in binds the profile again.
-            registerPlexServer(id, server, account, PlexTvUser(account.accountId, account.accountToken), scope = null)
+            if (id !in plexServers) plexServers[id] = server
             serverStatus[id] = false
             refused[id] = HealthStatus.AUTH_ERROR
         }
@@ -304,7 +305,7 @@ class MultiServerManager(
 
     /**
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
-     * profile's Home user; the account itself by default). A Plex client that is online or refused moves to the new
+     * profile's Home user, or the account itself). A Plex client that is online or refused moves to the new
      * token and scope in place; any other server gets a new client on the first of its endpoints to answer, however
      * slowly, and fails once its race found none. One status snapshot
      * follows. A bind superseded by a newer one for the same account, or by a disconnect, commits nothing and returns
@@ -315,7 +316,7 @@ class MultiServerManager(
     suspend fun refreshTokensForProfile(
         account: PlexAccountServers,
         profileId: String,
-        user: PlexTvUser = PlexTvUser(account.accountId, account.accountToken),
+        user: PlexTvUser,
     ): Set<ServerId> {
         val accountId = account.accountId
         val epoch = profileRefreshEpoch
@@ -411,12 +412,12 @@ class MultiServerManager(
         clients[serverId] = client
     }
 
-    // The single writer of a Plex server's registrations. A null scope keeps a recorded one.
-    private fun registerPlexServer(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId?) {
+    // The single writer of a Plex server's registrations.
+    private fun registerPlexServer(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId) {
         clientIdByServer[serverId] = account.clientIdentifier
         plexAccountByServer[serverId] = PlexAccountRef(account.accountId, user)
         plexServers[serverId] = server
-        if (scope != null) plexScopeByServer[serverId] = scope
+        plexScopeByServer[serverId] = scope
         (clients[serverId] as? PlexServerClient)?.bindPlexTvUser(user)
     }
 
@@ -1242,10 +1243,9 @@ class MultiServerManager(
         return client
     }
 
-    /** Disconnects every server now; the clients drain for 2 s in the background. */
+    /** Disconnects every server now and closes its clients ([closeLater]). */
     fun disconnectAll() {
-        val detached = detachAllClients()
-        scope.launch { closeAll(detached, 2.seconds) }
+        detachAllClients().forEach(::closeLater)
     }
 
     private fun detachAllClients(): Set<MediaBackend> {
@@ -1284,16 +1284,16 @@ class MultiServerManager(
 
     /**
      * The app's exit: completes the flows without a last snapshot (an empty one would flip the still-visible UI to
-     * offline), stops the manager's work, then drains every client for up to [drainTimeout].
+     * offline), stops the manager's work, then closes every client ([closeLater]) and waits for that.
      */
-    suspend fun shutdown(drainTimeout: Duration = 5.seconds) {
+    suspend fun shutdown() {
         closeFlows()
         val detached = detachAllClients()
         work.cancel()
-        closeAll(detached, drainTimeout)
+        detached.map(::closeLater).joinAll()
     }
 
-    /** Disconnects every server (the clients drain in the background), stops the manager's work, completes the flows. */
+    /** Disconnects every server, stops the manager's work, completes the flows. */
     fun dispose() {
         disconnectAll()
         closeFlows()
@@ -1309,23 +1309,8 @@ class MultiServerManager(
         statusEvents.emit(LinkedHashMap(serverStatus))
     }
 
-    private fun closeLater(client: MediaBackend) {
-        scope.launch { closeClient(client) }
-    }
-
-    private suspend fun closeClient(client: MediaBackend, drainTimeout: Duration = 2.seconds) {
-        try {
-            client.closeGracefully(drainTimeout)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "Closing the client of ${client.serverId} failed" }
-        }
-    }
-
-    private suspend fun closeAll(detached: Collection<MediaBackend>, drainTimeout: Duration) = coroutineScope {
-        for (client in detached) launch { closeClient(client, drainTimeout) }
-    }
+    /** Closes [client] behind the work already queued, so that a playback's last report still goes out. */
+    private fun closeLater(client: MediaBackend): Job = scope.launch { client.close() }
 
     private data class PlexAccountRef(val id: String, val user: PlexTvUser)
 

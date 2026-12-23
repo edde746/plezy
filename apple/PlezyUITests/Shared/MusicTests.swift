@@ -3,31 +3,19 @@ import XCTest
 import UIKit
 #endif
 
-/// Music against the test servers' Jellyfin, signed in as maestro (`--dev-server`, the server's address from
-/// `PLEZY_MUSIC_SERVER`, else the default; on the Mac its loopback tunnel): Plezy Test Artist → Sine Album → play Low Hum
-/// → the mini-player → Now Playing → its lyrics → the queue, a screenshot of each. On Apple TV playing opens Now Playing
-/// at once (no mini-player), the remote drives every step, and the tab bar shows Now Playing. On the Mac the playback
-/// bar, its side panel (the queue, the lyrics) and the full-window player instead.
-/// Now Playing's extras: the overflow and the sleep timer menu (everywhere), the queue's drag and swipe and the drag
-/// down that closes the screen (iPhone), Space and Escape (Mac), and the seek bar's remote steps (Apple TV).
+/// Music against the test servers' Jellyfin, signed in as maestro: Plezy Test Artist → Sine Album → play Low Hum → the
+/// mini-player → Now Playing → its lyrics → the queue, a screenshot of each. On Apple TV playing opens Now Playing at
+/// once (no mini-player), the remote drives every step, and the tab bar shows Now Playing. On the Mac the playback bar,
+/// its side panel (the queue, the lyrics) and the full-window player instead. Now Playing's extras: the overflow and
+/// the sleep timer menu (everywhere), the queue's drag and swipe and the drag down that closes the screen (iPhone),
+/// Space and Escape (Mac), and the seek bar's remote steps (Apple TV).
 final class MusicTests: PlezyUITestCase {
-    private static var server: String {
-        let environment = ProcessInfo.processInfo.environment["PLEZY_MUSIC_SERVER"] ?? ""
-        if !environment.isEmpty { return environment }
-        #if os(macOS)
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
-    /// Starts a dev session signed in to the test server (`server`, the default's unless a proxy stands in front) on
+    /// Starts a dev session signed in to the test server (`server`, a proxy in front of it where given) on
     /// `artist`, Plezy Test Artist by default (`--dev-open-music artist=…`), and waits for its album `album`.
     private func openArtist(
         _ artist: String = "Plezy Test Artist",
         album: String = "Sine Album",
-        server: String = MusicTests.server,
+        server: String = MusicTests.testServer,
         settings: [String] = ["theme_mode=dark"],
         arguments: [String] = []
     ) {
@@ -37,7 +25,7 @@ final class MusicTests: PlezyUITestCase {
         let artist = element("music.artist")
         let deadline = Date().addingTimeInterval(90)
         while true {
-            if app.state == .notRunning { return XCTFail("Plezy quit at launch: its dev session couldn't reach \(Self.server)") }
+            if app.state == .notRunning { return XCTFail("Plezy quit at launch: its dev session couldn't reach \(Self.testServer)") }
             if artist.exists { break }
             if Date() > deadline { return fail("The artist screen (music.artist) didn't come in 90 s") }
             _ = waitUntil(0.5) { artist.exists || app.state == .notRunning }
@@ -245,7 +233,7 @@ final class MusicTests: PlezyUITestCase {
     /// artist's headers and Watch Together's lobby name themselves, so their bars show no second title.
     func testMiniPlayerLeavesRoom() {
         executionTimeAllowance = 900
-        let seerr = "maestro@plezy.test:maestro@http://192.168.0.15:28099/run/\(UUID().uuidString)"
+        let seerr = "maestro@plezy.test:maestro@\(Self.testSeerr)/run/\(UUID().uuidString)"
         openArtist(arguments: ["--dev-seerr", seerr])
         // Every screen's findings, not the first alone.
         continueAfterFailure = true
@@ -362,11 +350,11 @@ final class MusicTests: PlezyUITestCase {
     /// Play/Pause's place (the mini-player names the artist), and the music plays once they are in. The test's proxy
     /// holds the artist's track list until the test has looked.
     func testArtistPlayShowsThePlayerWhileItsTracksLoad() throws {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
-        openArtist(server: proxy.server(for: Self.server))
+        openArtist(server: proxy.server(for: Self.testServer))
         proxy.hold(everyPathContaining: "/Items")
         press(require("music.play", "the artist's Play"))
         #if os(macOS)
@@ -760,7 +748,7 @@ final class MusicTests: PlezyUITestCase {
     /// into Done; ⋯ offers Delete Playlist, closed again unpicked; Done takes the controls away. Nothing is moved,
     /// removed or deleted: Plezy Mix is the test server's shared playlist.
     func testPlaylistEditing() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.server, "--dev-playlist", "jellyfin:Plezy Mix"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-playlist", "jellyfin:Plezy Mix"])
         require("music.playlist", timeout: 90, "Plezy Mix's music page")
         let first = require("music.track.0", timeout: 30, "Plezy Mix's first row")
         // The artwork comes over the network.

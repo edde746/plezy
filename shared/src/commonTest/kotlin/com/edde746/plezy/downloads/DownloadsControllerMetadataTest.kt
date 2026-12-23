@@ -317,7 +317,7 @@ class DownloadsControllerMetadataTest {
         assertNotNull(dms.library.getDownloadedMedia(key))
         assertEquals(2, dms.library.getValidDownloadOwnersForKey(key).size)
         for ((profile, title) in listOf("profile-a" to "Profile A snapshot", "profile-b" to "Profile B snapshot")) {
-            assertTrue(dms.data.apiCache.isPinned(plexScope(profile), "/library/metadata/123"))
+            assertTrue(dms.data.apiCache.pinnedRows().any { it.key == "${plexScope(profile)}:/library/metadata/123" })
             assertEquals(title, dms.plexCache.getMetadata(plexScope(profile), "123")?.title)
         }
     }
@@ -558,8 +558,8 @@ class DownloadsControllerMetadataTest {
         assertEquals(1, h.controller.queueDownload(profileBItem, clientB))
         assertEquals(2, dms.library.getValidDownloadOwnersForKey(key).size)
         assertEquals(1, dms.library.getAllDownloads().count { it.status == COMPLETED.code })
-        assertTrue(dms.data.apiCache.isPinned(scopeA, "/library/metadata/123"))
-        assertTrue(dms.data.apiCache.isPinned(scopeB, "/library/metadata/123"))
+        val pinned = dms.data.apiCache.pinnedRows().map { it.key }
+        assertTrue(pinned.containsAll(listOf("$scopeA:/library/metadata/123", "$scopeB:/library/metadata/123")), "$pinned")
 
         h.controller.deleteDownloadsForProfile("profile-a")
         assertEquals(1, dms.library.getValidDownloadOwnersForKey(key).size)

@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assume.assumeTrue
 import party.openwatch.Relays
 import java.util.concurrent.Executors
 import kotlin.test.Test
@@ -27,7 +28,8 @@ class WatchTogetherRelayTest {
 
     @Test
     fun `a guest on a real relay matches the hosts file and follows its play pause and seek`() {
-        val url = relayUrl ?: return
+        assumeTrue("OWP_RELAY_URL names a relay", relayUrl != null)
+        val url = relayUrl!!
         val executor = Executors.newSingleThreadExecutor()
         val dispatcher = executor.asCoroutineDispatcher()
         val scope = CoroutineScope(dispatcher + SupervisorJob())

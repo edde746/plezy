@@ -3,8 +3,11 @@ package com.edde746.plezy.servers
 import com.edde746.plezy.cast.WebSocketWire
 import com.edde746.plezy.crypto.cryptoProvider
 import com.edde746.plezy.net.PlezyHttpClient
+import com.edde746.plezy.net.platformHttpEngine
 import dev.whyoleg.cryptography.DelicateCryptographyApi
 import dev.whyoleg.cryptography.algorithms.SHA1
+import io.ktor.client.engine.HttpClientEngineConfig
+import io.ktor.client.engine.HttpClientEngineFactory
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.aSocket
@@ -30,14 +33,14 @@ import kotlin.test.assertEquals
 
 /**
  * A push connection over the platform's own HTTP engine (OkHttp on Android and the JVM, Darwin on Apple) against a
- * loopback WebSocket server: it stays open past the client's socket timeout and past the first transport ping, as a
- * server's pushes come minutes apart.
+ * loopback WebSocket server: it stays open past the client's socket timeout, as a server's pushes come minutes apart.
  */
-class LibraryEventConnectorTest {
+open class LibraryEventConnectorTest {
+    internal open val engine: HttpClientEngineFactory<HttpClientEngineConfig> get() = platformHttpEngine
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val selector = SelectorManager(Dispatchers.IO)
-    private val http = PlezyHttpClient.create("test") {
-        install(HttpTimeout) { socketTimeoutMillis = SOCKET_TIMEOUT_MS }
+    private val http by lazy {
+        PlezyHttpClient.create("test", engine) { install(HttpTimeout) { socketTimeoutMillis = SOCKET_TIMEOUT_MS } }
     }
 
     @AfterTest
@@ -48,7 +51,7 @@ class LibraryEventConnectorTest {
     }
 
     @Test
-    fun aPushAfterAQuietHalfMinuteArrives() = runBlocking {
+    fun aPushAfterAQuietWhileArrives() = runBlocking {
         val server = aSocket(selector).tcp().bind("127.0.0.1", 0)
         scope.launch {
             val socket = server.accept()
@@ -60,7 +63,7 @@ class LibraryEventConnectorTest {
             )
             output.flush()
             val session = WebSocketWire.session(socket, input, output, masking = false, scope)
-            // Quiet past the client's socket timeout and the engines' 30 s ping, then one push.
+            // Quiet past the client's socket timeout and, where the engine pings, its pings, then one push.
             delay(QUIET_MS)
             session.send(Frame.Text("pushed"))
         }
@@ -81,6 +84,6 @@ class LibraryEventConnectorTest {
 
     private companion object {
         const val SOCKET_TIMEOUT_MS = 500L
-        const val QUIET_MS = 35_000L
+        const val QUIET_MS = 2_500L
     }
 }

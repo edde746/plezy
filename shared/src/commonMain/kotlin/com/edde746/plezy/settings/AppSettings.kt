@@ -140,6 +140,8 @@ object AppSettings {
     )
 
     val showHeroSection = bool("show_hero_section", true, R_E)
+
+    /** Read by nothing; stored only so settings files written with it round-trip. */
     val tvFullCardLayout = bool("tv_full_card_layout", false, E)
     val focusGlow = bool("focus_glow", true, E)
 

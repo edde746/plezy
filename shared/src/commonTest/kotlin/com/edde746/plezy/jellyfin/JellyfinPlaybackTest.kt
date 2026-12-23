@@ -1046,6 +1046,13 @@ class JellyfinPlaybackTest {
         assertEquals(500, assertFailsWith<MediaServerHttpException> { f.playback.reportPlaybackStarted("item-1", Duration.ZERO) }.statusCode)
     }
 
+    @Test fun aStartWhilePausedSaysSo() = runTest {
+        val f = PlaybackFixture()
+        f.server.handler = { FakeResponse(204, "") }
+        f.playback.reportPlaybackStarted("item-1", Duration.ZERO, isPaused = true)
+        assertEquals("true", f.server.requests.single().json()["IsPaused"]!!.jsonPrimitive.content)
+    }
+
     private suspend fun replayTriple(f: PlaybackFixture, playSessionId: String? = null): List<JsonObject> {
         f.server.handler = { FakeResponse(204, "") }
         f.playback.reportPlaybackStarted("item-1", 1.seconds, playSessionId = playSessionId)

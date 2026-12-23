@@ -174,7 +174,7 @@ class DownloadsStore(
                 DownloadRowAction.PAUSE_ALL -> node.leafKeys { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
                     .forEach { controller.pauseDownload(it) }
                 DownloadRowAction.RESUME_ALL -> showUnreachable(node.leafKeys { it.status == DownloadedMediaStatus.PAUSED }.count { !resume(it) })
-                DownloadRowAction.RETRY_ALL -> showUnreachable(controller.retryDownloads(node.leafKeys { it.status == DownloadedMediaStatus.FAILED }, ::clientOf))
+                DownloadRowAction.RETRY_ALL -> showUnreachable(controller.retryDownloads(node.leafKeys { it.canRetry }, ::clientOf).unreachable)
                 // Through the container's own key, so the whole show, season or album goes in one pass.
                 DownloadRowAction.DELETE_ALL -> {
                     val keys = resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::listOf) ?: node.leafKeys()
@@ -186,7 +186,7 @@ class DownloadsStore(
 
     /** The app bar's Retry failed: every failed download of the profile. */
     fun retryFailed() {
-        scope.launch { showUnreachable(controller.retryDownloads(controller.failedDownloadKeys, ::clientOf)) }
+        scope.launch { showUnreachable(controller.retryDownloads(controller.failedDownloadKeys, ::clientOf).unreachable) }
     }
 
     /** The banner's action. */

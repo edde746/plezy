@@ -13,6 +13,7 @@ import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.MediaPerson
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.rankPeopleSearchResults
+import com.edde746.plezy.net.UriComponent
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -192,7 +193,7 @@ internal class JellyfinSearch(
             serverId = ServerId(core.serverId),
             // No tagless fallback: a person without a primary image 404s there.
             thumbPath = primaryTag?.let {
-                core.absolutizer.absolutize("/Items/${JellyfinCore.segment(id)}/Images/Primary?tag=${JellyfinUrls.queryComponent(it)}")
+                core.absolutizer.absolutize("/Items/${JellyfinCore.segment(id)}/Images/Primary?tag=${UriComponent.encodeForm(it)}")
             },
             serverName = core.connection.serverName,
         )

@@ -49,7 +49,7 @@ class SeasonCardDetailTest {
         assertEquals(Route.MediaDetail(ServerId(DetailFixture.SERVER), "show", initialSeasonId = "s2"), fixture.route)
         detail(fixture)
         assertShowAtSeasonTwo(fixture)
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle { assertEquals(Route.Home, fixture.navigator.current) }
     }
 

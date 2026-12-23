@@ -175,13 +175,10 @@ struct PlayerScreen: View {
             videoShown = true
             playback.surface.pictureInPicture.setUp()
         }
-        // The player holds landscape while the rotation lock is on and lets every orientation go as it closes; a turn
-        // asked for waits for the one under way.
+        // A turn asked for waits for the one under way.
         .background(PlayerOrientation.Transitions())
-        .onAppear { PlayerOrientation.playerShown(true, rotationLocked: state.rotationLocked?.boolValue ?? true) }
-        .onDisappear { PlayerOrientation.playerShown(false, rotationLocked: state.rotationLocked?.boolValue ?? true) }
-        .onChange(of: state.rotationLocked?.boolValue) { _, locked in
-            if let locked { PlayerOrientation.rotationLockChanged(locked) }
+        .onChange(of: state.rotationLocked?.boolValue, initial: true) { _, locked in
+            if let locked { PlayerOrientation.follow(rotationLocked: locked) }
         }
         #endif
         // The video's position value (`player.video`) follows the timeline while an assistive technology runs, which

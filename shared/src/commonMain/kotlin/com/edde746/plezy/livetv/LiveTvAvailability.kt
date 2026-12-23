@@ -13,3 +13,23 @@ suspend fun liveTvServerEntries(client: MediaBackend): List<LiveTvServerEntry> {
     if (!client.liveTv.isAvailable()) return emptyList()
     return listOf(LiveTvServerEntry(client.serverId, client.backend.id))
 }
+
+/**
+ * The channels [client] tunes through [entry], each stamped with the server and DVR it tunes on: those the DVR has
+ * enabled (Plex maps them; Jellyfin and Emby list subscribed channels only). A failed request throws.
+ */
+suspend fun liveTvEntryChannels(client: MediaBackend, entry: LiveTvServerEntry): List<LiveTvChannel> {
+    val dvrs = entry.dvrs.filter { it.key == entry.dvrKey }.ifEmpty { entry.dvrs }
+    val enabled = if (dvrs.none { it.channelMappings.isNotEmpty() }) {
+        null
+    } else {
+        dvrs.flatMap { dvr -> dvr.channelMappings.filter { it.enabled == true }.mapNotNull { it.channelKey } }.toSet()
+    }
+    return client.liveTv.fetchChannels(entry.lineup)
+        .filter { enabled == null || it.key in enabled }
+        .map { it.copy(serverId = entry.serverId.value, liveDvrKey = entry.dvrKey) }
+}
+
+/** The channels as the guide lists them and a zap steps through them: each once, by number, those without one last. */
+fun List<LiveTvChannel>.inChannelOrder(): List<LiveTvChannel> =
+    distinctBy { it.scopeKey }.sortedBy { it.number?.toDoubleOrNull() ?: Double.MAX_VALUE }

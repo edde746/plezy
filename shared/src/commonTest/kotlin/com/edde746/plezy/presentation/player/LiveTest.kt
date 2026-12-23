@@ -5,6 +5,7 @@ import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.playback.session.NextEpisode
+import com.edde746.plezy.playback.session.SessionChoice
 import com.edde746.plezy.playback.session.SessionInfo
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.Chapter
@@ -13,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** A live playback ([SessionInfo.live]) in the player: its timeline, no seeking, no prompts. */
@@ -64,6 +66,26 @@ class LiveTest {
         sessionInfo { it.copy(live = false) }
         dispatch(PlayerCommand.SeekBy(-10.0))
         assertEquals(1, engine.seeks.size, "a video file after the live one seeks")
+    }
+
+    /** Where to join a programme already running: the question's buttons take the remote. */
+    @Test
+    fun theLiveQuestionLeavesTheRemoteToItsButtons() = playerTest(InputProfile.TV) {
+        sessionInfo { it.copy(live = true, choice = SessionChoice("Join", listOf("From start", "Live"))) }
+        for (key in listOf(InputKey.UP, InputKey.DOWN, InputKey.LEFT, InputKey.RIGHT, InputKey.SELECT)) assertFalse(press(key), "$key")
+    }
+
+    /** No answer is possible in picture in picture, whichever comes first. */
+    @Test
+    fun theLiveQuestionInPictureInPictureWatchesLive() = playerTest {
+        fun ask() = sessionInfo { it.copy(live = true, choice = SessionChoice("Join", listOf("From start", "Live"))) }
+        ask()
+        store.onPictureInPictureChanged(true)
+        assertEquals(listOf<Int?>(null), session.answers)
+        advance(1.milliseconds)
+        ask()
+        assertEquals(listOf<Int?>(null, null), session.answers)
+        assertNull(state.choice)
     }
 
     /** The timeline had focus when the file turned live: it is gone, so Left and Right go back to moving focus. */

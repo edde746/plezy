@@ -138,7 +138,7 @@ setStatus:
 UPDATE downloaded_media SET status = ? WHERE global_key = ?;
 
 failActive:
-UPDATE downloaded_media SET status = 4, bg_task_id = NULL, error_message = ? WHERE global_key IN ?;
+UPDATE downloaded_media SET status = 4, bg_task_id = NULL, error_message = ? WHERE status IN (0, 1);
 
 setMediaSource:
 UPDATE downloaded_media SET media_source_id = ? WHERE global_key = ?;
@@ -203,13 +203,13 @@ SELECT * FROM download_queue ORDER BY id;
 selectQueueKeys:
 SELECT media_global_key FROM download_queue;
 
--- The next queued download: highest priority, then oldest.
+-- The next queued downloads: highest priority, then oldest.
 selectNextQueued:
 SELECT download_queue.* FROM download_queue
 JOIN downloaded_media ON downloaded_media.global_key = download_queue.media_global_key
-WHERE downloaded_media.status = 0 AND download_queue.media_global_key NOT IN ?
+WHERE downloaded_media.status = 0
 ORDER BY download_queue.priority DESC, download_queue.added_at ASC
-LIMIT 1;
+LIMIT ?;
 
 -- Completed videos whose queue row still holds subtitles or artwork to fetch.
 selectPendingSupplementary:
@@ -221,8 +221,8 @@ ORDER BY download_queue.added_at ASC;
 deleteQueue:
 DELETE FROM download_queue WHERE media_global_key = ?;
 
-deleteQueueKeys:
-DELETE FROM download_queue WHERE media_global_key IN ?;
+deleteActiveQueue:
+DELETE FROM download_queue WHERE media_global_key IN (SELECT global_key FROM downloaded_media WHERE status IN (0, 1));
 
 -- Owners
 

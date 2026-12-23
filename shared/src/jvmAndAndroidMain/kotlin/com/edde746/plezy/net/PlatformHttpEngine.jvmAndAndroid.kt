@@ -14,12 +14,14 @@ import okhttp3.Response
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.Volatile
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Requests at once to one host. */
 private const val MAX_REQUESTS_PER_HOST = 12
 
 /** How often a WebSocket pings its peer: keeps NAT mappings alive and finds a dead peer. */
-private const val WEBSOCKET_PING_SECONDS = 30L
+private val WEBSOCKET_PING = 30.seconds
 
 /** How long an unused connection stays open. */
 private const val IDLE_CONNECTION_SECONDS = 15L
@@ -27,18 +29,20 @@ private const val IDLE_CONNECTION_SECONDS = 15L
 /**
  * OkHttp, each client on an [OkHttpClient] of its own, whose [IdleConnectionEviction] [closeIdleConnections] reaches:
  * at most [MAX_REQUESTS_PER_HOST] requests to a host at once, idle connections closed after [IDLE_CONNECTION_SECONDS],
- * the platform's trusted certificates ([useSystemTrust]), and WebSockets pinged every [WEBSOCKET_PING_SECONDS] (OkHttp refuses a ping interval set on a session).
+ * the platform's trusted certificates ([useSystemTrust]), and WebSockets pinged every [webSocketPing] (OkHttp refuses a ping interval set on a session).
  */
-internal actual val platformHttpEngine: HttpClientEngineFactory<HttpClientEngineConfig> = object : HttpClientEngineFactory<OkHttpConfig> {
+internal fun okHttpEngine(webSocketPing: Duration): HttpClientEngineFactory<HttpClientEngineConfig> = object : HttpClientEngineFactory<OkHttpConfig> {
     override fun create(block: OkHttpConfig.() -> Unit): HttpClientEngine = OkHttp.create {
         val pool = ConnectionPool(5, IDLE_CONNECTION_SECONDS, TimeUnit.SECONDS)
         preconfigured = OkHttpClient.Builder().connectionPool(pool).addInterceptor(IdleConnectionEviction(pool))
-            .pingInterval(WEBSOCKET_PING_SECONDS, TimeUnit.SECONDS).apply { useSystemTrust() }.build()
+            .pingInterval(webSocketPing.inWholeMilliseconds, TimeUnit.MILLISECONDS).apply { useSystemTrust() }.build()
         // Ktor gives the client a new dispatcher after `preconfigured`, before `config`.
         config { dispatcher(Dispatcher().apply { maxRequestsPerHost = MAX_REQUESTS_PER_HOST }) }
         block()
     }
 }
+
+internal actual val platformHttpEngine: HttpClientEngineFactory<HttpClientEngineConfig> = okHttpEngine(WEBSOCKET_PING)
 
 /** Trusts the certificates the platform trusts where the JDK's own roots fall short of them. */
 internal expect fun OkHttpClient.Builder.useSystemTrust()

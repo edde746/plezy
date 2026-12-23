@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Seriya kartlarında mövsüm və seriya nömrəsini göstər",
     "showSeasonPostersOnTabs": "Mərhələlərdə mövsüm posterlərini göstər",
     "showSeasonPostersOnTabsDescription": "Hər mövsümün posterini öz bölməsinin üstündə göstər",
-    "tvFullCardLayout": "Tam TV kartları",
-    "tvFullCardLayoutDescription": "Aktyor adları üstündə olan yalnız şəkil tərkibli TV kartları istifadə et",
     "visualEffects": "Vizual effektlər",
     "visualEffectsAuto": "Avtomatik",
     "visualEffectsAutoDescription": "Zəif cihazlarda effektləri avtomatik olaraq azalt",
@@ -1447,6 +1445,7 @@
     "addedToWatchlist": "Baxış siyahısına əlavə edildi",
     "removedFromWatchlist": "Baxış siyahısından silindi",
     "watchlistUpdateFailed": "İzləmə siyahısı yenilənə bilmədi",
+    "alreadyOnList": "Artıq siyahınızdadır",
     "watchlistNoMatch": "Bu elementi heç bir baxış siyahısı ilə uyğunlaşdırmaq olmadı",
     "watchlistLookupFailed": "İzləmə siyahılarınız yoxlanıla bilmədi. Bağlantını yoxlayın və yenidən cəhd edin.",
     "notInLibrary": "Kitabxananızda yoxdur",
@@ -1646,8 +1645,6 @@
     "live": "CANLI",
     "premiereBadge": "YENİ",
     "endedBadge": "BİTDİ",
-    "durationHours": "${n}sa",
-    "durationMinutes": "${n}dəq",
     "reloadGuide": "Bələdçini yenilə",
     "searchGuide": "Bələdçidə axtar",
     "searchHint": "Kanal və proqram axtar",
@@ -2577,8 +2574,7 @@
     "live": {
       "badge": "CANLI",
       "atEdge": "Canlı",
-      "behind": "Canlı · ${time} geridə",
-      "goToLive": "Canlı yayıma keç"
+      "behind": "Canlı · ${time} geridə"
     },
     "nextEpisode": "Növbəti seriya",
     "previousEpisode": "Əvvəlki seriya",
@@ -2606,9 +2602,7 @@
     "volume": {
       "title": "Səs səviyyəsi",
       "level": "%${percent}",
-      "muted": "Səs söndürülüb",
-      "mute": "Səsi söndür",
-      "unmute": "Səsi aç"
+      "muted": "Səs söndürülüb"
     },
     "menu": {
       "audio": "Səs",
@@ -2836,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Geri",
-    "retry": "Təzədən cəhd et",
-    "close": "Bağla",
     "dismiss": "Rədd et",
     "qrFailed": "Bu link QR kod kimi göstərilə bilməz.",
     "player": {
       "close": "Oynadıcını bağla",
-      "fullscreen": "Tam ekran",
-      "exitFullscreen": "Tam ekrandan çıx",
       "rewind": "Geri sar",
-      "fastForward": "İrəli sar",
-      "pictureInPicture": "Şəkil içində şəkil"
+      "fastForward": "İrəli sar"
     },
     "menu": {
       "playback": "Oynatma",

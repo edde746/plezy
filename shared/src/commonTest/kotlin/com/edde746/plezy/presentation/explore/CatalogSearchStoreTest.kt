@@ -125,4 +125,21 @@ class CatalogSearchStoreTest {
         settle()
         assertEquals(listOf("abc"), source.searchQueries)
     }
+
+    @Test
+    fun goingBackToAQueryThatFailedSearchesItAgain() = runTest {
+        val store = store()
+        source.searchFails = true
+        store.setQuery("abc")
+        settle()
+
+        source.searchFails = false
+        source.searchGate = CompletableDeferred()
+        store.setQuery("abcd")
+        settle()
+        source.searchGate = null
+        store.setQuery("abc")
+        settle()
+        assertEquals(listOf("Trakt search: abc"), store.titles())
+    }
 }

@@ -25,6 +25,7 @@ import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.LibraryPrefs
 import com.edde746.plezy.strings.T
@@ -131,6 +132,7 @@ class LibrariesScreenStore(
     private val clientFor: (MediaLibrary) -> MediaBackend?,
     private val libraryEvents: Flow<LibraryChangeEvent>,
     private val watchStates: Flow<WatchStateEvent>,
+    private val watchState: WatchStateStore?,
     private val deletions: Flow<DeletionEvent>,
     private val removals: Flow<RemovalEvent>,
     private val refreshes: Flow<LibraryRefreshType>,
@@ -305,10 +307,11 @@ class LibrariesScreenStore(
         if (tab !in mutableState.value.tabs) return null
         val context = LibraryTabContext(
             library = library,
-            client = clientFor(library),
+            client = { clientFor(library) },
             libraries = libraries,
             libraryEvents = libraryEvents,
             watchStates = watchStates,
+            watchState = watchState,
             deletions = deletions,
             removals = removals,
             refreshes = refreshes,

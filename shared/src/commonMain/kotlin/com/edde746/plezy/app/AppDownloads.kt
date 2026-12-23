@@ -30,6 +30,7 @@ import com.edde746.plezy.presentation.downloads.DownloadLocationModel
 import com.edde746.plezy.presentation.downloads.DownloadsStore
 import com.edde746.plezy.presentation.downloads.SmartDeletion
 import com.edde746.plezy.presentation.downloads.SyncRulesStore
+import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +60,8 @@ import kotlinx.io.files.SystemFileSystem
  *   offline again;
  * - moving onto Wi-Fi or Ethernet, and offline watch state refreshed from the servers, run auto-removal and the sync
  *   rules; watched marks run the rules covering the item (the controller's own debounce);
- * - the app coming to the foreground retries the downloads waiting for their server ([TaskDownloader.retryUnreachable]);
+ * - servers connecting, and the app coming to the foreground, retry the downloads waiting for their server
+ *   ([TaskDownloader.retryUnreachable]);
  * - the Wi-Fi-only setting applies to every task as it changes; the active profile's switches reach the controller.
  *
  * A logout reaches the controller as the active profile clearing: its owners were detached in the database by the
@@ -208,6 +210,7 @@ class AppDownloads internal constructor(
             servers.store.state.map { it.onlineServerIds.toSet() }.distinctUntilChanged().collect(::onServersOnline)
         }
         scope.launch { graph.foreground.filter { it }.collect { downloader.retryUnreachable() } }
+        scope.launch { servers.store.onlineServersChanges.filter { it.isNotEmpty() }.collect { downloader.retryUnreachable() } }
     }
 
     /**
@@ -299,6 +302,33 @@ fun AppSession.playDownloaded(item: MediaItem): Boolean {
     val serverId = item.serverId ?: return false
     play(PlayRequest.Item(ServerId(serverId), item.id, item, offline = servers.offlineMode.isOffline.value))
     return true
+}
+
+/**
+ * Opens [item] of the Downloads screen: a movie, show, season or collection its offline screen ([downloadedScreen]), an
+ * album its own, which shows its downloaded tracks while offline; an episode plays.
+ */
+fun AppSession.openDownloaded(item: MediaItem) {
+    val screen = downloadedScreen(item)
+    when {
+        screen != null -> navigator.navigate(screen)
+        item.kind == MediaKind.ALBUM -> musicScreens.open(item)
+        else -> playDownloaded(item)
+    }
+}
+
+/**
+ * The offline screen a downloaded [item] opens on: a movie's or show's detail (a season's, which the detail opens as its
+ * show at that season), a collection's own screen (its downloaded titles); null for what plays or opens elsewhere
+ * (albums, episodes, tracks).
+ */
+internal fun downloadedScreen(item: MediaItem): Route? {
+    val serverId = { ServerId(checkNotNull(item.serverId) { "download without a server" }) }
+    return when (item.kind) {
+        MediaKind.MOVIE, MediaKind.SHOW, MediaKind.SEASON -> Route.MediaDetail(serverId(), item.id, offline = true)
+        MediaKind.COLLECTION -> Route.CollectionDetail(serverId(), item.id, offline = true)
+        else -> null
+    }
 }
 
 /** A platform that tells no background-work signals: nothing to probe, no settings to open. */

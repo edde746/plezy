@@ -22,12 +22,8 @@ interface ApiCacheStore {
 
     suspend fun pin(cacheServerId: String, endpoint: String)
 
-    suspend fun isPinned(cacheServerId: String, endpoint: String): Boolean
-
-    /** Every pinned row, optionally only [cacheServerId]'s. */
-    suspend fun pinnedRows(cacheServerId: String? = null): List<ApiCacheRow>
-
-    suspend fun clearAll()
+    /** Every pinned row, ordered by key. */
+    suspend fun pinnedRows(): List<ApiCacheRow>
 
     /** Every row whose key starts with [keyPrefix] and ends with [keySuffix], ordered by key; both matched literally. */
     suspend fun rowsMatching(keyPrefix: String, keySuffix: String): List<ApiCacheRow>

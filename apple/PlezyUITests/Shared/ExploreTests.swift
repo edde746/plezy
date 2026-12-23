@@ -1,21 +1,13 @@
 import XCTest
 
-/// Explore over a Seerr instance (`--dev-seerr`, the fake Seerr at `PLEZY_SEERR_URL`, else the default: on the Mac
-/// through its loopback): its header row (the search field and Refresh; Apple TV: Search and Refresh, reachable from the
-/// shelves) over its shelves, a shelf's View all as a grid, an available title's detail (Available in its stats, the
-/// title or its logo), then (not on Apple TV) the requestable movie Unrequested Utopia requested through the request
-/// sheet, which the detail then shows as requested and the instance records. The test takes a run of its own on the
-/// fake (its `/run/<id>`), which starts from the fixtures: the movie is requestable, and other test runs sharing the
-/// fake neither see nor undo the request.
+/// Explore over a Seerr instance (`--dev-seerr`, the fake Seerr): its header row (the search field and Refresh; Apple
+/// TV: Search and Refresh, reachable from the shelves) over its shelves, a shelf's View all as a grid, an available
+/// title's detail (Available in its stats, the title or its logo), then (not on Apple TV) the requestable movie
+/// Unrequested Utopia requested through the request sheet, which the detail then shows as requested and the instance
+/// records. The test takes a run of its own on the fake (its `/run/<id>`), which starts from the fixtures: the movie is
+/// requestable, and other test runs sharing the fake neither see nor undo the request.
 final class ExploreTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac's test runs reach the test servers through tunnels on its loopback: an app started there unattended gets
-    // no local network access, and a development launch whose Seerr it can't reach ends before it shows a window.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-    private let seerrUrl = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://\(ExploreTests.host):28099")/run/\(UUID().uuidString)"
+    private let seerrUrl = "\(testSeerr)/run/\(UUID().uuidString)"
 
     func testRequestFromExplore() throws {
         launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
@@ -223,7 +215,7 @@ final class ExploreTests: PlezyUITestCase {
     /// text in the theme's muted colour) read at least 4.5:1 on the page.
     func testCatalogFactsReadInTheLightTheme() throws {
         launchDev(settings: ["theme_mode=light"], arguments: [
-            "--dev-open", "explore", "--dev-server", "jellyfin=maestro:maestro@http://\(Self.host):28096",
+            "--dev-open", "explore", "--dev-server", Self.testServer,
             "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)",
         ])
         require("explore.screen", timeout: 60, "Explore")
@@ -250,9 +242,9 @@ final class ExploreTests: PlezyUITestCase {
     /// copy of it in its library section, a row that opens the copy's own detail.
     func testLibraryCopiesOnCatalogDetail() throws {
         launchDev(arguments: [
-            "--dev-open", "explore", "--dev-server", "jellyfin=maestro:maestro@http://\(Self.host):28096",
+            "--dev-open", "explore", "--dev-server", Self.testServer,
             "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)",
-            "--dev-trackers", "http://\(Self.host):28100/run/\(UUID().uuidString)", "--dev-trackers-connected",
+            "--dev-trackers", "\(Self.testTrackers)/run/\(UUID().uuidString)", "--dev-trackers-connected",
         ])
         require("explore.screen", timeout: 60, "Explore")
         let source = require("explore.source", timeout: 30, "the source switcher")
@@ -325,6 +317,73 @@ final class ExploreTests: PlezyUITestCase {
         shot("library copies")
         activate(copy)
         require("detail.screen", timeout: 20, "the copy's own detail")
+    }
+
+    /// A title whose overview runs past the screen shows three lines and More, which gives the rest: in place, and on
+    /// Apple TV in a panel the remote scrolls to the text's end.
+    func testALongOverviewReadsToItsEnd() throws {
+        let fake = try XCTUnwrap(URLComponents(string: seerrUrl))
+        guard let proxy = ServerProxy(upstream: try XCTUnwrap(fake.url)) else { return fail("no proxy in front of the fake Seerr") }
+        addTeardownBlock { proxy.stop() }
+        let long = (1...60).map { "Sentence \($0) of an overview much longer than any screen." }.joined(separator: " ")
+        try proxy.rewriteJSON("\"overview\": ?\"A deterministic movie used[^\"]*\"", with: "\"overview\":\"\(long)\"")
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(proxy.url)\(fake.path)"])
+        require("explore.screen", timeout: 60, "Explore")
+        require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
+        activate(card("Maestro Movie"))
+        require("catalogDetail.screen", "Maestro Movie's detail")
+        require("catalogDetail.overview", timeout: 20, "the overview")
+        shot("catalog long overview")
+        let more = require("catalogDetail.overview.toggle", timeout: 5, "the overview's More")
+        activate(more)
+        #if os(tvOS)
+        let full = require("catalogDetail.overview.full", timeout: 10, "the overview in its panel")
+        shot("catalog overview panel")
+        let screen = app.windows.firstMatch.frame
+        for _ in 0..<20 where full.frame.maxY > screen.maxY {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(0.6) { full.frame.maxY <= screen.maxY }
+        }
+        shot("catalog overview panel end")
+        XCTAssertLessThanOrEqual(full.frame.maxY, screen.maxY, "the text's end shows")
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(full.waitForNonExistence(timeout: 5), "Back closes the panel")
+        XCTAssertTrue(waitUntil(5) { LibrarySteps(test: self).hasFocus(more) }, "focus returns to More")
+        #else
+        _ = waitUntil(5) { more.label == "Less" }
+        XCTAssertGreaterThan(element("catalogDetail.overview").frame.height, 300, "More shows the whole overview")
+        shot("catalog overview open")
+        #endif
+        let cast = element("catalogDetail.cast.0")
+        #if os(tvOS)
+        for _ in 0..<8 where !LibrarySteps(test: self).hasFocus(cast) {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(0.6) { LibrarySteps(test: self).hasFocus(cast) }
+        }
+        XCTAssertTrue(LibrarySteps(test: self).hasFocus(cast), "Down from More reaches the cast")
+        #else
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<25 where !(cast.exists && window.contains(cast.frame)) {
+            #if os(macOS)
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5)).scroll(byDeltaX: 0, deltaY: -400)
+            #else
+            app.swipeUp()
+            #endif
+            _ = waitUntil(0.5) { cast.exists && window.contains(cast.frame) }
+        }
+        XCTAssertTrue(cast.exists && window.contains(cast.frame), "the cast under the whole overview")
+        #endif
+        shot("catalog cast")
+        #if os(tvOS)
+        let facts = element("catalogDetail.facts")
+        let screenFrame = app.windows.firstMatch.frame
+        for _ in 0..<8 where !(facts.exists && screenFrame.contains(facts.frame)) {
+            XCUIRemote.shared.press(.down)
+            _ = waitUntil(0.6) { facts.exists && screenFrame.contains(facts.frame) }
+        }
+        XCTAssertTrue(facts.exists && screenFrame.contains(facts.frame), "the remote reaches the facts")
+        shot("catalog facts")
+        #endif
     }
 
     #if os(iOS)

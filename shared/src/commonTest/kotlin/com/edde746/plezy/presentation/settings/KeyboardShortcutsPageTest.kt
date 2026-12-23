@@ -5,6 +5,8 @@ import com.edde746.plezy.settings.HidKeys
 import com.edde746.plezy.settings.Hotkey
 import com.edde746.plezy.settings.HotkeyModifier
 import com.edde746.plezy.settings.Hotkeys
+import com.edde746.plezy.input.InputKey
+import com.edde746.plezy.input.KeyModifiers
 import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.presentation.MainProbe
@@ -125,6 +127,40 @@ class KeyboardShortcutsPageTest {
         )
     }
 
+    private fun ShortcutRecorder.press(key: InputKey, modifiers: KeyModifiers = KeyModifiers.NONE) =
+        capture(key, modifiers)
+
+    @Test
+    fun `a key that is never the shortcut in the player leaves the recorded one as it was`() = runTest(scheduler) {
+        val recorder = shortcuts().store.recorder("mute_toggle")
+        for (key in listOf(InputKey.BACKSPACE, InputKey.HOME, InputKey.SELECT, InputKey.ESCAPE, InputKey.MEDIA_NEXT, InputKey.MEDIA_PLAY)) {
+            recorder.press(key)
+            assertFalse(recorder.state.value.edited, "$key")
+        }
+        recorder.press(InputKey.SELECT, KeyModifiers(ctrl = true))
+        assertFalse(recorder.state.value.edited, "Select reaches no shortcut but Skip")
+    }
+
+    @Test
+    fun `a key the player acts on is recorded`() = runTest(scheduler) {
+        val shortcuts = shortcuts()
+        fun recorded(action: String, key: InputKey, modifiers: KeyModifiers = KeyModifiers.NONE) =
+            shortcuts.store.recorder(action).also { it.press(key, modifiers) }.state.value.edited
+        assertTrue(recorded("mute_toggle", InputKey.BACKSPACE, KeyModifiers(ctrl = true)))
+        assertTrue(recorded("mute_toggle", InputKey.HOME, KeyModifiers(shift = true)))
+        assertTrue(recorded("mute_toggle", InputKey.F5))
+        assertTrue(recorded("skip_marker", InputKey.SELECT, KeyModifiers(ctrl = true)))
+    }
+
+    @Test
+    fun `a shortcut stored as a keypad key conflicts with the main key it acts as`() = runTest(scheduler) {
+        val shortcuts = shortcuts(stored = """{"mute_toggle":{"key":"00070059","modifiers":[]}}""")
+        val recorder = shortcuts.store.recorder("play_pause")
+        recorder.press(InputKey.DIGIT_1)
+        assertEquals(ShortcutResult.CONFLICT, recorder.save())
+        assertEquals(ShortcutResult.CONFLICT, shortcuts.store.record("play_pause", 0x00070059, emptySet()))
+    }
+
     @Test
     fun anActionNoShortcutHasIsRefusedAndNothingIsStored() = runTest(scheduler) {
         val shortcuts = shortcuts()
@@ -167,7 +203,7 @@ class KeyboardShortcutsPageTest {
     fun aRefusedShortcutClosesTheRecorderWithItsMessageAndAFailureKeepsIt() = runTest(scheduler) {
         val shortcuts = shortcuts()
         val recorder = shortcuts.store.recorder("play_pause")
-        recorder.capture(HidKeys.ARROW_UP, emptySet())
+        recorder.press(InputKey.UP)
         assertEquals("Arrow Up", recorder.state.value.keys)
         val result = recorder.save()
         runCurrent()

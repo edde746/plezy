@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.model.objectList
 import com.edde746.plezy.profiles.PlexHomeUser
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject

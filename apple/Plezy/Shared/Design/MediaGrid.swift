@@ -14,13 +14,12 @@ struct CardGrid<Content: View>: View {
     }
 }
 
-/// A library's items as a grid of cards (`CardGrid`); `caption` as each card's (`PosterCard`); `onOpen`, `menu` and
-/// `onMenu`, where given, each card's.
+/// A library's items as a grid (`CardGrid`) of cards (`PosterCard`); `onOpen`, `menu` and `onMenu`, where given, each
+/// card's.
 struct MediaGrid: View {
     let items: [MediaCardUi]
     let shape: CardShape_
     let cells: GridCells
-    var caption = true
     var onOpen: ((MediaCardUi) -> Void)?
     var menu: ((MediaCardUi) -> [ItemMenuEntry])?
     var onMenu: ((MediaCardUi) -> Void)?
@@ -29,7 +28,7 @@ struct MediaGrid: View {
         CardGrid(cells: cells) {
             ForEach(items, id: \.id) { card in
                 PosterCard(
-                    card: card, shape: shape, width: cells.cell, caption: caption, onOpen: onOpen.map { open in { open(card) } },
+                    card: card, shape: shape, width: cells.cell, onOpen: onOpen.map { open in { open(card) } },
                     menu: menu?(card) ?? [], onMenu: onMenu.map { open in { open(card) } }
                 )
             }

@@ -1,12 +1,18 @@
 package com.edde746.plezy.ui.detail
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -16,6 +22,7 @@ import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import coil3.SingletonImageLoader
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.LibraryPage
@@ -38,6 +45,7 @@ import com.edde746.plezy.ui.app.LaunchFocusTest.TestPlatform
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.colourAt
 import com.edde746.plezy.ui.colourImages
+import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -97,7 +105,7 @@ class CyclingBackdropTest {
         colourImages(requested)
         val store = CollectionStore(
             Route.CollectionDetail(ServerId(SERVER), COLLECTION),
-            collectionServer(listOf(RED_ART, BLUE_ART)),
+            collectionServer(listOf(RED_ART, BLUE_ART)).let { server -> { server } },
             { CardOptions() },
             launchQueue = { _, _ -> error("not played") },
             collectionsChanged = emptyFlow(),
@@ -111,6 +119,29 @@ class CyclingBackdropTest {
         waitUntil { colourAt(900, 40) == "red" }
         mainClock.advanceTimeBy(BackdropRotation.ROTATION_MILLIS)
         waitUntil { colourAt(900, 40) == "blue" }
+    }
+
+    /** Blue is replaced by green, still loading, as it fades in: red stays under them, blue never comes back. */
+    @Test
+    fun `a backdrop replaced while it fades in stays gone`() = runComposeUiTest {
+        var art by mutableStateOf(RED_ART)
+        val colours = mapOf(RED_ART to Color.Red, BLUE_ART to Color.Blue)
+        mainClock.autoAdvance = false
+        setContent {
+            Box(Modifier.size(100.dp)) {
+                CyclingBackdrop(art, remember(art) { listOfNotNull(Artwork.fixed(art)) }, Modifier.fillMaxSize()) { artwork, layer, onResult ->
+                    Box(layer.background(colours[artwork.path] ?: Color.Transparent))
+                    LaunchedEffect(Unit) { if (artwork.path in colours) onResult(artwork, true) }
+                }
+            }
+        }
+        mainClock.advanceTimeBy(1_000)
+        assertEquals("red", colourAt(50, 50))
+        art = BLUE_ART
+        mainClock.advanceTimeBy(100)
+        art = GREEN_ART
+        mainClock.advanceTimeBy(1_000)
+        assertEquals("red", colourAt(50, 50))
     }
 
     /** A phone's movie detail with [backdrops] and [poster] on a platform without reduced motion. */

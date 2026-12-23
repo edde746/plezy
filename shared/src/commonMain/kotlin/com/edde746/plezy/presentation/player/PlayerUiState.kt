@@ -88,7 +88,8 @@ import kotlin.time.TimeMark
  *   while the controls are hidden.
  * @param skipBadge the double-tap or hidden-controls seek's badge: the seconds moved in one direction, summed while it
  *   shows.
- * @param rotationLocked the rotation lock button's state on a phone or tablet (locked to landscape); null elsewhere.
+ * @param rotationLocked the rotation lock button's state on a phone or tablet (locked to landscape), null until the
+ *   setting is read; null elsewhere.
  * @param alwaysOnTop the always-on-top button's state on Windows and Linux; null elsewhere.
  * @param settingsHighlighted the settings button is drawn amber: the picture is zoomed or a shader runs.
  * @param sleepTimer the active sleep timer's banner in its sheet; null while none runs.
@@ -262,7 +263,7 @@ data class PlayerUiState(
     /** What covers the middle of the video ([PlayerCentre]); null while nothing does. */
     val centre: PlayerCentre? = when {
         error != null -> PlayerCentre.Error(error)
-        status.isLoading -> PlayerCentre.Loading(loadingText)
+        status.isLoading && choice == null -> PlayerCentre.Loading(loadingText)
         else -> null
     }
 
@@ -371,7 +372,8 @@ data class SkipBadge(val forward: Boolean, val label: String, val serial: Int) {
 data class SleepTimerBanner(val text: String, val extend: String?)
 /**
  * What covers the middle of the video, one at a time, the first that applies: the error panel ([PlayerUiState.error]),
- * the loading spinner with [PlayerUiState.loadingText] while the playback loads ([PlaybackStatus.isLoading]).
+ * the loading spinner with [PlayerUiState.loadingText] while the playback loads ([PlaybackStatus.isLoading]), but not
+ * while the session's question ([PlayerUiState.choice]) waits for its answer.
  */
 sealed interface PlayerCentre {
     data class Error(val error: ErrorState) : PlayerCentre

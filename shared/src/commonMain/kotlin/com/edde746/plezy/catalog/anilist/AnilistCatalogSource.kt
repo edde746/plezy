@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.anilist
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogAudience
 import com.edde746.plezy.catalog.CatalogCastMember
@@ -47,6 +48,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -175,11 +177,16 @@ internal class AnilistCatalogSource(
     override suspend fun performWatchlistMutation(kind: MediaKind, ids: CatalogItemIds, add: Boolean) {
         val anilistId = checkNotNull(ids.anilist)
         if (add) {
+            // Setting the status would overwrite one the title already has (current, completed).
+            listEntry(anilistId)?.let {
+                val status = it["status"].string
+                if (status != PLANNING) throw AlreadyOnListException(status)
+            }
             api.query(
                 AnilistDocuments.SET_STATUS,
                 buildJsonObject {
                     put("mediaId", anilistId)
-                    put("status", "PLANNING")
+                    put("status", PLANNING)
                 },
             )
         } else if (!deletePlanningEntry(anilistId)) {
@@ -198,12 +205,17 @@ internal class AnilistCatalogSource(
      * score, dates, rewatches), so one that moved on to another status is left alone. Whether an entry was deleted.
      */
     private suspend fun deletePlanningEntry(mediaId: Int): Boolean {
-        val entry = api.query(AnilistDocuments.LIST_ENTRY, buildJsonObject { put("mediaId", mediaId) })["Media"].obj
-            ?.get("mediaListEntry").obj ?: return false
-        if (entry["status"].string != "PLANNING") return false
+        val entry = listEntry(mediaId) ?: return false
+        if (entry["status"].string != PLANNING) return false
         val entryId = entry["id"].flexibleInt ?: return false
         api.query(AnilistDocuments.DELETE_ENTRY, buildJsonObject { put("id", entryId) })
         return true
+    }
+
+    /** The viewer's list entry of [mediaId], null when it is not on their list. */
+    private suspend fun listEntry(mediaId: Int): JsonObject? {
+        val media = api.query(AnilistDocuments.LIST_ENTRY, buildJsonObject { put("mediaId", mediaId) })["Media"].obj
+        return checkNotNull(media) { "AniList: no answer for $mediaId" }["mediaListEntry"].obj
     }
 
     /** The viewer's id, read once; concurrent first callers share the one request. */
@@ -326,6 +338,9 @@ internal class AnilistCatalogSource(
     }
 
     internal companion object {
+        /** AniList's Plan to Watch. */
+        private const val PLANNING = "PLANNING"
+
         private val ACCENT_COLOR = Regex("^#[0-9a-fA-F]{6}$")
 
         /** The broadcast season airing on [date]: December already counts as the next year's winter. */

@@ -1,8 +1,11 @@
 package com.edde746.plezy.presentation.settings
 
+import com.edde746.plezy.input.InputKey
+import com.edde746.plezy.input.KeyModifiers
+import com.edde746.plezy.input.PlayerKeys
+import com.edde746.plezy.input.ShortcutAction
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.Hotkey
-import com.edde746.plezy.settings.HotkeyModifier
 import com.edde746.plezy.settings.Hotkeys
 import com.edde746.plezy.settings.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +143,7 @@ data class ShortcutRecorderUiState(val keys: String, val unset: Boolean, val edi
  * nothing edits while a save runs, and a second save meanwhile does nothing.
  */
 class ShortcutRecorder internal constructor(
-    private val actionId: String,
+    private val action: ShortcutAction,
     current: Hotkey?,
     private val mac: Boolean,
     private val store: KeyboardShortcutsPage,
@@ -149,10 +152,13 @@ class ShortcutRecorder internal constructor(
     private val mutableState = MutableStateFlow(stateOf(edited = false, saving = false, failed = false))
     val state: StateFlow<ShortcutRecorderUiState> = mutableState.asStateFlow()
 
-    /** A key pressed in the dialog: [hidUsage] with [modifiers] (`alt|control|shift|meta`). */
-    fun capture(hidUsage: Long, modifiers: Set<String>) {
-        if (mutableState.value.saving) return
-        pending = Hotkey(hidUsage, modifiers.map { HotkeyModifier.fromId(it) ?: throw IllegalArgumentException("No modifier $it") }.toSet())
+    /**
+     * A key pressed in the dialog, as the platform's player reads it: [key] with [modifiers]. One that could never be the
+     * action's shortcut there ([PlayerKeys.canTrigger]) changes nothing.
+     */
+    fun capture(key: InputKey, modifiers: KeyModifiers) {
+        if (mutableState.value.saving || !PlayerKeys.canTrigger(action, key, modifiers)) return
+        pending = Hotkey.of(key, modifiers) ?: return
         mutableState.value = stateOf(edited = true, saving = false, failed = false)
     }
 
@@ -173,7 +179,7 @@ class ShortcutRecorder internal constructor(
         val hotkey = pending
         mutableState.value = before.copy(saving = true, failed = false)
         val result = try {
-            if (hotkey == null) store.clear(actionId) else store.record(actionId, hotkey.key, hotkey.modifiers.map { it.id }.toSet())
+            if (hotkey == null) store.clear(action.id) else store.record(action.id, hotkey.key, hotkey.modifiers.map { it.id }.toSet())
         } finally {
             mutableState.value = mutableState.value.copy(saving = false)
         }

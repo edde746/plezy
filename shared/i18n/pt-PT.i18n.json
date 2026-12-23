@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Mostrar temporada e episódio nos cartões de episódio",
     "showSeasonPostersOnTabs": "Mostrar pósteres de temporada nos separadores",
     "showSeasonPostersOnTabsDescription": "Mostrar o póster de cada temporada por cima do separador",
-    "tvFullCardLayout": "Cartões TV completos",
-    "tvFullCardLayoutDescription": "Usar cartões de TV só com imagem e nomes dos atores sobrepostos",
     "visualEffects": "Efeitos visuais",
     "visualEffectsAuto": "Automático",
     "visualEffectsAutoDescription": "Reduzir os efeitos automaticamente em dispositivos de baixo consumo",
@@ -1460,6 +1458,7 @@
     "addedToWatchlist": "Adicionado à lista para ver",
     "removedFromWatchlist": "Removido da lista para ver",
     "watchlistUpdateFailed": "Não foi possível atualizar a lista para ver",
+    "alreadyOnList": "Já está na sua lista",
     "watchlistNoMatch": "Não foi possível associar este item a uma lista para ver",
     "watchlistLookupFailed": "Não foi possível verificar as suas listas para ver. Verifique a ligação e tente novamente.",
     "notInLibrary": "Não está na sua biblioteca",
@@ -1677,8 +1676,6 @@
     "live": "EM DIRETO",
     "premiereBadge": "NOVO",
     "endedBadge": "TERMINADO",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Recarregar guia",
     "searchGuide": "Pesquisar no guia",
     "searchHint": "Pesquisar canais e programas",
@@ -2623,8 +2620,7 @@
     "live": {
       "badge": "EM DIRETO",
       "atEdge": "Em direto",
-      "behind": "Em direto · ${time} atrás",
-      "goToLive": "Ir para o direto"
+      "behind": "Em direto · ${time} atrás"
     },
     "nextEpisode": "Episódio seguinte",
     "previousEpisode": "Episódio anterior",
@@ -2652,9 +2648,7 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Sem som",
-      "mute": "Silenciar",
-      "unmute": "Repor som"
+      "muted": "Sem som"
     },
     "menu": {
       "audio": "Áudio",
@@ -2882,18 +2876,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Voltar",
-    "retry": "Tentar novamente",
-    "close": "Fechar",
     "dismiss": "Dispensar",
     "qrFailed": "Esta ligação não pode ser mostrada como código QR.",
     "player": {
       "close": "Fechar reprodutor",
-      "fullscreen": "Ecrã inteiro",
-      "exitFullscreen": "Sair do ecrã inteiro",
       "rewind": "Recuar",
-      "fastForward": "Avançar rapidamente",
-      "pictureInPicture": "Picture-in-picture"
+      "fastForward": "Avançar rapidamente"
     },
     "menu": {
       "playback": "Reprodução",

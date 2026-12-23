@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
@@ -53,7 +52,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
@@ -98,8 +96,7 @@ fun throwIfHttpError(response: MediaServerResponse) {
  * [MAX_BODY_BYTES] fails. Requests, [baseUrl] and [defaultHeaders] may be used from any thread.
  *
  * [close] cancels the requests in flight (their callers get a cancelled [MediaServerHttpException]) and refuses new
- * ones, a request starting at that moment included; [closeGracefully] does the same and waits up to its drain timeout
- * for them to settle. The shared [http] client stays open.
+ * ones, a request starting at that moment included. The shared [http] client stays open.
  */
 open class MediaServerHttpClient(
     private val http: HttpClient,
@@ -200,12 +197,6 @@ open class MediaServerHttpClient(
 
     fun close() {
         active.getAndUpdate { null }?.forEach { it.cancel() }
-    }
-
-    suspend fun closeGracefully(drainTimeout: Duration = 2.seconds) {
-        val inFlight = active.getAndUpdate { null } ?: return
-        inFlight.forEach { it.cancel() }
-        withTimeoutOrNull(drainTimeout) { inFlight.joinAll() }
     }
 
     private suspend fun send(method: HttpMethod, path: String, query: Map<String, Any?>?, headers: Map<String, String>?, body: Any?, timeout: Duration?) =

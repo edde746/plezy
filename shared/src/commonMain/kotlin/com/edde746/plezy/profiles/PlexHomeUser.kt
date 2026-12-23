@@ -1,6 +1,6 @@
 package com.edde746.plezy.profiles
 
-import com.edde746.plezy.plex.flexBool
+import com.edde746.plezy.model.flexBool
 import com.edde746.plezy.plex.flexLong
 import com.edde746.plezy.plex.scalarString
 import kotlinx.serialization.json.Json

@@ -56,7 +56,7 @@ class PlayerMoreSubtitlesTest {
         state = subtitles(PlayerMenu.SUBTITLE_LANGUAGE)
         onNodeWithText(japanese.label).assertExists()
         onNodeWithText("Japanese 2").performClick()
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle {
             assertEquals(listOf(PlayerCommand.OpenSubtitleLanguage("ja"), PlayerCommand.AddSubtitle("https://subs.example/ja/2.srt"), PlayerCommand.Back), commands)
         }

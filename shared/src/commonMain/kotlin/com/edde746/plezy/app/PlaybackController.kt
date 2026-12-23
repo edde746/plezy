@@ -87,6 +87,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
@@ -117,6 +119,7 @@ class ActivePlayback internal constructor(
     val exiting: StateFlow<Boolean> = mutableExiting.asStateFlow()
 
     internal fun exit() {
+        session.leaving()
         mutableExiting.value = true
     }
 
@@ -221,6 +224,7 @@ internal class PlaybackController(
             meteredNetwork = { graph.network.value.metered },
             playbackAllowed = ::playbackAllowed,
             downloadedEpisodes = downloadedEpisodes,
+            scrubPreviews = !platform.appleTv,
             requests = graph.requestDispatcher,
         )
     }
@@ -241,6 +245,9 @@ internal class PlaybackController(
         }
         return accountPreferences.ensureRemembersTrackSelections(account, key)
     }
+
+    /** What ended live sessions still owe their servers: the last report, a tuner to let go ([shutdownVideo]). */
+    private val liveReleases = scope.childScope()
 
     private val automotive = platform.musicSystem.car != null
 
@@ -276,7 +283,7 @@ internal class PlaybackController(
 
     /**
      * Video may play now: the car allows it (or this isn't a car), the profile picker doesn't cover the player
-     * ([holdForProfilePick]), a TV in the background isn't holding the video ([PlayerLifecycle.holdsPlayback]), and
+     * ([holdForProfilePick]), the app in the background isn't holding the video ([PlayerLifecycle.holdsPlayback]), and
      * the player isn't on its way out ([ActivePlayback.exiting]).
      */
     private fun playbackAllowed(): Boolean {
@@ -318,10 +325,12 @@ internal class PlaybackController(
      *
      * [access] is a server this device isn't signed into, handed over by a cast for a [PlayRequest.Item] of it: the
      * playback resolves, queues and reports on it alone ([handedOverEnvironment]), and nothing of it outlives the
-     * playback. Such a play always opens anew.
+     * playback. Such a play always opens anew. [bySender]: a linked cast sender asked for it, so with the app away it
+     * plays there ([PlayerLifecycle.onAsked]).
      */
-    fun play(request: PlayRequest, access: MediaBackend? = null) {
+    fun play(request: PlayRequest, access: MediaBackend? = null, bySender: Boolean = false) {
         if (closed) return
+        val playsAway = bySender && !graph.foreground.value
         val identity = playIdentity(request, access)
         if (identity == openingIdentity || access == null && identity == mutableActive.value?.let(::activeIdentity)) {
             Log.i(TAG) { "Already playing ${request.globalKey ?: "this URL"}: showing the player" }
@@ -352,7 +361,7 @@ internal class PlaybackController(
                 // A stop (leaving, a profile switch) while it waited cancelled this launch: it opens nothing.
                 if (closed) return@launch playbackScope.cancel()
                 ensureActive()
-                open(request, environment, settings, playbackScope, launch, ownsFullscreen)
+                open(request, environment, settings, playbackScope, launch, ownsFullscreen, playsAway)
             } catch (e: CancellationException) {
                 playbackScope.cancel()
                 throw e
@@ -421,6 +430,7 @@ internal class PlaybackController(
         playbackScope: CoroutineScope,
         launch: PlaybackSession.Launch?,
         ownsFullscreen: Boolean,
+        playsAway: Boolean,
     ) {
         val playback = platform.createPlayback(settings)
         val session = session(request, environment, playback, playbackScope, ::closePlayer)
@@ -465,6 +475,7 @@ internal class PlaybackController(
             foreground = graph.foreground,
             scope = playbackScope,
             clock = graph.clock,
+            startedBySender = playsAway,
         )
         val active = ActivePlayback(request, playback, session, store, config, controls, discord, output, background, playbackScope)
         mutableActive.value = active
@@ -473,8 +484,8 @@ internal class PlaybackController(
                 vehicle.state.map { vehicleAllows() }.distinctUntilChanged().drop(1).collect { store.onPlaybackAllowedChanged() }
             }
         }
-        // Something but the viewer started the video (audio focus back) while the car or a TV in the background
-        // forbids it: it pauses again at once.
+        // Something but the viewer started the video (audio focus back) while the car or the background forbids
+        // it: it pauses again at once.
         playbackScope.launch {
             session.engineState.map { it.loaded && !it.paused && !it.eof }.distinctUntilChanged().collect { playing ->
                 if (!playing || playbackAllowed()) return@collect
@@ -534,7 +545,7 @@ internal class PlaybackController(
                 },
                 playbackAllowed = ::playbackAllowed,
                 parentScope = scope,
-                backgroundScope = this.scope,
+                backgroundScope = liveReleases,
                 clock = graph.clock,
             )
         }
@@ -603,6 +614,7 @@ internal class PlaybackController(
             meteredNetwork = { graph.network.value.metered },
             profile = { preferences },
             playbackAllowed = ::playbackAllowed,
+            scrubPreviews = !platform.appleTv,
             requests = graph.requestDispatcher,
         )
     }
@@ -698,6 +710,7 @@ internal class PlaybackController(
     suspend fun shutdownVideo() {
         stopPlayback(replaced = false)?.join()
         videoSessions.shutdownVideo()
+        liveReleases.coroutineContext.job.children.toList().joinAll()
     }
 
     /**

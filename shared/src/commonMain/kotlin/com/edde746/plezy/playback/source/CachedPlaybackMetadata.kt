@@ -10,10 +10,10 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.PlaybackExtras
 import dev.edde746.mpv.engine.ChapterMarkerClassifier
-import com.edde746.plezy.plex.firstObject
-import com.edde746.plezy.plex.mediaContainer
+import com.edde746.plezy.plex.firstMetadata
 import com.edde746.plezy.plex.plexApplyCreditsDetectionPreference
 import com.edde746.plezy.plex.plexMediaSourceInfoForSelection
+import com.edde746.plezy.plex.plexMetadataPath
 import com.edde746.plezy.plex.plexPlaybackExtrasFromCacheJson
 import com.edde746.plezy.plex.resolvePlexPlaybackSelection
 import kotlinx.coroutines.CancellationException
@@ -99,7 +99,7 @@ class CachedPlaybackMetadata(private val store: ApiCacheStore, private val jelly
     }
 
     private suspend fun plexMetadata(cacheServerId: String, ratingKey: String): JsonObject? =
-        store.get(cacheServerId, "/library/metadata/$ratingKey").mediaContainer()?.get("Metadata").firstObject()
+        store.get(cacheServerId, plexMetadataPath(ratingKey)).firstMetadata()
 
     private class JellyfinCachedItem(val raw: JsonObject, val scopeId: String)
 

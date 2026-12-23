@@ -69,11 +69,11 @@ class PlaybackSessionBackgroundTest {
             backend.refuseReports = { kind -> refused().takeIf { kind == ReportKind.STOPPED } }
             session.suspendInBackground()
             idle()
-            assertEquals(1, backend.attempts.count { it == ReportKind.STOPPED })
+            assertEquals(1, backend.attempts.count { it.kind == ReportKind.STOPPED })
             elapse(PlaybackProgressTracker.STOP_REPORT_RETRY_DELAY * 2)
-            assertEquals(3, backend.attempts.count { it == ReportKind.STOPPED })
+            assertEquals(3, backend.attempts.count { it.kind == ReportKind.STOPPED })
             elapse(PlaybackProgressTracker.STOP_REPORT_RETRY_DELAY * 10)
-            assertEquals(1 + PlaybackProgressTracker.STOP_REPORT_MAX_RETRIES, backend.attempts.count { it == ReportKind.STOPPED })
+            assertEquals(1 + PlaybackProgressTracker.STOP_REPORT_MAX_RETRIES, backend.attempts.count { it.kind == ReportKind.STOPPED })
         }
     }
 
@@ -89,10 +89,10 @@ class PlaybackSessionBackgroundTest {
             idle()
             backend.refuseReports = { null }
             elapse(PlaybackProgressTracker.STOP_REPORT_RETRY_DELAY)
-            assertEquals(2, backend.attempts.count { it == ReportKind.STOPPED })
+            assertEquals(2, backend.attempts.count { it.kind == ReportKind.STOPPED })
             assertEquals("stopped", backend.states.last())
             elapse(PlaybackProgressTracker.STOP_REPORT_RETRY_DELAY * 5)
-            assertEquals(2, backend.attempts.count { it == ReportKind.STOPPED }, "delivered: no more")
+            assertEquals(2, backend.attempts.count { it.kind == ReportKind.STOPPED }, "delivered: no more")
         }
     }
 

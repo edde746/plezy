@@ -156,7 +156,7 @@ final class ShellScreens: PlezyUITestCase {
         if (ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? "").isEmpty {
             throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)")
         }
-        let seerr = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
+        let seerr = "\(Self.testSeerr)/run/\(UUID().uuidString)"
         let screens: [(String, String, String?, [String])] = [
             ("libraries", "libraries.screen", "libraries.library", []),
             ("downloads", "downloads.screen", "downloads.tab", []),
@@ -235,7 +235,7 @@ final class ShellScreens: PlezyUITestCase {
         require("downloads.tab", timeout: 30, "Downloads' view")
 
         #if os(iOS)
-        let seerr = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
+        let seerr = "\(Self.testSeerr)/run/\(UUID().uuidString)"
         open("explore", screen: "explore.screen", settings: ["theme_mode=dark"], extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(seerr)"])
         shot("header explore")
         require("explore.search", timeout: 30, "Explore's field")
@@ -289,11 +289,6 @@ final class ShellScreens: PlezyUITestCase {
         // Lets the tab bar's animation finish before the shot.
         Thread.sleep(forTimeInterval: 2)
         shot("tv home tab bar oled")
-    }
-
-    func testHomeFullCard() {
-        open("home", screen: "home.screen", settings: ["theme_mode=dark", "tv_full_card_layout=true"])
-        shot("tv home full card dark")
     }
 
     /// Light: the shortcut chips rest grey and only the focused one turns white.

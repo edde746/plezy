@@ -132,9 +132,6 @@ class JellyfinCore(
     /** Cache namespace: `{machineId}/{userId}`, so per-user data never mixes. */
     val cacheServerId: String get() = connection.id
 
-    @Volatile
-    var offlineMode: Boolean = false
-
     /** The account's DisplayPreferences switch; only Jellyfin understands `EnableRewatching`. */
     var rewatchingInNextUp: Boolean = false
 

@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "在單集卡片上顯示季和集編號",
     "showSeasonPostersOnTabs": "在索引標籤上顯示單季海報",
     "showSeasonPostersOnTabsDescription": "在每季標籤上方顯示該季海報",
-    "tvFullCardLayout": "完整 TV 卡片版面配置",
-    "tvFullCardLayoutDescription": "使用僅顯示圖片的 TV 卡片，並在圖片上疊加演員姓名",
     "visualEffects": "視覺效果",
     "visualEffectsAuto": "自動",
     "visualEffectsAutoDescription": "在效能較低的裝置上自動減少效果",
@@ -1432,6 +1430,7 @@
     "addedToWatchlist": "已加入待看清單",
     "removedFromWatchlist": "已從待看清單移除",
     "watchlistUpdateFailed": "無法更新待看清單",
+    "alreadyOnList": "已在你的清單中",
     "watchlistNoMatch": "無法將此項目與待看清單配對",
     "watchlistLookupFailed": "無法檢查你的待看清單。請檢查網路連線後重試。",
     "notInLibrary": "不在您的媒體庫中",
@@ -1623,8 +1622,6 @@
     "live": "直播",
     "premiereBadge": "首播",
     "endedBadge": "已完結",
-    "durationHours": "${n}小時",
-    "durationMinutes": "${n}分鐘",
     "reloadGuide": "重新載入節目表指南",
     "searchGuide": "搜尋節目表",
     "searchHint": "搜尋頻道和節目",
@@ -2538,8 +2535,7 @@
     "live": {
       "badge": "直播",
       "atEdge": "直播",
-      "behind": "直播 · 落後 ${time}",
-      "goToLive": "回到直播"
+      "behind": "直播 · 落後 ${time}"
     },
     "nextEpisode": "下一集",
     "previousEpisode": "上一集",
@@ -2567,9 +2563,7 @@
     "volume": {
       "title": "音量",
       "level": "${percent}%",
-      "muted": "已靜音",
-      "mute": "靜音",
-      "unmute": "取消靜音"
+      "muted": "已靜音"
     },
     "menu": {
       "audio": "音訊",
@@ -2793,18 +2787,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "返回",
-    "retry": "重試",
-    "close": "關閉",
     "dismiss": "關閉",
     "qrFailed": "此連結無法以 QR 碼顯示。",
     "player": {
       "close": "關閉播放器",
-      "fullscreen": "全螢幕",
-      "exitFullscreen": "退出全螢幕",
       "rewind": "倒轉",
-      "fastForward": "快轉",
-      "pictureInPicture": "子母畫面"
+      "fastForward": "快轉"
     },
     "menu": {
       "playback": "播放",

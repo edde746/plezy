@@ -77,6 +77,16 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
         return items.map { applyPatch(it, current.patchForItem(it)) }
     }
 
+    /**
+     * [items] with the patches the server acknowledged written into them, for a screen that keeps its items while
+     * another reads them again: that read retires the patch for everyone ([recordObservations]).
+     */
+    fun settled(items: List<MediaItem>): List<MediaItem> {
+        val current = state.value
+        if (current.patches.isEmpty()) return items
+        return items.map { item -> applyPatch(item, current.entryForItem(item)?.takeIf { it.serverAcknowledged }?.patch) }
+    }
+
     /** Emits after every change of the overlay: a screen resolving its items as it renders renders again. */
     val changes: Flow<Unit> get() = state.drop(1).map { }
 
@@ -250,7 +260,7 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
          * The item's own observation is one barrier for its ancestors too: a read of the item already includes any
          * container mark before it, so suppressing only the item's entry must not let an older season patch win.
          */
-        fun patchForItem(item: MediaItem): WatchStateSnapshot? {
+        fun entryForItem(item: MediaItem): PatchEntry? {
             if (isEmpty) return null
             val observed = observationFor(item.globalKey)
             var best = entryFor(item.globalKey, observed)
@@ -259,8 +269,10 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
                 val entry = entryFor(serverId?.let { buildGlobalKey(it, parentId) } ?: parentId, observed) ?: continue
                 if (best == null || entry.isNewerThan(best)) best = entry
             }
-            return best?.patch
+            return best
         }
+
+        fun patchForItem(item: MediaItem): WatchStateSnapshot? = entryForItem(item)?.patch
 
         fun hasSuppressibleEntry(item: MediaItem): Boolean {
             if (candidateKeys(item.globalKey).any { patches[it]?.serverAcknowledged == true }) return true

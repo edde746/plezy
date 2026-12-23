@@ -18,7 +18,7 @@ import kotlinx.coroutines.yield
 
 internal enum class ReportKind { STARTED, PROGRESS, STOPPED }
 
-/** One report call as the server got it; [state] is the timeline state it stands for (a start plays). */
+/** One report call as the server got it; [state] is the timeline state it stands for. */
 internal data class ReportCall(
     val kind: ReportKind,
     val itemId: String,
@@ -33,8 +33,7 @@ internal data class ReportCall(
 ) {
     val state: String
         get() = when (kind) {
-            ReportKind.STARTED -> "playing"
-            ReportKind.PROGRESS -> if (isPaused) "paused" else "playing"
+            ReportKind.STARTED, ReportKind.PROGRESS -> if (isPaused) "paused" else "playing"
             ReportKind.STOPPED -> "stopped"
         }
 }
@@ -45,7 +44,7 @@ internal data class ReportCall(
  * if set, and only then lands in [reports]. [markWatched] counts [markAttempts], waits on [markGate], throws
  * [failNextMark] once if set, and lands in [watched].
  */
-internal class ReportingBackend(
+internal open class ReportingBackend(
     serverId: String = "srv",
     backend: BackendKind = BackendKind.PLEX,
     scopeId: String? = null,
@@ -74,11 +73,11 @@ internal class ReportingBackend(
     val states: List<String> get() = reports.map { it.state }
 
     override suspend fun reportPlaybackStarted(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, playMethod: String?, liveStreamId: String?,
-        mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
+        itemId: String, position: Duration, duration: Duration?, isPaused: Boolean, playSessionId: String?, playMethod: String?,
+        liveStreamId: String?, mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
     ) = deliver(
         ReportCall(
-            ReportKind.STARTED, itemId, position.inWholeMilliseconds, duration?.inWholeMilliseconds,
+            ReportKind.STARTED, itemId, position.inWholeMilliseconds, duration?.inWholeMilliseconds, isPaused,
             playSessionId = playSessionId, playMethod = playMethod, mediaSourceId = mediaSourceId,
             audioStreamIndex = audioStreamIndex, subtitleStreamIndex = subtitleStreamIndex,
         ),

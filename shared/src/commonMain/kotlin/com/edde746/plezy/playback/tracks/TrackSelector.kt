@@ -301,8 +301,8 @@ class TrackSelector(
 
     /**
      * Waits for [player]'s tracks (up to 10 s, unless nothing can arrive: a burned-in primary with no second subtitle
-     * wanted), then applies audio, subtitle, second subtitle and [defaultPlaybackSpeed] in that order, reporting each
-     * player command to [onMutationDispatched] as it starts (completed once it ended). A pick of the
+     * wanted), then applies audio, subtitle and second subtitle in that order, reporting each player
+     * command to [onMutationDispatched] as it starts (completed once it ended). A pick of the
      * viewer's carried choice ([TrackSelectionPriority.NAVIGATION]) is reported to
      * [onAudioTrackChanged]/[onSubtitleTrackChanged]. Returns whether every step ran while [isActive] and the player
      * lived.
@@ -312,7 +312,6 @@ class TrackSelector(
         preferredAudioTrack: NativeAudioTrack? = null,
         preferredSubtitle: PreferredSubtitle? = null,
         preferredSecondarySubtitle: PreferredSubtitle? = null,
-        defaultPlaybackSpeed: Double? = null,
         onAudioTrackChanged: (suspend (NativeAudioTrack) -> Unit)? = null,
         onSubtitleTrackChanged: (suspend (NativeSubtitleTrack) -> Unit)? = null,
         isActive: () -> Boolean = { true },
@@ -371,13 +370,6 @@ class TrackSelector(
                 dispatch(onMutationDispatched) { player.selectSecondarySubtitleTrack(secondary) }
                 if (!canMutate()) return false
             }
-        }
-
-        // Compared with the live rate, not 1.0: an in-place reload keeps the previous item's rate.
-        if (defaultPlaybackSpeed != null && defaultPlaybackSpeed != player.rate) {
-            if (!canMutate()) return false
-            dispatch(onMutationDispatched) { player.setRate(defaultPlaybackSpeed) }
-            if (!canMutate()) return false
         }
         return true
     }

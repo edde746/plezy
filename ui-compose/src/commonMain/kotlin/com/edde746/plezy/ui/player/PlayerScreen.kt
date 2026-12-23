@@ -224,7 +224,8 @@ fun PlayerScreen(
     }
 
     // Where focus belongs in the player as it is now ([focusHome]'s home, and the effect below once a change has
-    // settled): an error's primary action, a watch-together room's Play (with keys), on TV the sleep timer's Continue,
+    // settled): an error's primary action, a watch-together room's Play (with keys), the session's question (with keys and
+    // on TV), on TV the sleep timer's Continue,
     // the prompt button while the controls are down and play/pause (the options for a guest whose playback controls
     // are off) while they are up; the player itself otherwise (also while the playback opens: no controls to focus
     // yet), so keys reach the store. A TV or handheld menu's sheet holds focus itself.
@@ -235,6 +236,7 @@ fun PlayerScreen(
             now.error != null -> focus.error.requestFocus() || rootFocus.requestFocus()
             now.menu != null && formFactor != FormFactor.DESKTOP -> false
             now.watch?.playBlocked != null && inputModes.inputMode == InputMode.Keyboard -> focus.watchPrompt.requestFocus() || rootFocus.requestFocus()
+            now.choice != null && (tv || inputModes.inputMode == InputMode.Keyboard) -> focus.choice.requestFocus()
             tv && now.stillWatching != null -> focus.stillWatching.requestFocus()
             tv && now.prompt != null && !now.controlsVisible -> focus.prompt.requestFocus() || rootFocus.requestFocus()
             tv && now.controlsVisible ->
@@ -357,10 +359,11 @@ fun PlayerScreen(
     var openMenu by remember { mutableStateOf<PlayerMenu?>(null) }
     var promptWasShown by remember { mutableStateOf(false) }
     val stillWatchingShown = state.stillWatching != null
+    val choiceShown = state.choice != null
     val promptShown = state.prompt != null
     val canPlayPause = state.canPlayPause
     val playBlockedShown = state.watch?.playBlocked != null
-    LaunchedEffect(state.controlsVisible, state.menu, state.error?.primary?.action, stillWatchingShown, promptShown, canPlayPause, playBlockedShown, state.hasFirstFrame) {
+    LaunchedEffect(state.controlsVisible, state.menu, state.error?.primary?.action, stillWatchingShown, choiceShown, promptShown, canPlayPause, playBlockedShown, state.hasFirstFrame) {
         val closed = openMenu.takeIf { state.menu == null }
         openMenu = state.menu
         val promptAppeared = promptShown && !promptWasShown && state.prompt?.withControls == false
@@ -374,7 +377,7 @@ fun PlayerScreen(
                 withFrameNanos { }
                 home()
             }
-            stillWatchingShown && formFactor == FormFactor.TV -> {
+            stillWatchingShown && formFactor == FormFactor.TV || choiceShown && (formFactor == FormFactor.TV || inputModes.inputMode == InputMode.Keyboard) -> {
                 // The card is laid out by the next frame.
                 withFrameNanos { }
                 home()
@@ -514,7 +517,7 @@ private fun BoxScope.PlayerOverlays(
     val aboveControls = if (controlsHeight > 0f) with(density) { controlsHeight.toDp() } + 12.dp else 128.dp
     val belowTopBar = metrics.vertical + metrics.button + 12.dp
     // The bottom-trailing corner's card and prompt button (laid out below), while either shows: their height in pixels.
-    val cornerShown = state.stillWatching != null || state.prompt != null
+    val cornerShown = state.stillWatching != null || state.choice != null || state.prompt != null
     var cornerHeight by remember { mutableIntStateOf(0) }
     // What the playback info keeps clear of, as last laid out: from the player's top left the centre transport and an
     // open desktop menu, in pixels (the top bar's reach is [topReach]).
@@ -704,6 +707,7 @@ private fun BoxScope.PlayerOverlays(
             horizontalAlignment = Alignment.End,
         ) {
             state.stillWatching?.let { StillWatchingCard(it, focus, onCommand, Modifier.controlRegion(regions, "stillWatching")) }
+            state.choice?.let { ChoiceCard(it, focus, onCommand, Modifier.controlRegion(regions, "choice")) }
             state.prompt?.let { PromptButton(it, focus, onCommand, Modifier.controlRegion(regions, "prompt")) }
         }
     }
@@ -921,6 +925,7 @@ private fun AnchoredMenu(anchor: Rect?, player: Rect, limit: Float, edge: Dp, co
 internal class PlayerFocus {
     val playPause = FocusRequester()
     val stillWatching = FocusRequester()
+    val choice = FocusRequester()
     val prompt = FocusRequester()
     val error = FocusRequester()
     /** A room's Play, while the player refused to start in a playing room ([com.edde746.plezy.presentation.watch.PlayerWatchUi.playBlocked]). */

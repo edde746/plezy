@@ -354,6 +354,22 @@ class FeedbackTest {
     }
 
     @Test
+    fun theSubtitleShortcutForgetsTheLastFilesHiddenTrack() = playerTest {
+        val english = Track(3, TrackKind.SUBTITLE, "English", "en", "subrip", selected = true, external = false)
+        playing()
+        engineState { it.copy(tracks = listOf(english)) }
+        dispatch(PlayerCommand.ToggleSubtitles)
+        assertTrue(state.subtitlesHidden)
+
+        engineState { it.copy(loaded = false, tracks = emptyList()) }
+        playing()
+        engineState { it.copy(tracks = listOf(english.copy(title = "Commentary", selected = false))) }
+        assertFalse(state.subtitlesHidden)
+        dispatch(PlayerCommand.ToggleSubtitles)
+        assertEquals(listOf<Pair<TrackKind, Long?>>(TrackKind.SUBTITLE to null), engine.selections, "another file's track isn't the one hidden")
+    }
+
+    @Test
     fun theBadgeRoundsItsRunningTotalToWholeSecondsAndShowsNothingForATravelOfNoWholeSecond() = playerTest {
         hiddenAt(0.4)
         press(InputKey.LEFT)

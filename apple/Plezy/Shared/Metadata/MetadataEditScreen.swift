@@ -413,6 +413,10 @@ private struct ArtworkPickerSheet: View {
     @State private var state: StoreObserver<ArtworkPickerUiState>
     @State private var fromUrl = false
     @State private var importing = false
+    /// The picked file couldn't be read.
+    @State private var unreadable = false
+    /// Reads the file picked last.
+    @State private var reading: Task<Void, Never>?
 
     init(store: ArtworkPickerStore, onCancel: @escaping () -> Void) {
         self.store = store
@@ -453,7 +457,11 @@ private struct ArtworkPickerSheet: View {
                     Button(state.fromUrlLabel, systemImage: "link") { fromUrl = true }
                         .accessibilityIdentifier("metadata.artwork.url")
                     #if !os(tvOS)
-                    Button(state.uploadLabel, systemImage: "square.and.arrow.up") { importing = true }
+                    Button(state.uploadLabel, systemImage: "square.and.arrow.up") {
+                        reading?.cancel()
+                        unreadable = false
+                        importing = true
+                    }
                         .accessibilityIdentifier("metadata.artwork.upload")
                     #endif
                     #if os(tvOS)
@@ -479,12 +487,15 @@ private struct ArtworkPickerSheet: View {
         }
         #if !os(tvOS)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
-            guard case .success(let url) = result else { return }
-            Task {
-                guard let data = await importedData(url) else { return }
+            guard case .success(let url) = result else { return unreadable = true }
+            reading = Task {
+                let data = await importedData(url)
+                if Task.isCancelled { return }
+                guard let data, !data.isEmpty else { return unreadable = true }
                 store.upload(bytes: data.kotlinBytes, fileName: url.lastPathComponent)
             }
         }
+        .toast(unreadable ? T.shared.metadataEdit.artworkUpdateFailed : nil, id: "metadata.artwork.message", isError: true) { unreadable = false }
         #endif
         .task { await self.state.observe() }
     }

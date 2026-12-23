@@ -29,7 +29,6 @@ import com.edde746.plezy.model.WatchedRule
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** Items a hub preview asks for. */
@@ -119,25 +118,16 @@ interface MediaBackend {
      */
     val cacheServerId: String get() = serverId.value
 
-    /** Cache-only mode: reads serve cached rows and never touch the network. */
-    var isOfflineMode: Boolean
-
     val cache: BackendCache
 
     /** Releases HTTP resources and long-lived state. Idempotent. */
     fun close()
-
-    /** Lets in-flight requests finish for up to [drainTimeout], then [close]s. */
-    suspend fun closeGracefully(drainTimeout: Duration = 2.seconds) = close()
 
     /** A fresh library-change channel the caller owns, or null when the backend has none. */
     fun createLibraryEventChannel(): LibraryEventChannel? = null
 
     /** An auth-required lightweight probe. Never throws: 401 → AUTH_ERROR, 403 → ACCESS_DENIED, else failures OFFLINE. */
     suspend fun checkHealth(): HealthStatus
-
-    /** The server's own unique id; null when the probe fails. */
-    suspend fun getMachineIdentifier(): String?
 
     /** Headers the player sends with direct-play URLs. */
     val streamHeaders: Map<String, String>
@@ -319,6 +309,7 @@ interface MediaBackend {
         itemId: String,
         position: Duration,
         duration: Duration? = null,
+        isPaused: Boolean = false,
         playSessionId: String? = null,
         playMethod: String? = null,
         liveStreamId: String? = null,
@@ -389,9 +380,6 @@ interface MediaBackend {
     ): ExternalPlaybackTarget?
 
     // Music.
-
-    /** Newest first. */
-    suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem>
 
     suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup>
 

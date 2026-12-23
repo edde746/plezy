@@ -209,6 +209,7 @@ import com.edde746.plezy.supporter.entitlementCache
 import com.edde746.plezy.data.settings.DeviceSetting
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -326,6 +327,18 @@ class AppSession(
      */
     private val downloadedItems: OfflineWatchDownloads =
         if (platformDownloads == null) NothingDownloaded else DownloadOfflineWatchItems(graph.data.downloadLibrary) { checkNotNull(downloads).controller }
+
+    private val mutablePrimed = MutableStateFlow(true)
+
+    /**
+     * The start is over and the main screen shows (set by [RootSession] as it shows the main screen; a development
+     * session is primed from the start): links and returns from the background act only then.
+     */
+    internal var primed: Boolean
+        get() = mutablePrimed.value
+        set(value) {
+            mutablePrimed.value = value
+        }
 
     /**
      * The `plezy://` links the app is handed ([AppLinks]); one handed over before the profiles start (those it was opened
@@ -556,6 +569,7 @@ class AppSession(
                 last = id
                 // One Plex Home user's cached answers never serve the next.
                 graph.data.apiCache.clearVolatile()
+                closeRatingSheet()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
@@ -625,10 +639,16 @@ class AppSession(
         }
     }
 
-    /** Stops the video playing, if any, and closes the player (a link switching the profile, before the switch). */
-    private fun stopVideo() {
+    /**
+     * Stops the video playing, if any, and closes the player and the rating sheet (a link switching the profile, before
+     * the switch): their last report and rating go out as the profile that made them.
+     */
+    private suspend fun leaveProfile() {
         playbacks.stop()
         navigator.remove(Route.Player)
+        val sheet = ratingSheet.value?.store
+        closeRatingSheet()
+        sheet?.awaitSaves()
     }
 
     /** The navigation chrome: the destinations it shows, the selected one, back at a root. */
@@ -655,6 +675,7 @@ class AppSession(
         return navigator.retain(route, LIVE_TV, {
             LiveTvScreen(
                 servers = liveTvServerStandIns(servers.store.liveTvServers()),
+                serverEntries = servers.store.state.map { it.liveTvServers },
                 serverSettings = graph.data.serverSettings,
                 play = ::playLive,
                 openShowSchedule = { title, serverId -> navigator.navigate(Route.LiveTvShowSchedule(title, serverId.value)) },
@@ -746,6 +767,7 @@ class AppSession(
             clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client)?.let(libraryClient) },
             libraryEvents = servers.libraryContent.events,
             watchStates = servers.watchStates.events,
+            watchState = servers.watchState,
             deletions = servers.deletions.events,
             removals = servers.removals.events,
             refreshes = servers.libraryRefresh.events,
@@ -988,9 +1010,11 @@ class AppSession(
     /**
      * Plays [request] in the player ([Route.Player]): the playback before it ends, and a play of what already plays
      * only shows the player ([PlaybackController]). A Watch Together host's play opens paused, for the room to start.
-     * While this device casts, the cast target plays it instead ([castSender]).
+     * While this device casts, the cast target plays it instead ([castSender]). A link still looking for its title
+     * no longer plays.
      */
     fun play(request: PlayRequest) {
+        links.cancel()
         if (cast.takes(request)) return
         playbacks.play(watch.roomOwned(request))
     }
@@ -1039,8 +1063,10 @@ class AppSession(
             downloadedItems,
             isOffline = { offline },
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
-            stopPlayback = ::stopVideo,
+            beforeSwitch = ::leaveProfile,
             screensFor = ::awaitScreensFor,
+            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it == Route.ProfilePicker(required = true) } },
+            enteredChanges = merge(mutablePrimed, navigator.backStack),
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
         )
@@ -1278,6 +1304,8 @@ class AppSession(
                     onServerRatingChanged = { itemUpdated(item) },
                     onServerFavoriteChanged = { itemUpdated(item) },
                 )
+                // The profile switched while the sheet opened: it was the last one's.
+                if (profiles.active.value?.id != profileId) return@RateMenuEntries store.release()
                 closeRatingSheet()
                 mutableRatingSheet.value = OpenRatingSheet(store, item.backend)
             },
@@ -1303,11 +1331,11 @@ class AppSession(
     /** A playlist's screen ([Route.PlaylistDetail]), kept while its route is on a stack; null for another route. */
     fun playlistDetail(route: Route): PlaylistDetailStore? {
         if (route !is Route.PlaylistDetail) return null
-        val client = servers.manager.client(route.serverId) ?: return navigator.retained(route, PLAYLIST) as PlaylistDetailStore?
         val menu = mediaActions.menu
         return navigator.retain(route, PLAYLIST, {
             PlaylistDetailStore(
-                client = client,
+                client = { servers.manager.client(route.serverId) },
+                serverId = route.serverId,
                 playlistId = route.playlistId,
                 cardOptions = { cardOptions.value },
                 fresh = servers.watchState::freshWatchState,
@@ -1317,6 +1345,9 @@ class AppSession(
                 back = navigator::back,
                 message = menu::show,
                 parentScope = scope,
+                removals = servers.removals.events,
+                edited = metadata.edited,
+                deletions = servers.deletions.events,
             )
         }, PlaylistDetailStore::close)
     }
@@ -1395,7 +1426,7 @@ class AppSession(
             {
                 HubDetailStore(
                     HomeStore.continueWatchingHub(data.onDeck, data.hasMoreContinueWatching),
-                    client = null,
+                    client = { null },
                     loadItems = discover::loadAllContinueWatching,
                     toCard = toCard,
                     parentScope = scope,
@@ -1403,6 +1434,7 @@ class AppSession(
                     edited = metadata.edited,
                     clientOf = { item -> ServerId.tryParse(item.serverId)?.let(servers.store::client) },
                     removals = servers.removals.events,
+                    deletions = servers.deletions.events,
                 )
             }
         } else {
@@ -1412,13 +1444,14 @@ class AppSession(
             {
                 HubDetailStore(
                     hub,
-                    hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client),
+                    { hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client) },
                     null,
                     toCard,
                     scope,
                     watchStates = servers.watchStates.events,
                     edited = metadata.edited,
                     removals = servers.removals.events,
+                    deletions = servers.deletions.events,
                 )
             }
         }
@@ -1623,7 +1656,8 @@ class AppSession(
                     play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
                 }
                 // The queue reports its own failures, as a shuffle from the show's page does.
-                is PlayLinkResolution.Shuffle -> playQueues.launchShuffledShow(resolution.item).await().message?.let(links::report)
+                is PlayLinkResolution.Shuffle ->
+                    coroutineScope { playQueues.launchShuffledShow(resolution.item, this).await() }.message?.let(links::report)
             }
             // Replaces whatever plays, as tuning from the guide does.
             is DeepLink.Live -> when (val result = link.channelLink.resolve(servers.store, isOffline = offline)) {
@@ -1676,14 +1710,15 @@ class AppSession(
     /**
      * Casting: allowed here as the setting says, its default following the layout (a phone in Force TV mode is a TV).
      * Where the system takes back a suspended app's sockets ([AppPlatform.reclaimsSocketsInBackground]) the receiver
-     * listens only in the foreground, on a new socket for each return; its linked senders stay.
+     * listens only in the foreground, on a new socket for each return; elsewhere it does so anew as the network goes and
+     * comes back, since an announcement holds the addresses it was made on. Its linked senders stay.
      */
     private val cast = AppCast(
         graph, platform, servers, playbacks, music, navigator,
         allowed = combine(graph.data.deviceSettings.observe(AppSettings.allowCasting), appearance) { stored, shown ->
             AppSettings.castingAllowed(stored, shown.formFactor)
         },
-        listening = if (platform.reclaimsSocketsInBackground) graph.foregroundVisit else flowOf(Unit),
+        listening = if (platform.reclaimsSocketsInBackground) graph.foregroundVisit else graph.network.map { it.online },
         setMusicServer = { server ->
             castMusicServer = server
             music.persistsSession = server == null
@@ -1774,12 +1809,8 @@ class AppSession(
     val metadata: MetadataEditing = MetadataEditing(
         deps = MetadataEditDeps(
             client = servers.manager::client,
-            recentTags = { serverId, fieldId ->
-                profiles.active.value?.id?.ifEmpty { null }?.let { recentTags.recentTags(it, serverId, fieldId) }.orEmpty()
-            },
-            addRecentTags = { tags, serverId, fieldId ->
-                profiles.active.value?.id?.ifEmpty { null }?.let { recentTags.addRecentTags(tags, it, serverId, fieldId) }
-            },
+            recentTags = recentTags::recentTags,
+            addRecentTags = recentTags::addRecentTags,
             notify = ::notify,
             close = { navigator.pop(it) },
             edited = { serverId, itemId -> metadata.onEdited(serverId, itemId) },
@@ -1838,12 +1869,12 @@ class AppSession(
         seerr.close()
     }
 
-    /** The active profile's Plex identity and token, the Home user's own when it holds one. */
+    /** The active profile's Plex identity and token ([resolveActivePlexToken]); null when it holds none it may use. */
     private suspend fun activePlexToken(): ActivePlexToken? {
         val active = profiles.active.value
         val bindings = active?.let { servers.bindings.listForProfile(it.id) }.orEmpty()
         val identity = resolveActivePlexIdentity(active, bindings, servers.connections.list()) ?: return null
-        return resolveActivePlexToken(identity, active, bindings, allowAccountTokenForHomeUser = true)?.takeIf { it.token.isNotEmpty() }
+        return resolveActivePlexToken(identity, active, bindings)?.takeIf { it.token.isNotEmpty() }
     }
 
     private suspend fun plexDiscoverSession(): PlexDiscoverSession? {
@@ -1903,7 +1934,19 @@ class AppSession(
     fun person(route: Route.Person): PersonStore? = navigator.retain(
         route,
         DETAIL,
-        { PersonStore(route, servers.manager.client(route.serverId), { cardOptions.value }, ::localToday, scope) },
+        {
+            PersonStore(
+                route,
+                { servers.manager.client(route.serverId) },
+                { cardOptions.value },
+                ::localToday,
+                scope,
+                servers.watchState,
+                servers.removals.events,
+                metadata.edited,
+                servers.deletions.events,
+            )
+        },
         PersonStore::close,
     )
 
@@ -1914,13 +1957,16 @@ class AppSession(
         {
             CollectionStore(
                 route,
-                servers.manager.client(route.serverId),
+                { servers.manager.client(route.serverId) },
                 { cardOptions.value },
                 playQueues::launchCollection,
                 servers.libraryRefresh.collectionsChanged,
                 scope,
                 offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions) { servers.offlineMode.isOffline.value } },
                 removals = servers.removals.events,
+                watchState = servers.watchState,
+                edited = metadata.edited,
+                deletions = servers.deletions.events,
             )
         },
         CollectionStore::close,
@@ -1944,6 +1990,8 @@ class AppSession(
             menu = { mediaActions.menu.open(it) },
             watchStates = servers.watchStates.events,
             edited = metadata.edited,
+            removals = servers.removals.events,
+            deletions = servers.deletions.events,
             fetchItem = { serverId, id -> servers.manager.client(serverId)?.fetchItem(id) },
             sessionExpired = servers.store.state.map { state -> state.authErrorServers.map { it.displayName } },
         )
@@ -1994,12 +2042,6 @@ class AppSession(
 
         override fun notifyError(text: String) = notify(text, isError = true)
     }
-
-    /**
-     * The start is over and the main screen shows (set by [RootSession] as it shows the main screen; a development
-     * session is primed from the start): returns from the background act only then.
-     */
-    internal var primed = true
 
     private val resumeGate = ResumeGate(graph.timeSource)
 

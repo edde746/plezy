@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Pokazuj numer sezonu i odcinka na kartach odcinków",
     "showSeasonPostersOnTabs": "Pokaż plakaty sezonów na zakładkach",
     "showSeasonPostersOnTabsDescription": "Pokazuj plakat każdego sezonu nad jego zakładką",
-    "tvFullCardLayout": "Pełne karty TV",
-    "tvFullCardLayoutDescription": "Używaj kart TV tylko z obrazem i nałożonymi nazwiskami aktorów",
     "visualEffects": "Efekty wizualne",
     "visualEffectsAuto": "Automatycznie",
     "visualEffectsAutoDescription": "Automatycznie ograniczaj efekty na urządzeniach o niższej wydajności",
@@ -1471,6 +1469,7 @@
     "addedToWatchlist": "Dodano do listy do obejrzenia",
     "removedFromWatchlist": "Usunięto z listy do obejrzenia",
     "watchlistUpdateFailed": "Nie udało się zaktualizować listy do obejrzenia",
+    "alreadyOnList": "Już jest na Twojej liście",
     "watchlistNoMatch": "Nie udało się dopasować tej pozycji do listy do obejrzenia",
     "watchlistLookupFailed": "Nie udało się sprawdzić list do obejrzenia. Sprawdź połączenie i spróbuj ponownie.",
     "notInLibrary": "Nie ma tego w Twojej bibliotece",
@@ -1674,8 +1673,6 @@
     "live": "NA ŻYWO",
     "premiereBadge": "NOWOŚĆ",
     "endedBadge": "ZAKOŃCZONY",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Odśwież przewodnik",
     "searchGuide": "Szukaj w przewodniku",
     "searchHint": "Szukaj kanałów i programów",
@@ -2630,8 +2627,7 @@
     "live": {
       "badge": "NA ŻYWO",
       "atEdge": "Na żywo",
-      "behind": "Na żywo · ${time} opóźnienia",
-      "goToLive": "Przejdź do transmisji na żywo"
+      "behind": "Na żywo · ${time} opóźnienia"
     },
     "nextEpisode": "Następny odcinek",
     "previousEpisode": "Poprzedni odcinek",
@@ -2659,9 +2655,7 @@
     "volume": {
       "title": "Głośność",
       "level": "${percent}%",
-      "muted": "Wyciszono",
-      "mute": "Wycisz",
-      "unmute": "Włącz dźwięk"
+      "muted": "Wyciszono"
     },
     "menu": {
       "audio": "Dźwięk",
@@ -2897,18 +2891,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Wstecz",
-    "retry": "Ponów",
-    "close": "Zamknij",
     "dismiss": "Odrzuć",
     "qrFailed": "Tego linku nie można pokazać jako kodu QR.",
     "player": {
       "close": "Zamknij odtwarzacz",
-      "fullscreen": "Pełny ekran",
-      "exitFullscreen": "Zamknij pełny ekran",
       "rewind": "Przewiń do tyłu",
-      "fastForward": "Przewiń do przodu",
-      "pictureInPicture": "Obraz w obrazie"
+      "fastForward": "Przewiń do przodu"
     },
     "menu": {
       "playback": "Odtwarzanie",

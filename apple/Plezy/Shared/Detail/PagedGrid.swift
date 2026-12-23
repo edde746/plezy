@@ -12,7 +12,6 @@ struct PagedGrid: View {
     let cells: GridCells
     /// What an empty grid says: a collection with no items, a person with no titles on the server.
     let emptyMessage: String
-    var caption = true
     let onOpen: (MediaCardUi) -> Void
     var onMenu: ((MediaCardUi) -> Void)?
     let onReach: (Int) -> Void
@@ -34,7 +33,7 @@ struct PagedGrid: View {
             CardGrid(cells: cells) {
                 ForEach(Array(grid.items.enumerated()), id: \.element.id) { index, card in
                     PosterCard(
-                        card: card, shape: shape, width: cells.cell, caption: caption, onOpen: { onOpen(card) },
+                        card: card, shape: shape, width: cells.cell, onOpen: { onOpen(card) },
                         onMenu: onMenu.map { open in { open(card) } },
                         position: Self.position(index, of: count, columns: cells.columns)
                     )

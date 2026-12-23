@@ -53,6 +53,7 @@ import dev.edde746.mpv.engine.PlayerEngineListener
 import dev.edde746.mpv.engine.ServerStream
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SkipSegments
 import dev.edde746.mpv.engine.SubtitleStyle
 import dev.edde746.mpv.engine.TrackKind
 import com.edde746.plezy.playback.source.QualityChoice as StartupQuality
@@ -93,6 +94,7 @@ import com.edde746.plezy.trackers.TrackedPosition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -103,6 +105,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -199,7 +202,8 @@ class PlaybackSession(
 
         // While a reload runs the old file stays paused: a pause or play then is for the file that opens.
         override fun setPaused(paused: Boolean) {
-            if (transition != null) pausedDuringReload = paused else output.setPaused(paused)
+            pauseAsked = paused
+            if (reloading == null) output.setPaused(paused)
         }
     }
 
@@ -273,8 +277,12 @@ class PlaybackSession(
     /** The reload [transition] runs, when it is one: a newer reload replaces it while it resolves. */
     private var reloading: Reload? = null
 
-    /** The pause (true) or play (false) asked for while [transition] runs: how its file opens. Null: none asked. */
-    private var pausedDuringReload: Boolean? = null
+    /**
+     * The last pause (true) or play (false) asked for since the play or the last reload began: until the file's first
+     * picture it says how that opens ([plays]), whatever the engine reports, and how the file before goes on when it
+     * doesn't. Null: none asked, the open's own [Target.autoStart] holds.
+     */
+    private var pauseAsked: Boolean? = null
 
     /** Subtitle shortcut presses not applied yet ([cycleSourceSubtitles]), and the loop applying them. */
     private var pendingSubtitleCycles = 0
@@ -293,6 +301,9 @@ class PlaybackSession(
     private var audioPreference: NativeAudioTrack? = null
     private var subtitlePreference: PreferredSubtitle? = null
     private var secondarySubtitlePreference: PreferredSubtitle? = null
+
+    /** Downloads' stopped reports still on their way, by their item's global key ([reload]): its next file's reports wait. */
+    private val stopsUnderWay = mutableMapOf<String, Job>()
 
     // Where trackers were told the video is.
     private var trackedVideo = false
@@ -332,6 +343,7 @@ class PlaybackSession(
     private fun start(request: PlayRequest.Item, prepare: suspend () -> Prepared) {
         check(!closed) { "the session is closed" }
         this.request = request
+        pauseAsked = null
         transcodeFallbackUsed = false
         workingTarget = null
         mutablePlayingKey.value = request.globalKey
@@ -366,8 +378,10 @@ class PlaybackSession(
             is Prepared.Ready -> {
                 quality = prepared.startup
                 register()
+                noFile(prepared.target, prepared.context)?.let { return fail(it) }
+                val options = settle(prepared.context)
                 // A watch-together room starts the file itself, once everyone is ready.
-                open(prepared.target.copy(autoStart = prepared.target.autoStart && !roomOwnsStart()), prepared.context)?.let(::fail)
+                open(prepared.target.copy(autoStart = prepared.target.autoStart && !roomOwnsStart()), prepared.context, options)
             }
         }
     }
@@ -386,24 +400,42 @@ class PlaybackSession(
 
     // Opening
 
-    /**
-     * Opens [context]'s file for [target]: the source is committed, the engine loads at the target's position (the open
-     * part's time for a stacked item), and the tracks, reports and extras of the file follow. Returns why nothing was
-     * committed when [context] has no file for [target], else null.
-     */
-    private suspend fun open(target: Target, context: PlaybackContext, rollback: Rollback? = null): PlaybackFailure.Server? {
+    /** Why [context] has no file to open for [target]; null when it has one. */
+    private fun noFile(target: Target, context: PlaybackContext): PlaybackFailure.Server? {
         val result = context.result
         // Plex names the version it chose by its index alone: the version at that index is its source.
         val selectedSourceId = result.selectedMediaSourceId ?: result.selectedVersion?.id
         val strictMismatch = target.strict && (result.selectedMediaIndex != target.mediaIndex || target.mediaSourceId != null && selectedSourceId != target.mediaSourceId)
-        if (strictMismatch) return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.playbackFailed)
-        val url = result.videoUrl ?: return PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.fileInfoNotAvailable)
+        return when {
+            strictMismatch -> PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.playbackFailed)
+            result.videoUrl == null -> PlaybackFailure.Server(PlaybackFailureReason.NO_PLAYABLE_SOURCE, T.messages.fileInfoNotAvailable)
+            else -> null
+        }
+    }
+
+    /** Everything [context]'s file waits for before it opens; the options it loads with. */
+    private suspend fun settle(context: PlaybackContext): PlaybackOptions {
+        // A local file opens before the account's preferences may have loaded: they pick its tracks, so wait for them.
+        if (context.usesLocalMedia) env.awaitProfile()
+        val options = PlaybackOptions.of(env.settings.settings(), hardwareDecoder)
+        beforeOpen?.invoke(context.serverStream)
+        return options
+    }
+
+    /**
+     * Opens [context]'s file ([noFile] found one) for [target]: the source is committed, the engine loads at the
+     * target's position (the open part's time for a stacked item), and the tracks, reports and extras of the file
+     * follow. Suspends nowhere, so nothing asked meanwhile is missed.
+     */
+    private fun open(target: Target, context: PlaybackContext, options: PlaybackOptions, rollback: Rollback? = null) {
+        val result = context.result
+        val url = checkNotNull(result.videoUrl)
         // The file replaced is no longer the way back for the one before it.
         file?.let { f -> f.rollback?.let(::release); f.rollback = null }
         val previous = current
         val source = PlaybackSource.of(context, target.quality, target.mediaSourceId)
         val sameItem = previous?.item?.globalKey == context.item.globalKey
-        val playing = Playing(target, context, source, backend = context.reportingClient ?: target.backend)
+        val playing = Playing(target.copy(itemChanged = false), context, source, backend = context.reportingClient ?: target.backend)
         current = playing
         request = request?.let { r ->
             r.copy(
@@ -422,8 +454,6 @@ class PlaybackSession(
         if (result.fallbackReason != null && !target.quality.isOriginal) showNotice(T.videoControls.transcodeUnavailableFallback)
         if (!context.usesLocalMedia && request?.offline != true) scope.launch { env.history.recordPlayback(context.item) }
 
-        // A local file opens before the account's preferences may have loaded: they pick its tracks, so wait for them.
-        if (context.usesLocalMedia) env.awaitProfile()
         val selection = PlaybackSubtitleResolver.resolve(
             metadata = context.item,
             mediaInfo = result.mediaInfo,
@@ -437,11 +467,8 @@ class PlaybackSession(
         )
         val timeline = result.mediaInfo?.partTimeline
         val partStart = timeline?.current?.start?.inWholeMilliseconds?.let { it / 1000.0 } ?: 0.0
-        val startAt = ((target.startPosition?.inWholeMilliseconds ?: 0L) / 1000.0 - partStart).coerceAtLeast(0.0)
-        val options = PlaybackOptions.of(env.settings.settings(), hardwareDecoder)
         val sidecars = selection.sidecarsAtOpen
-        beforeOpen?.invoke(context.serverStream)
-
+        val startAt = ((target.startPosition?.inWholeMilliseconds ?: 0L) / 1000.0 - partStart).coerceAtLeast(0.0)
         val newFile = EngineFile(playing, partStart, startAt)
         file?.cancelSidecarFetches()
         endStall()
@@ -451,7 +478,8 @@ class PlaybackSession(
         firstFrame.resetUiForOpen()
         firstFrame.resetRenderedForAttempt()
         watchdog.disarm()
-        newFile.outcome = OpenOutcome(scope) { onOpenFailure(FailureCause.OPEN_TIMED_OUT, EngineError("no load progress for ${OpenOutcome.DEADLINE.inWholeSeconds}s", kind = EngineErrorKind.OPEN)) }
+        // A file replaced before its first picture has no say in the one after it.
+        newFile.outcome = OpenOutcome(scope) { if (file === newFile) onOpenFailure(FailureCause.OPEN_TIMED_OUT, EngineError("no load progress for ${OpenOutcome.DEADLINE.inWholeSeconds}s", kind = EngineErrorKind.OPEN)) }
         newFile.loadId = output.load(
             LoadRequest(
                 url = url,
@@ -468,7 +496,14 @@ class PlaybackSession(
             context.item, source.mediaIndex, result.selectedMediaSourceId, offline = context.usesLocalMedia,
             serial = (mutableOpened.value?.serial ?: 0) + 1, loadId = newFile.loadId, startMs = millis(partStart + startAt),
         )
-        output.setPaused(!(target.autoStart && env.playbackAllowed()))
+        // A room starts its files itself: neither what the viewer asked for nor the room's early commands do. They hold
+        // for the file before, should this one be refused.
+        if (roomOwnsStart() || rollback == null && request?.roomStart == true) {
+            pauseAsked?.let { rollback?.wasPlaying = !it }
+            pauseAsked = null
+        }
+        if (!env.playbackAllowed()) pauseAsked = true
+        output.setPaused(!(pauseAsked?.not() ?: target.autoStart))
         addSidecars(newFile, sidecars)
 
         if (rollback == null) trackManager?.dispose()
@@ -495,8 +530,6 @@ class PlaybackSession(
             preferredSecondarySubtitle = selection.secondaryTrack?.let { PreferredSubtitle.Native(it) } ?: secondarySubtitlePreference,
             primarySubtitleIsServerRendered = result.isTranscoding && selection.primarySourceStreamId != null && selection.primarySidecar == null,
             persistAutomaticSubtitleSelection = selection.primaryHonorsPreference,
-            // A room's speed is the room's, not the title's saved one.
-            playbackRateOwnedExternally = { request?.roomStart == true || roomOwnsStart() },
         ).also { it.applyTrackSelectionWhenReady() }
         playing.subtitleSourceId = selection.primarySourceStreamId
         playing.subtitleOffIsDeliberate = !selection.isOff || selection.declinedPreference == null
@@ -506,7 +539,10 @@ class PlaybackSession(
         newFile.rollback = rollback
         scope.launch { syncOffsets.applyFor(context.item) }
         // A room's speed is the room's, not the title's saved one.
-        if (request?.roomStart != true && !roomOwnsStart()) scope.launch { applySpeed(context.item) }
+        if (request?.roomStart != true && !roomOwnsStart()) {
+            if (rollback != null && rollback.speed == null) rollback.speed = mutableEngineState.value.speed
+            scope.launch { applySpeed(newFile) }
+        }
         // The queue is joined (or left) as the item opens, before its neighbours are looked up in it: the series queue
         // a lookup builds is then never cleared under its result.
         if (!queueJoined) {
@@ -550,7 +586,6 @@ class PlaybackSession(
             scope.launch { loadExtras(playing) }
             adjacentLoad = scope.launch { loadAdjacent(playing) }
         }
-        return null
     }
 
     private fun progressTracker(playing: Playing, file: EngineFile): PlaybackProgressTracker {
@@ -582,6 +617,7 @@ class PlaybackSession(
             hasRenderedPlayback = { file.rendered },
             subtitleOffIsDeliberate = { playing.subtitleOffIsDeliberate },
             burnedSubtitleStreamIndex = { playing.subtitleSourceId.takeIf { context.result.isTranscoding } },
+            stopUnderWay = stopsUnderWay[context.item.globalKey],
         )
     }
 
@@ -601,7 +637,11 @@ class PlaybackSession(
             file.rollback = null
             mutableEngineState.value = itemTime(reported, outgoing)
             rollBack(back, refusal.withoutSecrets().message)
-            return onEngineState(reported)
+            // Reported before the rollback asked the file to play.
+            val starts = outgoing.startsPlaying
+            onEngineState(reported)
+            outgoing.startsPlaying = starts
+            return
         }
         if (file == null || reported.loadId != file.loadId || closed) {
             // Only the engine's state before its first load is the player's; a retired load's (its end, its position)
@@ -627,7 +667,7 @@ class PlaybackSession(
         mutableEngineState.value = itemTime(state, file)
         trackPlayer.publish(state)
         if (!state.loaded) return
-        if (!file.rendered) onFirstFrame(file, state)
+        if (!file.rendered) onFirstFrame(file, state) else if (!state.paused) file.startsPlaying = null
         followPosition(file, state)
         followPlaying(file, state)
         followStall(file, state)
@@ -681,6 +721,7 @@ class PlaybackSession(
 
     private fun onFirstFrame(file: EngineFile, state: EngineState) {
         file.rendered = true
+        file.startsPlaying = null
         file.rollback?.let(::release)
         file.rollback = null
         firstFrame.markReady()
@@ -702,7 +743,7 @@ class PlaybackSession(
             env.sleepTimer?.bindPlayback(this) { output.setPaused(true) }
             env.sleepTimer?.restartIfNeeded()
         }
-        if (mutableInfo.value.scrubPreview == null) {
+        if (env.scrubPreviews && mutableInfo.value.scrubPreview == null) {
             val mediaInfo = playing.result.mediaInfo
             // A downloaded copy previews from what its download saved, offline too; a stream asks its server.
             val load: (suspend () -> ScrubPreviewSource?)? = when {
@@ -962,13 +1003,10 @@ class PlaybackSession(
             playing.result.availableVersions, playing.source.mediaIndex, quality?.preset, audioPreference?.toPreference(),
             subtitlePreference?.toPreference(), secondarySubtitlePreference?.toPreference(), follow,
         )
-        if (follow) {
-            audioPreference = null
-            subtitlePreference = null
-            secondarySubtitlePreference = null
+        val tracks = if (follow) {
+            CarriedTracks()
         } else {
-            subtitlePreference = PreferredSubtitle.demoteToIntent(subtitlePreference)
-            secondarySubtitlePreference = PreferredSubtitle.demoteToIntent(secondarySubtitlePreference)
+            CarriedTracks(audioPreference, PreferredSubtitle.demoteToIntent(subtitlePreference), PreferredSubtitle.demoteToIntent(secondarySubtitlePreference))
         }
         val shuffleFromStart = env.playbackState.isShuffleActive && env.settings.value(AppSettings.shuffleStartsFromBeginning)
         val target = Target(
@@ -984,7 +1022,7 @@ class PlaybackSession(
             autoStart = !roomOwnsStart(),
             itemChanged = true,
         )
-        return reload(target, "item change").await()
+        return reload(target, "item change", carries = tracks).await()
     }
 
     /**
@@ -1002,9 +1040,6 @@ class PlaybackSession(
         if (closed || playing == null) return ReloadOutcome.REJECTED
         if (!wants()) return ReloadOutcome.SUPERSEDED
         val backend = item.serverId?.let { env.servers.client(ServerId(it)) } ?: return ReloadOutcome.FAILED
-        audioPreference = null
-        subtitlePreference = null
-        secondarySubtitlePreference = null
         val target = Target(
             item = item,
             backend = backend,
@@ -1018,7 +1053,7 @@ class PlaybackSession(
             autoStart = false,
             itemChanged = true,
         )
-        return reload(target, "watch together media switch", showError = false).await()
+        return reload(target, "watch together media switch", showError = false, carries = CarriedTracks()).await()
     }
 
     override fun onSeek(seconds: Double) {
@@ -1037,12 +1072,21 @@ class PlaybackSession(
         if (seconds < itemDuration(state, file) - CompletionLatch.REARM_WINDOW_MILLIS / 1000.0) rearming { latch.rearmIfClear(promptVisible = false, countdownActive = false) }
     }
 
-    /** The store's seek, in the item's time ([engine]). */
+    /**
+     * The store's seek, in the item's time ([engine]): another part than the open one opens there, and so does the file
+     * of a switch of the item that reloads ([reload]).
+     */
     private fun seekItem(seconds: Double, exact: Boolean) {
         val file = file ?: return output.seek(seconds, exact)
-        val timeline = file.playing.result.mediaInfo?.partTimeline
-        if (timeline == null || timeline.covers(seconds.seconds)) return output.seek(seconds - file.partStart, exact)
-        reload(file.playing.target.copy(startPosition = seconds.seconds, audioStreamId = null, autoStart = !mutableEngineState.value.paused), "part change")
+        val covered = file.playing.result.mediaInfo?.partTimeline?.covers(seconds.seconds) != false
+        if (covered) output.seek(seconds - file.partStart, exact)
+        val reload = reloading
+        if (reload != null) {
+            if (!reload.target.itemChanged) reload.target = reload.target.copy(startPosition = seconds.seconds)
+        } else if (!covered) {
+            // Stream ids are the part's: the other part picks its own.
+            reload(file.playing.target.copy(startPosition = seconds.seconds, audioStreamId = null, autoStart = plays()), "part change")
+        }
     }
 
     override fun onTrackSelected(kind: TrackKind, id: Long?) {
@@ -1065,6 +1109,11 @@ class PlaybackSession(
             }
             tracker?.onTracksChanged()
         }
+    }
+
+    /** Hidden isn't off: the reports say nothing of the subtitle, which the server would keep as the item's choice. */
+    override fun onSubtitlesHidden(hidden: Boolean) {
+        current?.subtitleOffIsDeliberate = !hidden
     }
 
     override fun onSecondSubtitleSelected(id: Long?) {
@@ -1452,7 +1501,16 @@ class PlaybackSession(
     override fun finishesIfClosed(): Boolean {
         val file = file ?: return false
         return !closed && file.rendered && !mutableInfo.value.live &&
-            pastCredits(currentItemSeconds(), itemDuration(mutableEngineState.value, file), segmentsCreditsStart()?.let { it / 1000.0 })
+            pastCredits(currentItemSeconds(), itemDuration(mutableEngineState.value, file), creditsStart())
+    }
+
+    override fun opensPlaying(): Boolean {
+        if (closed) return false
+        return when {
+            reloading != null -> !roomOwnsStart() && plays()
+            attempt?.isActive == true -> !roomOwnsStart() && request?.roomStart != true && pauseAsked != true
+            else -> file?.startsPlaying != null && mutableInfo.value.failure == null && plays()
+        }
     }
 
     override fun close() {
@@ -1478,12 +1536,13 @@ class PlaybackSession(
         mutableInfo.value.scrubPreview?.dispose()
         env.sleepTimer?.unbindPlayback(this)
         states.close()
+        val stops = stopsUnderWay.values.toList()
         val retirement = env.reportScope.async {
-            if (tracker == null) return@async
             // An open that showed no frame still ends its server session (a transcode it started): the tracker
             // reports it at the last reportable position, without a scrobble.
-            tracker.sendStoppedProgressOnce(position.seconds)
-            tracker.dispose()
+            tracker?.sendStoppedProgressOnce(position.seconds)
+            tracker?.dispose()
+            stops.joinAll()
         }
         this.retirement = retirement
         env.videoSessions.unregister(this, retirement)
@@ -1541,12 +1600,14 @@ class PlaybackSession(
 
     /**
      * Reopens the video as [target] says, in place, the player showing it resolving with [shows] applied (a pick's
-     * selection). The old file is paused, its stopped report delivered (at its end when [target] is another item and the
-     * old one was left past its credits, [pastCredits]) and trackers told it stopped before the new one resolves. A
-     * reload still resolving is replaced ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file
-     * before both. One already opening its file, or a subtitle switch, is waited for. A pause or play asked for meanwhile
-     * is how the new file opens (unless a room starts it). A resolve that fails, or a load the engine refuses, rolls back
-     * to the old file ([rollBack]), with the quality preference before [picked].
+     * selection). The old file is paused, its stopped report delivered (at its end when [target] is another item and
+     * the old one was left past its credits, [pastCredits]) and trackers told it stopped before the new one resolves; a
+     * download's report is only sent, not waited for ([stopsUnderWay]). A reload still resolving is replaced
+     * ([ReloadOutcome.SUPERSEDED]): this one goes back, if it fails, to the file before both. One already opening its
+     * file, or a subtitle switch, is waited for. A pause or play asked for meanwhile is how the new file opens (unless
+     * a room starts it), and a seek in the item where: one into another part than the one resolved resolves again.
+     * A resolve that fails, or a load the engine refuses, rolls back to the old file ([rollBack]), with the quality
+     * preference before [picked] and the tracks before [carries], another item's.
      */
     private fun reload(
         target: Target,
@@ -1554,6 +1615,7 @@ class PlaybackSession(
         showError: Boolean = true,
         restoreFailure: PlaybackFailure? = null,
         picked: StartupQuality? = null,
+        carries: CarriedTracks? = null,
         shows: (SessionInfo) -> SessionInfo = { it },
     ): Deferred<ReloadOutcome> {
         if (closed || current == null) return CompletableDeferred(ReloadOutcome.REJECTED)
@@ -1564,11 +1626,16 @@ class PlaybackSession(
             replaced.job.cancel()
             replaced.outcome.complete(ReloadOutcome.SUPERSEDED)
         }
-        if (running == null) pausedDuringReload = null
+        // The engine hasn't said yet whether a file asked to play does.
+        val played = if (running?.opening == true || running == null && file?.startsPlaying != null) plays() else null
+        if (running == null) pauseAsked = null
         val before = transition
-        // A replaced reload that never began hasn't shown its pick yet: this one shows it under its own.
-        val unshown = replaced?.takeIf { it.back == null }?.shows
-        val reload = Reload(target, carried = replaced?.let { it.back ?: it.carried }, shows = if (unshown == null) shows else { info -> shows(unshown(info)) })
+        // A replaced reload that never began hasn't shown its pick yet, nor carried its tracks: this one does both.
+        val unbegun = replaced?.takeIf { it.back == null }
+        val reload = Reload(
+            target, carried = replaced?.let { it.back ?: it.carried }, played = played ?: replaced?.played, carries = carries ?: unbegun?.carries,
+            shows = if (unbegun == null) shows else { info -> shows(unbegun.shows(info)) },
+        )
         reload.job = scope.launch {
             before?.join()
             val previous = current ?: return@launch
@@ -1576,10 +1643,14 @@ class PlaybackSession(
             val back = reload.carried?.copy(showError = showError, restoreFailure = restoreFailure) ?: Rollback(
                 playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
                 request = request, quality = quality, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker,
-                trackManager = trackManager, fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
+                trackManager = trackManager, fatal = fatal, wasPlaying = reload.played ?: isPlaying(), showError = showError, restoreFailure = restoreFailure,
             )
             reload.back = back
             if (picked != null) quality = picked
+            reload.carries?.let {
+                if (back.tracks == null) back.tracks = CarriedTracks(audioPreference, subtitlePreference, secondarySubtitlePreference)
+                carry(it)
+            }
             Log.i(TAG) { "reloading in place: $reason" }
             output.setPaused(true)
             if (target.itemChanged) mutablePlayingKey.value = target.item.globalKey
@@ -1591,32 +1662,52 @@ class PlaybackSession(
             // past their own threshold (MediaBrowser's MaxResumePct, Plex's percent) and would keep a resume point.
             val leftAt = currentItemSeconds()
             val leftDuration = fileBefore?.let { itemDuration(mutableEngineState.value, it) } ?: 0.0
-            val finished = target.itemChanged && pastCredits(leftAt, leftDuration, segmentsCreditsStart()?.let { it / 1000.0 })
+            val finished = target.itemChanged && pastCredits(leftAt, leftDuration, creditsStart())
             val stoppedAt = if (finished) leftDuration else leftAt
             fileBefore?.let { trackStop(trackedNow(it)) }
-            tracker?.sendStoppedProgressOnce(stoppedAt.seconds)
-            trackManager?.retirePendingSelection()?.await()
-            val context = try {
-                resolve(target, request?.offline == true, quality?.downloadOutranksQuality ?: false)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "the $reason failed before its file opened" }
-                val failure = classify(e)
-                reloadFailure = failure.reason
-                rollBack(back, failure.message)
-                reload.outcome.complete(ReloadOutcome.FAILED)
-                return@launch
+            val leaving = tracker
+            // A download holds nothing on the server that must end first, and its server may be gone.
+            if (previous.context.usesLocalMedia) {
+                val key = previous.item.globalKey
+                val stop = env.reportScope.launch(start = CoroutineStart.UNDISPATCHED) { leaving?.sendStoppedProgressOnce(stoppedAt.seconds) }
+                stopsUnderWay[key] = stop
+                stop.invokeOnCompletion { if (stopsUnderWay[key] === stop) stopsUnderWay -= key }
+            } else {
+                leaving?.sendStoppedProgressOnce(stoppedAt.seconds)
             }
-            val asked = pausedDuringReload?.takeUnless { roomOwnsStart() }
-            reload.opening = true
-            val unopened = open(if (asked == null) target else target.copy(autoStart = !asked), context, back)
-            if (unopened != null) {
-                Log.w(TAG) { "the $reason found no file to open" }
-                reloadFailure = unopened.reason
-                rollBack(back, unopened.message)
-                reload.outcome.complete(ReloadOutcome.FAILED)
-                return@launch
+            trackManager?.retirePendingSelection()?.await()
+            while (true) {
+                val asked = reload.target
+                reload.opening = false
+                val context = try {
+                    resolve(asked, request?.offline == true, quality?.downloadOutranksQuality ?: false)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "the $reason failed before its file opened" }
+                    val failure = classify(e)
+                    reloadFailure = failure.reason
+                    rollBack(back, failure.message)
+                    reload.outcome.complete(ReloadOutcome.FAILED)
+                    return@launch
+                }
+                val unopened = noFile(asked, context)
+                if (unopened != null) {
+                    Log.w(TAG) { "the $reason found no file to open" }
+                    reloadFailure = unopened.reason
+                    rollBack(back, unopened.message)
+                    reload.outcome.complete(ReloadOutcome.FAILED)
+                    return@launch
+                }
+                reload.opening = true
+                val options = settle(context)
+                val sought = reload.target.startPosition
+                if (sought == null || sought == asked.startPosition || context.result.mediaInfo?.partTimeline?.covers(sought) != false) {
+                    open(reload.target, context, options, back)
+                    break
+                }
+                // Sought into another part meanwhile: that one resolves, with its own stream ids.
+                reload.target = reload.target.copy(audioStreamId = null)
             }
             reload.outcome.complete(ReloadOutcome.OPENED)
         }
@@ -1638,6 +1729,7 @@ class PlaybackSession(
      */
     private fun rollBack(back: Rollback, message: String) {
         val failed = file
+        val sameItem = current?.item?.globalKey == back.playing.item.globalKey
         if (failed !== back.file) {
             failed?.cancelSidecarFetches()
             failed?.outcome?.abort("rolled back")
@@ -1650,20 +1742,36 @@ class PlaybackSession(
         quality = back.quality
         tracker = back.tracker
         trackManager = back.trackManager
-        adjacency = back.adjacency
+        if (!sameItem) adjacency = back.adjacency
+        back.tracks?.let(::carry)
+        back.speed?.let(output::setSpeed)
         fatal = back.fatal
         firstFrame.restore(back.gate)
         mutablePlayingKey.value = back.key
         mutableOpened.value = back.opened
-        mutableInfo.value = back.info.copy(failure = back.restoreFailure ?: back.info.failure, resolving = false)
+        // The last message stays, so the next one's serial is new. What the item's lookups found meanwhile stays too:
+        // they aren't asked again.
+        val now = mutableInfo.value
+        val info = back.info.copy(failure = back.restoreFailure ?: back.info.failure, resolving = false, notice = now.notice)
+        mutableInfo.value = if (!sameItem) info else info.copy(
+            chapters = now.chapters,
+            segments = now.segments,
+            nextEpisode = now.nextEpisode ?: info.nextEpisode,
+            hasPreviousEpisode = now.hasPreviousEpisode,
+            queue = now.queue,
+            shuffled = now.shuffled,
+        )
         tracker?.resumeAfterStoppedReport()
         val fileBefore = back.file
         // The open cancelled what this file was still fetching, and the reload retired the selection waiting on it.
         fileBefore?.let { addSidecars(it, it.sidecarFetches.filterValues { fetch -> fetch.isCancelled }.keys.toList()) }
         trackManager?.resumeRetiredSelection()
-        if (fileBefore != null && fileBefore.rendered && !fatal) {
-            back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = back.wasPlaying) }
-            if (pausedDuringReload?.not() ?: back.wasPlaying) output.setPaused(false)
+        if (fileBefore != null && !fatal) {
+            if (!env.playbackAllowed()) pauseAsked = true
+            val plays = pauseAsked?.not() ?: back.wasPlaying
+            if (fileBefore.rendered) back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = plays) }
+            if (!fileBefore.rendered || plays && !mutableEngineState.value.eof) fileBefore.startsPlaying = plays
+            output.setPaused(!plays)
         }
         if (back.showError && back.restoreFailure == null) showNotice(T.messages.errorLoading(message))
     }
@@ -1805,15 +1913,18 @@ class PlaybackSession(
             val autoplay = values[6] as Boolean
             val countdown = values[7] as Int
             val chapterMarks = values[8] as Boolean
-            updateInfo {
-                it.copy(
+            val follow = { info: SessionInfo ->
+                info.copy(
                     skipping = skipping,
                     videoClick = click,
                     rewindOnResumeSeconds = rewind,
                     chapterMarks = chapterMarks,
-                    nextEpisode = it.nextEpisode?.copy(autoplay = autoplay, countdownSeconds = countdown),
+                    nextEpisode = info.nextEpisode?.copy(autoplay = autoplay, countdownSeconds = countdown),
                 )
             }
+            updateInfo(follow)
+            // What a reload would go back to follows them too.
+            (reloading?.let { it.back ?: it.carried } ?: file?.rollback)?.let { it.info = follow(it.info) }
         }
     }
 
@@ -1865,9 +1976,9 @@ class PlaybackSession(
         if (mutableInfo.value.connectionLost) updateInfo { it.copy(connectionLost = false) }
     }
 
-    private suspend fun applySpeed(item: MediaItem) {
-        val speed = ScopedPlayerPrefs.resolve(env.settings, ScopedPlayerPrefs.playbackSpeed, item)
-        if (speed != mutableEngineState.value.speed) output.setSpeed(speed)
+    private suspend fun applySpeed(opened: EngineFile) {
+        val speed = ScopedPlayerPrefs.resolve(env.settings, ScopedPlayerPrefs.playbackSpeed, opened.playing.item)
+        if (file === opened && speed != mutableEngineState.value.speed) output.setSpeed(speed)
     }
 
     // Helpers
@@ -1931,8 +2042,23 @@ class PlaybackSession(
 
     private fun isPlaying(): Boolean = mutableEngineState.value.let { !it.paused && !it.eof }
 
+    /**
+     * Whether the video is to play: a file asked to start ([EngineFile.startsPlaying]) or to pause meanwhile
+     * ([pauseAsked]) as it was asked, whose engine may still report the pause before that, else as the engine says.
+     */
+    private fun plays(): Boolean {
+        val starts = reloading?.target?.autoStart ?: file?.startsPlaying ?: return isPlaying()
+        return pauseAsked?.not() ?: starts
+    }
+
     /** A reload resumes a file that was playing, unless a watch-together room starts it ([roomOwnsStart]). */
-    private fun resumesAfterReload(): Boolean = isPlaying() && !roomOwnsStart()
+    private fun resumesAfterReload(): Boolean = plays() && !roomOwnsStart()
+
+    private fun carry(tracks: CarriedTracks) {
+        audioPreference = tracks.audio
+        subtitlePreference = tracks.subtitle
+        secondarySubtitlePreference = tracks.secondarySubtitle
+    }
 
     private fun currentItemSeconds(): Double {
         val file = file ?: return 0.0
@@ -1948,6 +2074,7 @@ class PlaybackSession(
             durationSeconds = timeline.duration.inWholeMilliseconds / 1000.0,
             cacheEndSeconds = state.cacheEndSeconds?.plus(file.partStart),
             cacheStartSeconds = state.cacheStartSeconds?.plus(file.partStart),
+            chapters = state.chapters.map { it.copy(startSeconds = it.startSeconds + file.partStart) },
         )
     }
 
@@ -1985,7 +2112,17 @@ class PlaybackSession(
         env.trackers?.onVideoStopped(at)
     }
 
-    private fun segmentsCreditsStart(): Long? = mutableInfo.value.segments?.lastOrNull { it.toEnd }?.let { millis(it.startSeconds) }
+    /** Where the credits that run to the end start: the server's, else by the file's own chapters, as up next takes them. */
+    private fun creditsStart(): Double? = SkipSegments.creditsStart(mutableInfo.value.segments ?: chapterSegments(mutableEngineState.value))
+
+    /** A stacked item's part is judged by its own length, and only the last one's credits run to the item's end. */
+    override fun chapterSegments(state: EngineState): List<SkipSegment> {
+        val timeline = file?.playing?.result?.mediaInfo?.partTimeline ?: return super.chapterSegments(state)
+        val start = timeline.current.start.inWholeMilliseconds / 1000.0
+        val length = timeline.current.duration.inWholeMilliseconds / 1000.0
+        return SkipSegments.of(state.chapters.map { it.copy(startSeconds = it.startSeconds - start) }, length)
+            .map { it.copy(startSeconds = it.startSeconds + start, endSeconds = it.endSeconds + start, toEnd = it.toEnd && !timeline.hasNext) }
+    }
 
     /** Shows [text] as the player's toast ([SessionInfo.notice]): a fallback taken, a reload that failed. */
     private fun showNotice(text: String) {
@@ -2012,7 +2149,6 @@ class PlaybackSession(
     private inner class EngineTrackPlayer : TrackPlayer {
         private val mutableTracks = MutableStateFlow(NativeTracks())
         override val tracks: StateFlow<NativeTracks> = mutableTracks.asStateFlow()
-        override val rate: Double get() = mutableEngineState.value.speed
         override val disposed: Boolean get() = closed
         override val supportsSecondarySubtitles: Boolean get() = true
 
@@ -2051,8 +2187,6 @@ class PlaybackSession(
         override suspend fun selectSecondarySubtitleTrack(track: NativeSubtitleTrack) {
             output.selectSecondSubtitle(if (track.id == NativeSubtitleTrack.OFF.id) null else engineTrackId(track.id) ?: return)
         }
-
-        override suspend fun setRate(rate: Double) = output.setSpeed(rate)
     }
 
     /**
@@ -2093,6 +2227,12 @@ class PlaybackSession(
         var loadId = 0L
         lateinit var outcome: OpenOutcome
         var rendered = false
+
+        /**
+         * Whether the file was asked to play, until the engine can be asked instead: from its load to its first
+         * picture, and from a rollback to it until the engine reports it playing.
+         */
+        var startsPlaying: Boolean? = playing.target.autoStart
         var error: EngineError? = null
         var wasPlaying = false
 
@@ -2112,11 +2252,17 @@ class PlaybackSession(
         var rollback: Rollback? = null
     }
 
-    /** What a reload replaces, as it was when the reload began: what [rollBack] restores. */
+    /** The tracks the viewer chose, as another item takes them ([playItem]); null for none. */
+    private class CarriedTracks(val audio: NativeAudioTrack? = null, val subtitle: PreferredSubtitle? = null, val secondarySubtitle: PreferredSubtitle? = null)
+
+    /**
+     * What a reload replaces, as it was when the reload began: what [rollBack] restores. [info] follows the settings
+     * meanwhile; [tracks] and [speed] are what another item replaced, null while nothing did.
+     */
     private data class Rollback(
         val playing: Playing,
         val file: EngineFile?,
-        val info: SessionInfo,
+        var info: SessionInfo,
         val key: String?,
         val gate: FirstFrameGate.Snapshot,
         val request: PlayRequest.Item?,
@@ -2126,16 +2272,25 @@ class PlaybackSession(
         val tracker: PlaybackProgressTracker?,
         val trackManager: TrackManager?,
         val fatal: Boolean,
-        val wasPlaying: Boolean,
+        var wasPlaying: Boolean,
         val showError: Boolean,
         val restoreFailure: PlaybackFailure?,
+        var tracks: CarriedTracks? = null,
+        var speed: Double? = null,
     )
 
     /**
-     * A reload under way ([reload]): what it opens, what it replaces ([back], once it began; [carried] from the reload
-     * it replaced) and how it ended.
+     * A reload under way ([reload]): what it opens (a seek meanwhile moves it), what it replaces ([back], once it began;
+     * [carried] from the reload it replaced), whether a file the engine hasn't reported on yet [played] before it, and how it
+     * ended.
      */
-    private class Reload(val target: Target, val carried: Rollback?, val shows: (SessionInfo) -> SessionInfo) {
+    private class Reload(
+        var target: Target,
+        val carried: Rollback?,
+        val played: Boolean?,
+        val carries: CarriedTracks?,
+        val shows: (SessionInfo) -> SessionInfo,
+    ) {
         var back: Rollback? = null
         val outcome = CompletableDeferred<ReloadOutcome>()
 

@@ -873,10 +873,11 @@ internal fun sheetOptionMinHeight(automotive: Boolean, controlHeight: Dp): Dp =
  * which alone shows focus: a row doesn't grow), [icon] (or [leading]) before [label] with its [detail] line, then [badge], and a check
  * when [selected]; [destructive] in the error colour while not focused. A screen reader hears a [choice] as a radio
  * button, selected or not; an action (an item's menu on TV) as a button, "selected" on the one in effect.
- * [onLongClick] is the row's second action ([PlezySurface]'s, named [onLongClickLabel]). [contentLabel],
- * [contentDetail]: whether [label], [detail] is content text (an addon's or a person's), which takes its direction
- * from its first letter ([contentDirection]). On the desktop the row is a pointer's ([DesktopMenuRow] high), as in its
- * dropdowns.
+ * Not [enabled], it draws at 38 %. The [current] one of a list (the chapter playing, which its [leading] marks) is
+ * bold and selected, without the check. [onLongClick] is the row's second action ([PlezySurface]'s, named
+ * [onLongClickLabel]). [contentLabel], [contentDetail]: whether [label], [detail] is content text (an addon's or a
+ * person's), which takes its direction from its first letter ([contentDirection]). On the desktop the row is a
+ * pointer's ([DesktopMenuRow] high), as in its dropdowns.
  */
 @Composable
 fun SheetOption(
@@ -890,12 +891,16 @@ fun SheetOption(
     choice: Boolean = true,
     contentLabel: Boolean = false,
     contentDetail: Boolean = false,
+    enabled: Boolean = true,
+    current: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     badge: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val desktop = LocalWindowLayout.current.formFactor == FormFactor.DESKTOP
+    val content = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface
+    val inEffect = selected || current
     PlezySurface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(
@@ -903,8 +908,9 @@ fun SheetOption(
         ),
         shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
-        contentColor = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface,
-        selected = if (choice || selected) selected else null,
+        contentColor = if (enabled) content else content.copy(alpha = 0.38f),
+        enabled = enabled,
+        selected = if (choice || inEffect) inEffect else null,
         role = if (choice) Role.RadioButton else Role.Button,
         onLongClick = onLongClick,
         onLongClickLabel = onLongClickLabel,
@@ -918,7 +924,7 @@ fun SheetOption(
         ) {
             if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
-                val labelStyle = MaterialTheme.typography.bodyLarge
+                val labelStyle = MaterialTheme.typography.bodyLarge.let { if (current) it.copy(fontWeight = FontWeight.SemiBold) else it }
                 Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (detail != null) {
                     val detailStyle = MaterialTheme.typography.bodySmall

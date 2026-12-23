@@ -19,11 +19,13 @@ import com.edde746.plezy.presentation.catalog.CatalogRelationEntry
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithText
@@ -70,6 +72,7 @@ import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** A catalog title's detail over states built here: its action bar, and the D-pad through its sections and library copies. */
 @OptIn(ExperimentalTestApi::class)
@@ -89,6 +92,7 @@ class CatalogDetailScreenTest {
         detail(
             FormFactor.TV,
             state().copy(
+                overview = LONG_OVERVIEW,
                 links = listOf(CatalogDetailLink(LINK, "https://www.themoviedb.org/movie/329865")),
                 library = copies(MOVIES, UHD),
                 cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks")),
@@ -132,6 +136,57 @@ class CatalogDetailScreenTest {
         press(Key.DirectionDown)
         assertEquals("catalogDetail.facts", probe.focused)
         onNodeWithText("Denis Villeneuve").assertIsDisplayed()
+        press(Key.DirectionUp)
+        assertEquals("catalogDetail.cast.0", probe.focused)
+    }
+
+    /** Two characters of one name and role (an anime's supporting cast) each have their card. */
+    @Test
+    fun aCastWithARepeatedNameShowsEveryMember() = runComposeUiTest {
+        detail(FormFactor.HANDHELD, state().copy(cast = List(2) { CatalogCastMember("Guard", "Supporting") }))
+        onAllNodesWithText("Guard").assertCountEquals(2)
+    }
+
+    /** On TV a press opens a long overview whole in a sheet, its text focused, and Down scrolls through it. */
+    @Test
+    fun aLongOverviewOpensInASheetThatDownScrollsOnTv() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(overview = LONG_OVERVIEW))
+        press(Key.DirectionDown)
+        assertEquals("catalogDetail.overview", probe.focused)
+        press(Key.DirectionCenter)
+        val text = onNode(hasText(LONG_OVERVIEW) and isFocused() and !hasClickAction())
+        val top = text.fetchSemanticsNode().positionInRoot.y
+        press(Key.DirectionDown)
+        text.assertIsFocused()
+        assertTrue(text.fetchSemanticsNode().positionInRoot.y < top, "Down scrolls the overview")
+    }
+
+    /** An overview that shows whole is plain text: it takes no press, and the D-pad passes it. */
+    @Test
+    fun anOverviewThatFitsTakesNoFocusOrPress() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(library = copies(MOVIES)))
+        onNode(hasText("Linguist", substring = true) and hasClickAction()).assertDoesNotExist()
+        press(Key.DirectionDown)
+        onNode(button(MOVIES)).assertIsFocused()
+    }
+
+    /** With nothing after it that takes focus, Down from the cast still reaches a short background at the page's foot. */
+    @Test
+    fun downFromTheCastReachesABackgroundThatFits() = runComposeUiTest {
+        detail(
+            FormFactor.TV,
+            state().copy(
+                cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks")),
+                ratings = listOf(MediaRatingSource("imdb", 8.6)),
+                background = "First line\nLast line",
+            ),
+        )
+        repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
+        press(Key.DirectionDown)
+        assertEquals("catalogDetail.background", probe.focused)
+        val text = onNode(hasText("Last line", substring = true))
+        text.assertHasNoClickAction()
+        assertTrue(text.fetchSemanticsNode().let { it.boundsInRoot.height == it.size.height.toFloat() }, "the background shows whole")
         press(Key.DirectionUp)
         assertEquals("catalogDetail.cast.0", probe.focused)
     }
@@ -371,6 +426,7 @@ class CatalogDetailScreenTest {
         const val MOVIES = "Movies"
         const val UHD = "4K Movies"
         const val ANIME = "Anime"
+        val LONG_OVERVIEW = (1..80).joinToString("\n") { "Line $it of the plot" }
 
         /** More presses than any walk here takes. */
         const val MAX_STEPS = 10

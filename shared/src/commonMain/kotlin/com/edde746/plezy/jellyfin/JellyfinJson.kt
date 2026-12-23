@@ -32,3 +32,16 @@ internal fun JsonObject.strings(key: String): List<String>? =
 
 /** An int from a number or a numeric string (`"42"`), as servers send both. */
 internal fun JsonElement?.flexibleLong(): Long? = (this as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() ?: it.content.toLongOrNull() }
+
+/** A double from a number or a numeric string. */
+internal fun JsonElement?.flexibleDouble(): Double? = (this as? JsonPrimitive)?.content?.toDoubleOrNull()
+
+/** An item's or stream's flag: `true`/`1` and `false`/`0`, also as strings (any case); null for anything else. */
+internal fun JsonElement?.flexibleBool(): Boolean? {
+    val p = this as? JsonPrimitive ?: return null
+    return when (p.content.lowercase()) {
+        "true", "1" -> true
+        "false", "0" -> false
+        else -> null
+    }
+}

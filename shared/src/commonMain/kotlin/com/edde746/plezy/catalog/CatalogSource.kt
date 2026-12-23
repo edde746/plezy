@@ -2,6 +2,7 @@ package com.edde746.plezy.catalog
 
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.Flow
 
 /** Content rows a catalog source can serve on the Explore tab. [id] is the JSON and persisted name. */
@@ -126,7 +127,10 @@ interface CatalogSource {
      */
     suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds?
 
-    /** Adds optimistically: membership flips before the request and reverts if it fails; the failure is rethrown. */
+    /**
+     * Adds optimistically: membership flips before the request and reverts if it fails; the failure is rethrown.
+     * [AlreadyOnListException] when the title is on the user's list under another status.
+     */
     suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds)
 
     /** Removes optimistically, dropping every id form of the entry any of [ids] names; reverts and rethrows on failure. */
@@ -137,3 +141,10 @@ interface CatalogSource {
 
     fun dispose()
 }
+
+/** An add left alone: the title is on the user's list as watching, completed or the like, which adding would overwrite. */
+class AlreadyOnListException(status: String?) : Exception("already on the list as $status")
+
+/** What to tell the user about a watchlist change that failed with [e]. */
+internal fun watchlistFailureText(e: Exception): String =
+    if (e is AlreadyOnListException) T.explore.alreadyOnList else T.explore.watchlistUpdateFailed

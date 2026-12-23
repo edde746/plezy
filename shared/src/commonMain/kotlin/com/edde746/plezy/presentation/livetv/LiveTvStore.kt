@@ -14,7 +14,9 @@ import com.edde746.plezy.livetv.favoriteChannelKey
 import com.edde746.plezy.livetv.favoriteChannelOf
 import com.edde746.plezy.livetv.filterLiveTvChannelsForFavorites
 import com.edde746.plezy.livetv.groupLiveTvChannelsBySource
+import com.edde746.plezy.livetv.inChannelOrder
 import com.edde746.plezy.livetv.liveTvDvr
+import com.edde746.plezy.livetv.liveTvEntryChannels
 import com.edde746.plezy.livetv.liveTvNonEmpty
 import com.edde746.plezy.livetv.liveTvProgramMatchesChannel
 import com.edde746.plezy.livetv.scopeKey
@@ -201,6 +203,15 @@ class LiveTvStore(
         loadChannels()
     }
 
+    /** The servers with Live TV changed: loads the channels again, those that show staying meanwhile. */
+    fun serversChanged() {
+        val running = channelsLoad
+        channelsLoad = scope.launch {
+            running?.join()
+            loadChannelsOnce(quiet = channels.isNotEmpty())
+        }
+    }
+
     /** The favourites empty state's "Show all channels": the filter goes off; [hadFocus] moves focus to the guide. */
     fun showAllChannels(hadFocus: Boolean) {
         favoritesOnly = false
@@ -311,10 +322,13 @@ class LiveTvStore(
         return scope.launch { loadChannelsOnce() }.also { channelsLoad = it }
     }
 
-    private suspend fun loadChannelsOnce() {
-        loading = true
-        error = null
-        publish()
+    /** Loads the channels; [quiet] keeps what shows and the focus until they have, also when it fails. */
+    private suspend fun loadChannelsOnce(quiet: Boolean = false) {
+        if (!quiet) {
+            loading = true
+            error = null
+            publish()
+        }
         try {
             val entries = servers.entries
             if (entries.isEmpty()) {
@@ -324,7 +338,6 @@ class LiveTvStore(
                 return
             }
             val loaded = mutableListOf<LiveTvChannel>()
-            val seen = HashSet<String>()
             val scopes = HashMap<String, FavoriteScope>()
             val entryKeys = HashMap<String, String>()
             val stores = HashMap<String, String>()
@@ -349,25 +362,16 @@ class LiveTvStore(
                 scopes[entryKey] = FavoriteScope(source, storeKey, liveTv.favoritePersistenceMode)
                 stores[source] = storeKey
                 val sourceTitle = sourceTitle(entry)
-                // Plex maps the channels a DVR has enabled; Jellyfin and Emby list subscribed channels only.
-                val enabled = enabledChannelKeys(entry)
-                for (channel in liveTv.fetchChannels(entry.lineup)) {
-                    if (enabled != null && channel.key !in enabled) continue
-                    val scoped = channel.copy(
-                        liveDvrKey = entry.dvrKey,
-                        liveTvSourceTitle = sourceTitle,
-                        favoriteSource = source,
-                        favoriteStoreKey = storeKey,
-                    )
-                    if (seen.add(scoped.scopeKey)) {
-                        entryKeys[scoped.scopeKey] = entryKey
-                        loaded += scoped
-                    }
+                for (channel in liveTvEntryChannels(client, entry)) {
+                    val scoped = channel.copy(liveTvSourceTitle = sourceTitle, favoriteSource = source, favoriteStoreKey = storeKey)
+                    entryKeys.getOrPut(scoped.scopeKey) { entryKey }
+                    loaded += scoped
                 }
             }
 
             val failure = firstFailure
             if (failure != null && failed == tried) {
+                if (quiet) return
                 // Nothing replaces what shows: keep the loaded channels and say so, or show the error with none.
                 val text = localizedLoadErrorText(failure, T.liveTv.title)
                 loading = false
@@ -376,7 +380,7 @@ class LiveTvStore(
                 return
             }
 
-            channels = loaded.sortedBy { it.number?.toDoubleOrNull() ?: UNNUMBERED }
+            channels = loaded.inChannelOrder()
             scopeByEntry = scopes
             entryByChannel = entryKeys
             storeBySource.clear()
@@ -385,7 +389,7 @@ class LiveTvStore(
             refreshTabs()
             gateTabs()
             whatsOn.setChannels(channels)
-            if (channels.isNotEmpty()) focus = LiveTvFocusTarget.CONTENT
+            if (channels.isNotEmpty() && !quiet) focus = LiveTvFocusTarget.CONTENT
             publish()
             favoritesLoad = scope.launch { loadFavorites() }
         } catch (e: CancellationException) {
@@ -395,12 +399,6 @@ class LiveTvStore(
             error = localizedLoadErrorMessage(e, T.liveTv.title)
             publish()
         }
-    }
-
-    private fun enabledChannelKeys(entry: LiveTvServerEntry): Set<String>? {
-        val dvrs = entry.dvrs.filter { it.key == entry.dvrKey }.ifEmpty { entry.dvrs }
-        if (dvrs.none { it.channelMappings.isNotEmpty() }) return null
-        return dvrs.flatMap { dvr -> dvr.channelMappings.filter { it.enabled == true }.mapNotNull { it.channelKey } }.toSet()
     }
 
     private fun sourceTitle(entry: LiveTvServerEntry): String? {
@@ -711,9 +709,16 @@ class LiveTvStore(
         }
         if (generation != searchGeneration) return
         val nowSeconds = openedAt.epochSeconds
+        val channelsById = HashMap<String, MutableList<LiveTvChannel>>()
+        for (channel in session.channels) {
+            for (id in setOfNotNull(channel.key, channel.identifier)) channelsById.getOrPut(id) { mutableListOf() } += channel
+        }
         session.programs = fetched
             .filter { program -> program.endsAt.let { it == null || it > nowSeconds } }
-            .mapNotNull { program -> session.channels.firstOrNull { liveTvProgramMatchesChannel(program, it) }?.let { SearchProgram(program, it) } }
+            .mapNotNull { program ->
+                val candidates = liveTvNonEmpty(program.channelIdentifier)?.let(channelsById::get)
+                candidates?.firstOrNull { liveTvProgramMatchesChannel(program, it) }?.let { SearchProgram(program, it) }
+            }
             .sortedBy { it.program.beginsAt ?: 0 }
         session.loading = false
         publish()
@@ -858,7 +863,6 @@ class LiveTvStore(
 
     private companion object {
         const val TAG = "LiveTv"
-        const val UNNUMBERED = 999999.0
         const val MIN_PROGRAM_QUERY = 2
         const val MAX_PROGRAM_RESULTS = 30
         val SEARCH_WINDOW = 24.hours

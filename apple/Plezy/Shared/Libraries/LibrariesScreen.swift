@@ -914,7 +914,7 @@ private struct RecommendedTab: View {
                     LazyVStack(alignment: .leading, spacing: dimens.sectionSpacing) {
                         ForEach(hubs, id: \.id) { hub in
                             HubShelf(
-                                hub: hub, caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout), focus: $cardFocus,
+                                hub: hub, focus: $cardFocus,
                                 onOpen: { store.open(cardId: $0.id) }, onMenu: { store.menu(cardId: $0.id) },
                                 onViewAll: { store.openHub(hubId: hub.id) }
                             )

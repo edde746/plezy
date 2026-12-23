@@ -56,7 +56,6 @@ internal fun testPlexClient(
     prioritizedEndpoints: List<String> = emptyList(),
     profileScopeId: PlexProfileScopeId = testProfileScope,
     events: PlexClientEvents? = null,
-    machineIdentifier: String? = null,
     languageCode: String? = null,
     scope: CoroutineScope = CoroutineScope(SupervisorJob()),
     requests: CoroutineContext = EmptyCoroutineContext,
@@ -66,7 +65,7 @@ internal fun testPlexClient(
 ): PlexClient = PlexClient(
     config = PlexConfig(
         baseUrl = baseUrl, token = token, clientIdentifier = "client-1", version = "1.0", platform = "Linux",
-        machineIdentifier = machineIdentifier, languageCode = languageCode,
+        languageCode = languageCode,
     ),
     serverId = ServerId(TEST_SERVER_ID),
     profileScopeId = profileScopeId,

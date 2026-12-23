@@ -106,9 +106,10 @@ final class ServerProxy: @unchecked Sendable {
         queue.sync { rules.append(Rule(fragment: path, action: .delay(seconds), narrows: false, exact: true)) }
     }
 
-    /// Answers every request whose path contains `fragment` with a 404, from now until `clearRules`.
-    func respondNotFound(pathContaining fragment: String) {
-        queue.sync { rules.append(Rule(fragment: fragment, action: .notFound, narrows: false)) }
+    /// Answers every request (of `method` alone, where given) whose path contains `fragment` with a 404, from now until
+    /// `clearRules`.
+    func respondNotFound(method: String? = nil, pathContaining fragment: String) {
+        queue.sync { rules.append(Rule(fragment: fragment, action: .notFound, narrows: false, method: method)) }
     }
 
     /// Answers every request whose path is `path` (no query) with a 404, from now until `clearRules`. A hold of the same

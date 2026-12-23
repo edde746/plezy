@@ -119,7 +119,7 @@ struct LibraryFiltersSheet: View {
         }
         ForEach(state.filters, id: \.filter) { field in
             if field.isBoolean {
-                booleanRow(field)
+                BooleanFilterRow(field: field, staged: $staged, id: "libraries.filter.\(field.filter)")
             } else {
                 fieldRow(field)
             }
@@ -152,11 +152,18 @@ struct LibraryFiltersSheet: View {
         .accessibilityIdentifier("libraries.filter.\(field.filter)")
         #endif
     }
+}
 
-    /// A yes/no field: Any, Yes, No (No where the field can be negated). The Mac picks one from a menu; iPhone and iPad
-    /// step through them on a press, Left and Right step back and forth.
-    @ViewBuilder
-    private func booleanRow(_ field: MediaFilter) -> some View {
+/// A yes/no field's row in a filter editor (Libraries', Downloads'): Any, Yes, No (No where the field can be negated). The
+/// Mac picks one from a menu; iPhone and iPad step through them on a press, Left and Right step back and forth.
+struct BooleanFilterRow: View {
+    let field: MediaFilter
+    @Binding var staged: [LibraryFilter]
+    let id: String
+
+    private typealias Edit = LibraryFilterEditingKt
+
+    var body: some View {
         let value = Edit.booleanFilterState(filters: staged, field: field.filter)
         let states = booleanStates(field)
         #if os(macOS)
@@ -167,7 +174,7 @@ struct LibraryFiltersSheet: View {
             ForEach(states, id: \.self) { Text(booleanLabel($0)).tag($0) }
         }
         .pickerStyle(.menu)
-        .accessibilityIdentifier("libraries.filter.\(field.filter)")
+        .accessibilityIdentifier(id)
         #else
         let at = states.firstIndex(of: value) ?? 0
         let step = { (delta: Int) in
@@ -180,7 +187,7 @@ struct LibraryFiltersSheet: View {
         }
         .horizontalSteps(step)
         .accessibilityValue(label)
-        .accessibilityIdentifier("libraries.filter.\(field.filter)")
+        .accessibilityIdentifier(id)
         #endif
     }
 }
@@ -355,7 +362,7 @@ private struct FilterFieldPage: View {
 
 /// A row that picks one of a page's choices: its label, a check while it is the one picked. Plain on the Mac, whose
 /// form draws a button as a push button across the row.
-private struct ChoiceRow: View {
+struct ChoiceRow: View {
     let label: String
     let selected: Bool
     let id: String
@@ -384,6 +391,38 @@ private struct ChoiceRow: View {
     }
 }
 
+/// The head of a value list's page: All, checked while no value is picked, and Include or Exclude where the field can be
+/// negated.
+struct ValueScopeSection: View {
+    let field: MediaFilter
+    /// Include or Exclude's label.
+    let title: String
+    @Binding var staged: [LibraryFilter]
+    let allId: String
+    let excludeId: String
+
+    private typealias Edit = LibraryFilterEditingKt
+
+    var body: some View {
+        Section {
+            ChoiceRow(label: T.shared.libraries.all, selected: Edit.selectedFilterValues(filters: staged, field: field.filter).isEmpty, id: allId) {
+                staged = staged.filter { $0.field != field.filter }
+            }
+            if field.supportsExclusion {
+                Picker(title, selection: Binding(
+                    get: { Edit.isFilterExcluded(filters: staged, field: field.filter) },
+                    set: { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0) }
+                )) {
+                    Text(T.shared.libraries.advancedFilters.include).tag(false)
+                    Text(T.shared.libraries.advancedFilters.exclude).tag(true)
+                }
+                .horizontalSteps { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0 > 0) }
+                .accessibilityIdentifier(excludeId)
+            }
+        }
+    }
+}
+
 /// A value list: All, Include or Exclude where the field can be negated, then the values, each checked while picked
 /// (a search over them past 15). A list can run to tens of thousands of values (a large library's actors), which no
 /// form lays out in time, so at most `shownMost` of the values the search matches show, the picked ones always, and a
@@ -405,25 +444,12 @@ private struct ValuesPage: View {
     var body: some View {
         let selected = Edit.selectedFilterValues(filters: staged, field: field.filter)
         let excluded = Edit.isFilterExcluded(filters: staged, field: field.filter)
-        Section {
-            ChoiceRow(label: T.shared.libraries.all, selected: selected.isEmpty, id: "libraries.value.all") {
-                staged = staged.filter { $0.field != field.filter }
-            }
-            if field.supportsExclusion {
-                Picker(T.shared.libraries.filters, selection: Binding(
-                    get: { excluded },
-                    set: { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0) }
-                )) {
-                    Text(T.shared.libraries.advancedFilters.include).tag(false)
-                    Text(T.shared.libraries.advancedFilters.exclude).tag(true)
-                }
-                .horizontalSteps { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0 > 0) }
-                .accessibilityIdentifier("libraries.exclude")
-            }
-        }
+        ValueScopeSection(
+            field: field, title: T.shared.libraries.filters, staged: $staged, allId: "libraries.value.all", excludeId: "libraries.exclude"
+        )
         Section {
             if failed {
-                Button(T.shared.errors.unableToLoad(context: field.title)) { Task { await load() } }
+                Button(T.shared.errors.unableToLoad(context: field.title)) { failed = false }
                     .accessibilityIdentifier("libraries.values.retry")
             } else if let values {
                 if values.count > 15 {
@@ -451,7 +477,6 @@ private struct ValuesPage: View {
     }
 
     private func load() async {
-        failed = false
         // The Kotlin store and filter aren't Sendable; `filterValues` runs on the main thread, so they stay there.
         nonisolated(unsafe) let browse = browse
         nonisolated(unsafe) let field = field
@@ -631,7 +656,7 @@ struct FiltersPopover<Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let pageTitle {
-                    Button(T.shared.nav.back, systemImage: "chevron.backward", action: onBack)
+                    Button(T.shared.common.back, systemImage: "chevron.backward", action: onBack)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier(ids.back)

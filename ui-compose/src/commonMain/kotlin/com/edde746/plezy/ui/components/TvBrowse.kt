@@ -72,11 +72,12 @@ fun CyclingBackdrop(
     // when nothing comes in.
     var settled by remember { mutableStateOf<Artwork?>(null) }
     val fade = BackdropRotation.fadeMillis(reducedTier, reducedMotion)
-    val scope = rememberCoroutineScope()
     Box(modifier.background(fill)) {
         for (layer in listOfNotNull(settled, incoming.takeIf { it != settled })) {
             key(layer) {
                 val alpha = remember { Animatable(if (layer == settled) 1f else 0f) }
+                // The layer's own: one replaced while it fades in never settles.
+                val scope = rememberCoroutineScope()
                 // Nothing coming in: it fades out (and leaves); coming in again before it has, it fades back.
                 val goal = when (incoming) {
                     null -> 0f

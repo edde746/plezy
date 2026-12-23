@@ -625,9 +625,12 @@ internal class WatchTogether(
         } catch (e: Exception) {
             Log.w(TAG, e) { "could not open $copy" }
         }
-        if (!opening && !closed && player == null && partyState.connection == Connection.CONNECTED) {
-            notify(WatchNotice.OpenFailed)
+        // Still the room's file, and not open here: the room goes on without this player rather than waiting for it.
+        if (!opening && !closed && roomCopy(partyState)?.ref == copy && player?.adapter?.copy != copy && partyState.connection == Connection.CONNECTED) {
+            attached = false
             party?.detachPlayer()
+            notify(WatchNotice.OpenFailed)
+            publish()
         }
         return opening
     }

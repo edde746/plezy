@@ -53,7 +53,6 @@ struct BrowseTab: View {
                         sameCards: { ($0 as? BrowseUiState).map { current.hasSameCards(other: $0) } ?? false },
                         forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                         shape: current.shape,
-                        caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.captionsAlways,
                         // The collection's cards on Apple TV can't be an artist's circle (`PosterCell`).
                         reusesCells: current.grouping != .artists,
                         jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
@@ -170,7 +169,6 @@ struct PagedTab<Item: AnyObject>: View {
                     sameCards: { ($0 as? PagedGridUiState).map { current.hasSameCards(other: $0) } ?? false },
                     forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                     shape: current.shape,
-                    caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.shape == .square,
                     onMissing: { tab.ensureIndexLoaded(index: Int32($0)) },
                     onOpen: { store.open(cardId: $0.id) },
                     onMenu: { store.menu(cardId: $0.id) }
@@ -242,7 +240,6 @@ struct LibraryPagedGrid: View {
     let sameCards: (AnyObject) -> Bool
     let forEachCard: (@escaping (Int, MediaCardUi) -> Void) -> Void
     let shape: CardShape_
-    var caption = true
     /// Apple TV: the grid of cards is a `CardCollection`.
     var reusesCells = false
     var jump: GridJump?
@@ -296,7 +293,6 @@ struct LibraryPagedGrid: View {
     private func collectionGrid(list: Bool) -> some View {
         let appearance = app.appearance.state
         #if os(tvOS)
-        let captionRoom = true
         // The grid's own container has it.
         let identifier: String? = nil
         let underTop: ((Bool) -> Void)? = { collectionScrolled = $0 }
@@ -308,29 +304,27 @@ struct LibraryPagedGrid: View {
             Task { await FocusRestore.restore(focus, to: next, hold: 1, replacing: true) }
         }
         #else
-        let captionRoom = caption
         let identifier: String? = "libraries.grid"
         let underTop = scrolledUnderTop?.report
         let focusedGone: ((String) -> Void)? = nil
         #endif
         return GeometryReader { proxy in
             let layout = dimens.grid(width: proxy.size.width + trailingRoom - sides.horizontal, shape: shape, appearance: appearance)
-            let height = captionRoom ? cardHeight : layout.cell / CGFloat(shape.aspect)
             let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
             let outside = proxy.safeAreaInsets
             ZStack(alignment: .topLeading) {
-                if !list && captionRoom {
+                if !list {
                     BlankCard(shape: shape, width: layout.cell)
                         .gridCards(layout)
                         .fixedSize()
                         .hidden()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                 }
-                if list || height > 0 {
+                if list || cardHeight > 0 {
                     CardCollection(
                         model: collection, total: total, card: card, cardsToken: cardsToken, sameCards: sameCards,
-                        forEachCard: forEachCard, shape: shape, caption: caption, list: list,
-                        density: appearance.libraryDensity, cells: layout, cardHeight: height,
+                        forEachCard: forEachCard, shape: shape, list: list,
+                        density: appearance.libraryDensity, cells: layout, cardHeight: cardHeight,
                         margins: EdgeInsets(
                             top: dimens.focusRoom + 4, leading: sides.leading,
                             bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom
@@ -409,10 +403,7 @@ struct LibraryPagedGrid: View {
                     }
                 }
             }
-            .onAppear {
-                let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
-                onLayout(list ? 1 : layout.columns, rows)
-            }
+            .onChange(of: [list ? 1 : layout.columns, max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))], initial: true) { _, layout in onLayout(layout[0], layout[1]) }
         }
     }
 
@@ -499,7 +490,7 @@ struct LibraryPagedGrid: View {
                         #endif
                     } else {
                         PosterCard(
-                            card: item, shape: shape, width: layout.cell, caption: caption,
+                            card: item, shape: shape, width: layout.cell,
                             focus: CardFocus(binding: $cellFocus, key: item.id), onOpen: { open(item, at: index) }, onMenu: { onMenu(item) }
                         )
                     }

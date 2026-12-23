@@ -2004,16 +2004,13 @@ class MultiServerManagerTest {
     }
 
     @Test
-    fun disconnectingGivesTheClientsTwoSecondsToDrainAndShuttingDownFive() = runTest {
+    fun shutdownClosesTheClients() = runTest {
         val h = ManagerHarness(this)
-        val disconnected = h.addJellyfin("user-a")
-        h.manager.disconnectAll()
-        runCurrent()
-        assertEquals(listOf(2.seconds), disconnected.drains)
+        val client = h.addJellyfin("user-a")
 
-        val shutDown = h.addJellyfin("user-b")
         h.manager.shutdown()
-        assertEquals(listOf(5.seconds), shutDown.drains)
+
+        assertEquals(1, client.closed)
     }
 
     @Test

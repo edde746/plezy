@@ -10,6 +10,7 @@ import com.edde746.plezy.playback.PlaybackFailure
 import dev.edde746.mpv.engine.EngineState
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.SkipSegment
+import dev.edde746.mpv.engine.SkipSegments
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.DurationUnit
@@ -57,6 +58,9 @@ interface PlayerSession {
      * subtitle for the current file and carries the pick to the title's next files, as [onTrackSelected] does.
      */
     fun onSecondSubtitleSelected(id: Long?) {}
+
+    /** The subtitle shortcut hid the subtitles ([hidden]) or showed them again: no choice of track, none is kept. */
+    fun onSubtitlesHidden(hidden: Boolean) {}
 
     /**
      * The user picked [SessionInfo.moreSubtitles]' subtitle at [url]: the session adds it to the file and selects it
@@ -119,6 +123,9 @@ interface PlayerSession {
     /** The user changed the speed: kept for the title's scope. */
     fun onSpeedChanged(speed: Double) {}
 
+    /** The player is on its way out and only waits for the display: a live session opens nothing more. [close] follows. */
+    fun leaving() {}
+
     /**
      * Leaves the video (its last progress saved and reported stopped), releases the engine and ends the session; the
      * last reports complete in the background. The app calls it once, as the player closes.
@@ -130,6 +137,12 @@ interface PlayerSession {
      * ([pastCredits]). A live stream and a URL's video never finish.
      */
     fun finishesIfClosed(): Boolean = false
+
+    /** The intros, recaps and credits [state]'s chapters say there are, where the server has no markers ([SessionInfo.segments]). */
+    fun chapterSegments(state: EngineState): List<SkipSegment> = SkipSegments.of(state.chapters, state.durationSeconds)
+
+    /** A file is opening (its first frame not shown yet) and will play by itself. */
+    fun opensPlaying(): Boolean = false
 
     /**
      * The viewer answered [SessionInfo.choice] with its option [index]; null dismissed it (Back). The session takes

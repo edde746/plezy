@@ -117,7 +117,7 @@ class PlayerSheetsTest {
         onNodeWithText("HEVC").assertExists()
         state.value = failed
         onNodeWithText(T.messages.fileInfoNotAvailable).assertExists()
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.Back), commands) }
     }
 

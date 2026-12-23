@@ -51,6 +51,7 @@ import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.WatchedRule
+import com.edde746.plezy.model.flexBoolOrNull
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.withContextReleasingUntaken
 import io.ktor.client.HttpClient
@@ -213,9 +214,6 @@ class PlexClient internal constructor(
 
     override val cacheServerId: String get() = profileScopeId.value
 
-    @Volatile
-    override var isOfflineMode: Boolean = false
-
     /** Runs a member on [requests]: its caller resumes with the result. */
     internal suspend fun <T> onRequests(block: suspend CoroutineScope.() -> T): T = withContext(requests, block)
 
@@ -239,7 +237,7 @@ class PlexClient internal constructor(
         val session = state.authSession
         externalIds?.takeIf { it.first === session }?.let { return it.second }
         val context = captureRequestContext()
-        return ExternalIdLookup(scope, { cachedExternalIdsImpl(it, context) }, { isOfflineMode }) { itemIds ->
+        return ExternalIdLookup(scope, { cachedExternalIdsImpl(it, context) }) { itemIds ->
             onRequests { fetchExternalIdsImpl(itemIds, context) }
         }.also { externalIds = session to it }
     }
@@ -306,11 +304,6 @@ class PlexClient internal constructor(
     override fun close() {
         scope.cancel()
         http.close()
-    }
-
-    override suspend fun closeGracefully(drainTimeout: Duration) {
-        scope.cancel()
-        http.closeGracefully(drainTimeout)
     }
 
     // Requests.
@@ -469,15 +462,6 @@ class PlexClient internal constructor(
         HealthStatus.OFFLINE
     }
 
-    override suspend fun getMachineIdentifier(): String? = try {
-        onRequests { getWithFailover("/").data.mediaContainer()?.get("machineIdentifier").scalarString() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, e) { "Failed to get the machine identifier" }
-        null
-    }
-
     /**
      * Whether the server transcodes video: the root container's `transcoderVideo`, probed once (5 s) and cached for the
      * client's life. Unknown values and failures read as true (fail open).
@@ -618,13 +602,14 @@ class PlexClient internal constructor(
         itemId: String,
         position: Duration,
         duration: Duration?,
+        isPaused: Boolean,
         playSessionId: String?,
         playMethod: String?,
         liveStreamId: String?,
         mediaSourceId: String?,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
-    ) = onRequests { updateProgress(itemId, position, "playing", duration, playSessionId) }
+    ) = onRequests { updateProgress(itemId, position, if (isPaused) "paused" else "playing", duration, playSessionId) }
 
     override suspend fun reportPlaybackProgress(
         itemId: String,
@@ -678,8 +663,6 @@ class PlexClient internal constructor(
 
     override suspend fun resolveExternalPlayback(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, position: Duration?): ExternalPlaybackTarget? =
         onRequests { resolveExternalPlaybackImpl(item, mediaIndex, mediaSourceId, position) }
-
-    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = onRequests { fetchArtistAlbumsImpl(artist) }
 
     override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = onRequests { fetchArtistDiscographyImpl(artist) }
 
@@ -859,4 +842,4 @@ class PlexClient internal constructor(
 }
 
 /** The first `Metadata` object of a response's container. */
-internal fun MediaServerResponse.firstMetadata(): JsonObject? = data.mediaContainer()?.get("Metadata").firstObject()
+internal fun MediaServerResponse.firstMetadata(): JsonObject? = (data as? JsonObject).firstMetadata()

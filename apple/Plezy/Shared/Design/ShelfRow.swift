@@ -128,7 +128,7 @@ extension ShelfRow where Action == EmptyView, End == EmptyView {
     }
 }
 
-/// A hub (`HubUi`) as a shelf of its cards (`PosterCard`, `caption` as theirs), `hub.<id>` to accessibility. While the
+/// A hub (`HubUi`) as a shelf of its cards (`PosterCard`), `hub.<id>` to accessibility. While the
 /// hub has more than it shows (the server holds more, or its cards run past the row's edge), `onViewAll` opens its View all: a heading button (`hub.<id>.viewAll`, not on tvOS), and
 /// a card after the last (`hub.viewAll`) that the remote's or the keyboard's arrows and Tab reach: on tvOS, on the Mac,
 /// and on iPhone and iPad while a keyboard is connected (`KeyboardPresence`). The provider's count of the whole result set where it reports one ("347
@@ -137,7 +137,6 @@ extension ShelfRow where Action == EmptyView, End == EmptyView {
 /// `HubShelf.focusKey`.
 struct HubShelf: View {
     let hub: HubUi
-    var caption = true
     var focus: FocusState<String?>.Binding?
     var onOpen: ((MediaCardUi) -> Void)?
     var menu: ((MediaCardUi) -> [ItemMenuEntry])?
@@ -183,7 +182,7 @@ struct HubShelf: View {
             }
         } content: { card in
             PosterCard(
-                card: card, shape: hub.shape, caption: caption,
+                card: card, shape: hub.shape,
                 focus: focus.map { CardFocus(binding: $0, key: Self.focusKey(hub: hub, card: card)) },
                 onOpen: onOpen.map { open in { open(card) } }, menu: menu?(card) ?? [],
                 onMenu: onMenu.map { open in { open(card) } }

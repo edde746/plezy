@@ -388,7 +388,7 @@ class DownloadsController internal constructor(
             val rows = manager.getAllDownloads()
             val pinned = manager.getAllPinnedMetadata(activeProfileId)
             for (row in rows) {
-                downloadsMap[row.global_key] = row.toProgress()
+                downloadsMap[row.global_key] = manager.progressOf(row)
                 artworkPaths[row.global_key] = row.thumb_path
                 downloadLibraries[row.global_key] = LibraryStamp(row.library_id, row.library_title)
                 if (owns(row.global_key)) hydrateDownloadMetadata(row.global_key, pinned)
@@ -404,16 +404,6 @@ class DownloadsController internal constructor(
             Log.e(TAG, e) { "Failed to load persisted downloads" }
         }
     }
-
-    private fun Downloaded_media.toProgress() = DownloadProgress(
-        globalKey = global_key,
-        status = DownloadedMediaStatus.of(status) ?: DownloadedMediaStatus.FAILED,
-        progress = progress.toInt(),
-        downloadedBytes = downloaded_bytes,
-        totalBytes = total_bytes ?: 0,
-        errorMessage = error_message,
-        downloadedAt = downloaded_at,
-    )
 
     private suspend fun applyOfflineWatchOverlay(expectedProfileGeneration: Int? = null) {
         metadataStore.hydrateOfflineWatchOverlay(
@@ -946,30 +936,18 @@ class DownloadsController internal constructor(
 
     /**
      * A container's progress over the leaves the profile queued under it (5 of a 50-episode show reach 100% at 5/5):
-     * completed when all are, partial when some are and none is moving, else downloading, queued, failed. The percent
-     * averages the leaves (completed = 100) and stays below 100 until every leaf completes.
+     * its status is [determineDownloadAggregateStatus]'s. The percent averages the leaves (completed = 100) and stays
+     * below 100 until every leaf completes.
      */
     private fun aggregateProgress(serverId: ServerId, id: String, leaves: List<DownloadProgress>, music: Boolean): DownloadProgress? {
         val total = leaves.size
         if (total == 0) return null
-        val counts = leaves.groupingBy { it.status }.eachCount()
-        val completedCount = counts[DownloadedMediaStatus.COMPLETED] ?: 0
-        val downloading = counts[DownloadedMediaStatus.DOWNLOADING] ?: 0
-        val queued = counts[DownloadedMediaStatus.QUEUED] ?: 0
-        val failed = counts[DownloadedMediaStatus.FAILED] ?: 0
-        val status = when {
-            completedCount == total -> DownloadedMediaStatus.COMPLETED
-            completedCount > 0 && downloading == 0 && queued == 0 -> DownloadedMediaStatus.PARTIAL
-            downloading > 0 -> DownloadedMediaStatus.DOWNLOADING
-            queued > 0 -> DownloadedMediaStatus.QUEUED
-            failed > 0 -> DownloadedMediaStatus.FAILED
-            else -> return null
-        }
+        val completedCount = leaves.count { it.status == DownloadedMediaStatus.COMPLETED }
         val summed = leaves.sumOf { if (it.status == DownloadedMediaStatus.COMPLETED) 100 else it.progress }
         val raw = (summed.toDouble() / total).roundToInt()
         return DownloadProgress(
             globalKey = buildGlobalKey(serverId, id),
-            status = status,
+            status = determineDownloadAggregateStatus(leaves.map { it.status }),
             progress = if (completedCount == total) 100 else raw.coerceAtMost(99),
             currentFile = "$completedCount/$total ${if (music) "tracks" else "episodes"}",
         )
@@ -989,6 +967,17 @@ class DownloadsController internal constructor(
             MediaKind.ARTIST -> getAggregateProgressForArtist(serverId, id)
             else -> null
         }
+    }
+
+    /**
+     * The owned downloads at one of [statuses] that [globalKey] stands for: itself, or those under a show, season,
+     * album or artist.
+     */
+    fun leafKeys(globalKey: String, vararg statuses: DownloadedMediaStatus): List<String> {
+        if (globalKey in downloadsMap) return listOf(globalKey).filter { owns(it) && downloadsMap[it]?.status in statuses }
+        val (serverId, id) = parseGlobalKey(globalKey) ?: return emptyList()
+        return leafDownloads(serverId, grandparentId = id).ifEmpty { leafDownloads(serverId, parentId = id) }
+            .filter { it.status in statuses }.map { it.globalKey }
     }
 
     fun isDownloaded(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.COMPLETED
@@ -1024,7 +1013,8 @@ class DownloadsController internal constructor(
 
     // region queueing
 
-    private suspend fun ensureNotCellularBlocked() {
+    /** Throws [CellularDownloadBlockedException] when Wi-Fi-only blocks a download now. */
+    suspend fun ensureNotCellularBlocked() {
         if (manager.shouldBlockDownloadOnCellularWith(connectivity())) throw CellularDownloadBlockedException()
     }
 
@@ -1393,23 +1383,32 @@ class DownloadsController internal constructor(
     suspend fun resumeDownload(globalKey: String, client: MediaBackend) =
         whenOwnedIn(globalKey, setOf(DownloadedMediaStatus.PAUSED)) { manager.resumeDownload(globalKey, client) }
 
-    /** Retries a failed download; a repeat call while the retry is in flight does nothing. */
-    suspend fun retryDownload(globalKey: String, client: MediaBackend) {
-        if (!retryingKeys.add(globalKey)) return
+    /**
+     * Retries a failed or cancelled download, or one waiting for its server; whether it did. A repeat call while the
+     * retry is in flight does nothing.
+     */
+    suspend fun retryDownload(globalKey: String, client: MediaBackend): Boolean {
+        if (!owns(globalKey) || !retryingKeys.add(globalKey)) return false
         try {
-            whenOwnedIn(globalKey, setOf(DownloadedMediaStatus.FAILED)) { retryOnManager(globalKey, client) }
+            val download = downloadsMap[globalKey] ?: return false
+            if (!download.waitingForServer && download.status != DownloadedMediaStatus.FAILED && download.status != DownloadedMediaStatus.CANCELLED) return false
+            retryOnManager(globalKey, client)
+            return true
         } finally {
             retryingKeys -= globalKey
         }
     }
 
+    /** How many downloads [retryDownloads] retried, and how many it couldn't because their server has no client. */
+    data class RetryResult(val retried: Int, val unreachable: Int)
+
     /**
-     * Retries the failed downloads among [globalKeys] one at a time, in order. A key whose server [clientFor] cannot
-     * resolve stays failed; one key's error does not stop the rest; a profile switch does. Returns how many stayed
-     * failed because their server has no client.
+     * Retries [globalKeys] ([retryDownload]) one at a time, in order. A key whose server [clientFor] cannot resolve
+     * stays as it is; one key's error does not stop the rest; a profile switch does.
      */
-    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?): Int {
+    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?): RetryResult {
         val generation = profileGeneration
+        var retried = 0
         var unreachable = 0
         for (globalKey in globalKeys.toList()) {
             if (disposed || generation != profileGeneration) break
@@ -1419,14 +1418,14 @@ class DownloadsController internal constructor(
                 continue
             }
             try {
-                retryDownload(globalKey, client)
+                if (retryDownload(globalKey, client)) retried++
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Failed to retry download $globalKey" }
             }
         }
-        return unreachable
+        return RetryResult(retried, unreachable)
     }
 
     /** Cancels a download: another owner's copy only loses this profile's ownership, the last owner's is removed. */

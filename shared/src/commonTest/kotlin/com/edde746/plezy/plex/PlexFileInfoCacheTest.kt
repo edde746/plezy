@@ -102,20 +102,6 @@ class PlexFileInfoCacheTest {
     }
 
     @Test
-    fun `offline keeps the lean row rather than failing`() = runTest {
-        store.put(scopeA.value, endpoint, json(lean))
-        val requests = mutableListOf<HttpRequestData>()
-        val client = recordingClient(requests)
-        client.isOfflineMode = true
-
-        val part = client.getFileInfo(movie)!!.versions.single().parts.single()
-
-        assertTrue(requests.isEmpty())
-        assertEquals("/media/movie.mkv", part.filePath)
-        assertTrue(part.streams.isEmpty())
-    }
-
-    @Test
     fun `a failed refetch falls back to the lean row`() = runTest {
         store.put(scopeA.value, endpoint, json(lean))
         val requests = mutableListOf<HttpRequestData>()

@@ -10,16 +10,6 @@ import AppKit
 /// opens; Theme → Light repainting the app's background; Library Density changing the Libraries grid's cards. On
 /// Apple TV everything goes through the remote, and focus comes back to the hub row that opened a page.
 final class SettingsTourTests: PlezyUITestCase {
-    /// The test server: the Mac reaches it through a loopback tunnel, the simulators over the network.
-    private var server: String {
-        if let given = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"], !given.isEmpty { return given }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     private var platform: String {
         #if os(macOS)
         "mac"
@@ -38,7 +28,7 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Starts a session on `destination` in `theme` and waits for `screen`.
     private func open(_ destination: String, screen: String, theme: String = "dark") {
-        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-open", destination, "--dev-server", server])
+        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-open", destination, "--dev-server", Self.testServer])
         require(screen, timeout: 90, "the \(destination) screen")
         // The first frames fade in: the shots and pixel reads that follow have no element to wait on.
         Thread.sleep(forTimeInterval: 2)
@@ -181,12 +171,12 @@ final class SettingsTourTests: PlezyUITestCase {
     /// profile card, no rows arriving above them), Manage Libraries among them from the start.
     func testHubRowsKeepTheirPlacesWhileTheSessionLoads() throws {
         let data = ["--dev-data", "hubrows\(Int(Date().timeIntervalSince1970))"]
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.row.general", timeout: 90, "the first launch's hub")
         // Its sign-in made the profile and stored its connection.
         sleep(8)
         app.terminate()
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.screen", timeout: 90, "the settings screen")
         let ids: Set<String> = ["settings.profile.switch", "settings.row.general", "settings.row.manage_libraries", "settings.row.services",
                                 "settings.row.add_connection", "settings.row.profiles", "settings.row.account_preferences", "settings.row.logout"]
@@ -249,7 +239,7 @@ final class SettingsTourTests: PlezyUITestCase {
     /// App Store's iPhone, iPad and Apple TV builds (the test build's flavor; Apple TV in every build) sell the perks,
     /// so the Supporter tile leads the hub; the Mac's DMG gives them free and links to donations instead.
     func testSupporterTileFollowsTheBuild() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", server, "--dev-supporter", "build"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", Self.testServer, "--dev-supporter", "build"])
         require("settings.screen", timeout: 90, "the settings screen")
         let general = require("settings.row.general", "the hub's General row")
         // The hidden tile must not turn up while the hub settles.
@@ -268,7 +258,7 @@ final class SettingsTourTests: PlezyUITestCase {
     /// In a build that sells it (`--dev-supporter iap`), the hub's top tile names the purchase, the Theme & Icon Pack,
     /// and opens its sheet.
     func testSupporterTileOpensTheThemeAndIconPack() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", server, "--dev-supporter", "iap"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", Self.testServer, "--dev-supporter", "iap"])
         require("settings.screen", timeout: 90, "the settings screen")
         let tile = require("settings.supporter", "the hub's Supporter tile")
         _ = waitUntil(5) { tile.label.contains("Theme & Icon Pack") }
@@ -320,7 +310,7 @@ final class SettingsTourTests: PlezyUITestCase {
         ]
         for (language, value) in immediate.sorted(by: { $0.key < $1.key }) {
             launchDev(settings: ["theme_mode=dark"], languages: [language], arguments: [
-                "--dev-open", "settings", "--dev-server", server, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
+                "--dev-open", "settings", "--dev-server", Self.testServer, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
             ])
             require("settings.screen", timeout: 90, "the settings screen in \(language)")
             let playback = reveal("settings.row.playback")
@@ -446,7 +436,75 @@ final class SettingsTourTests: PlezyUITestCase {
     }
     #endif
 
+    /// Manage libraries opened while the server still owes its libraries shows a spinner, not an empty page.
+    func testManageLibrariesShowsASpinnerWhileItsLibrariesLoad() throws {
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy in front of the server")
+        }
+        addTeardownBlock { proxy.stop() }
+        let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))"]
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries", "--dev-server", proxy.server(for: Self.testServer)])
+        // Its sign-in made the profile and stored its connection.
+        require("libraries.grid", timeout: 90, "the first launch's library")
+        app.terminate()
+        proxy.hold(everyPathContaining: "Views")
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "Settings")
+        #if os(tvOS)
+        XCTAssertTrue(focus("settings.row.manage_libraries"), "Manage libraries focused")
+        XCUIRemote.shared.press(.select)
+        #else
+        press(reveal("settings.row.manage_libraries"))
+        #endif
+        require("settings.page.manage_libraries", "Manage libraries")
+        let page = element("settings.page.manage_libraries")
+        let spins = waitUntil(5) { page.activityIndicators.firstMatch.exists || page.progressIndicators.firstMatch.exists }
+        shot("\(platform) settings manage libraries loading")
+        XCTAssertTrue(spins, "a spinner while the libraries load")
+    }
+
     #if !os(tvOS)
+    /// A burst of keys into mpv.conf's editor arrives whole, whatever the store echoes meanwhile.
+    func testMpvEditorKeepsABurstOfKeys() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        let editor = require("settings.mpv.text", "mpv.conf's editor")
+        press(editor)
+        let typed = String(repeating: "cache-secs=120 demuxer-max-bytes=64MiB ", count: 4)
+        editor.typeText(typed)
+        _ = waitUntil(5) { editor.value as? String == typed }
+        XCTAssertEqual(editor.value as? String, typed, "the editor keeps every key")
+    }
+
+    #if os(macOS)
+    /// A letter typed and deleted in a burst, then a preset of that very letter loaded: the editor shows the preset.
+    func testMpvEditorShowsAPresetLikeADeletedEdit() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        // The text view, not the empty editor's placeholder, which has its identifier.
+        let editor = app.textViews["settings.mpv.text"]
+        if !editor.exists(within: 20) { return fail("no mpv.conf editor") }
+        press(editor)
+        editor.typeText("a")
+        let save = require("settings.mpv.savePreset", "Save as Preset")
+        XCTAssertTrue(waitUntil(5) { save.isEnabled }, "Save as Preset takes a press")
+        press(save)
+        require("settings.text.field", "the preset's name").typeText("Letter")
+        press(element("settings.text.save"))
+        let preset = require("settings.mpv.preset.0", "the preset")
+        press(editor)
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(waitUntil(5) { !save.isEnabled }, "the editor is empty")
+        // Bursts: the letter and its deletion may reach the page as one change.
+        for _ in 0..<5 { editor.typeText("a" + XCUIKeyboardKey.delete.rawValue) }
+        press(preset)
+        _ = waitUntil(5) { editor.value as? String == "a" }
+        XCTAssertEqual(editor.value as? String, "a", "the editor shows the loaded preset")
+    }
+    #endif
+
     /// Every page with values, shot a screen at a time from its top to its foot: where each row's value sits beside
     /// its title and where it goes under it.
     func testEveryPageScrolledThrough() {
@@ -679,7 +737,7 @@ final class SettingsTourTests: PlezyUITestCase {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPhone has no sidebar") }
         turn(to: .landscapeLeft)
         #endif
-        launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", Self.testServer])
         require("home.screen", timeout: 90, "Home")
         let library = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nav.library.'")).firstMatch
         XCTAssertTrue(hittable(library, within: 20), "the sidebar shows from the start")

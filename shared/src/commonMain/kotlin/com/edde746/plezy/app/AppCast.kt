@@ -18,6 +18,9 @@ import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.connectCast
 import com.edde746.plezy.cast.ServerLimits
 import com.edde746.plezy.cast.CastDiscovery
+import com.edde746.plezy.livetv.inChannelOrder
+import com.edde746.plezy.livetv.liveTvEntryChannels
+import com.edde746.plezy.livetv.liveTvServerEntries
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
 import dev.edde746.mpv.engine.TrackKind
@@ -55,7 +58,6 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlaybackMode
 import com.edde746.plezy.presentation.player.PlaybackStatus
-import com.edde746.plezy.presentation.player.PlayerStore
 import com.edde746.plezy.presentation.player.PlayerUiState
 import com.edde746.plezy.presentation.player.TimelineState
 import com.edde746.plezy.servers.LiveTvServerEntry
@@ -305,13 +307,13 @@ internal class AppCast(
                             strictMediaSelection = item.strict,
                             startPosition = item.startMs?.milliseconds,
                         )
-                        playbacks.play(request, server)
+                        playbacks.play(request, server, bySender = true)
                         followVideo(request, server, senderName)
                     }
                     is CastItem.Live -> {
                         setMusicServer(null)
                         val request = liveRequest(item, server)
-                        playbacks.play(request)
+                        playbacks.play(request, bySender = true)
                         followVideo(request, null, senderName)
                     }
                     is CastItem.Music -> playMusic(item, server, senderName)
@@ -322,18 +324,18 @@ internal class AppCast(
         }
 
         private suspend fun liveRequest(item: CastItem.Live, server: MediaBackend): PlayRequest.Live {
-            val entry = LiveTvServerEntry(server.serverId, item.dvrKey, item.lineup)
-            val liveServers = object : LiveTvServers {
-                override val entries: List<LiveTvServerEntry> = listOf(entry)
-
-                override fun client(serverId: ServerId): MediaBackend? = server.takeIf { it.serverId == serverId }
-            }
-            val channels = try {
-                server.liveTv.fetchChannels(item.lineup).map { it.copy(serverId = server.serverId.value, liveDvrKey = item.dvrKey) }
+            val (entry, channels) = try {
+                val entry = checkNotNull(liveTvServerEntries(server).firstOrNull { it.dvrKey == item.dvrKey }) { "No DVR ${item.dvrKey}" }
+                entry to liveTvEntryChannels(server, entry).inChannelOrder()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "Couldn't list the channels", e)
+            }
+            val liveServers = object : LiveTvServers {
+                override val entries: List<LiveTvServerEntry> = listOf(entry)
+
+                override fun client(serverId: ServerId): MediaBackend? = server.takeIf { it.serverId == serverId }
             }
             val channel = channels.firstOrNull { it.key == item.channelKey }
                 ?: throw CastLoadException(CastFailure.PLAYBACK_FAILED, "No channel ${item.channelKey}")
@@ -472,12 +474,12 @@ internal class AppCast(
 
         override fun control(command: CastCommand) {
             val active = video?.takeIf { playbacks.active.value === it }
-            if (active != null) return videoControl(active.store, command)
+            if (active != null) return videoControl(active, command)
             if (musicRevision != null) scope.launch { musicControl(command) }
         }
 
-        private fun videoControl(store: PlayerStore, command: CastCommand) {
-            val ui = store.state.value
+        private fun videoControl(active: ActivePlayback, command: CastCommand) {
+            val ui = active.store.state.value
             val dispatched = when (command) {
                 CastCommand.TogglePause -> PlayerCommand.TogglePause
                 is CastCommand.SeekTo -> PlayerCommand.SeekTo(command.ms / 1000.0)
@@ -497,7 +499,8 @@ internal class AppCast(
                 is CastCommand.Volume -> PlayerCommand.SetVolume(command.percent.toDouble())
             }
             if (dispatched == null) return Log.w(TAG) { "No player command for $command" }
-            store.dispatch(dispatched)
+            active.lifecycle.onAsked(dispatched)
+            active.store.dispatch(dispatched)
         }
 
         private suspend fun musicControl(command: CastCommand) {

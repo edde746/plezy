@@ -7,8 +7,8 @@ import com.edde746.plezy.catalog.flexibleInt
 import com.edde746.plezy.catalog.flexibleLong
 import com.edde746.plezy.catalog.obj
 import com.edde746.plezy.catalog.objects
-import com.edde746.plezy.catalog.putIfNotNull
 import com.edde746.plezy.catalog.string
+import com.edde746.plezy.model.putOpt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -50,12 +50,12 @@ internal data class SimklIds(
 
     /** The mutation body's id block: present ids only, without [slug]. */
     fun toJson(): JsonObject = buildJsonObject {
-        putIfNotNull("simkl", simkl)
-        putIfNotNull("imdb", imdb)
-        putIfNotNull("tmdb", tmdb)
-        putIfNotNull("tvdb", tvdb)
-        putIfNotNull("mal", mal)
-        putIfNotNull("anilist", anilist)
+        putOpt("simkl", simkl)
+        putOpt("imdb", imdb)
+        putOpt("tmdb", tmdb)
+        putOpt("tvdb", tvdb)
+        putOpt("mal", mal)
+        putOpt("anilist", anilist)
     }
 
     companion object {

@@ -25,6 +25,7 @@ import com.edde746.plezy.livetv.SubscriptionTemplate
 import com.edde746.plezy.livetv.favoriteChannelFromJson
 import com.edde746.plezy.livetv.toJson
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.objectList
 import com.edde746.plezy.model.parseFlexibleJsonList
 import com.edde746.plezy.strings.T
 import kotlin.time.Instant
@@ -154,7 +155,7 @@ internal class PlexLiveTvSupport(
     /** `server://{machineId}/{provider}` for the first provider serving [lineup]. */
     override suspend fun buildFavoriteChannelSource(lineup: String?): String {
         val provider = providersForLineup(lineup).firstOrNull()?.identifier ?: DEFAULT_EPG_PROVIDER
-        return "server://${client.config.machineIdentifier ?: client.serverId.value}/$provider"
+        return "server://${client.serverId.value}/$provider"
     }
 
     /** The plex.tv user's list (each Home user has their own): the client identifier is shared by every account on the device. */
@@ -283,9 +284,11 @@ internal class PlexLiveTvSupport(
         ).containerRows("MediaSubscription").map(MediaSubscription::fromJson)
     }
 
-    /** Every provider's `/{provider}/hubs/discover` hubs with at least one item. A provider that fails contributes nothing. */
+    /** Every provider's `/{provider}/hubs/discover` hubs with at least one item. A provider that fails contributes nothing; all failing throws. */
     override suspend fun fetchHubs(count: Int): List<LiveTvHub> = client.onRequests {
         val hubs = mutableListOf<LiveTvHub>()
+        var answered = false
+        var failure: Exception? = null
         for (provider in client.providers.epg) {
             try {
                 val response = client.getWithFailover(
@@ -293,12 +296,15 @@ internal class PlexLiveTvSupport(
                     mapOf("count" to count, "includeStations" to 1, "includeRecentChannels" to 1, "includeMeta" to 1, "includeExternalMetadata" to 1),
                 )
                 response.containerRows("Hub").mapNotNullTo(hubs) { parseHub(it, provider.identifier) }
+                answered = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Failed to get live TV hubs from ${provider.identifier}" }
+                failure = e
             }
         }
+        failure?.let { if (!answered) throw it }
         hubs
     }
 

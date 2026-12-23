@@ -1,9 +1,8 @@
 import XCTest
 
-/// Subtitles draw over the picture at their cues' times, as the video plays with the controls down. Signed in with
-/// `PLEZY_SERVER` (`--dev-server`'s `<kind>=<user>:<password>@<url>`), the two test-pattern films each name: their
-/// picture (16:9, a dark grey ground) leaves its top tenth and bottom fifth empty, so whatever shows there is a
-/// subtitle.
+/// Subtitles draw over the picture at their cues' times, as the video plays with the controls down. On the test server,
+/// the two test-pattern films each name: their picture (16:9, a dark grey ground) leaves its top tenth and bottom fifth
+/// empty, so whatever shows there is a subtitle.
 /// - `PLEZY_ASS_PLAY` (`--dev-play`'s `<server>:<item>`): a styled ASS track, on by default, whose second event is a
 ///   bold yellow sign at the top from 0:04 to 0:07 and whose fourth sits on a blue box at the bottom from 0:10 to 0:13.
 /// - `PLEZY_FORCED_PLAY`: SRT tracks in three languages and a forced English one, the default, with two cues: 0:05 to
@@ -57,8 +56,8 @@ final class SubtitleTests: PlezyUITestCase {
     /// (failed) when no frame comes.
     private func play(_ variable: String, until end: Double, settings: [String] = [], cover: Bool = false) throws -> [Sample]? {
         let env = ProcessInfo.processInfo.environment
-        guard let server = env["PLEZY_SERVER"], let play = env[variable]?.removingPercentEncoding else {
-            throw XCTSkip("PLEZY_SERVER and \(variable) name the server and the item to play")
+        guard let play = env[variable]?.removingPercentEncoding else {
+            throw XCTSkip("\(variable) names the item to play")
         }
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .phone {
@@ -66,7 +65,7 @@ final class SubtitleTests: PlezyUITestCase {
             addTeardownBlock { self.turn(to: .portrait) }
         }
         #endif
-        launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-play", play])
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-play", play])
         let frame = require("player.video", timeout: 90, "the player opening on \(play)").frame
         if !waitUntil(30, { self.state("firstFrame") == "true" }) {
             fail("no first frame on \(play): \(stateReading)")

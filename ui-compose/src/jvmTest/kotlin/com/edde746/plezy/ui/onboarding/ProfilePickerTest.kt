@@ -98,13 +98,13 @@ class ProfilePickerTest {
         var backs = 0
         screen(state = { state.copy(required = required) }, back = { backs++ })
         onNode(hasText(T.profiles.whosWatching)).assertExists()
-        onAllNodes(hasContentDescription(T.nav.back)).assertCountEquals(0)
+        onAllNodes(hasContentDescription(T.common.back)).assertCountEquals(0)
 
         required = false
         waitForIdle()
         onNode(hasText(T.screens.switchProfile)).assertExists()
         onAllNodes(hasText(T.profiles.whosWatching)).assertCountEquals(0)
-        onNode(hasContentDescription(T.nav.back) and hasClickAction()).performClick()
+        onNode(hasContentDescription(T.common.back) and hasClickAction()).performClick()
         assertEquals(1, backs)
         for (name in listOf(MAESTRO, GUEST)) onNode(tile(name)).assertExists()
     }

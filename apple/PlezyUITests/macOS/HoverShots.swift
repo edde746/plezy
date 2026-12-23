@@ -4,14 +4,8 @@ import XCTest
 /// library in the header row, a sidebar row, then over Maestro Show's detail its Play and a season's chip. Each is shot
 /// with the pointer still on it, beside the header row at rest; and the menu bar's View menu open.
 final class HoverShots: PlezyUITestCase {
-    // The Mac runs reach the test servers through loopback tunnels: the local network needs a prompt answered.
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://127.0.0.1:28096" : value
-    }
-
     func testPointerOverControls() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         let steps = LibrarySteps(test: self)
         steps.pickLibrary("Movies")
@@ -40,7 +34,7 @@ final class HoverShots: PlezyUITestCase {
 
     /// The menu bar's View menu open over Home.
     func testViewMenu() {
-        launchDev(arguments: ["--dev-server", Self.server])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         app.menuBars.menuBarItems["View"].click()
         sleep(1)

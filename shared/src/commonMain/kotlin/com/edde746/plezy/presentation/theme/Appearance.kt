@@ -33,7 +33,6 @@ data class AppearanceSettings(
     val libraryDensity: Int = 3,
     val viewMode: ViewMode = ViewMode.GRID,
     val episodePosterMode: EpisodePosterMode = EpisodePosterMode.EPISODE_THUMBNAIL,
-    val tvFullCardLayout: Boolean = false,
     val focusGlow: Boolean = true,
     val showHeroSection: Boolean = true,
     val visualEffects: VisualEffects = VisualEffects.AUTO,
@@ -44,8 +43,8 @@ data class AppearanceSettings(
         private val SETTINGS = listOf(
             AppSettings.themeMode, AppSettings.customThemePalette, AppSettings.forceTvMode, AppSettings.showNavBarLabels,
             AppSettings.alwaysKeepSidebarOpen, AppSettings.showExploreTab, AppSettings.startupSection, AppSettings.gridSpacing,
-            AppSettings.libraryDensity, AppSettings.viewMode, AppSettings.episodePosterMode, AppSettings.tvFullCardLayout,
-            AppSettings.focusGlow, AppSettings.showHeroSection, AppSettings.visualEffects, AppSettings.automotiveUiScale,
+            AppSettings.libraryDensity, AppSettings.viewMode, AppSettings.episodePosterMode, AppSettings.focusGlow,
+            AppSettings.showHeroSection, AppSettings.visualEffects, AppSettings.automotiveUiScale,
         )
 
         /** The stored settings now and after every change. */
@@ -67,11 +66,10 @@ data class AppearanceSettings(
             libraryDensity = values[8] as Int,
             viewMode = values[9] as ViewMode,
             episodePosterMode = values[10] as EpisodePosterMode,
-            tvFullCardLayout = values[11] as Boolean,
-            focusGlow = values[12] as Boolean,
-            showHeroSection = values[13] as Boolean,
-            visualEffects = values[14] as VisualEffects,
-            automotiveUiScale = values[15] as Double?,
+            focusGlow = values[11] as Boolean,
+            showHeroSection = values[12] as Boolean,
+            visualEffects = values[13] as VisualEffects,
+            automotiveUiScale = values[14] as Double?,
         )
     }
 }
@@ -88,7 +86,6 @@ data class Appearance(
     val viewMode: ViewMode,
     /** Episodes show their own 16:9 thumbnail, not their series' or season's poster. */
     val episodeThumbnails: Boolean,
-    val tvFullCardLayout: Boolean,
     val focusGlow: Boolean,
     val showHeroSection: Boolean,
     val showNavBarLabels: Boolean,
@@ -120,7 +117,6 @@ data class Appearance(
                 libraryDensity = settings.libraryDensity.coerceIn(1, 5),
                 viewMode = settings.viewMode,
                 episodeThumbnails = settings.episodePosterMode == EpisodePosterMode.EPISODE_THUMBNAIL,
-                tvFullCardLayout = settings.tvFullCardLayout,
                 focusGlow = settings.focusGlow,
                 showHeroSection = settings.showHeroSection,
                 showNavBarLabels = settings.showNavBarLabels,

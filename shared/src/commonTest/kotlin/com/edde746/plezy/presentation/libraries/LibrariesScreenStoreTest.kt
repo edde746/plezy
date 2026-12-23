@@ -36,14 +36,20 @@ import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.browse.activationOf
 import com.edde746.plezy.presentation.MainProbe
+import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
@@ -73,6 +79,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.merge
 
 /** The Libraries screen over [list] on one Jellyfin server, [backend]. */
 private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
@@ -112,6 +119,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         clientFor = { if (connected(it)) backend else null },
         libraryEvents = events,
         watchStates = MutableSharedFlow(),
+        watchState = null,
         deletions = MutableSharedFlow(),
         removals = MutableSharedFlow(),
         refreshes = MutableSharedFlow(),
@@ -134,17 +142,24 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     )
 
     val watchStates = MutableSharedFlow<WatchStateEvent>(extraBufferCapacity = 16)
+    val deletionNotifier = DeletionNotifier()
     val deletions = MutableSharedFlow<DeletionEvent>(extraBufferCapacity = 16)
+    val removals = RemovalNotifier()
+    var options = CardOptions()
+    val marks = WatchStateNotifier()
     val refreshes = MutableSharedFlow<LibraryRefreshType>(extraBufferCapacity = 16)
     val errors = mutableListOf<String>()
 
     fun context(library: MediaLibrary, client: MediaBackend = backend) = LibraryTabContext(
         library,
-        client,
+        { client },
         libraries,
         events,
         watchStates = watchStates,
-        deletions = deletions,
+        watchState = WatchStateStore(marks, test.backgroundScope),
+        deletions = merge(deletions, deletionNotifier.events),
+        removals = removals.events,
+        cardOptions = { options },
         refreshes = refreshes,
         visible = { visible.value },
         timeSource = test.testScheduler.timeSource,
@@ -1253,6 +1268,8 @@ class LibraryBrowseStoreTest {
         settle()
         assertEquals(listOf<Pair<String?, Int?>>("a" to 3, "c" to 5, "d" to 1), ids(), "later items move down")
 
+        val left = mutableMapOf("c" to 4, "a" to 0)
+        h.backend.items = { id -> mediaItem(id, MediaKind.SHOW).copy(leafCount = left.getValue(id)) }
         h.deletions.emit(DeletionEvent("ep", ServerId("s1"), listOf("season", "c"), MediaKind.EPISODE, origin = DeletionOrigin.SERVER_PUSH))
         settle()
         assertEquals(listOf<Pair<String?, Int?>>("a" to 3, "c" to 4, "d" to 1), ids())
@@ -1261,6 +1278,85 @@ class LibraryBrowseStoreTest {
         settle()
         assertEquals(listOf<Pair<String?, Int?>>("c" to 4, "d" to 1), ids(), "a parent left with no episodes goes")
         assertEquals(2, store.state.value.total)
+    }
+
+    @Test
+    fun aDeletedShowTakesItsEpisodesOutOfTheGrid() = runTest {
+        val h = Harness(this, listOf(shows)).start()
+        fun episode(id: String, show: String) = mediaItem(id, MediaKind.EPISODE).copy(parentId = "$show-1", grandparentId = show)
+        h.backend.pageItems = listOf(episode("a1", "a"), episode("b1", "b"), episode("a2", "a"), episode("b2", "b"))
+        val store = browse(h, shows)
+
+        h.deletions.emit(DeletionEvent("a", ServerId("s1"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        settle()
+
+        assertEquals(listOf("b1", "b2"), (0 until store.state.value.total).map { store.item(store.state.value.cards.getValue(it).id)?.id })
+    }
+
+    @Test
+    fun deletingAnEpisodeHereCountsItsShowDownOnce() = runTest {
+        val h = Harness(this, listOf(shows)).start()
+        h.backend.pageItems = listOf(mediaItem("a", MediaKind.SHOW).copy(leafCount = 2))
+        val store = browse(h, shows)
+        val episode = mediaItem("ep", MediaKind.EPISODE).copy(parentId = "season", grandparentId = "a")
+
+        fun leaves() = store.item(store.state.value.cards.getValue(0).id)?.leafCount
+
+        h.removals.remove(episode, RemovedFrom.Server) { true }
+        settle()
+        assertEquals(1, leaves(), "at once")
+
+        // Deleting the watched one leaves an unwatched show: the server knows.
+        h.backend.items = { mediaItem("a", MediaKind.SHOW).copy(leafCount = 1, viewedLeafCount = 0) }
+        h.deletionNotifier.notifyDeletedItem(episode)
+        settle()
+        assertEquals(1, leaves())
+        assertEquals(false, store.item(store.state.value.cards.getValue(0).id)?.isWatched)
+    }
+
+    @Test
+    fun aFolderRowShowsAWatchedMarkMadeAnywhere() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val item = mediaItem("a")
+        h.backend.rootFolders = listOf(item)
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        h.marks.notifyWatched(item, true)
+        settle()
+        assertEquals(true, store.folders!!.state.rows.single().watched)
+    }
+
+    @Test
+    fun aFolderRowFollowsTheCardsRuleForTheWatchedMark() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val watched = mediaItem("seen").copy(viewCount = 1)
+        h.backend.rootFolders = listOf(watched, watched.copy(id = "again", viewOffsetMs = 60_000, durationMs = 600_000), mediaItem("song", MediaKind.TRACK).copy(viewCount = 1))
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        fun marks() = store.folders!!.state.rows.map { it.watched }
+        assertEquals(listOf(true, false, false), marks())
+
+        h.options = CardOptions(showWatchedIndicators = false)
+        store.refreshCards()
+        assertEquals(listOf(false, false, false), marks())
+    }
+
+    @Test
+    fun aLibraryWhoseServerReconnectedLoadsFromItsNewClient() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        var client: MediaBackend? = null
+        val context = h.context(movies)
+        val store = LibraryBrowseStore(LibraryTabContext(context.library, { client }, context.libraries, context.libraryEvents), backgroundScope, h.prefs, canGroupByFolders = false)
+        store.reload()
+        settle()
+        assertEquals(LoadState.ERROR, store.state.value.load)
+        h.backend.pageItems = listOf(mediaItem("a"))
+        client = h.backend
+        store.reload()
+        settle()
+        assertEquals(LoadState.CONTENT, store.state.value.load)
     }
 
     @Test
@@ -1683,7 +1779,7 @@ class LibraryBrowseStoreTest {
     @Test
     fun aMissingOwnerShowsAnErrorWithoutQueryingAnotherServer() = runTest {
         val h = Harness(this, listOf(movies)).start()
-        val store = LibraryBrowseStore(h.context(movies).let { LibraryTabContext(it.library, null, it.libraries, it.libraryEvents) }, backgroundScope, h.prefs, canGroupByFolders = false)
+        val store = LibraryBrowseStore(h.context(movies).let { LibraryTabContext(it.library, { null }, it.libraries, it.libraryEvents) }, backgroundScope, h.prefs, canGroupByFolders = false)
         store.reload()
         settle()
         assertEquals(LoadState.ERROR, store.state.value.load)
@@ -2021,7 +2117,7 @@ class PlexAlphaBarTest {
     private suspend fun TestScope.browse(h: Harness, server: Server, library: MediaLibrary): LibraryBrowseStore {
         val context = h.context(library)
         val store = LibraryBrowseStore(
-            LibraryTabContext(library, server.client, context.libraries, context.libraryEvents),
+            LibraryTabContext(library, { server.client }, context.libraries, context.libraryEvents),
             backgroundScope,
             h.prefs,
             canGroupByFolders = false,

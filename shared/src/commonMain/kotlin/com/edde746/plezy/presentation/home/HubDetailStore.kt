@@ -11,9 +11,11 @@ import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.SortMenu
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.plex.plexLibrarySectionIdFromString
+import com.edde746.plezy.presentation.browse.RemovedItems
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.ContinuationPage
 import com.edde746.plezy.servers.ContinuationPaginationCoordinator
+import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
@@ -62,24 +64,37 @@ data class HubDetailState(
  * item marked watched or unwatched, a season or show above one (whose unwatched count it changed), or an item edited,
  * is fetched again from its server and swapped in. Main thread only; [close] when the screen goes.
  *
- * @param client the hub's server; null for a hub across servers (Continue Watching), which needs [loadItems].
+ * @param client the hub's server as connected now, null while it isn't; always null for a hub across servers (Continue
+ *   Watching), which needs [loadItems].
  * @param clientOf an item's own server, for refetching it.
  */
 class HubDetailStore(
     private val hub: MediaHub,
-    private val client: MediaBackend?,
+    private val client: () -> MediaBackend?,
     private val loadItems: (suspend () -> List<MediaItem>)?,
     private val toCard: (MediaItem) -> MediaCardUi,
     parentScope: CoroutineScope,
     watchStates: Flow<WatchStateEvent> = emptyFlow(),
     edited: Flow<EditedItem> = emptyFlow(),
-    private val clientOf: (MediaItem) -> MediaBackend? = { client },
+    private val clientOf: (MediaItem) -> MediaBackend? = { client() },
     /** The removals the user makes: an item being deleted, or being removed from Continue Watching (its View all). */
     removals: Flow<RemovalEvent> = emptyFlow(),
+    /** The items deleted, here or by another app. */
+    deletions: Flow<DeletionEvent> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
+    /** The items loaded, the [removed] ones among them. */
     private var items: List<MediaItem> = hub.items
-    private val lazyPages = loadItems == null && client != null && client.backend.usesMediaBrowserApi && hub.id.endsWith(".recent")
+    private val removed = RemovedItems { event, item ->
+        when (event.from) {
+            RemovedFrom.Server -> event.isOrHolds(item)
+            RemovedFrom.ContinueWatching -> loadItems != null && item.globalKey == event.globalKey
+            is RemovedFrom.Collection -> false
+        }
+    }
+
+    /** The hub loads a page at a time as the user reaches the end: known with its first page. */
+    private var lazyPages = false
     private var lazyTotal = 0
     private var lazyLoading = false
     private var lazyFailed = false
@@ -98,9 +113,6 @@ class HubDetailStore(
         onError = { Log.w(TAG, it) { "Loading the rest of ${hub.id} failed" } },
     )
 
-    /** The removals under way whose items left ([onRemoval]). */
-    private val removing = mutableSetOf<RemovalEvent>()
-
     init {
         if (hub.more) load()
         scope.launch { loadSorts() }
@@ -111,6 +123,7 @@ class HubDetailStore(
                     WatchStateChangeType.WATCHED, WatchStateChangeType.UNWATCHED ->
                         items.filter { it.serverId == event.serverId.value && event.affectsItem(it.id) }.forEach { refreshItem(it) }
                     WatchStateChangeType.REMOVED_FROM_CONTINUE_WATCHING -> if (loadItems != null && items.any { it.globalKey == key }) {
+                        removed.settle(RemovedFrom.ContinueWatching)
                         replaceItems(items.filterNot { it.globalKey == key })
                         load()
                     }
@@ -124,26 +137,28 @@ class HubDetailStore(
                 items.firstOrNull { it.globalKey == key }?.let { refreshItem(it) }
             }
         }
-        scope.launch { removals.collect(::onRemoval) }
-    }
-
-    /** A removal under way takes its items out at once, as its success will; a refused one has them loaded again. */
-    private fun onRemoval(event: RemovalEvent) {
-        if (event.refused) {
-            if (removing.remove(event.copy(refused = false))) load()
-            return
-        }
-        val gone = { item: MediaItem ->
-            item.serverId == event.serverId.value && when (event.from) {
-                RemovedFrom.Server -> item.id == event.itemId || item.parentId == event.itemId || item.grandparentId == event.itemId
-                RemovedFrom.ContinueWatching -> loadItems != null && item.id == event.itemId
-                is RemovedFrom.Collection -> false
+        scope.launch {
+            removals.collect {
+                removed.onRemoval(it)
+                replaceItems(items)
             }
         }
-        if (items.none(gone)) return
-        removing += event
-        replaceItems(items.filterNot(gone))
+        scope.launch { deletions.collect(::onDeletion) }
     }
+
+    /** Takes a deleted item, and what it held, out; the pages still to load start anew, their rows having moved up. */
+    private fun onDeletion(event: DeletionEvent) {
+        if (event.isDownloadOnly) return
+        removed.onDeletion(event)
+        val kept = items.filterNot(event::isOrHolds)
+        if (kept.size == items.size) return
+        lazyTotal -= items.size - kept.size
+        replaceItems(kept)
+        if (continuation.isLoading || continuation.error != null) load()
+    }
+
+    /** The hub's server, or the failure a load shows without it. */
+    private fun requireClient(): MediaBackend = checkNotNull(client()) { "Hub ${hub.id} has no server connected" }
 
     /** Fetches [source] again from its server and swaps it in; a failure keeps what shows. */
     private suspend fun refreshItem(source: MediaItem) {
@@ -194,10 +209,15 @@ class HubDetailStore(
         lazyLoading = true
         publishPaging()
         scope.launch {
+            var moved = false
             try {
-                val page = checkNotNull(client).fetchMoreHubItemsPage(hub.id, start, minOf(PAGE_SIZE, lazyTotal - start))
-                lazyTotal = page.totalCount
-                replaceItems(items + page.items)
+                val page = requireClient().fetchMoreHubItemsPage(hub.id, start, minOf(PAGE_SIZE, lazyTotal - start))
+                // A deletion meanwhile moved the rows this page starts at: asked for again below.
+                moved = items.size != start
+                if (!moved) {
+                    lazyTotal = page.totalCount
+                    replaceItems(items + page.items)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -207,6 +227,7 @@ class HubDetailStore(
                 lazyLoading = false
                 publishPaging()
             }
+            if (moved) nearEnd()
         }
     }
 
@@ -216,7 +237,7 @@ class HubDetailStore(
     }
 
     private fun load() {
-        if (loadItems == null && client == null) {
+        if (loadItems == null && hub.serverId == null && client() == null) {
             Log.w(TAG) { "Hub ${hub.id} has no server; its preview is all it shows" }
             loadEnded = true
             mutableState.value = mutableState.value.copy(loading = false, settled = sortsLoaded)
@@ -236,7 +257,9 @@ class HubDetailStore(
                             consumed = loaded.size
                         }
                         else -> {
-                            val page = checkNotNull(client).fetchMoreHubItemsPage(hub.id, 0, PAGE_SIZE)
+                            val server = requireClient()
+                            lazyPages = server.backend.usesMediaBrowserApi && hub.id.endsWith(".recent")
+                            val page = server.fetchMoreHubItemsPage(hub.id, 0, PAGE_SIZE)
                             loaded = if (lazyPages) page.items else sectionFiltered(page.items)
                             total = page.totalCount
                             consumed = page.rowCount
@@ -255,10 +278,9 @@ class HubDetailStore(
             replaceItems(loaded)
             loadEnded = true
             mutableState.value = mutableState.value.copy(loading = false, settled = sortsLoaded)
-            val server = client
             if (lazyPages) {
                 lazyTotal = total
-            } else if (loadItems == null && server != null && consumed < total) {
+            } else if (loadItems == null && consumed < total) {
                 continuation.setContinuation(consumed, total)
                 continuation.loadRemaining()
             }
@@ -266,8 +288,7 @@ class HubDetailStore(
     }
 
     private suspend fun continuationPage(start: Int): ContinuationPage<MediaItem> {
-        val server = checkNotNull(client) { "Hub ${hub.id} has no server" }
-        val page = server.fetchMoreHubItemsPage(hub.id, start, PAGE_SIZE)
+        val page = requireClient().fetchMoreHubItemsPage(hub.id, start, PAGE_SIZE)
         return ContinuationPage(sectionFiltered(page.items), page.totalCount, page.rowCount)
     }
 
@@ -281,12 +302,8 @@ class HubDetailStore(
         val section = plexLibrarySectionIdFromString(hub.id)
         val sorts = when {
             section == null -> emptyList()
-            client == null -> {
-                Log.w(TAG) { "Hub ${hub.id} names section $section but no server; offering the default sorts" }
-                emptyList()
-            }
             else -> try {
-                client.fetchSortOptions(section.toString())
+                requireClient().fetchSortOptions(section.toString())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -305,7 +322,7 @@ class HubDetailStore(
     private fun replaceItems(list: List<MediaItem>) {
         items = list
         val current = mutableState.value
-        val shown = sorted(list, current.sortMenu.sort, current.sortMenu.descending)
+        val shown = sorted(removed.shown(list), current.sortMenu.sort, current.sortMenu.descending)
         mutableState.value = current.copy(items = shown, cards = shown.map(toCard))
     }
 

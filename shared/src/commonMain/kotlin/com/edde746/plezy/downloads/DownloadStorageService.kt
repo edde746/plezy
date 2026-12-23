@@ -149,8 +149,9 @@ class DownloadStorageService(
         return directory
     }
 
-    /** The artwork directory, created: `artwork` beside a custom folder when writable, else `<base>/artwork`. */
+    /** The artwork directory, created and then kept until [refreshCustomPath]: `artwork` beside a custom folder when writable, else `<base>/artwork`. */
     fun getArtworkDirectory(): String {
+        artworkDirectoryPath?.let { return it }
         val custom = customFileRootPath
         if (custom != null) {
             val beside = LocalPath.join(LocalPath.dirname(custom), ARTWORK)
@@ -208,20 +209,38 @@ class DownloadStorageService(
     fun getVideoFilePath(serverId: ServerId, ratingKey: String, extension: String): String =
         LocalPath.join(getMediaDirectory(serverId, ratingKey), "video.$extension")
 
-    /** `<downloads>/<serverId>/<itemId>/subtitles`, created. */
-    fun getSubtitlesDirectory(serverId: ServerId, ratingKey: String): String =
-        ensureDirectoryExists(LocalPath.join(getMediaDirectory(serverId, ratingKey), "subtitles"))
-
-    fun getSubtitlePath(serverId: ServerId, ratingKey: String, trackId: Int, extension: String): String =
-        LocalPath.join(getSubtitlesDirectory(serverId, ratingKey), "$trackId.$extension")
+    /** `<base>/downloads`, whatever folder downloads go to now: a document's sidecars live there. */
+    val appDownloadsDirectory: String get() = LocalPath.join(baseAppDirectoryPath(), DOWNLOADS)
 
     /**
-     * The app-managed subtitle directory of file [partIndex] (0-based, above 0) of an item stacked across several
-     * files, used when that file is a storage-access-framework document: `part<N>` under [getSubtitlesDirectory], so
-     * one file's sidecars are never offered while another plays. Not created here.
+     * The subtitles of an item's storage-access-framework documents: `<serverId>/<itemId>/subtitles` in
+     * [appDownloadsDirectory], a later file's ([partIndex] above 0, of a stacked item) in `part<N>` below it, so one
+     * file's sidecars are never offered while another plays. Not created here.
      */
-    fun getPartSubtitlesDirectory(serverId: ServerId, ratingKey: String, partIndex: Int): String =
-        LocalPath.join(getDownloadsDirectory(), *itemComponents(serverId.value, ratingKey).toTypedArray(), "subtitles", "part${partIndex + 1}")
+    fun documentSubtitlesDirectory(serverId: ServerId, ratingKey: String, partIndex: Int = 0): String {
+        val item = LocalPath.join(appDownloadsDirectory, *itemComponents(serverId.value, ratingKey).toTypedArray(), "subtitles")
+        return if (partIndex == 0) item else LocalPath.join(item, "part${partIndex + 1}")
+    }
+
+    /**
+     * The path in [appDownloadsDirectory] that earlier releases named a movie's or episode's document sidecars after
+     * (`<path>_subs`, an episode's `<path>.jpg`); null for other kinds.
+     */
+    fun earlierDocumentSidecarBase(item: MediaItem, showYear: Int? = null): String? {
+        if (item.title == null) return null
+        return when {
+            item.isEpisode -> LocalPath.join(appDownloadsDirectory, *getEpisodeSafPathComponents(item, showYear).toTypedArray(), getEpisodeSafBaseName(item))
+            item.isMovie -> LocalPath.join(appDownloadsDirectory, *getMovieSafPathComponents(item).toTypedArray(), getMovieSafBaseName(item))
+            else -> null
+        }
+    }
+
+    /** The `subtitles` folder beside [videoPath] in the item's own `<serverId>/<itemId>` folder; null in any other folder. */
+    fun itemFolderSubtitlesDirectory(serverId: ServerId, ratingKey: String, videoPath: String): String? {
+        val folder = LocalPath.dirname(videoPath)
+        val names = listOf(LocalPath.basename(LocalPath.dirname(folder)), LocalPath.basename(folder))
+        return if (names == itemComponents(serverId.value, ratingKey)) LocalPath.join(folder, "subtitles") else null
+    }
 
     /**
      * The path (or bare name) of file [partIndex] (0-based, above 0) of an item stacked across several files, beside
@@ -230,14 +249,6 @@ class DownloadStorageService(
     fun partFilePath(firstFilePath: String, partIndex: Int, extension: String): String {
         require(partIndex > 0) { "Part 0 is the first file itself" }
         return "${LocalPath.withoutExtension(firstFilePath)} - part${partIndex + 1}.$extension"
-    }
-
-    /** Whether [fileBaseName] (no extension) names a later file of the item whose first file is [firstFileBaseName]. */
-    fun isPartFileBaseName(firstFileBaseName: String, fileBaseName: String): Boolean {
-        val prefix = "$firstFileBaseName - part"
-        if (!fileBaseName.startsWith(prefix)) return false
-        val number = fileBaseName.substring(prefix.length).toIntOrNull() ?: return false
-        return number > 1 && fileBaseName == "$prefix$number"
     }
 
     fun getMovieDirectory(movie: MediaItem): String = downloadsSubdirectory(getMovieSafPathComponents(movie))
@@ -255,22 +266,6 @@ class DownloadStorageService(
 
     fun getEpisodeVideoPath(episode: MediaItem, extension: String, showYear: Int? = null): String =
         LocalPath.join(getSeasonDirectory(episode, showYear), "${formatEpisodeFileName(episode)}.$extension")
-
-    /** The thumbnail earlier releases saved beside an episode's video. */
-    fun getEpisodeThumbnailPath(episode: MediaItem, showYear: Int? = null): String =
-        LocalPath.join(getSeasonDirectory(episode, showYear), "${formatEpisodeFileName(episode)}.jpg")
-
-    fun getEpisodeSubtitlesDirectory(episode: MediaItem, showYear: Int? = null): String =
-        ensureDirectoryExists(LocalPath.join(getSeasonDirectory(episode, showYear), "${formatEpisodeFileName(episode)}_subs"))
-
-    fun getEpisodeSubtitlePath(episode: MediaItem, trackId: Int, extension: String, showYear: Int? = null): String =
-        LocalPath.join(getEpisodeSubtitlesDirectory(episode, showYear), "$trackId.$extension")
-
-    fun getMovieSubtitlesDirectory(movie: MediaItem): String =
-        ensureDirectoryExists(LocalPath.join(getMovieDirectory(movie), "${movieFileBaseName(movie)}_subs"))
-
-    fun getMovieSubtitlePath(movie: MediaItem, trackId: Int, extension: String): String =
-        LocalPath.join(getMovieSubtitlesDirectory(movie), "$trackId.$extension")
 
     /** A downloaded video's sidecar subtitle directory: its path with the extension replaced by `_subs`. */
     fun sidecarSubtitlesDirectoryPath(videoPath: String): String = videoPath.replace(EXTENSION, "_subs")
@@ -334,6 +329,28 @@ class DownloadStorageService(
             if (downloads >= 0) add(toAbsolutePath(storedPath.substring(downloads)))
         }
         return candidates.firstOrNull { fileSystem.exists(Path(it)) } ?: candidates.firstOrNull() ?: toAbsolutePath(storedPath)
+    }
+
+    /**
+     * The file a download wrote as [storedPath], to delete: unlike [ensureAbsolutePath], never a same-named file in the
+     * app's storage while the folder it was written to is away. Only a path inside the app's storage, or inside its
+     * container before that moved ([isMovedContainer]), follows it.
+     */
+    fun writtenPath(storedPath: String): String {
+        val resolved = ensureAbsolutePath(storedPath)
+        if (!LocalPath.isAbsolute(storedPath)) return resolved
+        val base = baseAppDirectoryPath()
+        val root = storedPath.substringBeforeLast("/$DOWNLOADS/")
+        return if (LocalPath.isWithin(base, storedPath) || isMovedContainer(root, base)) resolved else LocalPath.normalize(storedPath)
+    }
+
+    /** Whether [earlier] and [now] are one directory of an iOS container that moved: the same but for its UUID. */
+    private fun isMovedContainer(earlier: String, now: String): Boolean {
+        val before = earlier.split('/')
+        val after = now.split('/')
+        if (before.size != after.size) return false
+        val changed = before.indices.filter { before[it] != after[it] }
+        return changed.size == 1 && CONTAINER_ID.matches(before[changed[0]]) && CONTAINER_ID.matches(after[changed[0]])
     }
 
     /** `["Movies", "<Title> (<Year>)"]`. */
@@ -450,6 +467,7 @@ class DownloadStorageService(
         private const val PREVIEWS = "previews"
         private val EXTENSION = Regex("""\.[^.]+$""")
         private val ILLEGAL = Regex("""[<>:"/\\|?*\u0000-\u001F\u007F]""")
+        private val CONTAINER_ID = Regex("[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
         private val EDGE_DOTS = Regex("""^\.+|\.+$""")
 
         /** The most UTF-8 bytes a name part takes, leaving room in a 255-byte file name for its prefix, tag and suffix. */
@@ -493,7 +511,6 @@ class DownloadStorageService(
 
         @OptIn(DelicateCryptographyApi::class)
         internal fun md5Hex(text: String): String =
-            cryptoProvider.get(MD5).hasher().hashBlocking(text.encodeToByteArray())
-                .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+            cryptoProvider.get(MD5).hasher().hashBlocking(text.encodeToByteArray()).toHexString()
     }
 }

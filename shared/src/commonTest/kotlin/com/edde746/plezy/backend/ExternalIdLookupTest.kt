@@ -5,7 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -33,11 +32,10 @@ class ExternalIdLookupTest {
     /** A lookup without cached rows unless [cached] gives some, recording each fetch in [fetches]. */
     private fun TestScope.lookup(
         cached: suspend (String) -> ExternalIds? = { null },
-        offline: () -> Boolean = { false },
         time: TimeSource.WithComparableMarks = TimeSource.Monotonic,
         scope: CoroutineScope = backgroundScope,
         fetch: suspend (List<String>) -> Map<String, ExternalIds> = { ids -> ids.associateWith(::idsOf) },
-    ) = ExternalIdLookup(scope, cached, offline, time) { ids ->
+    ) = ExternalIdLookup(scope, cached, time) { ids ->
         fetches += ids
         fetch(ids)
     }
@@ -222,20 +220,6 @@ class ExternalIdLookupTest {
         assertEquals(ExternalIds(tmdb = 1), running.await(), "its askers get the fetch they asked for")
         assertEquals(ExternalIds(tmdb = 2), lookup.get("7"), "the late answer isn't kept")
         assertEquals(3, fetches.size)
-    }
-
-    @Test
-    fun offlineTheCachedRowsAnswerAndNothingIsFetchedOrKept() = runTest {
-        var offline = true
-        val lookup = lookup(cached = { if (it == "1" && offline) ExternalIds(tmdb = 42) else null }, offline = { offline })
-
-        assertEquals(mapOf("1" to ExternalIds(tmdb = 42), "2" to ExternalIds()), lookup.getAll(listOf("1", "2")))
-        assertFalse(lookup.get("2").hasAny)
-        assertTrue(fetches.isEmpty())
-
-        offline = false
-        assertEquals(listOf("1", "2").associateWith(::idsOf), lookup.getAll(listOf("1", "2")), "back online, nothing offline is kept")
-        assertEquals(listOf(listOf("1", "2")), fetches)
     }
 
     @Test

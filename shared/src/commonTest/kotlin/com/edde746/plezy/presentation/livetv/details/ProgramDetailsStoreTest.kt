@@ -11,7 +11,6 @@ import com.edde746.plezy.livetv.MediaSubscription
 import com.edde746.plezy.livetv.SubscriptionTemplate
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
-import com.edde746.plezy.presentation.livetv.liveTvDuration
 import com.edde746.plezy.presentation.livetv.recordings.deleteRuleConfirmation
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -153,7 +152,7 @@ class ProgramDetailsStoreTest {
 
         assertEquals(T.liveTv.watchChannel, store.state.value.actions.first().label)
         assertEquals(null, store.state.value.liveBadge)
-        assertEquals("A · 00:20 - 01:20 · ${liveTvDuration(60)}", store.state.value.info)
+        assertEquals("A · 00:20 - 01:20 · 1 h", store.state.value.info)
         store.act(ProgramActionKind.WATCH_CHANNEL)
 
         assertEquals(listOf(channel), host.tuned)

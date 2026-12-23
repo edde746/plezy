@@ -220,7 +220,7 @@ struct DetailEpisodesSection: View {
     @ViewBuilder
     private var episodes: some View {
         if let list = state.episodes {
-            DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFound, onRetry: store.retryEpisodes) {
+            DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFoundGeneral, onRetry: store.retryEpisodes) {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(list.rows, id: \.id) { row in
                         episodeRow(row)
@@ -547,7 +547,6 @@ struct DetailCastRow: View {
 
     var body: some View {
         ShelfRow(title: T.shared.discover.cast, items: Array(cast.enumerated()), id: \.offset) { entry in
-            // The size of the catalog detail's cast portraits.
             DetailCastCard(member: entry.element, width: dimens.cardWidth(.poster) * 0.8) {
                 if let route = store.castRoute(index: Int32(entry.offset)) { navigate(route) }
             }
@@ -561,11 +560,12 @@ struct DetailCastRow: View {
 /// The overview, three lines until More opens the rest (Less closes it again), in `color` (the muted text colour by
 /// default); More shows only where the text runs past three lines, its press reaching out of the layout to a 44 pt
 /// target on touch screens. On Apple TV, whose focus can't scroll through text taller than the screen, More opens the
-/// whole text in a panel (`<id>.panel`) instead.
+/// whole text in a panel (`<id>.panel`) titled `title` instead.
 struct DetailOverview: View {
     let text: String
     var id = "detail.overview"
     var color: Color?
+    var title = T.shared.discover.overview
 
     @State private var expanded = false
     @State private var reading = false
@@ -622,7 +622,7 @@ struct DetailOverview: View {
         .appSheet(isPresented: $reading, id: "\(id).panel", size: .panel) {
             SheetPage(
                 id: "\(id).sheet",
-                title: T.shared.discover.overview,
+                title: title,
                 close: SheetAction(title: T.shared.common.close, id: "\(id).sheet.close") { reading = false }
             ) {
                 PagedScroll {
@@ -977,13 +977,14 @@ struct EpisodeThumbnail: View {
     }
 }
 
-/// A cast member's card: the round portrait (the person placeholder without one), then the name (two lines,
-/// broken between words) with the role right under it, centred under the portrait as the catalog's cast. The card is
+/// A cast member's card, the library's and the catalog's: the round portrait (the person placeholder without one), then
+/// the name (two lines, broken between words) with the role right under it, centred under the portrait. The card is
 /// `width` wide, or as wide as the name's longest word where the text size makes that wider, so no word is broken or cut.
+/// With `action` the portrait is a button; without, the card is focusable on tvOS so the remote can move along the shelf.
 struct DetailCastCard: View {
     let member: CastUi
     let width: CGFloat
-    let action: () -> Void
+    let action: (() -> Void)?
 
     /// The name's longest word at the current text size.
     @State private var wordWidth: CGFloat = 0
@@ -992,21 +993,40 @@ struct DetailCastCard: View {
 
     var body: some View {
         let width = max(self.width, ceil(wordWidth))
-        VStack(alignment: .center, spacing: PosterCard.titleGap(artworkHeight: width)) {
-            Button(action: action) {
-                RemoteImage(artwork: member.image, size: CGSize(width: width, height: width)) { failed in
-                    if failed { ArtworkPlaceholder(kind: .person) }
+        if let action {
+            card(width) {
+                Button(action: action) {
+                    portrait(width)
+                        .contentShape(Circle())
+                        .focusRing(radius: width / 2)
                 }
-                .frame(width: width, height: width)
-                .background(Palette.surfaceContainerHighest)
-                .clipShape(Circle())
-                .contentShape(Circle())
-                .focusRing(radius: width / 2)
+                .cardButtonStyle(circular: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(member.name)
+                .accessibilityValue(member.role ?? "")
             }
-            .cardButtonStyle(circular: true)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(member.name)
-            .accessibilityValue(member.role ?? "")
+        } else {
+            card(width) { portrait(width) }
+                .accessibilityElement(children: .combine)
+                #if os(tvOS)
+                .focusable()
+                #endif
+        }
+    }
+
+    private func portrait(_ width: CGFloat) -> some View {
+        RemoteImage(artwork: member.image, size: CGSize(width: width, height: width)) { failed in
+            if failed { ArtworkPlaceholder(kind: .person) }
+        }
+        .frame(width: width, height: width)
+        .background(Palette.surfaceContainerHighest)
+        .clipShape(Circle())
+    }
+
+    /// The portrait over the name and the role; under a button portrait, the lines are the button's label already.
+    private func card(_ width: CGFloat, @ViewBuilder portrait: () -> some View) -> some View {
+        VStack(alignment: .center, spacing: PosterCard.titleGap(artworkHeight: width)) {
+            portrait()
             VStack(alignment: .center, spacing: 2) {
                 Text(member.name)
                     .font(Self.nameFont)
@@ -1030,24 +1050,23 @@ struct DetailCastCard: View {
                         .lineLimit(1)
                 }
             }
-            .accessibilityHidden(true)
+            .accessibilityHidden(action != nil)
         }
         .frame(width: width, alignment: .top)
     }
 }
 
-/// The extras ("Extras") as a shelf of cards (`caption` as theirs): each plays; its menu (a long press, a right click,
+/// The extras ("Extras") as a shelf of cards: each plays; its menu (a long press, a right click,
 /// a held Select) is the extra's shared menu where it has one (online).
 struct DetailExtrasRow: View {
     let extras: [MediaCardUi]
     let store: MediaDetailStore
     let menu: MediaMenu
-    var caption = true
 
     var body: some View {
         ShelfRow(title: T.shared.discover.extras, items: extras, id: \.id) { card in
             PosterCard(
-                card: card, shape: card.shape, caption: caption, onOpen: { store.playExtra(cardId: card.id) },
+                card: card, shape: card.shape, onOpen: { store.playExtra(cardId: card.id) },
                 onMenu: store.extraItem(cardId: card.id).map { item in
                     { menu.open(item: item, place: store.menuPlace, extras: [], playTrailer: nil, onRow: []) }
                 }
