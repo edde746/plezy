@@ -473,6 +473,55 @@ class MultiServerManagerTest {
         assertTrue(m.isServerOnline(jf), "a download, a playback or a cast needs it")
     }
 
+    @Test
+    fun aRefusalOfTheLastProfileProbedAcrossASwitchInPlaceIsNotTheNextOnes() = runTest {
+        for (sweep in listOf(false, true)) {
+            val h = ManagerHarness(this)
+            val m = h.manager
+            val id = ServerId("server-a")
+            val account = FakePlexAccount("account", listOf(plexServer("server-a")))
+            m.refreshTokensForProfile(account, "profile-a")
+            val client = h.plex.clients.getValue(id)
+            val events = h.plex.calls.last { it.serverId == id }.events
+            val held = CompletableDeferred<HealthStatus>()
+            client.health = { held.await() }
+            val check = launch { if (sweep) m.checkServerHealth() else events.onRequestRefused() }
+            runCurrent()
+
+            m.refreshTokensForProfile(account, "profile-b")
+            assertSame<Any?>(client, m.client(id))
+            // The next profile's own exhaustion, while the last one's probe is still out.
+            client.health = { HealthStatus.OFFLINE }
+            events.onAllEndpointsExhausted()
+            runCurrent()
+            held.complete(HealthStatus.AUTH_ERROR)
+            check.join()
+            runCurrent()
+            assertEquals(emptySet(), m.refusedServerIds, "sweep $sweep")
+            assertTrue(m.isServerOnline(id))
+
+            val probes = client.calls.count { it == "checkHealth" }
+            advanceTimeBy(5.seconds)
+            runCurrent()
+            assertEquals(probes + 1, client.calls.count { it == "checkHealth" }, "the next profile's check still ran")
+        }
+    }
+
+    @Test
+    fun aRefusedAccountsMarkDoesNotOutliveAnotherProfilesUnreachedConnect() = runTest {
+        val h = ManagerHarness(this)
+        val id = ServerId("server-a")
+        val url = localEndpoint("server-a")
+        val account = FakePlexAccount("account", listOf(FakePlexServer("server-a", mapOf(url to EndpointNetworkClass.LOCAL), races = listOf { emptyFlow() })))
+        h.manager.markPlexConnectionAuthError(account, "profile-a")
+        assertEquals(setOf(id), h.manager.refusedServerIds)
+
+        h.manager.refreshTokensForProfile(account, "profile-b")
+
+        assertEquals(emptySet(), h.manager.refusedServerIds)
+        assertFalse(h.manager.isServerOnline(id))
+    }
+
     // Profile binds.
 
     @Test
