@@ -48,11 +48,13 @@ private class HubServer(var all: List<MediaItem>, backend: BackendKind, private 
     val sizes = mutableListOf<Int?>()
     var sortOptions: List<MediaSort> = emptyList()
     var sortRequests = 0
+    var failAt: Int? = null
 
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
         starts += start
         sizes += size
         val from = start ?: 0
+        check(from != failAt) { "500" }
         val rows = all.drop(from).take(size ?: all.size)
         return LibraryPage(rows - hidden, all.size, from, rowCount = rows.size)
     }
@@ -368,5 +370,21 @@ class HubDetailStoreTest {
         assertEquals(listOf("Item 1"), store.state.value.items.map { it.title })
         answer.complete(false)
         assertEquals(listOf("Item 0", "Item 1"), store.state.value.items.map { it.title })
+    }
+
+    @Test
+    fun aDeletionBesideAFailedPageLeavesNoGapOnRetry() = runTest {
+        val items = List(450) { item(it, BackendKind.PLEX) }
+        val server = HubServer(items, BackendKind.PLEX).apply { failAt = 200 }
+        val deletions = DeletionNotifier()
+        val hub = MediaHub("hub", "Hub", "movie", items.take(2), size = 2, more = true, serverId = "server_1")
+        val store = HubDetailStore(hub, { server }, null, { it.toCardUi(server) }, storeScope(), deletions = deletions.events)
+        assertTrue(store.state.value.pageFailed)
+
+        server.failAt = null
+        server.all = items.drop(1)
+        deletions.notify(DeletionEvent("item_0", ServerId("server_1"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+
+        assertEquals((1 until 450).map { "Item $it" }, store.state.value.items.map { it.title })
     }
 }

@@ -146,7 +146,7 @@ class HubDetailStore(
         scope.launch { deletions.collect(::onDeletion) }
     }
 
-    /** Takes a deleted item, and what it held, out; the pages still loading start anew, their rows having moved up. */
+    /** Takes a deleted item, and what it held, out; the pages still to load start anew, their rows having moved up. */
     private fun onDeletion(event: DeletionEvent) {
         if (event.isDownloadOnly) return
         removed.onDeletion(event)
@@ -154,7 +154,7 @@ class HubDetailStore(
         if (kept.size == items.size) return
         lazyTotal -= items.size - kept.size
         replaceItems(kept)
-        if (continuation.isLoading) load()
+        if (continuation.isLoading || continuation.error != null) load()
     }
 
     /** The hub's server, or the failure a load shows without it. */
