@@ -16,10 +16,12 @@ import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.jellyfin.RecordedRequest
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
+import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -34,6 +36,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -209,6 +213,134 @@ class AppCastReceiverTest {
         sender.incoming.collect {}
     }
 
+    /** A handheld receiver whose linked sender cast [item]; the video plays. */
+    private class Casting(val graph: AppGraph, val app: AppSession, val sender: CastLink, val platform: FakeAppPlatform) {
+        val engine get() = platform.playbacks.last().scripted
+    }
+
+    private suspend fun TestScope.casting(item: String, away: Boolean = false, formFactor: FormFactor = FormFactor.HANDHELD): Casting {
+        val graph = testGraph(http = server.http)
+        graph.setForeground(true)
+        val platform = FakeAppPlatform(formFactor = formFactor)
+        val app = AppSession(graph, platform)
+        val sender = link(app.castReceiver)
+        if (away) graph.setForeground(false)
+        sender.send(CastMessage.Load(access("a"), CastItem.Video(item)))
+        runCurrent()
+        platform.playbacks.single().scripted.open(600.0)
+        runCurrent()
+        return Casting(graph, app, sender, platform)
+    }
+
+    private fun TestScope.control(casting: Casting, command: CastCommand) {
+        backgroundScope.launch { casting.sender.send(CastMessage.Control(command)) }
+        runCurrent()
+    }
+
+    /** Something but a person starts the video (audio focus back). */
+    private fun TestScope.startsByItself(casting: Casting) {
+        casting.engine.report { it.copy(paused = false) }
+        runCurrent()
+    }
+
+    @Test
+    fun `a linked senders Play plays on a phone in the background and what starts by itself doesnt`() = runTest {
+        with(casting("movie-1")) {
+            graph.setForeground(false)
+            runCurrent()
+            assertTrue(engine.state.paused, "leaving pauses it")
+            startsByItself(this)
+            assertTrue(engine.state.paused)
+
+            control(this, CastCommand.TogglePause)
+            assertFalse(engine.state.paused, "the sender's Play")
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused, "the sender's Pause")
+            startsByItself(this)
+            assertTrue(engine.state.paused, "held again")
+
+            graph.setForeground(true)
+            runCurrent()
+            assertTrue(engine.state.paused, "the sender paused it last")
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a linked senders Next plays the next episode on a phone in the background`() = runTest {
+        with(casting("episode-1")) {
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.Next)
+            engine.open(600.0)
+            runCurrent()
+            assertEquals("episode-2", (app.playbacks.active.value?.session as? PlaybackSession)?.opened?.value?.item?.id)
+            assertFalse(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a video cast to a phone in the background plays`() = runTest {
+        with(casting("movie-1", away = true)) {
+            assertFalse(engine.state.paused)
+            graph.setForeground(true)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            graph.setForeground(false)
+            runCurrent()
+            assertTrue(engine.state.paused, "the next leaving pauses it")
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a video cast to a phone in the background plays from its own media controls too`() = runTest {
+        with(casting("movie-1", away = true)) {
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused)
+            val controls = assertNotNull(platform.playbacks.single().systemControls)
+            controls.perform(MediaCommand.SystemResume)
+            runCurrent()
+            assertTrue(engine.state.paused, "nobody asked for that one")
+            controls.perform(MediaCommand.Play)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            controls.perform(MediaCommand.TogglePause)
+            runCurrent()
+            assertTrue(engine.state.paused)
+            controls.perform(MediaCommand.TogglePause)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a linked senders Previous that only goes back to the start leaves the video paused in the background`() = runTest {
+        with(casting("episode-2")) {
+            engine.play(100.0)
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.Previous)
+            assertEquals(0.0, engine.state.positionSeconds)
+            startsByItself(this)
+            assertTrue(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a TV in the background holds a linked senders Play`() = runTest {
+        with(casting("movie-1", formFactor = FormFactor.TV)) {
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused)
+            app.close()
+        }
+    }
+
     @Test
     fun `a pairing still asked when the app leaves the foreground is withdrawn`() = runTest {
         val announced = Announcements()
@@ -271,6 +403,10 @@ class AppCastReceiverTest {
         return when (request.path) {
             "/Users/Me", "/Users/user-$name" -> FakeResponse(200, """{"Id":"user-$name","Name":"$name","Policy":{"IsAdministrator":false}}""")
             "/Items/movie-1" -> FakeResponse(200, MOVIE)
+            "/Items/episode-1" -> FakeResponse(200, episode(1))
+            "/Items/episode-2" -> FakeResponse(200, episode(2))
+            "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
+            "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
             "/", "/identity" -> FakeResponse(200, """{"MediaContainer":{"machineIdentifier":"machine-plex"}}""")
             "/library/metadata/1" -> FakeResponse(200, PLEX_EPISODE)
@@ -278,6 +414,10 @@ class AppCastReceiverTest {
             else -> FakeResponse(404)
         }
     }
+
+    private fun episode(index: Int) =
+        """{"Id":"episode-$index","Type":"Episode","Name":"Episode $index","SeriesId":"show-1","SeriesName":"Show","SeasonId":"season-1",""" +
+            """"ParentIndexNumber":1,"IndexNumber":$index,"RunTimeTicks":6000000000,"MediaSources":$SOURCES}"""
 
     private companion object {
         val PHONE = CastPeerInfo("phone-1", "Phone", "iOS", CastDeviceKind.HANDHELD)

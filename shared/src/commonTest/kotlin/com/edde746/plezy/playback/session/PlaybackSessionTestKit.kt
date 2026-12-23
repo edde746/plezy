@@ -84,6 +84,9 @@ internal class SessionBackend(
     /** An error the next reports of a kind fail with instead of landing in [reports] (null: they land). */
     var refuseReports: (ReportKind) -> Exception? = { null }
 
+    /** Holds each stopped report while open: a server that is gone, until its timeouts. */
+    var stoppedGate: CompletableDeferred<Unit>? = null
+
     /** How the server builds an image's URL ([thumbnailUrl]); the path itself by default. */
     var images: (path: String?, width: Int?, height: Int?, cover: Boolean) -> String = { path, _, _, _ -> path.orEmpty() }
 
@@ -91,7 +94,10 @@ internal class SessionBackend(
 
     init {
         streamHeaders = mapOf("X-Plex-Token" to "t0ken")
-        onReport = { call -> refuseReports(call.kind)?.let { throw it } }
+        onReport = { call ->
+            if (call.kind == ReportKind.STOPPED) stoppedGate?.await()
+            refuseReports(call.kind)?.let { throw it }
+        }
         // The queue primes the next episode's metadata while the current one plays.
         items = { id -> episodes?.firstOrNull { it.id == id } }
     }
@@ -225,6 +231,9 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
     /** Video may play now ([PlaybackEnvironment.playbackAllowed]). */
     var allowed = true
 
+    /** What else decides it: the app in the background. */
+    var allows: () -> Boolean = { true }
+
     /** Whether the device is on a metered network. */
     var metered = false
 
@@ -235,6 +244,9 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
     /** Each Jellyfin account memory request ([PlaybackEnvironment.trackSelectionMemory]), and its answer. */
     val memoryRequests = mutableListOf<TrackType>()
     var remembers = true
+
+    /** Holds each of those requests while open. */
+    var memoryGate: CompletableDeferred<Unit>? = null
 
     /** Each position queued for the offline sync, as `<item id> @<offset ms>`. */
     val queued = mutableListOf<String>()
@@ -254,12 +266,13 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
         sleepTimer = null,
         reportScope = scope.backgroundScope,
         sidecars = SidecarFetcher(subtitleHttp, { subtitleDirectory }, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),
-        playbackAllowed = { allowed },
+        playbackAllowed = { allowed && allows() },
         downloadedEpisodes = { show -> downloadedEpisodes.filter { it.seriesGlobalKey == show } },
         profile = { profile },
         awaitProfile = { profileLoad?.await() },
         trackSelectionMemory = { _, type ->
             memoryRequests += type
+            memoryGate?.await()
             remembers
         },
         meteredNetwork = { metered },

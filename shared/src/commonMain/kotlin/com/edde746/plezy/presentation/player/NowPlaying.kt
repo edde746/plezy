@@ -238,27 +238,30 @@ class MediaControls internal constructor(
         scope.launch { store.userPauses.collect { host.userPaused() } }
     }
 
+    /** Hears each command asked for here before the store does ([PlayerLifecycle.onAsked]). */
+    internal var onAsked: (PlayerCommand) -> Unit = {}
+
     override fun perform(command: MediaCommand) {
         // While suspended only the system's stops come through (the app swiped away, the output gone).
         if (released || suspended && command != MediaCommand.Stop && command != MediaCommand.SystemPause) return
-        store.dispatch(
-            when (command) {
-                MediaCommand.Play -> PlayerCommand.Play
-                MediaCommand.Pause -> PlayerCommand.Pause
-                MediaCommand.TogglePause -> PlayerCommand.TogglePause
-                MediaCommand.SystemPause -> PlayerCommand.SystemPause
-                MediaCommand.SystemResume -> PlayerCommand.SystemResume
-                is MediaCommand.SeekTo -> PlayerCommand.SeekTo(command.seconds)
-                is MediaCommand.SeekBy -> PlayerCommand.Skip(forward = command.seconds >= 0)
-                is MediaCommand.Scan -> PlayerCommand.Scan(command.forward)
-                MediaCommand.EndScan -> PlayerCommand.EndScan
-                // A live stream's speed doesn't change, nor a guest's: a stray request does nothing.
-                is MediaCommand.SetSpeed -> if (nowPlaying?.canSetSpeed == true) PlayerCommand.SetSpeed(command.speed) else return
-                MediaCommand.Next -> PlayerCommand.NextEpisode
-                MediaCommand.Previous -> PlayerCommand.PreviousEpisode
-                MediaCommand.Stop -> PlayerCommand.Close
-            },
-        )
+        val asked = when (command) {
+            MediaCommand.Play -> PlayerCommand.Play
+            MediaCommand.Pause -> PlayerCommand.Pause
+            MediaCommand.TogglePause -> PlayerCommand.TogglePause
+            MediaCommand.SystemPause -> PlayerCommand.SystemPause
+            MediaCommand.SystemResume -> PlayerCommand.SystemResume
+            is MediaCommand.SeekTo -> PlayerCommand.SeekTo(command.seconds)
+            is MediaCommand.SeekBy -> PlayerCommand.Skip(forward = command.seconds >= 0)
+            is MediaCommand.Scan -> PlayerCommand.Scan(command.forward)
+            MediaCommand.EndScan -> PlayerCommand.EndScan
+            // A live stream's speed doesn't change, nor a guest's: a stray request does nothing.
+            is MediaCommand.SetSpeed -> if (nowPlaying?.canSetSpeed == true) PlayerCommand.SetSpeed(command.speed) else return
+            MediaCommand.Next -> PlayerCommand.NextEpisode
+            MediaCommand.Previous -> PlayerCommand.PreviousEpisode
+            MediaCommand.Stop -> PlayerCommand.Close
+        }
+        onAsked(asked)
+        store.dispatch(asked)
     }
 
     /** The playback ended: the controls go away. */

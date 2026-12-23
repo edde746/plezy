@@ -30,6 +30,7 @@ import com.edde746.plezy.plex.withPlexToken
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * A scriptable [MediaBackend] for tests. The members tests script are `var` handlers ([libraries], [continueWatching],
@@ -179,7 +180,13 @@ open class FakeMediaBackend(
 
     override suspend fun markWatched(item: MediaItem) = record("markWatched:${item.id}") { markWatchedHandler(item) }
 
-    override suspend fun watchedRule(itemId: String): WatchedRule = rule
+    /** Holds each [watchedRule] while open. */
+    var ruleGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun watchedRule(itemId: String): WatchedRule {
+        ruleGate?.await()
+        return rule
+    }
 
     override suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) =
         record("writePlayState:${item.id}") { writePlayStateHandler(item, position, played, lastPlayedAt) }

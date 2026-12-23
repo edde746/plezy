@@ -493,7 +493,7 @@ class PlayerStore(
     private val moreSubtitles = Memo<MoreKey, List<SubtitleLanguage>> { MoreSubtitles.languages(it.subtitles, it.tracks, it.locale) }
     private val customSpeed = Memo<Pair<Double, String>, SpeedControl> { PlayerStates.customSpeed(it.first) }
     private val chapterMarks = Memo<Pair<List<Chapter>, Double>, List<Float>> { PlayerStates.chapterMarks(it.first, it.second) }
-    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { SkipSegments.of(it.first, it.second) }
+    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { session.chapterSegments(engineState) }
     private val options = Memo<PlayerOptions.Values, List<PlayerOption>> { PlayerOptions.build(it) }
     private val audioOptions = Memo<PlayerOptions.AudioValues, List<PlayerOption>> { PlayerOptions.audio(it) }
 
@@ -817,12 +817,14 @@ class PlayerStore(
     /**
      * The app went to the background where video pauses there ([PlayerLifecycle]): a video that plays pauses here
      * alone (a room this device is in stops waiting for it rather than pausing for everyone), and up next's countdown
-     * holds until [resumeAfterBackground]: nobody is there to answer it. True when it played.
+     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused. True when it
+     * played, or was about to.
      */
     internal fun pauseForBackground(): Boolean {
         if (released) return false
         update { backgrounded = true }
-        if (!engineState.loaded || engineState.eof || paused.resolve(engineState.paused)) return false
+        val plays = engineState.loaded && !engineState.eof && !paused.resolve(engineState.paused)
+        if (!plays && !session.opensPlaying()) return false
         setPaused(true)
         return true
     }
@@ -2189,12 +2191,14 @@ class PlayerStore(
                 showOsd(T.messages.burnedSubtitlesUseMenu)
             shown != null -> {
                 hiddenSubtitle = shown
+                session.onSubtitlesHidden(true)
                 subtitleTrack.request(TrackChoice(null))
                 engine.selectTrack(TrackKind.SUBTITLE, null)
                 if (menu == null) showOsd(T.player.osd.subtitlesOff)
             }
             hidden != null && engineState.tracks.any { it.kind == TrackKind.SUBTITLE && it.id == hidden } -> {
                 hiddenSubtitle = null
+                session.onSubtitlesHidden(false)
                 subtitleTrack.request(TrackChoice(hidden))
                 engine.selectTrack(TrackKind.SUBTITLE, hidden)
                 val track = engineState.tracks.first { it.kind == TrackKind.SUBTITLE && it.id == hidden }
@@ -2908,14 +2912,15 @@ class PlayerStore(
             subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
+            hiddenSubtitle = null
             secondSubtitleTrack.clear()
             roomSpeed = null
             skip.reset()
             upNext.reset()
             nextRetries = 0
-            stoppedAtEnd = false
             dismissSkipBadge()
         }
+        if (old.eof && !new.eof) stoppedAtEnd = false
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
             stoppedAtEnd = true

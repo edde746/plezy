@@ -48,13 +48,13 @@ class PlayerLifecycleTest {
         }
     }
 
-    private class Rig(private val scope: TestScope, policy: BackgroundPolicy) {
-        val player = PlayerHarness(scope, PlayerConfig.defaults(InputProfile.TV, doubleClickIntervalMillis = 300))
+    private class Rig(private val scope: TestScope, policy: BackgroundPolicy, inFront: Boolean = true, opens: Boolean = false) {
+        val player = PlayerHarness(scope, PlayerConfig.defaults(InputProfile.TV, doubleClickIntervalMillis = 300)).also { it.session.opens = opens }
         val controlsHost = ControlsHost()
         val controls = MediaControls(player.store, player.session, controlsHost, scope.backgroundScope, scope.testScheduler.timeSource)
         val display = DisplayHost()
         val output = PlaybackOutput(player.session.engineState, flowOf(false), FormFactor.TV, flowOf(DeviceSettings.DEFAULT), display, scope.backgroundScope)
-        val foreground = MutableStateFlow(true)
+        val foreground = MutableStateFlow(inFront)
         var pictureInPicture = false
         val lifecycle = PlayerLifecycle(
             player.store, player.session, controls, output, policy, { pictureInPicture }, player.host::close, foreground, scope.backgroundScope, player.clock,
@@ -120,13 +120,45 @@ class PlayerLifecycleTest {
         player.position(120.0)
         assertEquals(listOf(true), player.engine.paused, "nothing the system's controls send starts it")
         assertEquals(shown, controlsHost.shown, "nothing is published while away")
-        assertFalse(lifecycle.holdsPlayback, "only a TV holds starts")
+        assertTrue(lifecycle.holdsPlayback, "nor does anything else")
 
         back()
         assertEquals(false, player.engine.paused.last())
         assertEquals(115.0, player.engine.seeks.last().first)
         assertTrue(controlsHost.shown > shown, "the controls are back")
         assertEquals(0, player.session.suspendCalls)
+    }
+
+    @Test
+    fun `a video still opening as the app leaves opens paused and plays once back`() = lifecycleTest(phone) {
+        player.session.opens = true
+        background()
+        assertEquals(listOf(true), player.engine.paused)
+        assertEquals(1, controlsHost.hidden)
+        back()
+        assertEquals(listOf(true, false), player.engine.paused)
+    }
+
+    @Test
+    fun `the next episode opening as the app leaves opens paused and plays once back`() = lifecycleTest(phone) {
+        player.playing()
+        // The old file is paused while the next one resolves.
+        player.engineState { it.copy(paused = true) }
+        player.sessionInfo { it.copy(resolving = true) }
+        player.session.opens = true
+        background()
+        assertEquals(listOf(true), player.engine.paused)
+        back()
+        assertEquals(listOf(true, false), player.engine.paused)
+    }
+
+    @Test
+    fun `a video opened with the app already away opens paused and plays once in front`() = runTest {
+        with(Rig(this, phone, inFront = false, opens = true)) {
+            assertEquals(listOf(true), player.engine.paused)
+            back()
+            assertEquals(listOf(true, false), player.engine.paused)
+        }
     }
 
     @Test
@@ -160,6 +192,7 @@ class PlayerLifecycleTest {
         player.playing()
         pictureInPicture = true
         background()
+        assertFalse(lifecycle.holdsPlayback)
         assertEquals(emptyList(), player.engine.paused)
         assertEquals(0, controlsHost.hidden)
         back()

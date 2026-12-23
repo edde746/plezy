@@ -148,10 +148,17 @@ internal class FakePlatformPlayback(
 
     override val hardwareDecoder = HardwareDecoder.WINDOWS
 
+    /** Where the OS's media controls send what is asked of them; null while hidden. */
+    var systemControls: MediaCommandHandler? = null
+        private set
+
     override val mediaControls = object : MediaControlsHost {
-        override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) = Unit
+        override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) {
+            systemControls = commands
+        }
 
         override fun hide() {
+            systemControls = null
             log += "$number: controls hidden"
         }
     }

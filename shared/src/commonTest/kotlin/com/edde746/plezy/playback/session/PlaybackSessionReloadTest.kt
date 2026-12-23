@@ -3,12 +3,18 @@ package com.edde746.plezy.playback.session
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackFailureReason
+import com.edde746.plezy.backend.TranscodeFallbackReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.PlaybackFailure
+import com.edde746.plezy.playback.report.ReportKind
+import com.edde746.plezy.playback.source.FakeDownloads
+import com.edde746.plezy.settings.AppSettings
+import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -19,6 +25,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** How a play starts and how an in-place reload runs: one at a time, the newest play winning. */
 class PlaybackSessionReloadTest {
@@ -274,6 +281,444 @@ class PlaybackSessionReloadTest {
             idle()
             assertEquals("https://srv/e2/transcode/P720_2MBPS", engine.loads.last().url)
             assertEquals(false, engine.pauses.last(), "played while it reloaded, the paused file opens playing")
+        }
+    }
+
+    @Test
+    fun aPauseWhileTheFirstFileResolvesIsHowItOpens() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            play(movie())
+            session.engine.setPaused(true)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused)
+
+            session.engine.setPaused(false)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aFilePausedAndPlayedAgainWhileItResolvesOpensPlaying() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            play(movie())
+            session.engine.setPaused(true)
+            session.engine.setPaused(false)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aPlayWhileAFileOpensStartsNothingWhereVideoMayNotPlay() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            allowed = false
+            play(movie())
+            session.engine.setPaused(false)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aPauseOrPlayWhileTheRoomStartsTheFileIsLeftToTheRoom() = runTest {
+        with(rig()) {
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            play(movie()) { it.copy(roomStart = true) }
+            session.engine.setPaused(false)
+            gate.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused, "a room's launch opens paused")
+
+            session.roomOwnsStart = { true }
+            session.engine.setPaused(false)
+            runCurrent()
+            val switch = CompletableDeferred<Unit>()
+            backend.initializationGate = switch
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.engine.setPaused(false)
+            switch.complete(Unit)
+            idle()
+            open(600.0)
+            assertTrue(engine.state.paused, "so does a reload in a room")
+        }
+    }
+
+    @Test
+    fun aPauseWhileTheDisplaySwitchesForAReloadIsHowItOpens() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            val settled = CompletableDeferred<Unit>()
+            session.beforeOpen = { settled.await() }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            assertEquals(1, engine.loads.size, "the display still switches")
+            session.engine.setPaused(true)
+            settled.complete(Unit)
+            idle()
+            open(600.0)
+            assertEquals(2, engine.loads.size)
+            assertTrue(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aPauseBeforeTheFirstFrameOutlastsALoadTheEngineRefuses() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.engine.setPaused(true)
+            engine.refuse("loadfile failed")
+            idle()
+            assertNotNull(session.info.value.notice)
+            assertTrue(engine.state.paused, "the file before stays paused")
+        }
+    }
+
+    @Test
+    fun aFileOpensPlayingUntilItsFirstFrameUnlessPausedOrTheRooms() = runTest {
+        with(rig()) {
+            val first = CompletableDeferred<Unit>()
+            backend.initializationGate = first
+            play(movie())
+            assertTrue(session.opensPlaying(), "resolving")
+            session.engine.setPaused(true)
+            assertFalse(session.opensPlaying(), "paused meanwhile")
+            session.engine.setPaused(false)
+            first.complete(Unit)
+            idle()
+            assertTrue(session.opensPlaying(), "loading")
+            open(600.0)
+            assertFalse(session.opensPlaying(), "it plays")
+
+            val switch = CompletableDeferred<Unit>()
+            backend.initializationGate = switch
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            assertTrue(session.opensPlaying(), "a switch of a playing file")
+            session.roomOwnsStart = { true }
+            assertFalse(session.opensPlaying(), "the room starts it")
+        }
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            session.engine.setPaused(true)
+            idle()
+            backend.initializationGate = CompletableDeferred()
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            assertFalse(session.opensPlaying(), "a switch of a paused file")
+        }
+    }
+
+    @Test
+    fun aSeekWhileASwitchResolvesIsWhereTheNewFileOpens() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.engine.seek(200.0, exact = true)
+            runCurrent()
+            // A second pick replaces the switch, not the seek.
+            session.selectQuality(TranscodeQualityPreset.P480_1_5MBPS)
+            gate.complete(Unit)
+            idle()
+            assertEquals("https://srv/m1/transcode/P480_1_5MBPS", engine.loads.last().url)
+            assertEquals(200.0, engine.loads.last().startSeconds)
+            assertEquals(200_000, session.opened.value?.startMs)
+
+            engine.fail("Failed to open stream", kind = EngineErrorKind.OPEN)
+            idle()
+            session.retry()
+            idle()
+            assertEquals(200.0, engine.loads.last().startSeconds, "a retry goes there too")
+        }
+    }
+
+    @Test
+    fun aSeekWhileTheNextItemResolvesIsNotThatItems() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(1200.0)
+            at(600.0)
+            idle()
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.playNextEpisode()
+            runCurrent()
+            session.engine.seek(700.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals("https://srv/e2/v1080", engine.loads.last().url)
+            assertEquals(0.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekAndAPauseDuringASwitchHoldInEitherOrderWhetherItOpensOrFails() {
+        for (seekFirst in listOf(true, false)) for (fails in listOf("no", "resolve", "load")) runTest {
+            val case = "seek first $seekFirst, fails $fails"
+            with(rig()) {
+                play(movie())
+                open(600.0)
+                at(60.0)
+                val gate = CompletableDeferred<Unit>()
+                backend.initializationGate = gate
+                if (fails == "resolve") backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+                session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+                runCurrent()
+                if (seekFirst) session.engine.seek(200.0, exact = true)
+                session.engine.setPaused(true)
+                if (!seekFirst) session.engine.seek(200.0, exact = true)
+                runCurrent()
+                gate.complete(Unit)
+                idle()
+                when (fails) {
+                    "no" -> open(600.0)
+                    "load" -> engine.refuse("loadfile failed")
+                }
+                idle()
+                assertEquals(if (fails == "resolve") 1 else 2, engine.loads.size, case)
+                assertEquals(200.0, session.engineState.value.positionSeconds, case)
+                assertTrue(engine.state.paused, case)
+
+                session.engine.setPaused(false)
+                session.engine.seek(250.0, exact = true)
+                idle()
+                assertFalse(engine.state.paused, case)
+                assertEquals(250.0, session.engineState.value.positionSeconds, "$case: later ones reach the file")
+            }
+        }
+    }
+
+    @Test
+    fun aSwitchThatFailsKeepsTheNextEpisodeFoundMeanwhile() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            val series = CompletableDeferred<Unit>()
+            backend.episodeQueueGate = series
+            play(first)
+            open(1200.0)
+            at(600.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            series.complete(Unit)
+            idle()
+            gate.complete(Unit)
+            idle()
+            assertFalse(session.info.value.resolving)
+            assertEquals("Episode 2", session.info.value.nextEpisode?.title)
+
+            backend.initialize = { SessionBackend.streamOf(it) }
+            session.playNextEpisode()
+            idle()
+            assertEquals("https://srv/e2/v1080", engine.loads.last().url)
+        }
+    }
+
+    @Test
+    fun aRefusedSwitchThatFellBackToOriginalFirstShowsBothMessages() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            backend.initialize = { options -> SessionBackend.streamOf(options).copy(fallbackReason = TranscodeFallbackReason.DECISION_FAILED) }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            val fellBack = assertNotNull(session.info.value.notice)
+            engine.refuse("loadfile failed")
+            idle()
+            val failed = assertNotNull(session.info.value.notice)
+            assertTrue(failed.serial > fellBack.serial, "a new message, not the one shown before")
+        }
+    }
+
+    @Test
+    fun theNextEpisodeAfterADownloadDoesntWaitForAServerThatIsGone() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            val second = episode("e2", 2)
+            backend.episodes = listOf(first, second)
+            for (e in listOf(first, second)) downloads.add(FakeDownloads.Copy("srv", e.id, listOf("file:///dl/${e.id}.mkv")))
+            play(first)
+            open(1200.0)
+            at(600.0)
+            idle()
+            val gone = CompletableDeferred<Unit>()
+            backend.stoppedGate = gone
+            session.playNextEpisode()
+            idle()
+            assertEquals("file:///dl/e2.mkv", engine.loads.last().url)
+            gone.complete(Unit)
+            idle()
+            val stopped = backend.reports.last { it.kind == ReportKind.STOPPED }
+            assertEquals("e1", stopped.itemId)
+            assertEquals(600_000, stopped.positionMs, "the old episode's position still reaches the server")
+        }
+    }
+
+    @Test
+    fun aFileThatNeverShowedAPictureDoesntFailTheOneAfterIt() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(60.0)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.selectQuality(TranscodeQualityPreset.P480_1_5MBPS)
+            idle()
+            assertEquals(3, engine.loads.size)
+            open(600.0)
+            elapse(OpenOutcome.DEADLINE * 2)
+            assertNull(session.info.value.failure)
+            assertFalse(engine.state.paused)
+        }
+    }
+
+    @Test
+    fun aFailedNextEpisodeKeepsTheTracksSpeedAndSettingsOfTheOnePlaying() {
+        for (refused in listOf(false, true)) runTest {
+            val case = if (refused) "refused by the engine" else "not resolved"
+            with(rig(BackendKind.JELLYFIN)) {
+                settings.set(AppSettings.followServerTrackSelections, true)
+                val first = episode("e1", 1)
+                backend.episodes = listOf(first, episode("e2", 2))
+                engine.fileTracks = EPISODE_1_TRACKS
+                play(first)
+                open(1200.0)
+                at(600.0)
+                idle()
+                session.onTrackSelected(TrackKind.AUDIO, 2)
+                session.engine.setSpeed(1.5)
+                idle()
+
+                val gate = CompletableDeferred<Unit>()
+                backend.initializationGate = gate
+                if (!refused) backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+                session.playNextEpisode()
+                runCurrent()
+                settings.set(AppSettings.rewindOnResume, 7)
+                settings.set(AppSettings.autoPlayNextEpisode, false)
+                runCurrent()
+                gate.complete(Unit)
+                idle()
+                if (refused) engine.refuse("loadfile failed")
+                idle()
+                assertEquals("srv:e1", session.playingKey.value, case)
+                assertEquals(1.5, engine.state.speed, case)
+                assertEquals(7, session.info.value.rewindOnResumeSeconds, case)
+                assertEquals(false, session.info.value.nextEpisode?.autoplay, case)
+
+                backend.initialize = { SessionBackend.streamOf(it) }
+                session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+                idle()
+                assertEquals("e1", backend.initializations.last().metadata.id, case)
+                assertEquals("de", backend.initializations.last().preferredAudioTrack?.language, case)
+            }
+        }
+    }
+
+    /** Episodes 1 to 3, the first two downloaded; the first plays at 600 s and the server holds each stopped report. */
+    private fun TestScope.downloadsWithAStopHeld(rig: SessionRig): CompletableDeferred<Unit> = with(rig) {
+        val episodes = listOf(episode("e1", 1), episode("e2", 2), episode("e3", 3))
+        backend.episodes = episodes
+        for (e in episodes.take(2)) downloads.add(FakeDownloads.Copy("srv", e.id, listOf("file:///dl/${e.id}.mkv")))
+        play(episodes.first())
+        open(1200.0)
+        at(600.0)
+        idle()
+        CompletableDeferred<Unit>().also { backend.stoppedGate = it }
+    }
+
+    @Test
+    fun aDownloadGoneBackToReportsAfterItsStopStillOnItsWay() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val gone = downloadsWithAStopHeld(this)
+            downloads.copies.removeAll { it.itemId == "e2" }
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "unreachable") }
+            session.playNextEpisode()
+            idle()
+            assertNotNull(session.info.value.notice, "the next episode failed")
+            session.engine.seek(200.0, exact = true)
+            idle()
+            session.close()
+            idle()
+            gone.complete(Unit)
+            idle()
+            val ends = backend.reports.filter { it.itemId == "e1" }.dropWhile { it.kind != ReportKind.STOPPED }
+            assertEquals(listOf(ReportKind.STOPPED, ReportKind.STARTED, ReportKind.STOPPED), ends.map { it.kind }.filter { it != ReportKind.PROGRESS })
+            assertEquals(600_000, ends.first().positionMs)
+            assertEquals(200_000, ends.last().positionMs)
+        }
+    }
+
+    @Test
+    fun aDownloadOpenedAgainReportsAfterItsStopStillOnItsWay() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val gone = downloadsWithAStopHeld(this)
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            session.playPreviousEpisode()
+            idle()
+            assertEquals("file:///dl/e1.mkv", engine.loads.last().url, "nothing waits for the stop")
+            open(1200.0)
+            at(30.0)
+            elapse(25.seconds)
+            gone.complete(Unit)
+            idle()
+            val again = backend.reports.filter { it.itemId == "e1" }.dropWhile { it.kind != ReportKind.STOPPED }.map { it.kind }
+            assertEquals(listOf(ReportKind.STOPPED, ReportKind.STARTED), again.take(2))
+        }
+    }
+
+    @Test
+    fun aClosedPlayerIsRetiredOnlyOnceEveryStopWasSent() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val gone = downloadsWithAStopHeld(this)
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            backend.stoppedGate = null
+            session.close()
+            idle()
+            val retired = backgroundScope.launch { videoSessions.awaitRetirements() }
+            idle()
+            assertFalse(retired.isCompleted)
+            gone.complete(Unit)
+            idle()
+            assertTrue(retired.isCompleted)
         }
     }
 }
