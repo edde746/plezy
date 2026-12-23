@@ -52,8 +52,8 @@ enum PlayerOrientation {
         UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
     }
 
-    /// The player's cover came up (`shown`, with the rotation lock as it is) or went.
-    static func playerShown(_ shown: Bool, rotationLocked: Bool) {
+    /// The player's cover came up (`shown`, with the rotation lock as it is) or goes.
+    static func playerShown(_ shown: Bool, rotationLocked: Bool = true) {
         self.rotationLocked = rotationLocked
         guard let scene = activeScene else { return }
         if shown {
