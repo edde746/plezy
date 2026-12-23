@@ -1,12 +1,16 @@
 package com.edde746.plezy.presentation.downloads
 
 import com.edde746.plezy.data.testData
+import com.edde746.plezy.downloads.BackgroundSettingsTarget
 import com.edde746.plezy.downloads.BackgroundWorkDiagnosticsService
 import com.edde746.plezy.downloads.BackgroundWorkProbe
 import com.edde746.plezy.downloads.BackgroundWorkReason
+import com.edde746.plezy.downloads.BackgroundWorkStatus
+import com.edde746.plezy.downloads.BackgroundWorkVerdict
 import com.edde746.plezy.downloads.DownloadStallDetector
 import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
 import com.edde746.plezy.downloads.activity
+import com.edde746.plezy.downloads.blocked
 import com.edde746.plezy.downloads.diagnostics
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
@@ -29,8 +33,6 @@ class BackgroundDownloadWarningTest {
     private val settings = testData().deviceSettings
     private val texts = T.downloads.backgroundWarning
 
-    private fun blocked(reason: String) = mapOf("verdict" to "blocked", "reasons" to listOf(reason))
-
     private fun TestScope.warning(
         service: BackgroundWorkDiagnosticsService,
         permission: suspend () -> Unit = {},
@@ -43,9 +45,9 @@ class BackgroundDownloadWarningTest {
     fun requestsTheNotificationPermissionBeforeProbingRestrictions() = runTest {
         val events = mutableListOf<String>()
         val recording = object : BackgroundWorkProbe by probe {
-            override suspend fun backgroundWorkSignals(): Map<String, Any?>? {
+            override suspend fun backgroundWorkStatus(): BackgroundWorkStatus {
                 events += "probe"
-                return probe.signals
+                return probe.status
             }
         }
         val warning = warning(diagnostics(recording), permission = { events += "permission" })
@@ -56,7 +58,7 @@ class BackgroundDownloadWarningTest {
 
     @Test
     fun downloadAnywayAcknowledgesTheWarningAndProceeds() = runTest {
-        probe.signals = blocked("notifications_disabled")
+        probe.status = blocked(BackgroundWorkReason.NOTIFICATIONS_DISABLED)
         val warning = warning(diagnostics(probe))
 
         val result = async { warning.confirmBeforeDownload() }
@@ -71,7 +73,7 @@ class BackgroundDownloadWarningTest {
 
     @Test
     fun theFixActionOpensSettingsAndCancelsTheDownload() = runTest {
-        probe.signals = blocked("background_restricted")
+        probe.status = blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED)
         val warning = warning(diagnostics(probe))
 
         val result = async { warning.confirmBeforeDownload() }
@@ -79,12 +81,12 @@ class BackgroundDownloadWarningTest {
         warning.fix()
 
         assertFalse(result.await())
-        assertEquals(listOf("app_details"), probe.openedTargets)
+        assertEquals(listOf(BackgroundSettingsTarget.APP_DETAILS), probe.openedTargets)
     }
 
     @Test
     fun notificationDenialOpensAppNotificationSettingsWithoutNeedingAChannel() = runTest {
-        probe.signals = blocked("notifications_disabled")
+        probe.status = blocked(BackgroundWorkReason.NOTIFICATIONS_DISABLED)
         val warning = warning(diagnostics(probe))
 
         val result = async { warning.confirmBeforeDownload() }
@@ -92,7 +94,7 @@ class BackgroundDownloadWarningTest {
         warning.fix()
 
         assertFalse(result.await())
-        assertEquals(listOf("app_notifications"), probe.openedTargets)
+        assertEquals(listOf(BackgroundSettingsTarget.APP_NOTIFICATIONS), probe.openedTargets)
     }
 
     @Test
@@ -127,7 +129,7 @@ class BackgroundDownloadWarningTest {
 
     @Test
     fun aBlockedStatusShowsTheBannerOnlyWhileDownloadsArePending() = runTest {
-        probe.signals = blocked("background_restricted")
+        probe.status = blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED)
         val service = diagnostics(probe)
         val status = service.refresh()
         val warning = warning(service)
@@ -138,7 +140,7 @@ class BackgroundDownloadWarningTest {
 
     @Test
     fun dataSaverUsesTheDegradedBannerAndDialogCopy() = runTest {
-        probe.signals = mapOf("verdict" to "degraded", "reasons" to listOf("data_saver"))
+        probe.status = BackgroundWorkStatus(BackgroundWorkVerdict.DEGRADED, listOf(BackgroundWorkReason.DATA_SAVER), probed = true)
         val service = diagnostics(probe)
         val status = service.refresh()
         val warning = warning(service)
@@ -155,7 +157,7 @@ class BackgroundDownloadWarningTest {
 
     @Test
     fun anUnavailableHelpLinkSaysSoAndCloseStillProceeds() = runTest {
-        probe.signals = blocked("background_restricted")
+        probe.status = blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED)
         val service = diagnostics(probe)
         service.refresh()
         val warning = warning(service, openUrl = { false })
@@ -172,14 +174,12 @@ class BackgroundDownloadWarningTest {
 
     @Test
     fun unsupportedDevicesSkipBothWarningSurfaces() = runTest {
-        probe.signals = blocked("background_restricted")
         var permissionRequests = 0
-        val service = diagnostics(probe, supported = false)
+        val service = diagnostics(probe = null)
         val warning = warning(service, permission = { permissionRequests++ })
 
         assertTrue(warning.confirmBeforeDownload())
         assertEquals(0, permissionRequests)
-        assertTrue(probe.calls.isEmpty())
         val status = service.status.value.withReason(BackgroundWorkReason.BACKGROUND_RESTRICTED)
         assertNull(warning.banner(status, hasPendingDownloads = true))
     }
@@ -193,9 +193,9 @@ class BackgroundDownloadWarningTest {
         assertTrue(warning.recheck().isHealthy)
         assertTrue(warning.status.value.probed)
 
-        probe.signals = blocked("background_restricted")
+        probe.status = blocked(BackgroundWorkReason.BACKGROUND_RESTRICTED)
         assertTrue(warning.recheck().isBlocked)
         assertTrue(warning.status.value.isBlocked)
-        assertEquals(2, probe.calls.count { it == "getBackgroundWorkSignals" })
+        assertEquals(2, probe.calls.count { it == "backgroundWorkStatus" })
     }
 }

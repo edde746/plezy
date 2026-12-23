@@ -41,7 +41,6 @@ import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -226,10 +225,9 @@ class DownloadsController internal constructor(
 
     private val isOffline: Boolean get() = offlineSource?.isOffline?.value ?: false
 
-    suspend fun setDownloadLocation(path: String, pathType: String, checkCurrent: (() -> Unit)? = null) =
-        manager.setDownloadLocation(path, pathType, checkCurrent)
+    suspend fun setDownloadLocation(path: String, pathType: String) = manager.setDownloadLocation(path, pathType)
 
-    suspend fun resetDownloadLocation(checkCurrent: (() -> Unit)? = null) = manager.resetDownloadLocation(checkCurrent)
+    suspend fun resetDownloadLocation() = manager.resetDownloadLocation()
 
     /** Switches the visible ownership and rules to [profileId]; physical downloads stay as they are. */
     fun setActiveProfileId(profileId: String?) {
@@ -315,21 +313,6 @@ class DownloadsController internal constructor(
     /** Releases every download [profileId] owns; rows no other valid profile owns are deleted with their files. */
     override suspend fun deleteDownloadsForProfile(profileId: String) = releaseDownloadsForProfileWhere(profileId) { true }
 
-    /** Keeps the files through a full logout: ownership is detached and the next profile adopts the rows. */
-    suspend fun detachDownloadsForLogout() {
-        activeProfileId = null
-        metadataStore.setActiveProfileId(null)
-        profileGeneration++
-        initialized.await()
-        profileScopedReload?.join()
-        manager.preparePlexMetadataForLogoutTransfer()
-        library.clearAllDownloadOwners()
-        ownedDownloadKeys.clear()
-        syncRulesMap.clear()
-        collections.clear()
-        notifyChanged()
-    }
-
     /** Releases [profileId]'s downloads from [serverIds] (a removed connection); shared rows stay for their owners. */
     override suspend fun releaseDownloadsForProfileServers(profileId: String, serverIds: Set<String>) {
         if (serverIds.isEmpty()) return
@@ -374,7 +357,8 @@ class DownloadsController internal constructor(
         loadSyncRules()
     }
 
-    private suspend fun loadPersistedDownloads() {
+    /** Loads every download and its metadata from the database and cache. */
+    internal suspend fun loadPersistedDownloads() {
         try {
             manager.awaitRecovery()
             downloadsMap.clear()
@@ -548,9 +532,6 @@ class DownloadsController internal constructor(
             Log.w(TAG, e) { "Failed to load download ownership" }
         }
     }
-
-    /** Reloads every download and its metadata from the database and cache. */
-    suspend fun refresh() = loadPersistedDownloads()
 
     /**
      * Reloads the profile's downloaded metadata and its rules' targets from the cache (after a watch-state sync),
@@ -979,12 +960,6 @@ class DownloadsController internal constructor(
         return leafDownloads(serverId, grandparentId = id).ifEmpty { leafDownloads(serverId, parentId = id) }
             .filter { it.status in statuses }.map { it.globalKey }
     }
-
-    fun isDownloaded(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.COMPLETED
-
-    fun isDownloading(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.DOWNLOADING
-
-    fun isQueued(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.QUEUED
 
     /** Whether [globalKey] is being expanded into its downloads right now. */
     fun isQueueing(globalKey: String) = globalKey in queueing
@@ -1734,17 +1709,13 @@ class DownloadsController internal constructor(
         episodeCount: Int? = null,
         downloadFilter: SyncRuleFilter? = null,
         enabled: Boolean? = null,
-        includeSpecials: Boolean? = null,
-        mediaIndex: Int? = null,
-        checkCurrent: (() -> Unit)? = null,
     ): SyncRule {
         val profileId = requireActiveProfileId()
         val generation = profileGeneration
         val expected = syncRulesMap[globalKey]
         check(expected != null && expected.profileId == profileId) { "Sync rule is not owned by this profile" }
-        validateSyncRuleOptions(expected, episodeCount, downloadFilter, includeSpecials, mediaIndex)
+        validateSyncRuleOptions(expected, episodeCount, downloadFilter)
         fun guard(requireIdle: Boolean = true) {
-            checkCurrent?.invoke()
             check(!disposed && activeProfileId == profileId && profileGeneration == generation) { "Download profile changed" }
             if (requireIdle && (syncRuleCleanupInProgress || syncRuleExecutor.isExecuting || globalKey in removingSyncRuleKeys)) {
                 throw SyncRuleCleanupBusyException()
@@ -1752,7 +1723,7 @@ class DownloadsController internal constructor(
             check(syncRulesMap[globalKey]?.id == expected.id) { "Sync rule no longer exists" }
         }
         guard()
-        val updated = syncRuleRepository.updateOptions(expected, episodeCount, downloadFilter, enabled, includeSpecials, mediaIndex)
+        val updated = syncRuleRepository.updateOptions(expected, episodeCount, downloadFilter, enabled)
         guard(requireIdle = false)
         syncRulesMap[globalKey] = updated
         notifyChanged()
@@ -1884,7 +1855,7 @@ class DownloadsController internal constructor(
 
     // region triggers
 
-    private var autoDeleteRun: CompletableDeferred<Unit>? = null
+    private var autoDeleteRunning = false
     private val pendingSyncKeys = LinkedHashSet<String>()
     private var watchDebounce: Job? = null
     private var lastHadWifi: Boolean? = null
@@ -1924,11 +1895,11 @@ class DownloadsController internal constructor(
      * cooldown). Passes run one at a time; target keys arriving meanwhile run after the current pass.
      */
     suspend fun autoDeleteAndSync(targetKeys: List<String>? = null, force: Boolean = false) {
-        autoDeleteRun?.let {
+        if (autoDeleteRunning) {
             if (targetKeys != null) pendingSyncKeys += targetKeys
             return
         }
-        val run = CompletableDeferred<Unit>().also { autoDeleteRun = it }
+        autoDeleteRunning = true
         try {
             refreshMetadataFromCache()
             if (autoRemoveWatchedDownloads()) {
@@ -1951,8 +1922,7 @@ class DownloadsController internal constructor(
                 if (synced.isNotEmpty()) _syncedNewEpisodes.tryEmit(syncedMessage(synced))
             }
         } finally {
-            autoDeleteRun = null
-            run.complete(Unit)
+            autoDeleteRunning = false
             if (pendingSyncKeys.isNotEmpty() && !disposed) {
                 val keys = pendingSyncKeys.toList()
                 pendingSyncKeys.clear()
@@ -1976,21 +1946,13 @@ class DownloadsController internal constructor(
         private val SKIP_EXISTING_STATUSES = setOf(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.DOWNLOADING, DownloadedMediaStatus.QUEUED)
 
         /** Checks the options each rule kind uses: list rules take a filter, episode rules a count; both a version. */
-        fun validateSyncRuleOptions(
-            rule: SyncRule,
-            episodeCount: Int? = null,
-            downloadFilter: SyncRuleFilter? = null,
-            includeSpecials: Boolean? = null,
-            mediaIndex: Int? = null,
-        ) {
+        fun validateSyncRuleOptions(rule: SyncRule, episodeCount: Int? = null, downloadFilter: SyncRuleFilter? = null) {
             val isList = rule.target == SyncRuleTarget.COLLECTION || rule.target == SyncRuleTarget.PLAYLIST
             if (episodeCount != null) {
                 if (isList) throw UnsupportedOperationException("List rules do not use episode counts")
                 require(episodeCount >= 0) { "Episode count must be nonnegative" }
             }
             if (downloadFilter != null && !isList) throw UnsupportedOperationException("Episode rules always select unwatched episodes")
-            if (includeSpecials != null && rule.target != SyncRuleTarget.SHOW) throw UnsupportedOperationException("Only show rules use includeSpecials")
-            if (mediaIndex != null) require(mediaIndex >= 0) { "Version index must be nonnegative" }
         }
     }
 }

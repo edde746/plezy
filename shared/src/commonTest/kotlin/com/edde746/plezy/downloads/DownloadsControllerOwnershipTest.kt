@@ -412,7 +412,7 @@ class DownloadsControllerOwnershipTest {
         assertEquals(scopeB, dms.library.getDownloadedMedia(key)?.client_scope_id)
         assertTrue(dms.library.getDownloadOwnerKeysForProfile("profile-a").isEmpty())
         assertEquals(setOf(key), dms.library.getDownloadOwnerKeysForProfile("profile-b"))
-        assertTrue(h.controller.isQueued(key))
+        assertEquals(DownloadedMediaStatus.QUEUED, h.controller.getProgress(key)?.status)
 
         resolvedScopes.clear()
         assertEquals("Profile B snapshot", h.manager.lookupMetadata(srv, itemId)?.title)

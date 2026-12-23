@@ -28,8 +28,6 @@ data class DeletionDialog(val globalKey: String, val progress: DeletionProgress?
     val fraction: Float? get() = progress?.progressPercent?.toFloat()
 
     val percentLabel: String? get() = progress?.let { "${it.progressPercentInt}%" }
-
-    val operation: String? get() = progress?.currentOperation
 }
 
 /**

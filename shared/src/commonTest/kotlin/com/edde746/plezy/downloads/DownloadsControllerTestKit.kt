@@ -142,7 +142,7 @@ internal class ControllerHarness(
     /** Loads the stored downloads as a start does: the manager's startup recovery, then the controller's reload. */
     suspend fun load() {
         recover()
-        controller.refresh()
+        controller.loadPersistedDownloads()
     }
 
     /**
@@ -175,7 +175,7 @@ internal class ControllerHarness(
             }
         }
         dms.pin(metadata.values)
-        controller.refresh()
+        controller.loadPersistedDownloads()
         for (key in downloads.keys - owned) if (key in metadata) controller.deleteDownload(key)
     }
 
@@ -196,7 +196,7 @@ internal class ControllerHarness(
             val dms = DmsHarness.create()
             val downloader = FakeNativeDownloader()
             val documents = DocumentTreeFake(failDeletes = setOf(DocumentTreeFake.CONTAINER_VIDEO_URI))
-            documents.addContainer(dms.storage, movie)
+            documents.addMovieContainer(dms.storage, movie)
             val h = ControllerHarness(dms, downloader, managerOf = { servers ->
                 dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = downloader, safStorage = documents)
             })

@@ -19,7 +19,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,7 +100,7 @@ class OfflineWatchSyncService(
     /** While a pull runs: the items (and seasons and shows) whose watch state changed here since it started. */
     private var changedDuringPull: MutableSet<String>? = null
 
-    private var bidirectionalPass: CompletableDeferred<Unit>? = null
+    /** The profile generation the running pass started in; null while none runs. */
     private var bidirectionalPassGeneration: Int? = null
     private var bidirectionalPassServers: Set<ServerId> = emptySet()
     private var rerunRequested = false
@@ -620,7 +619,7 @@ class OfflineWatchSyncService(
      * settles when the pass is a previous profile's or a server came online after it started (its actions were skipped).
      */
     private suspend fun performBidirectionalSync(force: Boolean) {
-        if (bidirectionalPass != null) {
+        if (bidirectionalPassGeneration != null) {
             if (bidirectionalPassGeneration != profileGeneration || !bidirectionalPassServers.containsAll(clients.onlineClients.keys)) {
                 rerunRequested = true
             }
@@ -632,8 +631,6 @@ class OfflineWatchSyncService(
             Log.d(TAG) { "skipping watch sync: no connected servers yet" }
             return
         }
-        val pass = CompletableDeferred<Unit>()
-        bidirectionalPass = pass
         val generation = profileGeneration
         bidirectionalPassGeneration = generation
         bidirectionalPassServers = online
@@ -650,10 +647,8 @@ class OfflineWatchSyncService(
                 lastPullServers = online
             }
         } finally {
-            bidirectionalPass = null
             bidirectionalPassGeneration = null
             bidirectionalPassServers = emptySet()
-            pass.complete(Unit)
             if (rerunRequested) {
                 rerunRequested = false
                 launchBidirectionalSync(force = true)
