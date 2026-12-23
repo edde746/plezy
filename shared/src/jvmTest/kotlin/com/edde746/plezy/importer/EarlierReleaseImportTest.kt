@@ -18,6 +18,7 @@ import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.computePinHash
+import com.edde746.plezy.profiles.get
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings

@@ -2607,7 +2607,6 @@
     "menu": {
       "audio": "Ses",
       "subtitles": "Altyazılar",
-      "moreSubtitles": "Diğer altyazılar",
       "reset": "Sıfırla",
       "subtitleDelayEarlier": "Altyazı gecikmesi: daha erken",
       "subtitleDelayLater": "Altyazı gecikmesi: daha geç",
@@ -2625,7 +2624,6 @@
       "second": "İkinci altyazı",
       "showAsSecond": "İkinci altyazı olarak göster",
       "removeSecond": "İkinci altyazıyı kaldır",
-      "otherLanguage": "Diğer",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

@@ -2607,7 +2607,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Ondertiteling",
-      "moreSubtitles": "Meer ondertitels",
       "reset": "Resetten",
       "subtitleDelayEarlier": "Ondertitelvertraging: eerder",
       "subtitleDelayLater": "Ondertitelvertraging: later",
@@ -2625,7 +2624,6 @@
       "second": "Tweede ondertiteling",
       "showAsSecond": "Tonen als tweede ondertiteling",
       "removeSecond": "Tweede ondertiteling verwijderen",
-      "otherLanguage": "Overig",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

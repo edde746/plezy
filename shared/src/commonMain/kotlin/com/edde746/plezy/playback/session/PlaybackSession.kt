@@ -10,10 +10,8 @@ import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.PlaybackSubtitleSidecar
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitlePreference
-import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.classifyPlaybackFailure
-import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.format.isImageSubtitleCodec
 import com.edde746.plezy.format.isTranscodableSubtitleCodec
 import com.edde746.plezy.input.VideoClickAction
@@ -32,7 +30,6 @@ import com.edde746.plezy.playback.follow
 import com.edde746.plezy.playback.mpv.mpvHeaders
 import com.edde746.plezy.playback.of
 import com.edde746.plezy.playback.queue.AdjacentEpisodes
-import com.edde746.plezy.playback.queue.EpisodeCarry
 import com.edde746.plezy.playback.queue.EpisodeQueue
 import com.edde746.plezy.playback.report.PlayMethod
 import com.edde746.plezy.playback.report.PlaybackProgressTracker
@@ -124,8 +121,7 @@ import kotlin.time.Duration.Companion.seconds
  *   starts. The file loads with the server's headers at the resume point ([resolveOpenResumePosition]: the request's
  *   position, the start for a shuffle that starts episodes over, the server's offset). The startup quality is the
  *   request's, else the saved default (the cellular one on a metered network) ([StartupQuality.atStartup]); a
- *   download may replace a default, never a quality picked here. Before the engine opens anything the session
- *   registers as the app's one video ([VideoSessions]).
+ *   download may replace a default, never a quality picked here.
  * - Tracks: the server's subtitle catalog is resolved before the open ([PlaybackSubtitleResolver]), its sidecars are
  *   fetched to this device ([SidecarFetcher]) and added to the file as they come while it opens and plays (one that
  *   fails or times out is left out), and a [TrackManager] picks the engine's tracks once listed, keeps the viewer's
@@ -147,7 +143,7 @@ import kotlin.time.Duration.Companion.seconds
  * - The end of the file: an end short of the duration on a stream is the stream dying ([SpuriousEofRecovery]), which
  *   reloads at the position (twice) and then shows the failure, as does a transcode that played and then answers 404
  *   (its server session is gone, [followLostTranscode]); a stacked item's part opens the next part; the real
- *   end reports stopped at the duration once ([CompletionLatch]) and tells the sleep timer. With nothing to play next
+ *   end reports stopped at the duration once ([CompletionLatch]). With nothing to play next
  *   (the queue's end, no queue) the video [SessionInfo.ended]; a queue that couldn't be read is read once more, and
  *   if it still can't be, the viewer is told and the player stays.
  * - In the background on a TV, a paused video gives its decoders back ([suspendInBackground]) and opens again where
@@ -218,7 +214,6 @@ class PlaybackSession(
     private val syncOffsets = PlayerSyncOffsets(env.settings) { kind, seconds ->
         if (kind == SyncOffsetKind.AUDIO) output.setAudioDelay(seconds) else output.setSubtitleDelay(seconds)
     }
-    private val firstFrame = FirstFrameGate()
     private val latch = CompletionLatch()
     private val eofRecovery = SpuriousEofRecovery(scope, { at -> recover(at) }) {
         fail(PlaybackFailure.Engine(EngineError("the stream was interrupted", kind = EngineErrorKind.CUT_SHORT)))
@@ -252,9 +247,6 @@ class PlaybackSession(
 
     /** The video given back in the background ([suspendInBackground]), until [restoreAfterBackground]. */
     private var suspended: Suspended? = null
-
-    /** The last reports and the engine's release after [close]. */
-    private var retirement: Deferred<Unit>? = null
 
     /** The last target whose file showed a frame: what [retry] restores after a switch away from it failed. */
     private var workingTarget: Target? = null
@@ -292,9 +284,7 @@ class PlaybackSession(
     /** The server's probe of the stream waiting for data ([followStall]); null while it doesn't wait. */
     private var stallProbe: Job? = null
     private var fatal = false
-    private var registered = false
     private var queueJoined = false
-    private var sleepRestarted = false
     private var closed = false
 
     /** The tracks the viewer chose in this player, carried to every later file. */
@@ -326,9 +316,8 @@ class PlaybackSession(
         scope.launch { followServers() }
     }
 
-    /** Plays [request]; an item playing in this session is reported stopped and left first, then it resolves. */
+    /** Plays [request] in a session that has opened nothing yet: another item opens in place ([reload]). */
     fun start(request: PlayRequest.Item) = start(request) {
-        leaveFile(stoppedReport = true)
         val found = Found.of(request, env)
         val playIds = ids
         withContext(env.requests) { prepared(request, env, playIds, found) }
@@ -348,7 +337,6 @@ class PlaybackSession(
         workingTarget = null
         mutablePlayingKey.value = request.globalKey
         val item = request.item
-        mutableInfo.value.scrubPreview?.dispose()
         mutableInfo.value = SessionInfo(
             title = item?.let(::titleOf).orEmpty(),
             subtitle = item?.let(::subtitleOf),
@@ -369,15 +357,11 @@ class PlaybackSession(
         when (prepared) {
             Prepared.Unavailable -> fail(PlaybackFailure.Server(PlaybackFailureReason.SERVER_UNAVAILABLE, T.messages.errorLoading(T.messages.serverUnavailableForProfile)))
             is Prepared.Failed -> {
-                if (prepared.startup != null) {
-                    quality = prepared.startup
-                    register()
-                }
+                prepared.startup?.let { quality = it }
                 failStart(prepared.error)
             }
             is Prepared.Ready -> {
                 quality = prepared.startup
-                register()
                 noFile(prepared.target, prepared.context)?.let { return fail(it) }
                 val options = settle(prepared.context)
                 // A watch-together room starts the file itself, once everyone is ready.
@@ -389,13 +373,6 @@ class PlaybackSession(
     private suspend fun resolve(target: Target, offline: Boolean, downloadOutranksQuality: Boolean): PlaybackContext {
         val client = env.resolver.playbackClient(target.item.serverId?.let(::ServerId), offline)
         return resolveSource(env, ids, target, client, offline, downloadOutranksQuality, audioPreference?.toPreference(), subtitlePreference?.toPreference())
-    }
-
-    /** Registers as the app's video, once: stopping it from outside closes the session. */
-    private fun register() {
-        if (registered) return
-        registered = true
-        env.videoSessions.register(this, shutdown = { close() })
     }
 
     // Opening
@@ -475,8 +452,6 @@ class PlaybackSession(
         file = newFile
         trackPlayer.reset()
         fatal = false
-        firstFrame.resetUiForOpen()
-        firstFrame.resetRenderedForAttempt()
         watchdog.disarm()
         // A file replaced before its first picture has no say in the one after it.
         newFile.outcome = OpenOutcome(scope) { if (file === newFile) onOpenFailure(FailureCause.OPEN_TIMED_OUT, EngineError("no load progress for ${OpenOutcome.DEADLINE.inWholeSeconds}s", kind = EngineErrorKind.OPEN)) }
@@ -613,7 +588,7 @@ class PlaybackSession(
                 suspend { markSameFileSiblingsWatched(env.playbackState.sameFileSiblings(context.item, context.result.mediaInfo?.partId?.toString()), b, env.notifier, marks) }
             },
             onPausedKeepalive = (backend as? PlexClient)?.takeIf { context.result.isTranscoding }?.let { plex -> suspend { plex.pingTranscodeSession(ids.transcode) } },
-            canReportPlayback = { this.file === file && firstFrame.rendered && !fatal },
+            canReportPlayback = { this.file === file && file.rendered && !fatal },
             hasRenderedPlayback = { file.rendered },
             subtitleOffIsDeliberate = { playing.subtitleOffIsDeliberate },
             burnedSubtitleStreamIndex = { playing.subtitleSourceId.takeIf { context.result.isTranscoding } },
@@ -694,7 +669,7 @@ class PlaybackSession(
             file.latchedStatuses.clear()
         }
         if (!file.rendered && status == 503) watchdog.onOpenPhase503()
-        if (state.tracks.isNotEmpty() || state.durationSeconds > 0) file.outcome.onFileLoaded()
+        if (state.tracks.isNotEmpty() || state.durationSeconds > 0) file.outcome.onProgress()
         val read = state.cacheEndSeconds
         val bytes = state.inputBytes
         if ((read != null && read != file.lastRead) || (bytes != null && bytes != file.lastBytes)) {
@@ -724,7 +699,6 @@ class PlaybackSession(
         file.startsPlaying = null
         file.rollback?.let(::release)
         file.rollback = null
-        firstFrame.markReady()
         file.outcome.onFirstFrame()
         watchdog.disarm()
         eofRecovery.clearPark()
@@ -738,11 +712,6 @@ class PlaybackSession(
         tracker?.startTracking(position.seconds, itemDuration(state, file).seconds)
         val backend = playing.backend
         if (backend != null) trackStart(item, backend, trackedAt(state, file), playing = !state.paused)
-        if (!sleepRestarted) {
-            sleepRestarted = true
-            env.sleepTimer?.bindPlayback(this) { output.setPaused(true) }
-            env.sleepTimer?.restartIfNeeded()
-        }
         if (env.scrubPreviews && mutableInfo.value.scrubPreview == null) {
             val mediaInfo = playing.result.mediaInfo
             // A downloaded copy previews from what its download saved, offline too; a stream asks its server.
@@ -765,7 +734,7 @@ class PlaybackSession(
     private fun followPosition(file: EngineFile, state: EngineState) {
         val positionMillis = millis(itemSeconds(state.positionSeconds, file))
         val durationMillis = millis(itemDuration(state, file))
-        rearming { latch.classifyPosition(positionMillis, durationMillis, promptVisible = false, countdownActive = false) }
+        rearming { latch.classifyPosition(positionMillis, durationMillis) }
         eofRecovery.onPositionAdvanced(positionMillis)
         if (trackedVideo && abs(positionMillis - trackedPositionMillis) >= TRACKED_POSITION_STEP_MILLIS) {
             trackedPositionMillis = positionMillis
@@ -843,7 +812,7 @@ class PlaybackSession(
     }
 
     /**
-     * The video's real end: once per approach to the end, the stopped report at the duration, trackers, the sleep timer,
+     * The video's real end: once per approach to the end, the stopped report at the duration, trackers
      * and what comes after it ([settleEnd]).
      */
     private fun onEnd(file: EngineFile, state: EngineState) {
@@ -852,7 +821,6 @@ class PlaybackSession(
         val duration = itemDuration(state, file)
         scope.launch { tracker?.sendStoppedProgressOnce(duration.seconds) }
         trackStop(TrackedPosition(millis(duration), millis(duration)))
-        env.sleepTimer?.notifyVideoCompleted()
         scope.launch { settleEnd(file) }
     }
 
@@ -925,7 +893,6 @@ class PlaybackSession(
         watchdog.disarm()
         endStall()
         file?.outcome?.abort("failed")
-        firstFrame.forceUiReadyOnFailure()
         output.setPaused(true)
         tracker?.stopTracking()
         if (trackedVideo && trackedPlaying) {
@@ -994,27 +961,27 @@ class PlaybackSession(
         }
     }
 
-    /** Another item in place, with the version, quality and tracks carried ([EpisodeCarry]). */
+    /**
+     * Another item in place, with what moves on with the viewer: the playing version by its signature (another item
+     * lists its versions in its own order), the quality, and the audio and subtitle choices. With
+     * `follow_server_track_selections` on, no track choice moves on and the server's selection plays.
+     */
     private suspend fun playItem(item: MediaItem): ReloadOutcome {
         val playing = current ?: return ReloadOutcome.REJECTED
-        val follow = env.settings.value(AppSettings.followServerTrackSelections)
-        val carry = EpisodeCarry.of(
-            playing.result.availableVersions, playing.source.mediaIndex, quality?.preset, audioPreference?.toPreference(),
-            subtitlePreference?.toPreference(), secondarySubtitlePreference?.toPreference(), follow,
-        )
-        val tracks = if (follow) {
+        val tracks = if (env.settings.value(AppSettings.followServerTrackSelections)) {
             CarriedTracks()
         } else {
             CarriedTracks(audioPreference, PreferredSubtitle.demoteToIntent(subtitlePreference), PreferredSubtitle.demoteToIntent(secondarySubtitlePreference))
         }
+        val carriedQuality = quality?.preset ?: playing.target.quality
         val shuffleFromStart = env.playbackState.isShuffleActive && env.settings.value(AppSettings.shuffleStartsFromBeginning)
         val target = Target(
             item = item,
             backend = playing.backend,
             mediaIndex = 0,
             mediaSourceId = null,
-            versionSignature = carry.versionSignature,
-            quality = carry.quality ?: playing.target.quality,
+            versionSignature = playing.result.availableVersions.getOrNull(playing.source.mediaIndex)?.signature,
+            quality = carriedQuality,
             audioStreamId = null,
             startPosition = resolveOpenResumePosition(null, shuffleFromStart, viewOffsetMs = item.viewOffsetMs),
             forceTranscode = false,
@@ -1068,7 +1035,7 @@ class PlaybackSession(
             trackedPositionMillis = millis(seconds)
             env.trackers?.onPosition(TrackedPosition(millis(seconds), millis(itemDuration(state, file))))
         }
-        if (seconds < itemDuration(state, file) - CompletionLatch.REARM_WINDOW_MILLIS / 1000.0) rearming { latch.rearmIfClear(promptVisible = false, countdownActive = false) }
+        if (seconds < itemDuration(state, file) - CompletionLatch.REARM_WINDOW_MILLIS / 1000.0) rearming { latch.reset() }
     }
 
     /**
@@ -1118,10 +1085,6 @@ class PlaybackSession(
     override fun onSecondSubtitleSelected(id: Long?) {
         val track = mutableEngineState.value.tracks.firstOrNull { it.kind == TrackKind.SUBTITLE && it.id == id }
         secondarySubtitlePreference = track?.let { PreferredSubtitle.Native(it.toNativeSubtitleTrack(trackPlayer.uriOf(it.id))) } ?: PreferredSubtitle.Off
-    }
-
-    override fun addSubtitle(url: String) {
-        addSidecars(file ?: return, listOf(PlaybackSubtitleSidecar(null, SubtitleSidecar(url), preload = true)))
     }
 
     /**
@@ -1366,7 +1329,6 @@ class PlaybackSession(
             nativeTracks = tracks.subtitle,
             allSourceTracks = rows,
             sidecarUrl = sidecar?.track?.url,
-            isContainerSidecar = false,
             currentSourceStreamId = shownId,
             selectedNativeTrack = tracks.selectedSubtitle,
         )
@@ -1480,7 +1442,6 @@ class PlaybackSession(
         syncOffsets.recordApplied(if (audio) SyncOffsetKind.AUDIO else SyncOffsetKind.SUBTITLE, ms)
         val pref = if (audio) ScopedPlayerPrefs.audioSyncOffset else ScopedPlayerPrefs.subtitleSyncOffset
         scope.launch { ScopedPlayerPrefs.write(env.settings, pref, item, ms, env.clock.now().toEpochMilliseconds()) }
-        updateInfo { if (audio) it.copy(audioOffsetSeconds = seconds) else it.copy(subtitleOffsetSeconds = seconds) }
     }
 
     override fun onSpeedChanged(speed: Double) {
@@ -1533,7 +1494,6 @@ class PlaybackSession(
         trackManager?.dispose()
         file?.rollback?.let(::release)
         mutableInfo.value.scrubPreview?.dispose()
-        env.sleepTimer?.unbindPlayback(this)
         states.close()
         val stops = stopsUnderWay.values.toList()
         val retirement = env.reportScope.async {
@@ -1543,8 +1503,7 @@ class PlaybackSession(
             tracker?.dispose()
             stops.joinAll()
         }
-        this.retirement = retirement
-        env.videoSessions.unregister(this, retirement)
+        env.videoSessions.retire(retirement)
         scope.cancel()
         output.release()
     }
@@ -1640,7 +1599,7 @@ class PlaybackSession(
             val previous = current ?: return@launch
             val fileBefore = file
             val back = reload.carried?.copy(showError = showError, restoreFailure = restoreFailure) ?: Rollback(
-                playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
+                playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value,
                 request = request, quality = quality, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker,
                 trackManager = trackManager, fatal = fatal, wasPlaying = reload.played ?: isPlaying(), showError = showError, restoreFailure = restoreFailure,
             )
@@ -1745,7 +1704,6 @@ class PlaybackSession(
         back.tracks?.let(::carry)
         back.speed?.let(output::setSpeed)
         fatal = back.fatal
-        firstFrame.restore(back.gate)
         mutablePlayingKey.value = back.key
         mutableOpened.value = back.opened
         // The last message stays, so the next one's serial is new. What the item's lookups found meanwhile stays too:
@@ -1902,16 +1860,16 @@ class PlaybackSession(
         )
         env.settings.observe(followed).collect { values ->
             val skipping = SkipModes(
-                intros = values[0] as SkipMode,
-                credits = values[1] as SkipMode,
-                autoSkipDelaySeconds = values[2] as Int,
+                intros = values[AppSettings.skipIntroMode],
+                credits = values[AppSettings.skipCreditsMode],
+                autoSkipDelaySeconds = values[AppSettings.autoSkipDelay],
             )
-            val click = VideoClickAction.of(values[3] as Boolean)
-            val rewind = values[4] as Int
-            rememberTrackSelections = values[5] as Boolean
-            val autoplay = values[6] as Boolean
-            val countdown = values[7] as Int
-            val chapterMarks = values[8] as Boolean
+            val click = VideoClickAction.of(values[AppSettings.clickVideoTogglesPlayback])
+            val rewind = values[AppSettings.rewindOnResume]
+            rememberTrackSelections = values[AppSettings.rememberTrackSelections]
+            val autoplay = values[AppSettings.autoPlayNextEpisode]
+            val countdown = values[AppSettings.playNextCountdown]
+            val chapterMarks = values[AppSettings.showChapterMarkersOnTimeline]
             val follow = { info: SessionInfo ->
                 info.copy(
                     skipping = skipping,
@@ -1985,23 +1943,6 @@ class PlaybackSession(
     private fun restart(block: suspend CoroutineScope.() -> Unit) {
         attempt?.cancel()
         attempt = scope.launch(block = block)
-    }
-
-    /** Leaves the file playing before another starts: its stopped report, trackers. */
-    private suspend fun leaveFile(stoppedReport: Boolean) {
-        val file = file ?: return
-        trackStop(trackedNow(file))
-        if (stoppedReport) tracker?.sendStoppedProgressOnce(currentItemSeconds().seconds)
-        tracker?.dispose()
-        tracker = null
-        trackManager?.dispose()
-        trackManager = null
-        file.cancelSidecarFetches()
-        file.rollback?.let(::release)
-        file.rollback = null
-        this.file = null
-        current = null
-        trackPlayer.reset()
     }
 
     private suspend fun plexSelect(plex: PlexClient, partId: Int, type: TrackType, streamId: Int): Boolean = when (type) {
@@ -2149,7 +2090,6 @@ class PlaybackSession(
         private val mutableTracks = MutableStateFlow(NativeTracks())
         override val tracks: StateFlow<NativeTracks> = mutableTracks.asStateFlow()
         override val disposed: Boolean get() = closed
-        override val supportsSecondarySubtitles: Boolean get() = true
 
         /** The sidecar URL subtitle track [id] was added from, by the local file the engine opened for it. */
         fun uriOf(id: Long): String? {
@@ -2263,7 +2203,6 @@ class PlaybackSession(
         val file: EngineFile?,
         var info: SessionInfo,
         val key: String?,
-        val gate: FirstFrameGate.Snapshot,
         val request: PlayRequest.Item?,
         val quality: StartupQuality?,
         val opened: OpenedFile?,
@@ -2401,7 +2340,6 @@ class PlaybackSession(
             val startup = StartupQuality.atStartup(
                 requested = request.qualityPreset,
                 offlineLibraryMode = request.offline,
-                live = false,
                 serverSupportsTranscoding = found.transcoding,
                 onCellularOnly = found.metered,
                 cellularDefault = env.settings.value(AppSettings.cellularQualityPreset),

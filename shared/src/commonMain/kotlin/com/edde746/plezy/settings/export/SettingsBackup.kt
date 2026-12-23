@@ -1,12 +1,12 @@
 package com.edde746.plezy.settings.export
 
 import com.edde746.plezy.data.Db
-import com.edde746.plezy.data.Tx
 import com.edde746.plezy.data.db.Device_setting
 import com.edde746.plezy.data.db.Profile_setting
 import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.settings.settingsJson
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.LibraryPreference
 import com.edde746.plezy.settings.LibraryPrefs
 import com.edde746.plezy.settings.isBuiltInShaderPreset
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -52,8 +52,7 @@ class NoActiveProfileException : SettingsBackupException("No profile is active")
 class SettingsBackup internal constructor(private val db: Db) {
     /**
      * The settings file of this device's exportable settings and the library settings of [profileScope] (none without
-     * a profile). An earlier release's on/off choice not yet migrated goes out as the setting that replaced it; storage
-     * is left as it is.
+     * a profile).
      */
     suspend fun export(profileScope: String?, appVersion: String, platform: String, now: Instant): ByteArray {
         val (device, profile) = db.read {
@@ -79,11 +78,6 @@ class SettingsBackup internal constructor(private val db: Db) {
             } ?: continue
             prefs[row.setting_key] = entry(TYPE_STRING, JsonPrimitive(text))
         }
-        for (legacy in AppSettings.legacyBoolEnums) {
-            if (legacy.setting.key in device) continue
-            val choice = device[legacy.legacyKey]?.let(::parseOrNull)?.boolean() ?: continue
-            prefs[legacy.setting.key] = entry(TYPE_STRING, JsonPrimitive(if (choice) legacy.whenTrue else legacy.whenFalse))
-        }
         val file = buildJsonObject {
             put("formatVersion", FORMAT_VERSION)
             put("appVersion", appVersion)
@@ -106,7 +100,7 @@ class SettingsBackup internal constructor(private val db: Db) {
     suspend fun import(bytes: ByteArray, profileScope: String?): ImportResult =
         import(bytes, profileScope) {}
 
-    /** [import], with [beforeWrite] called with each key just before it is written or removed. */
+    /** [import], with [beforeWrite] called with each key just before it is written. */
     internal suspend fun import(bytes: ByteArray, profileScope: String?, beforeWrite: (String) -> Unit): ImportResult {
         if (profileScope.isNullOrEmpty()) throw NoActiveProfileException()
         val text = try {
@@ -183,7 +177,7 @@ class SettingsBackup internal constructor(private val db: Db) {
                 skipped++
                 continue
             }
-            pending += PendingWrite(key, stored, profile = false, obsoleteKey = legacyBySettingKey[key]?.legacyKey)
+            pending += PendingWrite(key, stored, profile = false)
         }
 
         db.write {
@@ -194,10 +188,6 @@ class SettingsBackup internal constructor(private val db: Db) {
                 } else {
                     q.deviceSettingQueries.upsert(Device_setting(write.key, write.value.toString()))
                 }
-                write.obsoleteKey?.let { obsolete ->
-                    beforeWrite(obsolete)
-                    q.deviceSettingQueries.delete(obsolete)
-                }
             }
         }
         return ImportResult(keysImported = pending.size, keysSkipped = skipped)
@@ -205,35 +195,17 @@ class SettingsBackup internal constructor(private val db: Db) {
 
     /**
      * Reset All Settings: removes every setting Reset clears (`AppSetting.policy`) and the keys of earlier releases'
-     * settings, keeping the exported-only ones. An earlier release's on/off choice for a kept setting is first written
-     * as that setting, as reading it would have. Returns the keys whose stored value went away, whose effects the
+     * settings, keeping the exported-only ones. Returns the keys whose stored value went away, whose effects the
      * caller replays; moving the downloads location back is the caller's too.
      */
     suspend fun resetAll(): List<String> = db.write {
-        val stored = q.deviceSettingQueries.selectAll().executeAsList().associate { it.setting_key to it.value_json }
-        val resettable = AppSettings.all.filter { it.policy.reset }.map { it.key }
-        val removed = mutableListOf<String>()
-        for (legacy in AppSettings.legacyBoolEnums) {
-            val kept = legacy.setting.key !in resettable
-            if (kept && legacy.setting.key !in stored) {
-                stored[legacy.legacyKey]?.let(::parseOrNull)?.boolean()?.let { choice ->
-                    val name = if (choice) legacy.whenTrue else legacy.whenFalse
-                    q.deviceSettingQueries.upsert(Device_setting(legacy.setting.key, JsonPrimitive(name).toString()))
-                }
-            }
-            removeIfStored(legacy.legacyKey, stored, removed)
-        }
-        for (key in resettable + RESET_LEGACY_KEYS) removeIfStored(key, stored, removed)
+        val stored = q.deviceSettingQueries.selectAll().executeAsList().map { it.setting_key }.toSet()
+        val removed = (AppSettings.all.filter { it.policy.reset }.map { it.key } + RESET_LEGACY_KEYS).filter { it in stored }
+        removed.forEach(q.deviceSettingQueries::delete)
         removed
     }
 
-    private fun Tx.removeIfStored(key: String, stored: Map<String, String>, removed: MutableList<String>) {
-        if (key !in stored || key in removed) return
-        q.deviceSettingQueries.delete(key)
-        removed += key
-    }
-
-    private class PendingWrite(val key: String, val value: JsonElement, val profile: Boolean, val obsoleteKey: String? = null)
+    private class PendingWrite(val key: String, val value: JsonElement, val profile: Boolean)
 
     companion object {
         /** The file format this build writes and the newest it reads. */
@@ -251,17 +223,10 @@ class SettingsBackup internal constructor(private val db: Db) {
         private const val TYPE_STRING = "string"
         private const val TYPE_STRING_LIST = "stringList"
 
-        /** Keys Reset removes besides the settings: what earlier releases' settings left behind. */
-        private val RESET_LEGACY_KEYS =
-            listOf("use_season_poster", "mpv_config_entries", "buffer_size", "demuxer_mode", "buffer_size_migrated_to_auto")
+        /** Keys Reset removes besides the settings: earlier releases' settings whose migration can leave them stored. */
+        private val RESET_LEGACY_KEYS = listOf("use_season_poster", "mpv_config_entries")
 
-        /** This device's own storage, never carried to another. */
-        private val DEVICE_LOCAL_KEYS = setOf("custom_download_path", "custom_download_path_type")
-        private const val TVOS_RECOVERY_PREFIX = "tvos_db_recovery_"
-
-        private val PROFILE_LIBRARY_KEYS = setOf("hidden_libraries", "library_filters", "library_order")
-        private val PROFILE_LIBRARY_PATTERN = Regex("^library_(?:filters|sort|grouping|tab)_.+$")
-        private val JSON_LIST_PROFILE_KEYS = setOf("hidden_libraries", "library_order")
+        private val JSON_LIST_PROFILE_KEYS = setOf(LibraryPrefs.HIDDEN_LIBRARIES, LibraryPrefs.LIBRARY_ORDER)
 
         @OptIn(ExperimentalSerializationApi::class)
         private val fileJson = Json {
@@ -270,32 +235,16 @@ class SettingsBackup internal constructor(private val db: Db) {
         }
 
         private val portableSettings: Map<String, DeviceSetting<*>> by lazy {
-            AppSettings.all
-                .filter { it.policy.export }
-                .filterNot { it.key.startsWith(TVOS_RECOVERY_PREFIX) || it.key in DEVICE_LOCAL_KEYS }
-                .associateBy { it.key }
+            AppSettings.all.filter { it.policy.export }.associateBy { it.key }
         }
         private val legacyByKey by lazy { AppSettings.legacyBoolEnums.associateBy { it.legacyKey } }
-        private val legacyBySettingKey by lazy { AppSettings.legacyBoolEnums.associateBy { it.setting.key } }
 
-        private fun isProfileLibraryKey(key: String) = key in PROFILE_LIBRARY_KEYS || PROFILE_LIBRARY_PATTERN.matches(key)
-
-        /** The profile library settings stored as JSON rather than as text. */
-        private fun isJsonProfileKey(key: String) =
-            key in PROFILE_LIBRARY_KEYS || key.startsWith("library_filters_") || key.startsWith("library_sort_")
+        private fun isProfileLibraryKey(key: String) =
+            key in LibraryPrefs.JSON_KEYS || LibraryPreference.entries.any { key.startsWith(it.prefix) && key != it.prefix }
 
         /** A profile library setting's stored value: its JSON where it is a JSON setting and [text] is JSON, else [text]. */
-        private fun profileValue(key: String, text: String): JsonElement {
-            if (isJsonProfileKey(key)) {
-                val parsed = try {
-                    Json.parseToJsonElement(text)
-                } catch (_: SerializationException) {
-                    null
-                }
-                if (parsed is JsonArray || parsed is JsonObject) return parsed
-            }
-            return JsonPrimitive(text)
-        }
+        private fun profileValue(key: String, text: String): JsonElement =
+            JsonPrimitive(text).let { if (LibraryPrefs.isJson(key)) LibraryPrefs.unwrapped(it) else it }
 
         private fun shaderExportValue(stored: JsonElement): JsonElement {
             val id = (stored as? JsonPrimitive)?.takeIf { it.isString }?.content

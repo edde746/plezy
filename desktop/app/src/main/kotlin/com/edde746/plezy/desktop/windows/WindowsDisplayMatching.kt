@@ -92,10 +92,8 @@ internal class WindowsDisplayMatching(
     }
 
     /**
-     * What the display under the window can switch, for the Settings rows: HDR where it supports HDR, forcing the
-     * frame rate where its resolution comes with more than one rate (Windows has no setting of its own that follows a
-     * video's rate); neither when the display can't be read. Passthrough always. Read on the calling thread (a few
-     * milliseconds).
+     * HDR where the display under the window supports it, not when the display can't be read; passthrough always. Read
+     * on the calling thread (a few milliseconds).
      */
     fun features(): DeviceFeatures {
         val display = try {
@@ -105,9 +103,7 @@ internal class WindowsDisplayMatching(
             null
         }
         return DeviceFeatures(
-            hardwareDecoding = true,
             hdr = display?.hdr()?.supported == true,
-            matchFrameRate = (display?.modes()?.size ?: 0) > 1,
             audioPassthrough = true,
         )
     }

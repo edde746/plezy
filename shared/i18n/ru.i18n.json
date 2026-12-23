@@ -2669,7 +2669,6 @@
     "menu": {
       "audio": "Аудио",
       "subtitles": "Субтитры",
-      "moreSubtitles": "Другие субтитры",
       "reset": "Сбросить",
       "subtitleDelayEarlier": "Задержка субтитров: раньше",
       "subtitleDelayLater": "Задержка субтитров: позже",
@@ -2687,7 +2686,6 @@
       "second": "Вторые субтитры",
       "showAsSecond": "Показать как вторые субтитры",
       "removeSecond": "Убрать вторые субтитры",
-      "otherLanguage": "Другие",
       "mono": "Моно",
       "stereo": "Стерео",
       "channels": {

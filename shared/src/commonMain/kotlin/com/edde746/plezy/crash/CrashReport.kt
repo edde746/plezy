@@ -135,24 +135,11 @@ data class Breadcrumb(
  */
 object CrashFilter {
     /**
-     * Whether an exception of [type] (its class's simple name) with [value] (its message) is noise: a cache's file lock
-     * on Windows, Linux without D-Bus, a full disk, a server's HTTP error the OS's HTTP stack reported, an event
-     * channel's teardown race, Discord not running.
+     * Whether an exception of [type] (its class's simple name) with [value] (its message) is noise: Linux without D-Bus,
+     * a full disk, a server's HTTP error the OS's HTTP stack reported.
      */
-    fun drops(type: String?, value: String?): Boolean {
-        val lower = value?.lowercase()
-        return when {
-            type == "FileSystemException" && value != null && "plexImageCache" in value && "errno = 32" in value -> true
-            type == "FileSystemException" && lower != null && "cached_network_image_ce" in lower &&
-                ("lock failed" in lower || "writefrom failed" in lower) -> true
-            type == "DBusServiceUnknownException" || (value != null && "system_bus_socket" in value) -> true
-            isStorageFull(value) -> true
-            type == "HTTPClientError" -> true
-            type == "PlatformException" && value != null && "No active stream to cancel" in value -> true
-            type == "DiscordStateException" -> true
-            else -> false
-        }
-    }
+    fun drops(type: String?, value: String?): Boolean =
+        type == "HTTPClientError" || isStorageFull(value) || value != null && "system_bus_socket" in value
 
     /** A message that says the device's storage is full. */
     fun isStorageFull(message: String?): Boolean {
@@ -185,7 +172,7 @@ object CrashFilter {
     private fun Long.pad(width: Int) = toString().padStart(width, '0')
 
     private val STORAGE_FULL = listOf(
-        "sqlite_full", "database or disk is full", "no space left on device", "enospc", "errno = 112",
+        "sqlite_full", "database or disk is full", "no space left on device", "enospc",
         "not enough space on the disk", "insufficient space to store", "volume is out of space", "nsfilewriteoutofspaceerror",
     )
 }

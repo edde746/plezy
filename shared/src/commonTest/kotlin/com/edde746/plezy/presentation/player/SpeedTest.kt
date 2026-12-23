@@ -91,10 +91,10 @@ class SpeedTest {
         playing()
         press(InputKey.PLUS)
         assertEquals("Speed 1.25×", state.osd)
-        assertEquals("1.25×", state.speedLabel)
+        assertEquals(1.25, state.customSpeed.speed)
         repeat(6) { press(InputKey.MINUS) }
         assertEquals(listOf(1.25, 1.0, 0.75, 0.5), engine.speeds, "the speed stops at half")
         press(InputKey.R)
-        assertEquals("Normal", state.speedLabel)
+        assertEquals(1.0, state.customSpeed.speed)
     }
 }

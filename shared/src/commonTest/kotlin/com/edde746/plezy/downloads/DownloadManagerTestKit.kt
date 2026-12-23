@@ -514,31 +514,16 @@ internal class DocumentTreeFake(
         existing += listOf(ROOT_URI, SHOW_URI, SEASON_URI, videoUri)
     }
 
-    /** A movie, season or show folder; a movie's holds its own video ([CONTAINER_VIDEO_URI]); [withForeignFile] adds one it doesn't own. */
-    fun addContainer(storage: DownloadStorageService, item: MediaItem, withForeignFile: Boolean = false) {
-        val target = document(TARGET_URI, item.displayTitle, isDir = true)
-        val components = when (item.kind) {
-            MediaKind.MOVIE -> storage.getMovieSafPathComponents(item)
-            MediaKind.SEASON -> storage.getSeasonSafPathComponents(item)
-            MediaKind.SHOW -> storage.getShowSafPathComponents(item)
-            else -> error("Unsupported test kind: ${item.kind}")
-        }
-        childrenByPath[pathKey(ROOT_URI, components)] = target
-        childrenByUri[TARGET_URI] = buildList {
-            if (item.kind == MediaKind.MOVIE) add(document(CONTAINER_VIDEO_URI, storage.getMovieSafFileName(item, "mkv"), isDir = false))
-            if (withForeignFile) add(document(ASSET_URI, "asset.bin", isDir = false))
-        }.toMutableList()
-        existing += ROOT_URI
-        existing += TARGET_URI
-        if (item.kind == MediaKind.MOVIE) existing += CONTAINER_VIDEO_URI
-        if (withForeignFile) existing += ASSET_URI
-        if (item.kind == MediaKind.SEASON) {
-            val show = document(SHOW_URI, "Show (2000)", isDir = true)
-            childrenByPath[pathKey(ROOT_URI, storage.getShowSafPathComponents(item))] = show
-            childrenByUri[SHOW_URI] = mutableListOf(target)
-            existing += SHOW_URI
-        } else {
-            childrenByUri[ROOT_URI] = mutableListOf(target)
+    /** [movie]'s folder with its own video ([CONTAINER_VIDEO_URI]); [withForeignFile] adds a file it doesn't own. */
+    fun addMovieContainer(storage: DownloadStorageService, movie: MediaItem, withForeignFile: Boolean = false) {
+        val target = document(TARGET_URI, movie.displayTitle, isDir = true)
+        childrenByPath[pathKey(ROOT_URI, storage.getMovieSafPathComponents(movie))] = target
+        childrenByUri[ROOT_URI] = mutableListOf(target)
+        childrenByUri[TARGET_URI] = mutableListOf(document(CONTAINER_VIDEO_URI, storage.getMovieSafFileName(movie, "mkv"), isDir = false))
+        existing += listOf(ROOT_URI, TARGET_URI, CONTAINER_VIDEO_URI)
+        if (withForeignFile) {
+            childrenByUri.getValue(TARGET_URI) += document(ASSET_URI, "asset.bin", isDir = false)
+            existing += ASSET_URI
         }
     }
 

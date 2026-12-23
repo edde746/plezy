@@ -119,17 +119,9 @@ struct HomeUserMenu: View {
 
     var body: some View {
         let state = app.userMenu.state
-        let store = app.session.userMenu
         let name = state.active?.name ?? T.shared.profiles.sectionTitle
         Menu {
-            ForEach(state.leadingActions, id: \.self) { action(store, $0) }
-            ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
-                Button { store.switchTo(id: profile.id) } label: {
-                    Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
-                }
-                .accessibilityIdentifier("home.userMenu.\(index)")
-            }
-            ForEach(state.trailingActions, id: \.self) { action(store, $0) }
+            ProfileMenuEntries(state: state, store: app.session.userMenu, probe: "home.userMenu")
         } label: {
             ShortcutChipLabel(title: name, systemImage: "person.crop.circle")
         }
@@ -138,14 +130,6 @@ struct HomeUserMenu: View {
         .disabled(state.switching)
         .accessibilityLabel(name)
         .accessibilityIdentifier("home.userMenu")
-    }
-
-    private func action(_ store: UserMenuStore, _ action: UserMenuAction) -> some View {
-        let (probe, symbol) = ProfileHeader.entry(action)
-        return Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
-            Label(action.label, systemImage: symbol)
-        }
-        .accessibilityIdentifier("home.userMenu.\(probe)")
     }
 }
 

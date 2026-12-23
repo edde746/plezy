@@ -36,6 +36,9 @@ import dev.edde746.mpv.engine.DolbyVisionConversion as EngineDolbyVisionConversi
 abstract class DeviceSetting<T>(val key: String, val default: T, internal val serializer: KSerializer<T>) {
     open fun normalize(value: T): T = value
 
+    /** The range the settings screens offer for a number setting, or null for one without. */
+    open val bounds: ClosedFloatingPointRange<Double>? get() = null
+
     /** The external player launch awaiting its result ([ExternalPlayerService]); null when none is. */
     data object PendingExternalPlayerLaunch :
         DeviceSetting<PendingExternalLaunch?>("externalPlayer.pendingLaunch", null, PendingExternalLaunch.serializer().nullable)
@@ -140,7 +143,8 @@ data class DeviceSettings(
      * which hands the bitstream to the TV or receiver over HDMI, and off on phones, tablets and desktops, whose routes
      * (headphones, speakers) are verified less.
      */
-    fun audioPassthroughOn(formFactor: FormFactor): Boolean = audioPassthrough ?: (formFactor == FormFactor.TV)
+    fun audioPassthroughOn(formFactor: FormFactor): Boolean =
+        AppSettings.audioPassthroughOn(audioPassthrough, isTv = formFactor == FormFactor.TV)
 
     companion object {
         val DEFAULT: DeviceSettings = fromStored(emptyMap())
@@ -208,12 +212,12 @@ class DeviceSettingsRepository internal constructor(private val db: Db) {
     suspend fun <T> value(setting: DeviceSetting<T>): T =
         setting.decodeSetting(db.read { deviceSettingQueries.selectByKey(setting.key).executeAsOneOrNull() })
 
-    /** [settings]' values, in their order, each its default while unset: one read of the database. */
-    suspend fun values(settings: List<DeviceSetting<*>>): List<Any?> =
+    /** [settings]' values, each its default while unset: one read of the database. */
+    internal suspend fun values(settings: List<DeviceSetting<*>>): SettingValues =
         settings.decode(db.read { deviceSettingQueries.selectByKeys(settings.map { it.key }).executeAsList() })
 
     /** [settings]' values ([values]) now and after every change to one of them: one query for them all. */
-    fun observe(settings: List<DeviceSetting<*>>): Flow<List<Any?>> =
+    internal fun observe(settings: List<DeviceSetting<*>>): Flow<SettingValues> =
         db.observeList(db.database.deviceSettingQueries.selectByKeys(settings.map { it.key })).map { settings.decode(it) }.distinctUntilChanged()
 
     /** One setting's value now and after every change, its default while unset. */
@@ -252,6 +256,12 @@ class DeviceSettingsRepository internal constructor(private val db: Db) {
     }
 }
 
+/** The values of several settings read together ([DeviceSettingsRepository.values]), each taken by its setting. */
+internal data class SettingValues(private val byKey: Map<String, Any?>) {
+    @Suppress("UNCHECKED_CAST")
+    operator fun <T> get(setting: DeviceSetting<T>): T = byKey.getValue(setting.key) as T
+}
+
 /** [DeviceSettingsRepository.update] in a transaction of the caller's. */
 internal fun <T> Tx.updateSetting(setting: DeviceSetting<T>, change: (T) -> T) {
     val current = readSetting(setting)
@@ -281,9 +291,9 @@ private fun <T> DeviceSetting<T>.decodeSetting(json: String?): T {
 
 private fun List<Device_setting>.toSettings() = DeviceSettings.fromStored(associate { it.setting_key to it.value_json })
 
-private fun List<DeviceSetting<*>>.decode(rows: List<Device_setting>): List<Any?> {
+private fun List<DeviceSetting<*>>.decode(rows: List<Device_setting>): SettingValues {
     val stored = rows.associate { it.setting_key to it.value_json }
-    return map { it.decodeSetting(stored[it.key]) }
+    return SettingValues(associate { it.key to it.decodeSetting(stored[it.key]) })
 }
 
 internal val settingsJson = Json { ignoreUnknownKeys = true }

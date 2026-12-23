@@ -170,7 +170,7 @@ private struct DownloadDialogForm: View {
     }
 }
 
-/// A deletion's progress: a spinner until it reports how far it is, then a bar, the step it is on and the percent.
+/// A deletion's progress: a spinner until it reports how far it is, then a bar and the percent.
 private struct DeletionProgress: View {
     let deletion: DeletionDialog
 
@@ -179,9 +179,6 @@ private struct DeletionProgress: View {
             VStack(alignment: .leading, spacing: 8) {
                 ProgressView(value: Double(truncating: fraction))
                 HStack {
-                    if let operation = deletion.operation {
-                        Text(operation).lineLimit(1)
-                    }
                     Spacer(minLength: 0)
                     if let percent = deletion.percentLabel {
                         Text(percent)

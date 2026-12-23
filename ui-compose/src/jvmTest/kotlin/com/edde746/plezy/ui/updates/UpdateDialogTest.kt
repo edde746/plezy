@@ -62,9 +62,7 @@ class UpdateDialogTest {
         currentVersion = "2.25.9",
         latestVersion = "2.26.0",
         releaseUrl = "https://github.com/edde746/plezy/releases/tag/2.26.0",
-        releaseName = "2.26.0",
         releaseNotes = "Fixes the queue.",
-        publishedAt = "2026-11-01T10:00:00Z",
     )
 
     @Test

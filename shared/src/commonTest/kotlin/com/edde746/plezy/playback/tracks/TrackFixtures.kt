@@ -36,7 +36,6 @@ internal fun sub(
     isDefault: Boolean = false,
     isForced: Boolean = false,
     isExternal: Boolean = false,
-    isContainer: Boolean = false,
     uri: String? = null,
 ) = NativeSubtitleTrack(
     id = id,
@@ -46,7 +45,6 @@ internal fun sub(
     isDefault = isDefault,
     isForced = isForced,
     isExternal = isExternal,
-    isContainer = isContainer,
     uri = uri,
 )
 

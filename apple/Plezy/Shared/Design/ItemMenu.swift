@@ -86,22 +86,9 @@ private struct ItemMenuTrigger: ViewModifier {
             #else
             content
                 .contextMenu { ItemMenuEntries(entries: entries, probe: probe) }
-                .entriesDialog(nil, isPresented: open, entries: closing(entries), probe: probe) { open = false }
+                .entriesDialog(nil, isPresented: open, entries: entries.map { $0.wrapped { action in open = false; action() } }, probe: probe) { open = false }
                 .itemMenuOpener { open = true }
             #endif
-        }
-    }
-
-    /// `entries` whose picks close the dialog first.
-    private func closing(_ entries: [ItemMenuEntry]) -> [ItemMenuEntry] {
-        entries.map { entry in
-            ItemMenuEntry(
-                label: entry.label, systemImage: entry.systemImage, id: entry.id, destructive: entry.destructive,
-                selected: entry.selected, submenu: closing(entry.submenu), dividerBefore: entry.dividerBefore
-            ) {
-                open = false
-                entry.action()
-            }
         }
     }
 }

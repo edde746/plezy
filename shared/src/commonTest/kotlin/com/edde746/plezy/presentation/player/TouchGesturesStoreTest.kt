@@ -192,7 +192,7 @@ class TouchGesturesStoreTest {
         assertEquals(listOf(1.5, 2.0, 1.5), engine.speeds)
         assertNull(state.heldSpeed)
         assertNull(state.osd, "giving the speed back shows no message")
-        assertEquals(PlayerText.speed(1.5), state.speedLabel)
+        assertEquals(1.5, state.customSpeed.speed)
         advance(400.milliseconds)
         assertFalse(state.controlsVisible, "the hold's lift is no tap")
     }

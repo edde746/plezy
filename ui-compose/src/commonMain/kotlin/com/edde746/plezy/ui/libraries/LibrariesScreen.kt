@@ -246,7 +246,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
     val state by store.state.collectAsState()
     val appearance = LocalAppearance.current
     val chrome = librariesChrome(appearance)
-    var sheet by remember { mutableStateOf<LibrarySheet?>(null) }
+    var filtersOpen by remember { mutableStateOf(false) }
     val manage = { app.navigator.navigate(Route.SettingsPage(SettingsPageId.MANAGE_LIBRARIES)) }
     // Each library tab's own view state (its scroll position): kept while another tab shows.
     val tabStates = rememberSaveableStateHolder()
@@ -278,7 +278,7 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         focus = focus,
         onTab = onTab,
         picker = { icon -> if (rowShown) LibraryPicker(state, onLibrary = store::selectLibrary, icon = icon) },
-        options = browseOptions(state, store, chrome, chrome.phone) { sheet = it }.takeIf { optionsShown },
+        options = browseOptions(state, store, chrome, chrome.phone) { filtersOpen = true }.takeIf { optionsShown },
         name = state.selected?.title ?: T.libraries.title,
         onShuffle = if (state.canShuffle && optionsShown) store::shuffle else null,
         more = { shuffle -> LibrariesMore(state.libraries.isNotEmpty(), onShuffle = shuffle, onManage = manage, onRefresh = store::refresh) },
@@ -301,7 +301,11 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
             }
         }
     }
-    sheet?.let { LibrarySheets(it, store, onDismiss = { sheet = null }) }
+    // The filters as a sheet, on TV and on phones (from Sort & Filter).
+    if (filtersOpen) {
+        val shown = store.browse()
+        if (shown == null) filtersOpen = false else BrowseOptionsSheet(shown, onDismiss = { filtersOpen = false })
+    }
     state.launching?.let { BusyOverlay(it, store::cancelLaunch, "libraries.launching") }
     focus.Restore(state, ready = state.load == LibrariesLoad.CONTENT && rowShown)
 }
@@ -315,16 +319,16 @@ private fun browseOptions(
     store: LibrariesScreenStore,
     chrome: LibrariesChrome,
     compact: Boolean,
-    onSheet: (LibrarySheet) -> Unit,
+    onFilters: () -> Unit,
 ): (@Composable (forms: FittedForms) -> Unit)? {
     if (state.load != LibrariesLoad.CONTENT || state.selected == null || state.tab != LibraryTab.BROWSE) return null
     return { forms ->
         val browse = remember(store, state.selected?.globalKey) { store.browse() }
         if (browse != null) {
             if (compact) {
-                BrowseOptionsMenu(browse, filtersActive = state.filtersActive, onSheet)
+                BrowseOptionsMenu(browse, filtersActive = state.filtersActive, onFilters)
             } else {
-                BrowseOptionChips(browse, chrome.anchoredMenus, forms.sortLabel, forms.filtersLabel, forms.groupingLabel, onSheet)
+                BrowseOptionChips(browse, chrome.anchoredMenus, forms.sortLabel, forms.filtersLabel, forms.groupingLabel, onFilters)
             }
         }
     }
@@ -800,7 +804,7 @@ private fun BrowseOptionChips(
     sortLabel: Boolean,
     filtersLabel: Boolean,
     groupingLabel: Boolean,
-    onSheet: (LibrarySheet) -> Unit,
+    onFilters: () -> Unit,
 ) {
     val (flow, initial) = remember(browse) { browse.project(BrowseUiState::chipInputs) }
     val chips by flow.collectAsState(initial)
@@ -812,7 +816,7 @@ private fun BrowseOptionChips(
             "libraries.chip.filters",
             anchored,
             narrowed = chips.filtersActive,
-            onSheet = { onSheet(LibrarySheet.Filters) },
+            onSheet = onFilters,
             spoken = label.takeIf { !filtersLabel },
         ) { close ->
             FiltersMenu(browse, close)
@@ -862,12 +866,12 @@ private fun BrowseUiState.menuInputs() =
  * A phone's Browse options, one round chip of the filter icon (filled while filters narrow the grid, [filtersActive])
  * named Sort & Filter, opening one menu at it: Sort By (its submenu: the sort menu's rows, [SortMenu]), Grouping (its
  * submenu: the groupings, the shown one checked), each naming its pick under it, then the Filters (opening the filters
- * sheet, [onSheet]). Sort By and Filters are left out where Browse has none (Folders). Harness names: the chip
+ * sheet, [onFilters]). Sort By and Filters are left out where Browse has none (Folders). Harness names: the chip
  * `libraries.options`, its entries `libraries.options.<sort|grouping|filters>`, their picks under them
  * (`libraries.options.sort.<name>`, the sort row's name, `libraries.options.grouping.<grouping>`).
  */
 @Composable
-private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean, onSheet: (LibrarySheet) -> Unit) {
+private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean, onFilters: () -> Unit) {
     val (flow, initial) = remember(browse) { browse.project(BrowseUiState::menuInputs) }
     val state by flow.collectAsState(initial)
     var open by remember { mutableStateOf(false) }
@@ -903,7 +907,7 @@ private fun BrowseOptionsMenu(browse: LibraryBrowseStore, filtersActive: Boolean
                         },
                     ),
                 )
-                if (state.showsFilters) add(ItemMenuEntry(state.filtersLabel, "filters", icon = PlezyIcons.FilterAlt) { onSheet(LibrarySheet.Filters) })
+                if (state.showsFilters) add(ItemMenuEntry(state.filtersLabel, "filters", icon = PlezyIcons.FilterAlt, onClick = onFilters))
             }
             ItemMenu(expanded = open, onDismiss = { open = false }, entries = entries, probe = "libraries.options", title = T.libraries.sortAndFilter)
         }

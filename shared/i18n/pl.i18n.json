@@ -2660,7 +2660,6 @@
     "menu": {
       "audio": "Dźwięk",
       "subtitles": "Napisy",
-      "moreSubtitles": "Więcej napisów",
       "reset": "Resetuj",
       "subtitleDelayEarlier": "Opóźnienie napisów: wcześniej",
       "subtitleDelayLater": "Opóźnienie napisów: później",
@@ -2678,7 +2677,6 @@
       "second": "Drugie napisy",
       "showAsSecond": "Pokaż jako drugie napisy",
       "removeSecond": "Usuń drugie napisy",
-      "otherLanguage": "Inne",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

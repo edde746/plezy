@@ -155,17 +155,12 @@ class DownloadManagerServiceMetadataTest {
         val serverId = ServerId("plex-machine")
         val profileScope = PlexProfileScopeId.of(serverId, "profile-a").value
         val transferScope = PlexTransferScopeId.of(serverId).value
-        harness.data.insertDownload("plex-machine", "item-1", status = COMPLETED, clientScopeId = profileScope)
+        // As an earlier release left it: the row moved to the transfer scope, its owner still there.
+        harness.data.insertDownload("plex-machine", "item-1", status = COMPLETED, clientScopeId = transferScope)
         harness.library.addDownloadOwner("profile-a", "plex-machine:item-1", BackendKind.PLEX.id, profileScope)
-        harness.putPlexMetadata(profileScope, "item-1", plexFields("ratingKey" to "item-1", "type" to "movie", "title" to "Recovered transfer"))
-        harness.plexCache.pinForOffline(profileScope, "item-1")
+        harness.putPlexMetadata(transferScope, "item-1", plexFields("ratingKey" to "item-1", "type" to "movie", "title" to "Recovered transfer"))
+        harness.plexCache.pinForOffline(transferScope, "item-1")
         val manager = harness.manager()
-
-        manager.preparePlexMetadataForLogoutTransfer()
-
-        assertEquals(transferScope, harness.library.getDownloadedMedia("plex-machine:item-1")?.client_scope_id)
-        assertEquals(profileScope, harness.library.getDownloadOwner("profile-a", "plex-machine:item-1")?.client_scope_id)
-        assertEquals("Recovered transfer", harness.plexCache.getMetadata(transferScope, "item-1")?.title)
 
         manager.adoptTransferredPlexMetadataForProfile("profile-a")
 
@@ -196,17 +191,13 @@ class DownloadManagerServiceMetadataTest {
         val queueBefore = harness.library.getQueue().single()
         assertNull(harness.plexCache.getMetadata(originalScope, "item-1"))
 
-        val transferManager = harness.manager()
-        transferManager.preparePlexMetadataForLogoutTransfer()
+        harness.library.detachDownloadsForLogout()
 
         assertEquals(transferScope, harness.library.getDownloadedMedia(globalKey)?.client_scope_id)
-        assertEquals(originalScope, harness.library.getDownloadOwner("profile-a", globalKey)?.client_scope_id)
         assertNull(harness.plexCache.getMetadata(transferScope, "item-1"))
-
-        harness.library.clearAllDownloadOwners()
         assertTrue(harness.library.getValidDownloadOwnersForKey(globalKey).isEmpty())
         harness.library.adoptLegacyDownloadsForProfile("profile-b")
-        transferManager.adoptTransferredPlexMetadataForProfile("profile-b")
+        harness.library.adoptTransferredPlexMetadataForProfile("profile-b")
 
         val adopted = harness.library.getDownloadedMedia(globalKey)!!
         val adoptedOwner = harness.library.getDownloadOwner("profile-b", globalKey)

@@ -67,7 +67,7 @@ class DownloadManagerServiceSafGrantTest {
 
         ledger.serialize { ledger.replaceDownloadSafRootClaim("srv:first", checkNotNull(fake.resolvePersistedPermissionUri("content://picked-a"))) }
         ledger.serialize { ledger.replaceDownloadSafRootClaim("srv:second", checkNotNull(fake.resolvePersistedPermissionUri("content://picked-a"))) }
-        ledger.setDownloadLocation("content://picked-b", "saf", null)
+        ledger.setDownloadLocation("content://picked-b", "saf")
         assertTrue(fake.releaseCalls.isEmpty())
 
         ledger.deleteDownloadRowAndRelease("srv:first")
@@ -75,9 +75,9 @@ class DownloadManagerServiceSafGrantTest {
         ledger.deleteDownloadRowAndRelease("srv:second")
         assertEquals(listOf("content://root-a"), fake.releaseCalls)
 
-        ledger.setDownloadLocation("content://picked-b-alias", "saf", null)
+        ledger.setDownloadLocation("content://picked-b-alias", "saf")
         assertEquals(listOf("content://root-a"), fake.releaseCalls)
-        ledger.resetDownloadLocation(null)
+        ledger.resetDownloadLocation()
         assertEquals(listOf("content://root-a", "content://root-b"), fake.releaseCalls)
     }
 
@@ -112,7 +112,7 @@ class DownloadManagerServiceSafGrantTest {
             }
         }
         claimEntered.await()
-        val rootSwitch = async { ledger.setDownloadLocation("content://picked-b", "saf", null) }
+        val rootSwitch = async { ledger.setDownloadLocation("content://picked-b", "saf") }
         runCurrent()
         assertFalse(rootSwitch.isCompleted)
         assertTrue(fake.releaseCalls.isEmpty())

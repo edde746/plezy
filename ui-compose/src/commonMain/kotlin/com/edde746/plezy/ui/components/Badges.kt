@@ -38,22 +38,21 @@ import com.edde746.plezy.ui.theme.PlezyColors
 /**
  * A short fact about an item (resolution, HDR, codec, size, "Built in", a count), as preformatted by the store: a
  * solid rounded rectangle a step lighter than what it sits on (the background, a row's surfaceHigh or surfaceHighest
- * fill, a sheet); [emphasised] (the one thing to notice, a stream's 4K) in the primary fill. One line unless [maxLines]
- * lets a longer one (an addon's note, a sentence) wrap rather than be cut where its row ends. [leading] (a source's
- * mark) goes before the text, in the text's colour.
+ * fill, a sheet); [emphasised] (the one thing to notice, a stream's 4K) in the primary fill. One line.
+ * [leading] (a source's mark) goes before the text, in the text's colour.
  * On a light fill (a focused row: its content colour turns dark) the badges invert, so none vanishes into the row:
  * the emphasised one dark with light text, the others a mid grey with dark text. In the light theme, whose text is dark
  * everywhere, a plain badge is the text colour's light tint, as in the dark theme, not the focused row's mid grey.
  */
 @Composable
-fun Badge(text: String, modifier: Modifier = Modifier, emphasised: Boolean = false, maxLines: Int = 1, leading: (@Composable () -> Unit)? = null) {
+fun Badge(text: String, modifier: Modifier = Modifier, emphasised: Boolean = false, leading: (@Composable () -> Unit)? = null) {
     val (fill, color) = badgeColors(emphasised)
     val style = badgeStyle()
     val box = modifier.background(fill, BadgeShape).padding(horizontal = BADGE_PADDING, vertical = 2.dp)
-    if (leading == null) return Text(text, box, color = color, style = style, maxLines = maxLines)
+    if (leading == null) return Text(text, box, color = color, style = style, maxLines = 1)
     Row(box, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         CompositionLocalProvider(LocalContentColor provides color) { leading() }
-        Text(text, color = color, style = style, maxLines = maxLines)
+        Text(text, color = color, style = style, maxLines = 1)
     }
 }
 

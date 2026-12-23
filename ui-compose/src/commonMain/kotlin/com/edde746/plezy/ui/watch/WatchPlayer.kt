@@ -20,20 +20,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,23 +53,6 @@ import com.edde746.plezy.ui.player.PanelShape
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-
-/** Room actions that send the player's commands, copy with the clipboard and say what they did in [toasts]. */
-@Suppress("DEPRECATION")
-@Composable
-private fun playerRoomActions(onCommand: (PlayerCommand) -> Unit, toasts: WatchToasts): RoomActions {
-    val clipboard = LocalClipboardManager.current
-    val command by rememberUpdatedState(onCommand)
-    return remember(toasts, clipboard) {
-        RoomActions(
-            execute = { command(PlayerCommand.Watch(it)) },
-            copy = { text, done ->
-                clipboard.setText(AnnotatedString(text))
-                toasts.show(done)
-            },
-        )
-    }
-}
 
 /**
  * The session indicator in the player's top bar while this device is in a room: the people icon (sync arrows while
@@ -162,7 +142,7 @@ internal fun PlayBlockedCard(blocked: WatchPlayBlockedUi, focus: FocusRequester,
 internal fun WatchSessionSheet(watch: PlayerWatchUi, initial: FocusRequester, onCommand: (PlayerCommand) -> Unit, modifier: Modifier = Modifier) {
     val room = watch.room
     val toasts = remember { WatchToasts() }
-    val actions = playerRoomActions(onCommand, toasts)
+    val actions = rememberRoomActions(toasts) { onCommand(PlayerCommand.Watch(it)) }
     Column(modifier) {
         Text(
             room.title,
@@ -204,7 +184,7 @@ internal fun MismatchPrompt(watch: PlayerWatchUi, menuOpen: Boolean, onCommand: 
     }
     if (mismatch == null || showing != key) return
     val toasts = remember { WatchToasts() }
-    val actions = playerRoomActions(onCommand, toasts)
+    val actions = rememberRoomActions(toasts) { onCommand(PlayerCommand.Watch(it)) }
     val play = remember { FocusRequester() }
     var choosing by remember(key) { mutableStateOf(false) }
     PlezySheet(onDismiss = { showing = null }, title = mismatch.title, initialFocus = play, probe = "watch.mismatch") {

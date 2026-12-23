@@ -372,7 +372,7 @@ class DevServersTest {
 
         override fun setClipboardText(text: String, sensitive: Boolean) {}
 
-        override fun deviceFeatures() = DeviceFeatures(hardwareDecoding = false, hdr = false, matchFrameRate = false, audioPassthrough = false)
+        override fun deviceFeatures() = DeviceFeatures(hdr = false, audioPassthrough = false)
 
         override fun bundledTexts(folder: String): List<BundledText> = emptyList()
 

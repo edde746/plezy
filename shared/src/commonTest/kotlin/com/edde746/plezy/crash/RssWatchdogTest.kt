@@ -37,11 +37,6 @@ class RssWatchdogTest {
     fun `android checks every 15 s on low end hardware and every 30 s otherwise`() {
         assertEquals(15.seconds, RssPolicy.android(2048 * mib, lowEnd = true).period)
         assertEquals(30.seconds, RssPolicy.android(8192 * mib, lowEnd = false).period)
-        assertTrue(RssPolicy.lowEndAndroid(is64Bit = false, lowRamDevice = false, totalRamBytes = 8192 * mib))
-        assertTrue(RssPolicy.lowEndAndroid(is64Bit = true, lowRamDevice = true, totalRamBytes = 8192 * mib))
-        assertTrue(RssPolicy.lowEndAndroid(is64Bit = true, lowRamDevice = false, totalRamBytes = 2252 * mib))
-        assertFalse(RssPolicy.lowEndAndroid(is64Bit = true, lowRamDevice = false, totalRamBytes = 2253 * mib))
-        assertFalse(RssPolicy.lowEndAndroid(is64Bit = true, lowRamDevice = false, totalRamBytes = null))
     }
 
     @Test

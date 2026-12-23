@@ -2,7 +2,7 @@ import SwiftUI
 import PlezyKit
 
 /// What the Apple TV's panel shows, from the store's state: the open menu's card (`PlayerMenu.parent`: a delay and an
-/// audio setting's page belong to their track menu, More subtitles, its languages and the subtitle search to the
+/// audio setting's page belong to their track menu, the subtitle search to the
 /// subtitles, an option's page to the options, and here the watch-together room panel too); nil while no menu is open.
 /// The chapters and the queue are the tabs of the panel across the bottom, as AVKit's info panel has them; each other
 /// menu opens a card of its own above its button.
@@ -21,7 +21,7 @@ enum PlayerPanelTab: Hashable {
         case .queue: self = .queue
         case nil: return nil
         // The options, and the room panel, a page of the Options tab on Apple TV.
-        case .options, .speed, .customSpeed, .subtitleDelay, .audioDelay, .moreSubtitles, .subtitleLanguage, .videoFit, .zoom,
+        case .options, .speed, .customSpeed, .subtitleDelay, .audioDelay, .videoFit, .zoom,
              .shaders, .sleepTimer, .watchTogether, .versions, .fileInfo, .dolbyVisionConversion, .httpStatus:
             self = .options
         }

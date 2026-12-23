@@ -39,7 +39,7 @@ class ProfileIdentity(localData: LocalData) {
     }
 
     suspend fun clearAllProfileLastUsed() {
-        settings.removeWithPrefix(PROFILE_LAST_USED_PREFIX)
+        settings.removeWithPrefix(AppSettings.PROFILE_LAST_USED_PREFIX)
     }
 
     /**
@@ -72,11 +72,6 @@ class ProfileIdentity(localData: LocalData) {
     }
 
     suspend fun clearAllPlexHomeUsers() {
-        settings.removeWithPrefix(PLEX_HOME_USERS_PREFIX)
-    }
-
-    private companion object {
-        const val PROFILE_LAST_USED_PREFIX = "profile_last_used_"
-        const val PLEX_HOME_USERS_PREFIX = "plex_home_users_"
+        settings.removeWithPrefix(AppSettings.PLEX_HOME_USERS_PREFIX)
     }
 }

@@ -28,15 +28,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isMetaPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
-import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
@@ -57,7 +47,6 @@ import com.edde746.plezy.presentation.search.SearchStore
 import com.edde746.plezy.presentation.search.SearchUiState
 import com.edde746.plezy.format.formatCount
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.largeFontScale
 import com.edde746.plezy.ui.components.ArtworkRow
 import com.edde746.plezy.ui.components.ButtonStyle
@@ -132,16 +121,8 @@ fun SearchScreen(app: AppSession, modifier: Modifier = Modifier) {
     LaunchedEffect(app) {
         app.navigator.reselected.filter { it == TopLevelDestination.SEARCH }.collect { memory.focus(FIELD_KEY) }
     }
-    val desktop = LocalWindowLayout.current.formFactor == FormFactor.DESKTOP
-    // The desktop's refresh chord (Ctrl+R, Cmd+R on a Mac) runs the query on screen again.
-    val refreshChord = Modifier.onPreviewKeyEvent { event ->
-        val chord = desktop && event.type == KeyEventType.KeyDown && event.key == Key.R && !event.isShiftPressed && !event.isAltPressed &&
-            event.isCtrlPressed != event.isMetaPressed
-        if (chord) store.refresh()
-        chord
-    }
     val tv = LocalAppearance.current.tv
-    Box(modifier.fillMaxSize().then(refreshChord).layoutProbe("search", reportsFocus = false)) {
+    Box(modifier.fillMaxSize().layoutProbe("search", reportsFocus = false)) {
         HeaderScaffold(
             filters = { padding, _ ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

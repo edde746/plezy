@@ -206,11 +206,10 @@ class TrackManager(
         return selector.selectSubtitleTrack(realSubtitles, preferredSubtitle, audio) != null
     }
 
-    /** The carried second subtitle has a track to land on; vacuously true when none is wanted or none can show. */
+    /** The carried second subtitle has a track to land on; vacuously true when none is wanted. */
     private fun secondaryPreferenceResolves(selector: TrackSelector, realSubtitles: List<NativeSubtitleTrack>): Boolean {
         val preference = preferredSecondarySubtitle
         if (preference == null || preference == PreferredSubtitle.Off) return true
-        if (!player.supportsSecondarySubtitles) return true
         return selector.secondarySubtitleMatch(realSubtitles, preference) != null
     }
 

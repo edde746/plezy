@@ -129,7 +129,7 @@ class PlayerAdapterTest {
         watch.roomRate = 1.5
         start { store.watchPlayer.setRate(1.56) }
         assertEquals(listOf(1.56), engine.speeds)
-        assertEquals(PlayerText.speed(1.5), state.speedLabel, "the nudge doesn't show")
+        assertEquals(1.5, state.customSpeed.speed, "the nudge doesn't show")
     }
 
     @Test
@@ -182,6 +182,6 @@ class PlayerAdapterTest {
         start { store.watchPlayer.setRate(1.5) }
         assertEquals(listOf(1.5, 1.44, 1.5), engine.speeds)
         assertNull(state.osd, "the room's speed is not the viewer's change")
-        assertEquals(PlayerText.speed(1.5), state.speedLabel)
+        assertEquals(1.5, state.customSpeed.speed)
     }
 }

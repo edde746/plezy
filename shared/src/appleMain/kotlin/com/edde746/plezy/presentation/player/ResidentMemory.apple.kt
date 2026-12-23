@@ -17,7 +17,7 @@ import platform.darwin.task_info
 
 /** The task's resident size (`MACH_TASK_BASIC_INFO`). */
 @OptIn(ExperimentalForeignApi::class)
-internal actual fun residentMemoryBytes(): Long? = memScoped {
+actual fun residentMemoryBytes(): Long? = memScoped {
     val info = alloc<mach_task_basic_info_data_t>()
     val count = alloc<mach_msg_type_number_tVar>()
     count.value = (sizeOf<mach_task_basic_info_data_t>() / sizeOf<integer_tVar>()).toUInt()

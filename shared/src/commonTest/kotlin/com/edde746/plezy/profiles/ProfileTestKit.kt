@@ -257,6 +257,10 @@ internal fun MockRequestHandleScope.plexTvAnswer(request: HttpRequestData, switc
     }
 }
 
+/** [profileId]'s binding to [connectionId], or null. */
+internal suspend fun ProfileConnectionRegistry.get(profileId: String, connectionId: String): ProfileConnection? =
+    listForProfile(profileId).firstOrNull { it.connectionId == connectionId }
+
 internal fun profileTest(store: SecretStore? = null, body: suspend TestScope.(ProfileHarness) -> Unit) = runTest {
     val harness = ProfileHarness(this, store)
     try {

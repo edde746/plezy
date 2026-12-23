@@ -48,7 +48,7 @@ struct ArtistScreen: View {
                                 onOpen: { store.open(cardId: $0.id) },
                                 onMenu: { card in
                                     guard let item = store.card(cardId: card.id) else { return }
-                                    app.session.mediaActions.menu.open(item: item, place: store.menuPlace, extras: [], playTrailer: nil, onRow: [])
+                                    app.session.mediaActions.menu.open(item: item, place: store.menuPlace)
                                 }
                             )
                         }

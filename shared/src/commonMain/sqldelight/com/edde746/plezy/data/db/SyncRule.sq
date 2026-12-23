@@ -105,7 +105,7 @@ SET profile_id = ?, server_id = ?, rating_key = ?, target_type = ?, episode_coun
 WHERE global_key = ?;
 
 updateOptions:
-UPDATE sync_rules SET episode_count = ?, download_filter = ?, enabled = ?, include_specials = ?, media_index = ? WHERE id = ?;
+UPDATE sync_rules SET episode_count = ?, download_filter = ?, enabled = ? WHERE id = ?;
 
 setEnabled:
 UPDATE sync_rules SET enabled = ? WHERE global_key = ?;

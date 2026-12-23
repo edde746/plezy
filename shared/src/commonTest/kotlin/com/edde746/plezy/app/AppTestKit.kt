@@ -106,7 +106,7 @@ internal class FakeAppPlatform(
     }
 
     override fun deviceFeatures() =
-        DeviceFeatures(hardwareDecoding = true, hdr = false, matchFrameRate = false, audioPassthrough = false)
+        DeviceFeatures(hdr = false, audioPassthrough = false)
 
     /** The tests' app bundles no resources. */
     override fun bundledTexts(folder: String): List<BundledText> = emptyList()

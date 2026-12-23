@@ -2607,7 +2607,6 @@
     "menu": {
       "audio": "Audio",
       "subtitles": "Subtitles",
-      "moreSubtitles": "More subtitles",
       "reset": "Reset",
       "subtitleDelayEarlier": "Subtitle delay: earlier",
       "subtitleDelayLater": "Subtitle delay: later",
@@ -2625,7 +2624,6 @@
       "second": "Second subtitle",
       "showAsSecond": "Show as second subtitle",
       "removeSecond": "Remove second subtitle",
-      "otherLanguage": "Other",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {

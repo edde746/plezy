@@ -30,8 +30,6 @@ import com.edde746.plezy.playback.output.PlaybackOutput
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.playback.queue.EpisodeQueue
-import com.edde746.plezy.playback.queue.SleepTimer
-import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.session.PlaybackEnvironment
 import com.edde746.plezy.playback.session.PlaybackSession
@@ -58,7 +56,6 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.DeviceLevels
 import com.edde746.plezy.presentation.player.DiscordPresence
-import com.edde746.plezy.presentation.player.KeepAwakeController
 import com.edde746.plezy.presentation.player.MediaControls
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.player.BackgroundPolicy
@@ -207,14 +204,11 @@ internal class PlaybackController(
             playbackState = servers.playbackState,
             settings = graph.data.deviceSettings,
             notifier = servers.watchStates,
-            offlineQueue = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
-                servers.offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
-            },
+            offlineQueue = servers.offlineProgress,
             history = servers.playbackHistory,
             trackers = graph.trackers.playback { servers.profiles.active.value?.id },
-            trackerMarks = graph.trackers.watchMarks { servers.profiles.active.value?.id },
+            trackerMarks = servers.trackerMarks,
             videoSessions = videoSessions,
-            sleepTimer = SleepTimer(scope),
             reportScope = graph.scope,
             sidecars = SidecarFetcher(graph.http),
             clock = graph.clock,
@@ -443,11 +437,12 @@ internal class PlaybackController(
             AmbientLightingController(playback.engine, files, graph.playerPreferences::setAmbientLighting, playbackScope)
         }
         // A server item's store commands the session's engine: its seeks are in the item's time (a stacked item's other
-        // part opens), and a pause or play while a file or channel opens is how it opens.
+        // part opens), and a pause or play while a file, a channel or a URL opens is how it opens.
         val store = PlayerStore(
             when (session) {
                 is PlaybackSession -> session.engine
                 is LivePlayerSession -> session.engine
+                is UrlPlaybackSession -> session.engine
                 else -> playback.engine
             },
             session, host, graph.playerPreferences, config, playbackScope,
@@ -471,7 +466,7 @@ internal class PlaybackController(
         playback.attach(store)
         if (session is PlaybackSession && output != null) session.beforeOpen = output::preOpen
         if (session is PlaybackSession && launch != null) session.start(launch)
-        KeepAwakeController(playbackScope) { playback.keepDisplayAwake(it) }.follow(store.state)
+        playbackScope.launch { store.state.map { it.keepAwake }.distinctUntilChanged().collect(playback::keepDisplayAwake) }
         val background = PlayerLifecycle(
             store, session, controls, output,
             BackgroundPolicy.of(platform.formFactor, platform.appleTv, automotive),
@@ -612,7 +607,6 @@ internal class PlaybackController(
             trackers = null,
             trackerMarks = null,
             videoSessions = videoSessions,
-            sleepTimer = SleepTimer(scope),
             reportScope = graph.scope,
             sidecars = SidecarFetcher(graph.http),
             clock = graph.clock,
@@ -709,12 +703,12 @@ internal class PlaybackController(
     }
 
     /**
-     * Stops the playback (as [stop], once its room let go of it) and waits for its native stop and last reports, and
-     * any earlier playback's.
+     * Ends video for good ([close]) and waits for the playback's native stop, once its room let go of it, and its last
+     * reports, and any earlier playback's.
      */
     suspend fun shutdownVideo() {
-        stopPlayback(replaced = false)?.join()
-        videoSessions.shutdownVideo()
+        close()
+        awaitEnded()
         liveReleases.coroutineContext.job.children.toList().joinAll()
     }
 

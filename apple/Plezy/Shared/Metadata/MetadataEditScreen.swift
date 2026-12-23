@@ -492,7 +492,7 @@ private struct ArtworkPickerSheet: View {
                 let data = await importedData(url)
                 if Task.isCancelled { return }
                 guard let data, !data.isEmpty else { return unreadable = true }
-                store.upload(bytes: data.kotlinBytes, fileName: url.lastPathComponent)
+                store.upload(bytes: DataBytesKt.bytesOf(data: data), fileName: url.lastPathComponent)
             }
         }
         .toast(unreadable ? T.shared.metadataEdit.artworkUpdateFailed : nil, id: "metadata.artwork.message", isError: true) { unreadable = false }
@@ -529,16 +529,5 @@ private struct ArtworkTile: View {
                 .background(Circle().fill(Palette.primary))
                 .padding(6)
         }
-    }
-}
-
-extension Data {
-    /// These bytes as a Kotlin `ByteArray`.
-    var kotlinBytes: KotlinByteArray {
-        let array = KotlinByteArray(size: Int32(count))
-        for (index, byte) in enumerated() {
-            array.set(index: Int32(index), value: Int8(bitPattern: byte))
-        }
-        return array
     }
 }
