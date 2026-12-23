@@ -144,6 +144,9 @@ class DownloadsStore(
         }
     }
 
+    /** The stored sorts, filters and groupings may have changed under the screen (a settings import). */
+    fun readOptionsAgain() = options.values.forEach { it.readAgain() }
+
     fun select(tab: DownloadsTab) {
         selected = tab
         publish()

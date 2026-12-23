@@ -41,6 +41,8 @@ import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
+import com.edde746.plezy.profiles.profileUserScope
+import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.seerr.session
 import com.edde746.plezy.servers.MultiServerManager
@@ -69,6 +71,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 class AppServersTest {
     private val server = JellyfinTestServer(
@@ -612,6 +615,29 @@ class AppServersTest {
 
         val stop = assertNotNull(server.requests.lastOrNull { it.path == "/Sessions/Playing/Stopped" }, "${server.requests.map { it.path }}")
         assertTrue("\"PositionTicks\":6000000000" in stop.body, stop.body)
+        app.close()
+    }
+
+    /** Importing a settings file: the open Browse tab takes the library choices it brought. */
+    @Test
+    fun anImportedLibrarySortShowsInTheOpenBrowseTab() = runTest {
+        val app = appWithJellyfin()
+        val prefs = app.graph.data.libraryPrefs
+        val movies = app.servers.libraries.libraries.single().globalKey
+        prefs.setSort(movies, "addedAt", descending = true)
+        val file = app.graph.data.settingsBackup.export(profileUserScope("profile-1"), "1.0", "linux", Instant.fromEpochMilliseconds(0))
+        prefs.setSort(movies, "productionYear")
+        app.navigator.select(TopLevelDestination.LIBRARIES)
+        val libraries = assertNotNull(app.libraries())
+        libraries.state.first { it.selected != null }
+        val browse = assertNotNull(libraries.browse())
+        browse.state.first { it.sort?.key == "productionYear" }
+        runCurrent()
+
+        app.settings.page(SettingsPageId.HUB).imported(file)
+        advanceTimeBy(1.minutes)
+
+        assertEquals("addedAt" to true, browse.state.value.sort?.key to browse.state.value.sortDescending)
         app.close()
     }
 

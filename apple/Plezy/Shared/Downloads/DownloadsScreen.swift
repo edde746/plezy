@@ -64,9 +64,9 @@ struct DownloadsScreen: View {
                 .accessibilityIdentifier("downloads.syncRules")
             }
             #if !os(macOS)
-            .appSheet(isPresented: $filtering) {
+            .filterEditor(isPresented: $filtering, owner: store.options[state.selected], edits: { store.options[state.selected].map(filterEdits) }) { edits in
                 if let options = store.options[state.selected] {
-                    DownloadsFiltersSheet(store: store, options: options) { filtering = false }
+                    DownloadsFiltersSheet(store: store, options: options, edits: edits) { filtering = false }
                 }
             }
             #endif
@@ -89,6 +89,10 @@ struct DownloadsScreen: View {
                 for await destination in app.navigator.reselected where destination == .downloads { reselections += 1 }
             }
         }
+    }
+
+    private func filterEdits(_ options: DownloadsTabOptions) -> FilterEdits {
+        FilterEdits(options.state.value.filters) { options.setFilters(filters: $0) }
     }
 
     /// What shows, and a content tab's grouping, sort and filters.
@@ -128,8 +132,8 @@ struct DownloadsScreen: View {
                 id: "downloads.filters"
             ) { filtering = true }
             #if os(macOS)
-            .popover(isPresented: $filtering, arrowEdge: .bottom) {
-                DownloadsFiltersSheet(store: store, options: tabOptions) { filtering = false }
+            .filterEditor(isPresented: $filtering, owner: tabOptions, edits: { filterEdits(tabOptions) }) { edits in
+                DownloadsFiltersSheet(store: store, options: tabOptions, edits: edits) { filtering = false }
             }
             #endif
         }
@@ -368,8 +372,9 @@ private struct DownloadedTrackRow: View {
 }
 
 /// A content tab's filters: Clear all, Unwatched (Any, Yes, No) and Library (its summary; a page listing each library
-/// holding downloads, all of them kept or excluded). Edits are staged and go to the tab once, as the editor closes (but by
-/// Cancel), only when they changed, as in the library's (`LibraryFiltersSheet`, whose rows these are).
+/// holding downloads, all of them kept or excluded). Edits are staged (`FilterEdits`) and go to the tab once, as the
+/// editor closes (but by Cancel), only when they changed, as in the library's (`LibraryFiltersSheet`, whose rows these
+/// are).
 /// - iPhone, iPad: a settings form in the app's sheet (`appSheet`), Clear all first while a filter is on. Apply in its bar
 ///   commits the edits, Cancel drops them; a swipe down closes it as Apply does.
 /// - Mac: a popover from the Filters capsule (`FiltersPopover`); Library's page replaces the fields in the popover, Back
@@ -380,31 +385,24 @@ private struct DownloadedTrackRow: View {
 /// `downloads.filters.cancel`, `downloads.filters.apply`.
 private struct DownloadsFiltersSheet: View {
     let options: DownloadsTabOptions
+    @Bindable var edits: FilterEdits
     let onClose: () -> Void
 
     @State private var downloads: StoreObserver<DownloadsUiState>
-    @State private var staged: [LibraryFilter]
-    /// The filters as the editor opened, to tell an edit from none.
-    private let opened: [LibraryFilter]
     #if os(macOS)
     /// The field whose page the popover shows; nil for the fields.
     @State private var page: MediaFilter?
     #endif
 
-    init(store: DownloadsStore, options: DownloadsTabOptions, onClose: @escaping () -> Void) {
+    init(store: DownloadsStore, options: DownloadsTabOptions, edits: FilterEdits, onClose: @escaping () -> Void) {
         self.options = options
+        self.edits = edits
         self.onClose = onClose
         _downloads = State(initialValue: StoreObserver(store.state))
-        opened = options.state.value.filters
-        _staged = State(initialValue: opened)
     }
 
     var body: some View {
-        editor
-            .task { await downloads.observe() }
-            .onDisappear {
-                if staged != opened { options.setFilters(filters: staged) }
-            }
+        editor.task { await downloads.observe() }
     }
 
     #if os(macOS)
@@ -412,13 +410,13 @@ private struct DownloadsFiltersSheet: View {
         FiltersPopover(
             pageTitle: page?.title,
             ids: FiltersPopoverIds(sheet: "downloads.filtersSheet", clear: "downloads.filters.clearAll", back: "downloads.filters.back"),
-            canClear: !staged.isEmpty,
-            onClear: { staged = [] },
+            canClear: !edits.staged.isEmpty,
+            onClear: { edits.staged = [] },
             onBack: { page = nil },
             onClose: onClose
         ) {
             if let page {
-                DownloadsLibraryFilterPage(filter: page, values: downloads.state.libraryFilterValues, staged: $staged)
+                DownloadsLibraryFilterPage(filter: page, values: downloads.state.libraryFilterValues, staged: $edits.staged)
             } else {
                 Form {
                     Section { fields }
@@ -430,15 +428,15 @@ private struct DownloadsFiltersSheet: View {
     #else
     private var editor: some View {
         let cancel = SheetAction(title: T.shared.common.cancel, id: "downloads.filters.cancel") {
-            staged = opened
+            edits.cancel()
             onClose()
         }
         let apply = SheetAction(title: T.shared.common.apply, id: "downloads.filters.apply", action: onClose)
         return SheetPage(id: "downloads.filtersSheet", title: T.shared.libraries.filters, cancel: cancel, confirm: apply) {
             Form {
-                if !staged.isEmpty {
+                if !edits.staged.isEmpty {
                     Section {
-                        Button(T.shared.libraries.clearAll, role: .destructive) { staged = [] }
+                        Button(T.shared.libraries.clearAll, role: .destructive) { edits.staged = [] }
                             .accessibilityIdentifier("downloads.filters.clearAll")
                     }
                 }
@@ -452,7 +450,7 @@ private struct DownloadsFiltersSheet: View {
     private var fields: some View {
         ForEach(options.filterDefinitions, id: \.filter) { filter in
             if filter.isBoolean {
-                BooleanFilterRow(field: filter, staged: $staged, id: "downloads.filters.\(filter.filter)")
+                BooleanFilterRow(field: filter, staged: $edits.staged, id: "downloads.filters.\(filter.filter)")
             } else {
                 libraryRow(filter)
             }
@@ -463,7 +461,7 @@ private struct DownloadsFiltersSheet: View {
     @ViewBuilder
     private func libraryRow(_ filter: MediaFilter) -> some View {
         let state = options.state.value
-        let edited = state.doCopy(grouping: state.grouping, sort: state.sort, sortDescending: state.sortDescending, filters: staged)
+        let edited = state.doCopy(grouping: state.grouping, sort: state.sort, sortDescending: state.sortDescending, filters: edits.staged)
         let summary = Text(edited.filterSummary(filter: filter, libraryValues: downloads.state.libraryFilterValues) ?? "")
         #if os(macOS)
         // A Mac form draws a button as a push button across the row: plain, with a link's chevron.
@@ -481,7 +479,7 @@ private struct DownloadsFiltersSheet: View {
         .accessibilityIdentifier("downloads.filters.\(filter.filter)")
         #else
         NavigationLink {
-            DownloadsLibraryFilterPage(filter: filter, values: downloads.state.libraryFilterValues, staged: $staged)
+            DownloadsLibraryFilterPage(filter: filter, values: downloads.state.libraryFilterValues, staged: $edits.staged)
                 .pageTitle(filter.title)
         } label: {
             LabeledContent(filter.title) { summary }

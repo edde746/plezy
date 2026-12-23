@@ -119,6 +119,25 @@ class RecordingsStoreTest {
     }
 
     @Test
+    fun theSelectedTabReloadsAtOnceWhenTheScreenShowsAgain() = runTest {
+        val server = Server("server-a")
+        var rules = emptyList<MediaSubscription>()
+        server.liveTv.scheduled = { emptyList() }
+        server.liveTv.rules = { _, _ -> rules }
+        val store = store(server)
+        store.refresh.setSelected(true)
+        runCurrent()
+        assertIs<RecordingsBody.Empty>(store.state.value.body)
+
+        // Another screen over it adds a rule.
+        store.refresh.setShown(false)
+        rules = listOf(MediaSubscription(key = "rule-1", title = "Weather Loop"))
+        store.refresh.setShown(true)
+        runCurrent()
+        assertEquals(listOf("Weather Loop"), lists(store).rules.map { it.title })
+    }
+
+    @Test
     fun whenEveryServerFailsTheTabSaysWhy() = runTest {
         val admin = Server("server-a")
         admin.liveTv.scheduled = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "forbidden", statusCode = 403) }
