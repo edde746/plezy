@@ -1,10 +1,6 @@
 import SwiftUI
 import PlezyKit
 
-#if os(macOS) || os(tvOS)
-import Combine
-#endif
-
 #if os(macOS)
 import Carbon.HIToolbox
 #endif

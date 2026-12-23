@@ -1,14 +1,6 @@
 import SwiftUI
 import PlezyKit
 
-#if os(macOS) || os(tvOS)
-import Combine
-#endif
-
-#if os(macOS)
-import Carbon.HIToolbox
-#endif
-
 /// Where focus goes in the player. tvOS moves it as the Compose TV player does (`PlayerFocus.target`); iOS and macOS
 /// leave focus to the user (a Mac's keyboard keeps its focus on the video, whose keys go to the store, until Tab takes it
 /// to the timeline and the buttons; iOS takes a hardware keyboard's keys without focus, `HardwareKeys`).
