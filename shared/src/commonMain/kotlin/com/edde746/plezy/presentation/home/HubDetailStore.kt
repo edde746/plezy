@@ -138,8 +138,8 @@ class HubDetailStore(
     /** Takes a deleted item, and what it held, out; a page on its way starts anew, its rows having moved up. */
     private fun onDeletion(event: DeletionEvent) {
         if (!pages.onDeletion(removed, event)) return
-        if (lazyPages) {
-            if (pages.loadingMore) scope.launch { pages.refresh() }
+        if (pages.reading || lazyPages) {
+            if (pages.reading || pages.loadingMore) scope.launch { pages.refresh() }
         } else if (pages.loadingMore || pages.moreError != null) {
             load()
         }
@@ -258,6 +258,8 @@ class HubDetailStore(
     private fun publish() {
         if (pages.items !== shown) show()
         mutableState.value = mutableState.value.copy(pageLoading = pages.loadingMore, pageFailed = pages.moreError != null)
+        // No grid shows whose end the user could reach.
+        if (shown.isEmpty() && pages.hasMore && !pages.reading && !pages.loadingMore) nearEnd()
     }
 
     private fun show() {

@@ -212,7 +212,8 @@ internal class AppendPager<T>(
                 val fresh = append(page)
                 list()
                 if (fresh > 0 || !hasMore) break
-                if (page.items.isNotEmpty() && ++repeatPages == REPEAT_PAGES) {
+                // A page left out whole counts too while the list's count only guesses one more row: it may have no end.
+                if ((page.items.isNotEmpty() || page.totalCount <= position + 1) && ++repeatPages == REPEAT_PAGES) {
                     total = items.size
                     break
                 }
@@ -298,13 +299,14 @@ internal fun AppendPager<MediaItem>.onRemoval(removed: RemovedItems, event: Remo
 }
 
 /**
- * An item was deleted from its server, here or by another app: the rows go without it. True when there were some: the
- * rows after them moved up on the server, so the list is to be read again ([AppendPager.refresh]).
+ * An item was deleted from its server, here or by another app: the rows go without it. True when there were some, or
+ * a page is on its way that may hold it: the rows after them moved up on the server, so the list is to be read again
+ * ([AppendPager.refresh]).
  */
 internal fun AppendPager<MediaItem>.onDeletion(removed: RemovedItems, event: DeletionEvent): Boolean {
     if (event.isDownloadOnly) return false
     removed.onDeletion(event)
-    return drop(event::isOrHolds)
+    return drop(event::isOrHolds) || reading || loadingMore
 }
 
 /** Follows the marks the app knows ([WatchStateStore]): those the server took go into the rows, then [onChanged]. */

@@ -402,4 +402,43 @@ class HubDetailStoreTest {
             assertEquals((0 until 450).map { "Item $it" }, store.state.value.items.map { it.title }, "$backend")
         }
     }
+
+    @Test
+    fun aTitleDeletedWhileTheFirstPageLoadsLeavesNoGap() = runTest {
+        for (backend in listOf(BackendKind.JELLYFIN, BackendKind.PLEX)) {
+            val items = List(450) { item(it, backend) }
+            val server = HubServer(items, backend)
+            val deletions = DeletionNotifier()
+            val landing = CompletableDeferred<Unit>()
+            val held = object : FakeMediaBackend("server_1", backend) {
+                override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?) =
+                    server.fetchMoreHubItemsPage(hubId, start, size).also { landing.await() }
+            }
+            val hub = MediaHub("home.recent", "Recent", "movie", items.take(2), size = 2, more = true, serverId = "server_1")
+            val store = HubDetailStore(hub, { held }, null, { it.toCardUi(held) }, storeScope(), deletions = deletions.events)
+
+            // The page read holds the title; the preview doesn't.
+            server.all = items - items[100]
+            deletions.notify(DeletionEvent("item_100", ServerId("server_1"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+            landing.complete(Unit)
+            repeat(3) { store.nearEnd() }
+
+            assertEquals((items - items[100]).map { it.title }, store.state.value.items.map { it.title }, "$backend")
+        }
+    }
+
+    @Test
+    fun deletingEveryLoadedTitleBringsTheNextPage() = runTest {
+        val items = List(250) { item(it, BackendKind.JELLYFIN).copy(grandparentId = if (it < 200) "show" else "other") }
+        val server = HubServer(items, BackendKind.JELLYFIN)
+        val deletions = DeletionNotifier()
+        val hub = MediaHub("home.recent", "Recent", "mixed", items.take(2), size = 2, more = true, serverId = "server_1")
+        val store = HubDetailStore(hub, { server }, null, { it.toCardUi(server) }, storeScope(), deletions = deletions.events)
+        assertEquals(200, store.state.value.items.size)
+
+        server.all = items.drop(200)
+        deletions.notify(DeletionEvent("show", ServerId("server_1"), emptyList(), MediaKind.SHOW, origin = DeletionOrigin.SERVER_PUSH))
+
+        assertEquals(items.drop(200), store.state.value.items)
+    }
 }

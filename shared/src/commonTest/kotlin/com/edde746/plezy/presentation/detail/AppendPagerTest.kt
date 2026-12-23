@@ -66,4 +66,31 @@ class AppendPagerTest {
         assertEquals(listOf("a", "a", "b"), pager.items)
         assertEquals(3, pager.total)
     }
+
+    @Test
+    fun aServerRepeatingFullPagesOfLeftOutRowsWithoutACountStopsAfterAFew() = runTest {
+        var calls = 0
+        val pager = AppendPager<String>({ it }, { start ->
+            check(++calls < 20) { "still asking" }
+            LibraryPage(if (start == 0) listOf("a") else emptyList(), start + 3, start, rowCount = 2)
+        }, {})
+        pager.loadFirst()
+
+        pager.loadMore()
+
+        assertEquals(listOf("a"), pager.items)
+        assertFalse(pager.hasMore)
+        assertEquals(4, calls)
+    }
+
+    @Test
+    fun aCountedListPagesPastEveryLeftOutRow() = runTest {
+        val pager = AppendPager<String>({ it }, { start -> LibraryPage(if (start in 2..11) emptyList() else listOf("$start"), 14, start, rowCount = 2) }, {})
+        pager.loadFirst()
+
+        pager.loadMore()
+
+        assertEquals(listOf("0", "12"), pager.items)
+        assertFalse(pager.hasMore)
+    }
 }
