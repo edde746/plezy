@@ -226,10 +226,9 @@ class DownloadsController internal constructor(
 
     private val isOffline: Boolean get() = offlineSource?.isOffline?.value ?: false
 
-    suspend fun setDownloadLocation(path: String, pathType: String, checkCurrent: (() -> Unit)? = null) =
-        manager.setDownloadLocation(path, pathType, checkCurrent)
+    suspend fun setDownloadLocation(path: String, pathType: String) = manager.setDownloadLocation(path, pathType)
 
-    suspend fun resetDownloadLocation(checkCurrent: (() -> Unit)? = null) = manager.resetDownloadLocation(checkCurrent)
+    suspend fun resetDownloadLocation() = manager.resetDownloadLocation()
 
     /** Switches the visible ownership and rules to [profileId]; physical downloads stay as they are. */
     fun setActiveProfileId(profileId: String?) {
@@ -1711,17 +1710,13 @@ class DownloadsController internal constructor(
         episodeCount: Int? = null,
         downloadFilter: SyncRuleFilter? = null,
         enabled: Boolean? = null,
-        includeSpecials: Boolean? = null,
-        mediaIndex: Int? = null,
-        checkCurrent: (() -> Unit)? = null,
     ): SyncRule {
         val profileId = requireActiveProfileId()
         val generation = profileGeneration
         val expected = syncRulesMap[globalKey]
         check(expected != null && expected.profileId == profileId) { "Sync rule is not owned by this profile" }
-        validateSyncRuleOptions(expected, episodeCount, downloadFilter, includeSpecials, mediaIndex)
+        validateSyncRuleOptions(expected, episodeCount, downloadFilter)
         fun guard(requireIdle: Boolean = true) {
-            checkCurrent?.invoke()
             check(!disposed && activeProfileId == profileId && profileGeneration == generation) { "Download profile changed" }
             if (requireIdle && (syncRuleCleanupInProgress || syncRuleExecutor.isExecuting || globalKey in removingSyncRuleKeys)) {
                 throw SyncRuleCleanupBusyException()
@@ -1729,7 +1724,7 @@ class DownloadsController internal constructor(
             check(syncRulesMap[globalKey]?.id == expected.id) { "Sync rule no longer exists" }
         }
         guard()
-        val updated = syncRuleRepository.updateOptions(expected, episodeCount, downloadFilter, enabled, includeSpecials, mediaIndex)
+        val updated = syncRuleRepository.updateOptions(expected, episodeCount, downloadFilter, enabled)
         guard(requireIdle = false)
         syncRulesMap[globalKey] = updated
         notifyChanged()
@@ -1953,21 +1948,13 @@ class DownloadsController internal constructor(
         private val SKIP_EXISTING_STATUSES = setOf(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.DOWNLOADING, DownloadedMediaStatus.QUEUED)
 
         /** Checks the options each rule kind uses: list rules take a filter, episode rules a count; both a version. */
-        fun validateSyncRuleOptions(
-            rule: SyncRule,
-            episodeCount: Int? = null,
-            downloadFilter: SyncRuleFilter? = null,
-            includeSpecials: Boolean? = null,
-            mediaIndex: Int? = null,
-        ) {
+        fun validateSyncRuleOptions(rule: SyncRule, episodeCount: Int? = null, downloadFilter: SyncRuleFilter? = null) {
             val isList = rule.target == SyncRuleTarget.COLLECTION || rule.target == SyncRuleTarget.PLAYLIST
             if (episodeCount != null) {
                 if (isList) throw UnsupportedOperationException("List rules do not use episode counts")
                 require(episodeCount >= 0) { "Episode count must be nonnegative" }
             }
             if (downloadFilter != null && !isList) throw UnsupportedOperationException("Episode rules always select unwatched episodes")
-            if (includeSpecials != null && rule.target != SyncRuleTarget.SHOW) throw UnsupportedOperationException("Only show rules use includeSpecials")
-            if (mediaIndex != null) require(mediaIndex >= 0) { "Version index must be nonnegative" }
         }
     }
 }

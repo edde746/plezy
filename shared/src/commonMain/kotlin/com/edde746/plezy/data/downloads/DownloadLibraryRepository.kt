@@ -260,25 +260,13 @@ internal class DownloadLibraryRepository(private val db: Db) {
     suspend fun getDownloadsByServerId(serverId: String): List<Downloaded_media> =
         db.read { downloadedMediaQueries.selectMediaByServer(serverId).executeAsList() }
 
-    /**
-     * The downloads of season [seasonKey], of [serverId] only when given. A [clientScopeId] keeps that scope's; with
-     * [filterClientScope] and no scope, only unscoped ones.
-     */
-    suspend fun getEpisodesBySeason(seasonKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByParent(seasonKey).executeAsList() }.filtered(serverId, clientScopeId, filterClientScope)
+    /** The downloads below season (or album) [seasonKey] of [serverId]. */
+    suspend fun getEpisodesBySeason(seasonKey: String, serverId: String): List<Downloaded_media> =
+        db.read { downloadedMediaQueries.selectMediaByParent(seasonKey).executeAsList() }.filter { it.server_id == serverId }
 
-    /** The downloads of show [showKey], filtered as [getEpisodesBySeason]. */
-    suspend fun getEpisodesByShow(showKey: String, serverId: String? = null, clientScopeId: String? = null, filterClientScope: Boolean = false) =
-        db.read { downloadedMediaQueries.selectMediaByGrandparent(showKey).executeAsList() }.filtered(serverId, clientScopeId, filterClientScope)
-
-    private fun List<Downloaded_media>.filtered(serverId: String?, clientScopeId: String?, filterClientScope: Boolean) = filter { row ->
-        (serverId.isNullOrBlank() || row.server_id == serverId) &&
-            when {
-                !clientScopeId.isNullOrEmpty() -> row.client_scope_id == clientScopeId
-                filterClientScope -> row.client_scope_id.isNullOrEmpty()
-                else -> true
-            }
-    }
+    /** The downloads below show (or artist) [showKey] of [serverId]. */
+    suspend fun getEpisodesByShow(showKey: String, serverId: String): List<Downloaded_media> =
+        db.read { downloadedMediaQueries.selectMediaByGrandparent(showKey).executeAsList() }.filter { it.server_id == serverId }
 
     /** Whether a download other than [excludingGlobalKey] records [videoFilePath] as one of its files. */
     suspend fun isVideoFilePathRecordedByOtherDownload(videoFilePath: String, excludingGlobalKey: String): Boolean =

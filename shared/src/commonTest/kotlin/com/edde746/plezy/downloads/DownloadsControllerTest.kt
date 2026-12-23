@@ -306,10 +306,9 @@ class DownloadsControllerTest {
         val season = c.createSyncRule(srv, "s", SyncRuleTarget.SEASON, 0)
         kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(list, episodeCount = 3) }
         kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(season, downloadFilter = SyncRuleFilter.ALL) }
-        kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(season, includeSpecials = false) }
         kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(season, episodeCount = -1) }
-        DownloadsController.validateSyncRuleOptions(list, downloadFilter = SyncRuleFilter.ALL, mediaIndex = 1)
-        DownloadsController.validateSyncRuleOptions(season, episodeCount = 0, mediaIndex = 2)
+        DownloadsController.validateSyncRuleOptions(list, downloadFilter = SyncRuleFilter.ALL)
+        DownloadsController.validateSyncRuleOptions(season, episodeCount = 0)
     }
 
     // Ownership and queueing

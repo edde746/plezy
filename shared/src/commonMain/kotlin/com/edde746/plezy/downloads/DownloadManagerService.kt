@@ -222,11 +222,10 @@ class DownloadManagerService internal constructor(
 
     // Download location
 
-    /** Switches the download location, all or nothing; [checkCurrent] throws to abort a superseded switch. */
-    suspend fun setDownloadLocation(path: String, pathType: String, checkCurrent: (() -> Unit)? = null) =
-        ledger.setDownloadLocation(path, pathType, checkCurrent)
+    /** Switches the download location, all or nothing. */
+    suspend fun setDownloadLocation(path: String, pathType: String) = ledger.setDownloadLocation(path, pathType)
 
-    suspend fun resetDownloadLocation(checkCurrent: (() -> Unit)? = null) = ledger.resetDownloadLocation(checkCurrent)
+    suspend fun resetDownloadLocation() = ledger.resetDownloadLocation()
 
     // Metadata and scopes
 
