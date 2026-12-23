@@ -84,6 +84,45 @@ class CatalogWatchlistMachineryTest {
     }
 
     @Test
+    fun aLoadWhoseCallerLeftGoesOnForTheOthersWaitingOnIt() = runTest {
+        val source = FakeWatchlistSource(listOf(snapshotPage()))
+        val gate = CompletableDeferred<Unit>()
+        source.snapshotGate = gate
+        val left = launch { source.ensureWatchlistLoaded() }
+        runCurrent()
+        val added = CatalogItemIds(tmdb = 1396)
+        val add = launch { source.addToWatchlist(MediaKind.SHOW, added) }
+        runCurrent()
+
+        left.cancel()
+        runCurrent()
+        assertTrue(source.mutations.isEmpty(), "the add waits for the snapshot")
+        gate.complete(Unit)
+        add.join()
+
+        assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, added))
+        assertEquals(true, source.isOnWatchlist(MediaKind.MOVIE, matrix))
+    }
+
+    @Test
+    fun aSnapshotReadWhileAChangeWithoutOneWasOnItsWayIsReadAgain() = runTest {
+        val source = FakeWatchlistSource(listOf(snapshotPage()))
+        source.snapshotFailures = 1
+        val gate = CompletableDeferred<Unit>()
+        source.mutationGate = gate
+        val added = CatalogItemIds(tmdb = 1396)
+        val add = launch { source.addToWatchlist(MediaKind.SHOW, added) }
+        runCurrent()
+        source.ensureWatchlistLoaded()
+        source.pages = listOf(WatchlistKeyPage(groups = listOf(listOf("show/tmdb:1396")), hasMore = false))
+        gate.complete(Unit)
+        add.join()
+        source.ensureWatchlistLoaded()
+
+        assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, added))
+    }
+
+    @Test
     fun snapshotLoadFailureIsSwallowedMembershipStaysUnknownAndTheNextCallRetries() = runTest {
         val source = FakeWatchlistSource(listOf(snapshotPage()))
         source.snapshotFailures = 1
