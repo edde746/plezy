@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.livetv.guide
 import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.MediaGrabOperation
 import com.edde746.plezy.livetv.MediaSubscription
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -115,6 +116,26 @@ class GuideRecordingIndicatorTest {
         runCurrent()
         // The refresh came back before the server listed the new grab: the local action stays authoritative.
         assertTrue(recordings.scheduledFetches > fetches)
+        assertTrue(h.dot())
+    }
+
+    @Test
+    fun aRequestThatFailsKeepsTheDotAndTheAiringsNeverWaitForIt() = runTest {
+        val recordings = Recordings().apply { grabs = listOf(MediaGrabOperation.fromJson(json(scheduledGrab))) }
+        val h = guide(recordings)
+        assertTrue(h.dot())
+
+        h.serverA.liveTv.scheduled = { error("unreachable") }
+        h.foreground.value = false
+        runCurrent()
+        h.foreground.value = true
+        runCurrent()
+        assertTrue(h.dot())
+
+        h.serverA.liveTv.scheduled = { awaitCancellation() }
+        h.store.selectTimeNav(GuideTimeNavItem.LATER)
+        runCurrent()
+        assertFalse(h.state.isLoading)
         assertTrue(h.dot())
     }
 

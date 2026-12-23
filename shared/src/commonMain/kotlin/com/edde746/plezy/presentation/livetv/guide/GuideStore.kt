@@ -1,11 +1,11 @@
 package com.edde746.plezy.presentation.livetv.guide
 
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.localizedLoadErrorText
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvChannelGroup
 import com.edde746.plezy.livetv.LiveTvProgram
+import com.edde746.plezy.livetv.MediaGrabOperation
 import com.edde746.plezy.livetv.liveTvDvr
 import com.edde746.plezy.livetv.scopeKey
 import com.edde746.plezy.log.Log
@@ -78,6 +78,8 @@ class GuideStore(
 
     private var programs: List<LiveTvProgram> = emptyList()
     private var programsByScope: Map<String, List<LiveTvProgram>> = emptyMap()
+    /** The recordings each request last answered with ([refreshScheduledKeys]), and all of them together. */
+    private var scheduledByRequest: Map<String, Set<String>> = emptyMap()
     private var scheduledKeys: Set<String> = emptySet()
     private var recordingOverrides: Map<String, Boolean> = emptyMap()
 
@@ -253,8 +255,8 @@ class GuideStore(
     }
 
     /**
-     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until the next
-     * load, whatever the server's lists say meanwhile. The scheduled recordings are asked for again.
+     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until a window
+     * loaded after it has the server's recordings, whatever they say meanwhile. They are asked for again now.
      */
     fun setRecordingOverride(program: LiveTvProgram, scheduled: Boolean) {
         val keys = guideRecordingKeys(program)
@@ -550,6 +552,7 @@ class GuideStore(
 
     private fun load() {
         loadJob?.cancel()
+        refreshScheduledKeys(endsOverrides = true)
         isLoading = true
         loadError = null
         viewStart = null
@@ -562,7 +565,6 @@ class GuideStore(
         loadJob = job
         scope.launch(job, start = CoroutineStart.UNDISPATCHED) {
             val loaded = mutableListOf<LiveTvProgram>()
-            val keys = HashSet<String>()
             var tried = 0
             var failures = 0
             var firstFailure: Exception? = null
@@ -572,28 +574,25 @@ class GuideStore(
                     failures++
                     if (firstFailure == null) firstFailure = error
                 },
-            ) { client, entry ->
+            ) { client, _ ->
                 tried++
                 loaded += client.liveTv.fetchSchedule(from, to)
-                addScheduledKeys(client, entry.serverId.value, keys)
             }
             val failure = firstFailure
-            if (failure != null && failures == tried) {
+            if (failure == null || failures < tried) {
+                commit(loaded)
+            } else {
                 isLoading = false
                 loadError = localizedLoadErrorText(failure, T.liveTv.guide)
                 publish()
-            } else {
-                commit(loaded, keys)
             }
         }
         job.complete()
     }
 
-    private fun commit(loaded: List<LiveTvProgram>, keys: Set<String>) {
+    private fun commit(loaded: List<LiveTvProgram>) {
         programs = loaded
         programsByScope = indexGuidePrograms(loaded, channels)
-        scheduledKeys = keys
-        recordingOverrides = emptyMap()
         isLoading = false
         hasLoadedOnce = true
         invalidateRows()
@@ -622,35 +621,35 @@ class GuideStore(
         if (pendingFocus) focusContent() else publish()
     }
 
-    private fun refreshScheduledKeys() {
+    /**
+     * The servers' scheduled recordings and their rules' grabs that still record; a request that fails keeps what it
+     * last answered. [endsOverrides]: the dots follow the servers again ([setRecordingOverride]).
+     */
+    private fun refreshScheduledKeys(endsOverrides: Boolean = false) {
         scheduledKeysJob?.cancel()
         scheduledKeysJob = scope.launch {
-            val keys = HashSet<String>()
-            servers.forEachLiveTvServer { client, entry -> addScheduledKeys(client, entry.serverId.value, keys) }
-            scheduledKeys = keys
+            val answered = HashMap<String, Set<String>>()
+            servers.forEachLiveTvServer { client, entry ->
+                val dvr = client.liveTvDvr ?: return@forEachLiveTvServer
+                suspend fun ask(what: String, grabs: suspend () -> List<MediaGrabOperation>) {
+                    val request = "$what of ${entry.serverId.value}"
+                    answered[request] = try {
+                        grabs().flatMapTo(HashSet()) { guideRecordingKeys(it, entry.serverId.value) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.d(TAG, e) { "Failed to load the $request" }
+                        scheduledByRequest[request].orEmpty()
+                    }
+                }
+                ask("scheduled recordings") { dvr.fetchScheduledRecordings() }
+                ask("recording rules") { dvr.fetchRecordingRules(includeGrabs = true, includeStorage = false).flatMap { it.grabOperations } }
+            }
+            scheduledByRequest = answered
+            scheduledKeys = answered.values.flatMapTo(HashSet()) { it }
+            if (endsOverrides) recordingOverrides = emptyMap()
             invalidateRows()
             publish()
-        }
-    }
-
-    /** [client]'s scheduled recordings and its rules' grabs that still record; either failing is logged and skipped. */
-    private suspend fun addScheduledKeys(client: MediaBackend, serverId: String, keys: MutableSet<String>) {
-        val dvr = client.liveTvDvr ?: return
-        try {
-            dvr.fetchScheduledRecordings().forEach { keys += guideRecordingKeys(it, serverId) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.d(TAG, e) { "Failed to load scheduled recordings for $serverId" }
-        }
-        try {
-            dvr.fetchRecordingRules(includeGrabs = true, includeStorage = false).forEach { rule ->
-                rule.grabOperations.forEach { keys += guideRecordingKeys(it, serverId) }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.d(TAG, e) { "Failed to load active recording grabs for $serverId" }
         }
     }
 
