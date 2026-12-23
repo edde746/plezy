@@ -126,6 +126,23 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
+    fun `a key the player has no action key for leaves the recorded shortcut as it was`() = runTest(scheduler) {
+        val recorder = shortcuts().store.recorder("play_pause")
+        recorder.capture(0x00070033, emptySet())
+        assertEquals("Space", recorder.state.value.keys)
+        assertFalse(recorder.state.value.edited)
+    }
+
+    @Test
+    fun `a keypad key is the main key it stands for so its conflict is refused`() = runTest(scheduler) {
+        val shortcuts = shortcuts()
+        val recorder = shortcuts.store.recorder("volume_up")
+        recorder.capture(0x00070057, emptySet())
+        assertEquals(ShortcutResult.CONFLICT, recorder.save())
+        assertEquals(JsonObject(emptyMap()), shortcuts.stored())
+    }
+
+    @Test
     fun anActionNoShortcutHasIsRefusedAndNothingIsStored() = runTest(scheduler) {
         val shortcuts = shortcuts()
         assertFailsWith<IllegalArgumentException> { shortcuts.store.record("retired_action", HidKeys.letter('q'), emptySet()) }

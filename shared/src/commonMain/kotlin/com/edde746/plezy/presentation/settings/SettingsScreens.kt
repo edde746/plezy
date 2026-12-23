@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.settings
 
+import com.edde746.plezy.input.HidUsage
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.Hotkey
 import com.edde746.plezy.settings.HotkeyModifier
@@ -149,10 +150,14 @@ class ShortcutRecorder internal constructor(
     private val mutableState = MutableStateFlow(stateOf(edited = false, saving = false, failed = false))
     val state: StateFlow<ShortcutRecorderUiState> = mutableState.asStateFlow()
 
-    /** A key pressed in the dialog: [hidUsage] with [modifiers] (`alt|control|shift|meta`). */
+    /**
+     * A key pressed in the dialog: [hidUsage] with [modifiers] (`alt|control|shift|meta`). A keypad key is recorded as
+     * the main key it stands for; one the player has no key for changes nothing.
+     */
     fun capture(hidUsage: Long, modifiers: Set<String>) {
         if (mutableState.value.saving) return
-        pending = Hotkey(hidUsage, modifiers.map { HotkeyModifier.fromId(it) ?: throw IllegalArgumentException("No modifier $it") }.toSet())
+        val usage = HidUsage.key(hidUsage)?.let(HidUsage::of) ?: return
+        pending = Hotkey(usage, modifiers.map { HotkeyModifier.fromId(it) ?: throw IllegalArgumentException("No modifier $it") }.toSet())
         mutableState.value = stateOf(edited = true, saving = false, failed = false)
     }
 
