@@ -268,8 +268,17 @@ final class DownloadsTests: PlezyUITestCase {
         #else
         if !clearAll.waitForNonExistence(timeout: 5) { fail("Clear all stays after clearing the filters") }
         #endif
+        #if os(macOS)
+        // A click outside the popover closes it too.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.8)).click()
+        #else
         closeSheet()
+        #endif
         if !sheet.waitForNonExistence(timeout: 5) { fail("the filters sheet stays after closing") }
+        if !waitUntil(5, { !element("downloads.filters").label.contains("1") }) { fail("Clear all didn't apply") }
+        #if os(macOS)
+        checkTabSwitchUnderFilters()
+        #endif
 
         goOffline()
         reconnectFromProfileMenu()
@@ -459,6 +468,36 @@ final class DownloadsTests: PlezyUITestCase {
         // The menu's closing animation: a press during it lands on the menu; nothing generic signals its end.
         Thread.sleep(forTimeInterval: 1)
     }
+
+    #if os(macOS)
+    /// A controller's shoulder button changes the tab under the open popover, to another content tab and to Manage,
+    /// which has no filters: the popover closes, and its edits are on the tab it opened on alone.
+    private func checkTabSwitchUnderFilters() {
+        for (tab, next) in [("Movies", "TV Shows"), ("TV Shows", "Manage")] {
+            show(tab)
+            press(require("downloads.filters", "\(tab)' Filters capsule"))
+            press(require("downloads.filters.unwatched", "the filters' Unwatched"))
+            let no = app.menuItems["No"]
+            if !no.exists(within: 5) { fail("the Unwatched menu has no No") }
+            no.click()
+            if !waitUntil(5, { element("downloads.filters.unwatched").value as? String == "No" }) { fail("the Unwatched menu didn't pick No") }
+            gamepad("press=leftShoulder")
+            if !waitUntil(5, { element("downloads.tab").label.contains(next) }) { fail("the shoulder button didn't show \(next)") }
+            let sheet = element("downloads.filtersSheet")
+            if !sheet.waitForNonExistence(timeout: 5) { fail("\(tab)' filters stay over \(next)") }
+            let filters = element("downloads.filters")
+            if filters.exists && filters.label.contains("1") { fail("\(tab)' filters applied to \(next)") }
+            gamepad("press=rightShoulder")
+            if !waitUntil(5, { filters.exists && filters.label.contains("1") }) { fail("\(tab)' filters are lost with the tab") }
+            if sheet.exists { fail("\(tab)' filters opened again") }
+            press(filters)
+            press(require("downloads.filters.clearAll", "the filters' Clear all"))
+            closeSheet()
+            if !waitUntil(5, { !filters.label.contains("1") }) { fail("Clear all didn't apply on \(tab)") }
+        }
+        gamepad("disconnect")
+    }
+    #endif
 
     /// Closes the open filters, applying them: Apply on iPhone and iPad, Escape on the Mac.
     private func closeSheet() {
