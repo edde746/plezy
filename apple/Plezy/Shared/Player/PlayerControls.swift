@@ -805,6 +805,7 @@ struct PlayerTransport: View {
                 PlayerIconButton(
                     systemImage: state.paused ? "play.fill" : "pause.fill",
                     label: state.playPauseLabel,
+                    value: loading ? T.shared.common.loading : nil,
                     id: "player.playPause",
                     size: PlayerMetrics.transportPlay,
                     iconSize: PlayerMetrics.transportPlayIcon,

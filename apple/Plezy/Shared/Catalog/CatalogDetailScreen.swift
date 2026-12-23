@@ -307,6 +307,7 @@ private struct CatalogHeadline: View {
                 widthOf: widthOf.map { (title: $0.title, icon: $0.systemImage.map { Self.symbol($0, busy: false) }) }, action: action
             )
             .buttonBorderShape(.capsule)
+            .accessibilityValue(busy ? T.shared.common.loading : "")
             .focused($action, equals: name)
         } else {
             IconButton(systemImage: systemImage, label: title, id: "catalogDetail.\(name)", busy: busy, action: action)
