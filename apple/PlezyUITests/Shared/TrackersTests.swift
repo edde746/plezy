@@ -602,6 +602,8 @@ final class TrackersTests: PlezyUITestCase {
     /// Back to the app where a sign-in opened its link in the browser (touch and the pointer: not on Apple TV).
     private func backToApp() {
         #if !os(tvOS)
+        // The browser comes over the app a moment after the press: brought back before then, the app would lose to it.
+        if !app.wait(for: .runningBackground, timeout: 15) { fail("the link opens no browser over the app") }
         app.activate()
         #endif
     }

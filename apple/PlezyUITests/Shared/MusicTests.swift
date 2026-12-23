@@ -293,8 +293,10 @@ final class MusicTests: PlezyUITestCase {
         let appearance = element("settings.row.appearance")
         // Clear of the navigation bar and the mini-player, not only hittable: a row turns hittable with its middle still
         // under the bar, where the tap lands on the bar and opens nothing.
+        // The iPhone's hub has no bar.
+        let bar = app.navigationBars.firstMatch
         func clear() -> Bool {
-            appearance.isHittable && appearance.frame.midY > app.navigationBars.firstMatch.frame.maxY && appearance.frame.maxY < mini.frame.minY
+            appearance.isHittable && appearance.frame.midY > (bar.exists ? bar.frame.maxY : hub.frame.minY) && appearance.frame.maxY < mini.frame.minY
         }
         for _ in 0..<8 where !clear() { hub.swipeDown() }
         // A list still moving takes a tap as the end of its scroll.
@@ -313,6 +315,7 @@ final class MusicTests: PlezyUITestCase {
     private func goTab(_ name: String) {
         #if !os(tvOS)
         if name == "settings" { return pickSettings() }
+        if name == "explore" { return showTab("nav.explore", "Explore") }
         #endif
         let bar = app.tabBars.buttons.matching(identifier: "nav.\(name)").firstMatch
         press(bar.exists(within: 5) ? bar : revealTab("nav.\(name)"))
@@ -920,9 +923,9 @@ final class MusicTests: PlezyUITestCase {
         // The tab bar's slide-in finishes before the shot.
         Thread.sleep(forTimeInterval: 2)
         shot("tv tab bar now playing")
-        // Back into Now Playing from its tab: the tab's page, then its button.
+        // Back into Now Playing from its tab, down the sidebar from Home: the tab's page, then its button.
         for _ in 0..<8 where !tab.hasFocus {
-            XCUIRemote.shared.press(.right)
+            XCUIRemote.shared.press(.down)
             _ = waitUntil(0.5) { tab.hasFocus }
         }
         if !tab.hasFocus { return fail("Focus never reached the Now Playing tab") }

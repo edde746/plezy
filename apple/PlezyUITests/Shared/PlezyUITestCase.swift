@@ -658,24 +658,23 @@ class PlezyUITestCase: XCTestCase {
     #endif
 
     #if !os(tvOS)
-    /// Shows Downloads from the chrome: its tab or sidebar row; beside Live TV, iPhone's profile menu entry and iPad's
-    /// sidebar (opened from the floating tab bar), whose bar leaves it out.
-    func showDownloads() {
-        let row = element("nav.downloads")
+    func showDownloads() { showTab("nav.downloads", "Downloads") }
+
+    /// Shows Downloads or Explore (`id`, named `label`) from the chrome: its tab or sidebar row; beside Live TV, iPhone's
+    /// profile menu entry and iPad's sidebar (opened from the floating tab bar), whose bar leaves it out.
+    func showTab(_ id: String, _ label: String) {
+        let row = element(id)
         #if os(iOS)
         if !(row.exists && row.isHittable) {
             if UIDevice.current.userInterfaceIdiom == .phone {
-                require("nav.profile", "the profile's tab").tap()
-                let entry = app.buttons.matching(NSPredicate(format: "label == 'Downloads' AND identifier == ''")).firstMatch
-                if !entry.exists(within: 5) { return fail("the profile menu has no Downloads") }
-                return entry.tap()
+                return pickProfileEntry(label)
             }
             let sidebar = app.buttons["ToggleSideBar"]
             if sidebar.exists(within: 5) { sidebar.tap() }
         }
-        require("nav.downloads", timeout: 10, "Downloads in the chrome").tap()
+        require(id, timeout: 10, "\(label) in the chrome").tap()
         #else
-        require("nav.downloads", timeout: 30, "Downloads in the sidebar").click()
+        require(id, timeout: 30, "\(label) in the sidebar").click()
         #endif
     }
     #endif
@@ -762,6 +761,11 @@ class PlezyUITestCase: XCTestCase {
     /// language the app runs in).
     func pickSettings(_ label: String = "Settings") {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return revealTab("nav.settings").tap() }
+        pickProfileEntry(label)
+    }
+
+    /// Picks iPhone's profile tab's menu's entry `label`.
+    private func pickProfileEntry(_ label: String) {
         require("nav.profile", "the profile's tab").tap()
         let entry = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", label)).firstMatch
         if !entry.exists(within: 5) { return fail("the profile menu has no entry '\(label)'") }
