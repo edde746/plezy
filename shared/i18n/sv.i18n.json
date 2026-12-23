@@ -2837,11 +2837,8 @@
     "qrFailed": "Den här länken kan inte visas som en QR-kod.",
     "player": {
       "close": "Stäng spelaren",
-      "fullscreen": "Helskärm",
-      "exitFullscreen": "Avsluta helskärm",
       "rewind": "Spola tillbaka",
-      "fastForward": "Spola framåt",
-      "pictureInPicture": "Bild-i-bild"
+      "fastForward": "Spola framåt"
     },
     "menu": {
       "playback": "Uppspelning",

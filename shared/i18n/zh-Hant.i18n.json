@@ -2794,11 +2794,8 @@
     "qrFailed": "此連結無法以 QR 碼顯示。",
     "player": {
       "close": "關閉播放器",
-      "fullscreen": "全螢幕",
-      "exitFullscreen": "退出全螢幕",
       "rewind": "倒轉",
-      "fastForward": "快轉",
-      "pictureInPicture": "子母畫面"
+      "fastForward": "快轉"
     },
     "menu": {
       "playback": "播放",

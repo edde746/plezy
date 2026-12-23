@@ -2794,11 +2794,8 @@
     "qrFailed": "このリンクはQRコードとして表示できません。",
     "player": {
       "close": "プレーヤーを閉じる",
-      "fullscreen": "フルスクリーン",
-      "exitFullscreen": "フルスクリーンを終了",
       "rewind": "巻き戻し",
-      "fastForward": "早送り",
-      "pictureInPicture": "ピクチャ・イン・ピクチャ"
+      "fastForward": "早送り"
     },
     "menu": {
       "playback": "再生",

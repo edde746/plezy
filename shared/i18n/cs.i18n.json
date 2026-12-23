@@ -2868,11 +2868,8 @@
     "qrFailed": "Tento odkaz nelze zobrazit jako QR kód.",
     "player": {
       "close": "Zavřít přehrávač",
-      "fullscreen": "Celá obrazovka",
-      "exitFullscreen": "Ukončit celou obrazovku",
       "rewind": "Přetočit zpět",
-      "fastForward": "Přetočit vpřed",
-      "pictureInPicture": "Obraz v obraze"
+      "fastForward": "Přetočit vpřed"
     },
     "menu": {
       "playback": "Přehrávání",

@@ -2794,11 +2794,8 @@
     "qrFailed": "此链接无法显示为二维码。",
     "player": {
       "close": "关闭播放器",
-      "fullscreen": "全屏",
-      "exitFullscreen": "退出全屏",
       "rewind": "倒回",
-      "fastForward": "快进",
-      "pictureInPicture": "画中画"
+      "fastForward": "快进"
     },
     "menu": {
       "playback": "播放",

@@ -2840,11 +2840,8 @@
     "qrFailed": "Dieser Link lässt sich nicht als QR-Code anzeigen.",
     "player": {
       "close": "Player schließen",
-      "fullscreen": "Vollbild",
-      "exitFullscreen": "Vollbild beenden",
       "rewind": "Zurückspulen",
-      "fastForward": "Vorspulen",
-      "pictureInPicture": "Bild-in-Bild"
+      "fastForward": "Vorspulen"
     },
     "menu": {
       "playback": "Wiedergabe",

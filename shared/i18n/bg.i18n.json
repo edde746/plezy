@@ -2856,11 +2856,8 @@
     "qrFailed": "Тази връзка не може да бъде показана като QR код.",
     "player": {
       "close": "Затвори плеъра",
-      "fullscreen": "Цял екран",
-      "exitFullscreen": "Излез от цял екран",
       "rewind": "Превърти назад",
-      "fastForward": "Превърти напред",
-      "pictureInPicture": "Картина в картина"
+      "fastForward": "Превърти напред"
     },
     "menu": {
       "playback": "Възпроизвеждане",

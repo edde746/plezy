@@ -2837,11 +2837,8 @@
     "qrFailed": "Dette link kan ikke vises som QR-kode.",
     "player": {
       "close": "Luk afspiller",
-      "fullscreen": "Fuldskærm",
-      "exitFullscreen": "Forlad fuldskærm",
       "rewind": "Spol tilbage",
-      "fastForward": "Spol frem",
-      "pictureInPicture": "Billede-i-billede"
+      "fastForward": "Spol frem"
     },
     "menu": {
       "playback": "Afspilning",

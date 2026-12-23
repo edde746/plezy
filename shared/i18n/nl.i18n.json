@@ -2837,11 +2837,8 @@
     "qrFailed": "Deze link kan niet als QR-code worden getoond.",
     "player": {
       "close": "Speler sluiten",
-      "fullscreen": "Volledig scherm",
-      "exitFullscreen": "Volledig scherm sluiten",
       "rewind": "Terugspoelen",
-      "fastForward": "Vooruitspoelen",
-      "pictureInPicture": "Beeld-in-beeld"
+      "fastForward": "Vooruitspoelen"
     },
     "menu": {
       "playback": "Afspelen",

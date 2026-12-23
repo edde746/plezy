@@ -2837,11 +2837,8 @@
     "qrFailed": "Bu bağlantı QR kodu olarak gösterilemiyor.",
     "player": {
       "close": "Oynatıcıyı kapat",
-      "fullscreen": "Tam ekran",
-      "exitFullscreen": "Tam ekrandan çık",
       "rewind": "Geri sar",
-      "fastForward": "İleri sar",
-      "pictureInPicture": "Resim içinde resim"
+      "fastForward": "İleri sar"
     },
     "menu": {
       "playback": "Oynatma",

@@ -2885,11 +2885,8 @@
     "qrFailed": "Ce lien ne peut pas être affiché sous forme de code QR.",
     "player": {
       "close": "Fermer le lecteur",
-      "fullscreen": "Plein écran",
-      "exitFullscreen": "Quitter le plein écran",
       "rewind": "Retour rapide",
-      "fastForward": "Avance rapide",
-      "pictureInPicture": "Image dans l’image"
+      "fastForward": "Avance rapide"
     },
     "menu": {
       "playback": "Lecture",

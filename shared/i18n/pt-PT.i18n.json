@@ -2883,11 +2883,8 @@
     "qrFailed": "Esta ligação não pode ser mostrada como código QR.",
     "player": {
       "close": "Fechar reprodutor",
-      "fullscreen": "Ecrã inteiro",
-      "exitFullscreen": "Sair do ecrã inteiro",
       "rewind": "Recuar",
-      "fastForward": "Avançar rapidamente",
-      "pictureInPicture": "Picture-in-picture"
+      "fastForward": "Avançar rapidamente"
     },
     "menu": {
       "playback": "Reprodução",

@@ -2837,11 +2837,8 @@
     "qrFailed": "Бұл сілтемені QR код ретінде көрсету мүмкін емес.",
     "player": {
       "close": "Ойнатқышты жабу",
-      "fullscreen": "Толық экран",
-      "exitFullscreen": "Толық экраннан шығу",
       "rewind": "Артқа айналдыру",
-      "fastForward": "Алға айналдыру",
-      "pictureInPicture": "Суреттегі сурет"
+      "fastForward": "Алға айналдыру"
     },
     "menu": {
       "playback": "Ойнату",

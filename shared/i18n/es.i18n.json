@@ -2887,11 +2887,8 @@
     "qrFailed": "Este enlace no se puede mostrar como código QR.",
     "player": {
       "close": "Cerrar reproductor",
-      "fullscreen": "Pantalla completa",
-      "exitFullscreen": "Salir de pantalla completa",
       "rewind": "Retroceder",
-      "fastForward": "Avanzar",
-      "pictureInPicture": "Imagen en imagen"
+      "fastForward": "Avanzar"
     },
     "menu": {
       "playback": "Reproducción",

@@ -2794,11 +2794,8 @@
     "qrFailed": "이 링크는 QR 코드로 표시할 수 없습니다.",
     "player": {
       "close": "플레이어 닫기",
-      "fullscreen": "전체 화면",
-      "exitFullscreen": "전체 화면 종료",
       "rewind": "되감기",
-      "fastForward": "빨리 감기",
-      "pictureInPicture": "PIP 모드"
+      "fastForward": "빨리 감기"
     },
     "menu": {
       "playback": "재생",

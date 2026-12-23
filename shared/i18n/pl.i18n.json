@@ -2898,11 +2898,8 @@
     "qrFailed": "Tego linku nie można pokazać jako kodu QR.",
     "player": {
       "close": "Zamknij odtwarzacz",
-      "fullscreen": "Pełny ekran",
-      "exitFullscreen": "Zamknij pełny ekran",
       "rewind": "Przewiń do tyłu",
-      "fastForward": "Przewiń do przodu",
-      "pictureInPicture": "Obraz w obrazie"
+      "fastForward": "Przewiń do przodu"
     },
     "menu": {
       "playback": "Odtwarzanie",

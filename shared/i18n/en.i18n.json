@@ -2837,11 +2837,8 @@
     "qrFailed": "This link can't be shown as a QR code.",
     "player": {
       "close": "Close player",
-      "fullscreen": "Full screen",
-      "exitFullscreen": "Exit full screen",
       "rewind": "Rewind",
-      "fastForward": "Fast forward",
-      "pictureInPicture": "Picture in picture"
+      "fastForward": "Fast forward"
     },
     "menu": {
       "playback": "Playback",

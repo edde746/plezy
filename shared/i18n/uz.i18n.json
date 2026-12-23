@@ -2837,11 +2837,8 @@
     "qrFailed": "Bu havolani QR kod sifatida koʻrsatib boʻlmaydi.",
     "player": {
       "close": "Pleyerni yopish",
-      "fullscreen": "Toʻliq ekran",
-      "exitFullscreen": "Toʻliq ekrandan chiqish",
       "rewind": "Orqaga oʻtkazish",
-      "fastForward": "Oldinga oʻtkazish",
-      "pictureInPicture": "Rasm ichida rasm"
+      "fastForward": "Oldinga oʻtkazish"
     },
     "menu": {
       "playback": "Ijro",

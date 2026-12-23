@@ -2837,11 +2837,8 @@
     "qrFailed": "Ez a link nem jeleníthető meg QR-kódként.",
     "player": {
       "close": "Lejátszó bezárása",
-      "fullscreen": "Teljes képernyő",
-      "exitFullscreen": "Kilépés a teljes képernyőből",
       "rewind": "Visszatekerés",
-      "fastForward": "Előretekerés",
-      "pictureInPicture": "Kép a képben"
+      "fastForward": "Előretekerés"
     },
     "menu": {
       "playback": "Lejátszás",
