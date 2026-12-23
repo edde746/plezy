@@ -1559,6 +1559,42 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `a deep linked episode is paged to past a reload under way`() = runTest {
+        val requests = mutableListOf<Int>()
+        scriptPagedShow(650, requests)
+        val pages = backend.childrenPage
+        val third = CompletableDeferred<Unit>()
+        val again = CompletableDeferred<Unit>()
+        backend.childrenPage = { id, start, size ->
+            val held = if (start == 400) third else if (start == 0 && 400 in requests) again else null
+            pages(id, start, size).also { held?.await() }
+        }
+        val store = store("show", seasonId = "s1", episodeId = "s1e620")
+        runCurrent()
+        // A deletion reads the loaded rows again while the next page is on its way.
+        deletions.notify(DeletionEvent("s1e1", serverId, emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        runCurrent()
+        third.complete(Unit)
+        again.complete(Unit)
+        runCurrent()
+        assertEquals("s1e620", store.state.value.initialFocus?.episodeId)
+    }
+
+    @Test
+    fun `a related title and a trailer another app deleted are in neither the View all nor Trailer`() = runTest {
+        scriptShow()
+        backend.extrasOf = { listOf(item("trailer", MediaKind.CLIP) { copy(backend = BackendKind.PLEX, subtype = "trailer") }) }
+        backend.relatedOf = { listOf(MediaHub("more", "More", "movie", listOf(item("r1", MediaKind.MOVIE), item("r2", MediaKind.MOVIE)), serverId = "jf")) }
+        val store = store("show")
+        runCurrent()
+        assertTrue(store.state.value.actions.trailer)
+        for (id in listOf("r1", "trailer")) deletions.notify(DeletionEvent(id, serverId, emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        runCurrent()
+        assertFalse(store.state.value.actions.trailer)
+        assertEquals(listOf("r2"), store.relatedHub(store.state.value.related.single().id)?.items?.map { it.id })
+    }
+
+    @Test
     fun `a deep linked episode that never shows falls back to its season tab`() = runTest {
         val requests = mutableListOf<Int>()
         scriptPagedShow(250, requests)

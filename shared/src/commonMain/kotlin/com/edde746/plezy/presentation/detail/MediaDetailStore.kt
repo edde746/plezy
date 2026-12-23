@@ -724,8 +724,7 @@ class MediaDetailStore(
         val pager = selectedKey()?.let(pagers::get) ?: return
         if (pager.loadingMore || pager.load != SectionLoad.CONTENT || !pager.hasMore) return
         scope.launch {
-            pager.loadMore()
-            pageToInitialEpisode()
+            if (pager.loadMore()) pageToInitialEpisode()
         }
     }
 
@@ -846,7 +845,7 @@ class MediaDetailStore(
 
     fun playTrailer() {
         val owner = item ?: return
-        primaryTrailer(owner, extras)?.let { deps.play(request(it)) }
+        primaryTrailer(owner, removed.shown(extras))?.let { deps.play(request(it)) }
     }
 
     /** Plays the extra or episode whose card or row is [id] (an extra's card id, an episode's id). */
@@ -1143,6 +1142,7 @@ class MediaDetailStore(
             val read = listOfNotNull(freshItem, freshOnDeck) + freshSeasons.orEmpty() + freshRows
             deps.watchState.recordObservations(read.map { ObservedRow(it, client.cacheServerId) }, watermark, deps.watchState.observationEpoch)
             render()
+            pageToInitialEpisode()
         }
     }
 
@@ -1217,8 +1217,9 @@ class MediaDetailStore(
     /** The View all of the related hub [hubId] (a [HubUi.id]); null when there is no such hub. */
     fun relatedHubRoute(hubId: String): Route.HubDetail? = relatedHub(hubId)?.let { Route.HubDetail(hubId, it.title) }
 
-    /** The related hub [hubId] (a [HubUi.id]) as the server gave it, for its View all's store. */
-    fun relatedHub(hubId: String): MediaHub? = relatedHubs.firstOrNull { hubKey(it.serverId, it.id) == hubId }
+    /** The related hub [hubId] (a [HubUi.id]) without the removed items, for its View all's store. */
+    fun relatedHub(hubId: String): MediaHub? =
+        relatedHubs.firstOrNull { hubKey(it.serverId, it.id) == hubId }?.let { it.copy(items = removed.shown(it.items)) }
 
     /** The item as it shows now, for its ⋮ menu; null until it loads and offline (no menu there). */
     fun menuItem(): MediaItem? = item?.takeIf { !offline }?.let(deps.watchState::apply)
@@ -1362,7 +1363,7 @@ class MediaDetailStore(
                 version = version,
                 qualities = qualities.takeIf { transcodes }.orEmpty().map { it.label },
                 quality = qualities.indexOfFirst { it.selected },
-                trailer = primaryTrailer(shown, extras) != null,
+                trailer = primaryTrailer(shown, removed.shown(extras)) != null,
                 shuffle = hasEpisodes && deps.shuffle != null,
                 watched = shown.isWatched,
                 canMarkWatched = shown.serverId != null,
