@@ -24,6 +24,7 @@ import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -250,8 +251,8 @@ internal class JellyfinLiveTvSupport(
     internal fun closeLiveStreamLater(liveStreamId: String): Deferred<Boolean> = scope.async { closeLiveStream(liveStreamId) }
 
     /** Closes [liveStreamId] once more when [close] turns out to have failed. */
-    internal fun closeAgainIfFailed(liveStreamId: String, close: Deferred<Boolean>) {
-        scope.launch { if (!close.await()) closeLiveStream(liveStreamId) }
+    internal fun closeAgainIfFailed(liveStreamId: String, close: Deferred<Boolean>): Job = scope.launch {
+        if (!close.await()) closeLiveStream(liveStreamId)
     }
 
     /**

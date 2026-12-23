@@ -509,12 +509,45 @@ class JellyfinLiveTvPlaybackTest {
         )
     }
 
+    // Jellyfin's stop report only closes a stream a start report named.
+    @Test fun aSessionStoppedBeforeItsFirstHeartbeatClosesItsStreamOnce() = runTest {
+        for (dialect in MediaBrowserDialect.entries) {
+            val shared = SharedStream()
+            val session = assertNotNull(shared.server.liveTv(this, dialect).startPlayback("channel-1"))
+            repeat(2) { session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0) }
+            runCurrent()
+            assertEquals(0, shared.open)
+            assertEquals(listOf("/Items/channel-1/PlaybackInfo", "/Sessions/Playing/Stopped", "/LiveStreams/Close"), shared.server.requests.map { it.path })
+            assertNull(shared.server.single("/Sessions/Playing/Stopped").json()["LiveStreamId"], "the close alone names the stream")
+        }
+    }
+
+    @Test fun aStopEndsOnlyOnceTheStreamItClosesIsClosedOrTheServerStaysSilent() = runTest {
+        for (answers in listOf(true, false)) {
+            val gate = CompletableDeferred<Unit>()
+            val server = JellyfinTestServer(StandardTestDispatcher(testScheduler)) { request ->
+                if (request.path.endsWith("/PlaybackInfo")) return@JellyfinTestServer negotiation(directPlaySource)
+                if (request.path == "/LiveStreams/Close") gate.await()
+                FakeResponse(status = 204, body = "")
+            }
+            val session = assertNotNull(server.liveTv(backgroundScope).startPlayback("channel-1"))
+            val stop = async { session.reportTimeline(LiveTimelineState.STOPPED, 0, 0) }
+            advanceTimeBy(9.seconds)
+            runCurrent()
+            assertEquals(1, server.closes().size)
+            assertFalse(stop.isCompleted)
+            if (answers) gate.complete(Unit) else advanceTimeBy(1.seconds)
+            runCurrent()
+            assertTrue(stop.isCompleted)
+        }
+    }
+
     @Test fun aStopBeforeTheFirstHeartbeatCarriesTheNegotiatedIdentity() = runTest {
         val server = JellyfinTestServer { FakeResponse(status = 204, body = "") }
         tracker(server, playMethod = null).report("channel-1", LiveTimelineState.STOPPED, Duration.ZERO, Duration.ZERO)
         val stop = server.requests.single()
         assertEquals("/Sessions/Playing/Stopped", stop.path)
-        assertEquals(listOf("channel-1", "live-session-1", "source-1", "live-stream-1"), listOf("ItemId", "PlaySessionId", "MediaSourceId", "LiveStreamId").map { stop.json().text(it) })
+        assertEquals(listOf("channel-1", "live-session-1", "source-1"), listOf("ItemId", "PlaySessionId", "MediaSourceId").map { stop.json().text(it) })
     }
 
     @Test fun progressFollowsTheStartAndFailuresAreSwallowedAndRetried() = runTest {
@@ -575,5 +608,6 @@ class JellyfinLiveTvPlaybackTest {
         mediaSourceId = "source-1",
         liveStreamId = "live-stream-1",
         playMethod = playMethod,
+        closeStream = {},
     )
 }

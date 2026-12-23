@@ -16,6 +16,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,6 +44,7 @@ internal class JellyfinLiveTvPlaybackSession(
         mediaSourceId = resolution.mediaSourceId,
         liveStreamId = resolution.liveStreamId,
         playMethod = resolution.playMethod,
+        closeStream = { awaitClose(support.closeLiveStreamLater(it)) },
     )
 
     override val program: LiveProgramInfo get() = LiveProgramInfo.NONE
@@ -56,19 +58,24 @@ internal class JellyfinLiveTvPlaybackSession(
     /** Heartbeats are best effort and learn nothing: always null. */
     override suspend fun reportTimeline(state: LiveTimelineState, positionMs: Long, durationMs: Long): LiveTimelineUpdate? = support.core.onRequests {
         tracker.report(channelKey, state, positionMs.milliseconds, durationMs.milliseconds)
-        if (state == LiveTimelineState.STOPPED) settleEarlyClose()
+        if (state == LiveTimelineState.STOPPED) awaitClose(settleEarlyClose())
         null
     }
 
     override suspend fun discard() = support.core.onRequests {
         support.release(resolution)
-        settleEarlyClose()
+        awaitClose(settleEarlyClose())
     }
 
-    private fun settleEarlyClose() {
-        val close = earlyClose ?: return
+    private fun settleEarlyClose(): Job? {
+        val close = earlyClose ?: return null
         earlyClose = null
-        resolution.liveStreamId?.let { support.closeAgainIfFailed(it, close) }
+        return resolution.liveStreamId?.let { support.closeAgainIfFailed(it, close) }
+    }
+
+    /** The end of a session waits for its last [close], since the app may be quitting; not for a server that doesn't answer. */
+    private suspend fun awaitClose(close: Job?) {
+        withTimeoutOrNull(CLOSE_WAIT) { close?.join() }
     }
 
     /**
@@ -108,7 +115,7 @@ internal class JellyfinLiveTvPlaybackSession(
     private companion object {
         const val TAG = "JellyfinLiveTvSession"
 
-        /** How much of [MediaServerTimeouts.TUNE] a recovery spends waiting for the close. */
+        /** How much of [MediaServerTimeouts.TUNE] a recovery spends waiting for the close, and the most the end of a session does. */
         val CLOSE_WAIT = 10.seconds
     }
 }
@@ -116,7 +123,8 @@ internal class JellyfinLiveTvPlaybackSession(
 /**
  * Orders one live session's `/Sessions/Playing*` reports: the first heartbeat starts the session, later ones report
  * progress, a stop ends it for good. A same-state heartbeat while the start is in flight is dropped; a stop waits for
- * the start in flight and drops queued progress. Failures are logged and dropped; a failed start is retried by the
+ * the start in flight and drops queued progress. A stop before any start went through names no stream, since Jellyfin
+ * would leave that open: it is closed on its own ([closeStream]). Failures are logged and dropped; a failed start is retried by the
  * next heartbeat.
  */
 internal class JellyfinLiveSessionTracker(
@@ -126,6 +134,7 @@ internal class JellyfinLiveSessionTracker(
     /** Null once the stream was closed on its own: no report names it from then on. */
     var liveStreamId: String?,
     private val playMethod: String?,
+    private val closeStream: suspend (String) -> Unit,
 ) {
     private val mutex = Mutex()
     private var startState: LiveTimelineState? = null
@@ -146,7 +155,14 @@ internal class JellyfinLiveSessionTracker(
         if (state == LiveTimelineState.STOPPED) {
             if (stopRequested) return
             stopRequested = true
-            mutex.withLock { playback.reportPlaybackStopped(itemId, position, duration, playSessionId, liveStreamId, mediaSourceId) }
+            mutex.withLock {
+                val unplayed = liveStreamId.takeUnless { started }
+                try {
+                    playback.reportPlaybackStopped(itemId, position, duration, playSessionId, liveStreamId.takeIf { started }, mediaSourceId)
+                } finally {
+                    unplayed?.let { closeStream(it) }
+                }
+            }
             return
         }
         if (stopRequested) return
