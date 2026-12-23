@@ -248,16 +248,15 @@ private struct DestinationChrome: ViewModifier {
         let untitled = destination != nil
         let phone = untitled && onTop && compact
         let pad = untitled && onTop && !compact
-        // iPhone's, and iPad's on the bar's line, whether or not a page is pushed over it. Not Search's beside iOS 27.1's
-        // vertical bar, whose navigation bar holds Search's system search field (`PageSearchField`): its results start
-        // under the field.
-        let fieldInBar = destination == .search && verticalBar != nil && SystemSearchField.shown
+        // iPhone's, and iPad's on the bar's line, whether or not a page is pushed over it. Not iPhone's Search, whose
+        // navigation bar holds the system's search field (`SystemSearchField`): its results start under the field.
+        let fieldInBar = destination == .search && SystemSearchField.shown
         let keptTop = untitled && (compact || onBarLine) && !fieldInBar ? stackTop : nil
         content
             .environment(\.destinationBarEmpty, phone || pad && barEmpty)
             .environment(\.settingsTitleInContent, destination == .settings)
             // Search keeps iPhone's bar, empty but for the system's search field (`SystemSearchField`).
-            .toolbar(phone && verticalBar == nil && !(destination == .search && SystemSearchField.shown) ? .hidden : .automatic, for: .navigationBar)
+            .toolbar(phone && verticalBar == nil && !fieldInBar ? .hidden : .automatic, for: .navigationBar)
             .softTopEdge(softEdge(untitled: untitled, phone: phone))
             .onPreferenceChange(HeaderRowKey.self) { headerRow = $0 }
             // No title for the destination in iPhone's bar, which a page pushed over it brings and takes away: the
