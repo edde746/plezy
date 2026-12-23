@@ -592,8 +592,6 @@ class PlexClient internal constructor(
         diagnostics: HubFetchDiagnostics?,
     ): List<MediaHub> = onRequests { fetchLibraryHubsImpl(libraryId, limit, diagnostics) }
 
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = onRequests { fetchMoreHubItemsImpl(hubId) }
-
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
         onRequests { fetchMoreHubItemsPageImpl(hubId, start, size) }
 

@@ -221,7 +221,7 @@ class PlexClientBrowseTest {
     fun `hub content infers the library section from a hubs sections key`() = runTest {
         val client = pathClient("/hubs/sections/7/recentlyAdded/items" to container(movie("42"), """"size":1,"""))
 
-        val items = client.fetchMoreHubItems("/hubs/sections/7/recentlyAdded/items")
+        val items = client.fetchMoreHubItemsPage("/hubs/sections/7/recentlyAdded/items").items
 
         assertEquals("42", items.single().id)
         assertEquals("7", items.single().libraryId)
@@ -243,22 +243,20 @@ class PlexClientBrowseTest {
         })
 
         val page = client.fetchMoreHubItemsPage("/library/collections/99/children", 0, 200)
-        assertEquals((0 until 200).map { "$it" }, page.items.map { it.id })
 
-        val all = client.fetchMoreHubItems("/library/collections/99/children")
-        assertEquals((0 until total).map { "$it" }, all.map { it.id })
-        assertTrue(sizes.all { it <= 120 })
+        assertEquals((0 until 120).map { "$it" }, page.items.map { it.id })
+        assertEquals(120, page.rowCount)
+        assertEquals(total, page.totalCount)
+        assertEquals(listOf(120), sizes)
         client.close()
     }
 
     @Test
-    fun `hub content pages by filtered video item offset`() = runTest {
+    fun `hub content pages by the hubs own rows and leaves out other kinds`() = runTest {
         val starts = mutableListOf<String?>()
-        val sizes = mutableListOf<String?>()
         val client = testPlexClient({ request ->
             val start = request.url.parameters["X-Plex-Container-Start"]
             starts += start
-            sizes += request.url.parameters["X-Plex-Container-Size"]
             val metadata = if (start == "0") {
                 """{"ratingKey":"collection-1","type":"collection","title":"Collection"},${movie("movie-1")}"""
             } else {
@@ -267,17 +265,16 @@ class PlexClientBrowseTest {
             jsonResponse(container(metadata, """"totalSize":3,"""))
         })
 
-        val first = client.fetchMoreHubItemsPage("/hubs/sections/7/recent", 0, 1)
-        val second = client.fetchMoreHubItemsPage("/hubs/sections/7/recent", 1, 1)
+        val first = client.fetchMoreHubItemsPage("/hubs/sections/7/recent", 0, 2)
+        val second = client.fetchMoreHubItemsPage("/hubs/sections/7/recent", first.rowCount, 2)
 
         assertEquals("movie-1", first.items.single().id)
-        assertEquals(2, first.totalCount)
-        assertEquals(0, first.offset)
+        assertEquals(2, first.rowCount)
+        assertEquals(3, first.totalCount)
         assertEquals("episode-1", second.items.single().id)
-        assertEquals(2, second.totalCount)
-        assertEquals(1, second.offset)
-        assertEquals(listOf<String?>("0", "0", "2"), starts)
-        assertTrue(sizes.all { it == "200" })
+        assertEquals(1, second.rowCount)
+        assertEquals(2, second.offset)
+        assertEquals(listOf<String?>("0", "2"), starts)
         client.close()
     }
 
@@ -290,10 +287,7 @@ class PlexClientBrowseTest {
             ),
         )
 
-        val all = client.fetchMoreHubItems("/hubs/sections/3/recentlyAdded")
         val page = client.fetchMoreHubItemsPage("/hubs/sections/3/recentlyAdded", 0, 50)
-
-        assertEquals(listOf("artist-1", "album-1", "track-1"), all.map { it.id })
         assertEquals(listOf("artist-1", "album-1", "track-1"), page.items.map { it.id })
         assertEquals(3, page.totalCount)
         client.close()

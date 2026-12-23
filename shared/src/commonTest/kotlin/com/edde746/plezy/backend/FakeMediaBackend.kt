@@ -215,7 +215,6 @@ open class FakeMediaBackend(
     override suspend fun fetchPlayableDescendantsPage(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
         throw NotScripted("fetchPlayableDescendantsPage")
     override suspend fun fetchClientSideEpisodeQueue(seriesId: String): List<MediaItem>? = throw NotScripted("fetchClientSideEpisodeQueue")
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = throw NotScripted("fetchMoreHubItems")
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = throw NotScripted("fetchMoreHubItemsPage")
     override suspend fun rate(item: MediaItem, rating: Double) = throw NotScripted("rate")
     override suspend fun setFavorite(item: MediaItem, isFavorite: Boolean) = favoriteHandler(item, isFavorite)

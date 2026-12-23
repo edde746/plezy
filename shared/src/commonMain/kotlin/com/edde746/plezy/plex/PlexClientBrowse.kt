@@ -497,43 +497,14 @@ internal suspend fun PlexClient.fetchRelatedHubsImpl(id: String, count: Int): Li
 private fun hubRequestPageSize(hubKey: String): Int =
     if (COLLECTION_CHILDREN_PATH.matches(hubKey.substringBefore('?'))) COLLECTION_CHILDREN_MAX_PAGE_SIZE else PLEX_FETCH_ALL_PAGE_SIZE
 
-/** Every video and music row of a hub (View All); a failure is no rows. */
-internal suspend fun PlexClient.fetchMoreHubItemsImpl(hubId: String): List<MediaItem> = try {
-    val sectionId = plexLibrarySectionIdFromString(hubId)
-    drainPages(hubRequestPageSize(hubId)) { start, size -> fetchPlexPage(hubId, start, size, sectionId) }.filter(::isVideoOrMusicHubItem)
-} catch (e: CancellationException) {
-    throw e
-} catch (e: Exception) {
-    Log.e(TAG, e) { "Failed to get hub content" }
-    emptyList()
-}
-
 /**
- * A page of a hub's video and music rows, [start] counting filtered rows. Raw pages are fetched until the page fills or
- * the hub runs out; the total is exact once it ran out, else one past the page.
+ * The video and music rows among [size] (at most [hubRequestPageSize]) of a hub's rows from [start]; offset, total and
+ * [LibraryPage.rowCount] count every row.
  */
 internal suspend fun PlexClient.fetchMoreHubItemsPageImpl(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
-    val filteredOffset = start ?: 0
-    val pageSize = size ?: PLEX_FETCH_ALL_PAGE_SIZE
-    val maxRawPageSize = hubRequestPageSize(hubId)
-    val rawPageSize = if (maxRawPageSize < PLEX_FETCH_ALL_PAGE_SIZE) maxRawPageSize else maxOf(pageSize, PLEX_FETCH_ALL_PAGE_SIZE)
-    val sectionId = plexLibrarySectionIdFromString(hubId)
-    val pageItems = ArrayList<MediaItem>()
-    var rawOffset = 0
-    var filteredSeen = 0
-    var rawFinished = false
-    while (pageItems.size < pageSize && !rawFinished) {
-        val raw = fetchPlexPage(hubId, rawOffset, rawPageSize, sectionId)
-        rawOffset += raw.items.size
-        for (item in raw.items) {
-            if (!isVideoOrMusicHubItem(item)) continue
-            if (filteredSeen >= filteredOffset && pageItems.size < pageSize) pageItems += item
-            filteredSeen++
-        }
-        rawFinished = raw.items.isEmpty() || rawOffset >= raw.totalCount
-    }
-    val total = if (rawFinished) filteredSeen else filteredOffset + pageItems.size + 1
-    return LibraryPage(pageItems, total, filteredOffset)
+    val largest = hubRequestPageSize(hubId)
+    val page = fetchPlexPage(hubId, start ?: 0, minOf(size ?: largest, largest), plexLibrarySectionIdFromString(hubId))
+    return page.copy(items = page.items.filter(::isVideoOrMusicHubItem), rowCount = page.items.size)
 }
 
 /**

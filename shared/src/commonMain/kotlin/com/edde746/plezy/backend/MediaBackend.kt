@@ -275,8 +275,7 @@ interface MediaBackend {
         diagnostics: HubFetchDiagnostics? = null,
     ): List<MediaHub>
 
-    suspend fun fetchMoreHubItems(hubId: String, limit: Int? = null): List<MediaItem>
-
+    /** A page of everything in a hub (View All); the next one starts [LibraryPage.rowCount] rows on. */
     suspend fun fetchMoreHubItemsPage(hubId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem>
 
     // Search.

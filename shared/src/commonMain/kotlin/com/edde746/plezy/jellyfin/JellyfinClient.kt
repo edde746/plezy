@@ -299,7 +299,6 @@ class JellyfinClient(
         libraryKind: MediaKind?,
         diagnostics: HubFetchDiagnostics?,
     ): List<MediaHub> = core.onRequests { hubs.fetchLibraryHubs(libraryId, libraryName, limit, includePlaybackHubs, libraryKind, diagnostics) }
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = core.onRequests { hubs.fetchMoreHubItems(hubId, limit) }
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = core.onRequests { hubs.fetchMoreHubItemsPage(hubId, start, size) }
 
     // Search.
