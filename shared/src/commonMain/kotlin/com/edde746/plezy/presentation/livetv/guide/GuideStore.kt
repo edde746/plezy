@@ -144,11 +144,16 @@ class GuideStore(
 
     override fun setChannels(displayed: List<LiveTvChannel>, groups: List<LiveTvChannelGroup>, favoriteKeys: Set<String>) {
         val focusedKey = channels.getOrNull(focus.channelIndex)?.scopeKey
+        val menuKey = channelMenu?.let { channels.getOrNull(it)?.scopeKey }
         if (displayed != channels) programsByScope = indexGuidePrograms(programs, displayed)
         channels = displayed
         this.groups = groups
         this.favoriteKeys = favoriteKeys
         if (displayed.isNotEmpty()) refocusChannel(focusedKey)
+        if (menuKey != null) {
+            channelMenu = displayed.indexOfFirst { it.scopeKey == menuKey }.takeIf { it >= 0 }
+            if (channelMenu == null) focusRequest++
+        }
         invalidateRows()
         publish()
     }
