@@ -118,6 +118,9 @@ interface CatalogSource {
      */
     suspend fun ensureWatchlistLoaded()
 
+    /** Every membership key of [ids], namespaced by [kind] (`<kind>/<idform>`); sources with other identity rules override. */
+    fun membershipKeysFor(kind: MediaKind, ids: CatalogItemIds): List<String> = ids.allKeys.map { "${kind.id}/$it" }
+
     /** Whether the item is on the watchlist; null until the snapshot has loaded. */
     fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean?
 

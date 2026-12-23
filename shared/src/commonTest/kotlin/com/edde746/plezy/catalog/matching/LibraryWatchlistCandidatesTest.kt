@@ -58,6 +58,9 @@ private class FakeWatchlistSource(
 
     override suspend fun ensureWatchlistLoaded() = Unit
 
+    override fun membershipKeysFor(kind: MediaKind, ids: CatalogItemIds): List<String> =
+        if (id == CatalogSourceId.MAL) listOfNotNull(ids.mal?.let { "mal:$it" }) else super.membershipKeysFor(kind, ids)
+
     override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = member
 
     override suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds? {
@@ -321,6 +324,50 @@ class LibraryWatchlistCandidatesTest {
     }
 
     @Test
+    fun aMutationOfATitleKnownByOtherIdsIsTheSameTitles() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val source = FakeWatchlistSource(CatalogSourceId.TRAKT, mutationGate = gate)
+        val candidates = LibraryWatchlistCandidates { emptyList() }
+        val library = WatchlistCandidate(source, CatalogItemIds(tmdb = 1))
+        val catalog = WatchlistCandidate(source, CatalogItemIds(imdb = "tt1", tmdb = 1))
+
+        val add = async { candidates.mutateWatchlistMembership(MediaKind.MOVIE, catalog, add = true) }
+        runCurrent()
+        source.mutationGate = null
+        assertFalse(candidates.mutateWatchlistMembership(MediaKind.MOVIE, library, add = false))
+        gate.complete(Unit)
+        assertTrue(add.await())
+        assertEquals(listOf(true), source.sent)
+
+        assertTrue(candidates.mutateWatchlistMembership(MediaKind.MOVIE, library, add = false), "free again under each id")
+    }
+
+    @Test
+    fun seasonsOfOneSeriesChangeBesideEachOther() = runTest {
+        val source = FakeWatchlistSource(CatalogSourceId.MAL, mutationGate = CompletableDeferred())
+        val candidates = LibraryWatchlistCandidates { emptyList() }
+        fun season(mal: Int) = WatchlistCandidate(source, CatalogItemIds(imdb = "tt1", tmdb = 1, mal = mal))
+
+        backgroundScope.launch { candidates.mutateWatchlistMembership(MediaKind.SHOW, season(1), add = true) }
+        runCurrent()
+        source.mutationGate = null
+
+        assertTrue(candidates.mutateWatchlistMembership(MediaKind.SHOW, season(2), add = true))
+    }
+
+    @Test
+    fun aTitleTheSourceHasNoKeyForStillChangesOnceAtATime() = runTest {
+        val source = FakeWatchlistSource(CatalogSourceId.MAL, mutationGate = CompletableDeferred())
+        val candidates = LibraryWatchlistCandidates { emptyList() }
+        val candidate = WatchlistCandidate(source, CatalogItemIds(imdb = "tt1"))
+
+        backgroundScope.launch { candidates.mutateWatchlistMembership(MediaKind.SHOW, candidate, add = true) }
+        runCurrent()
+
+        assertFalse(candidates.mutateWatchlistMembership(MediaKind.SHOW, candidate, add = true))
+    }
+
+    @Test
     fun aMutationOnAnotherAccountOfTheServiceWaitsForNone() = runTest {
         val old = FakeWatchlistSource(CatalogSourceId.TRAKT, mutationGate = CompletableDeferred())
         val new = FakeWatchlistSource(CatalogSourceId.TRAKT)
@@ -378,8 +425,8 @@ class LibraryWatchlistCandidatesTest {
             candidates.mutateWatchlistMembership(MediaKind.MOVIE, WatchlistCandidate(failing, CatalogItemIds(imdb = "tt1")), add = true)
         }
 
-        val working = FakeWatchlistSource(CatalogSourceId.TRAKT)
-        assertTrue(candidates.mutateWatchlistMembership(MediaKind.MOVIE, WatchlistCandidate(working, CatalogItemIds(imdb = "tt1")), add = true))
-        assertEquals(1, working.mutations.size)
+        failing.mutationError = null
+        assertTrue(candidates.mutateWatchlistMembership(MediaKind.MOVIE, WatchlistCandidate(failing, CatalogItemIds(imdb = "tt1")), add = true))
+        assertEquals(1, failing.mutations.size)
     }
 }

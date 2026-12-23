@@ -45,9 +45,6 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
      */
     protected abstract suspend fun performWatchlistMutation(kind: MediaKind, ids: CatalogItemIds, add: Boolean)
 
-    /** Every membership key of [ids], namespaced by [kind] (`<kind>/<idform>`); sources with other identity rules override. */
-    protected open fun membershipKeysFor(kind: MediaKind, ids: CatalogItemIds): List<String> = ids.allKeys.map { "${kind.id}/$it" }
-
     /**
      * The concrete ids the mutation needs (MAL maps external ids to a MAL id). Throws when the item cannot exist in
      * this source's domain. Default: [ids] unchanged.

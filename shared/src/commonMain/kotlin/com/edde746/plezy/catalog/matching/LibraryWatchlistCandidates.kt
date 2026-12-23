@@ -73,8 +73,8 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     /** By cache generation and item key. */
     private val loads = KeyedLoads<Pair<Int, String>, List<WatchlistCandidate>>(memoize = false)
     private val lock = Mutex()
-    /** The titles whose watchlist change runs, by account ([CatalogSource]), kind and canonical id. */
-    private val changing = HashSet<Triple<CatalogSource, MediaKind, String?>>()
+    /** The membership keys of the titles whose watchlist change runs, by account ([CatalogSource]). */
+    private val changing = HashSet<Pair<CatalogSource, String>>()
 
     /**
      * Every watchlist-capable source item [itemId] on [serverId] exists in, with its ids there. A complete answer is
@@ -120,8 +120,9 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
      */
     suspend fun mutateWatchlistMembership(kind: MediaKind, candidate: WatchlistCandidate, add: Boolean): Boolean {
         val (source, ids) = candidate
-        val title = Triple(source, kind, ids.canonicalKey)
-        if (!lock.withLock { changing.add(title) }) return false
+        // A title the source has no key for yet (an anime without its own id) goes by its canonical one.
+        val keys = source.membershipKeysFor(kind, ids).ifEmpty { listOf(ids.identityKeyFor(kind)) }.map { source to it }
+        if (!lock.withLock { keys.none(changing::contains) && changing.addAll(keys) }) return false
         try {
             if (source.isOnWatchlist(kind, ids) == null) source.ensureWatchlistLoaded()
             if (source.isOnWatchlist(kind, ids) != add) {
@@ -129,7 +130,7 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
             }
             return true
         } finally {
-            withContext(NonCancellable) { lock.withLock { changing.remove(title) } }
+            withContext(NonCancellable) { lock.withLock { changing.removeAll(keys) } }
         }
     }
 
