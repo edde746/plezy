@@ -77,9 +77,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         let continueWatching = require("hub.continue_watching", timeout: 30, "Continue Watching")
         XCTAssertTrue(app.staticTexts["Continue Watching"].exists, "Continue Watching's heading")
         let firstHub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND NOT identifier BEGINSWITH 'hub.continue_watching' AND NOT identifier CONTAINS '.viewAll'")).firstMatch
-        if firstHub.exists(within: 30) {
-            XCTAssertLessThan(continueWatching.frame.minY, firstHub.frame.minY, "Continue Watching above the hubs")
-        }
+        if !firstHub.exists(within: 30) { fail("Home shows no hub under Continue Watching") }
+        XCTAssertLessThan(continueWatching.frame.minY, firstHub.frame.minY, "Continue Watching above the hubs")
         // Lets the shelves' artwork load before the shot; nothing signals it.
         sleep(4)
         shot("home")
