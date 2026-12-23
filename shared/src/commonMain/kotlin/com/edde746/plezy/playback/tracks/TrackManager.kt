@@ -7,7 +7,6 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaServerUserProfile
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.settings.AppSettings
-import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -68,8 +67,6 @@ class TrackManager(
      * when no sidecar carries it.
      */
     private val wantedSubtitleSidecar: () -> Deferred<Boolean>? = { null },
-    /** Something else (a Watch Together room) owns the playback rate: passes leave it alone. */
-    private val playbackRateOwnedExternally: () -> Boolean = { false },
     var preferredAudioTrack: NativeAudioTrack? = null,
     var preferredSubtitle: PreferredSubtitle? = null,
     var preferredSecondarySubtitle: PreferredSubtitle? = null,
@@ -222,8 +219,8 @@ class TrackManager(
         mediaInfo?.audioTracks?.isNotEmpty() == true && tracks.realAudio.isEmpty()
 
     /**
-     * One selection pass ([TrackSelector.selectAndApplyTracks]) with the profile, the carried picks and the title's
-     * playback speed; returns whether every player command ran for this still-current generation. A pass asked for
+     * One selection pass ([TrackSelector.selectAndApplyTracks]) with the profile and the carried picks; returns
+     * whether every player command ran for this still-current generation. A pass asked for
      * while one runs waits for it, then runs if still current. [waitForPendingSource] false (the deadline pass) decides
      * from the tracks that arrived.
      */
@@ -246,14 +243,11 @@ class TrackManager(
             waitForProfileSettings()
             if (!active()) return false
             val profile = getProfileSettings()
-            val speed = if (playbackRateOwnedExternally()) null else ScopedPlayerPrefs.resolve(settings, ScopedPlayerPrefs.playbackSpeed, metadata)
-            if (!active()) return false
             return TrackSelector(metadata.backend, mediaInfo, profile).selectAndApplyTracks(
                 player = player,
                 preferredAudioTrack = preferredAudioTrack,
                 preferredSubtitle = preferredSubtitle,
                 preferredSecondarySubtitle = preferredSecondarySubtitle,
-                defaultPlaybackSpeed = speed,
                 onAudioTrackChanged = ::onAudioTrackChanged,
                 onSubtitleTrackChanged = if (persistAutomaticSubtitleSelection) { track -> onSubtitleTrackChanged(track) } else null,
                 isActive = ::active,

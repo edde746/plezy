@@ -42,6 +42,7 @@ import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.settings.json.MediaVersionPreferences
 import com.edde746.plezy.strings.T
@@ -1836,6 +1837,28 @@ class PlaybackSessionTest {
             open(600.0)
             idle()
             assertEquals(1.0, engine.state.speed, "the room sets the speed")
+        }
+    }
+
+    @Test
+    fun aSpeedChangedBeforeALateSubtitleArrivesStays() = runTest {
+        val extracted = CompletableDeferred<Unit>()
+        with(extractionRig(extracted)) {
+            try {
+                settings.set(AppSettings.playbackSpeedScope, PlayerSettingScope.OFF)
+                play(movie(backend = BackendKind.JELLYFIN)) { it.copy(qualityPreset = TranscodeQualityPreset.P1080_20MBPS) }
+                open(600.0)
+                idle()
+                session.engine.setSpeed(2.0)
+                session.onSpeedChanged(2.0)
+                elapse(60.seconds)
+                extracted.complete(Unit)
+                idle()
+                assertEquals(1, engine.addedSubtitles.size)
+                assertEquals(2.0, engine.state.speed)
+            } finally {
+                removeSubtitleDirectory()
+            }
         }
     }
 

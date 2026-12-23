@@ -10,9 +10,6 @@ interface TrackPlayer {
     /** The current file's tracks and selections; empty lists until the player listed them. */
     val tracks: StateFlow<NativeTracks>
 
-    /** The playback rate the player runs at. */
-    val rate: Double
-
     /** The player was released: nothing may be sent to it any more. */
     val disposed: Boolean
 
@@ -26,6 +23,4 @@ interface TrackPlayer {
 
     /** [NativeSubtitleTrack.OFF] turns the second subtitle off. */
     suspend fun selectSecondarySubtitleTrack(track: NativeSubtitleTrack)
-
-    suspend fun setRate(rate: Double)
 }

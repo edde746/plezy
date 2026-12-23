@@ -509,8 +509,6 @@ class PlaybackSession(
             preferredSecondarySubtitle = selection.secondaryTrack?.let { PreferredSubtitle.Native(it) } ?: secondarySubtitlePreference,
             primarySubtitleIsServerRendered = result.isTranscoding && selection.primarySourceStreamId != null && selection.primarySidecar == null,
             persistAutomaticSubtitleSelection = selection.primaryHonorsPreference,
-            // A room's speed is the room's, not the title's saved one.
-            playbackRateOwnedExternally = { request?.roomStart == true || roomOwnsStart() },
         ).also { it.applyTrackSelectionWhenReady() }
         playing.subtitleSourceId = selection.primarySourceStreamId
         playing.subtitleOffIsDeliberate = !selection.isOff || selection.declinedPreference == null
@@ -2070,7 +2068,6 @@ class PlaybackSession(
     private inner class EngineTrackPlayer : TrackPlayer {
         private val mutableTracks = MutableStateFlow(NativeTracks())
         override val tracks: StateFlow<NativeTracks> = mutableTracks.asStateFlow()
-        override val rate: Double get() = mutableEngineState.value.speed
         override val disposed: Boolean get() = closed
         override val supportsSecondarySubtitles: Boolean get() = true
 
@@ -2109,8 +2106,6 @@ class PlaybackSession(
         override suspend fun selectSecondarySubtitleTrack(track: NativeSubtitleTrack) {
             output.selectSecondSubtitle(if (track.id == NativeSubtitleTrack.OFF.id) null else engineTrackId(track.id) ?: return)
         }
-
-        override suspend fun setRate(rate: Double) = output.setSpeed(rate)
     }
 
     /**
