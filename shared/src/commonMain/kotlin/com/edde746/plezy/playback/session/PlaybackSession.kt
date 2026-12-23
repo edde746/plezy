@@ -278,8 +278,9 @@ class PlaybackSession(
     private var reloading: Reload? = null
 
     /**
-     * The last pause (true) or play (false) asked for since the play or the last reload began: how its file opens, and
-     * how the file before goes on when it doesn't. Null: none asked.
+     * The last pause (true) or play (false) asked for since the play or the last reload began: until the file's first
+     * picture it says how that opens ([plays]), whatever the engine reports, and how the file before goes on when it
+     * doesn't. Null: none asked, the open's own [Target.autoStart] holds.
      */
     private var pauseAsked: Boolean? = null
 
@@ -485,9 +486,14 @@ class PlaybackSession(
             context.item, source.mediaIndex, result.selectedMediaSourceId, offline = context.usesLocalMedia,
             serial = (mutableOpened.value?.serial ?: 0) + 1, loadId = newFile.loadId, startMs = millis(partStart + startAt),
         )
-        // A room starts its files itself: neither what the viewer asked for nor the room's early commands do.
-        val asked = pauseAsked.takeUnless { roomOwnsStart() || rollback == null && request?.roomStart == true }
-        output.setPaused(!((asked?.not() ?: target.autoStart) && env.playbackAllowed()))
+        // A room starts its files itself: neither what the viewer asked for nor the room's early commands do. They hold
+        // for the file before, should this one be refused.
+        if (roomOwnsStart() || rollback == null && request?.roomStart == true) {
+            pauseAsked?.let { rollback?.wasPlaying = !it }
+            pauseAsked = null
+        }
+        if (!env.playbackAllowed()) pauseAsked = true
+        output.setPaused(!(pauseAsked?.not() ?: target.autoStart))
         addSidecars(newFile, sidecars)
 
         if (rollback == null) trackManager?.dispose()
@@ -1067,7 +1073,7 @@ class PlaybackSession(
         if (covered) output.seek(seconds - file.partStart, exact)
         if (timeline == null && switching != null) seekAsked = seconds
         if (covered && (timeline == null || switching == null)) return
-        val base = switching ?: file.playing.target.copy(autoStart = !mutableEngineState.value.paused)
+        val base = switching ?: file.playing.target.copy(autoStart = plays())
         reload(base.copy(startPosition = seconds.seconds, audioStreamId = null), "part change")
     }
 
@@ -1488,11 +1494,10 @@ class PlaybackSession(
 
     override fun opensPlaying(): Boolean {
         if (closed) return false
-        val reload = reloading
         return when {
-            reload != null -> !roomOwnsStart() && (pauseAsked?.not() ?: reload.target.autoStart)
+            reloading != null -> !roomOwnsStart() && plays()
             attempt?.isActive == true -> !roomOwnsStart() && request?.roomStart != true && pauseAsked != true
-            else -> file?.let { !it.rendered && it.error == null } == true && !mutableEngineState.value.paused
+            else -> file?.rendered == false && mutableInfo.value.failure == null && plays()
         }
     }
 
@@ -1607,6 +1612,8 @@ class PlaybackSession(
             replaced.job.cancel()
             replaced.outcome.complete(ReloadOutcome.SUPERSEDED)
         }
+        // The engine hasn't said yet whether a file without its first picture plays.
+        val played = if (running?.opening == true || running == null && file?.rendered == false) plays() else null
         if (running == null) {
             pauseAsked = null
             seekAsked = null
@@ -1614,7 +1621,10 @@ class PlaybackSession(
         val before = transition
         // A replaced reload that never began hasn't shown its pick yet: this one shows it under its own.
         val unshown = replaced?.takeIf { it.back == null }?.shows
-        val reload = Reload(target, carried = replaced?.let { it.back ?: it.carried }, shows = if (unshown == null) shows else { info -> shows(unshown(info)) })
+        val reload = Reload(
+            target, carried = replaced?.let { it.back ?: it.carried }, played = played ?: replaced?.played,
+            shows = if (unshown == null) shows else { info -> shows(unshown(info)) },
+        )
         reload.job = scope.launch {
             before?.join()
             val previous = current ?: return@launch
@@ -1622,7 +1632,7 @@ class PlaybackSession(
             val back = reload.carried?.copy(showError = showError, restoreFailure = restoreFailure) ?: Rollback(
                 playing = previous, file = fileBefore, info = mutableInfo.value, key = mutablePlayingKey.value, gate = firstFrame.snapshot(),
                 request = request, quality = quality, opened = mutableOpened.value, adjacency = adjacency, tracker = tracker,
-                trackManager = trackManager, fatal = fatal, wasPlaying = isPlaying(), showError = showError, restoreFailure = restoreFailure,
+                trackManager = trackManager, fatal = fatal, wasPlaying = reload.played ?: isPlaying(), showError = showError, restoreFailure = restoreFailure,
             )
             reload.back = back
             if (picked != null) quality = picked
@@ -1727,9 +1737,14 @@ class PlaybackSession(
         // The open cancelled what this file was still fetching, and the reload retired the selection waiting on it.
         fileBefore?.let { addSidecars(it, it.sidecarFetches.filterValues { fetch -> fetch.isCancelled }.keys.toList()) }
         trackManager?.resumeRetiredSelection()
-        if (fileBefore != null && fileBefore.rendered && !fatal) {
-            back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = back.wasPlaying) }
-            if (pauseAsked?.not() ?: back.wasPlaying) output.setPaused(false)
+        if (fileBefore != null && !fatal) {
+            val plays = (pauseAsked?.not() ?: back.wasPlaying) && env.playbackAllowed()
+            if (fileBefore.rendered) {
+                back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = plays) }
+            } else {
+                pauseAsked = !plays
+            }
+            output.setPaused(!plays)
         }
         if (back.showError && back.restoreFailure == null) showNotice(T.messages.errorLoading(message))
     }
@@ -1997,8 +2012,17 @@ class PlaybackSession(
 
     private fun isPlaying(): Boolean = mutableEngineState.value.let { !it.paused && !it.eof }
 
+    /**
+     * Whether the video is to play: a file on its way to its first picture as it was asked to ([pauseAsked]), whose
+     * engine may still report the pause before the last one, else as the engine says.
+     */
+    private fun plays(): Boolean {
+        val opening = reloading?.target ?: file?.takeUnless { it.rendered }?.playing?.target ?: return isPlaying()
+        return pauseAsked?.not() ?: opening.autoStart
+    }
+
     /** A reload resumes a file that was playing, unless a watch-together room starts it ([roomOwnsStart]). */
-    private fun resumesAfterReload(): Boolean = isPlaying() && !roomOwnsStart()
+    private fun resumesAfterReload(): Boolean = plays() && !roomOwnsStart()
 
     private fun currentItemSeconds(): Double {
         val file = file ?: return 0.0
@@ -2201,16 +2225,16 @@ class PlaybackSession(
         val tracker: PlaybackProgressTracker?,
         val trackManager: TrackManager?,
         val fatal: Boolean,
-        val wasPlaying: Boolean,
+        var wasPlaying: Boolean,
         val showError: Boolean,
         val restoreFailure: PlaybackFailure?,
     )
 
     /**
      * A reload under way ([reload]): what it opens, what it replaces ([back], once it began; [carried] from the reload
-     * it replaced) and how it ended.
+     * it replaced), whether a file without its first picture [played] before it, and how it ended.
      */
-    private class Reload(val target: Target, val carried: Rollback?, val shows: (SessionInfo) -> SessionInfo) {
+    private class Reload(val target: Target, val carried: Rollback?, val played: Boolean?, val shows: (SessionInfo) -> SessionInfo) {
         var back: Rollback? = null
         val outcome = CompletableDeferred<ReloadOutcome>()
 

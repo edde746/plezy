@@ -56,8 +56,19 @@ internal class ScriptedEngine : PlayerEngine {
         listener?.onState(state)
     }
 
+    /** A pause or play shows in the state only once the file opens, is refused, or [reportPause] says so. */
+    var reportsPausesLater = false
+    private var unreported: Boolean? = null
+
+    fun reportPause() {
+        val paused = unreported ?: return
+        unreported = null
+        report { it.copy(paused = paused || it.eof) }
+    }
+
     /** The last loaded file opens: [duration] long, at the load's start position. */
     fun open(duration: Double) {
+        reportPause()
         val start = loads.last().startSeconds
         report {
             it.copy(
@@ -83,6 +94,7 @@ internal class ScriptedEngine : PlayerEngine {
         val before = checkNotNull(outgoing) { "no load to take back" }
         outgoing = null
         fail(message, kind = EngineErrorKind.OPEN)
+        reportPause()
         report {
             before.copy(
                 paused = it.paused, speed = it.speed, volume = it.volume, muted = it.muted, audioDelaySeconds = it.audioDelaySeconds,
@@ -107,7 +119,8 @@ internal class ScriptedEngine : PlayerEngine {
     override fun setPaused(paused: Boolean) {
         pauses += paused
         // As mpv with keep-open: at the end of a file it pauses again on its own, until a load replaces the file.
-        report { it.copy(paused = paused || it.eof) }
+        unreported = paused
+        if (!reportsPausesLater) reportPause()
     }
 
     override fun seek(seconds: Double, exact: Boolean) {
