@@ -194,16 +194,18 @@ private final class FirstShelfFocus {
 }
 #endif
 
-/// What a view makes of `Key`, made again only when the key changes: its body runs as each focus move and typed key
-/// redraws it. Held in the view's `@State`; not observed, so the first body already has the value.
+/// The cards a view makes of `Key`, made again only when the key, the minute (a card counts down to its next episode)
+/// or the language changes: the view's body runs as each focus move and typed key redraws it. Held in the view's
+/// `@State`; not observed, so the first body already has them.
 @MainActor
 final class Kept<Key: Equatable, Value> {
-    private var made: (key: Key, value: Value)?
+    private var made: (key: Key, minute: Int, locale: String, value: Value)?
 
     func value(for key: Key, make: () -> Value) -> Value {
-        if let made, made.key == key { return made.value }
+        let minute = Int(Date.now.timeIntervalSince1970 / 60), locale = T.shared.locale
+        if let made, made.minute == minute, made.locale == locale, made.key == key { return made.value }
         let value = make()
-        made = (key, value)
+        made = (key, minute, locale, value)
         return value
     }
 }
