@@ -37,7 +37,7 @@ internal fun browse(url: String): Boolean {
             if (isWindows) {
                 shellExecute(uri.toString())
             } else {
-                ProcessBuilder("xdg-open", uri.toString()).start().waitFor().takeIf { it != 0 }?.let { "xdg-open exited with $it" }
+                openWith("xdg-open", uri.toString())
             }
         } catch (e: Exception) {
             e::class.simpleName
@@ -89,6 +89,14 @@ internal fun browserUri(url: String): URI? {
         null
     }
 }
+
+/**
+ * Runs [command] until it exits; null when it went well, else why not. Its output is discarded: where xdg-open starts the
+ * browser itself, the browser writes there for as long as it runs, and would block on a pipe nobody reads.
+ */
+internal fun openWith(vararg command: String): String? =
+    ProcessBuilder(*command).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD)
+        .start().waitFor().takeIf { it != 0 }?.let { "${command.first()} exited with $it" }
 
 private fun Char.isHexDigit() = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
