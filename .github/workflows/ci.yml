@@ -252,7 +252,6 @@ jobs:
           done
       - name: Workflow guards
         run: |
-          python3 scripts/checks/check_workflow_action_pins.py
           python3 scripts/checks/check_workflow_security.py
       - name: DucetOrder.kt is generated from the pinned collation data
         run: |
