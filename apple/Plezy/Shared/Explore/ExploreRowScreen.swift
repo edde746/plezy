@@ -36,7 +36,7 @@ struct ExploreRowScreen: View {
             let state = model.state.state
             let items = state.body.items
             let tv = app.appearance.state.tv
-            let cards = kept.value(for: items) { items.compactMap { $0.toCatalogCard(posterPx: tv ? 500 : 360, backdropPx: 1280) } }
+            let cards = kept.value(for: items, cards: { $0 }) { items.compactMap { $0.toCatalogCard(posterPx: tv ? 500 : 360, backdropPx: 1280) } }
             Group {
                 switch onEnum(of: state.body) {
                 case .items(let body):

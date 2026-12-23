@@ -194,18 +194,18 @@ private final class FirstShelfFocus {
 }
 #endif
 
-/// The cards a view makes of `Key`, made again only when the key, the minute (a card counts down to its next episode)
-/// or the language changes: the view's body runs as each focus move and typed key redraws it. Held in the view's
-/// `@State`; not observed, so the first body already has them.
+/// The cards a view makes of `Key`, made again only when the key or the language changes: the view's body runs as each
+/// focus move and typed key redraws it. Held in the view's `@State`; not observed, so the first body already has them.
 @MainActor
 final class Kept<Key: Equatable, Value> {
-    private var made: (key: Key, minute: Int, locale: String, value: Value)?
+    private var made: (key: Key, locale: String, value: Value)?
 
-    func value(for key: Key, make: () -> Value) -> Value {
-        let minute = Int(Date.now.timeIntervalSince1970 / 60), locale = T.shared.locale
-        if let made, made.minute == minute, made.locale == locale, made.key == key { return made.value }
+    /// `cards`: the cards in a value, which isn't kept while one counts down to its next episode.
+    func value(for key: Key, cards: (Value) -> [MediaCardUi], make: () -> Value) -> Value {
+        let locale = T.shared.locale
+        if let made, made.locale == locale, made.key == key { return made.value }
         let value = make()
-        made = (key, minute, locale, value)
+        made = cards(value).contains { $0.spotlightNote != nil } ? nil : (key, locale, value)
         return value
     }
 }
@@ -239,7 +239,7 @@ private struct ExploreContent {
         let backdropPx: Int32 = tv ? 1920 : 1280
         // None under a search's results.
         hubs = state.search == nil
-            ? kept.value(for: rows) { rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } }
+            ? kept.value(for: rows, cards: { $0.flatMap(\.items) }) { rows.map { $0.toHubUi(posterPx: posterPx, backdropPx: backdropPx) } }
             : []
         items = rows.flatMap(\.hub.items)
         self.load = load
