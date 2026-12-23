@@ -24,9 +24,16 @@ final class PlayerAssistiveTests: PlezyUITestCase {
         XCTAssertFalse(["Show playback controls", "Hide playback controls"].contains(label), "the video isn't named for showing or hiding the controls: '\(label)'")
         XCTAssertFalse(label.isEmpty, "the video has a name")
         XCTAssertNotEqual(video.elementType, .button, "the video is no button: '\(label)'")
-        #if !os(macOS)
-        // The Mac's tree carries values of controls and texts alone, which the video isn't here.
-        XCTAssertFalse((video.value as? String ?? "").isEmpty, "the video's value is its position")
+    }
+
+    func testWithVoiceOverTheVideosValueIsItsPosition() throws {
+        #if os(macOS)
+        throw XCTSkip("XCUITest reads the values of controls and texts alone on the Mac, and the video is neither here")
+        #else
+        launchDev(arguments: ["--url", mediaUrl, "-assistiveTechnology", "YES"])
+        let engine = require("player.engine", timeout: 60, "the player's engine probe")
+        if !waitUntil(60, { Self.position(engine) >= 1 }) { return fail("the video never played: \(engine.label)") }
+        XCTAssertFalse((element("player.video").value as? String ?? "").isEmpty, "the video's value is its position")
         #endif
     }
 
