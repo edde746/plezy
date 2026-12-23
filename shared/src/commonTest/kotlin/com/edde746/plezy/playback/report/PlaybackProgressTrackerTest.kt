@@ -932,6 +932,54 @@ class PlaybackProgressTrackerTest {
     }
 
     @Test
+    fun reportsAfterAStopStillWaitingForTheRuleFollowIt() = runTest {
+        val rule = CompletableDeferred<Unit>()
+        val backend = ReportingBackend().apply { ruleGate = rule }
+        val player = player(40).apply { playing = false }
+        val tracker = tracker(backend, player)
+
+        backgroundScope.launch { tracker.sendStoppedProgressOnce() }
+        runCurrent()
+        tracker.resumeAfterStoppedReport()
+        player.position = 60.seconds
+        player.playing = true
+        tracker.startTracking()
+        runCurrent()
+        rule.complete(Unit)
+        runCurrent()
+        player.position = 70.seconds
+        val last = backgroundScope.launch { tracker.sendStoppedProgressOnce() }
+        runCurrent()
+
+        assertTrue(last.isCompleted)
+        assertEquals(listOf(ReportKind.STOPPED to 40_000L, ReportKind.STARTED to 60_000L, ReportKind.STOPPED to 70_000L), backend.reports.map { it.kind to it.positionMs })
+    }
+
+    @Test
+    fun aStopWaitingForTheServersEndOfTheSessionDoesntWaitForTheReportsAfterIt() = runTest {
+        val stop = CompletableDeferred<Unit>()
+        val terminating = Terminating()
+        val answer = terminating.backend.onReport
+        terminating.backend.onReport = { if (it.kind == ReportKind.STOPPED) stop.await() else answer(it) }
+        val tracker = tracker(terminating.backend, player(40))
+        tracker.sendProgress(PlaybackReportState.PLAYING)
+        runCurrent()
+        terminating.terminateNext = true
+        tracker.sendProgress(PlaybackReportState.PLAYING)
+        runCurrent()
+
+        val left = backgroundScope.launch { tracker.sendStoppedProgressOnce() }
+        runCurrent()
+        tracker.resumeAfterStoppedReport()
+        stop.complete(Unit)
+        runCurrent()
+        assertTrue(left.isCompleted)
+        val last = backgroundScope.launch { tracker.sendStoppedProgressOnce() }
+        runCurrent()
+        assertTrue(last.isCompleted)
+    }
+
+    @Test
     fun aBelowThresholdReportDroppedDuringStartupDoesNotArmTheCrossing() = runTest {
         // The start at 95 % is in flight; a same-state 50 % heartbeat meanwhile is dropped. The server only saw 95 %.
         val gate = CompletableDeferred<Unit>()

@@ -230,9 +230,15 @@ class PlaybackProgressTracker(
     /**
      * Reports [state]. Playing and paused return once sent off; stopped returns once delivered and the watched mark it
      * settles is done. Failures are handled here, never thrown. The overrides stand in for the player's position and
-     * duration (a stop retried after the engine was released).
+     * duration (a stop retried after the engine was released). The report goes out after the stop [after], the one on
+     * its way as this is called: one that starts later waits for this report.
      */
-    suspend fun sendProgress(state: PlaybackReportState, positionOverride: Duration? = null, durationOverride: Duration? = null) {
+    suspend fun sendProgress(
+        state: PlaybackReportState,
+        positionOverride: Duration? = null,
+        durationOverride: Duration? = null,
+        after: Job? = stopUnderWay,
+    ) {
         var attemptedPosition: Duration? = null
         var attemptedDuration: Duration? = null
         try {
@@ -271,7 +277,7 @@ class PlaybackProgressTracker(
                 sendOfflineProgress(position, duration)
                 notifyProgressIfNeeded(rule, position, duration, force = state == PlaybackReportState.STOPPED, serverAcknowledged = false)
             } else if (state == PlaybackReportState.STOPPED) {
-                val accepted = sendOnlineProgress(rule, state, position, duration, allowScrobble = canCommitStoppedProgress, left = playback)
+                val accepted = sendOnlineProgress(rule, state, position, duration, after, allowScrobble = canCommitStoppedProgress, left = playback)
                 // The explicit mark is decided at session end: it rides the stop, so a caller that awaits the stop
                 // before teardown doesn't drop it.
                 pendingSettle?.join()
@@ -282,7 +288,7 @@ class PlaybackProgressTracker(
             } else {
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
                     try {
-                        sendOnlineProgress(rule, state, position, duration)
+                        sendOnlineProgress(rule, state, position, duration, after)
                         resetBackoff()
                     } catch (e: CancellationException) {
                         throw e
@@ -312,10 +318,11 @@ class PlaybackProgressTracker(
         stoppedProgress?.let { return it.await() }
         val deferred = CompletableDeferred<Unit>()
         stoppedProgress = deferred
+        val after = stopUnderWay
         if (serverTerminatedSession) {
-            scope.complete(deferred) { sendStoppedAfterServerTermination(positionOverride) }
+            scope.complete(deferred) { sendStoppedAfterServerTermination(positionOverride, after) }
         } else {
-            scope.complete(deferred) { sendProgress(PlaybackReportState.STOPPED, positionOverride) }
+            scope.complete(deferred) { sendProgress(PlaybackReportState.STOPPED, positionOverride, after = after) }
         }
         deferred.await()
     }
@@ -341,13 +348,11 @@ class PlaybackProgressTracker(
         serverTerminatedSession = false
         pausedSinceServerTermination = false
         serverTerminationStop = null
-        resetReportSession()
-        stopProgressNotified = false
-        // A stop still on its way leaves its marks as it lands: the new session starts from none of them.
-        if (stopping != null) stopUnderWay = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (stopping == null) return resetReportSession()
+        // The stop on its way still belongs to the old session: the new one begins as it lands, its reports waiting.
+        stopUnderWay = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             stopping.join()
             resetReportSession()
-            stopProgressNotified = false
         }
     }
 
@@ -401,6 +406,7 @@ class PlaybackProgressTracker(
         hasDeliveredStart = false
         stoppedReportActedOn = false
         stoppedProgressServerAcknowledged = false
+        stopProgressNotified = false
     }
 
     /**
@@ -423,13 +429,10 @@ class PlaybackProgressTracker(
      * The item's own stopped report after a termination: buffered playback may have run on, so the server still learns
      * where it ended, as a lone stopped report that records the position (and the watch) without opening a session.
      */
-    private suspend fun sendStoppedAfterServerTermination(positionOverride: Duration?) {
+    private suspend fun sendStoppedAfterServerTermination(positionOverride: Duration?, after: Job?) {
         serverTerminationStop?.await()
-        if (serverTerminatedSession) {
-            resetReportSession()
-            stopProgressNotified = false
-        }
-        sendProgress(PlaybackReportState.STOPPED, positionOverride)
+        if (serverTerminatedSession) resetReportSession()
+        sendProgress(PlaybackReportState.STOPPED, positionOverride, after = after)
     }
 
     private fun clampPosition(position: Duration, duration: Duration): Duration = when {
@@ -494,13 +497,14 @@ class PlaybackProgressTracker(
         state: PlaybackReportState,
         position: Duration,
         duration: Duration,
+        after: Job?,
         allowScrobble: Boolean = true,
         /** The player as the item was left, for its stopped report: by the time that is sent another file may play. */
         left: PlayerProgress? = null,
     ): Boolean {
         val client = backend ?: return false
         val session = reportSession ?: return false
-        stopUnderWay?.join()
+        after?.join()
         val snapshot = PlaybackReportSnapshot(state, position, duration, resolveStreamSelection = { currentStreamSelection(left ?: player()) })
         val accepted = session.report(snapshot)
         if (accepted && allowScrobble) maybeScrobble(client, rule, position, duration)
