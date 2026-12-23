@@ -58,7 +58,8 @@ import kotlinx.io.files.SystemFileSystem
  *   offline again;
  * - moving onto Wi-Fi or Ethernet, and offline watch state refreshed from the servers, run auto-removal and the sync
  *   rules; watched marks run the rules covering the item (the controller's own debounce);
- * - the app coming to the foreground retries the downloads waiting for their server ([TaskDownloader.retryUnreachable]);
+ * - servers connecting, and the app coming to the foreground, retry the downloads waiting for their server
+ *   ([TaskDownloader.retryUnreachable]);
  * - the Wi-Fi-only setting applies to every task as it changes; the active profile's switches reach the controller.
  *
  * A logout reaches the controller as the active profile clearing: its owners were detached in the database by the
@@ -201,6 +202,7 @@ class AppDownloads internal constructor(
             servers.store.state.map { it.onlineServerIds.toSet() }.distinctUntilChanged().collect(::onServersOnline)
         }
         scope.launch { graph.foreground.filter { it }.collect { downloader.retryUnreachable() } }
+        scope.launch { servers.store.onlineServersChanges.filter { it.isNotEmpty() }.collect { downloader.retryUnreachable() } }
     }
 
     /**
