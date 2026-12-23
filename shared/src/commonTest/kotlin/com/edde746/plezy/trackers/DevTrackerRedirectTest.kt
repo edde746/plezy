@@ -24,6 +24,7 @@ class DevTrackerRedirectTest {
     fun eachServiceHostGoesToTheFakeUnderItsPrefix() = runTest {
         val cases = mapOf(
             "https://api.trakt.tv/sync/history?extended=full" to "http://10.0.2.2:28100/sync/history?extended=full",
+            "https://auth.trakt.tv/oauth/device/code" to "http://10.0.2.2:28100/oauth/device/code",
             "https://api.simkl.com/sync/history?client_id=x" to "http://10.0.2.2:28100/simkl/sync/history?client_id=x",
             "https://data.simkl.in/discover/trending/movies/week_100.json" to
                 "http://10.0.2.2:28100/simkl/discover/trending/movies/week_100.json",

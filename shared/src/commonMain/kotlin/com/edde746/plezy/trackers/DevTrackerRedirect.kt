@@ -9,6 +9,8 @@ import io.ktor.http.encodedPath
 /** The hosts a fake tracker server stands in for, each to its path prefix there. */
 private val DEV_TRACKER_HOSTS = mapOf(
     "api.trakt.tv" to "",
+    // Trakt's device codes and tokens.
+    "auth.trakt.tv" to "",
     "api.simkl.com" to "/simkl",
     // Simkl's CDN (trending lists).
     "data.simkl.in" to "/simkl",
