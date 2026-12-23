@@ -208,6 +208,7 @@ import com.edde746.plezy.supporter.entitlementCache
 import com.edde746.plezy.data.settings.DeviceSetting
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1623,15 +1624,8 @@ class AppSession(
                     play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
                 }
                 // The queue reports its own failures, as a shuffle from the show's page does.
-                is PlayLinkResolution.Shuffle -> {
-                    val launch = playQueues.launchShuffledShow(resolution.item)
-                    try {
-                        launch.await().message?.let(links::report)
-                    } finally {
-                        // The link dropped while its queue loads: nothing once it played.
-                        launch.cancel()
-                    }
-                }
+                is PlayLinkResolution.Shuffle ->
+                    coroutineScope { playQueues.launchShuffledShow(resolution.item, this).await() }.message?.let(links::report)
             }
             // Replaces whatever plays, as tuning from the guide does.
             is DeepLink.Live -> when (val result = link.channelLink.resolve(servers.store, isOffline = offline)) {
