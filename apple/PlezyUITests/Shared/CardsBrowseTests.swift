@@ -143,7 +143,9 @@ final class CardsBrowseTests: PlezyUITestCase {
         // The section shows from the start, saying that it checks; its copies come in after.
         let copies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'catalogDetail.copy.'"))
         if !copies.firstMatch.exists(within: 30) { fail("Maestro Movie's library section lists no copy") }
-        moveFocus(with: .down, limit: 20, "Down reaches a library copy") { $0.identifier.hasPrefix("catalogDetail.copy.") }
+        // No action takes a press (Available), so the page's focus starts on the first copy.
+        let first = copies.firstMatch.identifier
+        if !waitUntil(10, { focusedElement.identifier == first }) { fail("focus starts on \(focusedElement.identifier), not the first copy") }
         let copy = focusedElement.identifier
         shot("library copy focused")
         // The match passes merge into the list while it shows: focus stays on the same copy.
