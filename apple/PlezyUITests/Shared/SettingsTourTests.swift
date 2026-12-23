@@ -476,6 +476,21 @@ final class SettingsTourTests: PlezyUITestCase {
     }
 
     #if !os(tvOS)
+    /// A burst of keys into mpv.conf's editor arrives whole, whatever the store echoes meanwhile.
+    func testMpvEditorKeepsABurstOfKeys() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        let editor = require("settings.mpv.text", "mpv.conf's editor")
+        press(editor)
+        let typed = String(repeating: "cache-secs=120 demuxer-max-bytes=64MiB ", count: 4)
+        editor.typeText(typed)
+        _ = waitUntil(5) { editor.value as? String == typed }
+        // An echo that came late would still take keys back.
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(editor.value as? String, typed, "the editor keeps every key")
+    }
+
     /// Every page with values, shot a screen at a time from its top to its foot: where each row's value sits beside
     /// its title and where it goes under it.
     func testEveryPageScrolledThrough() {

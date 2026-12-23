@@ -107,7 +107,8 @@ struct RecordOptionsSheet: View {
     }
 }
 
-/// A text setting: its label (and summary) over a field holding the store's text; a number field shows the number pad.
+/// A text setting: its label (and summary) over a field of the store's text (`StoreText`); a number field shows the
+/// number pad.
 private struct RecordTextField: View {
     let field: RecordSettingRowField
     let id: String
@@ -116,12 +117,14 @@ private struct RecordTextField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             SettingsRowText(title: field.label, subtitle: field.summary)
-            TextField(field.label, text: Binding(get: { field.text }, set: onChange))
-                .labelsHidden()
-                #if os(iOS)
-                .keyboardType(field.numeric ? .numbersAndPunctuation : .default)
-                #endif
-                .accessibilityIdentifier(id)
+            StoreText(value: field.text, send: onChange) { text in
+                TextField(field.label, text: text)
+                    .labelsHidden()
+                    #if os(iOS)
+                    .keyboardType(field.numeric ? .numbersAndPunctuation : .default)
+                    #endif
+                    .accessibilityIdentifier(id)
+            }
         }
     }
 }
