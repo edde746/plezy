@@ -493,7 +493,9 @@ final class SettingsTourTests: PlezyUITestCase {
         open("settings", screen: "settings.screen")
         open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
         open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
-        let editor = require("settings.mpv.text", "mpv.conf's editor")
+        // The text view, not the empty editor's placeholder, which has its identifier.
+        let editor = app.textViews["settings.mpv.text"]
+        if !editor.exists(within: 20) { return fail("no mpv.conf editor") }
         press(editor)
         editor.typeText("a")
         let save = require("settings.mpv.savePreset", "Save as Preset")
@@ -504,8 +506,8 @@ final class SettingsTourTests: PlezyUITestCase {
         let preset = require("settings.mpv.preset.0", "the preset")
         press(editor)
         editor.typeText(XCUIKeyboardKey.delete.rawValue)
-        XCTAssertTrue(waitUntil(5) { editor.value as? String == "" }, "the editor is empty")
-        // Bursts, so that the letter and its deletion reach the page as one change.
+        XCTAssertTrue(waitUntil(5) { !save.isEnabled }, "the editor is empty")
+        // Bursts: the letter and its deletion may reach the page as one change.
         for _ in 0..<5 { editor.typeText("a" + XCUIKeyboardKey.delete.rawValue) }
         press(preset)
         _ = waitUntil(5) { editor.value as? String == "a" }
