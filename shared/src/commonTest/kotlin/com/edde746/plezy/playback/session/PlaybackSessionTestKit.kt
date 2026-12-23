@@ -1,14 +1,12 @@
 package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.app.testData
-import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.InMemoryApiCacheStore
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
-import com.edde746.plezy.backend.PlaybackReportMetadata
 import com.edde746.plezy.backend.ScrubFrame
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.model.BackendKind
@@ -21,8 +19,8 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.queue.EpisodeQueue
 import com.edde746.plezy.playback.report.OfflineProgressQueue
-import com.edde746.plezy.playback.report.ReportCall
 import com.edde746.plezy.playback.report.ReportKind
+import com.edde746.plezy.playback.report.ReportingBackend
 import com.edde746.plezy.playback.source.FakeDownloads
 import com.edde746.plezy.playback.source.FakePlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
@@ -60,18 +58,16 @@ import kotlin.uuid.Uuid
 
 /**
  * A media server as the playback session uses it: [initialize] answers each playback initialization (recorded in
- * [initializations]; held while [initializationGate] is open), every report lands in [reports], [extras] are the item's
- * chapters and markers ([refreshedExtras] past the cache; [extrasFail] fails the request, leaving [cachedExtras]),
+ * [initializations]; held while [initializationGate] is open), [extras] are the item's chapters and markers ([refreshedExtras] past the cache; [extrasFail] fails the request, leaving [cachedExtras]),
  * [scrubPreviews] what each scrub preview request gets and [episodes] the series' episodes.
  */
 internal class SessionBackend(
     serverId: String = "srv",
     backend: BackendKind = BackendKind.PLEX,
-) : FakeMediaBackend(serverId, backend) {
+) : ReportingBackend(serverId, backend) {
     val initializations = mutableListOf<PlaybackInitializationOptions>()
     var initialize: (PlaybackInitializationOptions) -> PlaybackInitializationResult = { options -> streamOf(options) }
     var initializationGate: CompletableDeferred<Unit>? = null
-    val reports = mutableListOf<ReportCall>()
     var extras = PlaybackExtras(emptyList(), emptyList())
     var refreshedExtras: PlaybackExtras? = null
     var extrasFail = false
@@ -84,71 +80,27 @@ internal class SessionBackend(
 
     /** Holds the series' episode queue fetch while open. */
     var episodeQueueGate: CompletableDeferred<Unit>? = null
-    val watched = mutableListOf<String>()
 
     /** An error the next reports of a kind fail with instead of landing in [reports] (null: they land). */
     var refuseReports: (ReportKind) -> Exception? = { null }
-
-    /** Every report sent, landed or refused. */
-    val attempts = mutableListOf<ReportKind>()
 
     /** How the server builds an image's URL ([thumbnailUrl]); the path itself by default. */
     var images: (path: String?, width: Int?, height: Int?, cover: Boolean) -> String = { path, _, _, _ -> path.orEmpty() }
 
     override fun thumbnailUrl(path: String?, width: Int?, height: Int?, cover: Boolean): String = images(path, width, height, cover)
 
-    private fun attempt(kind: ReportKind) {
-        attempts += kind
-        refuseReports(kind)?.let { throw it }
-    }
-
     init {
         streamHeaders = mapOf("X-Plex-Token" to "t0ken")
-        markWatchedHandler = { watched += it.id }
+        onReport = { call -> refuseReports(call.kind)?.let { throw it } }
         // The queue primes the next episode's metadata while the current one plays.
         items = { id -> episodes?.firstOrNull { it.id == id } }
     }
-
-    val states: List<String> get() = reports.map { it.state }
 
     override suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult {
         yield()
         initializationGate?.await()
         initializations += options
         return initialize(options)
-    }
-
-    override suspend fun reportPlaybackStarted(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, playMethod: String?, liveStreamId: String?,
-        mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
-    ) {
-        attempt(ReportKind.STARTED)
-        reports += ReportCall(
-            ReportKind.STARTED, itemId, position.inWholeMilliseconds, duration?.inWholeMilliseconds, playMethod = playMethod,
-            mediaSourceId = mediaSourceId, audioStreamIndex = audioStreamIndex, subtitleStreamIndex = subtitleStreamIndex,
-        )
-    }
-
-    override suspend fun reportPlaybackProgress(
-        itemId: String, position: Duration, duration: Duration, isPaused: Boolean, playSessionId: String?, playMethod: String?,
-        liveStreamId: String?, mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
-    ) {
-        attempt(ReportKind.PROGRESS)
-        reports += ReportCall(
-            ReportKind.PROGRESS, itemId, position.inWholeMilliseconds, duration.inWholeMilliseconds, isPaused, playMethod = playMethod,
-            mediaSourceId = mediaSourceId, audioStreamIndex = audioStreamIndex, subtitleStreamIndex = subtitleStreamIndex,
-        )
-    }
-
-    override suspend fun reportPlaybackStopped(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, liveStreamId: String?, mediaSourceId: String?,
-        audioStreamIndex: Int?, subtitleStreamIndex: Int?, report: PlaybackReportMetadata,
-    ) {
-        attempt(ReportKind.STOPPED)
-        reports += ReportCall(
-            ReportKind.STOPPED, itemId, position.inWholeMilliseconds, duration?.inWholeMilliseconds,
-            mediaSourceId = mediaSourceId, audioStreamIndex = audioStreamIndex, subtitleStreamIndex = subtitleStreamIndex,
-        )
     }
 
     override suspend fun fetchPlaybackExtras(itemId: String, introPattern: String?, creditsPattern: String?, forceChapterFallback: Boolean, forceRefresh: Boolean): PlaybackExtras {

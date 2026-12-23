@@ -45,7 +45,7 @@ internal data class ReportCall(
  * if set, and only then lands in [reports]. [markWatched] counts [markAttempts], waits on [markGate], throws
  * [failNextMark] once if set, and lands in [watched].
  */
-internal class ReportingBackend(
+internal open class ReportingBackend(
     serverId: String = "srv",
     backend: BackendKind = BackendKind.PLEX,
     scopeId: String? = null,
