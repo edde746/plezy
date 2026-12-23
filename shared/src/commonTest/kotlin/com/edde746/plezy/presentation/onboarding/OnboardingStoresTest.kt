@@ -1053,6 +1053,7 @@ class BorrowStoreTest {
         advanceTimeBy(5_000)
         assertFalse(store.state.value.busy)
         assertEquals(T.profiles.borrowFailed, store.state.value.message)
+        assertTrue(h.bindings.listForProfile(target.id).isEmpty())
 
         h.data.driver.execute(null, "DROP TRIGGER refuse_binding", 0)
         store.borrow(0)
