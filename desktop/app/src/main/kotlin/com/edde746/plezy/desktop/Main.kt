@@ -499,7 +499,7 @@ private class DesktopApp(
         override val isFullscreen: Boolean get() = window.isFullscreen
 
         override fun setFullscreen(fullscreen: Boolean) {
-            val before = WindowProbe.frameRect(window)
+            val before = test?.let { WindowProbe.frameRect(window) }
             val changes = fullscreen != window.isFullscreen
             if (changes) placement?.fullscreenChanging(entering = fullscreen)
             window.setFullscreen(fullscreen)

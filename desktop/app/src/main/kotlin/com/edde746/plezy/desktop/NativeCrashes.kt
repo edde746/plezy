@@ -5,6 +5,7 @@ import com.edde746.plezy.crash.CrashReport
 import com.edde746.plezy.crash.NativeCrash
 import com.edde746.plezy.log.Log
 import java.io.IOException
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -41,7 +42,7 @@ internal object NativeCrashes {
             val reports = place.listDirectoryEntries().filter { REPORT_NAME.matches(it.name) }
             for (file in reports) {
                 try {
-                    if (!ownCrash(Files.readString(file))) continue
+                    if (!ownCrash(read(file))) continue
                     Files.createDirectories(database)
                     Files.move(file, database.resolve(file.name), StandardCopyOption.REPLACE_EXISTING)
                 } catch (e: IOException) {
@@ -62,7 +63,17 @@ internal object NativeCrashes {
         if (reports.isEmpty()) return
         val sink = CrashCapture.awaitSink(wait)
         for (file in reports) {
-            val report = parse(Files.readString(file))
+            val text = try {
+                read(file)
+            } catch (e: IOException) {
+                Log.w(TAG, e) { "Can't read the crash report ${file.name}" }
+                continue
+            }
+            val report = try {
+                parse(text)
+            } catch (_: IllegalArgumentException) {
+                null // Damaged: an address or a path in it is none.
+            }
             if (report == null) {
                 Log.w(TAG) { "${file.name} isn't a fatal error report: deleted" }
             } else if (sink == null) {
@@ -70,9 +81,16 @@ internal object NativeCrashes {
             } else {
                 sink.capture(report)
             }
-            Files.delete(file)
+            try {
+                Files.delete(file)
+            } catch (e: IOException) {
+                Log.w(TAG, e) { "Can't delete the crash report ${file.name}" }
+            }
         }
     }
+
+    /** A report's text: HotSpot writes paths in the system's code page, on Windows the user's language's. */
+    private fun read(file: Path): String = String(Files.readAllBytes(file), Charset.forName(System.getProperty("native.encoding")))
 
     /** Whether the HotSpot report [text] is of this app's process: its command names one of the app's main classes. */
     fun ownCrash(text: String): Boolean =

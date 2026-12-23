@@ -22,7 +22,7 @@
 # Usage: tools/upload_symbols.sh dsym <path>...
 #        tools/upload_symbols.sh android <apk or aab>...
 #        tools/upload_symbols.sh <linux|windows> <app image directory>
-#   tools/upload_symbols.sh android plezy-android.aab plezy-amazon.apk android/app/build/outputs/apk/release/*.apk
+#   tools/upload_symbols.sh android android/app/build/outputs/apk/release/*.apk
 #   DRY_RUN=1 tools/upload_symbols.sh windows desktop/app/build/compose/binaries/main-release/app/Plezy
 # Env: SENTRY_AUTH_TOKEN (the server's admin token), SENTRY_URL, SENTRY_ORG, SENTRY_PROJECT (the project's slug)
 #      DRY_RUN=1  android, linux and windows: list each shipped library's debug ID and the files that would upload
