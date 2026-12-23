@@ -1,5 +1,6 @@
 package com.edde746.plezy.plex
 
+import com.edde746.plezy.model.flexInt
 import kotlinx.serialization.json.JsonObject
 
 private val SECTION_PATH = Regex("""/(?:library|hubs)/sections/(\d+)""")

@@ -1,6 +1,9 @@
 package com.edde746.plezy.plex
 
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
+import com.edde746.plezy.model.flexInt
 import com.edde746.plezy.servers.EndpointNetworkClass
 import com.edde746.plezy.servers.PlexServerEntry
 import kotlinx.serialization.json.JsonArray

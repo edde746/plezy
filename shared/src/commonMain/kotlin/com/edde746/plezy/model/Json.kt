@@ -43,21 +43,21 @@ private val JsonElement?.integerOrNull: Long?
     }
 
 /** A number (truncated) or a numeric string as a Long; null otherwise. */
-fun flexibleLong(v: JsonElement?): Long? {
-    val p = v.primitive ?: return null
+internal fun JsonElement?.flexLong(): Long? {
+    val p = primitive ?: return null
     if (p.isString) return p.content.trim().toLongOrNull()
     if (p is JsonNull) return null
-    return p.content.toLongOrNull() ?: v.numberOrNull?.toLong()
+    return p.content.toLongOrNull() ?: numberOrNull?.toLong()
 }
 
 /** A number (truncated) or a numeric string as an Int; null otherwise. */
-fun flexibleInt(v: JsonElement?): Int? = flexibleLong(v)?.toInt()
+internal fun JsonElement?.flexInt(): Int? = flexLong()?.toInt()
 
 /** A number or a numeric string as a Double; null otherwise. */
-fun flexibleDouble(v: JsonElement?): Double? {
-    val p = v.primitive ?: return null
+internal fun JsonElement?.flexDouble(): Double? {
+    val p = primitive ?: return null
     if (p.isString) return p.content.trim().toDoubleOrNull()
-    return v.numberOrNull
+    return numberOrNull
 }
 
 /** The value printed as a string (`42` → `"42"`); empty for missing or null. */
@@ -70,37 +70,34 @@ private fun printed(v: JsonElement?): String? = when {
 }
 
 /** `true`, `1`, `"1"` or `"true"` (any case) are true; everything else, null included, false. */
-fun flexibleBool(v: JsonElement?): Boolean = flexibleBoolNullable(v) ?: false
+internal fun JsonElement?.flexBool(): Boolean = flexBoolOrNull() ?: false
 
 /**
- * Like [flexibleBool], but null for a missing value or an unsupported non-string (a fractional number, an object).
- * Any string other than `"1"`/`"true"` is false.
+ * Like [flexBool], but null for a missing value or an unsupported non-string (a fractional number, an object). Any
+ * string other than `"1"`/`"true"` is false.
  */
-fun flexibleBoolNullable(v: JsonElement?): Boolean? {
-    v.asBooleanOrNull?.let { return it }
-    v.asStringOrNull?.let { return it == "1" || it.lowercase() == "true" }
-    return v.integerOrNull?.let { it == 1L }
+internal fun JsonElement?.flexBoolOrNull(): Boolean? {
+    asBooleanOrNull?.let { return it }
+    asStringOrNull?.let { return it == "1" || it.lowercase() == "true" }
+    return integerOrNull?.let { it == 1L }
 }
 
 /** The field printed as a string: for string fields some endpoints send as numbers. Null when missing or null. */
 fun readStringField(json: JsonObject, key: String): String? = printed(json[key])
 
-/** A list as-is, a single value wrapped in a list, null for missing or null: Plex's one-or-many `Part` shape. */
-fun flexibleList(v: JsonElement?): List<JsonElement>? = when {
-    v.isAbsent -> null
-    v is JsonArray -> v
-    else -> listOf(v!!)
+/** The JSON objects among one object, a mixed list, or nothing: Plex's one-or-many `Part` shape. */
+internal fun JsonElement?.objectList(): List<JsonObject> = when (this) {
+    is JsonObject -> listOf(this)
+    is JsonArray -> filterIsInstance<JsonObject>()
+    else -> emptyList()
 }
 
-/** The JSON objects among one object, a mixed list, or nothing. */
-fun flexibleMapList(value: JsonElement?): List<JsonObject> = flexibleList(value).orEmpty().filterIsInstance<JsonObject>()
-
 /** The first JSON object of one object or a mixed list. */
-fun firstFlexibleMap(value: JsonElement?): JsonObject? = flexibleList(value)?.firstNotNullOfOrNull { it as? JsonObject }
+internal fun JsonElement?.firstObject(): JsonObject? = objectList().firstOrNull()
 
 /** Every object [parse] accepts; a malformed row is dropped without discarding its siblings. */
 fun <T> parseFlexibleJsonList(value: JsonElement?, parse: (JsonObject) -> T): List<T> =
-    flexibleMapList(value).mapNotNull { json ->
+    value.objectList().mapNotNull { json ->
         try {
             parse(json)
         } catch (_: Exception) {
@@ -110,7 +107,7 @@ fun <T> parseFlexibleJsonList(value: JsonElement?, parse: (JsonObject) -> T): Li
 
 /** The first object parsed; null when there is none or [parse] rejects it. */
 fun <T> parseFlexibleJsonObject(value: JsonElement?, parse: (JsonObject) -> T): T? {
-    val json = firstFlexibleMap(value) ?: return null
+    val json = value.firstObject() ?: return null
     return try {
         parse(json)
     } catch (_: Exception) {

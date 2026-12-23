@@ -13,10 +13,10 @@ import com.edde746.plezy.model.AccountPreferences
 import com.edde746.plezy.model.AccountPreferencesCapabilities
 import com.edde746.plezy.model.AccountPreferencesPatch
 import com.edde746.plezy.model.AccountPreferencesSource
+import com.edde746.plezy.model.flexInt
 import com.edde746.plezy.plex.PLEX_PRODUCT
 import com.edde746.plezy.plex.PlexHome
 import com.edde746.plezy.plex.PlexServer
-import com.edde746.plezy.plex.flexInt
 import com.edde746.plezy.plex.parsePlexSwitchAuthToken
 import com.edde746.plezy.plex.stringOrNull
 import io.ktor.client.HttpClient

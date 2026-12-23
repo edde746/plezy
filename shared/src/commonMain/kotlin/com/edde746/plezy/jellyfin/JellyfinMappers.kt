@@ -119,20 +119,14 @@ internal data class JellyfinStreamFields(
             languageCode = s.str("Language"),
             title = s.str("Title"),
             displayTitle = s.str("DisplayTitle"),
-            isDefault = flexibleBool(s["IsDefault"]),
-            isForced = flexibleBool(s["IsForced"]),
+            isDefault = s["IsDefault"].flexibleBool() == true,
+            isForced = s["IsForced"].flexibleBool() == true,
             isExternalFile = s.bool("IsExternal") == true,
             usesExternalDelivery = s.str("DeliveryMethod")?.lowercase() == "external",
             deliveryUrl = s.str("DeliveryUrl"),
             channels = s["Channels"].flexibleLong()?.toInt(),
-            frameRate = flexibleDouble(s["RealFrameRate"]) ?: flexibleDouble(s["AverageFrameRate"]),
+            frameRate = s["RealFrameRate"].flexibleDouble() ?: s["AverageFrameRate"].flexibleDouble(),
         )
-
-        private fun flexibleBool(e: kotlinx.serialization.json.JsonElement?): Boolean =
-            (e as? JsonPrimitive)?.content?.lowercase().let { it == "true" || it == "1" }
-
-        private fun flexibleDouble(e: kotlinx.serialization.json.JsonElement?): Double? =
-            (e as? JsonPrimitive)?.content?.toDoubleOrNull()
     }
 }
 

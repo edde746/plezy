@@ -2,7 +2,7 @@ package com.edde746.plezy.plex.tv
 
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.plex.flexInt
+import com.edde746.plezy.model.flexInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject

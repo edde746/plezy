@@ -26,7 +26,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 
 /**
  * What playback reads off one item detail fetch: the chosen `MediaSources` entry, every source as a version, and the
@@ -337,11 +336,11 @@ internal object JellyfinMediaInfo {
             protocol = text(source["Protocol"]),
             videoType = text(source["VideoType"]),
             sourceType = text(source["Type"]),
-            isRemote = bool(source["IsRemote"]),
-            isInfiniteStream = bool(source["IsInfiniteStream"]),
-            supportsDirectPlay = bool(source["SupportsDirectPlay"]),
-            supportsDirectStream = bool(source["SupportsDirectStream"]),
-            supportsTranscoding = bool(source["SupportsTranscoding"]),
+            isRemote = source["IsRemote"].flexibleBool(),
+            isInfiniteStream = source["IsInfiniteStream"].flexibleBool(),
+            supportsDirectPlay = source["SupportsDirectPlay"].flexibleBool(),
+            supportsDirectStream = source["SupportsDirectStream"].flexibleBool(),
+            supportsTranscoding = source["SupportsTranscoding"].flexibleBool(),
             eTag = text(source["ETag"]),
             transportStreamTimestamp = text(source["Timestamp"]),
             defaultAudioStreamIndex = source["DefaultAudioStreamIndex"].flexibleLong()?.toInt(),
@@ -374,7 +373,7 @@ internal object JellyfinMediaInfo {
     }
 
     private fun streamDetails(s: JsonObject, kind: MediaStreamKind, ordinal: Int): MediaStreamDetails {
-        val interlaced = bool(s["IsInterlaced"])
+        val interlaced = s["IsInterlaced"].flexibleBool()
         fun int(key: String) = s[key].flexibleLong()?.toInt()
         return MediaStreamDetails(
             kind = kind,
@@ -389,13 +388,13 @@ internal object JellyfinMediaInfo {
             language = text(s["DisplayLanguage"]) ?: text(s["Language"]),
             languageCode = text(s["Language"]),
             bitrateKbps = bitrateKbpsFromBps(s["BitRate"].flexibleLong()),
-            isDefault = bool(s["IsDefault"]),
-            isForced = bool(s["IsForced"]),
-            isExternal = bool(s["IsExternal"]),
-            isHearingImpaired = bool(s["IsHearingImpaired"]),
+            isDefault = s["IsDefault"].flexibleBool(),
+            isForced = s["IsForced"].flexibleBool(),
+            isExternal = s["IsExternal"].flexibleBool(),
+            isHearingImpaired = s["IsHearingImpaired"].flexibleBool(),
             width = int("Width"),
             height = int("Height"),
-            frameRate = double(s["RealFrameRate"]) ?: double(s["AverageFrameRate"]),
+            frameRate = s["RealFrameRate"].flexibleDouble() ?: s["AverageFrameRate"].flexibleDouble(),
             scanType = interlaced?.let { if (it) "interlaced" else "progressive" },
             isInterlaced = interlaced,
             bitDepth = int("BitDepth"),
@@ -406,18 +405,18 @@ internal object JellyfinMediaInfo {
             colorPrimaries = text(s["ColorPrimaries"]),
             colorTransfer = text(s["ColorTransfer"]),
             aspectRatio = text(s["AspectRatio"]),
-            isAnamorphic = bool(s["IsAnamorphic"]),
+            isAnamorphic = s["IsAnamorphic"].flexibleBool(),
             videoRange = if (kind == MediaStreamKind.VIDEO) videoRange(s) else MediaVideoRange.UNKNOWN,
-            hasHdr10Plus = bool(s["Hdr10PlusPresentFlag"]),
+            hasHdr10Plus = s["Hdr10PlusPresentFlag"].flexibleBool(),
             dolbyVision = dolbyVision(s),
-            isAvc = bool(s["IsAVC"]),
+            isAvc = s["IsAVC"].flexibleBool(),
             nalLengthSize = int("NalLengthSize"),
             channels = int("Channels"),
             channelLayout = text(s["ChannelLayout"]),
             sampleRate = int("SampleRate"),
             spatialFormat = text(s["AudioSpatialFormat"]),
-            isTextSubtitle = bool(s["IsTextSubtitleStream"]),
-            supportsExternalStream = bool(s["SupportsExternalStream"]),
+            isTextSubtitle = s["IsTextSubtitleStream"].flexibleBool(),
+            supportsExternalStream = s["SupportsExternalStream"].flexibleBool(),
             score = int("Score"),
             timeBase = text(s["TimeBase"]),
             externalKey = text(s["DeliveryUrl"]),
@@ -435,9 +434,9 @@ internal object JellyfinMediaInfo {
             level = s["DvLevel"].flexibleLong()?.toInt(),
             version = major?.let { "$it.${minor ?: 0}" },
             blCompatibilityId = s["DvBlSignalCompatibilityId"].flexibleLong()?.toInt(),
-            blPresent = bool(s["BlPresentFlag"]),
-            elPresent = bool(s["ElPresentFlag"]),
-            rpuPresent = bool(s["RpuPresentFlag"]),
+            blPresent = s["BlPresentFlag"].flexibleBool(),
+            elPresent = s["ElPresentFlag"].flexibleBool(),
+            rpuPresent = s["RpuPresentFlag"].flexibleBool(),
             title = text(s["VideoDoViTitle"]),
         )
         return if (info.isEmpty) null else info
@@ -481,16 +480,4 @@ internal object JellyfinMediaInfo {
 
     /** Trimmed, empty as null; a server may send a number where a string is documented. */
     private fun text(e: JsonElement?): String? = (e as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.trim()?.ifEmpty { null }
-
-    private fun bool(e: JsonElement?): Boolean? {
-        val p = e as? JsonPrimitive ?: return null
-        p.booleanOrNull?.let { return it }
-        return when (p.content.lowercase()) {
-            "1" -> true
-            "0" -> false
-            else -> null
-        }
-    }
-
-    private fun double(e: JsonElement?): Double? = (e as? JsonPrimitive)?.content?.toDoubleOrNull()
 }

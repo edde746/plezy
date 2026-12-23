@@ -12,6 +12,12 @@ import com.edde746.plezy.model.MediaStreamKind
 import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.MediaVideoRange
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
+import com.edde746.plezy.model.flexDouble
+import com.edde746.plezy.model.flexInt
+import com.edde746.plezy.model.flexLong
+import com.edde746.plezy.model.objectList
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlin.time.Duration

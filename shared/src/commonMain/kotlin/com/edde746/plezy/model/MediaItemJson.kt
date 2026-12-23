@@ -136,14 +136,14 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         originalTitle = json.string("originalTitle"),
         editionTitle = if (plex) json.string("editionTitle") else null,
         studio = json.string("studio"),
-        year = flexibleInt(json["year"]),
+        year = json["year"].flexInt(),
         originallyAvailableAt = json.string("originallyAvailableAt"),
         contentRating = json.string("contentRating"),
         parentId = json.string("parentId"),
         parentTitle = json.string("parentTitle"),
         parentThumbPath = json.string("parentThumbPath"),
-        parentIndex = flexibleInt(json["parentIndex"]),
-        index = flexibleInt(json["index"]),
+        parentIndex = json["parentIndex"].flexInt(),
+        index = json["index"].flexInt(),
         grandparentId = json.string("grandparentId"),
         grandparentTitle = json.string("grandparentTitle"),
         grandparentThumbPath = json.string("grandparentThumbPath"),
@@ -154,17 +154,17 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         backdropPaths = json.strings("backdropPaths"),
         clearLogoPath = json.string("clearLogoPath"),
         backgroundSquarePath = json.string("backgroundSquarePath"),
-        durationMs = flexibleLong(json["durationMs"]),
-        viewOffsetMs = flexibleLong(json["viewOffsetMs"]),
-        viewCount = flexibleInt(json["viewCount"]),
-        lastViewedAt = flexibleLong(json["lastViewedAt"]),
-        leafCount = flexibleInt(json["leafCount"]),
-        viewedLeafCount = flexibleInt(json["viewedLeafCount"]),
-        childCount = flexibleInt(json["childCount"]),
-        addedAt = flexibleLong(json["addedAt"]),
-        updatedAt = flexibleLong(json["updatedAt"]),
-        rating = flexibleDouble(json["rating"]),
-        userRating = flexibleDouble(json["userRating"]),
+        durationMs = json["durationMs"].flexLong(),
+        viewOffsetMs = json["viewOffsetMs"].flexLong(),
+        viewCount = json["viewCount"].flexInt(),
+        lastViewedAt = json["lastViewedAt"].flexLong(),
+        leafCount = json["leafCount"].flexInt(),
+        viewedLeafCount = json["viewedLeafCount"].flexInt(),
+        childCount = json["childCount"].flexInt(),
+        addedAt = json["addedAt"].flexLong(),
+        updatedAt = json["updatedAt"].flexLong(),
+        rating = json["rating"].flexDouble(),
+        userRating = json["userRating"].flexDouble(),
         ratings = objectsOrNull(json["ratings"]) { MediaRatingSource.fromJson(it) },
         isFavorite = json["isFavorite"].asBooleanOrNull,
         genres = json.stringifiedStrings("genres"),
@@ -181,8 +181,8 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         libraryId = json.string("libraryId"),
         libraryTitle = json.string("libraryTitle"),
         trailerKey = if (plex) json.string("trailerKey") else null,
-        playlistItemId = if (plex) flexibleLong(json["playlistItemId"])?.toString() else json.string("playlistItemId"),
-        playQueueItemId = if (plex) flexibleInt(json["playQueueItemId"]) else null,
+        playlistItemId = if (plex) json["playlistItemId"].flexLong()?.toString() else json.string("playlistItemId"),
+        playQueueItemId = if (plex) json["playQueueItemId"].flexInt() else null,
         subtype = if (plex) json.string("subtype") else null,
         serverId = json.string("serverId"),
         serverName = json.string("serverName"),
@@ -205,11 +205,11 @@ fun MediaVersion.toJson(): JsonObject = buildJsonObject {
 
 fun MediaVersion.Companion.fromJson(json: JsonObject): MediaVersion = MediaVersion(
     id = stringOrEmpty(json["id"]),
-    width = flexibleInt(json["width"]),
-    height = flexibleInt(json["height"]),
+    width = json["width"].flexInt(),
+    height = json["height"].flexInt(),
     videoResolution = json.string("videoResolution"),
     videoCodec = json.string("videoCodec"),
-    bitrate = flexibleInt(json["bitrate"]),
+    bitrate = json["bitrate"].flexInt(),
     container = json.string("container"),
     parts = objectsOrNull(json["parts"]) { MediaPart.fromJson(it) }.orEmpty(),
     name = json.string("name"),
@@ -231,9 +231,9 @@ fun MediaPart.Companion.fromJson(json: JsonObject): MediaPart = MediaPart(
     id = stringOrEmpty(json["id"]),
     streamPath = json.string("streamPath"),
     file = json.string("file"),
-    sizeBytes = flexibleLong(json["sizeBytes"]),
+    sizeBytes = json["sizeBytes"].flexLong(),
     container = json.string("container"),
-    durationMs = flexibleLong(json["durationMs"]),
+    durationMs = json["durationMs"].flexLong(),
     accessible = json["accessible"].asBooleanOrNull,
     exists = json["exists"].asBooleanOrNull,
 )
@@ -262,8 +262,8 @@ fun MediaRatingSource.toJson(): JsonObject = buildJsonObject {
 /** Null without a string `source` and a numeric `value`. */
 fun MediaRatingSource.Companion.fromJson(json: JsonObject): MediaRatingSource? {
     val source = json.string("source") ?: return null
-    val value = json["value"].takeIf { it.asStringOrNull == null }?.let(::flexibleDouble) ?: return null
-    val votes = json["votes"].takeIf { it.asStringOrNull == null }?.let(::flexibleInt)
+    val value = json["value"].takeIf { it.asStringOrNull == null }.flexDouble() ?: return null
+    val votes = json["votes"].takeIf { it.asStringOrNull == null }.flexInt()
     return MediaRatingSource(source, value, votes)
 }
 

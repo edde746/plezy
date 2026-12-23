@@ -1,10 +1,10 @@
 package com.edde746.plezy.livetv
 
-import com.edde746.plezy.model.firstFlexibleMap
-import com.edde746.plezy.model.flexibleBool
-import com.edde746.plezy.model.flexibleBoolNullable
-import com.edde746.plezy.model.flexibleDouble
-import com.edde746.plezy.model.flexibleInt
+import com.edde746.plezy.model.firstObject
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
+import com.edde746.plezy.model.flexDouble
+import com.edde746.plezy.model.flexInt
 import com.edde746.plezy.model.parseFlexibleJsonList
 import com.edde746.plezy.model.parseFlexibleJsonObject
 import com.edde746.plezy.model.readStringField
@@ -43,18 +43,18 @@ data class MediaGrabOperation(
     companion object {
         fun fromJson(json: JsonObject): MediaGrabOperation = MediaGrabOperation(
             id = readStringField(json, "id") ?: "",
-            mediaIndex = flexibleInt(json["mediaIndex"]),
+            mediaIndex = json["mediaIndex"].flexInt(),
             key = json.string("key"),
             grabberIdentifier = json.string("grabberIdentifier"),
             grabberProtocol = json.string("grabberProtocol"),
-            percent = flexibleDouble(json["percent"]),
-            currentSize = flexibleInt(json["currentSize"]),
+            percent = json["percent"].flexDouble(),
+            currentSize = json["currentSize"].flexInt(),
             status = json.string("status"),
             provider = json.string("provider"),
-            rolling = flexibleBoolNullable(json["rolling"]),
+            rolling = json["rolling"].flexBoolOrNull(),
             error = json.string("error"),
             linkedKey = json.string("linkedKey"),
-            metadata = firstFlexibleMap(json["Metadata"] ?: json["Video"]),
+            metadata = (json["Metadata"] ?: json["Video"]).firstObject(),
         )
     }
 }
@@ -110,22 +110,22 @@ data class MediaSubscription(
         /** A rule row: a non-string text field (`title`, `provider`, `parameters`, …) rejects it. */
         fun fromJson(json: JsonObject): MediaSubscription = MediaSubscription(
             key = readStringField(json, "key") ?: readStringField(json, "id") ?: "",
-            type = flexibleInt(json["type"]),
+            type = json["type"].flexInt(),
             provider = json.strictString("provider"),
-            targetLibrarySectionId = flexibleInt(json["targetLibrarySectionID"]),
-            targetSectionLocationId = flexibleInt(json["targetSectionLocationID"]),
+            targetLibrarySectionId = json["targetLibrarySectionID"].flexInt(),
+            targetSectionLocationId = json["targetSectionLocationID"].flexInt(),
             title = json.strictString("title"),
-            selected = flexibleBoolNullable(json["selected"]),
+            selected = json["selected"].flexBoolOrNull(),
             parameters = json.strictString("parameters"),
-            createdAt = flexibleInt(json["createdAt"]),
-            storageTotal = flexibleInt(json["storageTotal"]),
-            durationTotal = flexibleInt(json["durationTotal"]),
+            createdAt = json["createdAt"].flexInt(),
+            storageTotal = json["storageTotal"].flexInt(),
+            durationTotal = json["durationTotal"].flexInt(),
             airingsType = json.strictString("airingsType"),
             librarySectionTitle = json.strictString("librarySectionTitle"),
             locationPath = json.strictString("locationPath"),
-            video = firstFlexibleMap(json["Video"]),
-            directory = firstFlexibleMap(json["Directory"]),
-            playlist = firstFlexibleMap(json["Playlist"]),
+            video = json["Video"].firstObject(),
+            directory = json["Directory"].firstObject(),
+            playlist = json["Playlist"].firstObject(),
             settings = parseFlexibleJsonList(json["Setting"], SubscriptionSetting::fromJson),
             grabOperations = parseFlexibleJsonList(json["MediaGrabOperation"], MediaGrabOperation::fromJson),
         )
@@ -201,8 +201,8 @@ data class SubscriptionSetting(
             type = json.string("type"),
             defaultValue = scalar(json["default"]),
             value = scalar(json["value"]),
-            hidden = flexibleBool(json["hidden"]),
-            advanced = flexibleBool(json["advanced"]),
+            hidden = json["hidden"].flexBool(),
+            advanced = json["advanced"].flexBool(),
             group = json.string("group"),
             enumValues = json.string("enumValues"),
         )
