@@ -637,7 +637,11 @@ class PlaybackSession(
             file.rollback = null
             mutableEngineState.value = itemTime(reported, outgoing)
             rollBack(back, refusal.withoutSecrets().message)
-            return onEngineState(reported)
+            // Reported before the rollback asked the file to play.
+            val starts = outgoing.startsPlaying
+            onEngineState(reported)
+            outgoing.startsPlaying = starts
+            return
         }
         if (file == null || reported.loadId != file.loadId || closed) {
             // Only the engine's state before its first load is the player's; a retired load's (its end, its position)
@@ -663,7 +667,7 @@ class PlaybackSession(
         mutableEngineState.value = itemTime(state, file)
         trackPlayer.publish(state)
         if (!state.loaded) return
-        if (!file.rendered) onFirstFrame(file, state)
+        if (!file.rendered) onFirstFrame(file, state) else if (!state.paused) file.startsPlaying = null
         followPosition(file, state)
         followPlaying(file, state)
         followStall(file, state)
@@ -717,6 +721,7 @@ class PlaybackSession(
 
     private fun onFirstFrame(file: EngineFile, state: EngineState) {
         file.rendered = true
+        file.startsPlaying = null
         file.rollback?.let(::release)
         file.rollback = null
         firstFrame.markReady()
@@ -1504,7 +1509,7 @@ class PlaybackSession(
         return when {
             reloading != null -> !roomOwnsStart() && plays()
             attempt?.isActive == true -> !roomOwnsStart() && request?.roomStart != true && pauseAsked != true
-            else -> file?.rendered == false && mutableInfo.value.failure == null && plays()
+            else -> file?.startsPlaying != null && mutableInfo.value.failure == null && plays()
         }
     }
 
@@ -1621,8 +1626,8 @@ class PlaybackSession(
             replaced.job.cancel()
             replaced.outcome.complete(ReloadOutcome.SUPERSEDED)
         }
-        // The engine hasn't said yet whether a file without its first picture plays.
-        val played = if (running?.opening == true || running == null && file?.rendered == false) plays() else null
+        // The engine hasn't said yet whether a file asked to play does.
+        val played = if (running?.opening == true || running == null && file?.startsPlaying != null) plays() else null
         if (running == null) pauseAsked = null
         val before = transition
         // A replaced reload that never began hasn't shown its pick yet, nor carried its tracks: this one does both.
@@ -1762,12 +1767,10 @@ class PlaybackSession(
         fileBefore?.let { addSidecars(it, it.sidecarFetches.filterValues { fetch -> fetch.isCancelled }.keys.toList()) }
         trackManager?.resumeRetiredSelection()
         if (fileBefore != null && !fatal) {
-            val plays = (pauseAsked?.not() ?: back.wasPlaying) && env.playbackAllowed()
-            if (fileBefore.rendered) {
-                back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = plays) }
-            } else {
-                pauseAsked = !plays
-            }
+            if (!env.playbackAllowed()) pauseAsked = true
+            val plays = pauseAsked?.not() ?: back.wasPlaying
+            if (fileBefore.rendered) back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = plays) }
+            if (!fileBefore.rendered || plays && !mutableEngineState.value.eof) fileBefore.startsPlaying = plays
             output.setPaused(!plays)
         }
         if (back.showError && back.restoreFailure == null) showNotice(T.messages.errorLoading(message))
@@ -2040,12 +2043,12 @@ class PlaybackSession(
     private fun isPlaying(): Boolean = mutableEngineState.value.let { !it.paused && !it.eof }
 
     /**
-     * Whether the video is to play: a file on its way to its first picture as it was asked to ([pauseAsked]), whose
-     * engine may still report the pause before the last one, else as the engine says.
+     * Whether the video is to play: a file asked to start ([EngineFile.startsPlaying]) or to pause meanwhile
+     * ([pauseAsked]) as it was asked, whose engine may still report the pause before that, else as the engine says.
      */
     private fun plays(): Boolean {
-        val opening = reloading?.target ?: file?.takeUnless { it.rendered }?.playing?.target ?: return isPlaying()
-        return pauseAsked?.not() ?: opening.autoStart
+        val starts = reloading?.target?.autoStart ?: file?.startsPlaying ?: return isPlaying()
+        return pauseAsked?.not() ?: starts
     }
 
     /** A reload resumes a file that was playing, unless a watch-together room starts it ([roomOwnsStart]). */
@@ -2224,6 +2227,12 @@ class PlaybackSession(
         var loadId = 0L
         lateinit var outcome: OpenOutcome
         var rendered = false
+
+        /**
+         * Whether the file was asked to play, until the engine can be asked instead: from its load to its first
+         * picture, and from a rollback to it until the engine reports it playing.
+         */
+        var startsPlaying: Boolean? = playing.target.autoStart
         var error: EngineError? = null
         var wasPlaying = false
 
@@ -2272,7 +2281,7 @@ class PlaybackSession(
 
     /**
      * A reload under way ([reload]): what it opens (a seek meanwhile moves it), what it replaces ([back], once it began;
-     * [carried] from the reload it replaced), whether a file without its first picture [played] before it, and how it
+     * [carried] from the reload it replaced), whether a file the engine hasn't reported on yet [played] before it, and how it
      * ended.
      */
     private class Reload(

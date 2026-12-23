@@ -120,7 +120,7 @@ class PlayerLifecycleTest {
         player.position(120.0)
         assertEquals(listOf(true), player.engine.paused, "nothing the system's controls send starts it")
         assertEquals(shown, controlsHost.shown, "nothing is published while away")
-        assertFalse(lifecycle.holdsPlayback, "only a TV holds starts")
+        assertTrue(lifecycle.holdsPlayback, "nor does anything else")
 
         back()
         assertEquals(false, player.engine.paused.last())
@@ -192,6 +192,7 @@ class PlayerLifecycleTest {
         player.playing()
         pictureInPicture = true
         background()
+        assertFalse(lifecycle.holdsPlayback)
         assertEquals(emptyList(), player.engine.paused)
         assertEquals(0, controlsHost.hidden)
         back()

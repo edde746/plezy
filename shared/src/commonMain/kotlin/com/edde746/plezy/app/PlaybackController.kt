@@ -276,7 +276,7 @@ internal class PlaybackController(
 
     /**
      * Video may play now: the car allows it (or this isn't a car), the profile picker doesn't cover the player
-     * ([holdForProfilePick]), a TV in the background isn't holding the video ([PlayerLifecycle.holdsPlayback]), and
+     * ([holdForProfilePick]), the app in the background isn't holding the video ([PlayerLifecycle.holdsPlayback]), and
      * the player isn't on its way out ([ActivePlayback.exiting]).
      */
     private fun playbackAllowed(): Boolean {
@@ -473,8 +473,8 @@ internal class PlaybackController(
                 vehicle.state.map { vehicleAllows() }.distinctUntilChanged().drop(1).collect { store.onPlaybackAllowedChanged() }
             }
         }
-        // Something but the viewer started the video (audio focus back) while the car or a TV in the background
-        // forbids it: it pauses again at once.
+        // Something but the viewer started the video (audio focus back) while the car or the background forbids
+        // it: it pauses again at once.
         playbackScope.launch {
             session.engineState.map { it.loaded && !it.paused && !it.eof }.distinctUntilChanged().collect { playing ->
                 if (!playing || playbackAllowed()) return@collect

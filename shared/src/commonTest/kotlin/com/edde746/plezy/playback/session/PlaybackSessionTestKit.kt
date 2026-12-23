@@ -277,6 +277,9 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
     /** Video may play now ([PlaybackEnvironment.playbackAllowed]). */
     var allowed = true
 
+    /** What else decides it: the app in the background. */
+    var allows: () -> Boolean = { true }
+
     /** Whether the device is on a metered network. */
     var metered = false
 
@@ -309,7 +312,7 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
         sleepTimer = null,
         reportScope = scope.backgroundScope,
         sidecars = SidecarFetcher(subtitleHttp, { subtitleDirectory }, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),
-        playbackAllowed = { allowed },
+        playbackAllowed = { allowed && allows() },
         downloadedEpisodes = { show -> downloadedEpisodes.filter { it.seriesGlobalKey == show } },
         profile = { profile },
         awaitProfile = { profileLoad?.await() },

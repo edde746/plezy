@@ -44,7 +44,7 @@ data class BackgroundPolicy(val pauses: Boolean, val tv: Boolean, val suspends: 
  *   instead ([close], as Back closes it: it counts as watched, and the screen under the player is there on return).
  *   Otherwise a video that plays, or is about to, pauses, remembered until it plays again on the way back (a car's
  *   pause and stop both arrive; the first one's playing counts); the OS media controls go until then ([MediaControls.suspend]).
- *   On a TV, nothing starts the video meanwhile ([holdsPlayback]): the session's playback gate pauses any start. On an
+ *   Nothing starts the video meanwhile ([holdsPlayback]): the session's playback gate pauses any start. On an
  *   Android TV an on-demand video still in the background after [SUSPEND_GRACE] gives the engine's decoders back and
  *   ends its server session ([PlayerSession.suspendInBackground]), the display back in its own mode; while a reload or
  *   the first frame is on its way, it waits another grace. A video left playing because an external screen showed it
@@ -69,9 +69,9 @@ internal class PlayerLifecycle(
     /** The wall clock, which counts on while the device sleeps; [delay] and the monotonic clock may not. */
     private val clock: Clock,
 ) {
-    /** On a TV in the background: whatever starts the video is paused again at once. */
-    var holdsPlayback = false
-        private set
+    /** Away with the video out of sight: whatever starts it is paused again at once. */
+    val holdsPlayback: Boolean
+        get() = awaySince != null && !store.inPictureInPicture.value && !store.videoOnExternalScreen.value
 
     /** In the background since the leaving's decision ([onBackground]), until back. */
     private var left = false
@@ -102,7 +102,6 @@ internal class PlayerLifecycle(
         awaySince = awaySince ?: clock.now()
         wasPlaying = store.pauseForBackground() || wasPlaying
         controls?.suspend()
-        if (policy.tv) holdsPlayback = true
         if (policy.suspends && !session.info.value.live && !suspended) armGrace()
         breadcrumb("hidden", if (grace != null) "paused, suspend armed" else "paused")
     }
@@ -126,7 +125,6 @@ internal class PlayerLifecycle(
         val since = awaySince ?: return
         awaySince = null
         val staysPaused = policy.tv && clock.now() - since > SUSPEND_GRACE
-        holdsPlayback = false
         if (suspended) {
             suspended = false
             breadcrumb("resumed", "restoring the suspended video")
