@@ -399,6 +399,31 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun aRefusedRemovalDoesntBringBackAnItemDeletedMeanwhile() = runTest {
+        for (deleted in 0..1) {
+            server.entries = entries(3)
+            server.failAt = null
+            val answer = CompletableDeferred<Boolean>()
+            server.removeAnswer = { answer.await() }
+            val store = store()
+            advanceUntilIdle()
+            store.remove(0)
+            advanceUntilIdle()
+            val gone = server.entries[deleted]
+            server.entries = server.entries - gone
+            server.failAt = 0
+            deletions.notifyDeletedItem(gone)
+            advanceUntilIdle()
+            answer.complete(false)
+            advanceUntilIdle()
+            assertEquals(server.entries.map { it.id }, ids(store))
+            store.playFrom(0)
+            assertEquals(false to 0, plays.last())
+            assertTrue(store.state.value.editable)
+        }
+    }
+
+    @Test
     fun aDeletedDownloadLeavesThePlaylistAndAMoveInItAlone() = runTest {
         server.entries = entries(3)
         val store = store()

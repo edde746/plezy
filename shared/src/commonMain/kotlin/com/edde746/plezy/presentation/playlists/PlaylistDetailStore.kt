@@ -326,7 +326,9 @@ class PlaylistDetailStore(
                     publish()
                 }
                 false -> {
-                    setRows(before)
+                    // Without what was deleted meanwhile. Only a whole playlist changes, so these are all its rows.
+                    setRows(before.filterNot(removed::isDeleted))
+                    pages.total = pages.items.size
                     publish()
                 }
                 null -> load()

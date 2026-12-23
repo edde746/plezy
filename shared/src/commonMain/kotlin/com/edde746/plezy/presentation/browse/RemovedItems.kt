@@ -16,7 +16,10 @@ internal class RemovedItems(
     private val underWay = mutableSetOf<RemovalEvent>()
     private val deleted = mutableSetOf<DeletionEvent>()
 
-    operator fun contains(item: MediaItem): Boolean = underWay.any { removes(it, item) } || deleted.any { it.isOrHolds(item) }
+    operator fun contains(item: MediaItem): Boolean = underWay.any { removes(it, item) } || isDeleted(item)
+
+    /** Whether [item] is gone from its server, not only being removed. */
+    fun isDeleted(item: MediaItem): Boolean = deleted.any { it.isOrHolds(item) }
 
     /** [items] without the removed ones. */
     fun shown(items: List<MediaItem>): List<MediaItem> = if (underWay.isEmpty() && deleted.isEmpty()) items else items.filterNot { it in this }
