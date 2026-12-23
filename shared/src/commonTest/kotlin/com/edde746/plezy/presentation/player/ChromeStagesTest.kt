@@ -4,6 +4,9 @@ import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -79,6 +82,15 @@ class ChromeStagesTest {
         assertFalse(preferences.choices.value.rotationLocked)
         choices { it.copy(rotationLocked = true) }
         assertEquals(true, state.rotationLocked)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun theRotationLockIsUnknownUntilTheSettingIsRead() = runTest {
+        val player = PlayerHarness(this, PlayerConfig.defaults(InputProfile.TOUCH, doubleClickIntervalMillis = 500), PlayerChoices(rotationLocked = false))
+        assertNull(player.state.rotationLocked)
+        runCurrent()
+        assertEquals(false, player.state.rotationLocked)
     }
 
     @Test

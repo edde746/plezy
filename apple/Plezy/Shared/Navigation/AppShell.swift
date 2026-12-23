@@ -261,13 +261,12 @@ struct AppShell: View {
                 // Nothing of the player goes in iOS 27.1's vertical bar, whose column would otherwise take one side's
                 // safe area (the iPhone Duo's screens) and push the controls off the screen's centre.
                 .verticalBarDisabled()
-                #if os(iOS)
-                // The player holds landscape while the rotation lock is on, until its cover closes (`playerShown`,
-                // below): not the player's screen, which a playback replacing another makes anew.
-                .onAppear { PlayerOrientation.playerShown(true, rotationLocked: playback?.state.state.rotationLocked?.boolValue ?? true) }
-                #endif
             }
             .onChange(of: playerShown, initial: true) { _, shown in
+                #if os(iOS)
+                // Here, not in the player's screen, which a playback replacing another makes anew.
+                PlayerOrientation.playerShown(shown)
+                #endif
                 coverWait?.cancel()
                 if shown, Self.sheetUp {
                     coverWait = Task { await showCoverAfterSheets() }
@@ -275,9 +274,6 @@ struct AppShell: View {
                     showCover()
                 } else {
                     coverShown = false
-                    #if os(iOS)
-                    PlayerOrientation.playerShown(false)
-                    #endif
                 }
             }
             #endif

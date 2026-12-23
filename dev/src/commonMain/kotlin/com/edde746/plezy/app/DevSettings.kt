@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  * (`enable_hardware_decoding`, `enable_hdr`, `match_content_frame_rate`, `match_content_resolution`,
  * `match_refresh_rate`, `audio_passthrough`,
  * `audio_normalization`,
- * `enable_discord_rpc`, `crash_reporting`, `ambient_lighting`, `require_profile_selection_on_open`,
+ * `rotation_locked`, `enable_discord_rpc`, `crash_reporting`, `ambient_lighting`, `require_profile_selection_on_open`,
  * the playback info's `show_performance_overlay` and `auto_hide_performance_overlay`, `start_in_fullscreen`,
  * `force_skip_marker_fallback`) take
  * `true` or `false`, the Buffer Size (`playback.cacheSizeMegabytes`) a size in MB within its range, or `auto`, the
@@ -233,6 +233,7 @@ private val DEV_SWITCHES: List<DeviceSetting<Boolean>> = listOf(
     AppSettings.gestureBrightnessSwipe,
     AppSettings.gestureVolumeSwipe,
     AppSettings.gesturePinchToZoom,
+    AppSettings.rotationLocked,
     AppSettings.enableDiscordRpc,
     AppSettings.crashReporting,
     AppSettings.showPlaybackInfo,

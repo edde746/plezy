@@ -24,10 +24,12 @@ enum PlayerOrientation {
     /// What the app allows now: every orientation the app declares (Info.plist), else landscape while the player holds
     /// it.
     private(set) static var supported = declared
-    /// The orientation the app had as the player opened; nil while the player is closed.
+    /// The player is on top of the shell.
+    private static var playerShown = false
+    /// The orientation the app had before the player first followed the rotation lock; nil while it doesn't.
     private static var before: UIInterfaceOrientation?
-    /// The rotation lock setting (`rotation_locked`), as the player last reported it.
-    private static var rotationLocked = true
+    /// The rotation lock setting (`rotation_locked`), as the open player last reported it; nil until it has.
+    private static var rotationLocked: Bool?
     /// The turn asked of the scene that is still under way: its number, the orientations it asked for, whether the
     /// window has one of their shapes or the turn failed (`done`), and the watch on the scene's geometry.
     private static var inFlight: (number: Int, mask: UIInterfaceOrientationMask, done: Bool, watch: NSKeyValueObservation)?
@@ -52,32 +54,24 @@ enum PlayerOrientation {
         UIDevice.current.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
     }
 
-    /// The player's cover came up (`shown`, with the rotation lock as it is) or goes.
-    static func playerShown(_ shown: Bool, rotationLocked: Bool = true) {
-        self.rotationLocked = rotationLocked
-        guard let scene = activeScene else { return }
-        if shown {
-            guard before == nil else { return }
-            before = scene.effectiveGeometry.interfaceOrientation
-            follow(in: scene)
-        } else if let before {
-            self.before = nil
-            guard PlayerOrientationRules.shared.onExit(platformOwnsOrientation: false) != nil else { return }
-            ask(Turn(supported: declared, mask: mask(of: before), why: "player closed: back to \(before.rawValue)"), in: scene)
-        }
+    /// The player opened (`shown`) or closed: closed, the app gets its own orientation back.
+    static func playerShown(_ shown: Bool) {
+        playerShown = shown
+        guard !shown else { return }
+        rotationLocked = nil
+        guard let scene = activeScene, let before else { return }
+        self.before = nil
+        guard PlayerOrientationRules.shared.onExit(platformOwnsOrientation: false) != nil else { return }
+        ask(Turn(supported: declared, mask: mask(of: before), why: "player closed: back to \(before.rawValue)"), in: scene)
     }
 
-    /// The rotation lock changed while the player shows (its button, the settings).
-    static func rotationLockChanged(_ locked: Bool) {
-        guard locked != rotationLocked else { return }
+    /// The open player follows the rotation lock, once the setting is known and whenever it changes: landscape while it
+    /// is on; every declared orientation, as the device is held, while it is off.
+    static func follow(rotationLocked locked: Bool) {
+        guard playerShown, locked != rotationLocked, let scene = activeScene else { return }
         rotationLocked = locked
-        guard before != nil, let scene = activeScene else { return }
-        follow(in: scene)
-    }
-
-    /// Landscape while the rotation lock is on; every declared orientation, as the device is held, while it is off.
-    private static func follow(in scene: UIWindowScene) {
-        switch PlayerOrientationRules.shared.whilePlaying(rotationLocked: rotationLocked, platformOwnsOrientation: false) {
+        if before == nil { before = scene.effectiveGeometry.interfaceOrientation }
+        switch PlayerOrientationRules.shared.whilePlaying(rotationLocked: locked, platformOwnsOrientation: false) {
         case .landscape:
             ask(Turn(supported: .landscape, mask: .landscape, why: "rotation locked: landscape"), in: scene)
         default:

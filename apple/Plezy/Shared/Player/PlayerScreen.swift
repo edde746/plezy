@@ -177,8 +177,8 @@ struct PlayerScreen: View {
         }
         // A turn asked for waits for the one under way.
         .background(PlayerOrientation.Transitions())
-        .onChange(of: state.rotationLocked?.boolValue) { _, locked in
-            if let locked { PlayerOrientation.rotationLockChanged(locked) }
+        .onChange(of: state.rotationLocked?.boolValue, initial: true) { _, locked in
+            if let locked { PlayerOrientation.follow(rotationLocked: locked) }
         }
         #endif
         // The video's position value (`player.video`) follows the timeline while an assistive technology runs, which
