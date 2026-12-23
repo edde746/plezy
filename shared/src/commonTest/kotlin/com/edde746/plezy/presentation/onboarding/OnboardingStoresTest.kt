@@ -26,8 +26,13 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -953,6 +958,27 @@ class ProfileDetailStoreTest {
 
         assertEquals(listOf(b), h.bindings.listForProfile(kids.id).filter { it.isDefault }.map { it.connectionId })
         assertEquals(listOf(b), store.state.value.connections.filter { it.isDefault }.map { it.connectionId })
+    }
+
+    @Test
+    fun `removing a connection of the active profile binds its other servers again once`() = profileTest { h ->
+        h.services.start()
+        val kids = h.services.createLocalProfile("Kids")
+        for (jf in listOf(jellyfin("user-a", "jf-a"), jellyfin("user-b", "jf-b"))) {
+            h.store(jf)
+            h.bindings.upsert(ProfileConnection(kids.id, jf.id, jf.accessToken, jf.userId))
+        }
+        h.services.switchProfile(kids) { _, _ -> null }
+        val store = detail(h, kids)
+        var binds = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            h.services.bindState.map { it.binding }.distinctUntilChanged().drop(1).collect { if (it) binds++ }
+        }
+
+        store.remove("jf-b/user-b")
+        store.confirm()
+        advanceTimeBy(5_000)
+        assertEquals(1, binds)
     }
 
     @Test

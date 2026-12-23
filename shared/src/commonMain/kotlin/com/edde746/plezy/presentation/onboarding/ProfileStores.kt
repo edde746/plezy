@@ -615,7 +615,6 @@ class ProfileDetailStore(
                 return@ask
             }
             settle(profiles, host)
-            profiles.rebindIfActive(route.profileId)
         }
     }
 
