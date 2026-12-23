@@ -435,6 +435,23 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun aServerTheStartCouldNotBindYetIsBoundByTheSameListOnceItComes() = profileTest { h ->
+        val shared = ServerId("srv-2")
+        h.plexTv = { throw IOException("DNS failed") }
+        h.activePlexHome(servers = listOf(plexServer(accessToken = "home-user-token"), plexServer("srv-2", accessToken = "shared-token")))
+        assertTrue(h.startAndSettle())
+        assertEquals(listOf(srv1), h.manager.onlineServerIds)
+
+        h.plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson(accessToken = "home-user-token"), serverJson("srv-2", "shared-token"))) }
+        h.services.refreshPlexServers("plex.account")
+        runCurrent()
+
+        assertEquals(setOf(srv1, shared), h.manager.visibleOnlineClients.keys)
+        assertEquals("shared-token", h.plex.clients.getValue(shared).token)
+        assertFalse("applyProfileUpdate" in h.plex.clients.getValue(srv1).calls)
+    }
+
+    @Test
     fun plexTvAnsweringAfterSignOutDoesNotStoreTheAccountAgain() = profileTest { h ->
         val gate = CompletableDeferred<Unit>()
         h.plexTv = {

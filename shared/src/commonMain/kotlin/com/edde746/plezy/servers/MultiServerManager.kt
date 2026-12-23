@@ -253,6 +253,14 @@ class MultiServerManager(
         return scope != null && scope.profileId != profileId
     }
 
+    /** Whether [server] is registered just so for [profileId], under [accountId] as [user]: connected, or being retried. */
+    fun isRegistered(server: PlexServerEntry, accountId: String, user: PlexTvUser, profileId: String): Boolean {
+        val serverId = server.serverId
+        return plexServers[serverId] == server &&
+            plexAccountByServer[serverId] == PlexAccountRef(accountId, user) &&
+            plexScopeByServer[serverId] == PlexProfileScopeId.of(serverId, profileId)
+    }
+
     fun serverDisplayName(serverId: ServerId): String =
         clients[serverId]?.serverName ?: plexServers[serverId]?.name ?: serverId.value
 

@@ -685,9 +685,10 @@ class ActiveProfileBinder(
     }
 
     /**
-     * Applies a server list fetched outside a bind: stores it, then binds again when the servers changed, or moves the
-     * bound servers to its tokens and addresses when those did. A refused token is dropped (whatever profile is active
-     * now) and, while the profile is active, its account flagged; a failure or an empty answer keeps the stored servers.
+     * Applies a server list fetched outside a bind: stores it, then binds again when the servers changed, else binds
+     * those not bound yet or listed with another token or address. A refused token is dropped (whatever profile is
+     * active now) and, while the profile is active, its account flagged; a failure or an empty answer keeps the stored
+     * servers.
      */
     private suspend fun applyResourceRefresh(
         outcome: FetchOutcome,
@@ -722,7 +723,7 @@ class ActiveProfileBinder(
         }
         val fresh = outcome.servers
         persistRefreshedServers(stored, account, fresh)
-        if (!isCurrentBind(profileId, generation) || fresh == account.servers) return
+        if (!isCurrentBind(profileId, generation)) return
         if (fresh.map { it.serverId }.toSet() != account.servers.map { it.serverId }.toSet()) {
             Log.i(TAG) { "The servers of $profileLabel changed: binding again" }
             // plex.tv just accepted the token: the new bind may use it without a switch.
@@ -730,7 +731,8 @@ class ActiveProfileBinder(
             rebindIfActive(profileId)
             return
         }
-        manager.refreshTokensForProfile(account.copy(servers = fresh), profileId, user)
+        val unbound = fresh.filterNot { manager.isRegistered(it, account.accountId, user, profileId) }
+        if (unbound.isNotEmpty()) manager.refreshTokensForProfile(account.copy(servers = unbound), profileId, user)
     }
 
     private suspend fun bindMediaBrowser(connection: JellyfinConnection, profileId: String, generation: Int): BindResult {
