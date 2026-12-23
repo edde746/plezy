@@ -149,8 +149,9 @@ class DownloadStorageService(
         return directory
     }
 
-    /** The artwork directory, created: `artwork` beside a custom folder when writable, else `<base>/artwork`. */
+    /** The artwork directory, created and then kept until [refreshCustomPath]: `artwork` beside a custom folder when writable, else `<base>/artwork`. */
     fun getArtworkDirectory(): String {
+        artworkDirectoryPath?.let { return it }
         val custom = customFileRootPath
         if (custom != null) {
             val beside = LocalPath.join(LocalPath.dirname(custom), ARTWORK)
