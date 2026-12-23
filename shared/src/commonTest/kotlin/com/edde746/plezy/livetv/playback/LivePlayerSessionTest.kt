@@ -781,6 +781,25 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aStreamEndingWhileTheTvPlayerLeavesIsNotTunedAgain() = runTest {
+        val rig = Rig(this, tv = true)
+        rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        rig.session
+        rig.engine.open(0.0)
+        rig.foreground.value = false
+        runCurrent()
+        rig.foreground.value = true
+        runCurrent()
+        assertEquals(1, rig.left)
+        // The player goes once the display has its mode back.
+        rig.engine.report { it.copy(eof = true) }
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertTrue(rig.sessions.getValue("ch-1").recoveries.isEmpty())
+        assertEquals(1, rig.engine.loads.size)
+    }
+
+    @Test
     fun aStreamEndingWhileItsStoppedSessionIsHiddenIsNotTunedAgain() = runTest {
         val rig = Rig(this, tv = true)
         rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)

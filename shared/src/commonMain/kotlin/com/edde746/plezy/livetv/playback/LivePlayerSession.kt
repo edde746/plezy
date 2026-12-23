@@ -571,7 +571,7 @@ class LivePlayerSession(
     override fun playPreviousEpisode() = switchChannel(-1)
 
     private fun switchChannel(delta: Int) {
-        if (closed) return
+        if (closed || leaving) return
         val index = channelIndex + delta
         if (index !in launch.channels.indices) return
         // A zap away from a failing channel doesn't wait out its recovery: it replaces that stream.
@@ -748,7 +748,7 @@ class LivePlayerSession(
     }
 
     private suspend fun recover(session: LiveTvPlaybackSession, lease: Int) {
-        val isCurrent = { !closed && !live.exitOnResume && owns(lease, Transition.RECOVERING) }
+        val isCurrent = { !live.exitOnResume && owns(lease, Transition.RECOVERING) }
         val directStream = live.fallbackLevel < 1
         val directStreamAudio = live.fallbackLevel < 2
         Log.i(TAG) { "retrying the live stream: directStream=$directStream directStreamAudio=$directStreamAudio" }
@@ -906,7 +906,7 @@ class LivePlayerSession(
     private fun onForeground() {
         if (closed) return
         if (live.exitOnResume) {
-            live.exitOnResume = false
+            leaving = true
             leave(null)
             return
         }
@@ -925,7 +925,7 @@ class LivePlayerSession(
         return ++transitionLease
     }
 
-    private fun owns(lease: Int, expected: Transition): Boolean = !closed && transitionLease == lease && transition == expected
+    private fun owns(lease: Int, expected: Transition): Boolean = !closed && !leaving && transitionLease == lease && transition == expected
 
     private fun release(lease: Int) {
         if (transitionLease == lease) transition = null
