@@ -1,9 +1,11 @@
 package com.edde746.plezy.music
 
+import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.playback.source.PlaybackReportingMode
 import com.edde746.plezy.presentation.music.playingFromTitle
 import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.presentation.player.MediaCommandHandler
@@ -598,6 +600,72 @@ class MusicPlaybackServiceTest {
         assertEquals("t2", h.state.currentTrack?.id)
         assertEquals(listOf(urlFor(t1), urlFor(t2)), h.player.openedUris)
         assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
+    fun aServerThatStopsAnsweringParksTheQueueWhereItIsAndPlayGoesOnFromThere() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2, t3))
+        h.player.setPosition(30.seconds)
+        h.backend.health = { HealthStatus.OFFLINE }
+        h.resolver.failingIds += listOf("t1", "t2", "t3")
+        val errors = mutableListOf<Throwable>()
+        backgroundScope.launch { h.service.errors.collect { errors += it } }
+        runCurrent()
+
+        h.player.emitError("boom")
+        h.pump()
+
+        assertEquals(1, errors.size)
+        assertEquals(MusicPlaybackStatus.ERROR, h.state.status)
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(30.seconds, h.service.position.value)
+
+        // Still away: the failed open keeps the place too.
+        h.service.play()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.ERROR, h.state.status)
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(30.seconds, h.service.position.value)
+
+        h.backend.health = { HealthStatus.ONLINE }
+        h.resolver.failingIds.clear()
+        h.service.play()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals(listOf(urlFor(t1)), h.player.openedUris)
+        assertEquals(listOf<Duration?>(30.seconds), h.player.openStarts)
+    }
+
+    @Test
+    fun aDownloadedCopyThatFailsIsSkippedWhileItsServerIsAway() = musicTest {
+        val h = MusicHarness(this)
+        h.resolver.reporting["t1"] = PlaybackReportingMode.ONLINE_WITH_OFFLINE_FALLBACK
+        h.playTracks(listOf(t1, t2))
+        h.backend.health = { HealthStatus.OFFLINE }
+
+        h.player.emitError("boom")
+        h.pump()
+
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
+    fun aPauseWhileAFailedTracksServerIsAskedSkipsToTheNextTrackPaused() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2))
+        val answer = CompletableDeferred<HealthStatus>()
+        h.backend.health = { answer.await() }
+
+        h.player.emitError("boom")
+        h.pump()
+        h.service.togglePlayPause()
+        answer.complete(HealthStatus.ONLINE)
+        h.pump()
+
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
     }
 
     @Test
