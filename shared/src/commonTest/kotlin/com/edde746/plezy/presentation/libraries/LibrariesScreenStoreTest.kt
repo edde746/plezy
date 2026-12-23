@@ -48,6 +48,8 @@ import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
@@ -113,6 +115,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         clientFor = { if (connected(it)) backend else null },
         libraryEvents = events,
         watchStates = MutableSharedFlow(),
+        watchState = null,
         deletions = MutableSharedFlow(),
         removals = MutableSharedFlow(),
         refreshes = MutableSharedFlow(),
@@ -139,6 +142,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     val deletions = MutableSharedFlow<DeletionEvent>(extraBufferCapacity = 16)
     val removals = RemovalNotifier()
     var options = CardOptions()
+    val marks = WatchStateNotifier()
     val refreshes = MutableSharedFlow<LibraryRefreshType>(extraBufferCapacity = 16)
     val errors = mutableListOf<String>()
 
@@ -148,6 +152,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         libraries,
         events,
         watchStates = watchStates,
+        watchState = WatchStateStore(marks, test.backgroundScope),
         deletions = merge(deletions, deletionNotifier.events),
         removals = removals.events,
         cardOptions = { options },
@@ -1221,6 +1226,19 @@ class LibraryBrowseStoreTest {
         settle()
 
         assertEquals(1, store.item(store.state.value.cards.getValue(0).id)?.leafCount)
+    }
+
+    @Test
+    fun aFolderRowShowsAWatchedMarkMadeAnywhere() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val item = mediaItem("a")
+        h.backend.rootFolders = listOf(item)
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        h.marks.notifyWatched(item, true)
+        settle()
+        assertEquals(true, store.folders!!.state.rows.single().watched)
     }
 
     @Test

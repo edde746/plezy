@@ -72,6 +72,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import kotlin.time.Duration.Companion.minutes
 
 class MediaDetailStoreTest {
@@ -101,6 +103,7 @@ class MediaDetailStoreTest {
     private var offlineSource: OfflineDetailSource? = null
     private val notifier = WatchStateNotifier()
     private val deletions = DeletionNotifier()
+    private val removals = RemovalNotifier()
 
     /** The watch actions of the last store made, as the item menus mark items. */
     private lateinit var actions: WatchActions
@@ -158,6 +161,7 @@ class MediaDetailStoreTest {
             watchState = WatchStateStore(notifier, backgroundScope),
             watchEvents = notifier.events,
             deletions = deletions.events,
+            removals = removals.events,
             play = { plays += it },
             cardOptions = { options },
             tv = tv,
@@ -1304,6 +1308,34 @@ class MediaDetailStoreTest {
         assertNull(store.state.value.launching)
         assertEquals(listOf("show"), shuffled)
         assertEquals(T.messages.failedToCreatePlayQueueNoItems, store.state.value.message)
+    }
+
+    @Test
+    fun `a related title being deleted leaves its row and comes back when refused`() = runTest {
+        val other = item("other", MediaKind.MOVIE)
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        backend.relatedOf = { listOf(MediaHub("similar", "More Like This", "mixed", listOf(other, item("kept", MediaKind.MOVIE)))) }
+        val store = store("m")
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(other, RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertEquals(listOf("kept"), store.state.value.related.single().items.map { it.title })
+        gate.complete(false)
+        runCurrent()
+        assertEquals(listOf("other", "kept"), store.state.value.related.single().items.map { it.title })
+    }
+
+    @Test
+    fun `a related title shows the watch state marked anywhere`() = runTest {
+        val other = item("other", MediaKind.MOVIE)
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        backend.relatedOf = { listOf(MediaHub("similar", "More Like This", "mixed", listOf(other))) }
+        val store = store("m")
+        runCurrent()
+        notifier.notifyWatched(other)
+        runCurrent()
+        assertEquals(true, store.state.value.related.single().items.single().watched)
     }
 
     @Test

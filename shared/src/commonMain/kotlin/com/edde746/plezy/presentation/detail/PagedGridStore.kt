@@ -21,11 +21,14 @@ import com.edde746.plezy.playback.queue.PlayQueueLaunch
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.toCardUi
+import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.search.itemRoute
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.followRemovals
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -73,6 +76,12 @@ class PersonStore(
     private val cardOptions: () -> CardOptions,
     private val today: () -> CalendarDate,
     parentScope: CoroutineScope,
+    /** The watch state the app knows over the server's: the cards show it. */
+    private val watchState: WatchStateStore? = null,
+    /** The removals the user makes: a title being deleted leaves the grid at once. */
+    removals: Flow<RemovalEvent> = emptyFlow(),
+    /** Titles whose metadata was edited: a loaded one is fetched again. */
+    edited: Flow<EditedItem> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
     private var details = MediaPersonDetails.EMPTY
@@ -99,7 +108,14 @@ class PersonStore(
             detailsSettled = true
             render()
         }
+        watchState?.let { known -> scope.launch { known.changes.collect { render() } } }
+        scope.launch { removals.followRemovals(::drop) { pages.loadFirst(inPlace = true) } }
+        scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
     }
+
+    /** Takes a title being deleted out of the grid; true when it was in it. */
+    private fun drop(event: RemovalEvent): Boolean =
+        (event.from == RemovedFrom.Server && pages.drop(event::isOrHolds)).also { if (it) render() }
 
     /** A skeleton at [index] shows: its page loads, unless the last one failed (Retry asks again). */
     fun ensureLoaded(index: Int) {
@@ -115,7 +131,7 @@ class PersonStore(
     fun routeFor(cardId: String): Route? = pages.items.firstOrNull { it.globalKey == cardId }?.let { itemRoute(it, route.serverId) }
 
     /** The loaded item of card [cardId], for its menu. */
-    fun item(cardId: String): MediaItem? = pages.items.firstOrNull { it.globalKey == cardId }
+    fun item(cardId: String): MediaItem? = pages.items.firstOrNull { it.globalKey == cardId }?.let { watchState?.apply(it) ?: it }
 
     fun close() = scope.cancel()
 
@@ -133,7 +149,7 @@ class PersonStore(
             facts = personFacts(details, today()),
             biography = details.biography?.takeIf { it.isNotBlank() },
             titleCount = if (pages.load == SectionLoad.CONTENT || pages.load == SectionLoad.EMPTY) T.discover.titleCount(pages.total, formatCount(pages.total, T.locale)) else null,
-            grid = PagedGridUi(pages.load, pages.error, pages.items.map { it.toCardUi(client, options) }, pages.total, pages.moreError),
+            grid = PagedGridUi(pages.load, pages.error, (watchState?.applyAll(pages.items) ?: pages.items).map { it.toCardUi(client, options) }, pages.total, pages.moreError),
             settled = detailsSettled && pages.settled,
         )
     }
@@ -226,6 +242,10 @@ class CollectionStore(
     private val offline: OfflineCollectionSource? = null,
     /** The removals the user makes: an item being removed from this collection, or deleted, leaves the grid at once. */
     removals: Flow<RemovalEvent> = emptyFlow(),
+    /** The watch state the app knows over the server's: the cards show it. */
+    private val watchState: WatchStateStore? = null,
+    /** Items whose metadata was edited: a loaded one is fetched again. */
+    edited: Flow<EditedItem> = emptyFlow(),
 ) {
     private val offlineSource = offline?.takeIf { route.offline }
     private var confirmingDelete = false
@@ -234,9 +254,6 @@ class CollectionStore(
     private val scope = parentScope.childScope()
     private var collection: MediaItem? = null
     private var launching: PlayQueueLaunch? = null
-
-    /** The removals under way whose items left the grid ([onRemoval]). */
-    private val removing = mutableSetOf<RemovalEvent>()
 
     private val pages = AppendPager(MediaItem::globalKey, { start ->
         offlineSource?.let { source ->
@@ -264,25 +281,19 @@ class CollectionStore(
             reload()
             (offlineSource?.changes ?: collectionsChanged).collect { reload(inPlace = true) }
         }
-        scope.launch { removals.collect(::onRemoval) }
+        if (offlineSource == null) {
+            watchState?.let { known -> scope.launch { known.changes.collect { render() } } }
+            scope.launch { removals.followRemovals(::drop) { pages.loadFirst(inPlace = true) } }
+            scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
+        }
     }
 
-    /** A removal under way takes its item out at once, as its success will; a refused one has the grid loaded again. */
-    private fun onRemoval(event: RemovalEvent) {
-        if (offlineSource != null || event.serverId != route.serverId) return
-        if (event.refused) {
-            if (removing.remove(event.copy(refused = false))) reload(inPlace = true)
-            return
-        }
-        if (event.from != RemovedFrom.Server && event.from != RemovedFrom.Collection(route.collectionId)) return
-        val kept = pages.items.filterNot { it.id == event.itemId }
-        if (kept.size == pages.items.size) return
-        removing += event
-        pages.total -= pages.items.size - kept.size
-        pages.items = kept
-        if (kept.isEmpty()) pages.load = SectionLoad.EMPTY
-        render()
-    }
+    /** Takes an item being deleted or removed from this collection out of the grid; true when it was in it. */
+    private fun drop(event: RemovalEvent): Boolean = when (event.from) {
+        RemovedFrom.Server -> pages.drop(event::isOrHolds)
+        RemovedFrom.Collection(route.collectionId) -> pages.drop { it.globalKey == event.globalKey }
+        else -> false
+    }.also { if (it) render() }
 
     /** A skeleton at [index] shows: its page loads, unless the last one failed (Retry asks again). */
     fun ensureLoaded(index: Int) {
@@ -312,7 +323,7 @@ class CollectionStore(
     }
 
     /** The loaded item of card [cardId], for its menu; none in a downloads folder. */
-    fun item(cardId: String): MediaItem? = if (offlineSource != null) null else pages.items.firstOrNull { it.globalKey == cardId }
+    fun item(cardId: String): MediaItem? = if (offlineSource != null) null else pages.items.firstOrNull { it.globalKey == cardId }?.let { watchState?.apply(it) ?: it }
 
     /** A downloads folder's Mark as watched or unwatched: every downloaded title, unwatched once all are watched. */
     fun toggleWatched() {
@@ -395,7 +406,7 @@ class CollectionStore(
         val client = client()
         val c = collection
         val options = cardOptions()
-        val items = pages.items
+        val items = if (offlineSource == null) watchState?.applyAll(pages.items) ?: pages.items else pages.items
         val count = if (pages.load == SectionLoad.LOADING) c?.childCount ?: c?.leafCount else pages.total
         val years = items.mapNotNull { it.year }
         val span = if (pages.complete && years.isNotEmpty()) {

@@ -22,6 +22,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
 import com.edde746.plezy.presentation.theme.Appearance
@@ -51,6 +52,7 @@ class PlaylistDragTest {
         client = playlistServer(
             listOf(track("a", "Short A"), episode("w", WIDE), track("b", "Short B"), track("c", "Short C")),
         ) { item, index -> moves += item.title to index }.let { server -> { server } },
+        serverId = ServerId(SERVER),
         playlistId = PLAYLIST,
         cardOptions = { CardOptions() },
         play = { _, _, _ -> },

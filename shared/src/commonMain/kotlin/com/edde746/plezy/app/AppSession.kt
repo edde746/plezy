@@ -744,6 +744,7 @@ class AppSession(
             clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client)?.let(libraryClient) },
             libraryEvents = servers.libraryContent.events,
             watchStates = servers.watchStates.events,
+            watchState = servers.watchState,
             deletions = servers.deletions.events,
             removals = servers.removals.events,
             refreshes = servers.libraryRefresh.events,
@@ -1305,6 +1306,7 @@ class AppSession(
         return navigator.retain(route, PLAYLIST, {
             PlaylistDetailStore(
                 client = { servers.manager.client(route.serverId) },
+                serverId = route.serverId,
                 playlistId = route.playlistId,
                 cardOptions = { cardOptions.value },
                 fresh = servers.watchState::freshWatchState,
@@ -1314,6 +1316,8 @@ class AppSession(
                 back = navigator::back,
                 message = menu::show,
                 parentScope = scope,
+                removals = servers.removals.events,
+                edited = metadata.edited,
             )
         }, PlaylistDetailStore::close)
     }
@@ -1872,7 +1876,18 @@ class AppSession(
     fun person(route: Route.Person): PersonStore? = navigator.retain(
         route,
         DETAIL,
-        { PersonStore(route, { servers.manager.client(route.serverId) }, { cardOptions.value }, ::localToday, scope) },
+        {
+            PersonStore(
+                route,
+                { servers.manager.client(route.serverId) },
+                { cardOptions.value },
+                ::localToday,
+                scope,
+                servers.watchState,
+                servers.removals.events,
+                metadata.edited,
+            )
+        },
         PersonStore::close,
     )
 
@@ -1890,6 +1905,8 @@ class AppSession(
                 scope,
                 offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions) { servers.offlineMode.isOffline.value } },
                 removals = servers.removals.events,
+                watchState = servers.watchState,
+                edited = metadata.edited,
             )
         },
         CollectionStore::close,
@@ -1913,6 +1930,7 @@ class AppSession(
             menu = { mediaActions.menu.open(it) },
             watchStates = servers.watchStates.events,
             edited = metadata.edited,
+            removals = servers.removals.events,
             fetchItem = { serverId, id -> servers.manager.client(serverId)?.fetchItem(id) },
             sessionExpired = servers.store.state.map { state -> state.authErrorServers.map { it.displayName } },
         )

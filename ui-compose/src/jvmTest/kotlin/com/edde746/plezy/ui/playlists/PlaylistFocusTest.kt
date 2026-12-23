@@ -26,6 +26,7 @@ import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
 import com.edde746.plezy.strings.T
@@ -154,6 +155,7 @@ class PlaylistFocusTest {
     /** A store over [client]'s editable video playlist. */
     private fun storeOver(client: MediaBackend) = PlaylistDetailStore(
         client = { client },
+        serverId = ServerId(SERVER),
         playlistId = PLAYLIST,
         cardOptions = { CardOptions() },
         play = { _, _, _ -> },

@@ -11,6 +11,8 @@ import com.edde746.plezy.playback.queue.PlayQueueResult
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.downloads.DownloadFeedback
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -32,6 +34,7 @@ class CollectionStoreTest {
 
     private var failing = false
     private var connected = true
+    private val marks = WatchStateNotifier()
 
     private inner class Backend : FakeMediaBackend("srv") {
         override suspend fun fetchCollectionPage(collectionId: String, start: Int?, size: Int?, libraryId: String?, libraryTitle: String?): LibraryPage<MediaItem> {
@@ -55,6 +58,7 @@ class CollectionStoreTest {
             },
             changes,
             backgroundScope,
+            watchState = WatchStateStore(marks, backgroundScope),
         )
     }
 
@@ -129,6 +133,15 @@ class CollectionStoreTest {
         store.retry()
         runCurrent()
         assertEquals(listOf("m1", "m2"), store.state.value.grid.items.map { it.title })
+    }
+
+    @Test
+    fun `an item marked watched elsewhere shows it on its card`() = runTest {
+        val store = store()
+        runCurrent()
+        marks.notifyWatched(members[0].copy(serverId = "srv"), true)
+        runCurrent()
+        assertEquals(listOf(true, false), store.state.value.grid.items.map { it.watched })
     }
 
     @Test

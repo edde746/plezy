@@ -18,6 +18,7 @@ import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.followRemovals
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -100,9 +101,6 @@ class HubDetailStore(
         onError = { Log.w(TAG, it) { "Loading the rest of ${hub.id} failed" } },
     )
 
-    /** The removals under way whose items left ([onRemoval]). */
-    private val removing = mutableSetOf<RemovalEvent>()
-
     init {
         if (hub.more) load()
         scope.launch { loadSorts() }
@@ -126,25 +124,21 @@ class HubDetailStore(
                 items.firstOrNull { it.globalKey == key }?.let { refreshItem(it) }
             }
         }
-        scope.launch { removals.collect(::onRemoval) }
+        scope.launch { removals.followRemovals(::drop) { load() } }
     }
 
-    /** A removal under way takes its items out at once, as its success will; a refused one has them loaded again. */
-    private fun onRemoval(event: RemovalEvent) {
-        if (event.refused) {
-            if (removing.remove(event.copy(refused = false))) load()
-            return
-        }
+    /** Takes out what a removal under way removes, as its success will; true when some of it was listed. */
+    private fun drop(event: RemovalEvent): Boolean {
         val gone = { item: MediaItem ->
-            item.serverId == event.serverId.value && when (event.from) {
-                RemovedFrom.Server -> item.id == event.itemId || item.parentId == event.itemId || item.grandparentId == event.itemId
-                RemovedFrom.ContinueWatching -> loadItems != null && item.id == event.itemId
+            when (event.from) {
+                RemovedFrom.Server -> event.isOrHolds(item)
+                RemovedFrom.ContinueWatching -> loadItems != null && item.globalKey == event.globalKey
                 is RemovedFrom.Collection -> false
             }
         }
-        if (items.none(gone)) return
-        removing += event
+        if (items.none(gone)) return false
         replaceItems(items.filterNot(gone))
+        return true
     }
 
     /** Fetches [source] again from its server and swaps it in; a failure keeps what shows. */

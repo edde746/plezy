@@ -9,7 +9,12 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPersonDetails
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
+import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -20,11 +25,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 
 class PersonStoreTest {
     private val server = ServerId("srv")
     private var titles = (1..250).map { MediaItem(id = "t$it", backend = BackendKind.PLEX, kind = MediaKind.MOVIE, title = "Title $it") }
     private var failing = false
+    private val marks = WatchStateNotifier()
+    private val removals = RemovalNotifier()
+    private val edits = MutableSharedFlow<EditedItem>()
 
     /** Each requested page as start and size. */
     private val requests = mutableListOf<Pair<Int?, Int?>>()
@@ -46,6 +56,9 @@ class PersonStoreTest {
         { CardOptions() },
         { CalendarDate(2026, 1, 1) },
         backgroundScope,
+        WatchStateStore(marks, backgroundScope),
+        removals.events,
+        edits,
     )
 
     @Test
@@ -161,5 +174,35 @@ class PersonStoreTest {
         runCurrent()
         assertTrue(store.state.value.settled)
         assertEquals(SectionLoad.ERROR, store.state.value.grid.load)
+    }
+
+    @Test
+    fun `a title being deleted leaves the grid and comes back when refused`() = runTest {
+        titles = titles.take(3)
+        val store = store()
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(titles[0].copy(serverId = "srv"), RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertEquals(listOf("Title 2", "Title 3"), store.state.value.grid.items.map { it.title })
+        assertEquals(2, store.state.value.grid.total)
+        gate.complete(false)
+        runCurrent()
+        assertEquals(listOf("Title 1", "Title 2", "Title 3"), store.state.value.grid.items.map { it.title })
+    }
+
+    @Test
+    fun `a title marked watched or edited elsewhere shows it on its card`() = runTest {
+        titles = titles.take(2)
+        val store = store()
+        runCurrent()
+        marks.notifyWatched(titles[0].copy(serverId = "srv"), true)
+        runCurrent()
+        assertEquals(listOf(true, false), store.state.value.grid.items.map { it.watched })
+
+        backend.items = { titles[1].copy(title = "Renamed") }
+        edits.emit(EditedItem(server, "t2"))
+        runCurrent()
+        assertEquals(listOf("Title 1", "Renamed"), store.state.value.grid.items.map { it.title })
     }
 }

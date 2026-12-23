@@ -3,8 +3,13 @@ package com.edde746.plezy.presentation.detail
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.LibraryPage
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.mergeFetchedMediaItem
+import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 
 /**
  * A list loaded from its start a page at a time, each page appended: [fetch] gives the page from a start, at most
@@ -141,6 +146,16 @@ internal class AppendPager<T>(
         }
     }
 
+    /** Takes the items [gone] names out of the list and its [total]; true when there were some. */
+    fun drop(gone: (T) -> Boolean): Boolean {
+        val kept = items.filterNot(gone)
+        if (kept.size == items.size) return false
+        total -= items.size - kept.size
+        items = kept
+        if (kept.isEmpty()) load = SectionLoad.EMPTY
+        return true
+    }
+
     /** Appends [page]'s new rows; how many there were. */
     private fun append(page: LibraryPage<T>): Int {
         val seen = items.mapNotNullTo(HashSet(), key)
@@ -156,5 +171,32 @@ internal class AppendPager<T>(
         const val PAGE_SIZE = 200
         private const val REPEAT_PAGES = 3
         private const val TAG = "AppendPager"
+    }
+}
+
+/**
+ * Follows the edits of [serverId]'s items: a listed one is fetched again ([fetch]) and swapped in where it stands, then
+ * [onSwapped]; a failed fetch keeps what shows.
+ */
+internal suspend fun AppendPager<MediaItem>.followEdits(
+    edits: Flow<EditedItem>,
+    serverId: ServerId,
+    fetch: suspend (String) -> MediaItem?,
+    onSwapped: () -> Unit,
+) {
+    edits.collect { edit ->
+        if (edit.serverId != serverId || items.none { it.id == edit.itemId }) return@collect
+        val fetched = try {
+            fetch(edit.itemId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("AppendPager", e) { "refreshing ${edit.itemId} failed" }
+            null
+        } ?: return@collect
+        items = items.map {
+            if (it.id == edit.itemId) mergeFetchedMediaItem(fetched, serverId, it).copy(playlistItemId = it.playlistItemId) else it
+        }
+        onSwapped()
     }
 }

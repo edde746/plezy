@@ -395,6 +395,7 @@ class ActionRowTest {
                     else -> null
                 }
             }.let { server -> { server } },
+            serverId = ServerId(SERVER),
             playlistId = PLAYLIST,
             cardOptions = { CardOptions() },
             play = { _, _, _ -> },

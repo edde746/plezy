@@ -198,6 +198,7 @@ class LibraryBrowseStore(
                 onDeleted(event.itemId, event.parentChain, event.leafCount)
             }
         }
+        context.watchState?.let { known -> scope.launch { known.changes.collect { folderTree?.refreshRows() } } }
         scope.launch { context.removals.collect { if (it.refused) countedDown -= it.itemId } }
         followRemovals { event ->
             if (event.from != RemovedFrom.Server || pages.items.values.none { it.id == event.itemId || it.id in event.parentChain }) return@followRemovals false

@@ -21,10 +21,13 @@ import com.edde746.plezy.presentation.browse.seasonRoute
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.followRemovals
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -148,6 +151,8 @@ class SearchDeps(
     val watchStates: Flow<WatchStateEvent>,
     /** Titles whose metadata was edited: a shown one is fetched again from its server. */
     val edited: Flow<EditedItem> = emptyFlow(),
+    /** The removals the user makes: a title being deleted leaves the results at once. */
+    val removals: Flow<RemovalEvent> = emptyFlow(),
     /** A title fetched from its own server, null when it has none. */
     val fetchItem: suspend (ServerId, String) -> MediaItem?,
     /** The names of the servers the profile sees that refused its sign-in (the session expired), as they change. */
@@ -207,6 +212,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     init {
         scope.launch { deps.watchStates.collect(::onWatchState) }
         scope.launch { deps.edited.collect { edit -> refetch(edit.serverId) { it.id == edit.itemId } } }
+        scope.launch { deps.removals.followRemovals(::drop) { refresh() } }
         scope.launch {
             deps.sessionExpired.collect {
                 expired = sessionExpiredMessage(it)
@@ -384,6 +390,18 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
             } ?: continue
             replace(stale.globalKey, mergeFetchedMediaItem(fetched, serverId, stale))
         }
+    }
+
+    /** Takes a title being deleted, and what it holds, out of the results; true when some of it was in them. */
+    private fun drop(event: RemovalEvent): Boolean {
+        val shown = result ?: return false
+        if (event.from != RemovedFrom.Server || shown.candidates.none(event::isOrHolds)) return false
+        result = shown.copy(
+            hits = shown.hits.filterNot { it is SearchHit.Media && event.isOrHolds(it.item) },
+            candidates = shown.candidates.filterNot(event::isOrHolds),
+        )
+        publish(searching = mutableState.value.searching)
+        return true
     }
 
     /** Puts [fresh] in place of the title [key] in the ranked list and the pool the chips filter, keeping their order. */

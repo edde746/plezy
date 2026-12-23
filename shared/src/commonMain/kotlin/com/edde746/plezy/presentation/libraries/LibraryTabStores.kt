@@ -33,6 +33,8 @@ import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.followRemovals
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +50,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.flow.filter
 
 /**
  * What a library's tabs load from and follow.
@@ -63,6 +66,8 @@ class LibraryTabContext(
     val libraries: LibrariesStore,
     val libraryEvents: Flow<LibraryChangeEvent>,
     val watchStates: Flow<WatchStateEvent> = emptyFlow(),
+    /** The watch state the app knows over the server's: the folder view's rows show it. */
+    val watchState: WatchStateStore? = null,
     val deletions: Flow<DeletionEvent> = emptyFlow(),
     /** The removals the user makes, as they go: taken out at once, fetched back when refused. */
     val removals: Flow<RemovalEvent> = emptyFlow(),
@@ -127,23 +132,13 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         }
     }
 
-    /** The removals under way whose items this tab took out ([followRemovals]). */
-    private val removing = mutableSetOf<RemovalEvent>()
-
     /**
      * Follows the removals the user makes on the library's server: [drop] takes an item out as its removal starts, true
      * when the tab showed it; a refused one has the tab fetch again in place ([liveRefresh]).
      */
     protected fun followRemovals(drop: (RemovalEvent) -> Boolean) {
         scope.launch {
-            context.removals.collect { event ->
-                if (event.serverId.value != library.serverId) return@collect
-                if (!event.refused) {
-                    if (drop(event)) removing += event
-                } else if (removing.remove(event.copy(refused = false))) {
-                    liveRefresh()
-                }
-            }
+            context.removals.filter { it.serverId.value == library.serverId }.followRemovals(drop) { liveRefresh() }
         }
     }
 
@@ -298,8 +293,7 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
         scope.launch {
             context.deletions.collect { event ->
                 if (event.isDownloadOnly || event.serverId.value != library.serverId) return@collect
-                val gone = event.itemId
-                dropFromHubs({ true }) { it.id == gone || it.parentId == gone || it.grandparentId == gone }
+                dropFromHubs({ true }, event::isOrHolds)
                 if (event.origin == DeletionOrigin.LOCAL) liveRefresh()
             }
         }
@@ -315,10 +309,9 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
             }
         }
         followRemovals { event ->
-            val gone = event.itemId
             when (event.from) {
-                RemovedFrom.Server -> dropFromHubs({ true }) { it.id == gone || it.parentId == gone || it.grandparentId == gone }
-                RemovedFrom.ContinueWatching -> dropFromHubs({ it.isContinueWatchingHub }) { it.id == gone }
+                RemovedFrom.Server -> dropFromHubs({ true }, event::isOrHolds)
+                RemovedFrom.ContinueWatching -> dropFromHubs({ it.isContinueWatchingHub }) { it.id == event.itemId }
                 is RemovedFrom.Collection -> false
             }
         }

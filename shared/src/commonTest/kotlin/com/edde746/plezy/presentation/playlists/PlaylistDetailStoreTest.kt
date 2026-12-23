@@ -6,7 +6,11 @@ import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
+import com.edde746.plezy.presentation.metadata.EditedItem
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -23,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class PlaylistDetailStoreTest {
     private val server = PlaylistBackend()
@@ -323,8 +328,41 @@ class PlaylistDetailStoreTest {
         assertEquals("/episode.jpg", smart.single().card.artwork?.path)
     }
 
+    private val removals = RemovalNotifier()
+    private val edits = MutableSharedFlow<EditedItem>()
+
+    @Test
+    fun anItemBeingDeletedLeavesTheRowsAndComesBackWhenRefused() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(server.entries[0], RemovedFrom.Server) { gate.await() } }
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(listOf("e-2", "e-3"), ids(store))
+        assertTrue(store.state.value.editable)
+        gate.complete(false)
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(listOf("e-1", "e-2", "e-3"), ids(store))
+    }
+
+    @Test
+    fun anEditedItemIsFetchedAgainAndKeepsItsPlaylistEntry() = runTest {
+        server.entries = entries(2)
+        val store = store()
+        advanceUntilIdle()
+        server.items = { MediaItem(it, BackendKind.PLEX, MediaKind.MOVIE, title = "Renamed") }
+        edits.emit(EditedItem(ServerId("plex"), "e-1"))
+        advanceUntilIdle()
+        assertEquals(listOf("Renamed", "Entry 2"), store.state.value.rows.map { it.card.title })
+        assertEquals(listOf("e-1", "e-2"), ids(store))
+    }
+
     private fun TestScope.store() = PlaylistDetailStore(
         client = { server },
+        serverId = ServerId("plex"),
         playlistId = "pl-1",
         cardOptions = { CardOptions() },
         play = { _, shuffle, startIndex -> plays += shuffle to startIndex },
@@ -334,6 +372,8 @@ class PlaylistDetailStoreTest {
         message = { text, error -> messages += text to error },
         // Foreground work the test advances, cancelled with the test: advanceUntilIdle skips backgroundScope's.
         parentScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job(backgroundScope.coroutineContext[Job])),
+        removals = removals.events,
+        edited = edits,
     )
 
     private fun ids(store: PlaylistDetailStore) = store.state.value.rows.map { it.card.id.removePrefix("p:").let { key -> "e-$key" } }

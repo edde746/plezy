@@ -9,6 +9,7 @@ import com.edde746.plezy.model.EpisodePosterMode
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.formatEpisodeLabel
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -16,7 +17,12 @@ import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.detail.AppendPager
 import com.edde746.plezy.presentation.detail.SectionLoad
+import com.edde746.plezy.presentation.detail.followEdits
+import com.edde746.plezy.presentation.metadata.EditedItem
+import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.childScope
+import com.edde746.plezy.servers.followRemovals
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +34,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -82,6 +89,7 @@ data class PlaylistDetailState(
  */
 class PlaylistDetailStore(
     private val client: () -> MediaBackend?,
+    private val serverId: ServerId,
     private val playlistId: String,
     private val cardOptions: () -> CardOptions,
     private val fresh: (List<MediaItem>) -> Flow<List<MediaItem>> = { flowOf(it) },
@@ -91,6 +99,10 @@ class PlaylistDetailStore(
     private val back: () -> Unit,
     private val message: (String, Boolean) -> Unit,
     parentScope: CoroutineScope,
+    /** The removals the user makes: an item being deleted leaves the rows at once. */
+    removals: Flow<RemovalEvent> = emptyFlow(),
+    /** Items whose metadata was edited: a loaded one is fetched again. */
+    edited: Flow<EditedItem> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(PlaylistDetailState())
@@ -111,7 +123,20 @@ class PlaylistDetailStore(
             @OptIn(ExperimentalCoroutinesApi::class)
             items.flatMapLatest(fresh).collect { publish(it) }
         }
+        scope.launch { removals.followRemovals(::drop) { load() } }
+        scope.launch {
+            pages.followEdits(edited, serverId, { client()?.fetchItem(it) }) { items.value = pages.items }
+        }
         load()
+    }
+
+    /** Takes the rows of an item being deleted out; true when there were some. */
+    private fun drop(event: RemovalEvent): Boolean {
+        if (event.from != RemovedFrom.Server || pages.items.none(event::isOrHolds)) return false
+        cancelMove()
+        pages.drop(event::isOrHolds)
+        paged()
+        return true
     }
 
     /** Loads the playlist from its first page (again, after an error). */

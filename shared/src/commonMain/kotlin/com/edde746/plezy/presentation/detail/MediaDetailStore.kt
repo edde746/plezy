@@ -1168,9 +1168,11 @@ class MediaDetailStore(
         if (gone) return
         val shown = event.itemId == itemId || itemId in event.parentChain || seasons.any { it.id == event.itemId } ||
             pagers.values.any { pager -> pager.items.any { it.id == event.itemId } }
-        if (!shown) return
+        val beside = (extras + seasonExtras.values.flatten() + relatedHubs.flatMap { it.items }).any(event::isOrHolds)
+        if (!shown && !beside) return
         removing += event
         dropDeleted(event.itemId, event.parentChain)
+        if (beside) render()
     }
 
     /** Leaves for a deleted item or what holds it, or drops a deleted episode or season from the rows. */
@@ -1255,7 +1257,7 @@ class MediaDetailStore(
     fun seasonItem(seasonId: String): MediaItem? = seasons.firstOrNull { it.id == seasonId }?.takeIf { !offline }?.let(deps.watchState::apply)
 
     /** The extra whose card is [cardId] as it shows now, for its menu; null offline. */
-    fun extraItem(cardId: String): MediaItem? = shownExtras().firstOrNull { it.globalKey == cardId }?.takeIf { !offline }?.let(deps.watchState::apply)
+    fun extraItem(cardId: String): MediaItem? = shownExtras().firstOrNull { it.globalKey == cardId }?.takeIf { !offline }
 
     /** The related hubs' card [cardId] as it shows now, for its menu; null offline. */
     fun relatedItem(cardId: String): MediaItem? =
@@ -1291,7 +1293,11 @@ class MediaDetailStore(
     private fun allEpisodes(): List<MediaItem> = pagers.values.flatMap { it.items }
 
     /** The item's extras, then the selected season's own: the item's cards keep their places as the season changes. */
-    private fun shownExtras(): List<MediaItem> = extras + selectedSeasonItem()?.let { seasonExtras[it.id] }.orEmpty()
+    private fun shownExtras(): List<MediaItem> = asKnown(extras + selectedSeasonItem()?.let { seasonExtras[it.id] }.orEmpty())
+
+    /** [items] without what is being deleted, with the watch state the app knows. */
+    private fun asKnown(items: List<MediaItem>): List<MediaItem> =
+        deps.watchState.applyAll(items.filterNot { item -> removing.any { it.isOrHolds(item) } })
 
     private fun initialState() = MediaDetailUiState(
         load = SectionLoad.LOADING,
@@ -1311,7 +1317,7 @@ class MediaDetailStore(
 
     private fun related(): List<HubUi> {
         val options = deps.cardOptions()
-        return relatedHubs.map { it.toHubUi(client, options) }
+        return relatedHubs.map { it.copy(items = asKnown(it.items)) }.filter { it.items.isNotEmpty() }.map { it.toHubUi(client, options) }
     }
 
     /** [sameRows]: only the focused episode changed, so the episode rows shown stay as they are. */
