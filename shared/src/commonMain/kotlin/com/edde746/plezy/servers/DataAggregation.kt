@@ -149,8 +149,11 @@ class DataAggregationService(
         return servers.onlineClients.filterKeys { it in serverIds }
     }
 
-    /** Libraries of every online server ([serverIds] restricts the fan-out), each server under its own deadline. */
-    suspend fun getMediaLibrariesFromAllServers(serverIds: Set<ServerId>? = null): LibraryAggregationResult {
+    /**
+     * Libraries of every online server ([serverIds] restricts the fan-out), each server under its own deadline;
+     * [refresh] as [MediaBackend.fetchLibraries] takes it.
+     */
+    suspend fun getMediaLibrariesFromAllServers(serverIds: Set<ServerId>? = null, refresh: Boolean = false): LibraryAggregationResult {
         val clients = clientsFor(serverIds)
         if (clients.isEmpty()) {
             Log.w(TAG) { "No online servers available for fetching libraries" }
@@ -158,7 +161,7 @@ class DataAggregationService(
         }
         val legs = fanOut(clients, { "Failed library fetch from $it" }) { serverId, client ->
             withinServerDeadline(MediaServerTimeouts.LIBRARY_LIST_SERVER_DEADLINE, "Library fetch on $serverId") {
-                client.fetchLibraries()
+                client.fetchLibraries(refresh)
             }
         }
         return LibraryAggregationResult(legs.values.flatten(), legs.succeeded, legs.cancelled, legs.failed)

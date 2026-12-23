@@ -977,7 +977,7 @@ class JellyfinBrowseTest {
         server.handler = { FakeResponse(500, "boom") }
 
         assertFailsWith<MediaServerHttpException> { browse.fetchChildren("parent") }
-        assertEquals(listOf("/Shows/parent/Seasons", "/Items"), server.requests.map { it.path })
+        assertEquals(listOf("/Shows/parent/Seasons", "/Items"), server.calls.map { it.path })
     }
 
     @Test
@@ -1306,7 +1306,7 @@ class JellyfinBrowseTest {
                 "/Items/item-1/LocalTrailers",
                 "/Items/item-1/SpecialFeatures",
             ),
-            server.requests.map { it.path }.toSet(),
+            server.calls.map { it.path }.toSet(),
         )
         assertTrue(server.requests.all { it.method == "GET" && it.body.isEmpty() })
     }

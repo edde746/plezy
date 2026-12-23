@@ -30,15 +30,20 @@ data class LibrariesState(
      * still being asked, so its libraries may yet join the list.
      */
     val answeredServerIds: Set<ServerId> = emptySet(),
+    /** Servers whose own answer [libraries] shows, one without a library too: what else they had is gone. */
+    val listedServerIds: Set<ServerId> = emptySet(),
 ) {
     val isLoading: Boolean get() = loadState == LibrariesLoadState.LOADING
     val hasLoaded: Boolean get() = loadState == LibrariesLoadState.LOADED
     val hasLibraries: Boolean get() = libraries.isNotEmpty()
 }
 
-/** Fetches the libraries of the given servers, or of every connected server for null. */
+/**
+ * Fetches the libraries of the given servers, or of every connected server for null; with `refresh` a server that
+ * answers from the list it connected with is asked again ([com.edde746.plezy.backend.MediaBackend.fetchLibraries]).
+ */
 fun interface LibrariesFetcher {
-    suspend fun fetch(serverIds: Set<ServerId>?): LibraryAggregationResult
+    suspend fun fetch(serverIds: Set<ServerId>?, refresh: Boolean): LibraryAggregationResult
 }
 
 /**
@@ -65,6 +70,12 @@ class LibrariesStore(
 
     private var fetcher: LibrariesFetcher? = null
     private var disposed = false
+
+    /** Moves on each [clear]: a load begun before it is another profile's and puts nothing in the list. */
+    private var generation = 0
+
+    /** [refresh] was called and no full load has begun since. */
+    private var refreshRequested = false
 
     /**
      * Servers whose fetch succeeded in the current list. Keyed on success, not on returned libraries: a server with
@@ -173,13 +184,14 @@ class LibrariesStore(
     /** Reloads libraries from every connected server. */
     suspend fun loadLibraries() = load()
 
-    /** Reloads libraries from every connected server; logs and returns before [initialize]. */
+    /** The user's Refresh: every connected server is asked for its libraries anew; logs and returns before [initialize]. */
     suspend fun refresh() {
         if (disposed) return
         if (fetcher == null) {
             Log.w(TAG) { "Cannot refresh libraries before initialize" }
             return
         }
+        refreshRequested = true
         load()
     }
 
@@ -193,9 +205,11 @@ class LibrariesStore(
         val ids = serverIds - loadedServerIds
         if (ids.isEmpty()) return
         val fetch = fetcher ?: return
+        val started = generation
+        fun stale() = disposed || generation != started
         try {
-            val result = fetch.fetch(ids)
-            if (disposed) return
+            val result = fetch.fetch(ids, false)
+            if (stale()) return
             val succeeded = result.succeededServerIds
             if (succeeded.isEmpty()) {
                 Log.w(TAG) { "Delta library load failed on every server; keeping previous libraries" }
@@ -205,16 +219,17 @@ class LibrariesStore(
             val succeededValues = succeeded.mapTo(mutableSetOf()) { it.value }
             val merged = libraries.filter { it.serverId !in succeededValues } + result.libraries
             val order = preferences.libraryOrder()
-            if (disposed) return
+            if (stale()) return
             loadedServerIds = loadedServerIds + succeeded
             _state.value = current.copy(
                 libraries = inOrder(merged, order),
                 answeredServerIds = current.answeredServerIds + succeeded + result.failedServerIds,
+                listedServerIds = loadedServerIds,
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (disposed) return
+            if (stale()) return
             Log.e(TAG, e) { "Delta library load failed" }
         }
     }
@@ -228,11 +243,15 @@ class LibrariesStore(
         }
         // A reload over a loaded list keeps it visible: screens show a full-screen spinner while loading.
         val reloadInPlace = current.hasLoaded
+        val refresh = refreshRequested
+        refreshRequested = false
+        val started = generation
+        fun stale() = disposed || generation != started
         if (!reloadInPlace) _state.value = current.copy(loadState = LibrariesLoadState.LOADING, errorMessage = null)
 
         try {
-            val result = fetch.fetch(null)
-            if (disposed) return
+            val result = fetch.fetch(null, refresh)
+            if (stale()) return
             // A pass where no server succeeded never replaces data, and commits "loaded, empty" only when settled.
             if (result.succeededServerIds.isEmpty()) {
                 if (reloadInPlace) {
@@ -243,7 +262,7 @@ class LibrariesStore(
                 if (result.cancelledServerIds.isNotEmpty() || isProfileBinding()) return
             }
             val order = preferences.libraryOrder()
-            if (disposed) return
+            if (stale()) return
             // An in-place refresh is authoritative only for servers that answered: unreachable servers keep their
             // previous entries (and stay unloaded); servers absent from the pass drop.
             var fetched = result.libraries
@@ -257,11 +276,12 @@ class LibrariesStore(
                 LibrariesLoadState.LOADED,
                 null,
                 answeredServerIds = result.succeededServerIds + result.failedServerIds,
+                listedServerIds = result.succeededServerIds,
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (disposed) return
+            if (stale()) return
             Log.e(TAG, e) { "Failed to load libraries" }
             if (reloadInPlace) return
             _state.value = current.copy(
@@ -298,6 +318,8 @@ class LibrariesStore(
     /** Drops every library and pending load (profile switch, sign-out); the next sync loads in full. */
     fun clear() {
         if (disposed) return
+        generation++
+        refreshRequested = false
         loadedServerIds = emptySet()
         coordinator.clearPending()
         _state.value = LibrariesState()

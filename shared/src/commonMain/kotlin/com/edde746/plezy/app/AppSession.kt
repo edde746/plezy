@@ -46,6 +46,7 @@ import com.edde746.plezy.playback.report.reportExternalPlayback
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
 import com.edde746.plezy.playback.players.ExternalPlaybackEnded
 import com.edde746.plezy.playback.players.ExternalPlayerService
+import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.playback.source.PlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
@@ -581,17 +582,18 @@ class AppSession(
      * Ctrl/Cmd+R: the shown destination's content loads again, keeping what shows meanwhile (Home, Libraries, Live TV,
      * Explore, Search). False when the shown screen has nothing to refresh.
      */
-    fun manualRefresh(): Boolean = refreshContent(navigator.stacks.value.shown.route)
+    fun manualRefresh(): Boolean = refreshContent(navigator.stacks.value.shown.route, manual = true)
 
     /** Every content destination's screen loads again (a stale resume, a rebind). */
     private fun refreshContentTabs() {
         for (destination in TopLevelDestination.entries) refreshContent(destination.route)
     }
 
-    private fun refreshContent(route: Route): Boolean {
+    /** With [manual] false the library list isn't asked for: whoever reloads the screens loads it apart. */
+    private fun refreshContent(route: Route, manual: Boolean = false): Boolean {
         when (val store = navigator.retained(route, contentKey(route) ?: return false)) {
             is HomeStore -> store.refresh()
-            is LibrariesScreenStore -> store.refresh()
+            is LibrariesScreenStore -> if (manual) store.refresh() else store.reloadTabs()
             is LiveTvScreen -> store.screen.perform(LiveTvAction.REFRESH)
             is ExploreStore -> store.refresh()
             is SearchStore -> store.refresh()
@@ -1713,6 +1715,34 @@ class AppSession(
     /** A cast sender that isn't this device, casting with this session's server access: as [castPeerReceiver]. */
     fun castPeerSender(device: CastPeerInfo, discovery: CastDiscovery): CastSender = cast.peerSender(device, discovery)
 
+    init {
+        // In the background an offline server is only checked again for what plays, downloads or casts from it.
+        @OptIn(ExperimentalCoroutinesApi::class)
+        scope.launch {
+            graph.foreground.flatMapLatest { inFront -> if (inFront) flowOf(null) else serversInUse() }
+                .distinctUntilChanged()
+                .collect(servers.manager::setReCheckedServers)
+        }
+    }
+
+    /** The servers the video, the music and the downloads need; null (any of them) while this device casts. */
+    private fun serversInUse(): Flow<Set<ServerId>?> {
+        val video = playbacks.active.map { playing ->
+            when (val request = playing?.request) {
+                is PlayRequest.Item -> request.serverId
+                is PlayRequest.Live -> request.launch.serverId
+                is PlayRequest.Url, null -> null
+            }
+        }
+        val track = music.state.map { state ->
+            state.currentTrack?.serverId.takeIf { state.status == MusicPlaybackStatus.LOADING || state.status == MusicPlaybackStatus.PLAYING }
+        }.distinctUntilChanged()
+        val casting = cast.sender.state.map { it.casting }.distinctUntilChanged()
+        return combine(video, track, downloads?.serversInUse ?: flowOf(emptySet()), casting) { shown, heard, downloading, casts ->
+            if (casts) null else downloading + setOfNotNull(shown, ServerId.tryParse(heard))
+        }
+    }
+
     /** The settings pages' stores. */
     val settings: SettingsStores = SettingsStores(graph, platform, SessionSettings(), scope, externalPlayers = externalPlayers)
 
@@ -1976,7 +2006,7 @@ class AppSession(
 
         override suspend fun reloadLibraries() {
             servers.hiddenLibraries.refresh()
-            scope.launch { servers.libraries.refresh() }
+            scope.launch { servers.libraries.loadLibraries() }
         }
 
         override suspend fun resetDownloadLocation() {
@@ -2008,7 +2038,7 @@ class AppSession(
                 scope.launch { seerr.refreshUser() }
                 if (resume.staleRefresh && !offline && playbacks.active.value == null && servers.store.state.value.hasConnectedServers) {
                     Log.i(TAG) { "back after a long background: reloading the content" }
-                    scope.launch { servers.libraries.refresh() }
+                    scope.launch { servers.libraries.loadLibraries() }
                     refreshContentTabs()
                 }
                 val prompt = shouldPromptProfileOnResume(

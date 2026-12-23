@@ -93,10 +93,14 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     var episodeAction = EpisodeAction.PLAY
     var fetches = 0
     lateinit var libraries: LibrariesStore
+
+    /** Servers that answer without a library, and those that don't answer. */
+    var empty: Set<ServerId> = emptySet()
+    var failed: Set<ServerId> = emptySet()
     val hidden = HiddenLibrariesStore(prefs, scope = test.backgroundScope)
 
     suspend fun start(): Harness {
-        libraries = loadedLibraries(prefs, test.backgroundScope, events) { fetches++; list }
+        libraries = loadedLibraries(prefs, test.backgroundScope, events, { empty }, { failed }) { fetches++; list }
         return this
     }
 
@@ -213,6 +217,66 @@ class LibrariesScreenStoreTest {
         settle()
         assertEquals(2, h.fetches, "the toolbar refresh reloads the library list while none is selected")
         assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+    }
+
+    @Test
+    fun aRefreshWithALibraryOpenReloadsTheLibraryListToo() = runTest {
+        for (refresh in listOf(LibrariesScreenStore::refresh, LibrariesScreenStore::refreshTab)) {
+            val h = Harness(this, listOf(movies)).start()
+            val screen = h.screen()
+            settle()
+            h.list = listOf(movies, shows)
+            refresh(screen)
+            settle()
+            assertEquals(2, h.fetches)
+            assertEquals(listOf(movies, shows), screen.state.value.libraries)
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+        }
+    }
+
+    @Test
+    fun aSelectedLibraryGoneFromItsServerLeavesTheFirstVisibleOneSelected() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        val screen = h.screen()
+        settle()
+        assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+
+        h.list = listOf(shows)
+        screen.refresh()
+        settle()
+        assertEquals(shows.globalKey, screen.state.value.selected?.globalKey)
+    }
+
+    @Test
+    fun aServersOnlyLibraryClosesOnceTheServerAnswersWithoutItAndNotWhileItDoesNotAnswer() = runTest {
+        val elsewhere = shows.copy(serverId = "server_2")
+        for (others in listOf(emptyList(), listOf(elsewhere))) {
+            val h = Harness(this, listOf(movies) + others).start()
+            val screen = h.screen()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+            val server = setOf(ServerId(movies.serverId!!))
+
+            h.list = others
+            h.failed = server
+            screen.refresh()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+            assertTrue(movies in screen.state.value.libraries)
+
+            // A rebind clears the list, and the server still doesn't answer.
+            h.libraries.clear()
+            h.libraries.loadLibraries()
+            settle()
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+
+            h.failed = emptySet()
+            h.empty = server
+            screen.refresh()
+            settle()
+            assertEquals(others.firstOrNull()?.globalKey, screen.state.value.selected?.globalKey)
+            assertEquals(if (others.isEmpty()) LibrariesLoad.NO_LIBRARIES else LibrariesLoad.CONTENT, screen.state.value.load)
+        }
     }
 
     @Test
@@ -554,7 +618,7 @@ class LibrariesScreenStoreTest {
         assertEquals(hubs + 1, h.backend.hubCalls, "Recommended loads again")
         assertEquals(pages + 1, h.backend.queries.size, "Browse loads again")
         assertTrue(h.backend.collectionRequests.isEmpty(), "a tab never made stays unmade")
-        assertEquals(1, h.fetches, "the library list isn't refetched")
+        assertEquals(2, h.fetches, "the library list loads again too")
         assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
     }
 

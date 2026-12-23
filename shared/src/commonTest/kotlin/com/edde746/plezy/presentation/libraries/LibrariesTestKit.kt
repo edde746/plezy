@@ -152,13 +152,20 @@ class BrowseBackend(serverId: String = "s1", backend: BackendKind = BackendKind.
     }
 }
 
-/** A library list over fixed [libraries], loaded at once. */
-suspend fun loadedLibraries(prefs: LibraryPreferences, scope: CoroutineScope, events: Flow<LibraryChangeEvent>, libraries: () -> List<MediaLibrary>): LibrariesStore {
+/** A library list over fixed [libraries], loaded at once; their servers answer, [empty] ones with none, [failed] ones don't. */
+suspend fun loadedLibraries(
+    prefs: LibraryPreferences,
+    scope: CoroutineScope,
+    events: Flow<LibraryChangeEvent>,
+    empty: () -> Set<ServerId> = { emptySet() },
+    failed: () -> Set<ServerId> = { emptySet() },
+    libraries: () -> List<MediaLibrary>,
+): LibrariesStore {
     val store = LibrariesStore(prefs, scope, events)
     store.initialize(
-        LibrariesFetcher {
+        LibrariesFetcher { _, _ ->
             val list = libraries()
-            LibraryAggregationResult(list, list.mapNotNull { ServerId.tryParse(it.serverId) }.toSet(), emptySet(), emptySet())
+            LibraryAggregationResult(list, list.mapNotNull { ServerId.tryParse(it.serverId) }.toSet() + empty(), emptySet(), failed())
         },
     )
     store.loadLibraries()

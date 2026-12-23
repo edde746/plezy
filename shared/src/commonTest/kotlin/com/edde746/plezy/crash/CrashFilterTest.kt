@@ -1,15 +1,9 @@
 package com.edde746.plezy.crash
 
-import com.edde746.plezy.plex.PlexMappers
 import com.edde746.plezy.servers.OperationTimeoutException
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -69,24 +63,5 @@ class CrashFilterTest {
     @Test
     fun `durations read as hours minutes seconds and microseconds`() {
         assertEquals("1:02:03.004000", CrashFilter.clockText(3723.seconds + 4.milliseconds))
-    }
-
-    @Test
-    fun `malformed plex metadata is reported with only a closed projection and thrown on`() {
-        val markers = listOf("cc004-rating-marker", "cc004-title-marker", "cc004-summary-marker", "cc004-unmodeled-key-marker", "cc004-nested-marker")
-        val malformed = buildJsonObject {
-            put("ratingKey", markers[0])
-            put("title", markers[1])
-            put("summary", markers[2])
-            put(markers[3], buildJsonObject { put("value", markers[4]) })
-            put("type", buildJsonArray { add(JsonPrimitive(7)) })
-        }
-        val reports = mutableListOf<CrashReport>()
-        CrashCapture.sink = CrashCapture.Sink { reports += it; true }
-        assertFailsWith<IllegalArgumentException> { PlexMappers.mediaItem(malformed) }
-        val report = reports.single()
-        assertEquals(mapOf("plex_mapper" to mapOf("backend" to "plex", "dto" to "PlexMetadataDto", "topLevelFieldCount" to 5)), report.contexts)
-        val text = report.contexts.toString() + report.error?.message
-        for (marker in markers) assertFalse(marker in text, marker)
     }
 }

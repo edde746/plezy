@@ -282,7 +282,6 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
     val app = DesktopApp(cli, test, boot, network, startup, instance, window)
     uiThread.execute {
         if (window.closing) return@execute
-        test?.mark("edt")
         app.show()
     }
 }
