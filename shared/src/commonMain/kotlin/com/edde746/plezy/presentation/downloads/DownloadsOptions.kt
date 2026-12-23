@@ -157,17 +157,29 @@ class DownloadsTabOptions(val tab: DownloadsTab, private val prefs: LibraryPrefs
     /** Waits until every choice made so far is stored. */
     suspend fun awaitSaved() = lastSave.join()
 
-    /** Takes the stored choices again (a settings import wrote them), after every choice made so far is stored. */
-    fun readAgain() = save { restore() }
+    /** Shows the stored choices again (a settings import wrote them); a choice made meanwhile is stored first, so it stays. */
+    fun readAgain(): Job = scope.launch {
+        do {
+            val saved = lastSave
+            saved.join()
+            val read = stored()
+            val current = saved === lastSave
+            if (current) mutableState.value = read
+        } while (!current)
+    }
 
     private suspend fun restore() {
+        mutableState.value = stored()
+    }
+
+    private suspend fun stored(): DownloadsOptionsState {
         val grouping = DownloadsGrouping.of(prefs.grouping(sectionId))?.takeIf { it in tab.groupings }
         val stored = prefs.sort(sectionId)
         val sort = stored?.let { s -> sortOptions.firstOrNull { it.key == s.field } }
         val filters = prefs.filters(sectionId, legacyGlobalFallback = false)
             .filter { it.field == DOWNLOAD_FILTER_UNWATCHED || it.field == DOWNLOAD_FILTER_LIBRARY }
-        mutableState.value = mutableState.value.copy(
-            grouping = grouping ?: mutableState.value.grouping,
+        return DownloadsOptionsState(
+            grouping = grouping ?: tab.groupings.first(),
             sort = sort,
             sortDescending = sort != null && stored?.direction == LibrarySortDirection.DESCENDING,
             filters = filters,
