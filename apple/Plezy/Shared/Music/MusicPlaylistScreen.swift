@@ -141,13 +141,7 @@ struct MusicPlaylistScreen: View {
         #if os(macOS)
         .toolbar {
             if state.editable || state.editing {
-                // The window toolbar's trailing end, past Back (macOS 26 lines its items up after Back).
-                if #available(macOS 26, *) {
-                    ToolbarSpacer(.flexible)
-                    ToolbarItem { editToggle(state, store) }
-                } else {
-                    ToolbarItem(placement: .primaryAction) { editToggle(state, store) }
-                }
+                PlaylistEditToolbar(editing: state.editing, id: "music.playlist.edit", onEdit: store.edit(on:))
             }
         }
         #endif
@@ -173,21 +167,10 @@ struct MusicPlaylistScreen: View {
         return nil
     }
 
-    #if os(macOS)
-    private func editToggle(_ state: MusicPlaylistUiState, _ store: MusicPlaylistStore) -> some View {
-        Button(state.editing ? T.shared.common.doneEditing : T.shared.common.edit) { store.edit(on: !state.editing) }
-            // Escape is Done: with no view focused (keyboard navigation off) the page's own Escape (`backAction`)
-            // never runs, and the window's Back would leave the page in Edit mode.
-            .keyboardShortcut(state.editing ? .cancelAction : nil)
-            .accessibilityIdentifier("music.playlist.edit")
-    }
-    #endif
-
     /// A row with Edit mode's handle before it: dragged onto another row (the Mac), or selected for move mode (Apple
     /// TV), the moving row tinted and ringed in the accent.
     private func editableRow(_ row: TrackRowUi, _ state: MusicPlaylistUiState, _ store: MusicPlaylistStore, moving: Int?) -> some View {
         let index = Int(row.index)
-        let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
         return HStack(spacing: 4) {
             if state.editing {
                 #if os(macOS)
@@ -208,18 +191,9 @@ struct MusicPlaylistScreen: View {
         // The row's height for the handle (`MoveModeHandle`), which fills it.
         .fixedSize(horizontal: false, vertical: true)
         #endif
-        .background(moving == index ? Palette.primary.opacity(0.2) : .clear, in: shape)
-        .overlay {
-            if moving == index { shape.strokeBorder(Palette.primary, lineWidth: 2.5) }
-        }
+        .movingRowLook(moving == index, cornerRadius: Radius.medium)
         #if os(macOS)
-        // A row dragged by its handle onto this one takes its place.
-        .dropDestination(for: String.self) { keys, _ in
-            guard state.editing, let key = keys.first, let from = state.rows.firstIndex(where: { $0.key == key }),
-                  from != index else { return false }
-            store.move(from: Int32(from), to: Int32(index))
-            return true
-        }
+        .takesDraggedRow(at: index, of: state.editing ? state.rows.map(\.key) : [], onMove: store.move(from:to:))
         #endif
     }
     #endif

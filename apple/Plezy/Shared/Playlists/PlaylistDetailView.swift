@@ -117,31 +117,17 @@ struct PlaylistDetailView: View {
         }
         #elseif os(macOS)
         if state.editable || state.editing {
-            // The window toolbar's trailing end, past Back (macOS 26 lines its items up after Back).
-            if #available(macOS 26, *) {
-                ToolbarSpacer(.flexible)
-                ToolbarItem { editToggle(state, store) }
-            } else {
-                ToolbarItem(placement: .primaryAction) { editToggle(state, store) }
-            }
+            PlaylistEditToolbar(editing: state.editing, id: "playlist.edit", onEdit: store.edit(on:))
         }
         #endif
     }
     #endif
 
-    #if !os(iOS)
+    #if os(tvOS)
     private func editToggle(_ state: PlaylistDetailState, _ store: PlaylistDetailStore) -> some View {
-        #if os(tvOS)
         EditDoneButton(editing: state.editing, id: "playlist.edit", focus: $focus, focusKey: Self.editKey) {
             setEditing(!state.editing, store)
         }
-        #else
-        Button(state.editing ? T.shared.common.doneEditing : T.shared.common.edit) { store.edit(on: !state.editing) }
-            // Escape is Done: with no view focused (keyboard navigation off) the page's own Escape (`backAction`)
-            // never runs, and the window's Back would leave the page in Edit mode.
-            .keyboardShortcut(state.editing ? .cancelAction : nil)
-            .accessibilityIdentifier("playlist.edit")
-        #endif
     }
     #endif
 
@@ -329,13 +315,7 @@ private struct PlaylistRows: View {
                 ForEach(Array(rows.enumerated()), id: \.element.key) { index, row in
                     rowView(row, index)
                         #if os(macOS)
-                        // A row dragged by its handle onto this one takes its place.
-                        .dropDestination(for: String.self) { keys, _ in
-                            guard editing, let key = keys.first, let from = rows.firstIndex(where: { $0.key == key }),
-                                  from != index else { return false }
-                            store.move(from: Int32(from), to: Int32(index))
-                            return true
-                        }
+                        .takesDraggedRow(at: index, of: editing ? rows.map(\.key) : [], onMove: store.move(from:to:))
                         #endif
                         .id(row.key)
                 }
@@ -384,7 +364,6 @@ private struct PlaylistRowView: View {
 
     var body: some View {
         let unit = dimens.unit
-        let shape = RoundedRectangle(cornerRadius: 12 * unit, style: .continuous)
         HStack(spacing: 8 * unit) {
             #if os(macOS)
             if editing {
@@ -466,10 +445,7 @@ private struct PlaylistRowView: View {
         .fixedSize(horizontal: false, vertical: true)
         #endif
         .padding(8 * unit)
-        .background(moving ? Palette.primary.opacity(0.2) : .clear, in: shape)
-        .overlay {
-            if moving { shape.strokeBorder(Palette.primary, lineWidth: 2.5) }
-        }
+        .movingRowLook(moving, cornerRadius: 12 * unit)
         .padding(.horizontal, 8 * unit)
         .padding(.vertical, 4 * unit)
     }
