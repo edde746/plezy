@@ -99,14 +99,6 @@ open class FakeMediaBackend(
         closed++
     }
 
-    /** The drain each graceful close was given, in order. */
-    val drains = mutableListOf<Duration>()
-
-    override suspend fun closeGracefully(drainTimeout: Duration) {
-        drains += drainTimeout
-        close()
-    }
-
     override fun createLibraryEventChannel(): LibraryEventChannel? = libraryEventChannel()
 
     override suspend fun checkHealth(): HealthStatus = record("checkHealth") { health() }

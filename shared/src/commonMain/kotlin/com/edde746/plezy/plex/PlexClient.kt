@@ -305,11 +305,6 @@ class PlexClient internal constructor(
         http.close()
     }
 
-    override suspend fun closeGracefully(drainTimeout: Duration) {
-        scope.cancel()
-        http.closeGracefully(drainTimeout)
-    }
-
     // Requests.
 
     /** GET with endpoint failover; a status of 400 or more throws. */

@@ -29,7 +29,6 @@ import com.edde746.plezy.model.WatchedRule
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** Items a hub preview asks for. */
@@ -123,9 +122,6 @@ interface MediaBackend {
 
     /** Releases HTTP resources and long-lived state. Idempotent. */
     fun close()
-
-    /** Lets in-flight requests finish for up to [drainTimeout], then [close]s. */
-    suspend fun closeGracefully(drainTimeout: Duration = 2.seconds) = close()
 
     /** A fresh library-change channel the caller owns, or null when the backend has none. */
     fun createLibraryEventChannel(): LibraryEventChannel? = null

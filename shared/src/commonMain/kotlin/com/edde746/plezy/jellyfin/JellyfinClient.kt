@@ -163,11 +163,6 @@ class JellyfinClient(
         core.transport.close()
     }
 
-    override suspend fun closeGracefully(drainTimeout: Duration) {
-        externalIds.close()
-        core.transport.closeGracefully(drainTimeout)
-    }
-
     /**
      * The base URL is read at each connect, so a failover lands on the next reconnect. Emby registers session
      * capabilities first or it never sends `LibraryChanged`.

@@ -552,11 +552,10 @@ class MediaServerHttpClientTest {
         body.writeFully(byteArrayOf(1, 2, 3))
         runCurrent()
 
-        val closing = async { client.closeGracefully(drainTimeout = 100.milliseconds) }
+        client.close()
         runCurrent()
 
         pending.await().failure().assertType(MediaServerHttpErrorType.CANCELLED)
-        closing.await()
     }
 
     @Test
@@ -571,11 +570,10 @@ class MediaServerHttpClientTest {
             // Let the partial chunk reach the file before the abort lands.
             runCurrent()
 
-            val closing = async { client.closeGracefully(drainTimeout = 100.milliseconds) }
+            client.close()
             runCurrent()
 
             pending.await().failure().assertType(MediaServerHttpErrorType.CANCELLED)
-            closing.await()
             assertFalse(SystemFileSystem.exists(target), "a cancelled download must not commit the final file")
             assertFalse(SystemFileSystem.exists(Path("$target.download")), "the partial temp file must be cleaned up")
         }
