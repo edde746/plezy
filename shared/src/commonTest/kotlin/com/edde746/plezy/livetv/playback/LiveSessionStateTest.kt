@@ -119,165 +119,50 @@ class LiveSessionStateTest {
     @Test
     fun aNonZeroSourceBaselineIsSubtractedFromLaterPositions() = runTest {
         val state = LiveSessionState()
-        val generation = state.beginClockOpen(1093)
-        val result = state.clockOpenResult(generation)
-        assertEquals(1093L, state.epochForPosition(52.0))
-        assertTrue(state.bindClockOpen(generation, 7))
-        assertTrue(state.calibrateClockSource(7, 47.0))
-        assertTrue(result.await())
-        assertEquals(1046.0, state.streamStartEpoch)
+        val calibrated = state.beginClockOpen(7, 1093)
+        assertEquals(1093L, state.epochForPosition(52.0), "the target until the first frame")
+        assertTrue(state.calibrateClock(7, 47.0))
+        assertTrue(calibrated.await())
         assertEquals(1098L, state.epochForPosition(52.0))
     }
 
     @Test
-    fun aSupersededSourceCannotCalibrateTheLatestOpen() = runTest {
+    fun aSupersededLoadCannotCalibrateOrFailTheLatestOpen() = runTest {
         val state = LiveSessionState()
-        val first = state.beginClockOpen(1085)
-        val firstResult = state.clockOpenResult(first)
-        val second = state.beginClockOpen(1070)
-        val secondResult = state.clockOpenResult(second)
-        assertFalse(state.bindClockOpen(first, 11))
-        assertTrue(state.bindClockOpen(second, 12))
-        assertFalse(state.calibrateClockSource(11, 52.0))
-        assertTrue(state.calibrateClockSource(12, 40.0))
-        assertFalse(firstResult.await())
-        assertTrue(secondResult.await())
+        val first = state.beginClockOpen(11, 1085)
+        val second = state.beginClockOpen(12, 1070)
+        assertFalse(first.await())
+        assertFalse(state.calibrateClock(11, 52.0))
+        state.failClock(11)
+        assertTrue(state.calibrateClock(12, 40.0))
+        assertTrue(second.await())
         assertEquals(1075L, state.epochForPosition(45.0))
     }
 
     @Test
-    fun readinessThatBeatsTheLoadReplyCalibratesOnBind() = runTest {
+    fun aFailedLoadEndsItsOpen() = runTest {
         val state = LiveSessionState()
-        val generation = state.beginClockOpen(1093)
-        val result = state.clockOpenResult(generation)
-        assertFalse(state.calibrateClockSource(7, 47.0))
-        assertEquals(1093L, state.epochForPosition(52.0))
-        assertTrue(state.bindClockOpen(generation, 7))
-        assertTrue(result.await())
-        assertEquals(1046.0, state.streamStartEpoch)
-        assertEquals(1098L, state.epochForPosition(52.0))
-    }
-
-    @Test
-    fun aFailureThatBeatsTheLoadReplyFailsTheOpenOnBind() = runTest {
-        val state = LiveSessionState()
-        val generation = state.beginClockOpen(1093)
-        val result = state.clockOpenResult(generation)
-        state.failClockSource(7)
-        assertFalse(state.bindClockOpen(generation, 7))
-        assertFalse(result.await())
-        assertNull(state.pendingStreamEpoch)
-        assertFalse(state.calibrateClockSource(7, 47.0))
-    }
-
-    @Test
-    fun aRejectedFirstLoadCannotClaimTheSecondSeeksSource() = runTest {
-        val state = LiveSessionState().apply { streamStartEpoch = 1000.0 }
-        val first = state.beginClockOpen(1085)
-        val firstResult = state.clockOpenResult(first)
-        val second = state.beginClockOpen(1075)
-        val secondResult = state.clockOpenResult(second)
-        state.calibrateClockSource(12, 40.0)
-        state.failClockOpen(first)
-        assertFalse(firstResult.await())
-        assertEquals(1075L, state.epochForPosition(40.0))
-        assertTrue(state.bindClockOpen(second, 12))
-        assertTrue(secondResult.await())
-        assertEquals(1035.0, state.streamStartEpoch)
-        assertEquals(1080L, state.epochForPosition(45.0))
-    }
-
-    @Test
-    fun anUnregisteredOpenIsInvisibleToClockBinding() = runTest {
-        val state = LiveSessionState()
-        val first = state.beginClockOpen(1085)
-        assertTrue(state.bindClockOpen(first, 11))
-        state.calibrateClockSource(11, 10.0)
-        assertEquals(1075.0, state.streamStartEpoch)
-        // An open at the edge registers no clock generation: its source reports and is never claimed.
-        state.calibrateClockSource(12, 3.0)
-        assertEquals(1075.0, state.streamStartEpoch)
-
-        val second = state.beginClockOpen(1070)
-        val secondResult = state.clockOpenResult(second)
-        assertTrue(state.bindClockOpen(second, 13))
-        assertEquals(1070L, state.epochForPosition(5.0))
-        assertTrue(state.calibrateClockSource(13, 40.0))
-        assertTrue(secondResult.await())
-        assertEquals(1030.0, state.streamStartEpoch)
-    }
-
-    @Test
-    fun unclaimedSourceReportsAreBoundedToTheMostRecent() = runTest {
-        val state = LiveSessionState()
-        val generation = state.beginClockOpen(1093)
-        val result = state.clockOpenResult(generation)
-        state.calibrateClockSource(1, 47.0)
-        for (source in 2L..9L) state.calibrateClockSource(source, 0.0)
-        assertTrue(state.bindClockOpen(generation, 1))
-        assertEquals(1093L, state.epochForPosition(52.0))
-        assertTrue(state.calibrateClockSource(1, 47.0))
-        assertTrue(result.await())
-    }
-
-    @Test
-    fun aCalibrationTimeoutKeepsTheTargetUntilLateReadiness() = runTest {
-        val state = LiveSessionState()
-        val generation = state.beginClockOpen(1093)
-        val result = state.clockOpenResult(generation)
-        state.bindClockOpen(generation, 7)
-        state.timeoutClockOpen(generation)
-        assertFalse(result.await())
-        assertEquals(1093L, state.epochForPosition(52.0))
-        assertTrue(state.calibrateClockSource(7, 47.0))
-        assertEquals(1098L, state.epochForPosition(52.0))
-    }
-
-    @Test
-    fun aTimedOutOpenStillBindsWhenItsLoadReplyComesLate() = runTest {
-        val state = LiveSessionState()
-        val generation = state.beginClockOpen(1093)
-        val result = state.clockOpenResult(generation)
-        state.timeoutClockOpen(generation)
-        assertFalse(result.await())
-        state.calibrateClockSource(7, 47.0)
-        assertEquals(1093L, state.epochForPosition(52.0))
-        assertTrue(state.bindClockOpen(generation, 7))
-        assertEquals(1098L, state.epochForPosition(52.0))
-    }
-
-    @Test
-    fun aZeroBasedSourceKeepsTheEpochMapping() = runTest {
-        val state = LiveSessionState()
-        val generation = state.beginClockOpen(1093)
-        val result = state.clockOpenResult(generation)
-        state.bindClockOpen(generation, 7)
-        state.calibrateClockSource(7, 0.0)
-        assertTrue(result.await())
-        assertEquals(1098L, state.epochForPosition(5.0))
+        val calibrated = state.beginClockOpen(7, 1093)
+        state.failClock(7)
+        assertFalse(calibrated.await())
+        assertFalse(state.calibrating)
+        assertFalse(state.calibrateClock(7, 47.0))
     }
 
     @Test
     fun twoBackwardSkipsCompoundFromTheCalibratedSourceClock() = runTest {
         val state = LiveSessionState().apply { streamStartEpoch = 1000.0 }
         var position = 100.0
-        var sourceId = 0L
         val requested = mutableListOf<Long>()
         val accumulator = LiveSeekAccumulator(
             scope = backgroundScope,
             seek = { target ->
                 requested += target
-                val generation = state.beginClockOpen(target)
-                val result = state.clockOpenResult(generation)
-                val source = ++sourceId
-                state.bindClockOpen(generation, source)
-                if (requested.size == 1) {
-                    state.calibrateClockSource(source, 52.0)
-                    position = 57.0
-                } else {
-                    state.calibrateClockSource(source, 40.0)
-                    position = 45.0
-                }
+                val load = requested.size.toLong()
+                val result = state.beginClockOpen(load, target)
+                val firstFrame = if (load == 1L) 52.0 else 40.0
+                state.calibrateClock(load, firstFrame)
+                position = firstFrame + 5
                 result.await()
             },
             currentEpoch = { state.epochForPosition(position) },
@@ -317,15 +202,12 @@ class LiveSessionStateTest {
     }
 
     @Test
-    fun aHeartbeatSentBeforeAReopenCannotAnchorTheReplacementStream() = runTest {
+    fun aHeartbeatSentBeforeAReopenCannotAnchorTheReplacementStream() {
         val state = LiveSessionState().apply { streamStartEpoch = 1040.0 }
         val stale = state.streamGeneration
         state.streamGeneration++
-        val generation = state.beginClockOpen(990)
-        val result = state.clockOpenResult(generation)
-        state.bindClockOpen(generation, 3)
-        state.calibrateClockSource(3, 0.0)
-        assertTrue(result.await())
+        state.beginClockOpen(3, 990)
+        assertTrue(state.calibrateClock(3, 0.0))
         assertFalse(state.adoptPlaybackStreamOrigin(CaptureBuffer(1027.5, 0.0, 60.0), stale))
         assertEquals(990L, state.epochForPosition(0.0))
     }
@@ -333,7 +215,7 @@ class LiveSessionStateTest {
     @Test
     fun aHeartbeatCannotReanchorWhileAnOpenCalibrates() {
         val state = LiveSessionState().apply { streamStartEpoch = 1040.0 }
-        state.beginClockOpen(990)
+        state.beginClockOpen(3, 990)
         assertFalse(state.adoptPlaybackStreamOrigin(CaptureBuffer(1027.5, 0.0, 60.0), state.streamGeneration))
         assertEquals(990L, state.epochForPosition(5.0))
     }

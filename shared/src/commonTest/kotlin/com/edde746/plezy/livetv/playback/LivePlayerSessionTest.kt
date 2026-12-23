@@ -701,6 +701,60 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aReopenThatShowsItsFirstFrameLateStillSetsTheClock() = runTest {
+        val rig = Rig(this)
+        rig.sessions["ch-1"] = rig.fake("ch-1", CaptureBuffer(NOW - 600.0, 0.0, 600.0))
+        rig.session
+        rig.engine.open(0.0)
+        runCurrent()
+        rig.session.seekLive(120.0)
+        rig.advance(30.seconds)
+        rig.engine.open(0.0)
+        rig.engine.play(5.0)
+        runCurrent()
+        val behind = assertNotNull(rig.session.info.value.liveWindow).behind(5.0)
+        assertTrue(behind in 144.0..146.0, "2 min behind, the 30 s it took and the 5 s it played since: $behind")
+    }
+
+    @Test
+    fun aHeartbeatAnsweredAfterAZapDoesntBringTheOldChannelsWindow() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val old = rig.sessions.getValue("ch-1").apply { holdReports = true }
+        rig.advance(3.seconds)
+        rig.session.playNextEpisode()
+        runCurrent()
+        old.completeReport(0, LiveTimelineUpdate(captureBuffer = CaptureBuffer(NOW - 300.0, 0.0, 300.0)))
+        runCurrent()
+        assertEquals(LiveTimelineState.STOPPED, old.states.last())
+        old.completeReport(1, LiveTimelineUpdate(captureBuffer = CaptureBuffer(NOW - 300.0, 0.0, 300.0)))
+        runCurrent()
+        assertEquals("ch-2", rig.session.playing.channel.key)
+        assertNull(rig.session.info.value.liveWindow)
+    }
+
+    @Test
+    fun aRecoveryThatGetsNoStreamReleasesAFreshTuneAndKeepsTheOnePlaying() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val tuned = rig.sessions.getValue("ch-1")
+        val fresh = rig.fake("ch-1-recovered").apply { url = { _, _ -> null } }
+        tuned.recovered = { _, _ -> fresh }
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertNotNull(rig.session.info.value.failure)
+        assertEquals(1, fresh.discarded)
+
+        tuned.recovered = { _, _ -> tuned }
+        tuned.url = { _, _ -> null }
+        rig.session.retry()
+        runCurrent()
+        assertNotNull(rig.session.info.value.failure)
+        assertEquals(0, tuned.discarded)
+        assertFalse(LiveTimelineState.STOPPED in tuned.states)
+    }
+
+    @Test
     fun aHeartbeatsCaptureBufferBringsTheWindow() = runTest {
         val rig = Rig(this)
         rig.session
