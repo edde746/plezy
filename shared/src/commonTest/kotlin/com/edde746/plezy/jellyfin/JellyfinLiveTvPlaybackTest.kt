@@ -250,6 +250,152 @@ class JellyfinLiveTvPlaybackTest {
         }
     }
 
+    /**
+     * A server that opens every tune under one live stream id and counts the openings: a close lets one go, and so does
+     * a stop report that names the stream once a start report did. [closeStatuses] answer the closes in turn, then 204.
+     */
+    private inner class SharedStream(vararg closeStatuses: Int) {
+        var open = 0
+        var transcodeGate: CompletableDeferred<Unit>? = null
+        private val statuses = closeStatuses.toMutableList()
+        private var played = false
+        val server = JellyfinTestServer { request ->
+            val names = request.body.contains("live-1")
+            when {
+                request.path.endsWith("/PlaybackInfo") -> {
+                    val direct = request.json()["EnableDirectPlay"] == JsonPrimitive(true)
+                    if (!direct) transcodeGate?.await()
+                    open++
+                    return@JellyfinTestServer negotiation(if (direct) directPlaySource else hlsSource)
+                }
+                request.path == "/LiveStreams/Close" -> {
+                    val status = statuses.removeFirstOrNull() ?: 204
+                    if (status != 204) return@JellyfinTestServer FakeResponse(status = status)
+                    open--
+                }
+                request.path == "/Sessions/Playing" && names -> played = true
+                request.path == "/Sessions/Playing/Stopped" && names && played -> {
+                    played = false
+                    open--
+                }
+            }
+            FakeResponse(status = 204, body = "")
+        }
+    }
+
+    @Test fun aRecoveryUnderTheSameStreamIdReleasesTheOldOpeningOnceAndFirst() = runTest {
+        for (dialect in MediaBrowserDialect.entries) {
+            val shared = SharedStream()
+            val session = assertNotNull(shared.server.liveTv(this, dialect).startPlayback("channel-1"))
+            heartbeat(shared.server, session)
+            val recovered = assertNotNull(session.recover(directStream = false, directStreamAudio = true))
+            assertEquals(
+                listOf("/Items/channel-1/PlaybackInfo", "/Sessions/Playing", "/LiveStreams/Close", "/Items/channel-1/PlaybackInfo"),
+                shared.server.requests.map { it.path },
+            )
+            session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0)
+            runCurrent()
+            assertEquals(1, shared.open, "the replacement plays on")
+
+            heartbeat(shared.server, recovered)
+            recovered.reportTimeline(LiveTimelineState.STOPPED, 1000, 0)
+            runCurrent()
+            assertEquals(0, shared.open)
+        }
+    }
+
+    @Test fun aFailedCloseIsMadeUpForWhenTheReplacementEnds() = runTest {
+        for (stopped in listOf(true, false)) {
+            val shared = SharedStream(500)
+            val session = assertNotNull(shared.server.liveTv(this).startPlayback("channel-1"))
+            heartbeat(shared.server, session)
+            val recovered = assertNotNull(session.recover(directStream = false, directStreamAudio = true))
+            session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0)
+            heartbeat(shared.server, recovered)
+            runCurrent()
+            assertEquals(2, shared.open, "a close now could end the replacement")
+
+            if (stopped) recovered.reportTimeline(LiveTimelineState.STOPPED, 1000, 0) else recovered.discard()
+            runCurrent()
+            assertEquals(0, shared.open)
+        }
+    }
+
+    @Test fun aSessionStoppedDuringItsRecoveryMakesUpForItsFailedCloseOnce() = runTest {
+        val shared = SharedStream(500)
+        val gate = CompletableDeferred<Unit>().also { shared.transcodeGate = it }
+        val session = assertNotNull(shared.server.liveTv(this).startPlayback("channel-1"))
+        heartbeat(shared.server, session)
+        val recovery = async { session.recover(directStream = false, directStreamAudio = true) }
+        runCurrent()
+        session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0)
+        runCurrent()
+        assertEquals(0, shared.open)
+
+        gate.complete(Unit)
+        assertNotNull(recovery.await()).discard()
+        runCurrent()
+        assertEquals(0, shared.open, "each opening is released once")
+    }
+
+    @Test fun aFailedCloseIsSentAgainAtOnceWhenTheReplacementHasAnotherId() = runTest {
+        var opened = 0
+        var closes = 0
+        val server = JellyfinTestServer { request ->
+            when {
+                request.path.endsWith("/PlaybackInfo") -> negotiation(if (opened++ == 0) directPlaySource else hlsSource.replace("live-1", "live-2"))
+                request.path == "/LiveStreams/Close" && closes++ == 0 -> FakeResponse(status = 500)
+                else -> FakeResponse(status = 204, body = "")
+            }
+        }
+        val session = assertNotNull(server.liveTv(this).startPlayback("channel-1"))
+        assertNotNull(session.recover(directStream = false, directStreamAudio = true))
+        session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0)
+        runCurrent()
+        assertEquals(listOf("live-1", "live-1"), server.closes().map { it.query["liveStreamId"] })
+    }
+
+    @Test fun aRecoveryTriedAgainClosesTheStreamOnlyOnce() = runTest {
+        val server = server(negotiation(directPlaySource), FakeResponse(status = 500), negotiation(hlsSource))
+        val session = assertNotNull(server.liveTv(this).startPlayback("channel-1"))
+        assertNull(session.recover(directStream = false, directStreamAudio = true))
+        assertNotNull(session.recover(directStream = false, directStreamAudio = true))
+        session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0)
+        runCurrent()
+        assertEquals(1, server.closes().size)
+    }
+
+    @Test fun aRecoveryTriedAgainAfterItsReplacementWasDiscardedReleasesEachOpeningOnce() = runTest {
+        for (closeStatuses in listOf(intArrayOf(), intArrayOf(500))) {
+            val shared = SharedStream(*closeStatuses)
+            val session = assertNotNull(shared.server.liveTv(this).startPlayback("channel-1"))
+            heartbeat(shared.server, session)
+            assertNotNull(session.recover(directStream = false, directStreamAudio = true)).discard()
+            runCurrent()
+            assertEquals(0, shared.open)
+
+            assertNotNull(session.recover(directStream = false, directStreamAudio = true))
+            session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0)
+            runCurrent()
+            assertEquals(1, shared.open)
+        }
+    }
+
+    @Test fun aServerThatNeverAnswersTheCloseHoldsARecoveryNoLongerThanATune() = runTest {
+        val server = JellyfinTestServer(StandardTestDispatcher(testScheduler)) { request ->
+            if (request.path.endsWith("/PlaybackInfo") && request.json()["EnableDirectPlay"] == JsonPrimitive(true)) negotiation(directPlaySource) else awaitCancellation()
+        }
+        val session = assertNotNull(server.liveTv(backgroundScope).startPlayback("channel-1"))
+        val recovery = async { session.recover(directStream = false, directStreamAudio = true) }
+        advanceTimeBy(11.seconds)
+        runCurrent()
+        assertEquals(2, server.negotiations().size, "asked for the transcode anyway")
+        advanceTimeBy(MediaServerTimeouts.TUNE - 11.seconds)
+        runCurrent()
+        assertTrue(recovery.isCompleted)
+        assertNull(recovery.await())
+    }
+
     // Emby live needs MPEG-TS; Jellyfin keeps fMP4 first and TS as the fallback for TS-only tuners.
     @Test fun liveNegotiationsOfferTheDialectsHlsContainers() = runTest {
         fun containers(request: RecordedRequest) = request.json()["DeviceProfile"]!!.jsonObject["TranscodingProfiles"]!!.jsonArray
@@ -363,12 +509,45 @@ class JellyfinLiveTvPlaybackTest {
         )
     }
 
+    // Jellyfin's stop report only closes a stream a start report named.
+    @Test fun aSessionStoppedBeforeItsFirstHeartbeatClosesItsStreamOnce() = runTest {
+        for (dialect in MediaBrowserDialect.entries) {
+            val shared = SharedStream()
+            val session = assertNotNull(shared.server.liveTv(this, dialect).startPlayback("channel-1"))
+            repeat(2) { session.reportTimeline(LiveTimelineState.STOPPED, 1000, 0) }
+            runCurrent()
+            assertEquals(0, shared.open)
+            assertEquals(listOf("/Items/channel-1/PlaybackInfo", "/Sessions/Playing/Stopped", "/LiveStreams/Close"), shared.server.requests.map { it.path })
+            assertNull(shared.server.single("/Sessions/Playing/Stopped").json()["LiveStreamId"], "the close alone names the stream")
+        }
+    }
+
+    @Test fun aStopEndsOnlyOnceTheStreamItClosesIsClosedOrTheServerStaysSilent() = runTest {
+        for (answers in listOf(true, false)) {
+            val gate = CompletableDeferred<Unit>()
+            val server = JellyfinTestServer(StandardTestDispatcher(testScheduler)) { request ->
+                if (request.path.endsWith("/PlaybackInfo")) return@JellyfinTestServer negotiation(directPlaySource)
+                if (request.path == "/LiveStreams/Close") gate.await()
+                FakeResponse(status = 204, body = "")
+            }
+            val session = assertNotNull(server.liveTv(backgroundScope).startPlayback("channel-1"))
+            val stop = async { session.reportTimeline(LiveTimelineState.STOPPED, 0, 0) }
+            advanceTimeBy(9.seconds)
+            runCurrent()
+            assertEquals(1, server.closes().size)
+            assertFalse(stop.isCompleted)
+            if (answers) gate.complete(Unit) else advanceTimeBy(1.seconds)
+            runCurrent()
+            assertTrue(stop.isCompleted)
+        }
+    }
+
     @Test fun aStopBeforeTheFirstHeartbeatCarriesTheNegotiatedIdentity() = runTest {
         val server = JellyfinTestServer { FakeResponse(status = 204, body = "") }
         tracker(server, playMethod = null).report("channel-1", LiveTimelineState.STOPPED, Duration.ZERO, Duration.ZERO)
         val stop = server.requests.single()
         assertEquals("/Sessions/Playing/Stopped", stop.path)
-        assertEquals(listOf("channel-1", "live-session-1", "source-1", "live-stream-1"), listOf("ItemId", "PlaySessionId", "MediaSourceId", "LiveStreamId").map { stop.json().text(it) })
+        assertEquals(listOf("channel-1", "live-session-1", "source-1"), listOf("ItemId", "PlaySessionId", "MediaSourceId").map { stop.json().text(it) })
     }
 
     @Test fun progressFollowsTheStartAndFailuresAreSwallowedAndRetried() = runTest {
@@ -429,5 +608,6 @@ class JellyfinLiveTvPlaybackTest {
         mediaSourceId = "source-1",
         liveStreamId = "live-stream-1",
         playMethod = playMethod,
+        closeStream = {},
     )
 }

@@ -20,8 +20,12 @@ import com.edde746.plezy.servers.OperationTimeoutException
 import com.edde746.plezy.servers.timeoutReleasingLate
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration
 import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -163,13 +167,18 @@ internal class JellyfinLiveTvSupport(
      * will only remux, HDHomeRun among them). Direct ones play the server-proxied static stream. Neither: the live
      * stream the negotiation opened is closed and the result is null.
      *
-     * The caller waits [MediaServerTimeouts.TUNE]; the request runs on to its transport budget, and a late answer's
+     * The caller waits [timeLimit]; the request runs on to its transport budget, and a late answer's
      * live stream is closed, since the server opened the tuner whether or not anyone still listens.
      */
-    internal suspend fun resolveStream(channelKey: String, quality: TranscodeQualityPreset, forceTranscode: Boolean): LiveStreamResolution? {
+    internal suspend fun resolveStream(
+        channelKey: String,
+        quality: TranscodeQualityPreset,
+        forceTranscode: Boolean,
+        timeLimit: Duration = MediaServerTimeouts.TUNE,
+    ): LiveStreamResolution? {
         val wantsDirect = !forceTranscode
         val info = try {
-            timeoutReleasingLate(MediaServerTimeouts.TUNE, "$productName Live TV tune", scope, ::releaseLateNegotiation) {
+            timeoutReleasingLate(timeLimit, "$productName Live TV tune", scope, ::releaseLateNegotiation) {
                 playback.getPlaybackInfo(
                     channelKey,
                     // An omitted ceiling reads as 8 Mbps server-side; Original asks for the 100 Mbps negotiation ceiling.
@@ -238,19 +247,28 @@ internal class JellyfinLiveTvSupport(
         resolution.liveStreamId?.let { closeLiveStream(it) }
     }
 
-    internal fun closeLiveStreamLater(liveStreamId: String) {
-        scope.launch { closeLiveStream(liveStreamId) }
+    /** Whether the server closed it, once it answers. */
+    internal fun closeLiveStreamLater(liveStreamId: String): Deferred<Boolean> = scope.async { closeLiveStream(liveStreamId) }
+
+    /** Closes [liveStreamId] once more when [close] turns out to have failed. */
+    internal fun closeAgainIfFailed(liveStreamId: String, close: Deferred<Boolean>): Job = scope.launch {
+        if (!close.await()) closeLiveStream(liveStreamId)
     }
 
-    /** Best effort: a failure leaves the stream to the server's own reclaim. Queues behind opens, hence the tune budget. */
-    private suspend fun closeLiveStream(liveStreamId: String) {
-        try {
+    /**
+     * Best effort, whether it worked: a failure leaves the stream to the server's own reclaim. Queues behind opens,
+     * hence the tune budget.
+     */
+    private suspend fun closeLiveStream(liveStreamId: String): Boolean {
+        return try {
             val route = JellyfinLiveTvRoutes.closeLiveStream(liveStreamId)
             core.post(route.path, route.query, timeoutMillis = MediaServerTimeouts.TUNE_TRANSPORT.inWholeMilliseconds).throwIfError()
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Failed to close a $productName live stream" }
+            false
         }
     }
 
