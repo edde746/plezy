@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "在剧集卡片上显示季和集编号",
     "showSeasonPostersOnTabs": "在选项卡上显示季海报",
     "showSeasonPostersOnTabsDescription": "在每季标签上方显示该季海报",
-    "tvFullCardLayout": "完整电视卡片",
-    "tvFullCardLayoutDescription": "使用仅显示图片的电视卡片，并在图片上叠加演员姓名",
     "visualEffects": "视觉效果",
     "visualEffectsAuto": "自动",
     "visualEffectsAutoDescription": "在性能较低的设备上自动减少效果",

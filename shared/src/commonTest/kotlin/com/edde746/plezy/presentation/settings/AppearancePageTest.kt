@@ -55,13 +55,13 @@ class AppearancePageTest {
     fun rowsFollowTheLayout() = runTest {
         val tv = settingsFixture(SettingsPlatform(os = "Android", isTv = true, formFactor = FormFactor.TV)).page(SettingsPageId.APPEARANCE)
         runCurrent()
-        for (id in listOf(Appearance.TV_FULL_CARDS, Appearance.GRID_SPACING, Appearance.APP_ICON, Appearance.VISUAL_EFFECTS)) assertTrue(tv.has(id), id)
-        // No TV UI draws the corner spotlight backdrop: the stored setting has no row.
-        for (id in listOf(Appearance.SHOW_SEASON_POSTERS, Appearance.SHOW_NAV_BAR_LABELS, AppSettings.focusGlow.key, AppSettings.tvCornerSpotlightBackdrop.key)) assertFalse(tv.has(id), id)
+        for (id in listOf(Appearance.GRID_SPACING, Appearance.APP_ICON, Appearance.VISUAL_EFFECTS)) assertTrue(tv.has(id), id)
+        // No UI draws the full-card layout or the corner spotlight backdrop: the stored settings have no row.
+        for (id in listOf(Appearance.SHOW_SEASON_POSTERS, Appearance.SHOW_NAV_BAR_LABELS, AppSettings.focusGlow.key, AppSettings.tvFullCardLayout.key, AppSettings.tvCornerSpotlightBackdrop.key)) assertFalse(tv.has(id), id)
 
         val desktop = settingsFixture().page(SettingsPageId.APPEARANCE)
         runCurrent()
-        for (id in listOf(Appearance.APP_ICON, Appearance.VISUAL_EFFECTS, Appearance.TV_FULL_CARDS, Appearance.SHOW_EXPLORE_TAB)) assertFalse(desktop.has(id), id)
+        for (id in listOf(Appearance.APP_ICON, Appearance.VISUAL_EFFECTS, Appearance.SHOW_EXPLORE_TAB)) assertFalse(desktop.has(id), id)
         assertTrue(desktop.has(Appearance.GROUP_LIBRARIES_BY_SERVER))
     }
 

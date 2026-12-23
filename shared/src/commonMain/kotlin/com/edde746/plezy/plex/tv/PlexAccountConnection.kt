@@ -22,7 +22,7 @@ import kotlinx.serialization.json.put
  */
 data class PlexAccountConnection(
     override val id: String,
-    override val accountToken: String,
+    val accountToken: String,
     override val clientIdentifier: String,
     /** Username, else email, else "Plex". */
     val accountLabel: String = "Plex",
@@ -71,6 +71,12 @@ data class PlexAccountConnection(
             )
     }
 }
+
+/**
+ * Whether plex.tv user [userUuid] owns the account connection [accountId] (`plex.<account uuid>`). False when the
+ * connection is keyed by its client identifier: who owns it isn't known.
+ */
+fun ownsPlexAccount(accountId: String, userUuid: String): Boolean = accountId == "plex.$userUuid"
 
 /** A freshly built account connection and the plex.tv identity it was built from (empty when unknown). */
 data class PlexAccountBuild(

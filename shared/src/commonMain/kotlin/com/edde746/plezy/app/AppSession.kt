@@ -209,6 +209,7 @@ import com.edde746.plezy.supporter.entitlementCache
 import com.edde746.plezy.data.settings.DeviceSetting
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -326,6 +327,18 @@ class AppSession(
      */
     private val downloadedItems: OfflineWatchDownloads =
         if (platformDownloads == null) NothingDownloaded else DownloadOfflineWatchItems(graph.data.downloadLibrary) { checkNotNull(downloads).controller }
+
+    private val mutablePrimed = MutableStateFlow(true)
+
+    /**
+     * The start is over and the main screen shows (set by [RootSession] as it shows the main screen; a development
+     * session is primed from the start): links and returns from the background act only then.
+     */
+    internal var primed: Boolean
+        get() = mutablePrimed.value
+        set(value) {
+            mutablePrimed.value = value
+        }
 
     /**
      * The `plezy://` links the app is handed ([AppLinks]); one handed over before the profiles start (those it was opened
@@ -988,9 +1001,11 @@ class AppSession(
     /**
      * Plays [request] in the player ([Route.Player]): the playback before it ends, and a play of what already plays
      * only shows the player ([PlaybackController]). A Watch Together host's play opens paused, for the room to start.
-     * While this device casts, the cast target plays it instead ([castSender]).
+     * While this device casts, the cast target plays it instead ([castSender]). A link still looking for its title
+     * no longer plays.
      */
     fun play(request: PlayRequest) {
+        links.cancel()
         if (cast.takes(request)) return
         playbacks.play(watch.roomOwned(request))
     }
@@ -1041,6 +1056,8 @@ class AppSession(
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
             stopPlayback = ::stopVideo,
             screensFor = ::awaitScreensFor,
+            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it == Route.ProfilePicker(required = true) } },
+            enteredChanges = merge(mutablePrimed, navigator.backStack),
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
         )
@@ -1623,7 +1640,8 @@ class AppSession(
                     play(PlayRequest.Item(ServerId(item.serverId!!), item.id, item, offline = resolution.offline, showPlay = resolution.showPlay))
                 }
                 // The queue reports its own failures, as a shuffle from the show's page does.
-                is PlayLinkResolution.Shuffle -> playQueues.launchShuffledShow(resolution.item).await().message?.let(links::report)
+                is PlayLinkResolution.Shuffle ->
+                    coroutineScope { playQueues.launchShuffledShow(resolution.item, this).await() }.message?.let(links::report)
             }
             // Replaces whatever plays, as tuning from the guide does.
             is DeepLink.Live -> when (val result = link.channelLink.resolve(servers.store, isOffline = offline)) {
@@ -1774,12 +1792,8 @@ class AppSession(
     val metadata: MetadataEditing = MetadataEditing(
         deps = MetadataEditDeps(
             client = servers.manager::client,
-            recentTags = { serverId, fieldId ->
-                profiles.active.value?.id?.ifEmpty { null }?.let { recentTags.recentTags(it, serverId, fieldId) }.orEmpty()
-            },
-            addRecentTags = { tags, serverId, fieldId ->
-                profiles.active.value?.id?.ifEmpty { null }?.let { recentTags.addRecentTags(tags, it, serverId, fieldId) }
-            },
+            recentTags = recentTags::recentTags,
+            addRecentTags = recentTags::addRecentTags,
             notify = ::notify,
             close = { navigator.pop(it) },
             edited = { serverId, itemId -> metadata.onEdited(serverId, itemId) },
@@ -1838,12 +1852,12 @@ class AppSession(
         seerr.close()
     }
 
-    /** The active profile's Plex identity and token, the Home user's own when it holds one. */
+    /** The active profile's Plex identity and token ([resolveActivePlexToken]); null when it holds none it may use. */
     private suspend fun activePlexToken(): ActivePlexToken? {
         val active = profiles.active.value
         val bindings = active?.let { servers.bindings.listForProfile(it.id) }.orEmpty()
         val identity = resolveActivePlexIdentity(active, bindings, servers.connections.list()) ?: return null
-        return resolveActivePlexToken(identity, active, bindings, allowAccountTokenForHomeUser = true)?.takeIf { it.token.isNotEmpty() }
+        return resolveActivePlexToken(identity, active, bindings)?.takeIf { it.token.isNotEmpty() }
     }
 
     private suspend fun plexDiscoverSession(): PlexDiscoverSession? {
@@ -1994,12 +2008,6 @@ class AppSession(
 
         override fun notifyError(text: String) = notify(text, isError = true)
     }
-
-    /**
-     * The start is over and the main screen shows (set by [RootSession] as it shows the main screen; a development
-     * session is primed from the start): returns from the background act only then.
-     */
-    internal var primed = true
 
     private val resumeGate = ResumeGate(graph.timeSource)
 

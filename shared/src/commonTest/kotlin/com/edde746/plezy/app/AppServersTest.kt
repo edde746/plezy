@@ -51,6 +51,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -473,6 +474,8 @@ class AppServersTest {
             plexCatalog = { plex },
             stopPlayback = {},
             screensFor = {},
+            entered = { true },
+            enteredChanges = emptyFlow<Unit>(),
             launch = { link, resolver -> resolved.complete(resolver.resolve(link as DeepLink.Play)) },
             externalPlayerReturn = {},
         )

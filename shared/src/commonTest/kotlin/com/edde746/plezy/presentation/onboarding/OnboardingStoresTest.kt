@@ -26,8 +26,13 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -958,6 +963,27 @@ class ProfileDetailStoreTest {
     }
 
     @Test
+    fun `removing a connection of the active profile binds its other servers again once`() = profileTest { h ->
+        h.services.start()
+        val kids = h.services.createLocalProfile("Kids")
+        for (jf in listOf(jellyfin("user-a", "jf-a"), jellyfin("user-b", "jf-b"))) {
+            h.store(jf)
+            h.bindings.upsert(ProfileConnection(kids.id, jf.id, jf.accessToken, jf.userId))
+        }
+        h.services.switchProfile(kids) { _, _ -> null }
+        val store = detail(h, kids)
+        var binds = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            h.services.bindState.map { it.binding }.distinctUntilChanged().drop(1).collect { if (it) binds++ }
+        }
+
+        store.remove("jf-b/user-b")
+        store.confirm()
+        advanceTimeBy(5_000)
+        assertEquals(1, binds)
+    }
+
+    @Test
     fun `a connection removal that fails says so and keeps the connection`() = profileTest { h ->
         h.services.start()
         val kids = h.services.createLocalProfile("Kids")
@@ -1007,5 +1033,34 @@ class ProfileDetailStoreTest {
         val stored = h.stored(kids.id)
         assertEquals("Children", stored.displayName)
         assertNull(stored.pinHash)
+    }
+}
+
+class BorrowStoreTest {
+    @Test
+    fun `a borrow that is not stored says so and can be tried again`() = profileTest { h ->
+        h.services.start()
+        val source = h.services.createLocalProfile("Source")
+        val target = h.services.createLocalProfile("Target")
+        val jf = jellyfin()
+        h.store(jf)
+        h.bindings.upsert(ProfileConnection(source.id, jf.id, jf.accessToken, jf.userId))
+        advanceTimeBy(5_000)
+        val host = FakeHost()
+        val store = BorrowStore(Route.BorrowConnection(target.id), h.services, PinPrompter(), host, backgroundScope)
+        advanceTimeBy(5_000)
+
+        h.data.driver.execute(null, "CREATE TRIGGER refuse_binding BEFORE INSERT ON profile_connections BEGIN SELECT RAISE(ABORT, 'refused'); END", 0)
+        store.borrow(0)
+        advanceTimeBy(5_000)
+        assertFalse(store.state.value.busy)
+        assertEquals(T.profiles.borrowFailed, store.state.value.message)
+        assertTrue(h.bindings.listForProfile(target.id).isEmpty())
+
+        h.data.driver.execute(null, "DROP TRIGGER refuse_binding", 0)
+        store.borrow(0)
+        advanceTimeBy(5_000)
+        assertEquals(listOf(jf.id), h.bindings.listForProfile(target.id).map { it.connectionId })
+        assertEquals(1, host.added.size)
     }
 }

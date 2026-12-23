@@ -105,6 +105,8 @@ class SettingsBackupTest {
             "seek_time_small" to "42",
             "volume" to "75.5",
             "subtitle_text_color" to str("#FF00FF"),
+            // Read by no UI, but a settings file carries it.
+            "tv_full_card_layout" to "true",
         )
         seedProfile("alice", "hidden_libraries" to """["server-a:hidden"]""", "library_order" to """["movies","shows"]""")
         seedProfile("bob", "hidden_libraries" to """["private-hidden"]""", "library_order" to """["private-order"]""")
@@ -116,6 +118,7 @@ class SettingsBackupTest {
         assertEquals(entry("int", 42), prefs["seek_time_small"])
         assertEquals(entry("double", 75.5), prefs["volume"])
         assertEquals(entry("string", "#FF00FF"), prefs["subtitle_text_color"])
+        assertEquals(entry("bool", true), prefs["tv_full_card_layout"])
         assertEquals(entry("string", """["server-a:hidden"]"""), prefs["hidden_libraries"])
         assertEquals(entry("string", """["movies","shows"]"""), prefs["library_order"])
         assertFalse(file.toString().contains("private-hidden"))

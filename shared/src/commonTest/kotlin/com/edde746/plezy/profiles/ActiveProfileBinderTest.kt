@@ -235,6 +235,22 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun `a server that still answers after plex tv refused the profile never acts as the owner of the account`() = profileTest { h ->
+        h.plexTv = { jsonResponse("""{"errors":[]}""", 401) }
+        h.activePlexHome(servers = listOf(plexServer(accessToken = "home-user-token"), plexServer("srv-2", accessToken = "owner-server-token")))
+        assertTrue(h.startAndSettle())
+        eventually { h.manager.authErrorServerIds == setOf(srv1, ServerId("srv-2")) }
+
+        h.manager.checkServerHealth()
+        h.manager.reconnectOfflineServers()
+
+        assertEquals(setOf(srv1), h.plex.clients.keys)
+        val client = h.plex.clients.getValue(srv1)
+        assertEquals("home-user-token", client.token)
+        assertEquals("home-user-token", client.plexTvUser?.token)
+    }
+
+    @Test
     fun aKeptTokenListingNoServerIsMintedAgain() = profileTest { h ->
         var resourceCalls = 0
         h.plexTv = { request ->

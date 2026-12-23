@@ -1056,18 +1056,17 @@ struct DetailCastCard: View {
     }
 }
 
-/// The extras ("Extras") as a shelf of cards (`caption` as theirs): each plays; its menu (a long press, a right click,
+/// The extras ("Extras") as a shelf of cards: each plays; its menu (a long press, a right click,
 /// a held Select) is the extra's shared menu where it has one (online).
 struct DetailExtrasRow: View {
     let extras: [MediaCardUi]
     let store: MediaDetailStore
     let menu: MediaMenu
-    var caption = true
 
     var body: some View {
         ShelfRow(title: T.shared.discover.extras, items: extras, id: \.id) { card in
             PosterCard(
-                card: card, shape: card.shape, caption: caption, onOpen: { store.playExtra(cardId: card.id) },
+                card: card, shape: card.shape, onOpen: { store.playExtra(cardId: card.id) },
                 onMenu: store.extraItem(cardId: card.id).map { item in
                     { menu.open(item: item, place: store.menuPlace, extras: [], playTrailer: nil, onRow: []) }
                 }

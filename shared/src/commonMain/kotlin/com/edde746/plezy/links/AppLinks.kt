@@ -9,6 +9,7 @@ import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,10 +21,11 @@ import kotlin.time.Duration
  * The running app's `plezy://` links ([com.edde746.plezy.app.AppSession.links]): every platform hands each link it is
  * opened with to [open], and one queue ([DeepLinks]) delivers it.
  *
- * A link waits for a profile session: the active profile, once it is read and bound. A link naming a profile is
- * applied first: at startup the profiles' start activates it ([startupProfile]); later the switch asks for its PIN as
- * the profile picker does ([start]'s `pinPrompt`). What a link can't do (an invalid link, an unknown profile, a title
- * no server has) shows as [message] until the UI dismisses it.
+ * A link waits for a profile session (the active profile, once it is read and bound) and for the main screen, a sign-in
+ * or a required profile choice over first. A link naming a profile is applied first: at startup the profiles' start
+ * activates it ([startupProfile]); later the switch asks for its PIN as the profile picker does ([start]'s `pinPrompt`).
+ * What a link can't do (an invalid link, an unknown profile, a title no server has) shows as [message] until the UI
+ * dismisses it.
  */
 class AppLinks internal constructor(private val scope: CoroutineScope) {
     private val mutableMessage = MutableStateFlow<String?>(null)
@@ -41,6 +43,9 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
     /** Takes a link the OS handed the app. */
     fun open(url: String) = queue.receive(url)
 
+    /** The viewer starts a playback by hand: a link still on its way there no longer plays over it. */
+    internal fun cancel() = queue.cancel()
+
     /** Clears [message] once the UI has shown [shown]. */
     fun dismissMessage(shown: String) {
         mutableMessage.compareAndSet(shown, null)
@@ -52,12 +57,13 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
     internal fun settleStartupProfile(applied: Boolean) = queue.settleStartupProfile(applied)
 
     /**
-     * Starts delivering links in the app over [servers]: profile switches through [servers]' profiles with
-     * [pinPrompt], sessions following the active profile, play links resolved over its servers ([PlayLinkResolver]:
-     * [downloads] for downloaded copies, no wait for a server while [isOffline], the connected Plex catalog
-     * ([plexCatalog]) for a catalogue link's Plex GUID) and handed to [launch] once the screens are the profile's
-     * ([screensFor]), external player returns to [externalPlayerReturn]. A link's profile switch first ends the video
-     * playing ([stopPlayback]), so its last progress report goes out as the profile it played for.
+     * Starts delivering links in the app over [servers]: profile switches through [servers]' profiles with [pinPrompt],
+     * sessions following the active profile, play links resolved over its servers ([PlayLinkResolver]: [downloads] for
+     * downloaded copies, no wait for a server while [isOffline], the connected Plex catalog ([plexCatalog]) for a
+     * catalogue link's Plex GUID) and handed to [launch] once the screens are the profile's ([screensFor]) and the app
+     * is [entered] (read again at each of [enteredChanges]), external player returns to [externalPlayerReturn]. A
+     * link's profile switch first ends the video playing ([stopPlayback]), so its last progress report goes out as the
+     * profile it played for.
      */
     internal fun start(
         servers: AppServers,
@@ -66,23 +72,28 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
         plexCatalog: () -> CatalogSource?,
         stopPlayback: () -> Unit,
         screensFor: suspend (profileId: String) -> Unit,
+        entered: () -> Boolean,
+        enteredChanges: Flow<*>,
         launch: suspend (DeepLink, PlayLinkResolver) -> Unit,
         externalPlayerReturn: suspend (String) -> Unit,
     ) {
         val profiles = servers.profiles
         returnFromExternalPlayer = externalPlayerReturn
         queue.host = object : LinkProfiles {
+            override val entered: Boolean get() = entered()
             override val profiles: List<Profile> get() = profiles.profiles.value
             override val activeProfileId: String? get() = profiles.active.value?.id
 
-            override suspend fun switchTo(profile: Profile): Boolean {
+            override suspend fun switchTo(profile: Profile): ProfileSwitchResult {
                 stopPlayback()
-                val prompt = profiles.pinPrompt ?: { _, _ -> null }
-                return profiles.switchProfile(profile, prompt) == ProfileSwitchResult.SWITCHED
+                return profiles.switchProfile(profile, profiles.pinPrompt ?: { _, _ -> null })
             }
+
+            override val switchCommitted: Boolean get() = profiles.switching.value
 
             override suspend fun awaitScreens(profileId: String) = screensFor(profileId)
         }
+        scope.launch { enteredChanges.collect { queue.pump() } }
         scope.launch {
             var session: LinkSession? = null
             // A profile's session starts once its bind has settled ([ProfileBindState.unsettled] is also true before

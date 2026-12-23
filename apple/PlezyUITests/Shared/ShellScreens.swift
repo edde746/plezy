@@ -291,11 +291,6 @@ final class ShellScreens: PlezyUITestCase {
         shot("tv home tab bar oled")
     }
 
-    func testHomeFullCard() {
-        open("home", screen: "home.screen", settings: ["theme_mode=dark", "tv_full_card_layout=true"])
-        shot("tv home full card dark")
-    }
-
     /// Light: the shortcut chips rest grey and only the focused one turns white.
     func testHomeLight() {
         open("home", screen: "home.screen", settings: ["theme_mode=light"])

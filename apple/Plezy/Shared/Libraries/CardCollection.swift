@@ -26,7 +26,6 @@ struct CardCollection: UIViewRepresentable {
     /// Calls its block with each loaded card and its index (`forEachCard`), not with the slots still loading.
     let forEachCard: (@escaping (Int, MediaCardUi) -> Void) -> Void
     let shape: CardShape_
-    let caption: Bool
     let list: Bool
     let density: Int32
     let cells: GridCells
@@ -270,9 +269,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     }
 
     /// The grid's cards are UIKit cells (`PosterCell`) but those it doesn't draw: a blurred still, a caption with its
-    /// own link, the TV's full-card layout; the list's rows and the blank cards stay hosted.
+    /// own link; the list's rows and the blank cards stay hosted.
     private func drawsPlain(_ card: MediaCardUi?) -> Bool {
-        guard let props, let card, !props.list, props.caption else { return false }
+        guard let props, let card, !props.list else { return false }
         return !card.blurred && card.captionLink == nil
     }
 
@@ -290,7 +289,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         cell.contentConfiguration = UIHostingConfiguration {
             CardCell(
                 card: card, shape: props.shape, cells: props.cells, height: props.list ? nil : props.cardHeight,
-                caption: props.caption, density: props.density, onOpen: props.onOpen, onMenu: props.onMenu
+                density: props.density, onOpen: props.onOpen, onMenu: props.onMenu
             )
             .modifier(environment)
         }
@@ -644,7 +643,7 @@ struct CardPage: View {
                         model: collection, total: cards.count, card: { cards.indices.contains($0) ? cards[$0] : nil }, cardsToken: cardsToken,
                         sameCards: { [cardsToken] in $0 === cardsToken },
                         forEachCard: { each in for (index, card) in cards.enumerated() { each(index, card) } },
-                        shape: shape, caption: true, list: list, density: appearance.libraryDensity, cells: layout, cardHeight: cardHeight,
+                        shape: shape, list: list, density: appearance.libraryDensity, cells: layout, cardHeight: cardHeight,
                         margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing),
                         safeArea: proxy.safeAreaInsets, active: true, tv: appearance.tv, visualEffects: appearance.visualEffects,
                         onVisible: { _, _ in }, onScrolling: { _ in }, onMove: {}, onScrolledUnderTop: nil, onMissing: { _ in },
@@ -664,7 +663,6 @@ private struct LayoutKey: Equatable {
     let cells: GridCells
     let cardHeight: CGFloat
     let list: Bool
-    let caption: Bool
     let density: Int32
     let shape: CardShape_
     let margins: EdgeInsets
@@ -675,7 +673,6 @@ private struct LayoutKey: Equatable {
         cells = props.cells
         cardHeight = props.cardHeight
         list = props.list
-        caption = props.caption
         density = props.density
         shape = props.shape
         margins = props.margins
@@ -743,7 +740,6 @@ private struct CardCell: View {
     let shape: CardShape_
     let cells: GridCells
     let height: CGFloat?
-    let caption: Bool
     let density: Int32
     let onOpen: (MediaCardUi) -> Void
     let onMenu: (MediaCardUi) -> Void
@@ -752,10 +748,9 @@ private struct CardCell: View {
         if let height {
             Group {
                 if let card {
-                    PosterCard(card: card, shape: shape, width: cells.cell, caption: caption, onOpen: { onOpen(card) }, onMenu: { onMenu(card) }, systemMenu: false)
+                    PosterCard(card: card, shape: shape, width: cells.cell, onOpen: { onOpen(card) }, onMenu: { onMenu(card) }, systemMenu: false)
                 } else {
-                    // Clipped where the cards show no caption (the TV's full-card layout), whose room it keeps.
-                    BlankCard(shape: shape, width: cells.cell).frame(height: height, alignment: .top).clipped()
+                    BlankCard(shape: shape, width: cells.cell).frame(height: height, alignment: .top)
                 }
             }
             .frame(width: cells.cell, height: height, alignment: .top)

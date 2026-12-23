@@ -63,7 +63,7 @@ class PlexMatchStore(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Failed to search for matches" }
-                deps.notify(T.errors.searchFailed(localizedErrorReason(e)))
+                deps.notify(T.errors.searchFailed(localizedErrorReason(e)), true)
                 null
             }
             results = found ?: results ?: emptyList()
@@ -89,10 +89,10 @@ class PlexMatchStore(
             mutableState.update { it.copy(applyingGuid = null) }
             render()
             if (success) {
-                deps.notify(T.matchScreen.matchApplied)
+                deps.notify(T.matchScreen.matchApplied, false)
                 deps.close(route)
             } else {
-                deps.notify(T.matchScreen.matchFailed)
+                deps.notify(T.matchScreen.matchFailed, true)
             }
         }
     }

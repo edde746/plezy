@@ -59,8 +59,11 @@ class FakePlexAccount(
     override val accountId: String,
     override val servers: List<PlexServerEntry>,
     override val clientIdentifier: String = "test-client",
-    override val accountToken: String = "account-token",
 ) : PlexAccountServers
+
+/** Binds [account]'s servers to [profileId] as the account itself. */
+suspend fun MultiServerManager.refreshTokensForProfile(account: FakePlexAccount, profileId: String): Set<ServerId> =
+    refreshTokensForProfile(account, profileId, PlexTvUser(account.accountId, "account-token"))
 
 class FakePlexClient(
     serverId: String,

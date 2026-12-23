@@ -49,7 +49,6 @@ interface PlexAccountServers {
     /** This device's identifier on the account's plex.tv device list. */
     val clientIdentifier: String
 
-    val accountToken: String
     val servers: List<PlexServerEntry>
 }
 

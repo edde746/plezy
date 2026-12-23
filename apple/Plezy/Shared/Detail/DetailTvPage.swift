@@ -19,7 +19,6 @@ struct DetailTvPage: View {
     let hero: DetailHeroUi
     let store: MediaDetailStore
     let menu: MediaMenu
-    let appearance: Appearance
     let navigate: (any Route) -> Void
     /// The shared menu (or its question) is up over the app.
     let menuShown: Bool
@@ -289,11 +288,11 @@ struct DetailTvPage: View {
                 DetailCastRow(cast: state.cast, store: store, navigate: navigate)
             }
             if !state.extras.isEmpty {
-                DetailExtrasRow(extras: state.extras, store: store, menu: menu, caption: !appearance.tvFullCardLayout)
+                DetailExtrasRow(extras: state.extras, store: store, menu: menu)
             }
             ForEach(state.related, id: \.id) { hub in
                 HubShelf(
-                    hub: hub, caption: !appearance.tvFullCardLayout,
+                    hub: hub,
                     onOpen: { card in if let route = store.relatedRoute(cardId: card.id) { navigate(route) } },
                     onMenu: { card in
                         if let item = store.relatedItem(cardId: card.id) {

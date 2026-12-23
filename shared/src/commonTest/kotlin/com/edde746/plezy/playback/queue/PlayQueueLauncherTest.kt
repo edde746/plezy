@@ -26,7 +26,11 @@ import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 
 class PlayQueueLauncherTest {
@@ -49,9 +53,10 @@ class PlayQueueLauncherTest {
     private fun TestScope.launcher(
         vararg clients: MediaBackend,
         startsFromBeginning: Boolean = false,
+        readStartsFromBeginning: suspend () -> Boolean = { startsFromBeginning },
         play: suspend (MediaItem, Boolean) -> Unit = { item, resolve -> played += item to resolve },
         mediaBrowserQueues: (MediaBackend) -> JellyfinSequentialLauncher? = { null },
-    ) = PlayQueueLauncher(this, FakeServers(*clients), playback, { startsFromBeginning }, play, mediaBrowserQueues)
+    ) = PlayQueueLauncher(this, FakeServers(*clients), playback, readStartsFromBeginning, play, mediaBrowserQueues)
 
     private fun entry(id: String, queueItemId: Int = 41, type: String = "movie", viewOffset: Long? = null) =
         """{"playQueueItemID":$queueItemId,"ratingKey":"$id","type":"$type"${viewOffset?.let { ",\"viewOffset\":$it" }.orEmpty()}}"""
@@ -253,6 +258,35 @@ class PlayQueueLauncherTest {
         assertFalse(played.single().second, "the watch state is not resolved again, which would restore the offset")
         // The queue keeps the server's offset; only the launched copy is stripped.
         assertEquals(120_000L, playback.loadedItems.single().viewOffsetMs)
+    }
+
+    @Test
+    fun `a shuffle cancelled while it reads its setting neither publishes nor plays`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val read: suspend () -> Boolean = { gate.await().let { true } }
+        val resumed = plex { jsonResponse(queueJson(entry("m", viewOffset = 60_000), shuffled = true)) }
+        val launch = launcher(resumed, readStartsFromBeginning = read).launchPlaylist(plexPlaylist, shuffle = true)
+        runCurrent()
+        launch.cancel()
+        gate.complete(Unit)
+        assertEquals(PlayQueueResult.Cancelled, launch.await())
+        assertTrue(played.isEmpty())
+        assertNull(playback.playQueueId)
+    }
+
+    @Test
+    fun `a shuffled show whose scope is cancelled as its queue comes in neither publishes nor plays`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val client = plex { jsonResponse(queueJson(entry("ep", type = "episode"), shuffled = true)).also { gate.await() } }
+        val show = MediaItem(id = "show", backend = BackendKind.PLEX, kind = MediaKind.SHOW, serverId = TEST_SERVER_ID)
+        val launcher = launcher(client)
+        val link = launch { coroutineScope { launcher.launchShuffledShow(show, this).await() } }
+        runCurrent()
+        gate.complete(Unit)
+        link.cancel()
+        link.join()
+        assertTrue(played.isEmpty())
+        assertNull(playback.playQueueId)
     }
 
     @Test
