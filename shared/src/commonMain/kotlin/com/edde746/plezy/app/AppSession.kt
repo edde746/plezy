@@ -1754,12 +1754,8 @@ class AppSession(
     val metadata: MetadataEditing = MetadataEditing(
         deps = MetadataEditDeps(
             client = servers.manager::client,
-            recentTags = { serverId, fieldId ->
-                profiles.active.value?.let { recentTags.recentTags(it.id, serverId, fieldId) }.orEmpty()
-            },
-            addRecentTags = { tags, serverId, fieldId ->
-                profiles.active.value?.let { recentTags.addRecentTags(tags, it.id, serverId, fieldId) }
-            },
+            recentTags = recentTags::recentTags,
+            addRecentTags = recentTags::addRecentTags,
             notify = ::notify,
             close = { navigator.pop(it) },
             edited = { serverId, itemId -> metadata.onEdited(serverId, itemId) },

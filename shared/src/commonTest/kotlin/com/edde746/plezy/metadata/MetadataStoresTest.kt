@@ -1,5 +1,12 @@
 package com.edde746.plezy.metadata
 
+import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.data.inMemoryDatabase
+import com.edde746.plezy.presentation.metadata.MetadataAction
+import com.edde746.plezy.profiles.LocalProfile
+import com.edde746.plezy.profiles.Profile
+import com.edde746.plezy.settings.json.RecentTags
+import kotlinx.coroutines.test.StandardTestDispatcher
 import com.edde746.plezy.app.MetadataMenuEntries
 import com.edde746.plezy.presentation.browse.MenuPlace
 import com.edde746.plezy.presentation.browse.MenuSlot
@@ -52,8 +59,8 @@ private class RecordingDeps(client: MediaBackend?, recent: List<String> = emptyL
     val recorded = mutableListOf<Triple<List<String>, String, String>>()
     val deps = MetadataEditDeps(
         client = { client },
-        recentTags = { _, _ -> recent },
-        addRecentTags = { tags, server, field -> recorded += Triple(tags, server, field) },
+        recentTags = { _, _, _ -> recent },
+        addRecentTags = { tags, _, server, field -> recorded += Triple(tags, server, field) },
         notify = { text, isError ->
             notices += text
             if (isError) errors += text
@@ -67,7 +74,7 @@ class MetadataEditStoreTest {
     private val route = Route.MetadataEdit(ServerId("server-1"), "1")
 
     private fun TestScope.editor(server: FakePlexEditServer, deps: RecordingDeps = RecordingDeps(server.client)): MetadataEditStore =
-        MetadataEditStore(route, deps.deps, storeScope()).also { advanceUntilIdle() }
+        MetadataEditStore(route, deps.deps, "ann", storeScope()).also { advanceUntilIdle() }
 
     @Test
     fun `loads the item into sections of tiles`() = runTest {
@@ -270,12 +277,78 @@ class MetadataEditStoreTest {
     }
 
     @Test
+    fun `a save that leaves the editor keeps the tags of every field for the profile that opened it`() = runTest {
+        val server = FakePlexEditServer()
+        val data = LocalData(inMemoryDatabase(), { 0 }, StandardTestDispatcher(testScheduler))
+        try {
+            val route = Route.MetadataEdit(ServerId("server-1"), "1")
+            val app = editing(server, data)
+            app.navigator.navigate(route)
+            val store = app.editing.editor(route)!!
+            advanceUntilIdle()
+            for ((field, tag) in listOf("label" to "horror", "genre" to "Noir")) {
+                store.edit(field)
+                assertIs<EditorDialog.Tags>(store.state.value.dialog).store.add(tag)
+                store.submitTags()
+            }
+            store.save()
+            advanceUntilIdle()
+            assertFalse(route in app.navigator.backStack.value)
+            val recent = RecentTags(data.profileSettings)
+            assertEquals(listOf("horror"), recent.recentTags("ann", "server-1", "label"))
+            assertEquals(listOf("Noir"), recent.recentTags("ann", "server-1", "genre"))
+        } finally {
+            data.close()
+        }
+    }
+
+    @Test
+    fun `a quick tag saved after a profile switch stays with the profile that started it`() = runTest {
+        val server = FakePlexEditServer()
+        val data = LocalData(inMemoryDatabase(), { 0 }, StandardTestDispatcher(testScheduler))
+        try {
+            val app = editing(server, data)
+            val store = app.editing.open(MetadataAction.QUICK_TAG, plexRow())!!
+            advanceUntilIdle()
+            store.state.value.tags.add("horror")
+            app.active = LocalProfile("ben", "Ben", createdAt = 0)
+            store.save()
+            advanceUntilIdle()
+            val recent = RecentTags(data.profileSettings)
+            assertEquals(listOf("horror"), recent.recentTags("ann", "server-1", "label"))
+            assertEquals(emptyList(), recent.recentTags("ben", "server-1", "label"))
+        } finally {
+            data.close()
+        }
+    }
+
+    /** Metadata editing over the app's own navigator and [data], Ann active. */
+    private class Editing(scope: CoroutineScope, server: FakePlexEditServer, data: LocalData) {
+        var active: Profile = LocalProfile("ann", "Ann", createdAt = 0)
+        val navigator = PlezyNavigator(Route.Home)
+        private val recent = RecentTags(data.profileSettings)
+        val editing = MetadataEditing(
+            MetadataEditDeps(
+                client = { server.client },
+                recentTags = recent::recentTags,
+                addRecentTags = recent::addRecentTags,
+                notify = { _, _ -> },
+                close = { navigator.pop(it) },
+                edited = { _, _ -> },
+            ),
+            navigator, { true }, { active }, scope,
+        )
+    }
+
+    private fun TestScope.editing(server: FakePlexEditServer, data: LocalData) = Editing(storeScope(), server, data)
+
+    @Test
     fun `the editor and the match screen ask for the server of the item`() = runTest {
         val server = FakePlexEditServer()
         val asked = mutableListOf<ServerId>()
         val recording = RecordingDeps(server.client)
         val deps = MetadataEditDeps({ asked += it; server.client }, recording.deps.recentTags, recording.deps.addRecentTags, recording.deps.notify, recording.deps.close, recording.deps.edited)
-        MetadataEditStore(Route.MetadataEdit(ServerId("server-2"), "1"), deps, storeScope())
+        MetadataEditStore(Route.MetadataEdit(ServerId("server-2"), "1"), deps, "ann", storeScope())
         PlexMatchStore(Route.PlexMatch(ServerId("server-3"), "1", "Old Title", null, matched = false), deps, storeScope())
         advanceUntilIdle()
         assertEquals(setOf(ServerId("server-2"), ServerId("server-3")), asked.toSet())

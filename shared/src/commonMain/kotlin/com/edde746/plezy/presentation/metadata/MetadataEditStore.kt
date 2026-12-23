@@ -29,11 +29,12 @@ import kotlinx.coroutines.launch
  * The metadata editor of [route]'s item: its sections of field tiles, each opening the dialog of its type, Save for the
  * fields that wait for it, and the immediate fields (artwork, Plex's preferences) saved as they are picked. One commit
  * at a time: while one runs, every tile, Save and Back wait ([MetadataEditUiState.committing]). A successful Save
- * leaves the screen; a failure says so and keeps every edit.
+ * leaves the screen; a failure says so and keeps every edit. The recent tags are [profileId]'s, who opened the editor.
  */
 class MetadataEditStore(
     private val route: Route.MetadataEdit,
     private val deps: MetadataEditDeps,
+    private val profileId: String?,
     parentScope: CoroutineScope,
 ) {
     private val scope = parentScope.childScope()
@@ -154,10 +155,10 @@ class MetadataEditStore(
         val added = draft.addedTags(fields())
         scope.launch {
             val saved = attempt("Failed to update metadata") { adapter.save(draft) }
+            if (saved != null) for ((fieldId, tags) in added) deps.recordTags(tags, profileId, route.serverId, fieldId)
             committing = false
             if (saved != null) {
                 this@MetadataEditStore.draft = saved
-                for ((fieldId, tags) in added) scope.launch { deps.addRecentTags(tags, route.serverId.value, fieldId) }
                 render()
                 deps.notify(T.metadataEdit.metadataUpdated, false)
                 deps.close(route)
@@ -220,7 +221,7 @@ class MetadataEditStore(
 
     /** Recent tags, then the server's, without the item's; the recent ones alone when the server's fail. */
     private suspend fun tagSuggestions(adapter: MetadataEditAdapter, draft: MetadataDraft, field: MetadataField, existing: List<String>): List<String> {
-        val recent = deps.recentTags(route.serverId.value, field.id)
+        val recent = deps.recentTags(profileId, route.serverId, field.id)
         return try {
             RecentTags.mergeSuggestions(recent, adapter.tagSuggestions(draft, field), existing)
         } catch (e: CancellationException) {
