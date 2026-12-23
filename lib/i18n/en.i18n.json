@@ -1325,6 +1325,7 @@
       "communityRating": "Community Rating",
       "criticRating": "Critic Rating",
       "userRating": "User Rating",
+      "dateViewed": "Date Viewed",
       "datePlayed": "Date Played",
       "playCount": "Play Count",
       "productionYear": "Production Year",

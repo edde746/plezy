@@ -1325,6 +1325,7 @@
       "communityRating": "Note communautaire",
       "criticRating": "Note critique",
       "userRating": "Note utilisateur",
+      "dateViewed": "",
       "datePlayed": "Date de lecture",
       "playCount": "Lectures",
       "productionYear": "Année de production",

@@ -2422,7 +2422,7 @@ class PlexClient
   }
 
   /// Append sort options that Plex honors via the `sort=` parameter but does not
-  /// advertise in `/library/sections/{id}/sorts`.
+  /// always advertise in `/library/sections/{id}/sorts`.
   ///
   /// Date Added (`addedAt`), plays (`viewCount`), and the signed-in user's
   /// rating (`userRating`) sort correctly on video libraries, so we surface
@@ -2439,11 +2439,19 @@ class PlexClient
   /// ordered by.
   List<MediaSort> _withExtraSorts(List<MediaSort> base, String? libraryType) {
     const typesWithExtraSorts = {'movie', 'show', 'clip'};
-    if (!typesWithExtraSorts.contains(libraryType?.toLowerCase())) return base;
+    final type = libraryType?.toLowerCase();
+    if (!typesWithExtraSorts.contains(type)) return base;
 
     final keys = base.map((s) => s.key).toSet();
     final extras = [
       _dateAddedSort(),
+      if (type == 'show')
+        MediaSort(
+          key: 'lastViewedAt',
+          descKey: 'lastViewedAt:desc',
+          title: t.libraries.sortLabels.dateViewed,
+          defaultDirection: 'desc',
+        ),
       MediaSort(
         key: 'viewCount',
         descKey: 'viewCount:desc',

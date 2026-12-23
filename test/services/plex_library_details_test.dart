@@ -263,7 +263,18 @@ void main() {
     expect(genres.last.accentRgb, isNull);
   });
 
-  test('appends Date Added, Plays, and User Rating sorts only for video libraries', () async {
+  test('TV library fallback sorts include Date Viewed, newest first', () async {
+    final client = makeClient((_) async => http.Response('{"MediaContainer":{"Directory":[]}}', 200));
+    addTearDown(client.close);
+
+    final sorts = await client.fetchSortOptions('1', libraryType: 'show');
+    final dateViewed = sorts.singleWhere((s) => s.key == 'lastViewedAt');
+    expect(dateViewed.title, 'Date Viewed');
+    expect(dateViewed.descKey, 'lastViewedAt:desc');
+    expect(dateViewed.defaultDirection, 'desc');
+  });
+
+  test('appends missing sorts by video library type', () async {
     PlexClient clientReturning() => makeClient((request) async {
       if (request.url.path == '/library/sections/1/sorts') {
         return http.Response(
@@ -288,7 +299,13 @@ void main() {
       final client = clientReturning();
       addTearDown(client.close);
       final sorts = await client.fetchSortOptions('1', libraryType: type);
-      expect(sorts.map((s) => s.key), ['titleSort', 'addedAt', 'viewCount', 'userRating'], reason: type);
+      expect(sorts.map((s) => s.key), [
+        'titleSort',
+        'addedAt',
+        if (type == 'show') 'lastViewedAt',
+        'viewCount',
+        'userRating',
+      ], reason: type);
 
       final dateAdded = sorts.singleWhere((s) => s.key == 'addedAt');
       expect(dateAdded.descKey, 'addedAt:desc', reason: type);

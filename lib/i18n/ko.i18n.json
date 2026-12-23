@@ -1320,6 +1320,7 @@
       "communityRating": "커뮤니티 평점",
       "criticRating": "평론가 평점",
       "userRating": "사용자 평점",
+      "dateViewed": "",
       "datePlayed": "재생일",
       "playCount": "재생 횟수",
       "productionYear": "제작 연도",
