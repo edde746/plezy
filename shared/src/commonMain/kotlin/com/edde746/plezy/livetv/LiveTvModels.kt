@@ -5,9 +5,9 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.firstObject
 import com.edde746.plezy.model.flexBool
 import com.edde746.plezy.model.flexBoolOrNull
-import com.edde746.plezy.model.flexDouble
-import com.edde746.plezy.model.flexInt
-import com.edde746.plezy.model.flexLong
+import com.edde746.plezy.model.flexibleDouble
+import com.edde746.plezy.model.flexibleInt
+import com.edde746.plezy.model.flexibleLong
 import com.edde746.plezy.model.formatEpisodeCode
 import com.edde746.plezy.model.objectList
 import com.edde746.plezy.model.parseFlexibleJsonList
@@ -190,8 +190,8 @@ data class LiveTvProgram(
             val media = mediaOverride ?: json["Media"].firstObject()
             val channel = json["Channel"].firstObject()
             fun pickLong(name: String): Long? {
-                val fromMedia = media?.get(name).flexLong()
-                val fromJson = json[name].flexLong()
+                val fromMedia = media?.get(name).flexibleLong()
+                val fromJson = json[name].flexibleLong()
                 return if (pinned) fromMedia ?: fromJson else fromJson ?: fromMedia
             }
             fun pickString(name: String): String? {
@@ -211,13 +211,13 @@ data class LiveTvProgram(
                 title = json.string("title") ?: T.liveTv.unknownProgram,
                 summary = json.string("summary"),
                 type = json.string("type"),
-                year = json["year"].flexInt(),
+                year = json["year"].flexibleInt(),
                 beginsAt = pickLong("beginsAt"),
                 endsAt = pickLong("endsAt"),
                 grandparentTitle = json.string("grandparentTitle"),
                 parentTitle = json.string("parentTitle"),
-                index = json["index"].flexInt(),
-                parentIndex = json["parentIndex"].flexInt(),
+                index = json["index"].flexibleInt(),
+                parentIndex = json["parentIndex"].flexibleInt(),
                 thumb = json.string("thumb") ?: json.string("grandparentThumb"),
                 art = json.string("art"),
                 channelIdentifier = pickString("channelIdentifier") ?: channel?.let { readStringField(it, "id") },
@@ -272,9 +272,9 @@ data class CaptureBuffer(val startedAt: Double, val seekStartSeconds: Double, va
     companion object {
         /** Null unless `timeStamp`, `minOffsetAvailable` and `maxOffsetAvailable` are all numbers. */
         fun fromTranscodeSession(session: JsonObject): CaptureBuffer? {
-            val timeStamp = session["timeStamp"].flexDouble() ?: return null
-            val min = session["minOffsetAvailable"].flexDouble() ?: return null
-            val max = session["maxOffsetAvailable"].flexDouble() ?: return null
+            val timeStamp = session["timeStamp"].flexibleDouble() ?: return null
+            val min = session["minOffsetAvailable"].flexibleDouble() ?: return null
+            val max = session["maxOffsetAvailable"].flexibleDouble() ?: return null
             return CaptureBuffer(timeStamp, min, max)
         }
     }

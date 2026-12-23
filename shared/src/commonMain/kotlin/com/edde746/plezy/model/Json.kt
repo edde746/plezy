@@ -45,7 +45,7 @@ private val JsonElement?.integerOrNull: Long?
     }
 
 /** A number (truncated) or a numeric string as a Long; null otherwise. */
-internal fun JsonElement?.flexLong(): Long? {
+internal fun JsonElement?.flexibleLong(): Long? {
     val p = primitive ?: return null
     if (p.isString) return p.content.trim().toLongOrNull()
     if (p is JsonNull) return null
@@ -53,10 +53,10 @@ internal fun JsonElement?.flexLong(): Long? {
 }
 
 /** A number (truncated) or a numeric string as an Int; null otherwise. */
-internal fun JsonElement?.flexInt(): Int? = flexLong()?.toInt()
+internal fun JsonElement?.flexibleInt(): Int? = flexibleLong()?.toInt()
 
 /** A number or a numeric string as a Double; null otherwise. */
-internal fun JsonElement?.flexDouble(): Double? {
+internal fun JsonElement?.flexibleDouble(): Double? {
     val p = primitive ?: return null
     if (p.isString) return p.content.trim().toDoubleOrNull()
     return numberOrNull

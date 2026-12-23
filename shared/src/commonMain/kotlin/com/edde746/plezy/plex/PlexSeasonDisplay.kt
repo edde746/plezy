@@ -2,7 +2,6 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.flexBool
-import com.edde746.plezy.model.flexInt
 import kotlinx.serialization.json.JsonObject
 
 /** Plex `flattenSeasons` values: always list seasons, never list them, hide the list of a single season. */

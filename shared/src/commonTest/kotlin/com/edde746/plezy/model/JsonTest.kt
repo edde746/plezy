@@ -23,31 +23,31 @@ class JsonTest {
 
     @Test
     fun flexIntParsesIntsTruncatesDoublesAndParsesNumericStrings() {
-        assertEquals(42, p(42).flexInt())
-        assertEquals(0, p(0).flexInt())
-        assertEquals(-7, p(-7).flexInt())
-        assertEquals(3, p(3.9).flexInt())
-        assertEquals(-3, p(-3.9).flexInt())
-        assertEquals(123, p("123").flexInt())
-        assertEquals(-45, p("-45").flexInt())
+        assertEquals(42, p(42).flexibleInt())
+        assertEquals(0, p(0).flexibleInt())
+        assertEquals(-7, p(-7).flexibleInt())
+        assertEquals(3, p(3.9).flexibleInt())
+        assertEquals(-3, p(-3.9).flexibleInt())
+        assertEquals(123, p("123").flexibleInt())
+        assertEquals(-45, p("-45").flexibleInt())
     }
 
     @Test
     fun flexIntReturnsNullForUnparseableOrUnsupported() {
-        assertNull(p("abc").flexInt())
-        assertNull(p("12abc").flexInt())
-        assertNull(p("").flexInt())
-        assertNull(null.flexInt())
-        assertNull(JsonNull.flexInt())
-        assertNull(p(true).flexInt())
-        assertNull(arr(p(1)).flexInt())
-        assertNull(obj("a" to p(1)).flexInt())
+        assertNull(p("abc").flexibleInt())
+        assertNull(p("12abc").flexibleInt())
+        assertNull(p("").flexibleInt())
+        assertNull(null.flexibleInt())
+        assertNull(JsonNull.flexibleInt())
+        assertNull(p(true).flexibleInt())
+        assertNull(arr(p(1)).flexibleInt())
+        assertNull(obj("a" to p(1)).flexibleInt())
     }
 
     @Test
     fun flexLongKeepsValuesPastIntRange() {
-        assertEquals(4_000_000_000L, p(4_000_000_000L).flexLong())
-        assertEquals(4_000_000_000L, p("4000000000").flexLong())
+        assertEquals(4_000_000_000L, p(4_000_000_000L).flexibleLong())
+        assertEquals(4_000_000_000L, p("4000000000").flexibleLong())
     }
 
     @Test
@@ -99,17 +99,17 @@ class JsonTest {
 
     @Test
     fun flexDoubleParsesNumbersAndNumericStrings() {
-        assertEquals(1.5, p(1.5).flexDouble())
-        assertEquals(2.0, p(2).flexDouble())
-        assertEquals(0.0, p(0).flexDouble())
-        assertEquals(3.14, p("3.14").flexDouble())
-        assertEquals(-2.5, p("-2.5").flexDouble())
-        assertEquals(7.0, p("7").flexDouble())
-        assertNull(p("abc").flexDouble())
-        assertNull(p("").flexDouble())
-        assertNull(null.flexDouble())
-        assertNull(p(true).flexDouble())
-        assertNull(arr(p(1)).flexDouble())
+        assertEquals(1.5, p(1.5).flexibleDouble())
+        assertEquals(2.0, p(2).flexibleDouble())
+        assertEquals(0.0, p(0).flexibleDouble())
+        assertEquals(3.14, p("3.14").flexibleDouble())
+        assertEquals(-2.5, p("-2.5").flexibleDouble())
+        assertEquals(7.0, p("7").flexibleDouble())
+        assertNull(p("abc").flexibleDouble())
+        assertNull(p("").flexibleDouble())
+        assertNull(null.flexibleDouble())
+        assertNull(p(true).flexibleDouble())
+        assertNull(arr(p(1)).flexibleDouble())
     }
 
     @Test

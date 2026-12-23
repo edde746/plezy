@@ -15,6 +15,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 
 /**
  * Account preferences span two server stores: `UserConfiguration` for the language, subtitle and library fields, and
@@ -115,15 +117,15 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
         fun fromConfiguration(configuration: JsonObject, rewatchingInNextUp: Boolean?) = AccountPreferences(
             preferredAudioLanguage = configuration.str("AudioLanguagePreference")?.ifEmpty { null },
             // PlayDefaultAudioTrack true plays the file's default track whatever its language: the inverse.
-            selectAudioByLanguage = configuration["PlayDefaultAudioTrack"].flexibleBool()?.not(),
+            selectAudioByLanguage = flexibleBool(configuration["PlayDefaultAudioTrack"])?.not(),
             preferredSubtitleLanguage = configuration.str("SubtitleLanguagePreference")?.ifEmpty { null },
             subtitlePlaybackMode = SubtitlePlaybackMode.fromServerValue((configuration["SubtitleMode"] as? JsonPrimitive)?.content),
-            rememberAudioSelections = configuration["RememberAudioSelections"].flexibleBool(),
-            rememberSubtitleSelections = configuration["RememberSubtitleSelections"].flexibleBool(),
-            autoPlayNextEpisode = configuration["EnableNextEpisodeAutoPlay"].flexibleBool(),
-            displayMissingEpisodes = configuration["DisplayMissingEpisodes"].flexibleBool(),
-            hidePlayedInLatest = configuration["HidePlayedInLatest"].flexibleBool(),
-            displayCollectionsView = configuration["DisplayCollectionsView"].flexibleBool(),
+            rememberAudioSelections = flexibleBool(configuration["RememberAudioSelections"]),
+            rememberSubtitleSelections = flexibleBool(configuration["RememberSubtitleSelections"]),
+            autoPlayNextEpisode = flexibleBool(configuration["EnableNextEpisodeAutoPlay"]),
+            displayMissingEpisodes = flexibleBool(configuration["DisplayMissingEpisodes"]),
+            hidePlayedInLatest = flexibleBool(configuration["HidePlayedInLatest"]),
+            displayCollectionsView = flexibleBool(configuration["DisplayCollectionsView"]),
             rewatchingInNextUp = rewatchingInNextUp,
         )
 
@@ -155,7 +157,7 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
 
         /** The switch from a `DisplayPreferences` DTO; null when never set (the server's default, off). */
         fun readRewatchingInNextUp(dto: JsonElement?): Boolean? =
-            ((dto as? JsonObject)?.get("CustomPrefs") as? JsonObject)?.get(REWATCHING_IN_NEXT_UP_KEY).flexibleBool()
+            ((dto as? JsonObject)?.get("CustomPrefs") as? JsonObject)?.get(REWATCHING_IN_NEXT_UP_KEY)?.let(::flexibleBool)
 
         /** [dto] with the switch set, every other key and scalar kept: the write replaces the row. */
         fun mergeRewatchingInNextUp(dto: JsonElement?, value: Boolean): JsonObject {
@@ -173,6 +175,17 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
             SubtitlePlaybackMode.ALWAYS -> "Always"
             SubtitlePlaybackMode.ONLY_FORCED -> "OnlyForced"
             SubtitlePlaybackMode.SMART -> "Smart"
+        }
+
+        /** Servers and older clients store these flags as booleans, numbers or strings. */
+        private fun flexibleBool(value: JsonElement?): Boolean? {
+            val p = value as? JsonPrimitive ?: return null
+            if (!p.isString) return p.booleanOrNull ?: p.doubleOrNull?.let { it != 0.0 }
+            return when (p.content.trim().lowercase()) {
+                "true", "1" -> true
+                "false", "0" -> false
+                else -> null
+            }
         }
     }
 }

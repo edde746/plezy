@@ -38,8 +38,6 @@ import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.model.findSourceTrackForIntent
 import com.edde746.plezy.model.flexBool
-import com.edde746.plezy.model.flexDouble
-import com.edde746.plezy.model.flexInt
 import com.edde746.plezy.model.objectList
 import com.edde746.plezy.net.UriComponent
 import dev.edde746.mpv.engine.ChapterMarkerClassifier

@@ -36,11 +36,10 @@ internal fun JsonElement?.flexibleLong(): Long? = (this as? JsonPrimitive)?.let 
 /** A double from a number or a numeric string. */
 internal fun JsonElement?.flexibleDouble(): Double? = (this as? JsonPrimitive)?.content?.toDoubleOrNull()
 
-/** A flag from a boolean, a number or a string (`"true"`, `"0"`): servers and older clients write all three. */
+/** An item's or stream's flag: `true`/`1` and `false`/`0`, also as strings (any case); null for anything else. */
 internal fun JsonElement?.flexibleBool(): Boolean? {
     val p = this as? JsonPrimitive ?: return null
-    if (!p.isString) return p.booleanOrNull ?: p.doubleOrNull?.let { it != 0.0 }
-    return when (p.content.trim().lowercase()) {
+    return when (p.content.lowercase()) {
         "true", "1" -> true
         "false", "0" -> false
         else -> null

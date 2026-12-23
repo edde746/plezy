@@ -3,8 +3,8 @@ package com.edde746.plezy.livetv
 import com.edde746.plezy.model.firstObject
 import com.edde746.plezy.model.flexBool
 import com.edde746.plezy.model.flexBoolOrNull
-import com.edde746.plezy.model.flexDouble
-import com.edde746.plezy.model.flexInt
+import com.edde746.plezy.model.flexibleDouble
+import com.edde746.plezy.model.flexibleInt
 import com.edde746.plezy.model.parseFlexibleJsonList
 import com.edde746.plezy.model.parseFlexibleJsonObject
 import com.edde746.plezy.model.readStringField
@@ -43,12 +43,12 @@ data class MediaGrabOperation(
     companion object {
         fun fromJson(json: JsonObject): MediaGrabOperation = MediaGrabOperation(
             id = readStringField(json, "id") ?: "",
-            mediaIndex = json["mediaIndex"].flexInt(),
+            mediaIndex = json["mediaIndex"].flexibleInt(),
             key = json.string("key"),
             grabberIdentifier = json.string("grabberIdentifier"),
             grabberProtocol = json.string("grabberProtocol"),
-            percent = json["percent"].flexDouble(),
-            currentSize = json["currentSize"].flexInt(),
+            percent = json["percent"].flexibleDouble(),
+            currentSize = json["currentSize"].flexibleInt(),
             status = json.string("status"),
             provider = json.string("provider"),
             rolling = json["rolling"].flexBoolOrNull(),
@@ -110,16 +110,16 @@ data class MediaSubscription(
         /** A rule row: a non-string text field (`title`, `provider`, `parameters`, …) rejects it. */
         fun fromJson(json: JsonObject): MediaSubscription = MediaSubscription(
             key = readStringField(json, "key") ?: readStringField(json, "id") ?: "",
-            type = json["type"].flexInt(),
+            type = json["type"].flexibleInt(),
             provider = json.strictString("provider"),
-            targetLibrarySectionId = json["targetLibrarySectionID"].flexInt(),
-            targetSectionLocationId = json["targetSectionLocationID"].flexInt(),
+            targetLibrarySectionId = json["targetLibrarySectionID"].flexibleInt(),
+            targetSectionLocationId = json["targetSectionLocationID"].flexibleInt(),
             title = json.strictString("title"),
             selected = json["selected"].flexBoolOrNull(),
             parameters = json.strictString("parameters"),
-            createdAt = json["createdAt"].flexInt(),
-            storageTotal = json["storageTotal"].flexInt(),
-            durationTotal = json["durationTotal"].flexInt(),
+            createdAt = json["createdAt"].flexibleInt(),
+            storageTotal = json["storageTotal"].flexibleInt(),
+            durationTotal = json["durationTotal"].flexibleInt(),
             airingsType = json.strictString("airingsType"),
             librarySectionTitle = json.strictString("librarySectionTitle"),
             locationPath = json.strictString("locationPath"),

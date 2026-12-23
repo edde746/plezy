@@ -52,7 +52,6 @@ import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.flexBoolOrNull
-import com.edde746.plezy.model.flexInt
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.withContextReleasingUntaken
 import io.ktor.client.HttpClient

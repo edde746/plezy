@@ -11,7 +11,7 @@ import com.edde746.plezy.livetv.MediaSubscriptionCreateRequest
 import com.edde746.plezy.livetv.SubscriptionSetting
 import com.edde746.plezy.livetv.SubscriptionTemplate
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.model.flexInt
+import com.edde746.plezy.model.flexibleInt
 import com.edde746.plezy.servers.calledOn
 import com.edde746.plezy.servers.callerContext
 import com.edde746.plezy.strings.T
@@ -223,7 +223,7 @@ internal class JellyfinLiveTvDvr(private val core: JellyfinCore) : LiveTvDvrSupp
     )
 
     private fun intSetting(id: String, label: String, dto: JsonObject, summary: String? = null) =
-        SubscriptionSetting(id = id, label = label, summary = summary, type = "int", value = dto[id].flexInt() ?: 0, minimum = 0)
+        SubscriptionSetting(id = id, label = label, summary = summary, type = "int", value = dto[id].flexibleInt() ?: 0, minimum = 0)
 
     private fun boolSetting(id: String, label: String, dto: JsonObject) =
         SubscriptionSetting(id = id, label = label, type = "bool", value = dto.bool(id) == true)
