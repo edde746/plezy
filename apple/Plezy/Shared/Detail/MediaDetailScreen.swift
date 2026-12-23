@@ -130,7 +130,7 @@ private struct DetailPage: View {
                         DetailNarrowLayout(parts: parts, width: size.width, height: size.height, insets: geometry.safeAreaInsets, sidebar: sidebar)
                     }
                 }
-                .task(id: state.initialFocus) { await applyInitialFocus(reader) }
+                .task(id: state.actionsReady ? state.initialFocus : nil) { applyInitialFocus(reader) }
             }
         }
         .navigationTitle(hero.title)
@@ -138,9 +138,10 @@ private struct DetailPage: View {
         .castInTopBar(id: "detail.castTo")
     }
 
-    /// Scrolls a deep link's episode row (else the season chips) to the middle of the page and focuses it, once.
-    private func applyInitialFocus(_ reader: ScrollViewProxy) async {
-        guard let target = state.initialFocus, !initialApplied else { return }
+    /// Scrolls a deep link's episode row (else the season chips) to the middle of the page and focuses it, once, as the
+    /// page shows them (`actionsReady`).
+    private func applyInitialFocus(_ reader: ScrollViewProxy) {
+        guard state.actionsReady, let target = state.initialFocus, !initialApplied else { return }
         initialApplied = true
         let key: String
         let anchor: String
@@ -153,11 +154,7 @@ private struct DetailPage: View {
         } else {
             return
         }
-        // The rows lay out a turn after the state that names them: scroll then, and again once the page has settled.
-        for delay in [300, 400, 500] {
-            try? await Task.sleep(for: .milliseconds(delay))
-            reader.scrollTo(anchor, anchor: .center)
-        }
+        reader.scrollTo(anchor, anchor: .center)
         focus = key
     }
 }
