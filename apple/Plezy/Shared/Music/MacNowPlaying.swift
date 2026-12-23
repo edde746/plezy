@@ -527,7 +527,7 @@ struct MacFullPlayer: View {
     /// The current track's item menu.
     private func openMenu(_ model: NowPlayingModel) {
         guard let item = model.store.item else { return }
-        app.session.mediaActions.menu.open(item: item, place: .anywhere, extras: [], playTrailer: nil, onRow: [])
+        app.session.mediaActions.menu.open(item: item, place: .anywhere)
     }
 
     private func close() {

@@ -268,7 +268,7 @@ struct MusicPlaylistScreen: View {
             showsArtwork: true, artwork: row.artwork,
             onMenu: editing ? nil : {
                 guard let item = store.track(index: index) else { return }
-                app.session.mediaActions.menu.open(item: item, place: .anywhere, extras: [], playTrailer: nil, onRow: [])
+                app.session.mediaActions.menu.open(item: item, place: .anywhere)
             },
             onRemove: onRemove,
             removeLabel: T.shared.playlists.removeItem,

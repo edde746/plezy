@@ -1068,12 +1068,37 @@ struct DetailExtrasRow: View {
             PosterCard(
                 card: card, shape: card.shape, onOpen: { store.playExtra(cardId: card.id) },
                 onMenu: store.extraItem(cardId: card.id).map { item in
-                    { menu.open(item: item, place: store.menuPlace, extras: [], playTrailer: nil, onRow: []) }
+                    { menu.open(item: item, place: store.menuPlace) }
                 }
             )
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("detail.extras")
+    }
+}
+
+/// The extras (a long press, a right click or a held Select opens an extra's menu) and the related hubs, each a shelf,
+/// ending in View all where they have more.
+struct DetailSupplements: View {
+    let state: MediaDetailUiState
+    let store: MediaDetailStore
+    let menu: MediaMenu
+    let navigate: (any Route) -> Void
+
+    var body: some View {
+        if !state.extras.isEmpty {
+            DetailExtrasRow(extras: state.extras, store: store, menu: menu)
+        }
+        ForEach(state.related, id: \.id) { hub in
+            HubShelf(
+                hub: hub,
+                onOpen: { card in if let route = store.relatedRoute(cardId: card.id) { navigate(route) } },
+                onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace) } },
+                onViewAll: { if let route = store.relatedHubRoute(hubId: hub.id) { navigate(route) } }
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("detail.related")
+        }
     }
 }
 

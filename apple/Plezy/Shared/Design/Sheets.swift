@@ -86,6 +86,16 @@ extension View {
             .accessibilityIdentifier(id)
         }
     }
+
+    /// While a play queue loads (`title`: its own): a spinner and Cancel (`progressSheet`).
+    func launchingSheet(_ title: String?, onCancel: @escaping () -> Void) -> some View {
+        progressSheet(
+            title, isPresented: title != nil, id: "launching.dialog",
+            cancel: SheetAction(title: T.shared.common.cancel, id: "launching.cancel", action: onCancel)
+        ) {
+            ProgressView().largeSpinner()
+        }
+    }
 }
 
 private struct LastItemSheet<Item: Equatable, Sheet: View>: ViewModifier {

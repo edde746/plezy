@@ -249,18 +249,10 @@ struct ProfileHeader: View {
     var body: some View {
         // The store's value itself: the sidebar a sign-in shows draws before this store's mirror has the profile.
         let state = app.userMenu.now
-        let store = app.session.userMenu
         let offline = app.shell.state.offline
         Menu {
             OfflineMenuEntry(app: app)
-            ForEach(state.leadingActions, id: \.self) { action(store, $0) }
-            ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
-                Button { store.switchTo(id: profile.id) } label: {
-                    Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
-                }
-                .accessibilityIdentifier("nav.profile.\(index)")
-            }
-            ForEach(state.trailingActions, id: \.self) { action(store, $0) }
+            ProfileMenuEntries(state: state, store: app.session.userMenu, probe: "nav.profile")
         } label: {
             HStack(spacing: 10) {
                 if let active = state.active {
@@ -286,14 +278,6 @@ struct ProfileHeader: View {
         .accessibilityIdentifier("nav.profile")
     }
 
-    private func action(_ store: UserMenuStore, _ action: UserMenuAction) -> some View {
-        let (probe, symbol) = Self.entry(action)
-        return Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
-            Label(action.label, systemImage: symbol)
-        }
-        .accessibilityIdentifier("nav.profile.\(probe)")
-    }
-
     /// An action's identifier suffix and symbol, in each profile menu.
     static func entry(_ action: UserMenuAction) -> (probe: String, symbol: String) {
         switch action {
@@ -301,6 +285,33 @@ struct ProfileHeader: View {
         case .settings: ("settings", "gearshape")
         case .logout: ("logout", "rectangle.portrait.and.arrow.right")
         }
+    }
+}
+
+/// A profile menu's entries, one list in the store's order: its leading actions, the other profiles (a lock where a PIN
+/// guards one), its trailing actions. Identifiers `<probe>.<i>` and `<probe>.<manage|settings|logout>`.
+struct ProfileMenuEntries: View {
+    let state: UserMenuUiState
+    let store: UserMenuStore
+    let probe: String
+
+    var body: some View {
+        ForEach(state.leadingActions, id: \.self) { action($0) }
+        ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
+            Button { store.switchTo(id: profile.id) } label: {
+                Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
+            }
+            .accessibilityIdentifier("\(probe).\(index)")
+        }
+        ForEach(state.trailingActions, id: \.self) { action($0) }
+    }
+
+    private func action(_ action: UserMenuAction) -> some View {
+        let (id, symbol) = ProfileHeader.entry(action)
+        return Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
+            Label(action.label, systemImage: symbol)
+        }
+        .accessibilityIdentifier("\(probe).\(id)")
     }
 }
 

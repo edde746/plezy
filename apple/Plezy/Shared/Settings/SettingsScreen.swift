@@ -609,17 +609,7 @@ struct SettingsEvents: ViewModifier {
         case .update(let update):
             if let url = update.url { app.session.openUrl(url: url) }
         case .uploaded(let id):
-            copyToClipboard(id)
+            Pasteboard.copy(id)
         }
     }
-}
-
-/// Puts `text` on the system's clipboard; Apple TV has none.
-func copyToClipboard(_ text: String) {
-    #if os(iOS)
-    UIPasteboard.general.string = text
-    #elseif os(macOS)
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(text, forType: .string)
-    #endif
 }
