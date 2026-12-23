@@ -513,7 +513,9 @@ struct PlayerOverlay: View {
     /// takes the transport's place at its whole width. Judged on the transport's last frame, which stays while it is
     /// hidden.
     private var cardHidesTransport: Bool {
-        guard state.stillWatching != nil || state.choice != nil || state.watch?.playBlocked != nil, let lastTransport, bounds.width > 0 else { return false }
+        // The session's question: nothing plays until its answer.
+        if state.choice != nil { return true }
+        guard state.stillWatching != nil || state.watch?.playBlocked != nil, let lastTransport, bounds.width > 0 else { return false }
         let cornerTop = bounds.maxY - cornerBottom - cornerHeight
         guard cornerTop < lastTransport.maxY + PlayerMetrics.overlayGap else { return false }
         return bounds.maxX - lastTransport.maxX - PlayerMetrics.overlayGap - PlayerMetrics.edge < PlayerMetrics.cardMinWidth
