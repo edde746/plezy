@@ -121,7 +121,7 @@ class LivePlayerSession(
     /** What a click on the video does (the click-toggles-playback setting), followed as it changes. */
     videoClick: Flow<VideoClickAction>,
     /** Whether the app is in the foreground. */
-    foreground: StateFlow<Boolean>,
+    private val foreground: StateFlow<Boolean>,
     /** The device is a TV (Android TV, Apple TV). */
     private val tv: Boolean,
     /** Leaves the player, with the message the app shows over it once it's gone (why the channel stopped), or none. */
@@ -411,8 +411,10 @@ class LivePlayerSession(
 
     // Heartbeats
 
+    /** Starts the heartbeats of what was just opened; opened while a TV app is hidden, it goes to the background now. */
     private fun startHeartbeat() {
         if (closed) return
+        if (tv && !foreground.value) return hide(reporting = true)
         val generation = ++live.timelineGeneration
         heartbeat?.cancel()
         heartbeat = scope.launch {
@@ -875,7 +877,11 @@ class LivePlayerSession(
     // Background
 
     private fun onBackground() {
-        if (closed || !tv) return
+        if (!closed && tv) hide(reporting = heartbeat != null)
+    }
+
+    /** A TV app hidden: a session that can't be kept is stopped, another's heartbeats, if [reporting], pause until the return. */
+    private fun hide(reporting: Boolean) {
         if (shouldStopLiveSessionForTvBackground(tv, live.session?.backgroundPolicy)) {
             live.exitOnResume = true
             live.resumeTimelineOnResume = false
@@ -884,7 +890,7 @@ class LivePlayerSession(
             sendTimeline(LiveTimelineState.STOPPED)
             return
         }
-        live.resumeTimelineOnResume = heartbeat != null
+        live.resumeTimelineOnResume = live.resumeTimelineOnResume || reporting
         stopHeartbeat()
     }
 

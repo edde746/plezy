@@ -698,6 +698,47 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aChannelTunedWhileATvAppIsHiddenIsStoppedOrWaitsForTheReturn() = runTest {
+        for (policy in LiveTvBackgroundPolicy.entries) {
+            val rig = Rig(this, tv = true)
+            val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+            rig.liveTv.start = { _, _, _ -> tune.await() }
+            rig.session
+            rig.foreground.value = false
+            runCurrent()
+            val tuned = rig.fake("ch-1", policy = policy)
+            tune.complete(tuned)
+            rig.advance(30.seconds)
+            val stops = policy == LiveTvBackgroundPolicy.STOP_AND_EXIT
+            assertEquals(if (stops) listOf(LiveTimelineState.STOPPED) else emptyList(), tuned.states, "$policy")
+
+            rig.foreground.value = true
+            rig.advance(3.seconds)
+            assertEquals(if (stops) 1 else 0, rig.left, "$policy")
+            assertEquals(1, tuned.states.size, "$policy")
+        }
+    }
+
+    @Test
+    fun aZapThatEndsWhileATvAppIsHiddenStopsTheNewChannelToo() = runTest {
+        val rig = Rig(this, tv = true)
+        rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        rig.session
+        val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+        rig.liveTv.start = { _, _, _ -> tune.await() }
+        rig.session.playNextEpisode()
+        rig.foreground.value = false
+        runCurrent()
+        val next = rig.fake("ch-2", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        tune.complete(next)
+        rig.advance(30.seconds)
+        assertEquals(listOf(LiveTimelineState.STOPPED), next.states)
+        rig.foreground.value = true
+        runCurrent()
+        assertEquals(1, rig.left)
+    }
+
+    @Test
     fun closingReportsTheSessionStoppedAndReleasesTheEngine() = runTest {
         val rig = Rig(this)
         rig.session.close()
