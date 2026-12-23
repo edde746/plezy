@@ -280,9 +280,10 @@ private struct EntriesDialog: ViewModifier {
     #endif
 
     /// What the dialog shows while it is presented: a pick that brings up other entries (a menu's options, a version's
-    /// qualities) shows them anew, as the system has closed the dialog it was picked in.
+    /// qualities) shows them anew, as the system has closed the dialog it was picked in. So does another `identity`: the
+    /// same menu opened again before a view drew it closed.
     private var key: String? {
-        isPresented ? ([probe, title ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
+        isPresented ? ([probe, title ?? "", identity.map { "\($0)" } ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
     }
 
     func body(content: Content) -> some View {
