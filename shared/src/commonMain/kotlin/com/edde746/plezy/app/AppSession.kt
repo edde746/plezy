@@ -582,17 +582,18 @@ class AppSession(
      * Ctrl/Cmd+R: the shown destination's content loads again, keeping what shows meanwhile (Home, Libraries, Live TV,
      * Explore, Search). False when the shown screen has nothing to refresh.
      */
-    fun manualRefresh(): Boolean = refreshContent(navigator.stacks.value.shown.route)
+    fun manualRefresh(): Boolean = refreshContent(navigator.stacks.value.shown.route, manual = true)
 
     /** Every content destination's screen loads again (a stale resume, a rebind). */
     private fun refreshContentTabs() {
         for (destination in TopLevelDestination.entries) refreshContent(destination.route)
     }
 
-    private fun refreshContent(route: Route): Boolean {
+    /** With [manual] false the library list isn't asked for: whoever reloads the screens loads it apart. */
+    private fun refreshContent(route: Route, manual: Boolean = false): Boolean {
         when (val store = navigator.retained(route, contentKey(route) ?: return false)) {
             is HomeStore -> store.refresh()
-            is LibrariesScreenStore -> store.refresh()
+            is LibrariesScreenStore -> if (manual) store.refresh() else store.reloadTabs()
             is LiveTvScreen -> store.screen.perform(LiveTvAction.REFRESH)
             is ExploreStore -> store.refresh()
             is SearchStore -> store.refresh()
@@ -1978,7 +1979,7 @@ class AppSession(
 
         override suspend fun reloadLibraries() {
             servers.hiddenLibraries.refresh()
-            scope.launch { servers.libraries.refresh() }
+            scope.launch { servers.libraries.loadLibraries() }
         }
 
         override suspend fun resetDownloadLocation() {
@@ -2010,7 +2011,7 @@ class AppSession(
                 scope.launch { seerr.refreshUser() }
                 if (resume.staleRefresh && !offline && playbacks.active.value == null && servers.store.state.value.hasConnectedServers) {
                     Log.i(TAG) { "back after a long background: reloading the content" }
-                    scope.launch { servers.libraries.refresh() }
+                    scope.launch { servers.libraries.loadLibraries() }
                     refreshContentTabs()
                 }
                 val prompt = shouldPromptProfileOnResume(

@@ -13,9 +13,15 @@ class FakeLibraryPreferences : LibraryPreferences {
     val orders = mutableMapOf<String, List<String>>()
     val hidden = mutableMapOf<String, Set<String>>()
 
+    /** Holds each read of an order open. */
+    var orderGate: CompletableDeferred<Unit>? = null
+
     private fun prefix(profileId: String?) = (profileId ?: activeProfileId)?.let { "user_${it}_" } ?: ""
 
-    override suspend fun libraryOrder(profileId: String?) = orders["${prefix(profileId)}library_order"]
+    override suspend fun libraryOrder(profileId: String?): List<String>? {
+        orderGate?.await()
+        return orders["${prefix(profileId)}library_order"]
+    }
 
     override suspend fun setLibraryOrder(keys: List<String>, profileId: String?) {
         orders["${prefix(profileId)}library_order"] = keys

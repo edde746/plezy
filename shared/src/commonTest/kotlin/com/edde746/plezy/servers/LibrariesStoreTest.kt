@@ -108,6 +108,57 @@ class LibrariesStoreTest {
     }
 
     @Test
+    fun `a first load queued behind another is no refresh but a refresh asked for meanwhile is`() = runTest {
+        val servers = FakeLibraryServers()
+        val p = store()
+        p.initialize(servers)
+        val gate = CompletableDeferred<Unit>()
+        servers.add(server("a", "1" to "Movies").also { it.gate = gate })
+        launch { p.syncToOnlineServers(ids("a")) }
+        launch { p.syncToOnlineServers(ids("a", "b")) }
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(false, false), servers.refreshes)
+
+        val again = CompletableDeferred<Unit>()
+        servers.add(server("a", "1" to "Movies").also { it.gate = again })
+        launch { p.loadLibraries() }
+        launch { p.refresh() }
+        runCurrent()
+        again.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(false, false, false, true), servers.refreshes)
+    }
+
+    @Test
+    fun `a load running as the list is cleared puts nothing back`() = runTest {
+        for (delta in listOf(false, true)) for (inOrderRead in listOf(false, true)) {
+            val servers = FakeLibraryServers()
+            val p = store()
+            p.initialize(servers)
+            servers.add(server("a", "1" to "Movies"))
+            p.syncToOnlineServers(ids("a"))
+            val gate = CompletableDeferred<Unit>()
+            servers.add(server(if (delta) "b" else "a", "1" to "Previous").also { if (!inOrderRead) it.gate = gate })
+            if (inOrderRead) prefs.orderGate = gate
+            launch { if (delta) p.syncToOnlineServers(ids("a", "b")) else p.refresh() }
+            runCurrent()
+
+            p.clear()
+            prefs.orderGate = null
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(LibrariesState(), p.state.value, "delta $delta, held in the order's read $inOrderRead")
+
+            servers.add(server("a", "1" to "Next"))
+            servers.remove(ServerId("b"))
+            p.syncToOnlineServers(ids("a"))
+            assertEquals(listOf("Next"), p.titles())
+        }
+    }
+
+    @Test
     fun `updateLibraryOrder updates the list and notifies and persists the order`() = runTest {
         val p = store()
         val notified = updates(p)

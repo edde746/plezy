@@ -201,6 +201,34 @@ class LibrariesScreenStoreTest {
     }
 
     @Test
+    fun aRefreshWithALibraryOpenReloadsTheLibraryListToo() = runTest {
+        for (refresh in listOf(LibrariesScreenStore::refresh, LibrariesScreenStore::refreshTab)) {
+            val h = Harness(this, listOf(movies)).start()
+            val screen = h.screen()
+            settle()
+            h.list = listOf(movies, shows)
+            refresh(screen)
+            settle()
+            assertEquals(2, h.fetches)
+            assertEquals(listOf(movies, shows), screen.state.value.libraries)
+            assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+        }
+    }
+
+    @Test
+    fun aSelectedLibraryGoneFromItsServerLeavesTheFirstVisibleOneSelected() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        val screen = h.screen()
+        settle()
+        assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
+
+        h.list = listOf(shows)
+        screen.refresh()
+        settle()
+        assertEquals(shows.globalKey, screen.state.value.selected?.globalKey)
+    }
+
+    @Test
     fun everyLibraryHiddenIsItsOwnState() = runTest {
         val h = Harness(this, listOf(movies)).start()
         h.hidden.hideLibrary(movies.globalKey)
@@ -539,7 +567,7 @@ class LibrariesScreenStoreTest {
         assertEquals(hubs + 1, h.backend.hubCalls, "Recommended loads again")
         assertEquals(pages + 1, h.backend.queries.size, "Browse loads again")
         assertTrue(h.backend.collectionRequests.isEmpty(), "a tab never made stays unmade")
-        assertEquals(1, h.fetches, "the library list isn't refetched")
+        assertEquals(2, h.fetches, "the library list loads again too")
         assertEquals(movies.globalKey, screen.state.value.selected?.globalKey)
     }
 
