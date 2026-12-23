@@ -3,6 +3,7 @@ package com.edde746.plezy.profiles
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.tv.jsonResponse
+import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
@@ -49,8 +50,7 @@ class ActiveProfileBinderTest {
         identity.setActiveProfileId("local-a")
     }
 
-    private suspend fun ProfileHarness.activeLocalJellyfin(health: HealthStatus) {
-        val jf = jellyfin()
+    private suspend fun ProfileHarness.activeLocalJellyfin(health: HealthStatus, jf: JellyfinConnection = jellyfin()) {
         store(jf)
         mediaBrowser.health[jf.id] = health
         data.profiles.upsert(local("local-a"))
@@ -449,6 +449,30 @@ class ActiveProfileBinderTest {
         assertEquals(setOf(srv1, shared), h.manager.visibleOnlineClients.keys)
         assertEquals("shared-token", h.plex.clients.getValue(shared).token)
         assertFalse("applyProfileUpdate" in h.plex.clients.getValue(srv1).calls)
+    }
+
+    @Test
+    fun aConnectionRemovedOrChangedDuringItsFirstConnectIsNeitherBoundNorStoredAgain() {
+        val jf = jellyfin().copy(baseUrls = listOf("https://jellyfin.local", "https://jellyfin.example"))
+        for (stored in listOf(null, jf.copy(accessToken = "new"), jf.copy(baseUrls = listOf("https://jellyfin.local")))) profileTest { h ->
+            h.activeLocalJellyfin(HealthStatus.ONLINE, jf)
+            val racing = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            h.mediaBrowser.race = {
+                racing.complete(Unit)
+                gate.await()
+                it.copy(baseUrl = "https://jellyfin.example")
+            }
+            h.services.start()
+            racing.await()
+
+            if (stored == null) h.connections.remove(jf.id) else h.store(stored)
+            gate.complete(Unit)
+            h.services.awaitBindingSettle()
+
+            assertEquals(stored, h.connections.get(jf.id)?.mediaBrowser())
+            assertNull(h.manager.client(ServerId("jf-machine")))
+        }
     }
 
     @Test

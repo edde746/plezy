@@ -129,21 +129,25 @@ internal class ProfilePlexConnector : PlexConnector {
 }
 
 /** Jellyfin/Emby clients whose health is [health] by connection id (online by default), answered after [healthDelay]. */
-internal class ProfileMediaBrowserConnector : MediaBrowserConnector {
+internal class ProfileMediaBrowserConnector(private val connections: ConnectionStore) : MediaBrowserConnector {
     val health = HashMap<String, HealthStatus>()
     val healthDelay = HashMap<String, Duration>()
+
+    /** What racing a connection's addresses makes of it. */
+    var race: suspend (JellyfinConnection) -> JellyfinConnection = { it }
 
     override fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean = live == incoming
 
     override suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient =
-        FakeMediaBrowserClient(connection, events).also { client ->
+        FakeMediaBrowserClient(race(connection as JellyfinConnection), events).also { client ->
             client.health = {
                 healthDelay[connection.id]?.let { delay(it) }
                 health[connection.id] ?: HealthStatus.ONLINE
             }
         }
 
-    override suspend fun persistConnection(connection: MediaBrowserConnection) = Unit
+    override suspend fun persistConnection(connection: MediaBrowserConnection, expected: MediaBrowserConnection): Boolean =
+        connections.updateMediaBrowser(connection as JellyfinConnection, expected as JellyfinConnection)
 }
 
 /**
@@ -158,7 +162,7 @@ internal class ProfileHarness(val test: TestScope) {
     val bindings = ProfileConnectionRegistry(data, secrets)
     val identity = ProfileIdentity(data)
     val plex = ProfilePlexConnector()
-    val mediaBrowser = ProfileMediaBrowserConnector()
+    val mediaBrowser = ProfileMediaBrowserConnector(connections)
     val manager = MultiServerManager(
         plexConnector = plex,
         mediaBrowserConnector = mediaBrowser,

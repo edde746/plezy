@@ -15,9 +15,9 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * Builds Jellyfin and Emby clients for the server manager. [persist] stores a connection row (token encryption is the
- * store's). Each client runs its calls on a context of its own ([requests] makes one; in place by default) and maps
- * rows on [mapping].
+ * Builds Jellyfin and Emby clients for the server manager. [persist] is [persistConnection] over the connections table
+ * (token encryption is the store's). Each client runs its calls on a context of its own ([requests] makes one; in
+ * place by default) and maps rows on [mapping].
  */
 class JellyfinConnector(
     private val http: HttpClient,
@@ -25,7 +25,7 @@ class JellyfinConnector(
     private val cache: BackendCache,
     private val scope: CoroutineScope,
     private val favorites: LiveTvFavoriteRepository,
-    private val persist: suspend (JellyfinConnection) -> Unit,
+    private val persist: suspend (connection: JellyfinConnection, expected: JellyfinConnection) -> Boolean,
     private val codecs: () -> VideoCodecSupport = { VideoCodecSupport() },
     private val specialsOrdering: () -> SpecialsOrdering = { SpecialsOrdering.RESPECT_SERVER },
     private val warmImage: ((String) -> Unit)? = null,
@@ -37,11 +37,8 @@ class JellyfinConnector(
      * headers) or the URL set (failover candidates, compared as a set because promotions reorder it). The active URL,
      * admin flag and display fields drift on their own.
      */
-    override fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean {
-        val a = live as JellyfinConnection
-        val b = incoming as JellyfinConnection
-        return a.dialect == b.dialect && a.accessToken == b.accessToken && a.deviceId == b.deviceId && a.baseUrls.toSet() == b.baseUrls.toSet()
-    }
+    override fun canReuse(live: MediaBrowserConnection, incoming: MediaBrowserConnection): Boolean =
+        (live as JellyfinConnection).connectsLike(incoming as JellyfinConnection)
 
     /**
      * With several stored URLs the fastest one reporting this server's machine id becomes active, the others having a
@@ -89,7 +86,8 @@ class JellyfinConnector(
         )
     }
 
-    override suspend fun persistConnection(connection: MediaBrowserConnection) = persist(connection as JellyfinConnection)
+    override suspend fun persistConnection(connection: MediaBrowserConnection, expected: MediaBrowserConnection): Boolean =
+        persist(connection as JellyfinConnection, expected as JellyfinConnection)
 
     private companion object {
         const val TAG = "JellyfinConnector"

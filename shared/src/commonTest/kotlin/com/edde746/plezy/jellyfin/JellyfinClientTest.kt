@@ -333,7 +333,7 @@ class JellyfinConnectorTest {
         cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
         scope = scope,
         favorites = data.liveTvFavorites,
-        persist = {},
+        persist = { _, _ -> true },
     )
 
     private class Events : MediaBrowserClientEvents {

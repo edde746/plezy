@@ -177,6 +177,9 @@ interface MediaBrowserConnector {
      */
     suspend fun createClient(connection: MediaBrowserConnection, events: MediaBrowserClientEvents): MediaBrowserServerClient
 
-    /** Stores [connection] (the connections table). */
-    suspend fun persistConnection(connection: MediaBrowserConnection)
+    /**
+     * Stores [connection] (the connections table) where a client on [expected] would still serve the stored one
+     * ([canReuse]). False, with nothing stored, when that was removed, edited or signed in again.
+     */
+    suspend fun persistConnection(connection: MediaBrowserConnection, expected: MediaBrowserConnection): Boolean
 }

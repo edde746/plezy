@@ -611,12 +611,26 @@ class MultiServerManager(
                 }
             }
             val client = mediaBrowserConnector.createClient(connection, events)
+            val current = try {
+                mediaBrowserConnector.persistConnection(client.connection, expected = connection)
+            } catch (e: CancellationException) {
+                closeLater(client)
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "Failed to persist the connection of ${connection.serverName}" }
+                true
+            }
+            if (!current) {
+                Log.i(TAG) { "${connection.serverName} was removed or changed while it connected" }
+                closeLater(client)
+                return false
+            }
             created = client
             mediaBrowserByScope[connectionId]?.let { closeLater(it) }
             mediaBrowserByScope[connectionId] = client
             clients[machineId] = client
             activeMediaBrowser[machineId] = connectionId
-            if (client.connection != connection) applyConnectionUpdate(client, client.connection)
+            startNetworkMonitoring()
 
             val health = client.checkHealth()
             val healthy = health == HealthStatus.ONLINE
@@ -667,7 +681,9 @@ class MultiServerManager(
             return
         }
         try {
-            mediaBrowserConnector.persistConnection(updated)
+            if (!mediaBrowserConnector.persistConnection(updated, expected = updated)) {
+                Log.d(TAG) { "${updated.serverName} was removed or changed: its connection update isn't stored" }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
