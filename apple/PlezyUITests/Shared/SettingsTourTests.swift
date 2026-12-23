@@ -453,10 +453,9 @@ final class SettingsTourTests: PlezyUITestCase {
         }
         addTeardownBlock { proxy.stop() }
         let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))"]
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", proxy.server(for: server)])
-        require("settings.row.general", timeout: 90, "the first launch's hub")
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries", "--dev-server", proxy.server(for: server)])
         // Its sign-in made the profile and stored its connection.
-        sleep(8)
+        require("libraries.grid", timeout: 90, "the first launch's library")
         app.terminate()
         proxy.hold(everyPathContaining: "Views")
         launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings"])
@@ -468,11 +467,10 @@ final class SettingsTourTests: PlezyUITestCase {
         press(reveal("settings.row.manage_libraries"))
         #endif
         require("settings.page.manage_libraries", "Manage libraries")
-        // The page's transition ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(platform) settings manage libraries loading")
         let page = element("settings.page.manage_libraries")
-        XCTAssertTrue(page.activityIndicators.firstMatch.exists || page.progressIndicators.firstMatch.exists, "a spinner while the libraries load")
+        let spins = waitUntil(5) { page.activityIndicators.firstMatch.exists || page.progressIndicators.firstMatch.exists }
+        shot("\(platform) settings manage libraries loading")
+        XCTAssertTrue(spins, "a spinner while the libraries load")
     }
 
     #if !os(tvOS)
@@ -486,10 +484,34 @@ final class SettingsTourTests: PlezyUITestCase {
         let typed = String(repeating: "cache-secs=120 demuxer-max-bytes=64MiB ", count: 4)
         editor.typeText(typed)
         _ = waitUntil(5) { editor.value as? String == typed }
-        // An echo that came late would still take keys back.
-        Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(editor.value as? String, typed, "the editor keeps every key")
     }
+
+    #if os(macOS)
+    /// A letter typed and deleted in a burst, then a preset of that very letter loaded: the editor shows the preset.
+    func testMpvEditorShowsAPresetLikeADeletedEdit() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        let editor = require("settings.mpv.text", "mpv.conf's editor")
+        press(editor)
+        editor.typeText("a")
+        let save = require("settings.mpv.savePreset", "Save as Preset")
+        XCTAssertTrue(waitUntil(5) { save.isEnabled }, "Save as Preset takes a press")
+        press(save)
+        require("settings.text.field", "the preset's name").typeText("Letter")
+        press(element("settings.text.save"))
+        let preset = require("settings.mpv.preset.0", "the preset")
+        press(editor)
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(waitUntil(5) { editor.value as? String == "" }, "the editor is empty")
+        // Bursts, so that the letter and its deletion reach the page as one change.
+        for _ in 0..<5 { editor.typeText("a" + XCUIKeyboardKey.delete.rawValue) }
+        press(preset)
+        _ = waitUntil(5) { editor.value as? String == "a" }
+        XCTAssertEqual(editor.value as? String, "a", "the editor shows the loaded preset")
+    }
+    #endif
 
     /// Every page with values, shot a screen at a time from its top to its foot: where each row's value sits beside
     /// its title and where it goes under it.
