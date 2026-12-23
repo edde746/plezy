@@ -63,7 +63,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
@@ -392,17 +391,15 @@ enum class ButtonStyle {
 }
 
 /**
- * A pill button: [text] with an optional leading [icon] (or [logo], a mark drawn in its own colours: a sign-in
- * provider's), [LocalPlezyDimens]' `controlHeight` tall, in [style]'s fill ([fill] = true: as wide as its
- * parent). [progress] (0–1) shows as a fill inside the button (the watched part of a Resume), in a tone a step from the
- * button's own; [iconProgress] (0–1) as a ring round [icon] ([DownloadMark]: Home's Downloads). A label the button's
- * width can't hold at full size (a Resume beside the round buttons on a narrow phone) shrinks a little before it is
- * cut short; the icons keep their room. A [lead] goes before [text] and is never cut short (an episode's code before
- * its name): [text] is cut short after it, at full size. [grows] = false keeps it its size under focus on TV (a button
- * of a pair that must stay one size), as [PlezySurface]'s. On a touch screen it takes taps in at least 48 dp of
- * height ([PlezySurface]'s `hitTarget`). [contentText]: whether [text] is content text (an addon's or a person's),
- * which takes its direction from its first letter ([contentDirection]). [busy]: its work is under way: a spinner in
- * the icon's place, the label kept.
+ * A pill button: [text] with an optional leading [icon], [LocalPlezyDimens]' `controlHeight` tall, in [style]'s fill
+ * ([fill] = true: as wide as its parent). [progress] (0–1) shows as a fill inside the button (the watched part of a
+ * Resume), in a tone a step from the button's own. A label the button's width can't hold at full size (a Resume beside
+ * the round buttons on a narrow phone) shrinks a little before it is cut short; the icons keep their room. A [lead]
+ * goes before [text] and is never cut short (an episode's code before its name): [text] is cut short after it, at full
+ * size. [grows] = false keeps it its size under focus on TV (a button of a pair that must stay one size), as
+ * [PlezySurface]'s. On a touch screen it takes taps in at least 48 dp of height ([PlezySurface]'s `hitTarget`).
+ * [contentText]: whether [text] is content text (an addon's or a person's), which takes its direction from its first
+ * letter ([contentDirection]). [busy]: its work is under way: a spinner in the icon's place, the label kept.
  */
 @Composable
 fun PlezyButton(
@@ -411,14 +408,12 @@ fun PlezyButton(
     modifier: Modifier = Modifier,
     style: ButtonStyle = ButtonStyle.SECONDARY,
     icon: ImageVector? = null,
-    logo: Painter? = null,
     enabled: Boolean = true,
     fill: Boolean = false,
     progress: Float? = null,
     trailingIcon: ImageVector? = null,
     grows: Boolean = true,
     lead: String? = null,
-    iconProgress: Float? = null,
     contentText: Boolean = false,
     busy: Boolean = false,
 ) {
@@ -455,7 +450,7 @@ fun PlezyButton(
         }
         Row(
             Modifier.padding(
-                start = if (icon != null || logo != null || busy) 16.dp else ButtonLabelInset,
+                start = if (icon != null || busy) 16.dp else ButtonLabelInset,
                 end = if (trailingIcon != null) 14.dp else ButtonLabelInset,
                 top = ButtonLabelPadding,
                 bottom = ButtonLabelPadding,
@@ -465,10 +460,8 @@ fun PlezyButton(
         ) {
             if (busy) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-            } else if (logo != null) {
-                Icon(logo, contentDescription = null, Modifier.size(20.dp), tint = Color.Unspecified)
             } else if (icon != null) {
-                if (iconProgress != null) DownloadMark(icon, iconProgress, size = 20.dp) else Icon(icon, contentDescription = null, Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, Modifier.size(20.dp))
             }
             // On TV a primary's label is semibold, so it reads as the main action at rest as well.
             val label = MaterialTheme.typography.labelLarge.let { if (style == ButtonStyle.PRIMARY && dimens.focusGrows) it.copy(fontWeight = FontWeight.SemiBold) else it }

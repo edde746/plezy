@@ -100,6 +100,8 @@ import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.ratings.BackendLogo
+import com.edde746.plezy.ui.ratings.RatingLogos
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 
@@ -383,7 +385,7 @@ private fun ConnectionChipLines(chips: List<ConnectionChip>) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         for (chip in chips) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(OnboardingMarks.backend(chip.backend), contentDescription = null, Modifier.size(12.dp), tint = muted)
+                BackendLogo(chip.backend, size = 12.dp, tint = muted)
                 Text(
                     chip.label,
                     Modifier.padding(start = 5.dp),
@@ -620,7 +622,7 @@ private fun ConnectionRow(connection: ProfileConnectionUi, index: Int, count: In
             modifier = Modifier.layoutProbe("profile.connection.$index"),
             shape = groupShape(index, count),
             subtitle = if (connection.plexHomeAccount) T.profiles.plexHomeAccount else connection.subtitle,
-            icon = OnboardingMarks.backend(connection.backend),
+            icon = RatingLogos.backend(connection.backend).tinted,
             trailing = { Icon(PlezyIcons.MoreVert, contentDescription = T.profiles.manage) },
         )
         ItemMenu(expanded = menu, onDismiss = { menu = false }, entries = entries, probe = "profile.connection.menu", title = connection.label)
@@ -652,7 +654,7 @@ fun AddConnectionScreen(title: String, options: List<AddConnectionOption>, onOpe
                         modifier = Modifier.rememberFocus(memory, "option.$index").layoutProbe("addconnection.$index"),
                         shape = groupShape(index, options.size),
                         subtitle = option.subtitle,
-                        icon = option.backend?.let(OnboardingMarks::backend) ?: PlezyIcons.Share,
+                        icon = option.backend?.let { RatingLogos.backend(it).tinted } ?: PlezyIcons.Share,
                         trailing = { Chevron() },
                     )
                 }
@@ -696,7 +698,7 @@ fun BorrowConnectionScreen(store: BorrowStore, onBack: () -> Unit, modifier: Mod
                                 modifier = Modifier.layoutProbe("borrow.$index").then(if (index == 0) Modifier.focusRequester(first) else Modifier),
                                 shape = groupShape(index, state.candidates.size),
                                 subtitle = candidate.from,
-                                icon = OnboardingMarks.backend(candidate.backend),
+                                icon = RatingLogos.backend(candidate.backend).tinted,
                                 enabled = !state.busy,
                                 trailing = if (candidate.locked) ({ Icon(PlezyIcons.Lock, contentDescription = null, Modifier.size(18.dp)) }) else null,
                             )

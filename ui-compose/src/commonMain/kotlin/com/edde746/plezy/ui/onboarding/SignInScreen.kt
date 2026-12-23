@@ -75,6 +75,7 @@ import com.edde746.plezy.ui.components.qrSize
 import dev.edde746.focus.FocusInto
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.ui.ratings.RatingLogos
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 
@@ -111,7 +112,7 @@ internal fun WelcomeButtons(pin: PlexPinUiState, flow: PlexPinFlow, tv: Boolean,
             if (tv) flow::startQr else flow::startBrowser,
             Modifier.weight(1f).focusRequester(plex).layoutProbe(if (tv) "signin.qr" else "signin.plex"),
             style = ButtonStyle.PRIMARY,
-            icon = OnboardingMarks.Plex,
+            icon = RatingLogos.Plex.tinted,
             enabled = pin.ready,
             fill = true,
         )
@@ -171,7 +172,7 @@ private fun PlexButtons(pin: PlexPinUiState, flow: PlexPinFlow) {
         flow::startBrowser,
         Modifier.focusRequester(first).layoutProbe("signin.plex"),
         style = ButtonStyle.PRIMARY,
-        icon = OnboardingMarks.Plex,
+        icon = RatingLogos.Plex.tinted,
         enabled = pin.ready,
         fill = true,
     )
@@ -187,7 +188,7 @@ private fun ConnectButton(dialect: MediaBrowserDialect, focused: Boolean, onClic
         dialect.productName,
         onClick,
         Modifier.focusRequester(focus).layoutProbe("signin.${dialect.id}"),
-        icon = OnboardingMarks.backend(dialect.backend),
+        icon = RatingLogos.backend(dialect.backend).tinted,
         fill = true,
     )
     if (focused) FocusInto(focus, key = Unit)

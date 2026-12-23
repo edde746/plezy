@@ -50,7 +50,6 @@ import com.edde746.plezy.ui.components.GroupHeader
 import com.edde746.plezy.ui.components.GroupSpacing
 import com.edde746.plezy.ui.components.GroupRow
 import dev.edde746.focus.HitTarget
-import com.edde746.plezy.ui.components.RowCheckbox
 import com.edde746.plezy.ui.components.RowSwitch
 import com.edde746.plezy.ui.components.TextAndTrailing
 import com.edde746.plezy.ui.components.PlezyToggleSurface
@@ -136,30 +135,18 @@ internal fun SettingsLinkRow(
     shape: Shape,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    selected: Boolean = false,
 ) {
-    GroupRow(title, onClick, modifier, shape, subtitle, value, icon, selected = selected, trailing = { Chevron() })
+    GroupRow(title, onClick, modifier, shape, subtitle, value, icon, trailing = { Chevron() })
 }
 
 /**
  * An on/off setting: the whole row toggles it (click, Enter, the remote's OK); the switch shows the state, beside the
- * text or under it ([TextAndTrailing]); with [tickBox] (an agreement to tick) a tick box instead. [contentTitle]:
- * whether the row's title is content text (a person's: a profile's name), which takes its direction from its first
- * letter ([contentDirection]). Not [SettingToggleRow.enabled], it neither toggles nor takes focus, and shows dimmed.
+ * text or under it ([TextAndTrailing]). Not [SettingToggleRow.enabled], it neither toggles nor takes focus, and shows
+ * dimmed.
  */
 @Composable
-internal fun SettingToggleItem(
-    row: SettingToggleRow,
-    onChange: (Boolean) -> Unit,
-    shape: Shape,
-    modifier: Modifier = Modifier,
-    contentTitle: Boolean = false,
-    tickBox: Boolean = false,
-) {
-    PlezyToggleSurface(
-        row.checked, onChange, modifier.fillMaxWidth(), shape = shape, enabled = row.enabled,
-        role = if (tickBox) Role.Checkbox else Role.Switch,
-    ) {
+internal fun SettingToggleItem(row: SettingToggleRow, onChange: (Boolean) -> Unit, shape: Shape, modifier: Modifier = Modifier) {
+    PlezyToggleSurface(row.checked, onChange, modifier.fillMaxWidth(), shape = shape, enabled = row.enabled, role = Role.Switch) {
         Row(
             Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -167,8 +154,8 @@ internal fun SettingToggleItem(
         ) {
             row.icon?.let { Icon(it.vector, contentDescription = null, Modifier.size(22.dp), tint = PlezyColors.MutedContent) }
             TextAndTrailing(
-                text = { RowText(row.title, row.subtitle, contentTitle = contentTitle) },
-                trailing = { if (tickBox) RowCheckbox(row.checked) else RowSwitch(row.checked, row.enabled) },
+                text = { RowText(row.title, row.subtitle) },
+                trailing = { RowSwitch(row.checked, row.enabled) },
                 modifier = Modifier.weight(1f),
             )
         }

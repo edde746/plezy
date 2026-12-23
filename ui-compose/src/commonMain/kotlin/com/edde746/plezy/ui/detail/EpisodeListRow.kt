@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -178,19 +177,16 @@ internal fun EpisodeListRow(
 }
 
 /**
- * An episode's 16:9 thumbnail: [artwork], else [fallbackArtwork] where it has none or it fails to load, else the TV
- * icon; blurred past recognition while [blurred] (spoilers hidden), its [progress] inside the bottom edge
- * ([ArtworkProgress]), a check while [watched]; [overlay] over it (a TV card's code).
+ * An episode's 16:9 thumbnail: [artwork], or the TV icon where it has none or it fails to load; blurred past recognition
+ * while [blurred] (spoilers hidden), its [progress] inside the bottom edge ([ArtworkProgress]), a check while [watched].
  */
 @Composable
 internal fun EpisodeThumbnail(
     artwork: Artwork?,
     blurred: Boolean,
     modifier: Modifier,
-    fallbackArtwork: Artwork? = null,
-    watched: Boolean = false,
-    progress: Float? = null,
-    overlay: @Composable BoxScope.() -> Unit = {},
+    watched: Boolean,
+    progress: Float?,
 ) {
     Box(modifier.aspectRatio(16f / 9f).clip(ThumbnailShape)) {
         RemoteImage(
@@ -199,7 +195,6 @@ internal fun EpisodeThumbnail(
             modifier = Modifier.matchParentSize(),
             blank = PlezyColors.SurfaceHigh,
             blankUnderAlpha = true,
-            fallbackArtwork = fallbackArtwork,
             blurred = blurred,
             error = { ArtworkPlaceholder(PlaceholderKind.EPISODE) },
         )
@@ -216,6 +211,5 @@ internal fun EpisodeThumbnail(
             )
         }
         progress?.let { ArtworkProgress(it, Modifier.matchParentSize()) }
-        overlay()
     }
 }

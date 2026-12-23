@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import com.edde746.plezy.presentation.watch.WatchOffsetUi
 import com.edde746.plezy.presentation.watch.WatchRoomUi
 import com.edde746.plezy.presentation.watch.WatchToggleUi
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.GroupHeader
@@ -103,6 +105,22 @@ internal class RoomActions(
     val execute: (WatchCommand) -> Unit,
     val copy: (text: String, done: String) -> Unit,
 )
+
+/** [RoomActions] that run commands with [execute], copy with the platform's clipboard and say so in [toasts]. */
+@Composable
+internal fun rememberRoomActions(toasts: WatchToasts, execute: (WatchCommand) -> Unit): RoomActions {
+    val platform = LocalPlezyPlatform.current
+    val current by rememberUpdatedState(execute)
+    return remember(platform, toasts) {
+        RoomActions(
+            execute = { current(it) },
+            copy = { text, done ->
+                platform.setClipboardText(text)
+                toasts.show(done)
+            },
+        )
+    }
+}
 
 /** Work under way: a loading indicator and what runs ("Reconnecting…", "Looking for this video…"). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

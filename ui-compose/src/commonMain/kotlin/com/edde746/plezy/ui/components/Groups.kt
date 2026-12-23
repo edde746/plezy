@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -36,7 +35,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.theme.PlezyColors
@@ -86,16 +84,15 @@ fun GroupHeader(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * A row of a group: an optional [icon] (or [logo], a mark drawn in its own colours: a sign-in provider's; or [leading],
- * drawn in the icon's place: a theme's swatch, a service's mark), [title] with its [subtitle], then an optional [value]
- * and [trailing] content (a chevron, a switch, a stepper) beside them or under them ([TextAndTrailing]), on the
- * surfaceHigh fill in [shape]. Title, subtitle and value wrap in full. The [value] sits beside the title only while
- * the title keeps one line beside it; else it leads the subtitle. With [onClick] the whole row is the control
- * (focus fills it, as every control, and as a row of a list it doesn't grow); [selected] marks the section shown
- * beside a list in the accent's tint ([PlezyColors.AccentRest], as an on toggle rests); [destructive] rows (sign
- * out, delete) read in the error colour. [iconTint] paints the icon (an update waiting: the warning colour);
- * [subtitleLines] caps the subtitle's lines; [subtitleMonospace] sets it in a monospace face (a pattern). With
- * [valueBeside] the value always sits beside the title on one line, cut short with "…".
+ * A row of a group: an optional [icon] (or [leading], drawn in its place: a theme's swatch, a service's mark), [title]
+ * with its [subtitle], then an optional [value] and [trailing] content (a chevron, a switch, a stepper) beside them or
+ * under them ([TextAndTrailing]), on the surfaceHigh fill in [shape]. Title, subtitle and value wrap in full. The
+ * [value] sits beside the title only while the title keeps one line beside it; else it leads the subtitle. With
+ * [onClick] the whole row is the control (focus fills it, as every control, and as a row of a list it doesn't grow);
+ * [selected] marks the section shown beside a list in the accent's tint ([PlezyColors.AccentRest], as an on toggle
+ * rests); [destructive] rows (sign out, delete) read in the error colour. [iconTint] paints the icon (an update
+ * waiting: the warning colour); [subtitleLines] caps the subtitle's lines; [subtitleMonospace] sets it in a monospace
+ * face (a pattern). With [valueBeside] the value always sits beside the title on one line, cut short with "…".
  */
 @Composable
 fun GroupRow(
@@ -106,7 +103,6 @@ fun GroupRow(
     subtitle: String? = null,
     value: String? = null,
     icon: ImageVector? = null,
-    logo: Painter? = null,
     enabled: Boolean = true,
     selected: Boolean = false,
     destructive: Boolean = false,
@@ -125,8 +121,6 @@ fun GroupRow(
         ) {
             if (leading != null) {
                 leading()
-            } else if (logo != null) {
-                Icon(logo, contentDescription = null, Modifier.size(22.dp), tint = Color.Unspecified)
             } else if (icon != null) {
                 Icon(icon, contentDescription = null, Modifier.size(22.dp), tint = iconTint ?: PlezyColors.MutedContent)
             }
@@ -262,10 +256,10 @@ private fun GroupRowContent(
 
 /**
  * A row's [text] and what trails it ([trailing]: a value, a switch, a stepper, a chevron, a button), the text wrapping
- * in full. The two sit side by side, centred on each other and [spacing] apart, while that leaves the text a column at
- * least [TEXT_MIN_EMS] of the rows' title size wide (about 16 characters: two or three words a line) and as wide as its
- * widest word. Otherwise (a narrow phone, a large font, a long word) [trailing] goes [STACK_GAP] under the text at the
- * row's end and the text takes the whole width, as Android's and iOS's own settings do at large text sizes. A
+ * in full. The two sit side by side, centred on each other and [TrailingGap] apart, while that leaves the text a column
+ * at least [TEXT_MIN_EMS] of the rows' title size wide (about 16 characters: two or three words a line) and as wide as
+ * its widest word. Otherwise (a narrow phone, a large font, a long word) [trailing] goes [STACK_GAP] under the text at
+ * the row's end and the text takes the whole width, as Android's and iOS's own settings do at large text sizes. A
  * [trailing] that draws nothing takes no room. [text] and [trailing] are one layout node each. [breakableText] (code,
  * which wraps anywhere) keeps [trailing] beside it however long its words.
  *
@@ -278,7 +272,6 @@ fun TextAndTrailing(
     text: @Composable () -> Unit,
     trailing: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    spacing: Dp = 16.dp,
     breakableText: Boolean = false,
 ) {
     val titleSize = MaterialTheme.typography.bodyLarge.fontSize
@@ -291,7 +284,7 @@ fun TextAndTrailing(
             val height = maxOf(placed.height, constraints.minHeight)
             return@Layout layout(placed.width, height) { placed.placeRelative(0, (height - placed.height) / 2) }
         }
-        val gap = spacing.roundToPx()
+        val gap = TrailingGap.roundToPx()
         val width = if (constraints.hasBoundedWidth) constraints.maxWidth else words.maxIntrinsicWidth(Constraints.Infinity) + gap + end.width
         val column = width - gap - end.width
         val ems = (titleSize * TEXT_MIN_EMS).toPx()

@@ -13,6 +13,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.DirectNavigationEventInput
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaItem
@@ -42,7 +45,10 @@ import com.edde746.plezy.presentation.downloads.downloadCard
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.settings.ViewMode
+import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.app.LaunchFocusTest.TestPlatform
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -80,6 +86,26 @@ class DownloadsScreenFocusTest {
         state = DownloadsUiState(retryFailed = false)
         waitForIdle()
         onNodeWithContentDescription(failed.retryFailedLabel).assertDoesNotExist()
+    }
+
+    /** On TV the filters' sheet closed by Back gives focus back to the Filters chip, not to the selected tab. */
+    @Test
+    fun closingTheFiltersSheetFocusesTheFiltersChip() = runComposeUiTest {
+        val back = DirectNavigationEventInput()
+        val state = moviesState(4)
+        setContent {
+            CompositionLocalProvider(LocalPlezyPlatform provides TestPlatform(FormFactor.TV)) {
+                TvFrame(back) { DownloadsContentView(state, { downloadCard(it, null, CardOptions()) }, { null }, { null }, actions) }
+            }
+        }
+        val chip = onNode(hasText(state.tab!!.options.filtersLabel) and hasClickAction())
+        chip.requestFocus()
+        onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        waitForIdle()
+        chip.assertDoesNotExist()
+        runOnIdle { back.backCompleted() }
+        waitForIdle()
+        chip.assertIsFocused()
     }
 
     /** The grid view shows every downloaded title as a card; Up from the first card goes back to the bar. */

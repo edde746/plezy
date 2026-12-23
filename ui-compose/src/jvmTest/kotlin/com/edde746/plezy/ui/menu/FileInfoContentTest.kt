@@ -5,8 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -17,14 +15,15 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.model.MediaFileInfo
 import com.edde746.plezy.model.MediaFilePart
 import com.edde746.plezy.model.MediaFileVersion
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.theme.PlezyTheme
+import com.edde746.plezy.ui.watch.TestClipboard
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -33,15 +32,7 @@ import kotlin.test.assertNotEquals
 class FileInfoContentTest {
     private val path = "/media/movies/Example Movie (2026)/Example Movie.mkv"
     private val info = MediaFileInfo(listOf(MediaFileVersion(parts = listOf(MediaFilePart(filePath = path, fileSize = 1_048_576, container = "mkv")))))
-    private val clipboard = object : ClipboardManager {
-        var text: String? = null
-
-        override fun getText() = text?.let(::AnnotatedString)
-
-        override fun setText(annotatedString: AnnotatedString) {
-            text = annotatedString.text
-        }
-    }
+    private val clipboard = TestClipboard()
 
     /** A tap on the path copies all of it and says so. */
     @Test
@@ -86,7 +77,7 @@ class FileInfoContentTest {
     @Composable
     private fun Content(width: Dp) {
         PlezyTheme {
-            CompositionLocalProvider(LocalClipboardManager provides clipboard) {
+            CompositionLocalProvider(LocalPlezyPlatform provides clipboard) {
                 FileInfoContent(info, "", "fileInfo", Modifier.width(width))
             }
         }
