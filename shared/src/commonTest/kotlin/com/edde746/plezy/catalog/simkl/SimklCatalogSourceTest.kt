@@ -338,6 +338,28 @@ class SimklCatalogSourceTest {
         assertEquals(false, source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 424242)))
     }
 
+    /** The one download's first asker left (its screen closed): a caller waiting on it downloads the list itself. */
+    @Test
+    fun aRowWaitingOnADownloadWhoseAskerLeftStillLoads() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var held = true
+        val service = ScriptedService(this) {
+            if (held) gate.await()
+            json(ALL_ITEMS)
+        }
+        val simkl = SimklProvider(service.setup(), "client-id")
+        val source = SimklCatalogSource(simkl.client(credentials), simkl::publicData, clock)
+        val first = launch { source.ensureWatchlistLoaded() }
+        runCurrent()
+        val row = async { source.fetchRow(CatalogRowId.WATCHLIST) }
+        runCurrent()
+
+        held = false
+        first.cancel()
+
+        assertTrue(row.await().items.isNotEmpty())
+    }
+
     @Test
     fun successfulMutationsInvalidateTheSharedWatchlistDownload() = runTest {
         val (service, source) = source { request ->

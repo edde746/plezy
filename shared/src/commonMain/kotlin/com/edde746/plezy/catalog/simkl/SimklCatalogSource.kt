@@ -37,7 +37,6 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -72,10 +71,10 @@ class SimklCatalogSource internal constructor(
 
     private val lock = Mutex()
     private val rowCache = HashMap<CatalogRowId, CachedRow>()
-    private val rowLoads = HashMap<CatalogRowId, CompletableDeferred<List<CatalogItem>>>()
+    private val rowLoads = KeyedLoads<CatalogRowId, List<CatalogItem>>(memoize = false)
     private val animeIds = HashSet<Int>()
     private var allItemsCache: SimklAllItems? = null
-    private var allItemsLoad: CompletableDeferred<SimklAllItems>? = null
+    private val allItemsLoads = KeyedLoads<Unit, SimklAllItems>(memoize = false)
     private var allItemsGeneration = 0L
 
     override val id: CatalogSourceId get() = CatalogSourceId.SIMKL
@@ -109,33 +108,20 @@ class SimklCatalogSource internal constructor(
 
     /** The cached row, loaded (once for concurrent callers) when missing or, with [checkTtl], expired. */
     private suspend fun rowItems(row: CatalogRowId, checkTtl: Boolean): List<CatalogItem> {
-        var owner = false
-        var generation = 0L
-        val load = lock.withLock {
+        lock.withLock {
             val cached = rowCache[row]
             val expired = cached != null && checkTtl && cached.loadedAt.elapsedNow() >= ROW_CACHE_TTL
             if (cached != null && !expired) return cached.items
             if (row == CatalogRowId.WATCHLIST && expired) invalidateWatchlistCache()
-            generation = allItemsGeneration
-            rowLoads[row] ?: CompletableDeferred<List<CatalogItem>>().also {
-                rowLoads[row] = it
-                owner = true
-            }
         }
-        if (!owner) return load.await()
-        try {
+        return rowLoads.run(row) {
+            val generation = lock.withLock { allItemsGeneration }
             val items = fetchUnpaginatedRow(row)
             lock.withLock {
                 // A watchlist download that a mutation outdated serves its callers but is not kept.
                 if (row != CatalogRowId.WATCHLIST || generation == allItemsGeneration) rowCache[row] = CachedRow(items, timeSource.markNow())
-                if (rowLoads[row] === load) rowLoads.remove(row)
             }
-            load.complete(items)
-            return items
-        } catch (e: Throwable) {
-            lock.withLock { if (rowLoads[row] === load) rowLoads.remove(row) }
-            load.completeExceptionally(e)
-            throw e
+            items
         }
     }
 
@@ -184,29 +170,12 @@ class SimklCatalogSource internal constructor(
 
     /** Plan to Watch, downloaded once for the watchlist row and the membership snapshot alike. */
     private suspend fun watchlistItems(): SimklAllItems {
-        var owner = false
-        var generation = 0L
-        val load = lock.withLock {
-            allItemsCache?.let { return it }
-            generation = allItemsGeneration
-            allItemsLoad ?: CompletableDeferred<SimklAllItems>().also {
-                allItemsLoad = it
-                owner = true
-            }
-        }
-        if (!owner) return load.await()
-        try {
+        lock.withLock { allItemsCache }?.let { return it }
+        return allItemsLoads.run(Unit) {
+            val generation = lock.withLock { allItemsGeneration }
             val items = SimklAllItems.parse(api.get("/sync/all-items/all/plantowatch", "extended=full").body(api.service))
-            lock.withLock {
-                if (generation == allItemsGeneration) allItemsCache = items
-                if (allItemsLoad === load) allItemsLoad = null
-            }
-            load.complete(items)
-            return items
-        } catch (e: Throwable) {
-            lock.withLock { if (allItemsLoad === load) allItemsLoad = null }
-            load.completeExceptionally(e)
-            throw e
+            lock.withLock { if (generation == allItemsGeneration) allItemsCache = items }
+            items
         }
     }
 
@@ -252,7 +221,6 @@ class SimklCatalogSource internal constructor(
             item.kind == MediaKind.MOVIE -> SimklCatalogType.MOVIES
             else -> SimklCatalogType.TV
         }
-                .requireFound(api.service)
     }
 
     /** Anime ids seen in any response, so a detail request picks the anime endpoint. */
@@ -284,6 +252,7 @@ class SimklCatalogSource internal constructor(
         val mutationIds = SimklIds.from(ids).toJson()
         if (add) {
             api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket) { put("to", "plantowatch"); put("ids", mutationIds) }))
+                .requireFound(api.service)
         } else {
             // Simkl has no remove-from-list call: a bare-ids history removal drops the title from the library, watch
             // history included, which for a Plan to Watch entry is the documented removal. A title that has moved on
@@ -307,7 +276,7 @@ class SimklCatalogSource internal constructor(
     private fun invalidateWatchlistCache() {
         allItemsGeneration++
         allItemsCache = null
-        allItemsLoad = null
+        allItemsLoads.remove(Unit)
         rowCache.remove(CatalogRowId.WATCHLIST)
         rowLoads.remove(CatalogRowId.WATCHLIST)
     }
