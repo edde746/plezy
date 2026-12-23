@@ -81,6 +81,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
 
 /**
  * The guide draws the channels and the airings its store loads from the servers, and the D-pad moves its focus as the
@@ -422,7 +424,11 @@ class GuideTabTest {
                         .also { it.setChannels(channels, emptyList(), emptySet()) }
                 }
                 val saved = rememberSaveableStateHolder()
-                if (!player) saved.SaveableStateProvider("guide") { GuideTab(guide, logo = { null }, thumb = { null }, focusRequester = focus) }
+                if (!player) saved.SaveableStateProvider("guide") { 
+                    val memory = rememberFocusMemory()
+                    GuideTab(guide, logo = { null }, thumb = { null }, focusRequester = focus, memory = memory)
+                    RestoreFocus(memory, ready = true, fallback = null)
+                }
             }
         }
         waitUntil { !guide.state.value.isLoading }

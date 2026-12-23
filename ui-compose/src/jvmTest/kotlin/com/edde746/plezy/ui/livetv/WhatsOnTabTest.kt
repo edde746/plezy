@@ -47,6 +47,8 @@ import java.lang.reflect.Proxy
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.time.Instant
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
 
 /** Focus among What's On's programs on TV. */
 @OptIn(ExperimentalTestApi::class)
@@ -92,7 +94,11 @@ class WhatsOnTabTest {
                 CompositionLocalProvider(LocalPlezyPlatform provides TestPlatform(FormFactor.TV)) {
                     TvFrame(onView = { !player }) {
                         val saved = rememberSaveableStateHolder()
-                        if (!player) saved.SaveableStateProvider("tab") { WhatsOnTab(store, { _, _, _ -> null }, remember { FocusRequester() }) }
+                        if (!player) saved.SaveableStateProvider("tab") {
+                            val memory = rememberFocusMemory()
+                            WhatsOnTab(store, { _, _, _ -> null }, remember { FocusRequester() }, memory)
+                            RestoreFocus(memory, ready = true, fallback = null)
+                        }
                     }
                 }
             }

@@ -138,8 +138,8 @@ import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.isContextMenuKey
 import com.edde746.plezy.ui.components.menuGestures
-import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.overlayOpener
+import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -185,6 +185,7 @@ private enum class GuideForm(val channelWidth: Dp) {
  * @param timeChoicesBeside where the header row holds the time choices ([GuideTimeChoices]) between the tab chips and the
  *   actions: Left from ◀ and Right from ▶ leave the guide to them (`left` true for the chips); null where the guide
  *   shows them in a row of its own above the channels.
+ * @param memory the screen's focus memory; the guide is one element of it.
  */
 @Composable
 internal fun GuideTab(
@@ -194,13 +195,12 @@ internal fun GuideTab(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
     timeChoicesBeside: ((left: Boolean) -> Unit)? = null,
+    memory: FocusMemory = rememberFocusMemory(),
 ) {
     val state = guide.state.collectAsState()
     // The store asks for the platform's focus (a search jump, a closed menu, the first load): taken in keyboard or D-pad
     // mode only. Remembered while the spinner shows, so a request the first load answers still reaches the grid.
     var handledRequest by rememberSaveable { mutableIntStateOf(state.value.focusRequest) }
-    // The guide is one element to the platform's focus: it gets it back as the player over it closes.
-    val memory = rememberFocusMemory()
     // Each part reads the state it shows (derivedStateOf): a D-pad move recomposes what it changed, not the guide.
     val showsFullSpinner by remember(state) { derivedStateOf { state.value.showsFullSpinner } }
     if (showsFullSpinner) {
@@ -208,7 +208,6 @@ internal fun GuideTab(
         return
     }
     val errorText by remember(state) { derivedStateOf { state.value.errorText } }
-    RestoreFocus(memory, ready = errorText == null, fallback = null)
     errorText?.let {
         // The time choices stay, so another window can be picked from the error.
         Column(modifier.fillMaxSize()) {

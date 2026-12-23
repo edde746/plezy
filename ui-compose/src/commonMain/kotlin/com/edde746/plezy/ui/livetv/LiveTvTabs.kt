@@ -68,9 +68,8 @@ import com.edde746.plezy.ui.settings.RowText
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.rememberFocus
-import dev.edde746.focus.rememberFocusMemory
 import kotlin.time.TimeSource
 
 /**
@@ -81,10 +80,9 @@ import kotlin.time.TimeSource
  * @param artwork a server's image path drawn as the given kind.
  */
 @Composable
-internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, contentFocus: FocusRequester) {
+internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, contentFocus: FocusRequester, memory: FocusMemory) {
     val state by store.state.collectAsState()
     val appearance = LocalAppearance.current
-    val memory = rememberFocusMemory()
     when {
         state.loading -> LoadingState()
         state.emptyText != null -> EmptyState(state.emptyText.orEmpty(), icon = PlezyIcons.LiveTv)
@@ -103,7 +101,6 @@ internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: 
             }
         }
     }
-    RestoreFocus(memory, ready = state.hubs.isNotEmpty(), fallback = null)
     state.details?.let { ProgramDetailsSheet(it, store::closeDetails) }
 }
 
@@ -164,9 +161,8 @@ private fun Modifier.cardActions(onTap: () -> Unit, onLongPress: () -> Unit): Mo
  * `liveTv.recordings.rule.<i>`, `liveTv.recordings.menu`.
  */
 @Composable
-internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester) {
+internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester, memory: FocusMemory) {
     val state by store.state.collectAsState()
-    val memory = rememberFocusMemory()
     var tappedRule by remember { mutableStateOf<String?>(null) }
     when (val body = state.body) {
         RecordingsBody.Loading -> LoadingState()
@@ -215,7 +211,6 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
             }
         }
     }
-    RestoreFocus(memory, ready = state.body is RecordingsBody.Lists, fallback = null)
     state.confirmation?.let {
         ConfirmDialog(it.title, it.message, it.confirmText, store::confirm, store::dismissConfirmation, "liveTv.recordings.confirm")
     }

@@ -46,6 +46,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.lang.reflect.Proxy
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
 
 /** Focus among Scheduled's recording rules on TV. */
 @OptIn(ExperimentalTestApi::class)
@@ -146,7 +148,11 @@ class RecordingsTabTest {
                 CompositionLocalProvider(LocalPlezyPlatform provides TestPlatform(FormFactor.TV)) {
                     TvFrame(back, onView = { !player }) {
                         val saved = rememberSaveableStateHolder()
-                        if (!player) saved.SaveableStateProvider("tab") { RecordingsTab(store, remember { FocusRequester() }) }
+                        if (!player) saved.SaveableStateProvider("tab") {
+                            val memory = rememberFocusMemory()
+                            RecordingsTab(store, remember { FocusRequester() }, memory)
+                            RestoreFocus(memory, ready = true, fallback = null)
+                        }
                     }
                 }
             }
