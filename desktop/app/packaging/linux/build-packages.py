@@ -46,14 +46,14 @@ METADATA = {
 DEPENDS = {
     "deb": [
         GLIBC_DEPENDS["deb"],
-        "libasound2", "libdbus-1-3", "libdrm2", "libegl1", "libfontconfig1", "libfreetype6", "libfribidi0", "libgbm1", "libgl1",
-        "libgles2", "libglib2.0-0", "libgnutls30", "libharfbuzz0b", "liblcms2-2", "libpipewire-0.3-0", "libpulse0",
+        "libasound2", "libdbus-1-3", "libdrm2", "libegl1", "libfontconfig1", "libfreetype6", "libfribidi0", "libgbm1",
+        "libgcc-s1", "libgl1", "libgles2", "libglib2.0-0", "libgnutls30", "libharfbuzz0b", "liblcms2-2", "libpipewire-0.3-0", "libpulse0",
         "libsecret-1-0", "libstdc++6", "libva-drm2", "libva-wayland2", "libva-x11-2", "libva2", "libwayland-client0",
         "libwayland-cursor0", "libwayland-egl1", "libx11-6", "libxkbcommon0", "zlib1g",
     ],
     "rpm": [
         GLIBC_DEPENDS["rpm"],
-        "alsa-lib", "dbus-libs", "fontconfig", "freetype", "fribidi", "glib2", "gnutls", "harfbuzz", "lcms2", "libX11", "libdrm",
+        "alsa-lib", "dbus-libs", "fontconfig", "freetype", "fribidi", "glib2", "gnutls", "harfbuzz", "lcms2", "libX11", "libdrm", "libgcc",
         "libglvnd-egl", "libglvnd-gles", "libglvnd-glx", "libsecret", "libstdc++", "libva", "libwayland-client", "libwayland-cursor", "libwayland-egl", "libxkbcommon",
         "mesa-libgbm", "pipewire-libs", "pulseaudio-libs", "zlib",
     ],

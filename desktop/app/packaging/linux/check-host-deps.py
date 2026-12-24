@@ -73,6 +73,7 @@ OTHER_DISTROS = {
     "libfreetype.so.6": {"rpm": "freetype", "pacman": "freetype2"},
     "libfribidi.so.0": {"rpm": "fribidi", "pacman": "fribidi"},
     "libgbm.so.1": {"rpm": "mesa-libgbm", "pacman": "mesa"},
+    "libgcc_s.so.1": {"rpm": "libgcc", "pacman": "gcc-libs"},
     "libglib-2.0.so.0": {"rpm": "glib2", "pacman": "glib2"},
     "libgnutls.so.30": {"rpm": "gnutls", "pacman": "gnutls"},
     "libharfbuzz.so.0": {"rpm": "harfbuzz", "pacman": "harfbuzz"},
