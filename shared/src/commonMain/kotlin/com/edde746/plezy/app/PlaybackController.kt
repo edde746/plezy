@@ -428,10 +428,10 @@ internal class PlaybackController(
     ) {
         val playback = platform.createPlayback(settings)
         val session = session(request, environment, playback, playbackScope, ::closePlayer)
-        val passthrough = platform.deviceFeatures().audioPassthrough
+        val features = platform.deviceFeatures()
         val config = graph.playerConfig(platform.playerConfig).copy(
-            audioPassthrough = passthrough,
-            audioPassthroughOn = passthrough && settings.audioPassthroughOn(platform.formFactor),
+            audioPassthrough = features.audioPassthrough,
+            audioPassthroughOn = features.audioPassthrough && settings.audioPassthroughOn(platform.formFactor),
         )
         val ambientLighting = platform.shaderFiles?.takeIf { playback.runsAmbientLighting }?.let { files ->
             AmbientLightingController(playback.engine, files, graph.playerPreferences::setAmbientLighting, playbackScope)
@@ -467,6 +467,9 @@ internal class PlaybackController(
         if (session is PlaybackSession && output != null) session.beforeOpen = output::preOpen
         if (session is PlaybackSession && launch != null) session.start(launch)
         playbackScope.launch { store.state.map { it.keepAwake }.distinctUntilChanged().collect(playback::keepDisplayAwake) }
+        if (features.hdrSubtitleBrightness) {
+            playbackScope.launch { graph.data.deviceSettings.observe(AppSettings.hdrSubtitleBrightness).collect(playback::setHdrSubtitleBrightness) }
+        }
         val background = PlayerLifecycle(
             store, session, controls, output,
             BackgroundPolicy.of(platform.formFactor, platform.appleTv, automotive),

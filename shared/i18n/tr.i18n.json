@@ -941,6 +941,8 @@
     "positionBottom": "Alt",
     "useMargins": "Kenar boşluklarını kullan",
     "useMarginsDescription": "Metin altyazılarının video görüntüsü dışında yer almasına izin ver",
+    "hdrBrightness": "HDR altyazı parlaklığı",
+    "hdrBrightnessDescription": "HDR videoda çok parlak görünen altyazıları karartır",
     "bold": "Kalın",
     "italic": "İtalik",
     "renderResolution": "İşleme Çözünürlüğü",

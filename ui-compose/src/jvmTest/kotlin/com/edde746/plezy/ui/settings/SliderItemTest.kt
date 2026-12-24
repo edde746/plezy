@@ -9,6 +9,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -22,14 +23,15 @@ import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A slider row on TV: Left and Right of the remote move it one step each, and none is lost to a store that lags behind. */
+/** A slider row on TV: what the setting does under its title, and Left and Right of the remote moving one step each,
+ * none lost to a store that lags behind. */
 @OptIn(ExperimentalTestApi::class)
 class SliderItemTest {
     @Test
     fun theRemoteMovesTheSliderAStepAtATime() = runComposeUiTest {
         val moved = mutableListOf<Int>()
         val focus = FocusRequester()
-        var row by mutableStateOf(SettingSliderRow("brightness", "Brightness", 100.0, 0.0, 100.0, 20, "100%", null, null))
+        var row by mutableStateOf(SettingSliderRow("brightness", "Brightness", 100.0, 0.0, 100.0, 20, "100%", null, null, caption = "What it does"))
         setContent {
             PlezyTheme {
                 AdaptiveLayout(FormFactor.TV) {
@@ -37,6 +39,7 @@ class SliderItemTest {
                 }
             }
         }
+        onNodeWithText("What it does").assertExists()
         runOnIdle { focus.requestFocus() }
         fun press(key: Key) {
             onRoot().performKeyInput { pressKey(key) }

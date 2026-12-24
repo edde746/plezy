@@ -941,6 +941,8 @@
     "positionBottom": "Төмен",
     "useMargins": "Шеттерді пайдалану",
     "useMarginsDescription": "Мәтіндік субтитрлерді бейнеден тыс орналастыруға рұқсат ету",
+    "hdrBrightness": "HDR субтитрлерінің жарықтығы",
+    "hdrBrightnessDescription": "HDR бейнесінде тым жарық көрінетін субтитрлерді күңгірттейді",
     "bold": "Қалың",
     "italic": "Көлбеу",
     "renderResolution": "Рендеринг ажыратымдылығы",

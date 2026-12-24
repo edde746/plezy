@@ -305,6 +305,8 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
                 keepScreenOn = awake
             }
 
+            override fun setHdrSubtitleBrightness(percent: Int) = mpv.setHdrSubtitleBrightness(percent)
+
             override val pictureInPictureStarting: Boolean get() = activityPictureInPicture?.autoEntering == true
         }
     }

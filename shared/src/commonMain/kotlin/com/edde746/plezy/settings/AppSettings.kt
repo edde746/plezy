@@ -379,6 +379,9 @@ object AppSettings {
     val subtitleBorderColor = string("subtitle_border_color", "#000000", R_E)
     val subtitleBackgroundColor = string("subtitle_background_color", "#000000", R_E)
     val subtitleBackgroundOpacity = int("subtitle_background_opacity", 0, R_E, 0..100, clamp = true)
+
+    /** How bright subtitles are drawn over HDR video, in percent of their colours' sRGB values; 100 as they are. */
+    val hdrSubtitleBrightness = int("hdr_subtitle_brightness", 100, R_E, 0..100, clamp = true)
     val subAssOverride = setting("sub_ass_override", SubAssOverride.NO, SubAssOverride.serializer(), E)
     val subtitleRenderResolution = setting("subtitle_render_resolution", SubtitleRenderResolution.SCREEN, SubtitleRenderResolution.serializer(), E)
     val subtitleBold = bool("subtitle_bold", false, E)
@@ -550,7 +553,7 @@ object AppSettings {
             scopedPlayerPrefValues, playerScopeGlobalsReset, audioPassthrough, audioNormalization, audioChannelLimit,
             audioDownmixNormalize, audioOutputDevice, maxVolume, downmixCenterBoost, musicQualityPreset, musicVolume,
             resumeMusicOnLaunch, subtitleFontSize, subtitleTextColor, subtitleBorderSize, subtitleBorderColor,
-            subtitleBackgroundColor, subtitleBackgroundOpacity, subAssOverride, subtitleRenderResolution, subtitleBold,
+            subtitleBackgroundColor, subtitleBackgroundOpacity, hdrSubtitleBrightness, subAssOverride, subtitleRenderResolution, subtitleBold,
             subtitleItalic, subtitleUseMargins, subtitlePosition, subtitleFont, customDownloadPath,
             customDownloadPathType, downloadOnWifiOnly, autoRemoveWatchedDownloads, backgroundDownloadWarningAck,
             downloadIncludeSpecials, downloadPathsNormalizedVersion, enableTraktWatchedSync, animeMappingsEtag,

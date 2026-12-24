@@ -941,6 +941,8 @@
     "positionBottom": "Nederst",
     "useMargins": "Bruk marger",
     "useMarginsDescription": "La tekstundertekster vises utenfor videobildet",
+    "hdrBrightness": "Undertekstlysstyrke i HDR",
+    "hdrBrightnessDescription": "Demp undertekster som ser for lyse ut over HDR-video",
     "bold": "Fet",
     "italic": "Kursiv",
     "renderResolution": "Gjengivelsesoppløsning",

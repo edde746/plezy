@@ -935,6 +935,8 @@
     "positionBottom": "아래",
     "useMargins": "여백 사용",
     "useMarginsDescription": "텍스트 자막을 비디오 화면 밖에 표시합니다",
+    "hdrBrightness": "HDR 자막 밝기",
+    "hdrBrightnessDescription": "HDR 비디오에서 너무 밝게 보이는 자막을 어둡게 합니다",
     "bold": "굵게",
     "italic": "기울임꼴",
     "renderResolution": "렌더링 해상도",

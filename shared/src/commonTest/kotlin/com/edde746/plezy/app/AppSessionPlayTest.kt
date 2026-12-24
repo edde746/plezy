@@ -122,6 +122,29 @@ class AppSessionPlayTest {
         app.close()
     }
 
+    /** Each playback gets the stored brightness as it starts, and a change while it plays; one that ended gets no more. */
+    @Test
+    fun hdrSubtitleBrightnessReachesThePlaybackAsItStartsAndAsItChanges() = runTest {
+        val graph = testGraph()
+        val platform = FakeAppPlatform(hdrSubtitleBrightness = true)
+        val app = AppSession(graph, platform)
+        app.play(FIRST)
+        runCurrent()
+        val first = platform.playbacks.single()
+        assertEquals(listOf(100), first.subtitleBrightness)
+        graph.data.deviceSettings.set(AppSettings.hdrSubtitleBrightness, 50)
+        runCurrent()
+        assertEquals(listOf(100, 50), first.subtitleBrightness)
+
+        app.play(SECOND)
+        runCurrent()
+        graph.data.deviceSettings.set(AppSettings.hdrSubtitleBrightness, 20)
+        runCurrent()
+        assertEquals(listOf(100, 50), first.subtitleBrightness)
+        assertEquals(listOf(50, 20), platform.playbacks[1].subtitleBrightness)
+        app.close()
+    }
+
     @Test
     fun theDisplayStaysAwakeAsThePlayerSaysAndIsLetGoWhenThePlaybackEnds() = runTest {
         val (app, platform) = app()

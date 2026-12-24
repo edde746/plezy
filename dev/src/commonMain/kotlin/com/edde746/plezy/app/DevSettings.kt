@@ -247,7 +247,7 @@ private val DEV_SWITCHES: List<DeviceSetting<Boolean>> = listOf(
 private val DEV_VALUE_KEYS: List<String> = listOf(
     AppSettings.defaultBoxFitMode, AppSettings.audioChannelLimit, AppSettings.audioPassthrough,
     AppSettings.subtitleFontSize, AppSettings.subtitleTextColor, AppSettings.subtitleBorderSize, AppSettings.subtitleBorderColor,
-    AppSettings.subtitleBackgroundColor, AppSettings.subtitleBackgroundOpacity, AppSettings.subtitleBold, AppSettings.subtitleItalic,
+    AppSettings.subtitleBackgroundColor, AppSettings.subtitleBackgroundOpacity, AppSettings.hdrSubtitleBrightness, AppSettings.subtitleBold, AppSettings.subtitleItalic,
     AppSettings.subAssOverride, AppSettings.subtitlePosition, AppSettings.subtitleUseMargins, AppSettings.deinterlaceMode,
     AppSettings.watchPartyRelayUrl, AppSettings.selectedExternalPlayer, AppSettings.globalShaderPreset,
     AppSettings.dvConversionMode, AppSettings.appLocale,
@@ -298,6 +298,7 @@ private fun valueSetting(key: String, value: String, spec: String): DevSetting? 
         AppSettings.subtitleBorderColor.key -> color(AppSettings.subtitleBorderColor)
         AppSettings.subtitleBackgroundColor.key -> color(AppSettings.subtitleBackgroundColor)
         AppSettings.subtitleBackgroundOpacity.key -> number(AppSettings.subtitleBackgroundOpacity)
+        AppSettings.hdrSubtitleBrightness.key -> number(AppSettings.hdrSubtitleBrightness)
         AppSettings.subtitleBold.key -> switch(AppSettings.subtitleBold)
         AppSettings.subtitleItalic.key -> switch(AppSettings.subtitleItalic)
         AppSettings.subtitleUseMargins.key -> switch(AppSettings.subtitleUseMargins)

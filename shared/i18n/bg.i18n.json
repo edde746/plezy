@@ -941,6 +941,8 @@
     "positionBottom": "Долу",
     "useMargins": "Използвай полетата",
     "useMarginsDescription": "Позволява текстовите субтитри да се показват извън видеото",
+    "hdrBrightness": "Яркост на субтитрите при HDR",
+    "hdrBrightnessDescription": "Притъмнява субтитрите, които изглеждат прекалено ярки върху HDR видео",
     "bold": "Получер",
     "italic": "Курсив",
     "renderResolution": "Резолюция на изобразяване",

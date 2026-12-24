@@ -943,6 +943,8 @@
     "positionBottom": "Bas",
     "useMargins": "Utiliser les marges",
     "useMarginsDescription": "Autoriser les sous-titres textuels hors de l’image vidéo.",
+    "hdrBrightness": "Luminosité des sous-titres en HDR",
+    "hdrBrightnessDescription": "Atténue les sous-titres qui paraissent trop lumineux sur une vidéo HDR.",
     "bold": "Gras",
     "italic": "Italique",
     "renderResolution": "Résolution de rendu",

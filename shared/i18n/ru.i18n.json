@@ -947,6 +947,8 @@
     "positionBottom": "Снизу",
     "useMargins": "Использовать поля",
     "useMarginsDescription": "Разрешить текстовым субтитрам размещаться за пределами видео",
+    "hdrBrightness": "Яркость субтитров в HDR",
+    "hdrBrightnessDescription": "Приглушить субтитры, которые кажутся слишком яркими на HDR-видео",
     "bold": "Жирный",
     "italic": "Курсив",
     "renderResolution": "Разрешение отрисовки",

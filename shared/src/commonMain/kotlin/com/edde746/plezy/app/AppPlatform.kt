@@ -286,6 +286,12 @@ interface PlatformPlayback {
      */
     fun keepDisplayAwake(awake: Boolean)
 
+    /**
+     * Draws the subtitles over HDR video at [percent] of their brightness (0–100), at once: the device's setting as the
+     * playback starts and again as it changes. Nothing where [DeviceFeatures.hdrSubtitleBrightness] is false.
+     */
+    fun setHdrSubtitleBrightness(percent: Int) {}
+
     /** The playback ended, before its store and engine are: picture in picture stops, the audio session ends. Called once. */
     fun release() {}
 

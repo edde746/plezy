@@ -943,6 +943,8 @@
     "positionBottom": "Abajo",
     "useMargins": "Usar márgenes",
     "useMarginsDescription": "Permitir subtítulos de texto fuera de la imagen del video",
+    "hdrBrightness": "Brillo de los subtítulos en HDR",
+    "hdrBrightnessDescription": "Atenúa los subtítulos que se ven demasiado brillantes sobre video HDR",
     "bold": "Negrita",
     "italic": "Cursiva",
     "renderResolution": "Resolución de renderizado",

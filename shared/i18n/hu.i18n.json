@@ -941,6 +941,8 @@
     "positionBottom": "Lent",
     "useMargins": "Margók használata",
     "useMarginsDescription": "A szöveges feliratok a videó képén kívül is megjelenhetnek",
+    "hdrBrightness": "Feliratok fényereje HDR-ben",
+    "hdrBrightnessDescription": "Elsötétíti a HDR-videón túl fényesnek tűnő feliratokat",
     "bold": "Félkövér",
     "italic": "Dőlt",
     "renderResolution": "Renderelési felbontás",

@@ -935,6 +935,8 @@
     "positionBottom": "底部",
     "useMargins": "使用边距",
     "useMarginsDescription": "让文字字幕显示在视频画面之外",
+    "hdrBrightness": "HDR 字幕亮度",
+    "hdrBrightnessDescription": "调暗在 HDR 视频上显得过亮的字幕",
     "bold": "粗体",
     "italic": "斜体",
     "renderResolution": "渲染分辨率",

@@ -953,6 +953,8 @@
     "positionBottom": "Dół",
     "useMargins": "Użyj marginesów",
     "useMarginsDescription": "Pozwól napisom tekstowym pojawiać się poza obrazem wideo",
+    "hdrBrightness": "Jasność napisów w HDR",
+    "hdrBrightnessDescription": "Przyciemnij napisy, które na filmach HDR wyglądają na zbyt jasne",
     "bold": "Pogrubienie",
     "italic": "Kursywa",
     "renderResolution": "Rozdzielczość renderowania",

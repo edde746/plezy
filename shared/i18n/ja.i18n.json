@@ -935,6 +935,8 @@
     "positionBottom": "下",
     "useMargins": "余白を使用",
     "useMarginsDescription": "テキスト字幕を動画の外側に表示できるようにします",
+    "hdrBrightness": "HDR字幕の明るさ",
+    "hdrBrightnessDescription": "HDR動画で明るすぎる字幕を暗くします",
     "bold": "太字",
     "italic": "斜体",
     "renderResolution": "レンダリング解像度",

@@ -941,6 +941,8 @@
     "positionBottom": "Onderaan",
     "useMargins": "Marges gebruiken",
     "useMarginsDescription": "Sta tekstondertitels buiten het videobeeld toe",
+    "hdrBrightness": "Ondertitelhelderheid bij HDR",
+    "hdrBrightnessDescription": "Dim ondertitels die te helder lijken over HDR-video",
     "bold": "Vet",
     "italic": "Cursief",
     "renderResolution": "Renderresolutie",

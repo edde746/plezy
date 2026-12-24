@@ -941,6 +941,8 @@
     "positionBottom": "Bottom",
     "useMargins": "Use margins",
     "useMarginsDescription": "Let text subtitles sit outside the video picture",
+    "hdrBrightness": "HDR subtitle brightness",
+    "hdrBrightnessDescription": "Dim subtitles that look too bright over HDR video",
     "bold": "Bold",
     "italic": "Italic",
     "renderResolution": "Render Resolution",

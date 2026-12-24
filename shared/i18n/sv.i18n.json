@@ -941,6 +941,8 @@
     "positionBottom": "Nederst",
     "useMargins": "Använd marginaler",
     "useMarginsDescription": "Tillåt textundertexter utanför videobilden",
+    "hdrBrightness": "Undertextens ljusstyrka i HDR",
+    "hdrBrightnessDescription": "Dämpa undertexter som ser för ljusa ut över HDR-video",
     "bold": "Fet",
     "italic": "Kursiv",
     "renderResolution": "Renderingsupplösning",

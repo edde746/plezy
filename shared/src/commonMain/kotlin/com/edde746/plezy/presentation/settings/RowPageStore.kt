@@ -335,9 +335,9 @@ internal abstract class RowPageStore(
             return SettingOptionRow(id, title, subtitle, selected, removeLabel.takeIf { onRemove != null })
         }
 
-        fun slider(id: String, title: String, value: Double, min: Double, max: Double, steps: Int, valueLabel: String?, startLabel: String?, endLabel: String?, icon: SettingIcon?, onChange: (Double) -> Unit): SettingSliderRow {
+        fun slider(id: String, title: String, value: Double, min: Double, max: Double, steps: Int, valueLabel: String?, startLabel: String?, endLabel: String?, icon: SettingIcon?, caption: String? = null, onChange: (Double) -> Unit): SettingSliderRow {
             handlers.sliders[id] = { onChange(it.coerceIn(min, max)) }
-            return SettingSliderRow(id, title, value, min, max, steps, valueLabel, startLabel, endLabel, icon)
+            return SettingSliderRow(id, title, value, min, max, steps, valueLabel, startLabel, endLabel, icon, caption)
         }
 
         /** Several options checked at once, [valueLabel] naming the checked ones; [onSave] gets the checked ids in option order. */

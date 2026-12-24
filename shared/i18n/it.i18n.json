@@ -943,6 +943,8 @@
     "positionBottom": "In basso",
     "useMargins": "Usa i margini",
     "useMarginsDescription": "Consenti i sottotitoli testuali fuori dall'immagine video",
+    "hdrBrightness": "Luminosità dei sottotitoli in HDR",
+    "hdrBrightnessDescription": "Attenua i sottotitoli che appaiono troppo luminosi sui video HDR",
     "bold": "Grassetto",
     "italic": "Corsivo",
     "renderResolution": "Risoluzione di rendering",

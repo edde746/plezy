@@ -811,8 +811,8 @@ internal fun SliderItem(row: SettingSliderRow, onChange: (Double) -> Unit, shape
         }
     }
     RowSurface(shape) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RowHeading(row.title, null, row.icon?.vector, Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RowHeading(row.title, row.caption, row.icon?.vector, Modifier.weight(1f))
             row.valueLabel?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.MutedContent) }
         }
         PlezySlider(

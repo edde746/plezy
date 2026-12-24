@@ -943,6 +943,8 @@
     "positionBottom": "Inferior",
     "useMargins": "Usar margens",
     "useMarginsDescription": "Permitir que as legendas de texto fiquem fora da imagem do vídeo",
+    "hdrBrightness": "Brilho das legendas em HDR",
+    "hdrBrightnessDescription": "Atenua as legendas que parecem demasiado brilhantes sobre vídeo HDR",
     "bold": "Negrito",
     "italic": "Itálico",
     "renderResolution": "Resolução de renderização",

@@ -941,6 +941,8 @@
     "positionBottom": "Pastki",
     "useMargins": "Chekkalardan foydalanish",
     "useMarginsDescription": "Matnli subtitrlarni video tasviridan tashqarida joylashtirish",
+    "hdrBrightness": "HDR subtitrlar yorugʻligi",
+    "hdrBrightnessDescription": "HDR videoda juda yorqin koʻringan subtitrlarni xiralashtiradi",
     "bold": "Qalin",
     "italic": "Qiya",
     "renderResolution": "Renderlash oʻlchamlari",

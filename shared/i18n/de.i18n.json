@@ -941,6 +941,8 @@
     "positionBottom": "Unten",
     "useMargins": "Ränder verwenden",
     "useMarginsDescription": "Textuntertitel außerhalb des Videobilds zulassen",
+    "hdrBrightness": "Untertitelhelligkeit bei HDR",
+    "hdrBrightnessDescription": "Untertitel abdunkeln, die auf HDR-Videos zu hell wirken",
     "bold": "Fett",
     "italic": "Kursiv",
     "renderResolution": "Render-Auflösung",

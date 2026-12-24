@@ -941,6 +941,8 @@
     "positionBottom": "Nederst",
     "useMargins": "Brug margener",
     "useMarginsDescription": "Lad tekstundertekster stå uden for videobilledet",
+    "hdrBrightness": "Undertekstlysstyrke i HDR",
+    "hdrBrightnessDescription": "Dæmp undertekster, der ser for lyse ud over HDR-video",
     "bold": "Fed",
     "italic": "Kursiv",
     "renderResolution": "Gengivelsesopløsning",

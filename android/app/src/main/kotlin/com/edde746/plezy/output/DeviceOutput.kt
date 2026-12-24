@@ -35,6 +35,7 @@ internal object DeviceOutput {
      *   on phones and tablets. A TV's HDMI output follows the content by the system's own setting, which an app
      *   can't switch.
      * - Passthrough: the current audio route takes a compressed surround format undecoded.
+     * - HDR subtitle brightness: the display shows HDR. The engine dims them on its video plane.
      * - Its total memory, which a large Buffer Size is warned against.
      */
     fun features(context: Context, television: Boolean): DeviceFeatures {
@@ -44,6 +45,7 @@ internal object DeviceOutput {
             hdr = !television && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && display?.hdrSupported == true,
             audioPassthrough = passthroughCodecs(context).isNotEmpty(),
             memoryBytes = memory.totalMem,
+            hdrSubtitleBrightness = display?.hdrSupported == true,
         )
     }
 

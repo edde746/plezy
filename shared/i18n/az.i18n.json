@@ -941,6 +941,8 @@
     "positionBottom": "Aşağı",
     "useMargins": "Kənar boşluqlardan istifadə et",
     "useMarginsDescription": "Mətn altyazılarını video görüntüsündən kənarda göstər",
+    "hdrBrightness": "HDR altyazı parlaqlığı",
+    "hdrBrightnessDescription": "HDR videoda həddən artıq parlaq görünən altyazıları qaraldın",
     "bold": "Qalın",
     "italic": "Kursiv",
     "renderResolution": "Emal imkanı (Resolution)",

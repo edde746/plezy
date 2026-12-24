@@ -947,6 +947,8 @@
     "positionBottom": "Dole",
     "useMargins": "Použít okraje",
     "useMarginsDescription": "Textové titulky mohou být i mimo obraz videa",
+    "hdrBrightness": "Jas titulků v HDR",
+    "hdrBrightnessDescription": "Ztlumí titulky, které na HDR videu působí příliš jasně",
     "bold": "Tučné",
     "italic": "Kurzíva",
     "renderResolution": "Rozlišení vykreslování",
