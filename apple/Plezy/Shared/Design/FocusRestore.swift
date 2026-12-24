@@ -131,22 +131,28 @@ extension Binding {
 /// focus again, which is the dialog's; asked of the dialog, which holds no focus, UIKit does nothing.
 @MainActor
 enum DialogFocus {
+    /// The dialog last helped: each is once, so an update that leaves focus on the page brings no other.
+    private static weak var helped: UIAlertController?
+
     static func update(_ context: UIFocusUpdateContext) {
-        guard let next = context.nextFocusedItem, let dialog = shown, !holds(dialog, next) else { return }
+        guard let next = context.nextFocusedItem, let dialog = shown, dialog !== helped, !holds(dialog, next) else { return }
+        helped = dialog
         // Past the update that took it.
         Task { @MainActor in
-            guard dialog === shown, let window = dialog.view.window else { return }
+            guard dialog === shown, let window = dialog.view.window,
+                  let focused = UIFocusSystem.focusSystem(for: window)?.focusedItem, !holds(dialog, focused) else { return }
             window.setNeedsFocusUpdate()
             window.updateFocusIfNeeded()
         }
     }
 
-    /// The dialog up, neither opening nor closing.
+    /// The dialog up, neither opening nor closing. Not one with a field, whose keyboard takes focus out of it.
     private static var shown: UIAlertController? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
         var top = windows.first(where: \.isKeyWindow)?.rootViewController
         while let next = top?.presentedViewController { top = next }
-        guard let dialog = top as? UIAlertController, !dialog.isBeingPresented, !dialog.isBeingDismissed else { return nil }
+        guard let dialog = top as? UIAlertController, dialog.textFields?.isEmpty ?? true,
+              !dialog.isBeingPresented, !dialog.isBeingDismissed else { return nil }
         return dialog
     }
 
