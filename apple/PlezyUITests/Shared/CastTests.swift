@@ -106,7 +106,10 @@ final class CastSenderTests: CastTestCase {
         reveal("cast.controls.disconnect", "Disconnect")
         activate("cast.controls.disconnect", "Disconnect")
         #if os(tvOS)
-        if !waitUntil(10, { !self.element("nav.casting").exists }) { fail("the Casting tab stays after Disconnect") }
+        // Its page goes, and its row from the sidebar as it opens; the closed one keeps rows of no size.
+        if !waitUntil(10, { !self.element("cast.tab").exists }) { fail("the Casting tab's page stays after Disconnect") }
+        openSidebar()
+        if !waitUntil(5, { !self.sidebarRows().contains("nav.casting") }) { fail("the Casting tab stays after Disconnect") }
         #else
         if !waitUntil(10, { !self.element("cast.bar").exists }) { fail("the cast bar stays after Disconnect") }
         #endif
@@ -212,18 +215,9 @@ final class CastSenderTests: CastTestCase {
     }
 
     #if os(tvOS)
-    /// Back to the tab bar (Menu until a tab has focus: one more would leave the app), then along it to the Casting tab,
-    /// whose page holds the controls.
+    /// The Casting tab from the sidebar, whose page holds the controls.
     private func openCastingTab() {
-        for _ in 0..<4 where !(focusedElement.exists && focusedElement.identifier.hasPrefix("nav.")) {
-            press(.menu)
-            _ = waitUntil(1.5) { self.focusedElement.exists && self.focusedElement.identifier.hasPrefix("nav.") }
-        }
-        for _ in 0..<10 where !focusIs("nav.casting") {
-            press(.right)
-        }
-        if !focusIs("nav.casting") { fail("the tab bar has no Casting tab") }
-        press(.down)
+        pickInSidebar("nav.casting")
         require("cast.tab", timeout: 10, "the Casting tab's page")
     }
     #endif
