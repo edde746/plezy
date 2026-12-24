@@ -1215,6 +1215,9 @@ class PlezyUITestCase: XCTestCase {
     /// Moves focus with the remote until `id` has it: down first, then up; false when it never does.
     @discardableResult
     func focus(_ id: String, presses: Int = 60) -> Bool {
+        // tvOS 27 starts an app with focus in the sidebar, which the page takes a moment later; a press before keeps it
+        // there.
+        if !id.hasPrefix("nav."), sidebarFocused { _ = waitUntil(10) { !sidebarFocused } }
         for direction in [XCUIRemote.Button.down, .up] {
             for _ in 0..<presses {
                 if focused(id) { return true }
@@ -1303,6 +1306,8 @@ class PlezyUITestCase: XCTestCase {
         let target = rows.matching(identifier: id).firstMatch
         let here = { (try? rows.matching(NSPredicate(format: "hasFocus == true")).firstMatch.snapshot())?.frame }
         for _ in 0..<20 where !focused(id) {
+            // The page took focus from a sidebar just started with (tvOS 27): opened again.
+            if !sidebarFocused { openSidebar() }
             guard let from = here(), target.exists else { break }
             XCUIRemote.shared.press(target.frame.midY > from.midY ? .down : .up)
             _ = waitUntil(2) { here() != from }
