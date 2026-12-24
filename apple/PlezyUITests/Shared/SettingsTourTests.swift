@@ -202,12 +202,12 @@ final class SettingsTourTests: PlezyUITestCase {
         XCTAssertTrue(moved.isEmpty, "moved within the page as the session loaded: \(moved.map { "\($0) \(first[$0]!.frame) → \(loaded[$0]?.frame ?? .null)" }); first frame had \(first.keys.sorted())")
     }
 
-    /// The frames and labels of the elements of `snapshot` named by `ids`.
+    /// The frames and labels of the elements of `snapshot` named by `ids`, one not laid out yet (no frame) left out.
     private static func find(_ ids: Set<String>, in snapshot: any XCUIElementSnapshot) -> [String: (frame: CGRect, label: String)] {
         var found: [String: (frame: CGRect, label: String)] = [:]
         var stack = [snapshot]
         while let next = stack.popLast() {
-            if ids.contains(next.identifier), found[next.identifier] == nil { found[next.identifier] = (next.frame, next.label) }
+            if ids.contains(next.identifier), !next.frame.isEmpty, found[next.identifier] == nil { found[next.identifier] = (next.frame, next.label) }
             stack.append(contentsOf: next.children)
         }
         return found

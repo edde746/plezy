@@ -455,7 +455,11 @@ final class LiveTvTests: PlezyUITestCase {
         try api.noteMadeRule(rule.id)
         XCTAssertEqual(rule.name, show, "the rule records the show")
 
-        // Back to Live TV, its Recordings tab: the rule.
+        // Back to Live TV, its Recordings tab: the rule. Menu goes nowhere while the sheet closes, until the schedule
+        // has focus again.
+        #if os(tvOS)
+        if !waitUntil(10, { hasFocus(record) }) { fail("Record show has focus again once the sheet closed") }
+        #endif
         goBack()
         let tab = require("livetv.tab.recordings", timeout: 15, "the Live TV screen under the schedule")
         #if os(tvOS)
