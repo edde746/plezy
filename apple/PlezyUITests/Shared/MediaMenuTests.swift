@@ -72,6 +72,79 @@ final class MediaMenuTests: PlezyUITestCase {
     }
     #endif
 
+    /// A new playlist's name, saved: the menu says how it went (the test's proxy sends it to a path the server
+    /// doesn't have, so nothing is made), and Add to… › Collection then opens its list, though the server answered while the name still closed.
+    /// Apple TV: the list closed, focus is back on the card, whose library took a moment to look up.
+    func testCollectionsOpenAfterANewPlaylist() throws {
+        let steps = LibrarySteps(test: self)
+        let upstream = try XCTUnwrap(ServerProxy.upstream(of: Self.testServer))
+        let proxy = try XCTUnwrap(ServerProxy(upstream: upstream), "no proxy on the loopback in front of \(Self.testServer)")
+        addTeardownBlock { proxy.stop() }
+        proxy.delay(path: "/Playlists", by: 0.2)
+        proxy.redirect(pathContaining: "/Playlists", to: "/NoSuchPlaylists")
+        launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        #if os(tvOS)
+        let card = try XCTUnwrap(steps.focusedCard(within: 30), "a card has focus")
+        #else
+        let card = steps.card(prefix: "Alpha Archive")
+        XCTAssertTrue(card.exists(within: 30), "the first title")
+        #endif
+        let id = card.identifier
+        let create = openAddTo("Playlist", of: card)
+        activate(create)
+        require("menu.text.cancel", timeout: 10, "the new playlist's name")
+        #if os(tvOS)
+        XCUIRemote.shared.press(.select)
+        XCTAssertTrue(app.keyboards.firstMatch.exists(within: 10), "the name's keyboard")
+        app.typeText("Test\n")
+        #else
+        let field = app.textFields.firstMatch
+        activate(field)
+        field.typeText("Test")
+        activate(element("menu.text.ok"))
+        #endif
+        require("menu.message", timeout: 15, "how the new playlist went")
+        #if os(tvOS)
+        if !waitUntil(10, { self.focusedId == id }) { fail("focus is on \(focusedId), not on the card, after the name") }
+        // Lets the alert finish closing: a held Select meanwhile opens no menu.
+        sleep(2)
+        #endif
+
+        let item = try XCTUnwrap(id.split(separator: ":").last)
+        proxy.delay(path: "/Items/\(item)/Ancestors", by: 2)
+        _ = openAddTo("Collection", of: card)
+        shot("collections after a new playlist")
+        #if os(tvOS)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(create.waitForNonExistence(timeout: 10), "Menu closes the collections")
+        if !waitUntil(5, { self.focusedId == id }) { fail("focus is on \(focusedId), not on the card, after the collections") }
+        #endif
+    }
+
+    /// `card`'s Add to… › `kind`: its list's Create new, once it is there (Apple TV: once it has focus).
+    private func openAddTo(_ kind: String, of card: XCUIElement) -> XCUIElement {
+        openMenu(on: card, showing: ["menu.watch", "menu.unwatch"], "the card's menu")
+        activate(element("menu.add_to"))
+        // Lets the submenu open: a press meanwhile is dropped.
+        sleep(1)
+        #if os(tvOS)
+        let entry = element("menu.add_to_\(kind.lowercased())").orMenuRow(kind, of: app)
+        #elseif os(macOS)
+        let entry = app.menuItems[kind].firstMatch
+        #else
+        let entry = app.buttons[kind].firstMatch
+        #endif
+        XCTAssertTrue(entry.exists(within: 10), "Add to…'s \(kind)")
+        activate(entry)
+        let create = require("menu.picker.create", timeout: 20, "\(kind)'s Create new")
+        #if os(tvOS)
+        XCTAssertTrue(waitUntil(5) { self.entryHasFocus(create) }, "the list opens with focus on Create new")
+        #endif
+        return create
+    }
+
     #if os(tvOS)
     /// The name asked for a new playlist (a card's Add to… › Playlist › Create new), closed with Menu, gives focus back to
     /// the card.
@@ -84,15 +157,7 @@ final class MediaMenuTests: PlezyUITestCase {
         pressAndSettle(.right)
         let card = try XCTUnwrap(steps.focusedCard(within: 5), "the next card has focus")
         let id = card.identifier
-        openMenu(on: card, showing: ["menu.watch", "menu.unwatch"], "the card's menu")
-        activate(element("menu.add_to"))
-        // Lets the submenu open: a press meanwhile is dropped.
-        sleep(1)
-        let playlist = element("menu.add_to_playlist").orMenuRow("Playlist", of: app)
-        XCTAssertTrue(playlist.exists(within: 10), "Add to…'s Playlist")
-        activate(playlist)
-        let create = require("menu.picker.create", timeout: 20, "Create new")
-        XCTAssertTrue(waitUntil(5) { self.entryHasFocus(create) }, "the list opens with focus on Create new")
+        let create = openAddTo("Playlist", of: card)
         activate(create)
         let cancel = require("menu.text.cancel", timeout: 10, "the new playlist's name")
         shot("new playlist name", settled: true)
