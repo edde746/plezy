@@ -231,6 +231,8 @@ class LivePlayerSession(
 
     private fun start() {
         val lease = tryAcquire(Transition.STARTING) ?: return
+        // Video not allowed as the start begins (a car that forbids it or hasn't answered) stays paused once it is.
+        pauseAsked = !playbackAllowed()
         mutableInfo.update { it.copy(resolving = true, failure = null) }
         scope.launch {
             val replacement = live.beginReplacement()

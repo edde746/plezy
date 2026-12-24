@@ -86,13 +86,14 @@ final class SeasonCardTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    /// Focus onto the start of the focused card's row.
+    /// Focus onto the start of the focused card's row, a press for each card before it: one more opens the sidebar.
     private func rowStart() {
-        for _ in 0..<10 {
-            let at = focusedElement.identifier
+        let at = focusedElement.frame
+        let before = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT (identifier ENDSWITH '.menu')"))
+            .allElementsBoundByIndex.map(\.frame).filter { abs($0.midY - at.midY) < at.height / 2 && $0.midX < at.minX }
+        for _ in before {
             XCUIRemote.shared.press(.left)
             usleep(600_000)
-            if focusedElement.identifier == at { return }
         }
     }
 

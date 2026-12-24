@@ -1001,6 +1001,9 @@ class AppSession(
         playbacks.play(watch.roomOwned(request))
     }
 
+    /** Back while a play opens and no player is up yet: it opens nothing. False when none is opening. */
+    fun cancelOpening(): Boolean = playbacks.cancelOpening()
+
     private val watch = AppWatchTogether(graph, platform, servers, playbacks.active, playbacks::play, navigator, scope, playbacks.heldForProfile) {
         music.vehicleRestricted
     }

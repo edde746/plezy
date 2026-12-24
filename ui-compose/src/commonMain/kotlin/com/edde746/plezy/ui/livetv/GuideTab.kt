@@ -139,6 +139,9 @@ import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.isContextMenuKey
 import com.edde746.plezy.ui.components.menuGestures
 import dev.edde746.focus.overlayOpener
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.image.LogoRecolour
 import com.edde746.plezy.ui.image.RemoteImage
@@ -182,6 +185,7 @@ private enum class GuideForm(val channelWidth: Dp) {
  * @param timeChoicesBeside where the header row holds the time choices ([GuideTimeChoices]) between the tab chips and the
  *   actions: Left from ◀ and Right from ▶ leave the guide to them (`left` true for the chips); null where the guide
  *   shows them in a row of its own above the channels.
+ * @param memory the screen's focus memory; the guide is one element of it.
  */
 @Composable
 internal fun GuideTab(
@@ -191,6 +195,7 @@ internal fun GuideTab(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
     timeChoicesBeside: ((left: Boolean) -> Unit)? = null,
+    memory: FocusMemory = rememberFocusMemory(),
 ) {
     val state = guide.state.collectAsState()
     // The store asks for the platform's focus (a search jump, a closed menu, the first load): taken in keyboard or D-pad
@@ -256,7 +261,7 @@ internal fun GuideTab(
         modifier
             .fillMaxSize()
             .layoutProbe("guide")
-            .focusRequester(focusRequester)
+            .rememberFocus(memory, "guide", focusRequester)
             .onFocusChanged {
                 // A key held as focus left (Select held to open a channel's menu) is let go elsewhere: its next press
                 // here is a new one, not a repeat.

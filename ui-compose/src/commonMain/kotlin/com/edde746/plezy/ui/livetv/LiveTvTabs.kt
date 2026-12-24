@@ -68,6 +68,8 @@ import com.edde746.plezy.ui.settings.RowText
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.rememberFocus
 import kotlin.time.TimeSource
 
 /**
@@ -78,7 +80,7 @@ import kotlin.time.TimeSource
  * @param artwork a server's image path drawn as the given kind.
  */
 @Composable
-internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, contentFocus: FocusRequester) {
+internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, contentFocus: FocusRequester, memory: FocusMemory) {
     val state by store.state.collectAsState()
     val appearance = LocalAppearance.current
     when {
@@ -91,6 +93,7 @@ internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: 
                     HubRow(hub, appearance, Modifier.padding(bottom = 8.dp), cardModifier = { card ->
                         val index = card.id.substringAfterLast('/').toInt()
                         Modifier
+                            .rememberFocus(memory, card.id)
                             .cardActions({ store.tap(hub.id, index) }, { store.longPress(hub.id, index) })
                             .layoutProbe("liveTv.whatsOn.${hubs.indexOf(hub)}.$index")
                     })
@@ -158,7 +161,7 @@ private fun Modifier.cardActions(onTap: () -> Unit, onLongPress: () -> Unit): Mo
  * `liveTv.recordings.rule.<i>`, `liveTv.recordings.menu`.
  */
 @Composable
-internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester) {
+internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester, memory: FocusMemory) {
     val state by store.state.collectAsState()
     var tappedRule by remember { mutableStateOf<String?>(null) }
     when (val body = state.body) {
@@ -174,7 +177,8 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                 item(key = "grabs") {
                     RowGroup {
                         body.grabs.forEachIndexed { index, grab ->
-                            GrabTile(grab, groupShape(index, body.grabs.size), { store.tapGrab(grab.id) }, Modifier.layoutProbe("liveTv.recordings.grab.$index"))
+                            // Keyed as the rules below.
+                            key(grab.id) { GrabTile(grab, groupShape(index, body.grabs.size), { store.tapGrab(grab.id) }, Modifier.rememberFocus(memory, "grab/${grab.id}").layoutProbe("liveTv.recordings.grab.$index")) }
                         }
                     }
                 }
@@ -193,7 +197,7 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                                             tappedRule = rule.id
                                             store.tapRule(rule.id)
                                         },
-                                        modifier = Modifier.layoutProbe("liveTv.recordings.rule.$index"),
+                                        modifier = Modifier.rememberFocus(memory, "rule/${rule.id}").layoutProbe("liveTv.recordings.rule.$index"),
                                         shape = groupShape(index, body.rules.size),
                                         subtitle = rule.subtitle,
                                         trailing = if (rule.busy) ({ RowSpinner() }) else null,

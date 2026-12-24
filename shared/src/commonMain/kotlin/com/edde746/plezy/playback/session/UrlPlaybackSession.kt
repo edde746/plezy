@@ -45,7 +45,7 @@ class UrlPlaybackSession(
     override val info: StateFlow<SessionInfo> = mutableInfo.asStateFlow()
     private val states = Channel<EngineState>(Channel.UNLIMITED)
 
-    /** The load whose reports count; 0 before the first. */
+    /** The load whose reports count; 0 until a file loads. */
     private var loadId = 0L
     private var position = 0.0
     private var closed = false
@@ -75,11 +75,12 @@ class UrlPlaybackSession(
     }
 
     private fun load(startAt: Double) {
-        mutableInfo.value = mutableInfo.value.copy(opensPaused = false)
+        loadId = 0
+        // Video not allowed as it opens (a car that forbids it or hasn't answered) stays paused once it is.
+        mutableInfo.value = mutableInfo.value.copy(opensPaused = !playbackAllowed(), failure = null)
         scope.launch {
             val options = playbackOptions()
             if (closed) return@launch
-            mutableInfo.value = mutableInfo.value.copy(failure = null)
             loadId = output.load(LoadRequest(url = url, options = options, title = mutableInfo.value.title, startSeconds = startAt))
             output.setPaused(mutableInfo.value.opensPaused || !playbackAllowed())
         }
@@ -102,6 +103,12 @@ class UrlPlaybackSession(
     override fun retry() {
         if (closed || mutableInfo.value.failure == null) return
         load(position)
+    }
+
+    override fun opensPlaying(): Boolean {
+        val state = mutableEngineState.value
+        val info = mutableInfo.value
+        return !closed && !info.opensPaused && info.failure == null && (state.loadId != loadId || !state.loaded)
     }
 
     override fun close() {

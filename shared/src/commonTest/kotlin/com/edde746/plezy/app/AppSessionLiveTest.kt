@@ -11,6 +11,7 @@ import com.edde746.plezy.livetv.liveTvChannelItem
 import com.edde746.plezy.livetv.playback.FakeLivePlaybackSession
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.music.FakeCarSource
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.livetv.FakeLiveTvServers
 import com.edde746.plezy.servers.LiveTvServerEntry
@@ -98,6 +99,29 @@ class AppSessionLiveTest {
         runCurrent()
         assertFalse(engine.state.paused, "back: it was about to play")
         app.close()
+    }
+
+    /** The app comes to the front while the channel is still tuning. */
+    @Test
+    fun aChannelOpenedBeforeTheAppIsInFrontPlaysOnceItIsButNotInACarThatNeverAnswered() = runTest {
+        for (car in listOf(null, FakeCarSource().apply { neverAnswer = true })) {
+            val tune = CompletableDeferred<Unit>()
+            val platform = FakeAppPlatform(formFactor = FormFactor.HANDHELD, car = car)
+            val graph = testGraph()
+            val app = AppSession(graph, platform)
+            play(app, tune)
+            advanceTimeBy(3.seconds)
+            runCurrent()
+            graph.setForeground(true)
+            runCurrent()
+            tune.complete(Unit)
+            runCurrent()
+            val engine = platform.playbacks.single().scripted
+            engine.open(0.0)
+            runCurrent()
+            assertEquals(car != null, engine.state.paused, "car: ${car != null}, ${engine.pauses}")
+            app.close()
+        }
     }
 
     @Test
