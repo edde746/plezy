@@ -44,6 +44,7 @@ UBUNTU_OWNERS = {
     "libfreetype.so.6": ("libfreetype6", ""),
     "libfribidi.so.0": ("libfribidi0", ""),
     "libgbm.so.1": ("libgbm1", ""),
+    "libgcc_s.so.1": ("libgcc-s1", ""),
     "libglib-2.0.so.0": ("libglib2.0-0t64", "libglib2.0-0 (= 2.80.0-6ubuntu3)"),
     "libgnutls.so.30": ("libgnutls30t64", "libgnutls30 (= 3.8.3-1.1ubuntu3)"),
     "libharfbuzz.so.0": ("libharfbuzz0b", ""),
