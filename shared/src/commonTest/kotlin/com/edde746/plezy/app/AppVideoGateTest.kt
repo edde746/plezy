@@ -66,6 +66,10 @@ class AppVideoGateTest {
         advanceTimeBy(200.milliseconds)
         runCurrent()
         assertEquals(listOf(true), app.engine.pauses, "no verdict and not in front: it opens paused")
+        opens(app)
+        app.graph.setForeground(true)
+        runCurrent()
+        assertTrue(app.engine.pauses.none { !it }, "in front nothing starts it: ${app.engine.pauses}")
         app.session.close()
     }
 
@@ -76,6 +80,21 @@ class AppVideoGateTest {
         runCurrent()
         assertEquals(listOf(false), app.engine.pauses)
         app.session.close()
+    }
+
+    @Test
+    fun `off a car a video opened before the app is in front plays once it is`() = runTest {
+        for (formFactor in listOf(FormFactor.TV, FormFactor.HANDHELD)) {
+            val app = app(formFactor = formFactor, foreground = false)
+            app.session.play(VIDEO)
+            runCurrent()
+            opens(app)
+            assertTrue(app.engine.pauses.last(), "$formFactor: not in front, it opens paused")
+            app.graph.setForeground(true)
+            runCurrent()
+            assertEquals(false, app.engine.pauses.last(), "$formFactor: in front it plays")
+            app.session.close()
+        }
     }
 
     @Test

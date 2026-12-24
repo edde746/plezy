@@ -76,7 +76,8 @@ class UrlPlaybackSession(
 
     private fun load(startAt: Double) {
         loadId = 0
-        mutableInfo.value = mutableInfo.value.copy(opensPaused = false, failure = null)
+        // Video not allowed as it opens (a car that forbids it or hasn't answered) stays paused once it is.
+        mutableInfo.value = mutableInfo.value.copy(opensPaused = !playbackAllowed(), failure = null)
         scope.launch {
             val options = playbackOptions()
             if (closed) return@launch
