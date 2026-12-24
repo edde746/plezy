@@ -153,10 +153,10 @@ private struct TextPrompt: ViewModifier {
         content
             .alert(title, isPresented: Binding(get: { isPresented }, set: { shown in
                 guard !shown else { return }
-                // The system closes the alert before or after it runs the button's action: past both.
+                // The system closes the alert before or after it runs the button's action, and may close it twice (iPhone,
+                // Apple TV): past both.
                 Task { @MainActor in
                     if !submitted { onCancel() }
-                    submitted = false
                 }
             })) {
                 TextField(placeholder, text: $text)
