@@ -110,6 +110,7 @@ import kotlinx.coroutines.CancellationException
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.ui.updates.PlatformUpdates
 import com.edde746.plezy.ui.downloads.DownloadLocationOverlay
+import kotlin.math.abs
 
 /**
  * Settings: the hub ([Route.Settings], the tab's root) or a page pushed over it ([Route.SettingsPage]) of [app]. Row
@@ -796,9 +797,19 @@ private val Warning = Color(0xFFFFB300)
  * under it. Every move writes. Harness name: `[probe]` on the slider.
  */
 @Composable
-private fun SliderItem(row: SettingSliderRow, onChange: (Double) -> Unit, shape: Shape, focus: Modifier, probe: String) {
-    // The slider follows the finger at once; the store's value, once written, replaces it.
-    var value by remember(row.value) { mutableFloatStateOf(row.value.toFloat()) }
+internal fun SliderItem(row: SettingSliderRow, onChange: (Double) -> Unit, shape: Shape, focus: Modifier, probe: String) {
+    // The slider follows the finger or a held key at once; the store's values, which come behind it, replace it once they
+    // have caught up with the last move.
+    var value by remember { mutableFloatStateOf(row.value.toFloat()) }
+    var moved by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(row.value) {
+        val stored = row.value.toFloat()
+        val ahead = moved?.let { abs(it - stored) * row.steps >= (row.max - row.min) / 2 } == true
+        if (!ahead) {
+            moved = null
+            value = stored
+        }
+    }
     RowSurface(shape) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RowHeading(row.title, null, row.icon?.vector, Modifier.weight(1f))
@@ -808,6 +819,7 @@ private fun SliderItem(row: SettingSliderRow, onChange: (Double) -> Unit, shape:
             value,
             {
                 value = it
+                moved = it
                 onChange(it.toDouble())
             },
             row.min.toFloat()..row.max.toFloat(),
