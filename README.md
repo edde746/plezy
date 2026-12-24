@@ -279,7 +279,7 @@ The packages wrap the desktop app image, `./gradlew :app-desktop:createReleaseDi
 ```bash
 sudo apt-get install -y ruby rpm binutils libarchive-tools zstd xz-utils zsync file curl \
   liblua5.2-0 libmujs3 libdisplay-info1 libbz2-1.0 libasound2t64 libdbus-1-3 libdrm2 libegl1 libfontconfig1 \
-  libfreetype6 libfribidi0 libgbm1 libgl1 libgles2 libglib2.0-0t64 libgnutls30t64 libharfbuzz0b liblcms2-2 libpipewire-0.3-0t64 libpulse0 \
+  libfreetype6 libfribidi0 libgbm1 libgcc-s1 libgl1 libgles2 libglib2.0-0t64 libgnutls30t64 libharfbuzz0b liblcms2-2 libpipewire-0.3-0t64 libpulse0 \
   libsecret-1-0 libstdc++6 libva-drm2 libva-wayland2 libva-x11-2 libva2 libwayland-client0 libwayland-cursor0 \
   libwayland-egl1 libx11-6 libxkbcommon0 zlib1g
 sudo gem install fpm -v 1.17.0 --no-document
