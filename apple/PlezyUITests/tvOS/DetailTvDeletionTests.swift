@@ -66,9 +66,11 @@ final class DetailTvDeletionTests: PlezyUITestCase {
     /// The focused episode's menu, its Delete and the question's Delete.
     private func deleteFocusedEpisode() {
         XCUIRemote.shared.press(.select, forDuration: 1.5)
-        let entry = require("menu.delete_media", "the episode's Delete")
-        // The system's menu: its focused entry has no identifier of its own, so by its place.
-        for _ in 0..<16 where !focusIsOn(entry) { press(.down) }
+        XCTAssertTrue(LibrarySteps(test: self).prefixed("menu.").exists(within: 20), "the episode's menu")
+        // The system's menu: its focused entry has no identifier of its own, so by its place. From tvOS 27 an entry past
+        // the menu's foot isn't there until focus nears it.
+        let entry = element("menu.delete_media")
+        for _ in 0..<16 where !(entry.exists && focusIsOn(entry)) { press(.down) }
         XCTAssertTrue(focusIsOn(entry), "Down never reaches Delete")
         press(.select)
         let ok = require("menu.confirm.ok", "Delete's confirmation")
@@ -81,10 +83,11 @@ final class DetailTvDeletionTests: PlezyUITestCase {
         if !ok.waitForNonExistence(timeout: 20) { fail("the confirmation stays up") }
     }
 
-    /// The identifiers of the episode cards, in the row's order.
+    /// The identifiers of the episode cards, in the row's order (tvOS 27 lists the focused one first).
     private func episodes() -> [String] {
         app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'detail.episode.'"))
-            .allElementsBoundByIndex.map(\.identifier).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+            .allElementsBoundByIndex.compactMap { try? $0.snapshot() }.sorted { $0.frame.minX < $1.frame.minX }
+            .map(\.identifier).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     private func focusIsOn(_ target: XCUIElement) -> Bool {

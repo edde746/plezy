@@ -195,9 +195,10 @@ final class SettingsTourTests: PlezyUITestCase {
         // Each row against the profile card at the page's top: the rows keep their places within the page (a notice line
         // over the whole screen, the shell's, moves the page itself: the iPhone's token-less relaunch shifts it once).
         let top = try XCTUnwrap(loaded["settings.profile.switch"], "the profile card once loaded").frame.minY
-        func placed(_ frame: CGRect, from origin: CGFloat) -> CGRect { frame.offsetBy(dx: 0, dy: -origin) }
+        // By the rows' middles: focus arriving on one lifts it, in place, a few points larger (tvOS 27).
         let moved = first.keys.filter { id in
-            loaded[id].map { placed($0.frame, from: top) } != placed(first[id]!.frame, from: profile.frame.minY)
+            guard let now = loaded[id]?.frame, let then = first[id]?.frame else { return true }
+            return abs(now.midX - then.midX) > 0.5 || abs((now.midY - top) - (then.midY - profile.frame.minY)) > 0.5
         }.sorted()
         XCTAssertTrue(moved.isEmpty, "moved within the page as the session loaded: \(moved.map { "\($0) \(first[$0]!.frame) → \(loaded[$0]?.frame ?? .null)" }); first frame had \(first.keys.sorted())")
     }
