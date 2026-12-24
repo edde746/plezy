@@ -817,10 +817,29 @@ class LivePlayerSessionTest {
         runCurrent()
         assertEquals(listOf(LiveTimelineState.STOPPED), rig.sessions.getValue("ch-1").states)
         assertEquals(true, rig.engine.pauses.last())
+        assertEquals(1, rig.engine.stops, "the stream goes with its session")
         assertEquals(0, rig.left)
         rig.foreground.value = true
         runCurrent()
         assertEquals(1, rig.left)
+    }
+
+    /** The engine would load a dropped live stream again after a delay: a TV hidden meanwhile unloads it, reload and all. */
+    @Test
+    fun aStreamDroppedJustBeforeATvHidesASessionItCantKeepIsUnloaded() = runTest {
+        val rig = Rig(this, tv = true)
+        rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        rig.session
+        rig.engine.open(0.0)
+        rig.engine.play(5.0)
+        rig.engine.report { it.copy(buffering = true) }
+        rig.foreground.value = false
+        runCurrent()
+        assertEquals(1, rig.engine.stops)
+        assertEquals(false, rig.engine.state.loaded)
+        rig.advance(10.seconds)
+        assertEquals(1, rig.engine.loads.size, "nothing of the released tuner opens again")
+        assertTrue(rig.sessions.getValue("ch-1").recoveries.isEmpty())
     }
 
     @Test
@@ -832,6 +851,7 @@ class LivePlayerSessionTest {
         rig.foreground.value = false
         rig.advance(60.seconds)
         assertEquals(1, tuned.states.size)
+        assertEquals(0, rig.engine.stops, "the kept session's stream stays")
         rig.foreground.value = true
         rig.advance(3.seconds)
         assertEquals(2, tuned.states.size)
@@ -866,6 +886,7 @@ class LivePlayerSessionTest {
             rig.advance(30.seconds)
             val stops = policy == LiveTvBackgroundPolicy.STOP_AND_EXIT
             assertEquals(if (stops) listOf(LiveTimelineState.STOPPED) else emptyList(), tuned.states, "$policy")
+            assertEquals(if (stops) 0 else 1, rig.engine.loads.size, "$policy: no stream of a stopped tune opens")
 
             rig.foreground.value = true
             rig.advance(3.seconds)
@@ -888,6 +909,7 @@ class LivePlayerSessionTest {
         tune.complete(next)
         rig.advance(30.seconds)
         assertEquals(listOf(LiveTimelineState.STOPPED), next.states)
+        assertEquals(1, rig.engine.loads.size, "the new channel's stream doesn't open")
         rig.foreground.value = true
         runCurrent()
         assertEquals(1, rig.left)

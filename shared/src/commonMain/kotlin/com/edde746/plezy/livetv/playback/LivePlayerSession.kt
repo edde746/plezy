@@ -257,7 +257,11 @@ class LivePlayerSession(
                     live.markStreamRestartedAtLiveEdge(buffer)
                     buffer?.let { live.streamStartEpoch.roundToLong() }
                 }
-                openStream(url, targetEpoch, timeShifted = offset != null)
+                // Tuned while a TV app is hidden, a session it can't keep is stopped at once (startHeartbeat): no stream
+                // of it opens, which the engine could otherwise send only once the app is back.
+                if (!(tv && !foreground.value && session.backgroundPolicy == LiveTvBackgroundPolicy.STOP_AND_EXIT)) {
+                    openStream(url, targetEpoch, timeShifted = offset != null)
+                }
                 committed = owns(lease, Transition.STARTING)
                 if (committed) {
                     mutableInfo.update { it.copy(resolving = false) }
@@ -377,7 +381,8 @@ class LivePlayerSession(
         title: String = channel.displayName,
     ): Boolean {
         val options = playbackOptions()
-        if (closed || leaving) return false
+        // A session stopped as a TV app hid opens nothing more: the app leaves on its return.
+        if (closed || leaving || live.exitOnResume) return false
         live.streamGeneration++
         val request = LoadRequest(
             url = url,
@@ -919,13 +924,18 @@ class LivePlayerSession(
         if (!closed && tv) hide(reporting = heartbeat != null)
     }
 
-    /** A TV app hidden: a session that can't be kept is stopped, another's heartbeats, if [reporting], pause until the return. */
+    /**
+     * A TV app hidden: a session that can't be kept is stopped, its stream unloaded so the engine reopens nothing of the
+     * tuner the server releases (a reload it has due for a dropped stream included); another's heartbeats, if
+     * [reporting], pause until the return.
+     */
     private fun hide(reporting: Boolean) {
         if (live.session?.backgroundPolicy == LiveTvBackgroundPolicy.STOP_AND_EXIT) {
             live.exitOnResume = true
             live.resumeTimelineOnResume = false
             stopHeartbeat()
             output.setPaused(true)
+            output.stop()
             sendTimeline(LiveTimelineState.STOPPED)
             return
         }

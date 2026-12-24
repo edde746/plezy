@@ -88,6 +88,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var startedLoad: KotlinLong?
     /// The last file mpv took (`open`), which a live stream's reload opens again (`reloadLive`).
     private var openedFile: LoadFile?
+    /// The load the app stopped (`stop`): its values still on their way to mpv open no file.
+    private var stoppedLoad: Int64?
     /// The load in flight's start gate, until it opens.
     private var gate: StartGate?
     /// What each facet of the state read when it was last logged (`logChanges`), and what it was built from.
@@ -301,8 +303,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             setValues(file, load: id)
             core.setProperty("http-header-fields", file.headerFields) { [self] error in
                 if let error { return answer(error, load: id) }
-                // The load's last value is in, and mpv refused none before it: the load hasn't failed.
-                guard id == lifecycle.state.loadId, lifecycle.state.error == nil else { return }
+                // The load's last value is in, and mpv refused none before it: the load hasn't failed, nor was it stopped.
+                guard id == lifecycle.state.loadId, lifecycle.state.error == nil, id != stoppedLoad else { return }
                 open(load: id, file: file)
             }
             publish()
@@ -658,7 +660,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
 
     func stop() {
         queue.async { [self] in
-            // First, so no reload of a live stream follows.
+            // First, so no reload of a live stream follows, nor the opening of a load whose values mpv hasn't answered.
+            stoppedLoad = lifecycle.state.loadId
             lifecycle.stop()
             command(["stop"])
             publish()
@@ -977,7 +980,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             switch result {
             case let .success(entry): entries.issued(loadId: load, entry: entry)
             case let .failure(error):
-                guard load == lifecycle.state.loadId else { return log.error(error.description) }
+                guard load == lifecycle.state.loadId, load != stoppedLoad else { return log.error(error.description) }
                 fail(error.description, kind: MpvState.shared.errorKind(code: error.code))
             }
         }
@@ -1005,7 +1008,9 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// error, and nothing replaced the file playing; any other refusal is logged.
     private func answer(_ error: MpvError?, load: Int64?) {
         guard let error else { return }
-        if let load, load == lifecycle.state.loadId {
+        // A stopped load's refusal is only logged: refusing it would make the file before it current again, a reload
+        // of its live stream included.
+        if let load, load == lifecycle.state.loadId, load != stoppedLoad {
             return refuse(load, error.description, kind: MpvState.shared.errorKind(code: error.code))
         }
         log.error(error.description)
