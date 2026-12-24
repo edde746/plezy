@@ -11,7 +11,8 @@ enum FocusRestore {
     private(set) static var userMoves = 0
 
     #if os(tvOS)
-    /// Counts the user's moves (`userMoves`) from now on: once, as the app starts.
+    /// Counts the user's moves (`userMoves`) and keeps focus in the system's dialogs (`DialogFocus`) from now on: once,
+    /// as the app starts.
     static func countUserMoves() {
         _ = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { notification in
             // Delivered on the main queue, where it is read.
@@ -20,6 +21,7 @@ enum FocusRestore {
                 guard let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
                 else { return }
                 SidebarPickClaim.update(context)
+                DialogFocus.update(context)
                 guard !context.focusHeading.isEmpty else { return }
                 userMoves += 1
             }
@@ -124,6 +126,40 @@ extension Binding {
 }
 
 #if os(tvOS)
+/// Focus back in the system's dialog (a menu's entries, a question) that lost it: as the dialog has shown, tvOS 26.5 now
+/// and then gives focus to the page behind it instead, where the remote reaches neither. The window is asked for its
+/// focus again, which is the dialog's; asked of the dialog, which holds no focus, UIKit does nothing.
+@MainActor
+enum DialogFocus {
+    static func update(_ context: UIFocusUpdateContext) {
+        guard let next = context.nextFocusedItem, let dialog = shown, !holds(dialog, next) else { return }
+        // Past the update that took it.
+        Task { @MainActor in
+            guard dialog === shown, let window = dialog.view.window else { return }
+            window.setNeedsFocusUpdate()
+            window.updateFocusIfNeeded()
+        }
+    }
+
+    /// The dialog up, neither opening nor closing.
+    private static var shown: UIAlertController? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        var top = windows.first(where: \.isKeyWindow)?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        guard let dialog = top as? UIAlertController, !dialog.isBeingPresented, !dialog.isBeingDismissed else { return nil }
+        return dialog
+    }
+
+    private static func holds(_ dialog: UIAlertController, _ item: any UIFocusItem) -> Bool {
+        var node: (any UIFocusEnvironment)? = item
+        while let current = node {
+            if current === dialog { return true }
+            node = current.parentFocusEnvironment
+        }
+        return false
+    }
+}
+
 /// A library picked in the sidebar: its page puts focus on its first item once that item exists. Dropped as the user
 /// moves focus on the page or back into the sidebar.
 @MainActor
