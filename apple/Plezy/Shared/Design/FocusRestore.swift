@@ -35,10 +35,15 @@ enum FocusRestore {
     }
 
     /// Apple TV's sidebar holds focus, whoever put it there.
-    static var focusInChrome: Bool {
+    static var focusInChrome: Bool { inSidebar(focusedItem) }
+
+    /// Something holds focus: nothing does for a moment as a cover goes.
+    static var hasFocus: Bool { focusedItem != nil }
+
+    private static var focusedItem: (any UIFocusItem)? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return false }
-        return inSidebar(UIFocusSystem.focusSystem(for: window)?.focusedItem)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
+        return UIFocusSystem.focusSystem(for: window)?.focusedItem
     }
 
     /// `item` is a row of Apple TV's sidebar (`TabViewSidebar`).
