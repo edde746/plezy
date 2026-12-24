@@ -103,7 +103,7 @@ struct Dimens: Sendable {
         let density = CGFloat(min(max(appearance.libraryDensity, 1), 5) - 1)
         let available = max(width, 0)
         let fewest = shape == .wide ? 2 : 1
-        let columns: Int
+        var columns: Int
         if let own = devicePosters {
             var device = self
             device.posterWidth = own.width
@@ -121,6 +121,12 @@ struct Dimens: Sendable {
             let minimum = posterWidth * (shape == .square ? 1.2 : shape == .wide ? 1.9 : 1) * (0.7 + 0.15 * density)
             columns = max(Int((available + gutter) / (minimum + gutter)), fewest)
         }
+        #if os(iOS)
+        // As many as the page's row cards (`rows`) across the page: beside the alphabet index, which takes a little of
+        // the width, the cards are that little narrower, not one fewer.
+        let pageCard = cardWidth(shape)
+        if pageCard > 0 { columns = max(Int(((available + gutter) / (pageCard + gutter)).rounded()), 1) }
+        #endif
         let cell = max((available - CGFloat(columns - 1) * gutter) / CGFloat(columns), 0)
         #if os(tvOS)
         let titleGap = PosterCard.captionGap
