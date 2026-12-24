@@ -1,25 +1,34 @@
-#if os(iOS)
+#if !os(macOS)
 import Nuke
 import PlezyKit
 import SwiftUI
+#if os(tvOS)
+import TVUIKit
+#endif
 import UIKit
 
-/// A library grid's card on iPhone and iPad (`CardCollection`): `PosterCard`'s look and behaviour drawn by UIKit, so a
-/// scroll that reuses the cell updates two labels and an image view instead of a hosted card's view graph. The artwork
-/// at `Style.width` and the shape's aspect, in the card's outline on the highest surface, loaded as `CardArtwork` loads
-/// it (its `primaryArtwork`, then its `retryArtwork`; a failed artwork remembered in `FailedArtwork`; the image last
-/// made for it shown until the new one comes, `LastMade`); its marks and, without artwork, the item's placeholder over
-/// it, hosted (`CardMarks`, `ArtworkPlaceholder`) on the cards that have them. Under it the title and the caption, one
-/// line each (two at the accessibility text sizes; the title on the grid's lines where it gives more), their room kept.
+/// A library grid's card on iPhone, iPad and Apple TV (`CardCollection`): `PosterCard`'s look and behaviour drawn by
+/// UIKit, so a scroll that reuses the cell updates two labels and an image view instead of a hosted card's view graph.
+/// The artwork at `Style.width` and the shape's aspect, in the card's outline on the highest surface, loaded as
+/// `CardArtwork` loads it (its `primaryArtwork`, then its `retryArtwork`; a failed artwork remembered in
+/// `FailedArtwork`; the image last made for it shown until the new one comes, `LastMade`); its marks and, without
+/// artwork, the item's placeholder over it, hosted (`CardMarks`, `ArtworkPlaceholder`) on the cards that have them.
+/// Under it the title and the caption, one line each (two at the accessibility text sizes; the title on the grid's lines
+/// where it gives more), their room kept.
 ///
-/// The artwork is the card's button: a tap or a click on it opens it (`onOpen`; the collection's own touches, so a long
-/// press opens the card's menu and a drag scrolls, `CardCollection`), as does a keyboard's Return or a controller's
-/// press while it has their focus; it dims while pressed, shows the focus ring under a keyboard's focus and the
-/// pointer's effect on iPad. The title opens its link (`MediaCardUi.titleLink`) with a tap, underlined and highlighted
-/// under the pointer. To accessibility the card is the artwork's element, `card.<id>`: the title, the card's state,
-/// and "View details" where the title links.
+/// iPhone and iPad: the artwork is the card's button: a tap or a click on it opens it (`onOpen`; the collection's own
+/// touches, so a long press opens the card's menu and a drag scrolls, `CardCollection`), as does a keyboard's Return or a
+/// controller's press while it has their focus; it dims while pressed, shows the focus ring under a keyboard's focus and
+/// the pointer's effect on iPad. The title opens its link (`MediaCardUi.titleLink`) with a tap, underlined and
+/// highlighted under the pointer. Cards it doesn't draw (a blurred still, a caption with its own link) stay
+/// `PosterCard`s (`CardCollection.drawsPlain`).
 ///
-/// Cards it doesn't draw (a blurred still, a caption with its own link) stay `PosterCard`s (`CardCollection.drawsPlain`).
+/// Apple TV: the cell takes focus and the artwork is a system card (`TVCardView`), which follows it: the lift, tilt, rim
+/// and light of SwiftUI's card button style, in the corners it gives every card (never a circle: a grid of artists isn't
+/// drawn with these, `BrowseTab`). The focused card's title, cut short, scrolls (`MarqueeTitle`).
+///
+/// To accessibility the card is the artwork's element, `card.<id>`: the title, the card's state, and "View details"
+/// where the title links.
 final class PosterCell: UICollectionViewCell {
     /// What every card of the grid shares: its size, its text and the environment its hosted marks take.
     struct Style {
@@ -43,11 +52,11 @@ final class PosterCell: UICollectionViewCell {
         let environment: CardEnvironment
 
         @MainActor
-        init(cells: GridCells, shape: CardShape_, environment: CardEnvironment, values: EnvironmentValues, displayScale: CGFloat, tv: Bool,
-             visualEffects: VisualEffects) {
+        init(cells: GridCells, shape: CardShape_, environment: CardEnvironment, values: EnvironmentValues, displayScale: CGFloat,
+             tv: Bool, visualEffects: VisualEffects) {
             width = cells.cell
             aspect = CGFloat(shape.aspect)
-            titleGap = cells.titleGap
+            titleGap = PosterCard.titleGap(cells.titleGap, artworkHeight: width / aspect)
             titleLines = cells.titleLines
             accessibilitySize = values.dynamicTypeSize.isAccessibilitySize
             // As SwiftUI's `.subheadline.weight(.semibold)` and `.caption` at the environment's text size.
@@ -72,6 +81,18 @@ final class PosterCell: UICollectionViewCell {
 
         var artworkSize: CGSize { CGSize(width: width, height: width / aspect) }
 
+        /// `card`'s request for `artwork`, made at the card's size; Apple TV: blurred where the card is.
+        @MainActor
+        func request(_ artwork: Artwork, for card: MediaCardUi) -> ImageRequest? {
+            var request = ArtworkPrefetch.request(artwork, filling: artworkSize, displayScale: displayScale, tv: tv, visualEffects: visualEffects)
+            #if os(tvOS)
+            if card.blurred, artwork.isEqual(card.primaryArtwork) {
+                request?.processors.append(ImageProcessors.GaussianBlur(radius: Int(width / 10 * displayScale)))
+            }
+            #endif
+            return request
+        }
+
         /// The height `PosterCard`'s title reserves for `lines` lines at a text size, measured once from its own text.
         @MainActor
         private static func room(lines: Int, size: DynamicTypeSize) -> CGFloat {
@@ -91,19 +112,36 @@ final class PosterCell: UICollectionViewCell {
         @MainActor private static var rooms: [RoomKey: CGFloat] = [:]
 
         /// What tells two looks apart (the theme's colours, the text size and lines, the display).
-        var key: [AnyHashable] { [titleFont, captionFont, titleColor, captionColor, surface, ring, displayScale, titleLines, accessibilitySize] }
+        var key: [AnyHashable] {
+            [titleFont, captionFont, titleColor, captionColor, surface, ring, displayScale, titleLines, accessibilitySize]
+        }
     }
 
-    /// Opens the card; told whether the artwork has a keyboard's (or a controller's) focus.
+    /// Opens the card.
     var onOpen: (() -> Void)? {
-        didSet { face.open = onOpen }
+        didSet {
+            #if os(iOS)
+            face.open = onOpen
+            #endif
+        }
     }
+
+    #if os(iOS)
+    /// Told whether the artwork has a keyboard's (or a controller's) focus.
     var onFocus: ((Bool) -> Void)?
     /// The touch that went down on the cell went down on the artwork: a tap on it opens the card.
     private(set) var touchedArtwork = false
 
     private let face = ArtworkFace()
     private let artwork = UIView()
+    private var titleHovered = false
+    #else
+    /// The artwork with its marks in the room it grows into with focus; what the card's menu lifts.
+    let lockup = FocusedCard()
+    private var artwork: UIView { lockup.contentView }
+    /// The focused card's title, scrolling in the label's place.
+    private var marquee: (UIView & UIContentView)?
+    #endif
     private let image = UIImageView()
     private var overlay: (UIView & UIContentView)?
     private let title = UILabel()
@@ -117,28 +155,36 @@ final class PosterCell: UICollectionViewCell {
     private var loading: Task<Void, Never>?
     /// The artwork and its fallback have failed, or have no address: the placeholder shows.
     private var failed = false
-    private var titleHovered = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        artwork.isUserInteractionEnabled = false
-        artwork.clipsToBounds = true
         image.contentMode = .scaleAspectFill
         image.clipsToBounds = true
         image.accessibilityIgnoresInvertColors = true
+        #if os(tvOS)
+        // The presses are the collection's.
+        lockup.isUserInteractionEnabled = false
         artwork.addSubview(image)
-        face.addSubview(artwork)
-        face.dims = artwork
-        face.focusChanged = { [weak self] focused in self?.onFocus?(focused) }
+        // Under the text, which the lifted card's shadow falls behind.
+        contentView.addSubview(lockup)
+        #endif
         for label in [title, caption] {
             label.lineBreakMode = .byTruncatingTail
             label.isAccessibilityElement = false
             contentView.addSubview(label)
         }
+        #if os(iOS)
+        artwork.isUserInteractionEnabled = false
+        artwork.clipsToBounds = true
+        artwork.addSubview(image)
+        face.addSubview(artwork)
+        face.dims = artwork
+        face.focusChanged = { [weak self] focused in self?.onFocus?(focused) }
         contentView.addSubview(face)
         title.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openTitle)))
         title.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hoverTitle)))
         accessibilityElements = [face]
+        #endif
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -152,7 +198,8 @@ final class PosterCell: UICollectionViewCell {
         let circular = card.placeholder.circular
         let size = style.artworkSize
         let styleKey = style.key
-        if appliedStyleKey != styleKey {
+        let restyled = appliedStyleKey != styleKey
+        if restyled {
             appliedStyleKey = styleKey
             appliedCircular = nil
             artwork.backgroundColor = style.surface
@@ -166,46 +213,62 @@ final class PosterCell: UICollectionViewCell {
         }
         if appliedCircular != circular || resized {
             appliedCircular = circular
+            #if os(iOS)
             artwork.layer.cornerRadius = circular ? min(size.width, size.height) / 2 : Radius.medium
             artwork.layer.cornerCurve = circular ? .circular : .continuous
             face.ring(color: style.ring, radius: circular ? size.height / 2 : Radius.medium)
             face.hoverStyle = UIHoverStyle(shape: circular ? .capsule : .rect(cornerRadius: Radius.medium))
+            #endif
         }
 
+        #if os(iOS)
         if titleHovered {
             titleHovered = false
             title.attributedText = nil
         }
+        #endif
         title.text = card.title
         caption.text = card.caption ?? " "
         let linked = card.titleLink != nil && style.openRoute != nil
+        #if os(iOS)
         title.isUserInteractionEnabled = linked
         title.hoverStyle = linked ? UIHoverStyle(effect: .highlight, shape: .rect) : nil
+        let element: UIView = face
+        #else
+        let element: UIView = self
+        #endif
 
-        face.isAccessibilityElement = true
-        face.accessibilityLabel = card.title
-        face.accessibilityValue = card.accessibilityState
-        face.accessibilityIdentifier = "card.\(card.id)"
-        face.accessibilityTraits = .button
-        face.accessibilityCustomActions = linked
+        element.isAccessibilityElement = true
+        element.accessibilityLabel = card.title
+        element.accessibilityValue = card.accessibilityState
+        element.accessibilityIdentifier = "card.\(card.id)"
+        element.accessibilityTraits = .button
+        element.accessibilityCustomActions = linked
             ? [UIAccessibilityCustomAction(name: T.shared.mediaMenu.viewDetails) { [weak self] _ in self?.openTitle() ?? false }]
             : nil
 
-        if !same {
+        // A placeholder in the old look is drawn again too.
+        if !same || (failed && restyled) {
             failed = false
             load(card.primaryArtwork, then: card.retryArtwork)
         }
         updateOverlay()
+        #if os(tvOS)
+        showFocus()
+        #endif
         setNeedsLayout()
     }
 
     override func prepareForReuse() {
         super.prepareForReuse()
         onOpen = nil
+        #if os(iOS)
         onFocus = nil
         touchedArtwork = false
+        #endif
     }
 
+    #if os(iOS)
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         touchedArtwork = touches.first.map { face.bounds.contains($0.location(in: face)) } ?? false
         super.touchesBegan(touches, with: event)
@@ -215,6 +278,52 @@ final class PosterCell: UICollectionViewCell {
     override var isHighlighted: Bool {
         didSet { face.pressed = isHighlighted && touchedArtwork }
     }
+    #else
+    override var canBecomeFocused: Bool { true }
+
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        super.didUpdateFocus(in: context, with: coordinator)
+        if !isFocused, let next = context.nextFocusedView, isDescendant(of: next) { lockup.drop(in: context, with: coordinator) }
+        showFocus()
+    }
+
+    /// The card's title as the card has focus or not: scrolling where it is cut short on its one line.
+    private func showFocus() {
+        guard let card, let style else { return }
+        let scrolls = isFocused && title.numberOfLines == 1 && title.intrinsicContentSize.width > style.width
+        title.isHidden = scrolls
+        guard scrolls else {
+            marquee?.removeFromSuperview()
+            marquee = nil
+            return
+        }
+        let configuration = UIHostingConfiguration {
+            MarqueeTitle(text: card.title, scrolls: true)
+                .font(PosterCard.titleFont)
+                .foregroundStyle(Palette.onBackground)
+                .lineLimit(1)
+                .frame(width: style.width, alignment: .leading)
+                .modifier(style.environment)
+        }
+        .margins(.all, 0)
+        if let marquee {
+            marquee.configuration = configuration
+        } else {
+            let view = configuration.makeContentView()
+            view.isAccessibilityElement = false
+            view.accessibilityElementsHidden = true
+            contentView.addSubview(view)
+            marquee = view
+            setNeedsLayout()
+        }
+    }
+
+    /// The artwork, as the hosted card's button.
+    override var accessibilityFrame: CGRect {
+        get { UIAccessibility.convertToScreenCoordinates(image.bounds, in: image) }
+        set {}
+    }
+    #endif
 
     // MARK: Artwork
 
@@ -222,27 +331,25 @@ final class PosterCell: UICollectionViewCell {
     private func load(_ artwork: Artwork?, then fallback: Artwork?) {
         loading?.cancel()
         loading = nil
-        image.image = nil
         guard let style, let card else { return }
-        guard let artwork,
-              let request = ArtworkPrefetch.request(artwork, filling: style.artworkSize, displayScale: style.displayScale, tv: style.tv,
-                                                    visualEffects: style.visualEffects) else {
+        image.image = nil
+        guard let artwork, let request = style.request(artwork, for: card) else {
             if let fallback { load(fallback, then: nil) } else { fail() }
             return
         }
         if let cached = ImagePipeline.shared.cache[request] {
             image.image = cached.image
-            LastMade.keepImage(cached.image, for: artwork.key)
+            if !card.blurred { LastMade.keepImage(cached.image, for: artwork.key) }
             return
         }
-        image.image = LastMade.platformImage(for: artwork.key)
+        if !card.blurred { image.image = LastMade.platformImage(for: artwork.key) }
         let task = ImagePipeline.shared.imageTask(with: request)
         loading = Task { [weak self] in
             do {
                 let response = try await withTaskCancellationHandler { try await task.response } onCancel: { task.cancel() }
                 guard let self, !Task.isCancelled else { return }
                 image.image = response.image
-                LastMade.keep(response, for: artwork.key)
+                if !card.blurred { LastMade.keep(response, for: artwork.key) }
             } catch {
                 guard let self, !Task.isCancelled, !(error is CancellationError) else { return }
                 if case ImagePipeline.Error.cancelled? = error as? ImagePipeline.Error { return }
@@ -283,6 +390,7 @@ final class PosterCell: UICollectionViewCell {
         } else {
             let view = configuration.makeContentView()
             view.isUserInteractionEnabled = false
+            view.frame = CGRect(origin: .zero, size: size)
             artwork.addSubview(view)
             overlay = view
         }
@@ -294,18 +402,28 @@ final class PosterCell: UICollectionViewCell {
         super.layoutSubviews()
         guard let style else { return }
         let size = style.artworkSize
-        face.frame = CGRect(origin: .zero, size: size)
-        artwork.frame = face.bounds
-        image.frame = artwork.bounds
-        overlay?.frame = artwork.bounds
+        let bounds = CGRect(origin: .zero, size: size)
+        #if os(iOS)
+        face.frame = bounds
+        artwork.frame = bounds
+        #else
+        lockup.contentSize = size
+        lockup.bounds.size = lockup.intrinsicContentSize
+        lockup.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        #endif
+        image.frame = bounds
+        overlay?.frame = bounds
         // The title's room is its lines' (kept for a shorter title), each text at the top of its room, as wide as its
         // words: its frame the text's own rect, which the label draws in full (a frame cut to its lines' height drops
         // a line).
         let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        let bounds = CGRect(x: 0, y: 0, width: size.width, height: .greatestFiniteMagnitude)
+        let page = CGRect(x: 0, y: 0, width: size.width, height: .greatestFiniteMagnitude)
         var y = size.height + style.titleGap
+        #if os(tvOS)
+        marquee?.frame = CGRect(x: 0, y: y, width: size.width, height: style.titleRoom)
+        #endif
         for (label, room) in [(title, style.titleRoom + 2), (caption, 0)] {
-            let text = label.textRect(forBounds: bounds, limitedToNumberOfLines: label.numberOfLines)
+            let text = label.textRect(forBounds: page, limitedToNumberOfLines: label.numberOfLines)
             let frame = CGSize(width: min(ceil(text.width), size.width), height: text.height)
             let top = (y * style.displayScale).rounded() / style.displayScale
             label.frame = CGRect(x: rtl ? size.width - frame.width : 0, y: top, width: frame.width, height: frame.height)
@@ -321,6 +439,7 @@ final class PosterCell: UICollectionViewCell {
         return true
     }
 
+    #if os(iOS)
     @objc private func hoverTitle(_ recognizer: UIHoverGestureRecognizer) {
         let inside = recognizer.state == .began || recognizer.state == .changed
         guard inside != titleHovered, let text = card?.title else { return }
@@ -328,8 +447,10 @@ final class PosterCell: UICollectionViewCell {
         title.attributedText = inside ? NSAttributedString(string: text, attributes: [.underlineStyle: NSUnderlineStyle.single.rawValue]) : nil
         if !inside { title.text = text }
     }
+    #endif
 }
 
+#if os(iOS)
 /// The card's artwork as its button, its touches the cell's: dims while pressed; a keyboard's Return or Space or a
 /// controller's press opens the card while it has their focus, which draws the white ring of `focusRing`, 3 points
 /// out and 2 wide; VoiceOver's activation opens it too.
@@ -404,4 +525,24 @@ private final class ArtworkFace: UIView {
         return true
     }
 }
+#else
+/// The system card of a `PosterCell`, lifted while its cell has focus. The system leaves it lifted where focus goes to a
+/// view it is in, as the page's hosting view, the cards' own ancestor, is the focused view of a SwiftUI button (a letter
+/// of the alphabet index): the cell then has it `drop`.
+final class FocusedCard: TVCardView {
+    /// The focused view the card is in, while it drops.
+    private weak var focusedAncestor: UIView?
+
+    func drop(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        focusedAncestor = context.nextFocusedView
+        didUpdateFocus(in: context, with: coordinator)
+        focusedAncestor = nil
+    }
+
+    /// While it drops, not in the focused view: the system asks.
+    override func isDescendant(of view: UIView) -> Bool {
+        view !== focusedAncestor && super.isDescendant(of: view)
+    }
+}
+#endif
 #endif
