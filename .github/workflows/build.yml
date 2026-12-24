@@ -592,9 +592,12 @@ jobs:
             java_distribution: zulu
             # Zulu 27.0.1.1 (build 4) in setup-java's spelling: Azul lists no 27.0.1+9.
             java_version: 27.0.1+1.4
-            runtime_distribution: microsoft
-            # Microsoft 25.0.5.1 in setup-java's spelling (its manifest's 25.0.5+0.2).
-            runtime_version: 25.0.5+0.2
+            # Microsoft's OpenJDK 25.0.5.1, fetched by its URL and sha256 (its .sha256sum.txt): setup-java's microsoft
+            # distribution matches only three-part versions of Microsoft's manifest, and 25.0.5's builds have four
+            # (25.0.5.1, 25.0.5.0.2).
+            runtime_url: https://aka.ms/download-jdk/microsoft-jdk-25.0.5.1-1-windows-aarch64.zip
+            runtime_sha256: 7d1489ade6ba540211efe5a288c73e8315584d5023da1d2a341428ad15640c9c
+            runtime_version: 25.0.5
     defaults:
       run:
         shell: pwsh
@@ -603,10 +606,21 @@ jobs:
         with:
           persist-credentials: false
       # The app's runtime where Gradle's distribution has none (arm64); set up first, so Gradle's JDK stays JAVA_HOME.
+      - name: Fetch the app's runtime
+        if: ${{ matrix.runtime_url != '' }}
+        env:
+          RUNTIME_URL: ${{ matrix.runtime_url }}
+          RUNTIME_SHA256: ${{ matrix.runtime_sha256 }}
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "runtime.zip"
+          Invoke-WebRequest -Uri $env:RUNTIME_URL -OutFile $zip
+          $sha = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($sha -ne $env:RUNTIME_SHA256) { throw "$env:RUNTIME_URL has the sha256 $sha, not $env:RUNTIME_SHA256" }
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        if: ${{ matrix.runtime_distribution != '' }}
+        if: ${{ matrix.runtime_url != '' }}
         with:
-          distribution: ${{ matrix.runtime_distribution }}
+          distribution: jdkfile
+          jdkFile: ${{ runner.temp }}/runtime.zip
           java-version: ${{ matrix.runtime_version }}
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
