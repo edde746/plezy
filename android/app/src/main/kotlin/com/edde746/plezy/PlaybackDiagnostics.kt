@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
  * one's ([opened]); its release ([released]) clears it too and leaves the player disposed. Only allowlisted values
  * are stored ([Snapshot.of]). Writes go to one background thread, in call order, for every engine of the process.
  */
-class PlaybackDiagnostics(context: Context, private val player: String) {
+class PlaybackDiagnostics(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private var normalization = false
     private var downmix = false
@@ -25,7 +25,7 @@ class PlaybackDiagnostics(context: Context, private val player: String) {
     fun opened() {
         playing = true
         last = null
-        write { clearPlayback().putString(KEY_UI_STATE, UI_PLAYER).putString(KEY_PLAYER, player) }
+        write { clearPlayback().putString(KEY_UI_STATE, UI_PLAYER).putString(KEY_PLAYER, PLAYER_MPV) }
     }
 
     /** The audio's loudness normalization and its mix down to stereo, as the engine applies them. */
@@ -63,7 +63,7 @@ class PlaybackDiagnostics(context: Context, private val player: String) {
             putBoolean(KEY_DOWNMIX, snapshot.downmix)
             putBoolean(KEY_NORMALIZATION, snapshot.normalization)
             putString(KEY_UI_STATE, UI_PLAYER)
-            putString(KEY_PLAYER, player)
+            putString(KEY_PLAYER, PLAYER_MPV)
         }
     }
 

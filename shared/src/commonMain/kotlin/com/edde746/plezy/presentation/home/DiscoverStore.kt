@@ -17,6 +17,7 @@ import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.HiddenLibrariesStore
+import com.edde746.plezy.servers.HierarchicalEvent
 import com.edde746.plezy.servers.LibraryContentNotifier
 import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.OnDeckAggregationResult
@@ -741,16 +742,13 @@ class DiscoverStore(
     private fun onDeletion(event: DeletionEvent) {
         // Home lists the servers' items: a deleted download leaves them in place.
         if (event.isDownloadOnly) return
-        dropDeleted(event.serverId, event.itemId)
+        dropDeleted(event)
         if (event.origin == DeletionOrigin.LOCAL) refreshContinueWatching()
     }
 
-    /** Drops [itemId] of [serverId] and what it held (a show's episodes) from every row; true when one showed it. */
-    private fun dropDeleted(serverId: ServerId, itemId: String): Boolean {
-        // Scoped to the server: Plex rating keys collide across servers.
-        val affected = { item: MediaItem ->
-            item.serverId == serverId.value && (item.id == itemId || item.parentId == itemId || item.grandparentId == itemId)
-        }
+    /** Drops the deleted item and what it held (a show's episodes) from every row; true when one showed it. */
+    private fun dropDeleted(event: HierarchicalEvent): Boolean {
+        val affected = event::isOrHolds
         keepCopies { !affected(it) }
         val remaining = onDeck.filterNot(affected)
         var changed = false
@@ -780,7 +778,7 @@ class DiscoverStore(
         }
         val dropped = when (event.from) {
             RemovedFrom.ContinueWatching -> evictFromOnDeck { it.serverId == event.serverId.value && it.id == event.itemId }
-            RemovedFrom.Server -> dropDeleted(event.serverId, event.itemId)
+            RemovedFrom.Server -> dropDeleted(event)
             is RemovedFrom.Collection -> false
         }
         if (dropped) removing += event

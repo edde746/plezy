@@ -140,7 +140,7 @@ private struct ControlBar: View {
                     PlayerMenuBar(playback: playback, state: state)
                     PlayerIconButton(
                         systemImage: state.fullscreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                        label: state.fullscreen ? T.shared.nav.player.exitFullscreen : T.shared.nav.player.fullscreen,
+                        label: state.fullscreen ? T.shared.videoControls.exitFullscreenButton : T.shared.videoControls.fullscreenButton,
                         id: "player.fullscreen"
                     ) {
                         store.dispatch(command: PlayerCommandToggleFullscreen.shared)
@@ -178,7 +178,7 @@ private struct VolumeControl: View {
         HStack(spacing: 4) {
             PlayerIconButton(
                 systemImage: volume.muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                label: volume.muted ? T.shared.player.volume.unmute : T.shared.player.volume.mute,
+                label: volume.muted ? T.shared.videoControls.unmuteButton : T.shared.videoControls.muteButton,
                 id: "player.mute"
             ) {
                 store.dispatch(command: PlayerCommandToggleMute.shared)

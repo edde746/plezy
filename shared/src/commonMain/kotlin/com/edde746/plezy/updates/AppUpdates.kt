@@ -32,12 +32,8 @@ data class ReleaseUpdate(
     val latestVersion: String,
     /** The release's page (`html_url`). */
     val releaseUrl: String,
-    /** The release's name, else "Version <latestVersion>". */
-    val releaseName: String,
     /** The release's notes (`body`, Markdown), empty when it has none. */
     val releaseNotes: String,
-    /** When the release was published (`published_at`, ISO 8601). */
-    val publishedAt: String,
 )
 
 /** The release check failed: the request, its answer (not HTTP 200) or the answer's JSON. */
@@ -144,9 +140,7 @@ class AppUpdates internal constructor(
             currentVersion = currentVersion,
             latestVersion = latest,
             releaseUrl = release.string("html_url"),
-            releaseName = release.optionalString("name") ?: "Version $latest",
             releaseNotes = release.optionalString("body") ?: "",
-            publishedAt = release.string("published_at"),
         )
     }
 

@@ -1,7 +1,5 @@
 package com.edde746.plezy.plex
 
-import com.edde746.plezy.crash.CrashCapture
-import com.edde746.plezy.crash.CrashReport
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.CreditsMarker
@@ -28,6 +26,9 @@ import com.edde746.plezy.model.PersonCredit
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.classifyMediaDisplayColor
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
+import com.edde746.plezy.model.objectList
 import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -60,27 +61,14 @@ private const val DIRECTOR_TAG_TYPE = 4
 private val HINT_TOKEN = Regex("[a-z0-9]+")
 private val URI_SCHEME = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):")
 
-/**
- * A string field: null when absent or JSON null. Any other shape is malformed metadata and throws, so a hub drops that
- * row instead of mapping it half.
- */
-internal fun JsonObject.plexString(key: String): String? {
-    val value = get(key) ?: return null
-    if (value is JsonNull) return null
-    if (value is JsonPrimitive && value.isString) return value.content
-    throw IllegalArgumentException("Plex field \"$key\" is not a string")
-}
+/** A text field: a number reads as its text; absent, null or any other shape is null, so an odd field never costs the row. */
+internal fun JsonObject.plexString(key: String): String? = get(key).scalarString()
 
 /** A scalar as trimmed text; blank and non-scalar values are null. */
 internal fun JsonElement?.trimmedText(): String? = scalarString()?.trim()?.takeIf { it.isNotEmpty() }
 
-/** A list field of objects: null when absent; a non-list or a non-object entry is malformed metadata. */
-private fun JsonObject.strictObjectList(key: String): List<JsonObject>? {
-    val value = get(key) ?: return null
-    if (value is JsonNull) return null
-    if (value !is JsonArray) throw IllegalArgumentException("Plex field \"$key\" is not a list")
-    return value.map { it as? JsonObject ?: throw IllegalArgumentException("Plex field \"$key\" holds a non-object") }
-}
+/** The objects of a list field ([objectList]); null when the row has none. */
+private fun JsonObject.objectsOrNull(key: String): List<JsonObject>? = get(key)?.takeUnless { it is JsonNull }?.objectList()
 
 /** The `tag` strings of a `[{tag: …}]` list (bare strings count too); null when the field is not a list. */
 private fun JsonObject.tagList(key: String): List<String>? {
@@ -90,24 +78,8 @@ private fun JsonObject.tagList(key: String): List<String>? {
 
 /** Mapping of Plex JSON to the backend-neutral model. Image paths stay server-relative; the client resolves them. */
 object PlexMappers {
-    /**
-     * A `/library/metadata` row. `Image[]` clearLogo and backgroundSquare entries win over the top-level fields. A row
-     * that doesn't map is reported to the crash reporter with what is safe to know about it (the backend, the row's
-     * kind of data and how many fields it has: none of its values) and the error thrown on.
-     */
-    fun mediaItem(json: JsonObject, serverId: ServerId? = null, serverName: String? = null): MediaItem = try {
-        mapMediaItem(json, serverId, serverName)
-    } catch (e: IllegalArgumentException) {
-        CrashCapture.capture(
-            CrashReport(
-                error = e,
-                contexts = mapOf("plex_mapper" to mapOf("backend" to "plex", "dto" to "PlexMetadataDto", "topLevelFieldCount" to json.size)),
-            ),
-        )
-        throw e
-    }
-
-    private fun mapMediaItem(json: JsonObject, serverId: ServerId?, serverName: String?): MediaItem {
+    /** A `/library/metadata` row. `Image[]` clearLogo and backgroundSquare entries win over the top-level fields. */
+    fun mediaItem(json: JsonObject, serverId: ServerId? = null, serverName: String? = null): MediaItem {
         val kind = MediaKind.fromString(json.plexString("type"))
         var clearLogo: String? = null
         var backgroundSquare: String? = null
@@ -170,8 +142,8 @@ object PlexMappers {
             labels = json.tagList("Label"),
             styles = json.tagList("Style"),
             moods = json.tagList("Mood"),
-            roles = json.strictObjectList("Role")?.map(::role),
-            mediaVersions = json.strictObjectList("Media")?.map(::mediaVersion),
+            roles = json.objectsOrNull("Role")?.mapNotNull(::role),
+            mediaVersions = json.objectsOrNull("Media")?.map(::mediaVersion),
             libraryId = json["librarySectionID"].flexInt()?.toString(),
             libraryTitle = json.plexString("librarySectionTitle"),
             trailerKey = json.plexString("primaryExtraKey"),
@@ -216,9 +188,10 @@ object PlexMappers {
         }
     }
 
-    fun role(json: JsonObject): MediaRole = MediaRole(
+    /** A credit; null without a name. */
+    fun role(json: JsonObject): MediaRole? = MediaRole(
         id = json["id"].flexInt()?.toString(),
-        tag = json.plexString("tag") ?: throw IllegalArgumentException("Plex role without a tag"),
+        tag = json.plexString("tag") ?: return null,
         role = json.plexString("role"),
         thumbPath = json.plexString("thumb"),
     )
@@ -448,11 +421,7 @@ object PlexMappers {
                 } else {
                     row
                 }
-                try {
-                    items += mediaItem(entry, serverId, serverName)
-                } catch (e: IllegalArgumentException) {
-                    Log.w(TAG, e) { "Skipping a hub row that does not map" }
-                }
+                items += mediaItem(entry, serverId, serverName)
             }
         }
         append(json["Metadata"], isDirectory = false)

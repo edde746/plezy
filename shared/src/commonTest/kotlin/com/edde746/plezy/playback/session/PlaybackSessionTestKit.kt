@@ -1,14 +1,12 @@
 package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.app.testData
-import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.InMemoryApiCacheStore
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
-import com.edde746.plezy.backend.PlaybackReportMetadata
 import com.edde746.plezy.backend.ScrubFrame
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.model.BackendKind
@@ -21,16 +19,16 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.queue.EpisodeQueue
 import com.edde746.plezy.playback.report.OfflineProgressQueue
-import com.edde746.plezy.playback.report.ReportCall
 import com.edde746.plezy.playback.report.ReportKind
+import com.edde746.plezy.playback.report.ReportingBackend
 import com.edde746.plezy.playback.source.FakeDownloads
 import com.edde746.plezy.playback.source.FakePlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
 import com.edde746.plezy.playback.source.cachedMetadata
 import com.edde746.plezy.playback.tracks.TrackType
+import com.edde746.plezy.servers.FakeOnlineServers
 import com.edde746.plezy.servers.LocalPlaybackHistory
 import com.edde746.plezy.servers.LocalPlaybackHistoryStore
-import com.edde746.plezy.servers.OnlineServers
 import com.edde746.plezy.servers.PlaybackStateStore
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.trackers.TrackedPlayback
@@ -43,9 +41,7 @@ import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -60,18 +56,16 @@ import kotlin.uuid.Uuid
 
 /**
  * A media server as the playback session uses it: [initialize] answers each playback initialization (recorded in
- * [initializations]; held while [initializationGate] is open), every report lands in [reports], [extras] are the item's
- * chapters and markers ([refreshedExtras] past the cache; [extrasFail] fails the request, leaving [cachedExtras]),
+ * [initializations]; held while [initializationGate] is open), [extras] are the item's chapters and markers ([refreshedExtras] past the cache; [extrasFail] fails the request, leaving [cachedExtras]),
  * [scrubPreviews] what each scrub preview request gets and [episodes] the series' episodes.
  */
 internal class SessionBackend(
     serverId: String = "srv",
     backend: BackendKind = BackendKind.PLEX,
-) : FakeMediaBackend(serverId, backend) {
+) : ReportingBackend(serverId, backend) {
     val initializations = mutableListOf<PlaybackInitializationOptions>()
     var initialize: (PlaybackInitializationOptions) -> PlaybackInitializationResult = { options -> streamOf(options) }
     var initializationGate: CompletableDeferred<Unit>? = null
-    val reports = mutableListOf<ReportCall>()
     var extras = PlaybackExtras(emptyList(), emptyList())
     var refreshedExtras: PlaybackExtras? = null
     var extrasFail = false
@@ -84,71 +78,33 @@ internal class SessionBackend(
 
     /** Holds the series' episode queue fetch while open. */
     var episodeQueueGate: CompletableDeferred<Unit>? = null
-    val watched = mutableListOf<String>()
 
     /** An error the next reports of a kind fail with instead of landing in [reports] (null: they land). */
     var refuseReports: (ReportKind) -> Exception? = { null }
 
-    /** Every report sent, landed or refused. */
-    val attempts = mutableListOf<ReportKind>()
+    /** Holds each stopped report while open: a server that is gone, until its timeouts. */
+    var stoppedGate: CompletableDeferred<Unit>? = null
 
     /** How the server builds an image's URL ([thumbnailUrl]); the path itself by default. */
     var images: (path: String?, width: Int?, height: Int?, cover: Boolean) -> String = { path, _, _, _ -> path.orEmpty() }
 
     override fun thumbnailUrl(path: String?, width: Int?, height: Int?, cover: Boolean): String = images(path, width, height, cover)
 
-    private fun attempt(kind: ReportKind) {
-        attempts += kind
-        refuseReports(kind)?.let { throw it }
-    }
-
     init {
         streamHeaders = mapOf("X-Plex-Token" to "t0ken")
-        markWatchedHandler = { watched += it.id }
+        onReport = { call ->
+            if (call.kind == ReportKind.STOPPED) stoppedGate?.await()
+            refuseReports(call.kind)?.let { throw it }
+        }
         // The queue primes the next episode's metadata while the current one plays.
         items = { id -> episodes?.firstOrNull { it.id == id } }
     }
-
-    val states: List<String> get() = reports.map { it.state }
 
     override suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult {
         yield()
         initializationGate?.await()
         initializations += options
         return initialize(options)
-    }
-
-    override suspend fun reportPlaybackStarted(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, playMethod: String?, liveStreamId: String?,
-        mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
-    ) {
-        attempt(ReportKind.STARTED)
-        reports += ReportCall(
-            ReportKind.STARTED, itemId, position.inWholeMilliseconds, duration?.inWholeMilliseconds, playMethod = playMethod,
-            mediaSourceId = mediaSourceId, audioStreamIndex = audioStreamIndex, subtitleStreamIndex = subtitleStreamIndex,
-        )
-    }
-
-    override suspend fun reportPlaybackProgress(
-        itemId: String, position: Duration, duration: Duration, isPaused: Boolean, playSessionId: String?, playMethod: String?,
-        liveStreamId: String?, mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
-    ) {
-        attempt(ReportKind.PROGRESS)
-        reports += ReportCall(
-            ReportKind.PROGRESS, itemId, position.inWholeMilliseconds, duration.inWholeMilliseconds, isPaused, playMethod = playMethod,
-            mediaSourceId = mediaSourceId, audioStreamIndex = audioStreamIndex, subtitleStreamIndex = subtitleStreamIndex,
-        )
-    }
-
-    override suspend fun reportPlaybackStopped(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, liveStreamId: String?, mediaSourceId: String?,
-        audioStreamIndex: Int?, subtitleStreamIndex: Int?, report: PlaybackReportMetadata,
-    ) {
-        attempt(ReportKind.STOPPED)
-        reports += ReportCall(
-            ReportKind.STOPPED, itemId, position.inWholeMilliseconds, duration?.inWholeMilliseconds,
-            mediaSourceId = mediaSourceId, audioStreamIndex = audioStreamIndex, subtitleStreamIndex = subtitleStreamIndex,
-        )
     }
 
     override suspend fun fetchPlaybackExtras(itemId: String, introPattern: String?, creditsPattern: String?, forceChapterFallback: Boolean, forceRefresh: Boolean): PlaybackExtras {
@@ -229,19 +185,17 @@ private class MemoryHistory : LocalPlaybackHistoryStore {
     }
 }
 
-private class Online(private val backend: MediaBackend) : OnlineServers {
-    override val visibleOnlineClients: Map<ServerId, MediaBackend> get() = mapOf(backend.serverId to backend)
-    override val onlineClients: Map<ServerId, MediaBackend> get() = visibleOnlineClients
-    override fun client(serverId: ServerId): MediaBackend? = backend.takeIf { it.serverId == serverId }
-    override val changes: Flow<Unit> = emptyFlow()
-}
-
 /**
  * One [PlaybackSession] over [backend] and a [ScriptedEngine], with what it reports to. [subtitleServer] answers the
  * sidecar subtitles' fetches (recorded in [subtitleRequests]) on the test's clock, which the session saves under
  * [subtitleDirectory]. [queueServer] answers the queue's requests (a Plex show's server queue); [backend] by default.
  */
-internal class SessionRig(scope: TestScope, val backend: SessionBackend = SessionBackend(), queueServer: MediaBackend = backend) {
+internal class SessionRig(
+    scope: TestScope,
+    val backend: SessionBackend = SessionBackend(),
+    queueServer: MediaBackend = backend,
+    scrubPreviews: Boolean = true,
+) {
     var subtitleServer: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { error("no subtitle fetch expected") }
     val subtitleRequests = mutableListOf<HttpRequestData>()
     val subtitleDirectory = Path(SystemTemporaryDirectory, "plezy-session-test-${Uuid.random()}")
@@ -273,6 +227,9 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
     /** Video may play now ([PlaybackEnvironment.playbackAllowed]). */
     var allowed = true
 
+    /** What else decides it: the app in the background. */
+    var allows: () -> Boolean = { true }
+
     /** Whether the device is on a metered network. */
     var metered = false
 
@@ -284,13 +241,16 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
     val memoryRequests = mutableListOf<TrackType>()
     var remembers = true
 
+    /** Holds each of those requests while open. */
+    var memoryGate: CompletableDeferred<Unit>? = null
+
     /** Each position queued for the offline sync, as `<item id> @<offset ms>`. */
     val queued = mutableListOf<String>()
     val env = PlaybackEnvironment(
         servers = servers,
         serverStatus = serverStatus,
         resolver = PlaybackSourceResolver(servers, downloads, cachedMetadata(InMemoryApiCacheStore())),
-        queue = EpisodeQueue(playbackState, Online(queueServer)),
+        queue = EpisodeQueue(playbackState, FakeOnlineServers(queueServer)),
         playbackState = playbackState,
         settings = settings,
         notifier = WatchStateNotifier(),
@@ -299,18 +259,19 @@ internal class SessionRig(scope: TestScope, val backend: SessionBackend = Sessio
         trackers = trackers,
         trackerMarks = null,
         videoSessions = videoSessions,
-        sleepTimer = null,
         reportScope = scope.backgroundScope,
         sidecars = SidecarFetcher(subtitleHttp, { subtitleDirectory }, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),
-        playbackAllowed = { allowed },
+        playbackAllowed = { allowed && allows() },
         downloadedEpisodes = { show -> downloadedEpisodes.filter { it.seriesGlobalKey == show } },
         profile = { profile },
         awaitProfile = { profileLoad?.await() },
         trackSelectionMemory = { _, type ->
             memoryRequests += type
+            memoryGate?.await()
             remembers
         },
         meteredNetwork = { metered },
+        scrubPreviews = scrubPreviews,
     )
     val session = PlaybackSession(engine, HardwareDecoder.APPLE, env, scope.backgroundScope)
 

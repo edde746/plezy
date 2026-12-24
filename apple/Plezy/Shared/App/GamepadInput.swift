@@ -550,3 +550,23 @@ enum MacKey {
     }
 }
 #endif
+
+#if !os(tvOS)
+extension InputKey {
+    /// How far `to` is from `from` toward this arrow: the distance along the press plus twice the distance across it; nil
+    /// when `to` isn't that way, or for another key.
+    func focusDistance(from: CGRect, to: CGRect) -> CGFloat? {
+        let along: CGFloat
+        let across: CGFloat
+        switch self {
+        case .up: (along, across) = (from.minY - to.maxY, abs(to.midX - from.midX))
+        case .down: (along, across) = (to.minY - from.maxY, abs(to.midX - from.midX))
+        case .left: (along, across) = (from.minX - to.maxX, abs(to.midY - from.midY))
+        case .right: (along, across) = (to.minX - from.maxX, abs(to.midY - from.midY))
+        default: return nil
+        }
+        guard along > -1 else { return nil }
+        return max(along, 0) + 2 * across
+    }
+}
+#endif

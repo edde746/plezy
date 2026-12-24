@@ -8,18 +8,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 class ActiveProfileProviderTest {
     private class Setup(val h: ProfileHarness, val home: PlexHomeService, val provider: ActiveProfileProvider)
 
     private fun TestScope.setup(h: ProfileHarness): Setup {
         val home = PlexHomeService(h.connections, h.bindings, h.identity, { emptyList() }, backgroundScope)
-        val clock = object : Clock {
-            override fun now(): Instant = Instant.fromEpochMilliseconds(h.clock.now)
-        }
-        return Setup(h, home, ActiveProfileProvider(h.data.profiles, h.connections, h.identity, home, backgroundScope, clock))
+        return Setup(h, home, ActiveProfileProvider(h.data.profiles, h.connections, h.identity, home, backgroundScope, h.clock))
     }
 
     @Test

@@ -19,8 +19,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaKind
@@ -31,6 +29,7 @@ import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -49,7 +48,7 @@ class SeasonCardDetailTest {
         assertEquals(Route.MediaDetail(ServerId(DetailFixture.SERVER), "show", initialSeasonId = "s2"), fixture.route)
         detail(fixture)
         assertShowAtSeasonTwo(fixture)
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle { assertEquals(Route.Home, fixture.navigator.current) }
     }
 
@@ -72,11 +71,7 @@ class SeasonCardDetailTest {
 
     private fun ComposeUiTest.detail(fixture: DetailFixture) {
         setContent {
-            val owner = remember {
-                object : NavigationEventDispatcherOwner {
-                    override val navigationEventDispatcher = NavigationEventDispatcher()
-                }
-            }
+            val owner = remember { backOwner() }
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
                 LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.HANDHELD, supporterUnlocked = false),

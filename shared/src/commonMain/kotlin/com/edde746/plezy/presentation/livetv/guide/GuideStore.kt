@@ -1,11 +1,11 @@
 package com.edde746.plezy.presentation.livetv.guide
 
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.localizedLoadErrorText
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvChannelGroup
 import com.edde746.plezy.livetv.LiveTvProgram
+import com.edde746.plezy.livetv.MediaGrabOperation
 import com.edde746.plezy.livetv.liveTvDvr
 import com.edde746.plezy.livetv.scopeKey
 import com.edde746.plezy.log.Log
@@ -15,7 +15,7 @@ import com.edde746.plezy.presentation.livetv.LiveTvRefreshGate
 import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.presentation.livetv.forEachLiveTvServer
 import com.edde746.plezy.format.clockTime
-import com.edde746.plezy.presentation.livetv.liveTvDuration
+import com.edde746.plezy.presentation.livetv.liveTvLength
 import com.edde746.plezy.presentation.livetv.localDay
 import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.servers.childScope
@@ -78,6 +78,8 @@ class GuideStore(
 
     private var programs: List<LiveTvProgram> = emptyList()
     private var programsByScope: Map<String, List<LiveTvProgram>> = emptyMap()
+    /** The recordings each request last answered with ([refreshScheduledKeys]), and all of them together. */
+    private var scheduledByRequest: Map<String, Set<String>> = emptyMap()
     private var scheduledKeys: Set<String> = emptySet()
     private var recordingOverrides: Map<String, Boolean> = emptyMap()
 
@@ -137,16 +139,22 @@ class GuideStore(
     )
 
     init {
+        refreshScheduledKeys()
         load()
     }
 
     override fun setChannels(displayed: List<LiveTvChannel>, groups: List<LiveTvChannelGroup>, favoriteKeys: Set<String>) {
         val focusedKey = channels.getOrNull(focus.channelIndex)?.scopeKey
+        val menuKey = channelMenu?.let { channels.getOrNull(it)?.scopeKey }
         if (displayed != channels) programsByScope = indexGuidePrograms(programs, displayed)
         channels = displayed
         this.groups = groups
         this.favoriteKeys = favoriteKeys
         if (displayed.isNotEmpty()) refocusChannel(focusedKey)
+        if (menuKey != null) {
+            channelMenu = displayed.indexOfFirst { it.scopeKey == menuKey }.takeIf { it >= 0 }
+            if (channelMenu == null) focusRequest++
+        }
         invalidateRows()
         publish()
     }
@@ -253,8 +261,8 @@ class GuideStore(
     }
 
     /**
-     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until the next
-     * load, whatever the server's lists say meanwhile. The scheduled recordings are asked for again.
+     * A recording of [program] was started ([scheduled]) or cancelled from the guide: its dot follows until
+     * the recordings are next asked for and all come, whatever the servers' lists, asked for now, say meanwhile.
      */
     fun setRecordingOverride(program: LiveTvProgram, scheduled: Boolean) {
         val keys = guideRecordingKeys(program)
@@ -263,7 +271,7 @@ class GuideStore(
             invalidateRows()
             publish()
         }
-        refreshScheduledKeys()
+        refreshScheduledKeys(keepsOverrides = true)
     }
 
     /** A key went down ([repeat]: the platform's auto-repeat). Returns whether the guide used it. */
@@ -548,12 +556,21 @@ class GuideStore(
         if (!isLoading) load()
     }
 
-    private fun load() {
+    /** The servers with Live TV changed: the window's airings again, those that show staying in place meanwhile. */
+    fun serversChanged() {
+        refreshScheduledKeys()
+        load(quiet = !isLoading && loadError == null)
+    }
+
+    /** Loads the window; [quiet] keeps the airings and the view that show, also when it fails. */
+    private fun load(quiet: Boolean = false) {
         loadJob?.cancel()
-        isLoading = true
-        loadError = null
-        viewStart = null
-        publish()
+        if (!quiet) {
+            isLoading = true
+            loadError = null
+            viewStart = null
+            publish()
+        }
         val from = Instant.fromEpochSeconds(windowStart)
         val to = Instant.fromEpochSeconds(windowStart + GuideLayout.WINDOW_SECONDS)
         // Undispatched: the first server's request goes out now, so a load a later one supersedes was still asked for.
@@ -562,7 +579,6 @@ class GuideStore(
         loadJob = job
         scope.launch(job, start = CoroutineStart.UNDISPATCHED) {
             val loaded = mutableListOf<LiveTvProgram>()
-            val keys = HashSet<String>()
             var tried = 0
             var failures = 0
             var firstFailure: Exception? = null
@@ -572,28 +588,25 @@ class GuideStore(
                     failures++
                     if (firstFailure == null) firstFailure = error
                 },
-            ) { client, entry ->
+            ) { client, _ ->
                 tried++
                 loaded += client.liveTv.fetchSchedule(from, to)
-                addScheduledKeys(client, entry.serverId.value, keys)
             }
             val failure = firstFailure
-            if (failure != null && failures == tried) {
+            if (failure == null || failures < tried) {
+                commit(loaded, quiet)
+            } else if (!quiet) {
                 isLoading = false
                 loadError = localizedLoadErrorText(failure, T.liveTv.guide)
                 publish()
-            } else {
-                commit(loaded, keys)
             }
         }
         job.complete()
     }
 
-    private fun commit(loaded: List<LiveTvProgram>, keys: Set<String>) {
+    private fun commit(loaded: List<LiveTvProgram>, quiet: Boolean) {
         programs = loaded
         programsByScope = indexGuidePrograms(loaded, channels)
-        scheduledKeys = keys
-        recordingOverrides = emptyMap()
         isLoading = false
         hasLoadedOnce = true
         invalidateRows()
@@ -608,6 +621,7 @@ class GuideStore(
                 focus.copy(column = if (current != null) GuideColumn.PROGRAM else GuideColumn.CHANNEL, program = current, anchorTime = null)
             }
         }
+        if (quiet) return publish()
         // A search jump asked for during the load wins over the scroll to now and a focus request.
         val jump = pendingJump
         pendingJump = null
@@ -622,35 +636,37 @@ class GuideStore(
         if (pendingFocus) focusContent() else publish()
     }
 
-    private fun refreshScheduledKeys() {
+    /**
+     * The servers' scheduled recordings and their rules' grabs that still record; a request that fails keeps what it
+     * last answered. Once all came the dots follow the servers again, unless [keepsOverrides] ([setRecordingOverride]).
+     */
+    private fun refreshScheduledKeys(keepsOverrides: Boolean = false) {
         scheduledKeysJob?.cancel()
         scheduledKeysJob = scope.launch {
-            val keys = HashSet<String>()
-            servers.forEachLiveTvServer { client, entry -> addScheduledKeys(client, entry.serverId.value, keys) }
-            scheduledKeys = keys
+            val answered = HashMap<String, Set<String>>()
+            var failed = false
+            servers.forEachLiveTvServer { client, entry ->
+                val dvr = client.liveTvDvr ?: return@forEachLiveTvServer
+                suspend fun ask(what: String, grabs: suspend () -> List<MediaGrabOperation>) {
+                    val request = "$what of ${entry.serverId.value}"
+                    answered[request] = try {
+                        grabs().flatMapTo(HashSet()) { guideRecordingKeys(it, entry.serverId.value) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.d(TAG, e) { "Failed to load the $request" }
+                        failed = true
+                        scheduledByRequest[request].orEmpty()
+                    }
+                }
+                ask("scheduled recordings") { dvr.fetchScheduledRecordings() }
+                ask("recording rules") { dvr.fetchRecordingRules(includeGrabs = true, includeStorage = false).flatMap { it.grabOperations } }
+            }
+            scheduledByRequest = answered
+            scheduledKeys = answered.values.flatMapTo(HashSet()) { it }
+            if (!keepsOverrides && !failed) recordingOverrides = emptyMap()
             invalidateRows()
             publish()
-        }
-    }
-
-    /** [client]'s scheduled recordings and its rules' grabs that still record; either failing is logged and skipped. */
-    private suspend fun addScheduledKeys(client: MediaBackend, serverId: String, keys: MutableSet<String>) {
-        val dvr = client.liveTvDvr ?: return
-        try {
-            dvr.fetchScheduledRecordings().forEach { keys += guideRecordingKeys(it, serverId) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.d(TAG, e) { "Failed to load scheduled recordings for $serverId" }
-        }
-        try {
-            dvr.fetchRecordingRules(includeGrabs = true, includeStorage = false).forEach { rule ->
-                rule.grabOperations.forEach { keys += guideRecordingKeys(it, serverId) }
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.d(TAG, e) { "Failed to load active recording grabs for $serverId" }
         }
     }
 
@@ -746,19 +762,21 @@ class GuideStore(
 
     private fun buildRows(): List<GuideRow> {
         val nowSeconds = nowSeconds()
+        // Airings across the channels start at a few times, and the platform's formatting of one is slow.
+        val startTimes = HashMap<Long, String>()
         val indexByScope = HashMap<String, Int>()
         channels.forEachIndexed { index, channel -> indexByScope.getOrPut(channel.scopeKey) { index } }
         fun row(channel: LiveTvChannel): GuideRow.Channel = GuideRow.Channel(
             channel = channel,
             channelIndex = indexByScope[channel.scopeKey] ?: 0,
             isFavorite = channel.scopeKey in favoriteKeys,
-            programs = programsByScope[channel.scopeKey].orEmpty().mapNotNull { cell(it, nowSeconds) },
+            programs = programsByScope[channel.scopeKey].orEmpty().mapNotNull { cell(it, nowSeconds, startTimes) },
         )
         if (groups.size <= 1) return channels.map(::row)
         return groups.flatMap { group -> listOf(GuideRow.SourceHeader(group.label)) + group.channels.map(::row) }
     }
 
-    private fun cell(program: LiveTvProgram, nowSeconds: Long): GuideProgramCell? {
+    private fun cell(program: LiveTvProgram, nowSeconds: Long, startTimes: MutableMap<Long, String>): GuideProgramCell? {
         val end = windowStart + GuideLayout.WINDOW_SECONDS
         val begins = (program.beginsAt ?: windowStart).coerceIn(windowStart, end)
         val ends = (program.endsAt ?: end).coerceIn(windowStart, end)
@@ -767,14 +785,14 @@ class GuideStore(
         val show = program.grandparentTitle
         val season = program.parentIndex
         val episode = program.index
-        val start = program.beginsAt?.let { clockTime(it, use24HourClock, utcOffset) }
+        val start = program.beginsAt?.let { startTimes.getOrPut(it) { clockTime(it, use24HourClock, utcOffset) } }
         return GuideProgramCell(
             program = program,
             left = left,
             width = maxOf(guideOffsetAt(ends, windowStart) - left, GuideLayout.MIN_BLOCK_WIDTH),
             title = show ?: program.title,
             subtitle = show?.let { formatEpisodeLabel(season, episode, program.title) },
-            timeText = start?.let { "$it · ${liveTvDuration(program.durationMinutes)}" },
+            timeText = start?.let { listOfNotNull(it, liveTvLength(program.durationMinutes)).joinToString(" · ") },
             startText = start,
             isRecordingScheduled = guideIsRecordingScheduled(program, recordingOverrides, scheduledKeys),
             isPremiere = program.premiere == true,

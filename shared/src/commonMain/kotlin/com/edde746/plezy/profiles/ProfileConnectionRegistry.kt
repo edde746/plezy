@@ -74,9 +74,6 @@ class ProfileConnectionRegistry(localData: LocalData, private val secrets: Secre
     fun observeAll(): Flow<List<ProfileConnection>> =
         db.observeList(db.database.profileQueries.selectAllBindings()).map { rows -> rows.map { it.withToken() } }
 
-    suspend fun get(profileId: String, connectionId: String): ProfileConnection? =
-        db.read { profileQueries.selectBinding(profileId, connectionId).executeAsOneOrNull() }?.withToken()
-
     /**
      * Stores [binding] and its token. It becomes its profile's default when [makeDefault] or [ProfileConnection.isDefault]
      * says so (the profile's other bindings stop being it) or when it's the profile's first binding; otherwise a

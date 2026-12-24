@@ -3,31 +3,19 @@ import XCTest
 import UIKit
 #endif
 
-/// Music against the test servers' Jellyfin, signed in as maestro (`--dev-server`, the server's address from
-/// `PLEZY_MUSIC_SERVER`, else the default; on the Mac its loopback tunnel): Plezy Test Artist → Sine Album → play Low Hum
-/// → the mini-player → Now Playing → its lyrics → the queue, a screenshot of each. On Apple TV playing opens Now Playing
-/// at once (no mini-player), the remote drives every step, and the tab bar shows Now Playing. On the Mac the playback
-/// bar, its side panel (the queue, the lyrics) and the full-window player instead.
-/// Now Playing's extras: the overflow and the sleep timer menu (everywhere), the queue's drag and swipe and the drag
-/// down that closes the screen (iPhone), Space and Escape (Mac), and the seek bar's remote steps (Apple TV).
+/// Music against the test servers' Jellyfin, signed in as maestro: Plezy Test Artist → Sine Album → play Low Hum → the
+/// mini-player → Now Playing → its lyrics → the queue, a screenshot of each. On Apple TV playing opens Now Playing at
+/// once (no mini-player), the remote drives every step, and the tab bar shows Now Playing. On the Mac the playback bar,
+/// its side panel (the queue, the lyrics) and the full-window player instead. Now Playing's extras: the overflow and
+/// the sleep timer menu (everywhere), the queue's drag and swipe and the drag down that closes the screen (iPhone),
+/// Space and Escape (Mac), and the seek bar's remote steps (Apple TV).
 final class MusicTests: PlezyUITestCase {
-    private static var server: String {
-        let environment = ProcessInfo.processInfo.environment["PLEZY_MUSIC_SERVER"] ?? ""
-        if !environment.isEmpty { return environment }
-        #if os(macOS)
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
-    /// Starts a dev session signed in to the test server (`server`, the default's unless a proxy stands in front) on
+    /// Starts a dev session signed in to the test server (`server`, a proxy in front of it where given) on
     /// `artist`, Plezy Test Artist by default (`--dev-open-music artist=…`), and waits for its album `album`.
     private func openArtist(
         _ artist: String = "Plezy Test Artist",
         album: String = "Sine Album",
-        server: String = MusicTests.server,
+        server: String = MusicTests.testServer,
         settings: [String] = ["theme_mode=dark"],
         arguments: [String] = []
     ) {
@@ -37,7 +25,7 @@ final class MusicTests: PlezyUITestCase {
         let artist = element("music.artist")
         let deadline = Date().addingTimeInterval(90)
         while true {
-            if app.state == .notRunning { return XCTFail("Plezy quit at launch: its dev session couldn't reach \(Self.server)") }
+            if app.state == .notRunning { return XCTFail("Plezy quit at launch: its dev session couldn't reach \(Self.testServer)") }
             if artist.exists { break }
             if Date() > deadline { return fail("The artist screen (music.artist) didn't come in 90 s") }
             _ = waitUntil(0.5) { artist.exists || app.state == .notRunning }
@@ -87,7 +75,7 @@ final class MusicTests: PlezyUITestCase {
     /// Presses `element`: a tap, a click, or on Apple TV focus moved to it and Select.
     private func activate(_ element: XCUIElement, _ what: String) {
         #if os(tvOS)
-        focus(element, what)
+        walkFocus(to: element, what)
         XCUIRemote.shared.press(.select)
         #else
         if !element.exists(within: 30) { return fail("No \(what)") }
@@ -245,7 +233,7 @@ final class MusicTests: PlezyUITestCase {
     /// artist's headers and Watch Together's lobby name themselves, so their bars show no second title.
     func testMiniPlayerLeavesRoom() {
         executionTimeAllowance = 900
-        let seerr = "maestro@plezy.test:maestro@http://192.168.0.15:28099/run/\(UUID().uuidString)"
+        let seerr = "maestro@plezy.test:maestro@\(Self.testSeerr)/run/\(UUID().uuidString)"
         openArtist(arguments: ["--dev-seerr", seerr])
         // Every screen's findings, not the first alone.
         continueAfterFailure = true
@@ -253,9 +241,7 @@ final class MusicTests: PlezyUITestCase {
         requireNoBarTitle("Plezy Test Artist", "the artist")
         press(require(label: "Sine Album", "the album card"))
         let album = require("music.album", "the album screen")
-        // The push and the header's artwork settle before the shot and the bar-title check; nothing signals their end.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) album header")
+        shot("\(device) album header", settled: true)
         requireNoBarTitle("Sine Album", "the album")
         press(require("music.track.0", "Morning Tone's row"))
         let mini = require("music.mini", timeout: 30, "the mini-player")
@@ -270,9 +256,7 @@ final class MusicTests: PlezyUITestCase {
         // The audio playlist opens its music page.
         press(require(label: "Plezy Mix", "the playlist Plezy Mix"))
         require("music.playlist", "Plezy Mix's music page")
-        // The header's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) playlist header")
+        shot("\(device) playlist header", settled: true)
 
         goTab("explore")
         require("hub.explore:seerr:popularMovies", timeout: 60, "Explore's Popular Movies")
@@ -292,9 +276,7 @@ final class MusicTests: PlezyUITestCase {
         for _ in 0..<4 where !chip.isHittable { app.swipeDown() }
         press(chip)
         require("watch.create", "the lobby's Create Room")
-        // The push settles before the shot and the bar-title check; nothing signals its end.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(device) watch together")
+        shot("\(device) watch together", settled: true)
         requireNoBarTitle("Watch Together", "Watch Together's lobby")
 
         pickSettings()
@@ -305,17 +287,17 @@ final class MusicTests: PlezyUITestCase {
         let appearance = element("settings.row.appearance")
         // Clear of the navigation bar and the mini-player, not only hittable: a row turns hittable with its middle still
         // under the bar, where the tap lands on the bar and opens nothing.
+        // The iPhone's hub has no bar.
+        let bar = app.navigationBars.firstMatch
         func clear() -> Bool {
-            appearance.isHittable && appearance.frame.midY > app.navigationBars.firstMatch.frame.maxY && appearance.frame.maxY < mini.frame.minY
+            appearance.isHittable && appearance.frame.midY > (bar.exists ? bar.frame.maxY : hub.frame.minY) && appearance.frame.maxY < mini.frame.minY
         }
         for _ in 0..<8 where !clear() { hub.swipeDown() }
         // A list still moving takes a tap as the end of its scroll.
         Thread.sleep(forTimeInterval: 1)
         press(appearance)
         let page = require("settings.page.appearance", "Appearance")
-        // The push animation finishes before the shot; nothing signals its end.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(device) appearance")
+        shot("\(device) appearance", settled: true)
         requireEndClears(mini, page, "Appearance")
         shot("\(device) appearance end")
     }
@@ -325,6 +307,7 @@ final class MusicTests: PlezyUITestCase {
     private func goTab(_ name: String) {
         #if !os(tvOS)
         if name == "settings" { return pickSettings() }
+        if name == "explore" { return showTab("nav.explore", "Explore") }
         #endif
         let bar = app.tabBars.buttons.matching(identifier: "nav.\(name)").firstMatch
         press(bar.exists(within: 5) ? bar : revealTab("nav.\(name)"))
@@ -362,11 +345,11 @@ final class MusicTests: PlezyUITestCase {
     /// Play/Pause's place (the mini-player names the artist), and the music plays once they are in. The test's proxy
     /// holds the artist's track list until the test has looked.
     func testArtistPlayShowsThePlayerWhileItsTracksLoad() throws {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
-        openArtist(server: proxy.server(for: Self.server))
+        openArtist(server: proxy.server(for: Self.testServer))
         proxy.hold(everyPathContaining: "/Items")
         press(require("music.play", "the artist's Play"))
         #if os(macOS)
@@ -391,9 +374,7 @@ final class MusicTests: PlezyUITestCase {
         shot("\(device) artist")
         press(require(label: "Sine Album", "the album card"))
         require("music.album", "the album screen")
-        // The album's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) album")
+        shot("\(device) album", settled: true)
         #if os(iOS)
         // The round glass ⋯ menu reads as one named button.
         requireSpokenNames(in: require("music.album.more", "the album's ⋯"), "the album's ⋯")
@@ -671,9 +652,7 @@ final class MusicTests: PlezyUITestCase {
         press(require(label: "Sine Album", "the album card"))
         require("music.album", "the album screen")
         let play = require("music.play", "the album's Play")
-        // The album's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) album large text")
+        shot("\(device) album large text", settled: true)
         let window = app.windows.firstMatch.frame
         let row = ["music.play", "music.shuffle", "music.instantMix", "detail.download", "music.album.more"]
             .map { element($0) }.filter(\.exists)
@@ -760,12 +739,10 @@ final class MusicTests: PlezyUITestCase {
     /// into Done; ⋯ offers Delete Playlist, closed again unpicked; Done takes the controls away. Nothing is moved,
     /// removed or deleted: Plezy Mix is the test server's shared playlist.
     func testPlaylistEditing() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.server, "--dev-playlist", "jellyfin:Plezy Mix"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-playlist", "jellyfin:Plezy Mix"])
         require("music.playlist", timeout: 90, "Plezy Mix's music page")
         let first = require("music.track.0", timeout: 30, "Plezy Mix's first row")
-        // The artwork comes over the network.
-        Thread.sleep(forTimeInterval: 4)
-        shot("\(device) playlist")
+        shot("\(device) playlist", settled: true)
         XCTAssertFalse(element("music.track.0.remove").exists, "no × outside Edit mode")
         XCTAssertTrue(editControls(beside: first).isEmpty, "no edit controls outside Edit mode")
 
@@ -857,12 +834,10 @@ final class MusicTests: PlezyUITestCase {
         openArtist(spaced(artist), album: spaced(album), settings: ["theme_mode=oled"])
         require("music.header.bio", "the artist's bio")
         shot("tv bio header")
-        focus(id: "music.header.bio.toggle", "the bio's More")
+        walkFocus(to: element("music.header.bio.toggle"), "the bio's More")
         XCUIRemote.shared.press(.select)
         let full = require("music.header.bio.full", timeout: 10, "the whole bio in its panel")
-        // The panel's slide-in finishes before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv bio panel")
+        shot("tv bio panel", settled: true)
         let top = full.frame.minY
         XCUIRemote.shared.press(.down)
         // The half-page scroll animates.
@@ -877,15 +852,13 @@ final class MusicTests: PlezyUITestCase {
     func testArtistToQueue() {
         openArtist(settings: ["theme_mode=oled"])
         shot("tv artist")
-        focus(label: "Sine Album", "the album card")
+        walkFocus(to: app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sine Album'")).firstMatch, "the album card")
         XCUIRemote.shared.press(.select)
         require("music.album", "the album screen")
-        // The album's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv album")
+        shot("tv album", settled: true)
         requireRowsAsTallAsTheirMenus()
 
-        focus(id: "music.track.1", "Low Hum's row")
+        walkFocus(to: element("music.track.1"), "Low Hum's row")
         XCUIRemote.shared.press(.select)
         // A TV opens Now Playing as playback starts, Play/Pause focused.
         require("music.np.screen", timeout: 30, "Now Playing")
@@ -894,14 +867,14 @@ final class MusicTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 4)
         shot("tv now playing")
 
-        focus(id: "music.np.lyrics", "the lyrics button")
+        walkFocus(to: element("music.np.lyrics"), "the lyrics button")
         XCUIRemote.shared.press(.select)
         require("music.lyrics", timeout: 30, "the synced lyrics")
         // The lyrics scroll to the playing line before the shot.
         Thread.sleep(forTimeInterval: 3)
         shot("tv lyrics")
 
-        focus(id: "music.np.queue", "the queue button")
+        walkFocus(to: element("music.np.queue"), "the queue button")
         XCUIRemote.shared.press(.select)
         require("music.queue", "the queue")
         // The panel's slide-in finishes before the shot.
@@ -932,9 +905,9 @@ final class MusicTests: PlezyUITestCase {
         // The tab bar's slide-in finishes before the shot.
         Thread.sleep(forTimeInterval: 2)
         shot("tv tab bar now playing")
-        // Back into Now Playing from its tab: the tab's page, then its button.
+        // Back into Now Playing from its tab, down the sidebar from Home: the tab's page, then its button.
         for _ in 0..<8 where !tab.hasFocus {
-            XCUIRemote.shared.press(.right)
+            XCUIRemote.shared.press(.down)
             _ = waitUntil(0.5) { tab.hasFocus }
         }
         if !tab.hasFocus { return fail("Focus never reached the Now Playing tab") }
@@ -954,10 +927,10 @@ final class MusicTests: PlezyUITestCase {
     /// Rights, which add up (10 s, then 10 or 15 s) and seek once they stop; then the overflow and the sleep timer menu.
     func testSeekStepsAndSleepTimer() {
         openArtist(settings: ["theme_mode=oled"])
-        focus(label: "Sine Album", "the album card")
+        walkFocus(to: app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Sine Album'")).firstMatch, "the album card")
         XCUIRemote.shared.press(.select)
         require("music.album", "the album screen")
-        focus(id: "music.track.1", "Low Hum's row")
+        walkFocus(to: element("music.track.1"), "Low Hum's row")
         XCUIRemote.shared.press(.select)
         require("music.np.screen", timeout: 30, "Now Playing")
         require("music.np.title", "the track's title")
@@ -967,7 +940,7 @@ final class MusicTests: PlezyUITestCase {
         waitForPlayPause("Play", "Select on Play/Pause didn't pause")
 
         let seek = element("music.seekBar")
-        focus(seek, "the seek bar")
+        walkFocus(to: seek, "the seek bar")
         XCUIRemote.shared.press(.left)
         _ = waitUntil(5) { (seconds(seek.value as? String ?? "") ?? -1) <= 1 }
         let start = seconds(seek.value as? String ?? "") ?? -1
@@ -982,43 +955,6 @@ final class MusicTests: PlezyUITestCase {
         XCTAssertEqual(element("music.np.title").label, "Low Hum", "the steps stay on the track")
 
         checkSleepTimer("tv")
-    }
-
-    /// Moves focus with the remote toward `target` until it has it: each press goes the way the target lies from the
-    /// focused element (out of the tab bar first, then up or down, then sideways).
-    private func focus(_ target: XCUIElement, _ what: String) {
-        guard target.exists(within: 30) else { return fail("No \(what)") }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        // A system menu's button takes focus on an element inside it.
-        func reached() -> Bool {
-            target.hasFocus || target.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
-        }
-        for _ in 0..<24 {
-            if reached() { return }
-            let to = target.frame, from = focused.exists ? focused.frame : .zero
-            let direction: XCUIRemote.Button
-            if focused.exists, focused.identifier.hasPrefix("nav.") {
-                // Out of the tab bar first.
-                direction = .down
-            } else if to.minY >= from.maxY - 1 {
-                direction = .down
-            } else if to.maxY <= from.minY + 1 {
-                direction = .up
-            } else {
-                direction = to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(0.5) { reached() }
-        }
-        if !reached() { fail("Focus never reached \(what)") }
-    }
-
-    private func focus(id: String, _ what: String) {
-        focus(element(id), what)
-    }
-
-    private func focus(label: String, _ what: String) {
-        focus(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch, what)
     }
     #endif
 }

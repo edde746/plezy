@@ -38,7 +38,7 @@ class JellyfinSearchTest {
     }
 
     private fun search(core: JellyfinCore, views: Views) =
-        JellyfinSearch(core, views::load, fetchItem = { error("unused") }, fetchChildren = { error("unused") }, stampLibrary = { it })
+        JellyfinSearch(core, views::load, fetchChildren = { error("unused") }, stampLibrary = { it })
 
     /**
      * A server that answers `/Items` from [itemsByParent] filtered by the requested types, and `/Artists` from
@@ -182,7 +182,7 @@ class JellyfinSearchTest {
 
         search(core, Views(core, defaultViews)).searchItems("the")
 
-        assertTrue(server.requests.all { it.query["EnableTotalRecordCount"] == "false" })
+        assertEquals(setOf<String?>("false"), server.requests.map { it.query["EnableTotalRecordCount"] }.toSet())
     }
 
     @Test
@@ -316,7 +316,6 @@ class JellyfinSearchTest {
         val failing = JellyfinSearch(
             server.core(),
             fetchLibraries = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "HTTP 500", statusCode = 500) },
-            fetchItem = { null },
             fetchChildren = { emptyList() },
             stampLibrary = { it },
         )

@@ -42,8 +42,6 @@ fun MenuChip(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
     iconOnly: Boolean = false,
-    closeOnPick: Boolean = true,
-    contentLabel: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -54,7 +52,6 @@ fun MenuChip(
             leadingIcon = leadingIcon,
             dropdown = true,
             modifier = modifier.semantics { contentDescription = chip.spoken }.layoutProbe(probe),
-            contentLabel = contentLabel,
             tooltip = chip.spoken.takeIf { iconOnly },
         )
         ChoiceMenu(
@@ -64,7 +61,6 @@ fun MenuChip(
             choices = choices,
             onPick = onPick,
             probe = probe,
-            closeOnPick = closeOnPick,
         )
     }
 }

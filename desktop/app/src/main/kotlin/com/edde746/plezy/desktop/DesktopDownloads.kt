@@ -12,23 +12,20 @@ import com.edde746.plezy.log.Log
 import dev.edde746.desktop.windows.WindowsKnownFolders
 import io.ktor.client.HttpClient
 import java.io.File
-import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /**
  * Downloads on Windows and Linux: [KtorTransport] in this process, while the app runs (queued and interrupted tasks go
- * on at the next launch). The base directories are the earlier releases' ([supportDirectory] the app's data folder,
- * [documentsDirectory] the user's Documents), so the relative paths they stored keep resolving; a task's bytes arrive
- * in `download_tasks` in the data folder. The desktop can't tell a metered network: its network state is unmetered.
+ * on at the next launch). The base directory is the earlier releases' ([supportDirectory], the app's data folder), so
+ * the relative paths they stored keep resolving; a task's bytes arrive in `download_tasks` there. The desktop can't tell
+ * a metered network: its network state is unmetered.
  */
 internal class DesktopDownloads(
     http: HttpClient,
     private val supportDirectory: String = appSupport(),
-    private val documentsDirectory: () -> String = ::userDocuments,
 ) : DownloadPlatform {
     override fun baseDirectoryPath(base: BaseDirectory): String = when (base) {
         BaseDirectory.APPLICATION_SUPPORT -> supportDirectory
-        BaseDirectory.APPLICATION_DOCUMENTS -> documentsDirectory()
+        BaseDirectory.APPLICATION_DOCUMENTS -> error("Desktop downloads are stored in the app's data folder")
         BaseDirectory.ROOT -> if (isWindows) "" else "/"
     }
 
@@ -58,38 +55,11 @@ internal class DesktopDownloads(
                 EarlierReleaseLocations.desktop(::windowsDocuments).supportDirectory
             }
 
-        /**
-         * The user's Documents folder, as the earlier releases asked for it: Windows' Known Folder (wherever the user or
-         * OneDrive moved it), else `%USERPROFILE%\Documents`; on Linux `xdg-user-dir DOCUMENTS`, else `~/Documents` when
-         * no XDG Documents directory is set (a minimal or headless system).
-         */
-        fun userDocuments(): String {
-            val home = System.getProperty("user.home")
-            if (isWindows) {
-                return windowsDocuments() ?: File(System.getenv("USERPROFILE")?.takeIf { it.isNotBlank() } ?: home, "Documents").path
-            }
-            return xdgDocuments(home) ?: File(home, "Documents").path
-        }
-
         /** Windows' Documents Known Folder; null when Windows can't tell. */
         fun windowsDocuments(): String? = try {
             WindowsKnownFolders.documents()?.toString()
         } catch (e: Exception) {
             Log.w(TAG) { "No Known Folder for Documents: ${e::class.simpleName}" }
-            null
-        }
-
-        /** The XDG Documents directory; null without `xdg-user-dir` or without one set (it answers the home directory). */
-        private fun xdgDocuments(home: String): String? = try {
-            val process = ProcessBuilder("xdg-user-dir", "DOCUMENTS").redirectError(ProcessBuilder.Redirect.DISCARD).start()
-            if (!process.waitFor(2, TimeUnit.SECONDS)) {
-                process.destroy()
-                null
-            } else {
-                val answer = process.inputStream.bufferedReader().readText().trim()
-                answer.takeIf { process.exitValue() == 0 && it.isNotEmpty() && it != home }
-            }
-        } catch (_: IOException) {
             null
         }
     }

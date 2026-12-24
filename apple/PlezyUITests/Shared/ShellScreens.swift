@@ -84,17 +84,13 @@ final class ShellScreens: PlezyUITestCase {
         open("home", screen: "home.screen", settings: ["theme_mode=light"])
         shot("\(device) home light")
         app.swipeUp()
-        // Lets the scroll come to rest and the rows' artwork arrive before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) home light rows")
+        shot("\(device) home light rows", settled: true)
     }
 
     func testHomeLandscapeEmber() {
         open("home", screen: "home.screen", settings: ["theme_mode=ember"])
         turn(to: .landscapeLeft)
-        // Lets the rotation's animation and the new layout finish before the shot.
-        Thread.sleep(forTimeInterval: 4)
-        shot("\(device) home landscape ember")
+        shot("\(device) home landscape ember", settled: true)
     }
 
     func testLibrariesOled() {
@@ -156,7 +152,7 @@ final class ShellScreens: PlezyUITestCase {
         if (ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? "").isEmpty {
             throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)")
         }
-        let seerr = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
+        let seerr = "\(Self.testSeerr)/run/\(UUID().uuidString)"
         let screens: [(String, String, String?, [String])] = [
             ("libraries", "libraries.screen", "libraries.library", []),
             ("downloads", "downloads.screen", "downloads.tab", []),
@@ -222,12 +218,12 @@ final class ShellScreens: PlezyUITestCase {
         let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
         if server.isEmpty { throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)") }
         open("libraries", screen: "libraries.screen", settings: ["theme_mode=dark"])
-        LibrarySteps(test: self).showLibraryTab("browse")
+        let steps = LibrarySteps(test: self)
+        steps.showLibraryTab("browse")
         require("libraries.grid", timeout: 30, "the Browse grid")
-        requireSortReachable()
-        // Lets the ⋯ menu, where the sort was looked for, finish closing before the shot.
-        sleep(2)
-        shot("header libraries browse")
+        steps.openFilterMenu("libraries.sort")
+        steps.dismissMenu()
+        shot("header libraries browse", settled: true)
         require("libraries.library", timeout: 30, "Libraries' library menu")
 
         open("downloads", screen: "downloads.screen", settings: ["theme_mode=dark"])
@@ -235,7 +231,7 @@ final class ShellScreens: PlezyUITestCase {
         require("downloads.tab", timeout: 30, "Downloads' view")
 
         #if os(iOS)
-        let seerr = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://192.168.0.15:28099")/run/\(UUID().uuidString)"
+        let seerr = "\(Self.testSeerr)/run/\(UUID().uuidString)"
         open("explore", screen: "explore.screen", settings: ["theme_mode=dark"], extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(seerr)"])
         shot("header explore")
         require("explore.search", timeout: 30, "Explore's field")
@@ -249,31 +245,10 @@ final class ShellScreens: PlezyUITestCase {
 
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", server, "--dev-open-music", "artist=Plezy Test Artist"])
         require("music.artist", timeout: 90, "the artist screen")
-        // The artist's artwork comes over the network.
-        Thread.sleep(forTimeInterval: 4)
-        shot("header artist")
+        shot("header artist", settled: true)
 
         open("home", screen: "home.screen", settings: ["theme_mode=dark"])
         shot("header home")
-    }
-
-    /// Browse's sort: in the header row, else on a phone in the ⋯ menu, which the row gives it to after Shuffle where it
-    /// would leave the library's name fewer than its first twelve characters (Codec Samples, with its symbol, on a
-    /// 402 pt wide iPhone).
-    private func requireSortReachable() {
-        if element("libraries.sort").exists(within: 10) { return }
-        #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            let more = require("libraries.more", timeout: 10, "the ⋯ menu")
-            // iOS 27 can report the ⋯ with the whole header's frame; its glyph keeps the ⋯'s own.
-            let glyph = more.images["ellipsis"]
-            (glyph.exists ? glyph : more).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            XCTAssertTrue(element("libraries.sort").exists(within: 10), "Browse's sort in the ⋯ menu, which the row has no room for")
-            LibrarySteps(test: self).dismissMenu()
-            return
-        }
-        #endif
-        XCTFail("Browse's sort: no libraries.sort in the header row")
     }
     #endif
 
@@ -282,18 +257,9 @@ final class ShellScreens: PlezyUITestCase {
         open("home", screen: "home.screen", settings: ["theme_mode=oled"])
         shot("tv home oled")
         XCUIRemote.shared.press(.right)
-        // Lets the focus animation finish before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv home oled next card")
+        shot("tv home oled next card", settled: true)
         XCUIRemote.shared.press(.menu)
-        // Lets the tab bar's animation finish before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv home tab bar oled")
-    }
-
-    func testHomeFullCard() {
-        open("home", screen: "home.screen", settings: ["theme_mode=dark", "tv_full_card_layout=true"])
-        shot("tv home full card dark")
+        shot("tv home tab bar oled", settled: true)
     }
 
     /// Light: the shortcut chips rest grey and only the focused one turns white.
@@ -301,9 +267,7 @@ final class ShellScreens: PlezyUITestCase {
         open("home", screen: "home.screen", settings: ["theme_mode=light"])
         shot("tv home light")
         XCUIRemote.shared.press(.down)
-        // Lets the focus animation finish before the shot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv home light chip focused")
+        shot("tv home light chip focused", settled: true)
     }
 
     func testLibrariesGrid() {
@@ -341,8 +305,7 @@ final class ShellScreens: PlezyUITestCase {
     func testHomeHoldsItsScroll() {
         open("home", screen: "home.screen", settings: ["theme_mode=dark"])
         element("home.screen").scroll(byDeltaX: 0, deltaY: -600)
-        Thread.sleep(forTimeInterval: 2)
-        shot("mac home scrolled")
+        shot("mac home scrolled", settled: true)
         let top = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch.frame.minY
         Thread.sleep(forTimeInterval: 10)
         shot("mac home scrolled after 10 s")
@@ -396,8 +359,7 @@ final class ShellScreens: PlezyUITestCase {
         if !waitUntil(10, on) { fail("Force TV mode's switch stays off") }
         require("nav.home", "the sidebar's Home").click()
         require("home.screen", timeout: 20, "Home again")
-        Thread.sleep(forTimeInterval: 3)
-        shot("mac home force tv switched on live oled")
+        shot("mac home force tv switched on live oled", settled: true)
         XCTAssertEqual(firstCardWidth(poster: true), tv.poster, accuracy: 1, "switched on while running, Home lays out as at a Force TV launch")
     }
 

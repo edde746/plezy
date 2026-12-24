@@ -15,7 +15,6 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputProfile
@@ -42,8 +41,10 @@ import com.edde746.plezy.presentation.player.TimelineState
 import com.edde746.plezy.presentation.player.VolumeState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.app.LaunchFocusTest.TestPlatform
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.app.PlezyPlatform
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.focus.LocalKeyboardWaitsForSelect
 import dev.edde746.focus.arrowKeyFocus
@@ -214,7 +215,6 @@ internal fun testPlayerState(
     audioTracks = emptyList(),
     subtitleTracks = emptyList(),
     customSpeed = testCustomSpeed(1.0, "1×"),
-    speedLabel = "Normal",
     subtitleDelay = testDelay(subtitles = true),
     audioDelay = testDelay(subtitles = false),
     volume = VolumeState(100, 1f, muted = false, label = "100%"),
@@ -241,7 +241,7 @@ internal fun ComposeUiTest.tvPlayer(
  * The whole player on a [size] window (960 × 540 dp) of [formFactor] with the app's overlay host (sheets drawn over
  * it, as in the app) and its arrow-key focus moves, showing [state] and [timeline]: [onCommand] gets what its controls
  * send, [onInput] its keys and pointer events (none taken by default), [dispatcher] carries the system's back, [probe]
- * sees its named elements' bounds, [platform] (where given) is the app's platform the player reaches (its file dialogs),
+ * sees its named elements' bounds, [platform] is the app's platform the player reaches (its file dialogs),
  * [playbackInfo] the playback info's sections, whose shown card's frames go to [onPlaybackInfoFrame], and how much of the
  * video the bottom controls cover to [onControlsHeightChanged]. With [keyboardWaitsForSelect] its text fields wait for
  * Select, as an Android TV's do.
@@ -255,22 +255,18 @@ internal fun ComposeUiTest.player(
     onInput: (InputEvent) -> Boolean = { false },
     size: DpSize = DpSize(960.dp, 540.dp),
     timeline: StateFlow<TimelineState> = MutableStateFlow(testTimeline),
-    platform: PlezyPlatform? = null,
+    platform: PlezyPlatform = TestPlatform(formFactor),
     playbackInfo: StateFlow<List<InfoSection>>? = null,
     onPlaybackInfoFrame: (Long) -> Unit = {},
     onControlsHeightChanged: (Double) -> Unit = {},
     keyboardWaitsForSelect: Boolean = false,
     state: () -> PlayerUiState,
 ) = setContent {
-    val owner = remember {
-        object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher ?: NavigationEventDispatcher()
-        }
-    }
+    val owner = remember { backOwner(dispatcher ?: NavigationEventDispatcher()) }
     val locals = listOfNotNull(
         LocalNavigationEventDispatcherOwner provides owner,
         LocalLayoutProbe provides probe,
-        platform?.let { LocalPlezyPlatform provides it },
+        LocalPlezyPlatform provides platform,
         if (keyboardWaitsForSelect) LocalKeyboardWaitsForSelect provides true else null,
     )
     CompositionLocalProvider(*locals.toTypedArray()) {

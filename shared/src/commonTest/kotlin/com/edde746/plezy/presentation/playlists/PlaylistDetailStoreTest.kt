@@ -6,7 +6,14 @@ import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.browse.CardOptions
+import com.edde746.plezy.presentation.metadata.EditedItem
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionNotifier
+import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -23,6 +30,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 class PlaylistDetailStoreTest {
     private val server = PlaylistBackend()
@@ -323,8 +331,146 @@ class PlaylistDetailStoreTest {
         assertEquals("/episode.jpg", smart.single().card.artwork?.path)
     }
 
+    private val removals = RemovalNotifier()
+    private val deletions = DeletionNotifier()
+    private val edits = MutableSharedFlow<EditedItem>()
+
+    @Test
+    fun anItemBeingDeletedLeavesTheRowsAndComesBackWhenRefused() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(server.entries[0], RemovedFrom.Server) { gate.await() } }
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(listOf("e-2", "e-3"), ids(store))
+        // The server still lists it: rows play from their place there, and none moves until the deletion settles.
+        store.playFrom(0)
+        assertEquals(false to 1, plays.last())
+        assertFalse(store.state.value.editable)
+        gate.complete(false)
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(listOf("e-1", "e-2", "e-3"), ids(store))
+    }
+
+    @Test
+    fun aMoveAndADeletionBothRefusedPutTheRowsBackInOrder() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val move = CompletableDeferred<Boolean>()
+        val deletion = CompletableDeferred<Boolean>()
+        server.moveAnswer = { move.await() }
+        store.move(1, 2)
+        backgroundScope.launch { removals.remove(server.entries[0], RemovedFrom.Server) { deletion.await() } }
+        runCurrent()
+        advanceUntilIdle()
+        move.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf("e-2", "e-3"), ids(store))
+        deletion.complete(false)
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(listOf("e-1", "e-2", "e-3"), ids(store))
+        assertTrue(store.state.value.editable)
+    }
+
+    @Test
+    fun aDeletedItemNoLongerCountsBeforeTheRowsAreReadAgainOrWhenThatFails() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        server.pageGate = gate
+        server.failAt = 0
+        val gone = server.entries[0]
+        server.entries = server.entries.drop(1)
+        deletions.notifyDeletedItem(gone)
+        advanceUntilIdle()
+        store.playFrom(0)
+        assertEquals(false to 0, plays.last())
+        gate.complete(Unit)
+        advanceUntilIdle()
+        store.playFrom(1)
+        assertEquals(false to 1, plays.last())
+        assertTrue(store.state.value.editable)
+    }
+
+    @Test
+    fun aRefusedRemovalDoesntBringBackAnItemDeletedMeanwhile() = runTest {
+        for (deleted in 0..1) {
+            server.entries = entries(3)
+            server.failAt = null
+            val answer = CompletableDeferred<Boolean>()
+            server.removeAnswer = { answer.await() }
+            val store = store()
+            advanceUntilIdle()
+            store.remove(0)
+            advanceUntilIdle()
+            val gone = server.entries[deleted]
+            server.entries = server.entries - gone
+            server.failAt = 0
+            deletions.notifyDeletedItem(gone)
+            advanceUntilIdle()
+            answer.complete(false)
+            advanceUntilIdle()
+            assertEquals(server.entries.map { it.id }, ids(store))
+            store.playFrom(0)
+            assertEquals(false to 0, plays.last())
+            assertTrue(store.state.value.editable)
+        }
+    }
+
+    @Test
+    fun aDeletedDownloadLeavesThePlaylistAndAMoveInItAlone() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        store.startMove(0)
+        store.step(1)
+        deletions.notifyDeletedItem(server.entries[0], isDownloadOnly = true)
+        advanceUntilIdle()
+        assertEquals(listOf("e-2", "e-1", "e-3"), ids(store))
+        assertEquals(1, store.state.value.moving)
+    }
+
+    @Test
+    fun anItemAnotherAppDeletedLeavesTheRowsOnceAChangeOnItsWayIsDone() = runTest {
+        server.entries = entries(3)
+        val store = store()
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Boolean>()
+        server.moveAnswer = { gate.await() }
+        store.move(1, 2)
+        advanceUntilIdle()
+        // The server's push names no kind and no parents.
+        deletions.notify(DeletionEvent("e-1", ServerId("plex"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        advanceUntilIdle()
+        assertEquals(listOf("e-3", "e-2"), ids(store))
+        server.entries = listOf(server.entries[2], server.entries[1])
+        gate.complete(true)
+        advanceUntilIdle()
+        assertEquals(listOf("e-3", "e-2"), ids(store))
+        assertTrue(store.state.value.editable)
+    }
+
+    @Test
+    fun anEditedItemIsFetchedAgainAndKeepsItsPlaylistEntry() = runTest {
+        server.entries = entries(2)
+        val store = store()
+        advanceUntilIdle()
+        server.items = { MediaItem(it, BackendKind.PLEX, MediaKind.MOVIE, title = "Renamed") }
+        edits.emit(EditedItem(ServerId("plex"), "e-1"))
+        advanceUntilIdle()
+        assertEquals(listOf("Renamed", "Entry 2"), store.state.value.rows.map { it.card.title })
+        assertEquals(listOf("e-1", "e-2"), ids(store))
+    }
+
     private fun TestScope.store() = PlaylistDetailStore(
-        client = server,
+        client = { server },
+        serverId = ServerId("plex"),
         playlistId = "pl-1",
         cardOptions = { CardOptions() },
         play = { _, shuffle, startIndex -> plays += shuffle to startIndex },
@@ -334,6 +480,9 @@ class PlaylistDetailStoreTest {
         message = { text, error -> messages += text to error },
         // Foreground work the test advances, cancelled with the test: advanceUntilIdle skips backgroundScope's.
         parentScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job(backgroundScope.coroutineContext[Job])),
+        removals = removals.events,
+        edited = edits,
+        deletions = deletions.events,
     )
 
     private fun ids(store: PlaylistDetailStore) = store.state.value.rows.map { it.card.id.removePrefix("p:").let { key -> "e-$key" } }
@@ -346,6 +495,9 @@ class PlaylistDetailStoreTest {
         var playlist = MediaPlaylist("pl-1", BackendKind.PLEX, "Mix", "video", serverId = "plex")
         var entries: List<MediaItem> = emptyList()
         var failAt: Int? = null
+
+        /** Holds each page until it completes. */
+        var pageGate: CompletableDeferred<Unit>? = null
         val pageStarts = mutableListOf<Int>()
         val moves = mutableListOf<Triple<String, Int, String?>>()
         val removed = mutableListOf<String>()
@@ -357,6 +509,7 @@ class PlaylistDetailStoreTest {
         override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
             val from = start ?: 0
             pageStarts += from
+            pageGate?.await()
             if (from == failAt) throw IllegalStateException("500")
             return LibraryPage(entries.drop(from).take(size ?: entries.size), entries.size, from)
         }

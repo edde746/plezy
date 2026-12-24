@@ -31,9 +31,9 @@ final class PlayerTouchView: UIView {
     weak var store: PlayerStore?
     var holdArea = CGRect.null
 
-    /// The fingers down: the store's pointer for each, where it went down (window coordinates), and whether it holds
-    /// the unlock button (`holdArea`).
-    private var fingers: [ObjectIdentifier: (pointer: Int64, down: CGPoint, holding: Bool)] = [:]
+    /// The fingers down: the store's pointer for each, where and when it went down (window coordinates, the touch's
+    /// timestamp), and whether it holds the unlock button (`holdArea`).
+    private var fingers: [ObjectIdentifier: (pointer: Int64, down: CGPoint, downAt: TimeInterval, holding: Bool)] = [:]
     private var lastPointer: Int64 = 0
 
     override init(frame: CGRect) {
@@ -51,7 +51,7 @@ final class PlayerTouchView: UIView {
             lastPointer += 1
             let down = touch.location(in: nil)
             let holding = holdArea.contains(down)
-            fingers[ObjectIdentifier(touch)] = (lastPointer, down, holding)
+            fingers[ObjectIdentifier(touch)] = (lastPointer, down, touch.timestamp, holding)
             if touch.type == .direct { send(.down, touch, pointer: lastPointer) }
             if holding { hold(true) }
         }
@@ -72,7 +72,8 @@ final class PlayerTouchView: UIView {
                 send(.up, touch, pointer: finger.pointer)
             } else if !finger.holding, hypot(up.x - finger.down.x, up.y - finger.down.y) <= Self.clickSlop, bounds.width > 0 {
                 let x = Float(min(max(touch.location(in: self).x / bounds.width, 0), 1))
-                _ = store?.onInput(event: InputEventClick(x: x, clickCount: 1))
+                let held = max(touch.timestamp - finger.downAt, 0)
+                _ = store?.onInput(event: InputEventClick(x: x, heldMillis: Int64(held * 1000)))
             }
             if finger.holding { hold(false) }
         }

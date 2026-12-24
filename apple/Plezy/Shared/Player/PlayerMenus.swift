@@ -9,8 +9,8 @@ import UIKit
 /// The audio and subtitle menus, the chapters and the queue, and the options menu (`PlayerOptionsButton`), as one group
 /// of the controls. On iOS and macOS the menus are the system's own (Liquid Glass menus on 26): the tracks with the
 /// current one checked (the second subtitle's with its "2" badge, on the Mac its name; the server's audio tracks while
-/// it transcodes), then, in the subtitle menu, Second subtitle, More subtitles and Search subtitles
-/// (`NativeMenu.secondSubtitle`, `moreSubtitles`), then the delay entry, which opens the delay in a popover
+/// it transcodes), then, in the subtitle menu, Second subtitle (`NativeMenu.secondSubtitle`) and
+/// Search subtitles, then the delay entry, which opens the delay in a popover
 /// (`DelayPopover`), and in the audio menu the audio settings after it (`PlayerUiState.audioOptions`, as the options
 /// menu lists its options). The chapters and the queue open their lists in a sheet (`PlayerSheets`). The store hears
 /// a menu open and close (`PlayerCommandOpenMenu`, `CloseMenu`), so the controls stay up under it. On tvOS the buttons
@@ -56,7 +56,7 @@ struct PlayerMenuBar: View {
                 .audio,
                 systemImage: Self.audioSymbol,
                 label: T.shared.player.menu.audio,
-                value: PlayerMenuContent.audioTracks(state).first(where: \.selected)?.label,
+                value: state.shownAudioTracks.first(where: \.selected)?.label,
                 id: "player.audio"
             )
             #if os(macOS)
@@ -71,7 +71,7 @@ struct PlayerMenuBar: View {
                 .subtitles,
                 systemImage: "captions.bubble",
                 label: T.shared.player.menu.subtitles,
-                value: PlayerMenuContent.subtitleTracks(state).first(where: \.selected)?.label,
+                value: state.shownSubtitleTracks.first(where: \.selected)?.label,
                 id: "player.subtitles",
                 struck: state.subtitlesHidden
             )
@@ -113,25 +113,19 @@ struct PlayerMenuBar: View {
 /// A menu's entries, from the store's state, under its title (`PlayerUiState.menuTitle`): the tracks (subtitles start
 /// with Off; a subtitle row's hold shows or removes the second subtitle, `Entry.hold`; the server's audio tracks and
 /// subtitles while it transcodes, `PlayerUiState.sourceAudioTracks` and `sourceSubtitleTracks`, whose rows have no
-/// hold), with More subtitles' count and Search subtitles in the subtitle
-/// menu while there are subtitles to add or a search, and the delay entry (the audio menu's settings follow it, listed
-/// apart: `NativeMenu.track`, the TV panel); More subtitles' languages, each with its count, opening its page, and a
-/// language's subtitles, a pick of which adds it and selects it (Apple TV's pages; the system menus on iOS and the Mac
-/// nest them, `NativeMenu.moreSubtitles`); or an option's choices (its page, `PlayerOption.choices`).
+/// hold), with Search subtitles in the subtitle menu while there is a search, and the delay entry (the audio menu's
+/// settings follow it, listed apart: `NativeMenu.track`, the TV panel); or an option's choices (its page,
+/// `PlayerOption.choices`).
 struct PlayerMenuContent {
     struct Entry {
         let label: String
         let detail: String?
-        /// After the label, for an entry that opens more: a language's count of subtitles.
-        var value: String?
         let selected: Bool
         /// The subtitle track showing as the second subtitle: it carries the "2" badge (`secondBadgeSymbol`).
         var second = false
         /// What a long press on the row does (a held Select on Apple TV; the system menus' Second subtitle submenu on
         /// iOS and the Mac, whose entries take none); nil for a row whose long press is a click (not a subtitle's).
         var hold: Hold?
-        /// Off for a choice that can't be picked (a quality above the source's).
-        var enabled = true
         /// What a pick sends to `store` (`perform`): the entry's identity beside what it shows (`NativeMenu.target`).
         let command: any PlayerCommand
         let store: PlayerStore
@@ -152,8 +146,6 @@ struct PlayerMenuContent {
 
     let title: String
     let entries: [Entry]
-    /// How many subtitles the subtitle menu's More subtitles offers after its tracks; nil while there are none.
-    var more: String?
     /// The subtitle menu offers Search subtitles (`PlayerMenu.subtitleSearch`, Plex).
     var search = false
     /// The delay this menu offers after its entries (audio, subtitles), with its current value.
@@ -163,26 +155,12 @@ struct PlayerMenuContent {
         title = state.menuTitle(menu: menu)
         switch menu {
         case .audio:
-            entries = Self.tracks(Self.audioTracks(state), kind: .audio, source: !state.sourceAudioTracks.isEmpty, store: store)
+            entries = Self.tracks(state.shownAudioTracks, kind: .audio, source: !state.sourceAudioTracks.isEmpty, state: state, store: store)
             delay = state.audioDelay
         case .subtitles:
-            entries = Self.tracks(Self.subtitleTracks(state), kind: .subtitle, source: !state.sourceSubtitleTracks.isEmpty, store: store)
-            more = state.moreSubtitles.isEmpty ? nil : state.moreSubtitlesCount
+            entries = Self.tracks(state.shownSubtitleTracks, kind: .subtitle, source: !state.sourceSubtitleTracks.isEmpty, state: state, store: store)
             search = state.subtitleSearch != nil
             delay = state.subtitleDelay
-        case .moreSubtitles:
-            entries = state.moreSubtitles.map { language in
-                Entry(
-                    label: language.label,
-                    detail: nil,
-                    value: language.count,
-                    selected: false,
-                    command: PlayerCommandOpenSubtitleLanguage(key: language.key),
-                    store: store
-                )
-            }
-        case .subtitleLanguage:
-            entries = Self.choices(state.subtitleLanguage?.subtitles ?? [], store: store)
         // An option's page; the options themselves, the delays, the version and quality, the file info, the subtitle
         // search, the chapters, the queue and the room panel list apart (`PlayerOptionsButton`, the delay popovers, the
         // TV panel, `PlayerSheets`).
@@ -193,42 +171,25 @@ struct PlayerMenuContent {
         }
     }
 
-    /// The audio menu's tracks: the server's while it transcodes (or serves the file's audio) and has several, else the
-    /// player's.
-    static func audioTracks(_ state: PlayerUiState) -> [TrackItem] {
-        state.sourceAudioTracks.isEmpty ? state.audioTracks : state.sourceAudioTracks
-    }
-
-    /// The subtitle menu's tracks: the server's while it transcodes (or the stream is live) and offers any, else the
-    /// player's.
-    static func subtitleTracks(_ state: PlayerUiState) -> [TrackItem] {
-        state.sourceSubtitleTracks.isEmpty ? state.subtitleTracks : state.sourceSubtitleTracks
-    }
-
-    /// Choices as entries: an option's (its page), a language's subtitles to add, a version or a quality.
+    /// Choices as entries: an option's (its page), a version or a quality.
     static func choices(_ choices: [OptionChoice], store: PlayerStore) -> [Entry] {
         choices.map { choice in
-            Entry(label: choice.label, detail: choice.detail, selected: choice.selected, enabled: choice.enabled, command: choice.command, store: store)
+            Entry(label: choice.label, detail: choice.detail, selected: choice.selected, command: choice.command, store: store)
         }
     }
 
+    /// The sleep timer's entries by group: Stop at (Off, the end of the video) and the durations.
+    static func sleepGroups(_ entries: [Entry]) -> (stopAt: [Entry], durations: [Entry]) {
+        (entries.filter { !($0.command is PlayerCommandSetSleepTimer) }, entries.filter { $0.command is PlayerCommandSetSleepTimer })
+    }
+
     /// Tracks as entries, a pick of which selects its track (`source`: the server's, which reopens the video). A
-    /// subtitle row's hold toggles the second subtitle (`PlayerCommandToggleSecondSubtitle`): a track's other than the
-    /// subtitle's shows it as the second, the second's own or Off's removes it; the subtitle's row's, and Off's without
-    /// a second subtitle, does nothing.
-    private static func tracks(_ tracks: [TrackItem], kind: TrackKind, source: Bool, store: PlayerStore) -> [Entry] {
-        let hasSecond = tracks.contains(where: \.second)
-        return tracks.map { track in
+    /// subtitle row's hold toggles the second subtitle (`PlayerUiState.secondSubtitleAction`).
+    private static func tracks(_ tracks: [TrackItem], kind: TrackKind, source: Bool, state: PlayerUiState, store: PlayerStore) -> [Entry] {
+        tracks.map { track in
             var hold: Hold?
             if kind == .subtitle && !source {
-                let name: String? = if track.second || (track.id == nil && hasSecond) {
-                    T.shared.player.track.removeSecond
-                } else if track.id != nil && !track.selected {
-                    T.shared.player.track.showAsSecond
-                } else {
-                    nil
-                }
-                hold = Hold(name: name) { store.dispatch(command: PlayerCommandToggleSecondSubtitle(id: track.id)) }
+                hold = Hold(name: state.secondSubtitleAction(track: track)) { store.dispatch(command: PlayerCommandToggleSecondSubtitle(id: track.id)) }
             }
             let command: any PlayerCommand = source
                 ? PlayerCommandSelectSourceTrack(kind: kind, id: track.id.map { KotlinInt(int: $0.int32Value) })
@@ -252,7 +213,7 @@ extension PlayerMenu {
         switch self {
         case .audio: .audioDelay
         case .subtitles: .subtitleDelay
-        case .speed, .customSpeed, .subtitleDelay, .audioDelay, .moreSubtitles, .subtitleLanguage, .options, .videoFit, .zoom,
+        case .speed, .customSpeed, .subtitleDelay, .audioDelay, .options, .videoFit, .zoom,
              .shaders, .sleepTimer, .audioChannels, .audioOutput, .watchTogether, .tracks, .subtitleSearch, .versions,
              .fileInfo, .chapters, .queue, .contentStrip, .dolbyVisionConversion, .httpStatus:
             nil
@@ -266,7 +227,7 @@ extension PlayerMenu {
         case .audioDelay, .subtitleDelay, .customSpeed, .watchTogether, .tracks, .subtitleSearch, .fileInfo, .chapters, .queue,
              .contentStrip:
             false
-        case .audio, .subtitles, .speed, .moreSubtitles, .subtitleLanguage, .options, .videoFit, .zoom, .shaders,
+        case .audio, .subtitles, .speed, .options, .videoFit, .zoom, .shaders,
              .sleepTimer, .audioChannels, .audioOutput, .versions, .dolbyVisionConversion, .httpStatus:
             true
         }
@@ -607,7 +568,7 @@ private struct NativeMenu {
     var imageLabel: String?
     /// Whether the entry is checked, for one that can be; nil for one that can't.
     var checked: Bool?
-    /// Off for an entry that can't be picked (a quality above the source's, a page's "nothing here" line).
+    /// Off for an entry that can't be picked (an option turned off, a page's "nothing here" line).
     var enabled = true
     /// The entry's accessibility identifier on the Mac (UIKit's menu entries take none).
     var identifier = ""
@@ -617,8 +578,8 @@ private struct NativeMenu {
     /// One of the submenu's entries is checked at a time.
     var singleSelection = false
     var action: (() -> Void)?
-    /// The command the entry's pick sends, where it sends one: entries that show the same can act apart (More
-    /// subtitles' subtitles of the next episode, labelled as the last one's), so it is part of `signature`.
+    /// The command the entry's pick sends, where it sends one: entries that show the same can act apart (the
+    /// next file's tracks, labelled as the last one's), so it is part of `signature`.
     var target: (any PlayerCommand)?
     var afterClose: (() -> Void)?
     /// The entry's text counts down while the menu is open (the sleep timer's time left): it doesn't count as a change
@@ -639,16 +600,13 @@ private struct NativeMenu {
     }
 
     /// A track menu (`PlayerMenuContent`): its entries, the current one checked, then the subtitle menu's Second
-    /// subtitle (`secondSubtitle`), More subtitles (`moreSubtitles`) and Search subtitles, which opens the search's sheet,
+    /// subtitle (`secondSubtitle`) and Search subtitles, which opens the search's sheet,
     /// and the delay entry, which opens the delay's popover; then the audio menu's settings (`option`).
     static func track(_ menu: PlayerMenu, state: PlayerUiState, store: PlayerStore) -> NativeMenu {
         let content = PlayerMenuContent(menu, state: state, store: store)
         var more = [NativeMenu]()
         if menu == .subtitles, let second = secondSubtitle(content.entries) {
             more.append(second)
-        }
-        if let count = content.more {
-            more.append(moreSubtitles(state.moreSubtitles, count: count, store: store))
         }
         if content.search {
             more.append(NativeMenu(
@@ -706,26 +664,6 @@ private struct NativeMenu {
             systemImage: "captions.bubble",
             identifier: "player.menu.second",
             children: [NativeMenu(children: items, inline: true, singleSelection: true)]
-        )
-    }
-
-    /// More subtitles (`PlayerUiState.moreSubtitles`) with their `count`: a submenu of their languages, each with its
-    /// count, each a submenu of its subtitles, a pick of which adds it, selects it and closes the menu.
-    private static func moreSubtitles(_ languages: [SubtitleLanguage], count: String, store: PlayerStore) -> NativeMenu {
-        let pages = languages.enumerated().map { index, language in
-            NativeMenu(
-                title: language.label,
-                subtitle: language.count,
-                identifier: "player.menu.more.\(index)",
-                children: choices(PlayerMenuContent.choices(language.subtitles, store: store))
-            )
-        }
-        return NativeMenu(
-            title: InterfaceLocale.shared.menuTitle(text: T.shared.player.menu.moreSubtitles),
-            subtitle: count,
-            systemImage: "plus.bubble",
-            identifier: "player.menu.more",
-            children: pages
         )
     }
 
@@ -834,8 +772,7 @@ private struct NativeMenu {
     /// then Stop at (Off, the end of the video), untitled under the submenu's own title, and the durations under theirs.
     private static func sleepTimerMenu(_ base: NativeMenu, option: PlayerOption, banner: SleepTimerBanner?, store: PlayerStore) -> NativeMenu {
         let entries = PlayerMenuContent.choices(option.choices, store: store)
-        let stopAt = entries.filter { !($0.command is PlayerCommandSetSleepTimer) }
-        let durations = entries.filter { $0.command is PlayerCommandSetSleepTimer }
+        let (stopAt, durations) = PlayerMenuContent.sleepGroups(entries)
         var groups = [NativeMenu]()
         if let banner {
             var active = [NativeMenu]()
@@ -901,7 +838,6 @@ private struct NativeMenu {
                 systemImage: entry.second ? PlayerMenuContent.secondBadgeSymbol : nil,
                 imageLabel: entry.second ? T.shared.player.track.second : nil,
                 checked: entry.selected,
-                enabled: entry.enabled,
                 identifier: "player.menu.item.\(offset + index)",
                 action: opens ? nil : entry.perform,
                 target: entry.command,
@@ -913,8 +849,8 @@ private struct NativeMenu {
 
 #if os(macOS)
 /// The Mac's menus are built again only when what they show changes (`PlayerMenuBar` compares them): each build hands
-/// AppKit new submenus, so while the video played, the position's updates closed an open submenu (an option's, More
-/// subtitles' or a language's) under the pointer and dropped a pick in it. SwiftUI compares views on the main actor,
+/// AppKit new submenus, so while the video played, the position's updates closed an open submenu (an option's)
+/// under the pointer and dropped a pick in it. SwiftUI compares views on the main actor,
 /// where the button's state lives.
 extension PlayerOptionsButton: @preconcurrency Equatable {
     static func == (lhs: PlayerOptionsButton, rhs: PlayerOptionsButton) -> Bool {
@@ -969,7 +905,6 @@ private extension NativeMenu {
         }
         return lhs.subtitleTracks == rhs.subtitleTracks
             && lhs.sourceSubtitleTracks == rhs.sourceSubtitleTracks
-            && lhs.moreSubtitles == rhs.moreSubtitles
             && (lhs.subtitleSearch == nil) == (rhs.subtitleSearch == nil)
             && lhs.subtitleDelay == rhs.subtitleDelay
     }

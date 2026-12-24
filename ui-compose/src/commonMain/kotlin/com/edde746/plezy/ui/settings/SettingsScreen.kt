@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import com.edde746.plezy.ui.components.LocalPaneRoot
+import com.edde746.plezy.ui.image.ImageMemory
 import com.edde746.plezy.ui.onboarding.ProfileAvatar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,7 @@ import com.edde746.plezy.presentation.settings.SettingsEvent
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.presentation.settings.SettingsPageStore
 import com.edde746.plezy.presentation.settings.SettingsEmptyState
+import com.edde746.plezy.presentation.theme.Hsv
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
@@ -108,6 +110,7 @@ import kotlinx.coroutines.CancellationException
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.ui.updates.PlatformUpdates
 import com.edde746.plezy.ui.downloads.DownloadLocationOverlay
+import kotlin.math.abs
 
 /**
  * Settings: the hub ([Route.Settings], the tab's root) or a page pushed over it ([Route.SettingsPage]) of [app]. Row
@@ -367,6 +370,7 @@ internal fun SettingsPageFrame(
                 "settings.toast",
                 onShown = { if (toasts.current === message) toasts.current = null },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing),
+                isError = message.error,
             )
         }
     }
@@ -542,9 +546,8 @@ internal fun SettingsEvents(
                     store?.imported(null)
                 }
                 SettingsEvent.ClearImageCache -> {
-                    val loader = SingletonImageLoader.get(images)
-                    loader.memoryCache?.clear()
-                    withContext(Dispatchers.Default) { loader.diskCache?.clear() }
+                    ImageMemory.evict()
+                    withContext(Dispatchers.Default) { SingletonImageLoader.get(images).diskCache?.clear() }
                 }
                 is SettingsEvent.Message -> toasts.show(event)
                 is SettingsEvent.OpenUrl -> app.openUrl(event.url)
@@ -699,7 +702,7 @@ internal fun SettingRowItem(
         }, shape, focus.layoutProbe(probe), selected, beside)
         is SettingChecklistRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue)
         is SettingTextRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue, monospace = row.monospace)
-        is SettingColorRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.hex, onOpen = onOpen, trailing = { ColorDot(parseHex(row.hex), 28) })
+        is SettingColorRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.hex, onOpen = onOpen, trailing = { ColorDot(Hsv.ofHex(row.hex).color(), 28) })
         is SettingOptionRow -> OptionItem(row, { store.activate(row.id) }, { store.remove(row.id) }, shape, focus.layoutProbe(probe), probe)
         is SettingSlotRow -> slot(row, shape, focus.layoutProbe(probe))
     }
@@ -794,18 +797,29 @@ private val Warning = Color(0xFFFFB300)
  * under it. Every move writes. Harness name: `[probe]` on the slider.
  */
 @Composable
-private fun SliderItem(row: SettingSliderRow, onChange: (Double) -> Unit, shape: Shape, focus: Modifier, probe: String) {
-    // The slider follows the finger at once; the store's value, once written, replaces it.
-    var value by remember(row.value) { mutableFloatStateOf(row.value.toFloat()) }
+internal fun SliderItem(row: SettingSliderRow, onChange: (Double) -> Unit, shape: Shape, focus: Modifier, probe: String) {
+    // The slider follows the finger or a held key at once; the store's values, which come behind it, replace it once they
+    // have caught up with the last move.
+    var value by remember { mutableFloatStateOf(row.value.toFloat()) }
+    var moved by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(row.value) {
+        val stored = row.value.toFloat()
+        val ahead = moved?.let { abs(it - stored) * row.steps >= (row.max - row.min) / 2 } == true
+        if (!ahead) {
+            moved = null
+            value = stored
+        }
+    }
     RowSurface(shape) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RowHeading(row.title, null, row.icon?.vector, Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            RowHeading(row.title, row.caption, row.icon?.vector, Modifier.weight(1f))
             row.valueLabel?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.MutedContent) }
         }
         PlezySlider(
             value,
             {
                 value = it
+                moved = it
                 onChange(it.toDouble())
             },
             row.min.toFloat()..row.max.toFloat(),

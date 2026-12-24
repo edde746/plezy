@@ -5,6 +5,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.cancel
 import io.ktor.utils.io.readBuffer
+import kotlinx.io.readByteArray
 import kotlinx.io.readString
 
 /**
@@ -30,4 +31,10 @@ internal suspend fun <T> HttpResponse.readBody(read: suspend (body: ByteReadChan
 internal suspend fun HttpResponse.readText(maxBytes: Long): String? {
     val body = readBody { it.readBuffer(maxBytes + 1) }
     return if (body.size > maxBytes) null else body.readString()
+}
+
+/** [this] response's body as bytes ([readBody]), or null when it is longer than [maxBytes]. */
+internal suspend fun HttpResponse.readBytes(maxBytes: Long): ByteArray? {
+    val body = readBody { it.readBuffer(maxBytes + 1) }
+    return if (body.size > maxBytes) null else body.readByteArray()
 }

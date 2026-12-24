@@ -33,13 +33,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +57,7 @@ import com.edde746.plezy.ui.components.GroupRow
 import com.edde746.plezy.ui.settings.SettingsPageFrame
 import com.edde746.plezy.ui.settings.SettingsSplit
 import com.edde746.plezy.ui.settings.SettingsToasts
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.Chevron
 import com.edde746.plezy.ui.components.IconButtonStyle
@@ -203,16 +202,15 @@ private fun SeerrRow(row: SeerrServiceRow, shape: Shape, modifier: Modifier, onC
  *
  * Harness names: `services.connect.<qr|url|copyUrl|code|open|cancel|waiting|toast>`.
  */
-@Suppress("DEPRECATION")
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ConnectOverlay(dialog: ConnectDialogUi, onOpen: () -> Unit, onCancel: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
+    val platform = LocalPlezyPlatform.current
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val open = remember { FocusRequester() }
     var copied by remember { mutableStateOf<String?>(null) }
     val copy = { text: String, done: String ->
-        clipboard.setText(AnnotatedString(text))
+        platform.setClipboardText(text)
         copied = done
     }
     ModalOverlay(title = dialog.title, onDismiss = onCancel, initialFocus = open, maxWidth = 900.dp, dismissOnScrim = false) {

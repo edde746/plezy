@@ -1,25 +1,22 @@
 package com.edde746.plezy.presentation.settings
 
 /**
- * Which device settings apply here, as the platform detects them (capabilities are reported to shared
- * code): HDR output, refresh-rate switching and passthrough depend on the display, the OS and the audio route, and
- * Discord's Rich Presence is offered where the app speaks to Discord (`AppPlatform.discordPresence`: the desktop and
- * the Mac).
+ * What the display, the OS and the audio route do here, as the platform detects them (capabilities are reported to
+ * shared code).
  *
- * @param matchFrameRate the app can switch the display's mode for a video: Android (its MatchFrameRate setting), a
- *   Windows monitor or a Mac display with more than one refresh rate at its resolution (the match refresh rate
- *   setting). Where only the system switches (tvOS, iOS) there is nothing to switch, and no row.
+ * @param hdr videos can play in HDR.
+ * @param audioPassthrough the audio route can take compressed formats undecoded.
  * @param passthroughTarget what passthrough hands the encoded audio to here, which its hint says.
+ * @param hdrSubtitleBrightness subtitles over HDR video can be dimmed
+ *   ([com.edde746.plezy.app.PlatformPlayback.setHdrSubtitleBrightness]).
  * @param memoryBytes the device's physical memory, which a large Buffer Size is warned against; null where unknown.
  */
 data class DeviceFeatures(
-    val hardwareDecoding: Boolean,
     val hdr: Boolean,
-    val matchFrameRate: Boolean,
     val audioPassthrough: Boolean,
-    val discordPresence: Boolean = false,
     val passthroughTarget: PassthroughTarget = PassthroughTarget.RECEIVER,
     val memoryBytes: Long? = null,
+    val hdrSubtitleBrightness: Boolean = false,
 )
 
 /** What audio passthrough sends Dolby and DTS to, undecoded ([DeviceFeatures.passthroughTarget]). */

@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Показывать номер сезона и серии на карточках серий",
     "showSeasonPostersOnTabs": "Показывать постеры сезонов на вкладках",
     "showSeasonPostersOnTabsDescription": "Показывать постер каждого сезона над его вкладкой",
-    "tvFullCardLayout": "Полноформатные ТВ-карточки",
-    "tvFullCardLayoutDescription": "Использовать ТВ-карточки только с изображением и наложенными именами актёров",
     "visualEffects": "Визуальные эффекты",
     "visualEffectsAuto": "Автоматически",
     "visualEffectsAutoDescription": "Автоматически уменьшать эффекты на маломощных устройствах",
@@ -949,6 +947,8 @@
     "positionBottom": "Снизу",
     "useMargins": "Использовать поля",
     "useMarginsDescription": "Разрешить текстовым субтитрам размещаться за пределами видео",
+    "hdrBrightness": "Яркость субтитров в HDR",
+    "hdrBrightnessDescription": "Приглушить субтитры, которые кажутся слишком яркими на HDR-видео",
     "bold": "Жирный",
     "italic": "Курсив",
     "renderResolution": "Разрешение отрисовки",
@@ -1471,6 +1471,7 @@
     "addedToWatchlist": "Добавлено в список просмотра",
     "removedFromWatchlist": "Удалено из списка просмотра",
     "watchlistUpdateFailed": "Не удалось обновить список для просмотра",
+    "alreadyOnList": "Уже в вашем списке",
     "watchlistNoMatch": "Не удалось сопоставить этот элемент со списком просмотра",
     "watchlistLookupFailed": "Не удалось проверить ваши списки для просмотра. Проверьте подключение и повторите попытку.",
     "notInLibrary": "Нет в вашей библиотеке",
@@ -1674,8 +1675,6 @@
     "live": "ЭФИР",
     "premiereBadge": "НОВОЕ",
     "endedBadge": "ЗАВЕРШЕНО",
-    "durationHours": "${n}ч",
-    "durationMinutes": "${n}м",
     "reloadGuide": "Перезагрузить программу",
     "searchGuide": "Поиск в программе",
     "searchHint": "Поиск каналов и программ",
@@ -2209,6 +2208,12 @@
     "unknownSeason": "Неизвестный сезон",
     "unknownAlbum": "Неизвестный альбом",
     "completedOfTotal": "Завершено: ${completed}/${total}",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} эпизод",
+      "few": "${completed}/${n} эпизода",
+      "many": "${completed}/${n} эпизодов",
+      "other": "${completed}/${n} эпизода"
+    },
     "errorFileNotFound": "Файл не найден (404)",
     "errorDownloadNotAllowed": "Сервер не разрешает загрузку (403)",
     "errorDownloadFailed": "Не удалось выполнить загрузку",
@@ -2633,8 +2638,7 @@
     "live": {
       "badge": "В ЭФИРЕ",
       "atEdge": "ЭФИР",
-      "behind": "Прямой эфир · отставание ${time}",
-      "goToLive": "Перейти к прямому эфиру"
+      "behind": "Прямой эфир · отставание ${time}"
     },
     "nextEpisode": "Следующая серия",
     "previousEpisode": "Предыдущая серия",
@@ -2662,14 +2666,11 @@
     "volume": {
       "title": "Громкость",
       "level": "${percent}%",
-      "muted": "Без звука",
-      "mute": "Выключить звук",
-      "unmute": "Включить звук"
+      "muted": "Без звука"
     },
     "menu": {
       "audio": "Аудио",
       "subtitles": "Субтитры",
-      "moreSubtitles": "Другие субтитры",
       "reset": "Сбросить",
       "subtitleDelayEarlier": "Задержка субтитров: раньше",
       "subtitleDelayLater": "Задержка субтитров: позже",
@@ -2687,7 +2688,6 @@
       "second": "Вторые субтитры",
       "showAsSecond": "Показать как вторые субтитры",
       "removeSecond": "Убрать вторые субтитры",
-      "otherLanguage": "Другие",
       "mono": "Моно",
       "stereo": "Стерео",
       "channels": {
@@ -2900,18 +2900,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Назад",
-    "retry": "Повторить",
-    "close": "Закрыть",
     "dismiss": "Закрыть",
     "qrFailed": "Эту ссылку нельзя показать в виде QR-кода.",
     "player": {
       "close": "Закрыть плеер",
-      "fullscreen": "Во весь экран",
-      "exitFullscreen": "Выйти из полноэкранного режима",
       "rewind": "Перемотать назад",
-      "fastForward": "Перемотать вперёд",
-      "pictureInPicture": "Картинка в картинке"
+      "fastForward": "Перемотать вперёд"
     },
     "menu": {
       "playback": "Воспроизведение",

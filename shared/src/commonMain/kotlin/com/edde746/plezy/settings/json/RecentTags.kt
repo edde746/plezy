@@ -1,5 +1,6 @@
 package com.edde746.plezy.settings.json
 
+import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ProfileSettingsRepository
 import kotlinx.serialization.json.JsonArray
@@ -13,13 +14,14 @@ import kotlinx.serialization.json.JsonPrimitive
  * Each list is newest first, at most [LIMIT], without two tags differing only in case.
  */
 class RecentTags(private val settings: ProfileSettingsRepository) {
-    /** [scope]'s recent tags of [fieldId] on [serverId], newest first. */
-    suspend fun recentTags(scope: String, serverId: String, fieldId: String): List<String> =
-        decode(settings.value(requireScope(scope), ProfileSettings.metadataRecentTags))[serverId]?.get(fieldId).orEmpty()
+    /** [profileId]'s recent tags of [fieldId] on [serverId], newest first. */
+    suspend fun recentTags(profileId: String, serverId: String, fieldId: String): List<String> =
+        decode(settings.value(scope(profileId), ProfileSettings.metadataRecentTags))[serverId]?.get(fieldId).orEmpty()
 
     /** Records [tags] as just applied to [fieldId] on [serverId]; blank tags are ignored. */
-    suspend fun addRecentTags(tags: Iterable<String>, scope: String, serverId: String, fieldId: String) {
-        val stored = settings.value(requireScope(scope), ProfileSettings.metadataRecentTags)
+    suspend fun addRecentTags(tags: Iterable<String>, profileId: String, serverId: String, fieldId: String) {
+        val scope = scope(profileId)
+        val stored = settings.value(scope, ProfileSettings.metadataRecentTags)
         val updated = added(decode(stored), tags, serverId, fieldId) ?: return
         settings.set(scope, ProfileSettings.metadataRecentTags, encode(updated))
     }
@@ -27,7 +29,10 @@ class RecentTags(private val settings: ProfileSettingsRepository) {
     companion object {
         const val LIMIT = 20
 
-        private fun requireScope(scope: String) = scope.also { require(it.isNotBlank()) { "A profile is required" } }
+        private fun scope(profileId: String): String {
+            require(profileId.isNotBlank()) { "A profile is required" }
+            return profileUserScope(profileId)
+        }
 
         /** [recent] ahead of [serverTags], each tag once whatever its case, without the item's [existing] tags. */
         fun mergeSuggestions(recent: List<String>, serverTags: List<String>, existing: List<String>): List<String> {

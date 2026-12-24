@@ -5,6 +5,7 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.PLAYBACK_METADATA_CACHE_FRESHNESS
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.LibraryFilterOperator
 import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibraryGenre
@@ -25,14 +26,13 @@ import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.drainPages
 import com.edde746.plezy.model.fallbackPageTotal
 import com.edde746.plezy.model.sortEpisodesByWatchOrder
+import com.edde746.plezy.servers.KeyedLoads
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -40,13 +40,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /**
  * Libraries, browsing, item detail, children and descendants, related items and deletion. Responses that back offline
@@ -58,8 +55,8 @@ internal class JellyfinBrowse(
     private val core: JellyfinCore,
     private val specialsOrdering: () -> SpecialsOrdering,
 ) {
-    private val libraryFlight = SingleFlight<Unit, List<MediaLibrary>>()
-    private val itemFlight = SingleFlight<String, MediaItem?>()
+    private val libraryFlight = KeyedLoads<Unit, List<MediaLibrary>>(memoize = false)
+    private val itemFlight = KeyedLoads<String, MediaItem?>(memoize = false)
     /** Item rows are written one at a time, in the order their items landed ([fetchItem]). */
     private val itemWrites = Mutex()
 
@@ -364,9 +361,6 @@ internal class JellyfinBrowse(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun fetchDirectFolderChildren(parentId: String, onPage: (suspend (List<MediaItem>) -> Unit)?): List<MediaItem> {
-        val cacheKey = "/Items?ParentId=$parentId&Recursive=false&userId=${core.userId}"
-        if (core.offlineMode) return core.store?.get(core.cacheServerId, cacheKey)?.let { core.mapItems(core.itemsArray(it)) }.orEmpty()
-
         val allRaw = coroutineScope {
             val folders = async {
                 pageFolderQuery(parentId, listOf("IncludeItemTypes" to "Folder,CollectionFolder", "EnableUserData" to "false"), core.folderRowFields, null)
@@ -381,7 +375,6 @@ internal class JellyfinBrowse(
             folders.await() + media.await()
         }.sortedWith(compareBy<JsonObject> { if (isFolderDto(it)) 0 else 1 }.thenBy { (it.str("SortName") ?: it.str("Name") ?: "").lowercase() })
 
-        writeCache(cacheKey, allRaw)
         return core.mapItems(allRaw)
     }
 
@@ -421,7 +414,7 @@ internal class JellyfinBrowse(
      *
      * 200 object → item, its row cached; any other 200 body → null; 404 → null; other statuses and cancellation
      * throw without touching the cache (a cached row would hide "signed out"/"server down"). A transport or mapping
-     * failure answers the cached row when there is one. Offline: the cached row only.
+     * failure answers the cached row when there is one.
      */
     suspend fun fetchItem(id: String): MediaItem? = coroutineScope { fetchItem(id, cacheWrites = this) }
 
@@ -430,6 +423,14 @@ internal class JellyfinBrowse(
      * order their items landed, so an earlier answer never overwrites a later one.
      */
     private suspend fun fetchItem(id: String, cacheWrites: CoroutineScope): MediaItem? = itemFlight.run(id) { fetchItemOnce(id, cacheWrites) }
+
+    /**
+     * The `ProviderIds` of [id]'s detail row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (the detail screen's
+     * own read); null without such a row.
+     */
+    suspend fun cachedExternalIds(id: String): ExternalIds? =
+        core.store?.getIfFresh(core.cacheServerId, itemCacheKey(id), PLAYBACK_METADATA_CACHE_FRESHNESS)
+            ?.let { ExternalIds.fromJellyfinProviderIds(it.obj("ProviderIds")) }
 
     /** [fetchItem], but a cached detail row younger than [PLAYBACK_METADATA_CACHE_FRESHNESS] skips the round trip. */
     suspend fun fetchItemFreshCacheFirst(id: String): MediaItem? {
@@ -445,7 +446,6 @@ internal class JellyfinBrowse(
 
     private suspend fun fetchItemOnce(id: String, cacheWrites: CoroutineScope): MediaItem? {
         val endpoint = itemCacheKey(id)
-        if (core.offlineMode) return core.store?.get(core.cacheServerId, endpoint)?.let(core::mapItem)
         try {
             val data = core.get(core.paths.item(id), listOf("Fields" to JellyfinCore.DETAIL_FIELDS)).throwIfError().obj ?: return null
             // Undispatched, it queues for the lock now: the writes keep the order the items landed in.
@@ -500,20 +500,20 @@ internal class JellyfinBrowse(
 
     /**
      * The item, handed to [onItemReady] as soon as it lands (its cache row written meanwhile, before this returns); its
-     * library from the ancestors (online), asked for alongside the item; then for a show its on-deck episode: the one in
+     * library from the ancestors, asked for alongside the item; then for a show its on-deck episode: the one in
      * progress played last, else `/Shows/NextUp` by series (else S1E1). That is Continue Watching's order, where an
      * in-progress episode beats its series' Next Up entry: Next Up alone skips an episode left in progress once a later
      * one is played.
      */
     suspend fun fetchItemWithOnDeck(id: String, onItemReady: (suspend (MediaItem) -> Unit)? = null): ItemWithOnDeck = coroutineScope {
-        val library = if (core.offlineMode) null else async { libraryOf(id) }
+        val library = async { libraryOf(id) }
         val item = fetchItem(id, cacheWrites = this)
         if (item == null) {
-            library?.cancel()
+            library.cancel()
             return@coroutineScope ItemWithOnDeck(null, null)
         }
         onItemReady?.invoke(item)
-        val stamped = item.inLibrary(library?.await())
+        val stamped = item.inLibrary(library.await())
         if (item.kind != MediaKind.SHOW) return@coroutineScope ItemWithOnDeck(stamped, null)
         // Emby's resume route also returns next episodes at position zero: only a position makes an episode in progress.
         val resuming = core.mapItems(
@@ -568,27 +568,15 @@ internal class JellyfinBrowse(
 
     /**
      * A series' seasons from `/Shows/{id}/Seasons`; anything else (an error, or no seasons) falls through to the paged
-     * direct-children query. Cache keys name the user: the rows carry per-user watch state. [onPage] sees the
-     * accumulated items after each intermediate page of the direct-children query only.
+     * direct-children query. [onPage] sees the accumulated items after each intermediate page of the direct-children
+     * query only.
      */
     private suspend fun fetchChildrenInternal(parentId: String, onPage: (suspend (List<MediaItem>) -> Unit)?): List<MediaItem> {
-        val seasonsKey = seasonsCacheKey(parentId)
-        val childrenKey = childrenCacheKey(parentId)
-        val store = core.store
-        if (core.offlineMode) {
-            store?.get(core.cacheServerId, seasonsKey)?.let(core::itemsArray)?.takeIf { it.isNotEmpty() }?.let { return core.mapItems(it) }
-            return store?.get(core.cacheServerId, childrenKey)?.let { core.mapItems(core.itemsArray(it)) }.orEmpty()
-        }
-
         try {
             val seasons = core.get("/Shows/${seg(parentId)}/Seasons", listOf("userId" to core.userId, "Fields" to core.browseFields) + JellyfinCore.IMAGE_PARAMS)
-            val data = seasons.obj
-            if (seasons.status == 200 && data != null) {
-                val items = core.itemsArray(data)
-                if (items.isNotEmpty()) {
-                    store?.put(core.cacheServerId, seasonsKey, data)
-                    return core.mapItems(items)
-                }
+            if (seasons.status == 200) {
+                val items = core.itemsArray(seasons.obj)
+                if (items.isNotEmpty()) return core.mapItems(items)
             }
         } catch (_: MediaServerHttpException) {
             // Not a series: fall through to the direct-children query.
@@ -607,22 +595,13 @@ internal class JellyfinBrowse(
             ).throwIfError()
             core.pagedItems(response.data, start, size) { it }
         }
-        writeCache(childrenKey, allRaw)
         return core.mapItems(allRaw)
     }
 
-    /** Seasons first, then the direct children in episode order. Offline pages the cached lists in memory. */
+    /** Seasons first, then the direct children in episode order. */
     suspend fun fetchChildrenPage(parentId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem> {
         val offset = start ?: 0
         val pageSize = size ?: PAGED_LIST_PAGE_SIZE
-        if (core.offlineMode) {
-            val store = core.store
-            val seasons = store?.get(core.cacheServerId, seasonsCacheKey(parentId))?.let { core.mapItems(core.itemsArray(it)) }.orEmpty()
-            val all = seasons.ifEmpty { store?.get(core.cacheServerId, childrenCacheKey(parentId))?.let { core.mapItems(core.itemsArray(it)) }.orEmpty() }
-            val from = offset.coerceIn(0, all.size)
-            return LibraryPage(all.subList(from, (from + pageSize).coerceIn(0, all.size)), all.size, offset)
-        }
-
         try {
             val seasons = core.get(
                 "/Shows/${seg(parentId)}/Seasons",
@@ -657,9 +636,8 @@ internal class JellyfinBrowse(
         return core.pagedItems(response.data, offset, pageSize, map = core::mapItems)
     }
 
-    /** One season's real episodes (no missing or unaired placeholders). Offline: [fetchChildrenPage]. */
+    /** One season's real episodes (no missing or unaired placeholders). */
     suspend fun fetchSeasonEpisodesPage(seriesId: String, seasonId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem> {
-        if (core.offlineMode) return fetchChildrenPage(seasonId, start, size)
         val offset = start ?: 0
         val pageSize = size ?: PAGED_LIST_PAGE_SIZE
         val response = core.get(
@@ -781,9 +759,8 @@ internal class JellyfinBrowse(
         return listOf(hub).filter { it.items.isNotEmpty() }
     }
 
-    /** Local trailers and special features, each failure empty; playable videos only, once each. Offline: none. */
+    /** Local trailers and special features, each failure empty; playable videos only, once each. */
     suspend fun fetchExtras(id: String): List<MediaItem> {
-        if (core.offlineMode) return emptyList()
         val query = listOf("userId" to core.userId) + JellyfinCore.IMAGE_PARAMS
         val raw = coroutineScope {
             listOf(core.paths.localTrailers(id), core.paths.specialFeatures(id)).map { async { safeItemsArray(it, query) } }.awaitAll().flatten()
@@ -815,7 +792,6 @@ internal class JellyfinBrowse(
 
     /** Not cached: [fetchItem] is the only writer of this endpoint's row, and a person has none of its fields. */
     suspend fun fetchPersonDetails(personId: String): MediaPersonDetails {
-        if (core.offlineMode) return MediaPersonDetails.EMPTY
         val response = core.get(core.paths.item(personId), listOf("Fields" to "Overview,ProductionLocations")).throwIfError()
         val data = response.obj ?: return MediaPersonDetails.EMPTY
         return MediaPersonDetails(
@@ -870,19 +846,6 @@ internal class JellyfinBrowse(
     /** The cache layer's item key, the user-scoped spelling on both dialects. */
     private fun itemCacheKey(id: String) = "/Users/${seg(core.userId)}/Items/${seg(id)}"
 
-    private fun seasonsCacheKey(parentId: String) = "/Shows/$parentId/Seasons?userId=${core.userId}"
-
-    private fun childrenCacheKey(parentId: String) = "/Items?ParentId=$parentId&userId=${core.userId}"
-
-    /** A listing is cached as `{Items, TotalRecordCount}`, the shape the offline readers parse. */
-    private suspend fun writeCache(endpoint: String, rows: List<JsonObject>) = writeCache(
-        endpoint,
-        buildJsonObject {
-            put("Items", JsonArray(rows))
-            put("TotalRecordCount", rows.size)
-        },
-    )
-
     /** A failed cache write costs offline use only, never the answer. */
     private suspend fun writeCache(endpoint: String, data: JsonObject) {
         try {
@@ -927,45 +890,5 @@ internal class JellyfinBrowse(
         val FILTERS_TIMEOUT = 8.seconds
 
         fun seg(value: String) = JellyfinCore.segment(value)
-    }
-}
-
-/**
- * Concurrent [run]s for one key share the first caller's result or failure; a settled key starts afresh. When the
- * first caller is cancelled the waiters run the block themselves rather than inherit the cancellation.
- */
-private class SingleFlight<K, V> {
-    private val mutex = Mutex()
-    private val inFlight = mutableMapOf<K, CompletableDeferred<V>>()
-
-    private class OwnerCancelled : Exception()
-
-    suspend fun run(key: K, block: suspend () -> V): V {
-        while (true) {
-            var owner = false
-            val deferred = mutex.withLock {
-                inFlight[key] ?: CompletableDeferred<V>().also { inFlight[key] = it; owner = true }
-            }
-            if (!owner) {
-                try {
-                    return deferred.await()
-                } catch (_: OwnerCancelled) {
-                    continue
-                }
-            }
-            val result = try {
-                block()
-            } catch (e: Throwable) {
-                settle(key) { deferred.completeExceptionally(if (e is CancellationException) OwnerCancelled() else e) }
-                throw e
-            }
-            settle(key) { deferred.complete(result) }
-            return result
-        }
-    }
-
-    private suspend fun settle(key: K, complete: () -> Unit) = withContext(NonCancellable) {
-        mutex.withLock { inFlight.remove(key) }
-        complete()
     }
 }

@@ -5,14 +5,9 @@ import XCTest
 /// gets: Copy keeps its size from the moment the sheet shows to five seconds later, and again once the switch swaps in
 /// the longer link, and can be reached and tapped. A shot each second.
 final class LinkSheetTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
-
     func testCopyKeepsItsSizeWhenTheLinkGetsLonger() {
         let data = ["--dev-data", "linksheet\(Int(Date().timeIntervalSince1970))"]
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open", "settings"] + data)
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "settings"] + data)
         require("settings.screen", timeout: 60, "Settings")
         press("settings.row.profiles")
         require("picker.screen", "the profile picker")
@@ -25,7 +20,7 @@ final class LinkSheetTests: PlezyUITestCase {
         require("picker.tile.1", timeout: 30, "the second profile")
         app.terminate()
 
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-item", "Maestro_Show",
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Maestro_Show",
                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"] + data)
         require("detail.more", timeout: 60, "the show's ⋯").tap()
         require("menu.show_link", timeout: 10, "the menu's Show link").tap()

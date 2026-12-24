@@ -20,10 +20,12 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.servers.DEFAULT_HUB_LIBRARY_KINDS
 import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.model.EpisodePosterMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -108,7 +110,7 @@ fun homeLoadingShelves(libraries: List<LibraryShortcutUi>): List<CardShape> {
  * ([open], Continue Watching's play directly), View all ([openHub]), Refresh ([refresh], a failure as
  * [HomeUiState.message], [refreshing] until it ends), the card's menu ([menu]), a library's shortcut ([openLibrary], as
  * the sidebar's library rows: [selectLibrary]). Its [state] starts from its sources' current values, so Home's first
- * frame is as whole as they are. Main thread only.
+ * frame is as whole as they are. Main thread only; [close] ends it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeStore(
@@ -121,8 +123,10 @@ class HomeStore(
     private val navigator: PlezyNavigator,
     libraryRow: StateFlow<LibraryRow>,
     private val selectLibrary: (globalKey: String) -> Unit,
-    private val scope: CoroutineScope,
+    parentScope: CoroutineScope,
 ) {
+    private val scope = parentScope.childScope()
+
     private val data: Flow<DiscoverState> = discover.flatMapLatest { store ->
         store.state.flatMapLatest { state ->
             // Continue Watching's and the hubs' progress and watched marks follow the watch-state overlay between fetches.
@@ -191,19 +195,20 @@ class HomeStore(
         val ticket = ++refreshes
         mutableRefreshing.value = true
         scope.launch {
-            try {
-                val outcome = discover.value.refreshNow()
-                if (outcome == DiscoverRefreshOutcome.FAILED) mutableMessage.value = T.errors.unableToLoad(T.discover.title)
-                if (outcome == DiscoverRefreshOutcome.DEGRADED) Log.i(TAG) { "Refresh reached only some servers" }
-            } finally {
-                if (ticket == refreshes) mutableRefreshing.value = false
-            }
+            val outcome = discover.value.refreshNow()
+            if (outcome == DiscoverRefreshOutcome.FAILED) mutableMessage.value = T.errors.unableToLoad(T.discover.title)
+            if (outcome == DiscoverRefreshOutcome.DEGRADED) Log.i(TAG) { "Refresh reached only some servers" }
+        }.invokeOnCompletion {
+            // Also when Home closed before the pass started: a pull to refresh waits for this.
+            if (ticket == refreshes) mutableRefreshing.value = false
         }
     }
 
     fun messageShown() {
         mutableMessage.value = null
     }
+
+    fun close() = scope.cancel()
 
     private fun uiState(data: DiscoverState, options: CardOptions, showServerName: Boolean, message: String?, row: LibraryRow): HomeUiState {
         if (row.settled) shortcutsShown = true

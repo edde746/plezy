@@ -8,7 +8,6 @@
     "--share=network",
     "--share=ipc",
     "--socket=wayland",
-    "--socket=fallback-x11",
     "--socket=pulseaudio",
     "--device=all",
     "--filesystem=xdg-videos/Plezy:create",

@@ -6,7 +6,7 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
-import kotlinx.coroutines.CompletableDeferred
+import com.edde746.plezy.servers.KeyedLoads
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -59,7 +59,7 @@ internal suspend fun resolveWatchlistCandidates(
 
 /**
  * The watchlist candidates of library items for one session, shared by the media detail screen and the item menus so an
- * item fetches its external ids at most once per session; and the watchlist mutations those surfaces start.
+ * item fetches its external ids at most once per session; and every surface's watchlist changes, one of a title at a time.
  *
  * [sources] are the connected catalog sources, read when a load starts; only those with a watchlist are asked. The
  * owner calls [invalidate] whenever the sources rebind.
@@ -69,16 +69,12 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     /** Complete answers by item key; [generation] advances on [invalidate]. */
     private class Cache(val generation: Int, val results: Map<String, List<WatchlistCandidate>>)
 
-    /** A load in flight, started under cache [generation]. */
-    private class Load(val generation: Int, val result: CompletableDeferred<List<WatchlistCandidate>>)
-
-    /** Completes a load whose owner was cancelled: its waiters start a load of their own. */
-    private class OwnerCancelled : Exception()
-
     private val cache = AtomicReference(Cache(0, emptyMap()))
+    /** By cache generation and item key. */
+    private val loads = KeyedLoads<Pair<Int, String>, List<WatchlistCandidate>>(memoize = false)
     private val lock = Mutex()
-    private val loads = HashMap<String, Load>()
-    private val mutationsInFlight = HashSet<String>()
+    /** The membership keys of the titles whose watchlist change runs, by account ([CatalogSource]). */
+    private val changing = HashSet<Pair<CatalogSource, String>>()
 
     /**
      * Every watchlist-capable source item [itemId] on [serverId] exists in, with its ids there. A complete answer is
@@ -88,35 +84,16 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
      */
     suspend fun watchlistCandidatesFor(serverId: ServerId, itemId: String, kind: MediaKind, client: MediaBackend?): List<WatchlistCandidate> {
         val key = itemKey(serverId, itemId)
-        while (true) {
-            val known = cache.load()
-            known.results[key]?.let { return it }
-            if (client == null) return emptyList()
-            var owner = false
-            val load = lock.withLock {
-                loads[key]?.takeIf { it.generation == known.generation }
-                    ?: Load(known.generation, CompletableDeferred()).also {
-                        loads[key] = it
-                        owner = true
-                    }
-            }
-            if (!owner) {
-                try {
-                    return load.result.await()
-                } catch (_: OwnerCancelled) {
-                    continue
-                }
-            }
-            val candidates = try {
-                var complete = true
-                resolveWatchlistCandidates(client, itemId, kind, sources().filter { it.supportsWatchlist }) { complete = false }
-                    .also { if (complete) store(load.generation, key, it) }
-            } catch (e: Throwable) {
-                settle(key, load) { load.result.completeExceptionally(if (e is CancellationException) OwnerCancelled() else e) }
-                throw e
-            }
-            settle(key, load) { load.result.complete(candidates) }
-            return candidates
+        val known = cache.load()
+        known.results[key]?.let { return it }
+        if (client == null) return emptyList()
+        return loads.run(known.generation to key) {
+            // A load waited for and cancelled leaves this one to start: another may have answered since.
+            val now = cache.load()
+            now.results[key]?.let { return@run it }
+            var complete = true
+            resolveWatchlistCandidates(client, itemId, kind, sources().filter { it.supportsWatchlist }) { complete = false }
+                .also { if (complete) store(now.generation, key, it) }
         }
     }
 
@@ -136,22 +113,24 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
     }
 
     /**
-     * Adds [candidate]'s item to its source's watchlist, or removes it. False when the identical mutation (same
-     * source, [kind] and canonical id) is already in flight and nothing ran: surfaces that outlive their tap (menus)
-     * can't double-fire. API failures propagate to the caller, which owns the user feedback.
+     * Has [candidate]'s item end on its source's watchlist ([add]) or off it: an unknown membership loads first (still
+     * unknown, the change is sent as asked), and an item already as asked needs no request. False when a change of the
+     * title, either way, is already running on that account: nothing was done. API failures propagate to the caller,
+     * which owns the user feedback.
      */
     suspend fun mutateWatchlistMembership(kind: MediaKind, candidate: WatchlistCandidate, add: Boolean): Boolean {
-        val key = "${candidate.source.id.id}/${kind.id}/${candidate.ids.canonicalKey.orEmpty()}"
-        if (!lock.withLock { mutationsInFlight.add(key) }) return false
+        val (source, ids) = candidate
+        // A title the source has no key for yet (an anime without its own id) goes by its canonical one.
+        val keys = source.membershipKeysFor(kind, ids).ifEmpty { listOf(ids.identityKeyFor(kind)) }.map { source to it }
+        if (!lock.withLock { keys.none(changing::contains) && changing.addAll(keys) }) return false
         try {
-            if (add) {
-                candidate.source.addToWatchlist(kind, candidate.ids)
-            } else {
-                candidate.source.removeFromWatchlist(kind, candidate.ids)
+            if (source.isOnWatchlist(kind, ids) == null) source.ensureWatchlistLoaded()
+            if (source.isOnWatchlist(kind, ids) != add) {
+                if (add) source.addToWatchlist(kind, ids) else source.removeFromWatchlist(kind, ids)
             }
             return true
         } finally {
-            withContext(NonCancellable) { lock.withLock { mutationsInFlight.remove(key) } }
+            withContext(NonCancellable) { lock.withLock { changing.removeAll(keys) } }
         }
     }
 
@@ -162,11 +141,6 @@ class LibraryWatchlistCandidates(private val sources: () -> List<CatalogSource>)
             if (known.generation != generation) return
             if (cache.compareAndSet(known, Cache(generation, known.results + (key to candidates)))) return
         }
-    }
-
-    private suspend fun settle(key: String, load: Load, complete: () -> Unit) = withContext(NonCancellable) {
-        lock.withLock { if (loads[key] === load) loads.remove(key) }
-        complete()
     }
 
     private fun itemKey(serverId: ServerId, itemId: String): String = "$serverId/$itemId"

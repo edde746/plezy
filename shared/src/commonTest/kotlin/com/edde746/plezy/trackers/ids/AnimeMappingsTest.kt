@@ -1,6 +1,7 @@
 package com.edde746.plezy.trackers.ids
 
 import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.settings.AppSettings
@@ -17,9 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -44,10 +43,7 @@ class AnimeMappingsTest {
     private val TestScope.settings: DeviceSettingsRepository
         get() = (data ?: LocalData(inMemoryDatabase(), { 0L }, StandardTestDispatcher(testScheduler)).also { data = it }).deviceSettings
 
-    private var now = Instant.fromEpochMilliseconds(1_790_000_000_000)
-    private val clock = object : Clock {
-        override fun now() = this@AnimeMappingsTest.now
-    }
+    private val clock = TestClock()
 
     /** What the release URL answers: status, body and ETag, or a transport failure; each request's `If-None-Match`. */
     private var answer: () -> Triple<Int, ByteArray, String?> = { Triple(200, animeMappingsExcerpt(), "\"v1\"") }
@@ -91,11 +87,11 @@ class AnimeMappingsTest {
         assertEquals(listOf<String?>(null), requests)
         assertTrue(SystemFileSystem.exists(file))
         assertEquals("\"v1\"", settings.value(AppSettings.animeMappingsEtag))
-        assertEquals(now.toEpochMilliseconds(), settings.value(AppSettings.animeMappingsLastCheck))
+        assertEquals(clock.now, settings.value(AppSettings.animeMappingsLastCheck))
         // Anime-Lists from the same file.
         assertEquals(60, mappings.lookupEpisode(tvdbId = 252322, tmdbId = null, season = 2, episode = 2)?.anidbEpisode)
 
-        now += 12.hours
+        clock.now += 12.hours.inWholeMilliseconds
         val relaunched = mappings()
         assertEquals(1, relaunched.bebop())
         runCurrent()
@@ -150,17 +146,17 @@ class AnimeMappingsTest {
         assertEquals(1, requests.size, "the check after the first load is within the day")
 
         // Unchanged: 304 keeps the copy; the check counts.
-        now += 25.hours
+        clock.now += 25.hours.inWholeMilliseconds
         answer = { Triple(304, ByteArray(0), null) }
         mappings.refreshIfDue()
         assertEquals("\"v1\"", requests.last())
-        assertEquals(now.toEpochMilliseconds(), settings.value(AppSettings.animeMappingsLastCheck))
+        assertEquals(clock.now, settings.value(AppSettings.animeMappingsLastCheck))
         assertEquals(1, mappings.bebop())
         mappings.refreshIfDue()
         assertEquals(2, requests.size, "checked once a day")
 
         // A new release replaces the file, its ETag and the index in use.
-        now += 25.hours
+        clock.now += 25.hours.inWholeMilliseconds
         val next = smallAnimeMappings()
         answer = { Triple(200, next, "\"v2\"") }
         mappings.refreshIfDue()
@@ -170,18 +166,18 @@ class AnimeMappingsTest {
         assertTrue(next.contentEquals(SystemFileSystem.source(file).buffered().use { it.readByteArray() }))
 
         // A failed check changes nothing but the time of the check.
-        now += 25.hours
+        clock.now += 25.hours.inWholeMilliseconds
         answer = { Triple(500, ByteArray(0), null) }
         mappings.refreshIfDue()
         assertEquals("\"v2\"", settings.value(AppSettings.animeMappingsEtag))
         assertEquals(100, mappings.lookup(movie = true, anidb = 7, tvdb = null, tmdb = null, imdb = null).single().mal)
-        assertEquals(now.toEpochMilliseconds(), settings.value(AppSettings.animeMappingsLastCheck))
+        assertEquals(clock.now, settings.value(AppSettings.animeMappingsLastCheck))
     }
 
     @Test
     fun aCopyLoadedOnALaterDayIsCheckedAfterItsLoad() = runTest {
         assertEquals(1, mappings().bebop())
-        now += 25.hours
+        clock.now += 25.hours.inWholeMilliseconds
         answer = { Triple(304, ByteArray(0), null) }
 
         assertEquals(1, mappings().bebop())

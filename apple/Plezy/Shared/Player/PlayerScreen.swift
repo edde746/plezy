@@ -5,10 +5,6 @@ import PlezyKit
 import Combine
 #endif
 
-#if os(macOS)
-import Carbon.HIToolbox
-#endif
-
 /// The player (the shared `PlayerStore` decides, this only renders its state and forwards input): mpv's
 /// surface under a layer of controls (`PlayerOverlay`). Input goes to the store's keymap first, as the platform's raw
 /// events:
@@ -175,13 +171,10 @@ struct PlayerScreen: View {
             videoShown = true
             playback.surface.pictureInPicture.setUp()
         }
-        // The player holds landscape while the rotation lock is on and lets every orientation go as it closes; a turn
-        // asked for waits for the one under way.
+        // A turn asked for waits for the one under way.
         .background(PlayerOrientation.Transitions())
-        .onAppear { PlayerOrientation.playerShown(true, rotationLocked: state.rotationLocked?.boolValue ?? true) }
-        .onDisappear { PlayerOrientation.playerShown(false, rotationLocked: state.rotationLocked?.boolValue ?? true) }
-        .onChange(of: state.rotationLocked?.boolValue) { _, locked in
-            if let locked { PlayerOrientation.rotationLockChanged(locked) }
+        .onChange(of: state.rotationLocked?.boolValue, initial: true) { _, locked in
+            if let locked { PlayerOrientation.follow(rotationLocked: locked) }
         }
         #endif
         // The video's position value (`player.video`) follows the timeline while an assistive technology runs, which
@@ -320,6 +313,12 @@ struct PlayerScreen: View {
             guard Self.isPopUpMenu(notification), store.state.value.menu?.isNativeMenu == true else { return }
             store.dispatch(command: PlayerCommandCloseMenu.shared)
         }
+        .onDisappear {
+            menuHold?.cancel()
+            menuHold = nil
+            menusTracking = 0
+            PlayerMenuTracking.opened = nil
+        }
         #endif
     }
 
@@ -418,6 +417,8 @@ private struct PlayerInputLayer: View {
     @State private var pointerOnVideo = false
     /// A press on the video outlasted the long-press time: the video plays at 2× until it lifts (`InputEventHold`).
     @State private var holding = false
+    /// When the press on the video went down (its event's timestamp): a click's hold time runs from it.
+    @State private var pressedAt: TimeInterval?
     #endif
 
     var body: some View {
@@ -480,14 +481,19 @@ private struct PlayerInputLayer: View {
             .contentShape(Rectangle())
             .onTapGesture(coordinateSpace: .local) { location in
                 let x = Float(location.x / max(width, 1))
-                _ = store.onInput(event: InputEventClick(x: x, clickCount: Int32(NSApp.currentEvent?.clickCount ?? 1)))
+                let held = pressedAt.flatMap { down in NSApp.currentEvent.map { max($0.timestamp - down, 0) } } ?? 0
+                _ = store.onInput(event: InputEventClick(x: x, heldMillis: Int64(held * 1000)))
             }
             // A press held still: 2× from the long-press time until it lifts, as under a finger; no click.
             .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 10) {
                 holding = true
                 _ = store.onInput(event: InputEventHold(held: true))
             } onPressingChanged: { pressing in
-                guard !pressing, holding else { return }
+                if pressing {
+                    pressedAt = NSApp.currentEvent?.timestamp
+                    return
+                }
+                guard holding else { return }
                 holding = false
                 _ = store.onInput(event: InputEventHold(held: false))
             }

@@ -6,30 +6,23 @@ import XCTest
 /// the device picker, Picture in Picture takes the video into the system's window and back, Back closes the player.
 /// In a window the green button puts the window in full screen. In full screen (entered at Home, before the player
 /// opens) the title bar the pointer brings down at the screen's top edge takes the click on its green button, and so
-/// does the title row's copy of it; each leaves full screen. Each control is hovered a moment before the click, as the
-/// pointer reaches it.
+/// does the title row's copy of it; each leaves full screen. A double click on the video enters full screen and a
+/// second leaves it. Each control is hovered a moment before the click, as the pointer reaches it.
 final class PlayerWindowClicksTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
 
     func testTopButtonsActInAWindow() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         let window = app.windows.firstMatch.frame
         openEpisode()
+        pause()
         shot("window player")
         castAndPictureInPicture("in a window")
         // The window's green button, by its place: the title bar's buttons aren't in the element tree.
         raiseControls()
         pointerClick(at: CGPoint(x: window.minX + 62, y: window.minY + 16))
         if !waitUntil(10, { self.fullScreen }) { return fail("the green button over the player left the window as it was") }
-        // Lets the full screen animation finish before the shot.
-        sleep(2)
-        shot("window green to full screen")
+        shot("window green to full screen", settled: true)
         app.typeKey("f", modifierFlags: [])
         if !waitUntil(10, { !self.fullScreen }) { return fail("F didn't take the window out of full screen") }
         sleep(2)
@@ -37,13 +30,14 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
     }
 
     func testTopButtonsActInFullScreen() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         let window = app.windows.firstMatch.frame
         pointerClick(at: CGPoint(x: window.minX + 62, y: window.minY + 16))
         if !waitUntil(10, { self.fullScreen }) { return fail("the green button at Home left the window as it was") }
         sleep(2)
         openEpisode()
+        pause()
         shot("full screen player")
         castAndPictureInPicture("in full screen")
         // The title bar down from the screen's top edge over the player, and its green button under the menu bar, by
@@ -62,6 +56,22 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         if !waitUntil(10, { !self.fullScreen }) { return fail("the title row's green button left the window in full screen") }
         enterFullScreenAgain()
         closePlayer("in full screen")
+    }
+
+    func testADoubleClickOnTheVideoTogglesFullScreen() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 60, "Home")
+        openEpisode()
+        // Above the middle, clear of the controls.
+        element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).doubleClick()
+        if !waitUntil(10, { self.fullScreen }) { return fail("a double click on the video left the window as it was") }
+        sleep(2)
+        shot("double click to full screen")
+        element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).doubleClick()
+        if !waitUntil(10, { !self.fullScreen }) { return fail("a double click on the video left the window in full screen") }
+        sleep(2)
+        pause()
+        closePlayer("after the double clicks")
     }
 
     private func enterFullScreenAgain() {
@@ -87,6 +97,13 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         require("player.video", timeout: 60, "the player")
         // The first frame comes; picture in picture waits for it.
         sleep(5)
+    }
+
+    /// Paused, the controls stay up: while the video plays they hide 3 s after the pointer rests, which on a busy machine
+    /// comes between a control's hover and the click.
+    private func pause() {
+        app.typeKey(.space, modifierFlags: [])
+        if !waitUntil(5, { self.element("player.playPause").label == "Play" }) { fail("Space doesn't pause the video") }
     }
 
     private func castAndPictureInPicture(_ mode: String) {
@@ -136,12 +153,6 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         target.hover()
         Thread.sleep(forTimeInterval: 1)
         target.click()
-    }
-
-    private func pointer(at point: CGPoint) -> XCUICoordinate {
-        let window = app.windows.firstMatch
-        return window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: point.x - window.frame.minX, dy: point.y - window.frame.minY))
     }
 
     /// The window fills its screen, as it does in full screen.

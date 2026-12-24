@@ -7,7 +7,6 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaServerUserProfile
 import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.settings.AppSettings
-import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -40,8 +39,9 @@ typealias TrackSelectionMemoryEnabler = suspend (type: TrackType) -> Boolean
  *
  * Selection runs as soon as the tracks are ready ([applyTrackSelectionWhenReady]); after 5 s it applies what it can,
  * and a source advertising subtitles the player has not listed keeps it waiting up to 30 s, when the pass decides from
- * whatever arrived. Every pass belongs to a generation: a user pick or an item change starts a new one
- * ([invalidatePendingSelection]), so a stale pass never overwrites an explicit choice.
+ * whatever arrived, unless the wanted subtitle's sidecar is still on its way. Every pass belongs to a generation: a
+ * user pick or an item change starts a new one ([invalidatePendingSelection]), so a stale pass never overwrites an
+ * explicit choice.
  *
  * Runs on [scope], which must be single-threaded (the main dispatcher): state is not synchronised.
  */
@@ -62,8 +62,11 @@ class TrackManager(
     private val waitForProfileSettings: suspend () -> Unit = {},
     /** A transient message (a snackbar). */
     private val showMessage: ((message: String) -> Unit)? = null,
-    /** Something else (a Watch Together room) owns the playback rate: passes leave it alone. */
-    private val playbackRateOwnedExternally: () -> Boolean = { false },
+    /**
+     * The fetch of the sidecar the wanted subtitle comes in: true once the player got it, false if it never will; null
+     * when no sidecar carries it.
+     */
+    private val wantedSubtitleSidecar: () -> Deferred<Boolean>? = { null },
     var preferredAudioTrack: NativeAudioTrack? = null,
     var preferredSubtitle: PreferredSubtitle? = null,
     var preferredSecondarySubtitle: PreferredSubtitle? = null,
@@ -85,6 +88,9 @@ class TrackManager(
     private var disposed = false
     private var selectionGeneration = 0
 
+    /** A reload retired a selection still waiting for its tracks ([retirePendingSelection]), with no pick since. */
+    private var selectionRetired = false
+
     /** The "not remembered" notice went out for this manager already: once is enough. */
     private var reportedSelectionNotRemembered = false
 
@@ -100,6 +106,7 @@ class TrackManager(
     fun invalidatePendingSelection(): Deferred<Unit> {
         val drain = activeMutationDrain
         selectionGeneration++
+        selectionRetired = false
         trackLoadingJob?.cancel()
         trackLoadingJob = null
         fallbackJob?.cancel()
@@ -108,16 +115,37 @@ class TrackManager(
     }
 
     /**
+     * [invalidatePendingSelection] for a reload that may go back to this file: a selection still waiting for its tracks
+     * (or one an earlier reload retired, with no pick since) re-arms there on [resumeRetiredSelection].
+     */
+    fun retirePendingSelection(): Deferred<Unit> {
+        val retired = selectionRetired || applying || trackLoadingJob != null || fallbackJob != null
+        val drain = invalidatePendingSelection()
+        selectionRetired = retired
+        return drain
+    }
+
+    /** The reload that retired the selection ([retirePendingSelection]) went back to this file: it waits again. */
+    fun resumeRetiredSelection() {
+        if (!selectionRetired) return
+        selectionRetired = false
+        applyTrackSelectionWhenReady()
+    }
+
+    /**
      * Applies the selection once the tracks are ready: now, on the track list update that makes them ready, or at the
      * 5 s fallback, which keeps waiting another 25 s while advertised subtitles are missing and then decides from
-     * what arrived. Does nothing once the manager is inactive.
+     * what arrived; while the wanted subtitle's sidecar is still on its way then, the update that lists it decides,
+     * or its failure. Does nothing once the manager is inactive.
      */
     fun applyTrackSelectionWhenReady() {
         if (!managerIsActive) return
         val generation = selectionGeneration
         fun current() = isSelectionCurrent(generation)
+        // A pass queued now runs only if no pick or reload started another generation before it.
+        fun pass(waitForPendingSource: Boolean = true) = scope.launch { if (current()) applyTrackSelection(waitForPendingSource) }
         if (tracksReadyForSelection(player.tracks.value)) {
-            scope.launch { applyTrackSelection() }
+            pass()
             return
         }
 
@@ -127,7 +155,7 @@ class TrackManager(
             trackLoadingJob = null
             fallbackJob?.cancel()
             fallbackJob = null
-            scope.launch { applyTrackSelection() }
+            pass()
         }
 
         fallbackJob?.cancel()
@@ -139,12 +167,19 @@ class TrackManager(
                 trackLoadingJob?.cancel()
                 trackLoadingJob = null
                 fallbackJob = null
-                scope.launch { applyTrackSelection() }
+                pass()
                 return@launch
             }
             Log.w(TAG) { "Player subtitle tracks still pending after 5 s; applying ready settings and waiting on" }
-            scope.launch { applyTrackSelection() }
+            pass()
             delay(FINAL_DEADLINE - FIRST_FALLBACK)
+            if (!current()) return@launch
+            // A server extracting the wanted subtitle can take minutes: the track list update that lists it decides.
+            val sidecar = if (tracksReadyForSelection(player.tracks.value)) null else wantedSubtitleSidecar()
+            if (sidecar?.await() == true) {
+                fallbackJob = null
+                return@launch
+            }
             if (!current()) return@launch
             trackLoadingJob?.cancel()
             trackLoadingJob = null
@@ -152,7 +187,8 @@ class TrackManager(
             if (!tracksReadyForSelection(player.tracks.value)) {
                 Log.w(TAG) { "Advertised subtitle selection did not resolve before the 30 s deadline" }
             }
-            scope.launch { applyTrackSelection(waitForPendingSource = false) }
+            // One whose sidecar failed leaves the subtitle as it is: any other track would show as the wanted one.
+            pass(waitForPendingSource = sidecar != null)
         }
     }
 
@@ -170,11 +206,10 @@ class TrackManager(
         return selector.selectSubtitleTrack(realSubtitles, preferredSubtitle, audio) != null
     }
 
-    /** The carried second subtitle has a track to land on; vacuously true when none is wanted or none can show. */
+    /** The carried second subtitle has a track to land on; vacuously true when none is wanted. */
     private fun secondaryPreferenceResolves(selector: TrackSelector, realSubtitles: List<NativeSubtitleTrack>): Boolean {
         val preference = preferredSecondarySubtitle
         if (preference == null || preference == PreferredSubtitle.Off) return true
-        if (!player.supportsSecondarySubtitles) return true
         return selector.secondarySubtitleMatch(realSubtitles, preference) != null
     }
 
@@ -183,8 +218,8 @@ class TrackManager(
         mediaInfo?.audioTracks?.isNotEmpty() == true && tracks.realAudio.isEmpty()
 
     /**
-     * One selection pass ([TrackSelector.selectAndApplyTracks]) with the profile, the carried picks and the title's
-     * playback speed; returns whether every player command ran for this still-current generation. A pass asked for
+     * One selection pass ([TrackSelector.selectAndApplyTracks]) with the profile and the carried picks; returns
+     * whether every player command ran for this still-current generation. A pass asked for
      * while one runs waits for it, then runs if still current. [waitForPendingSource] false (the deadline pass) decides
      * from the tracks that arrived.
      */
@@ -207,14 +242,11 @@ class TrackManager(
             waitForProfileSettings()
             if (!active()) return false
             val profile = getProfileSettings()
-            val speed = if (playbackRateOwnedExternally()) null else ScopedPlayerPrefs.resolve(settings, ScopedPlayerPrefs.playbackSpeed, metadata)
-            if (!active()) return false
             return TrackSelector(metadata.backend, mediaInfo, profile).selectAndApplyTracks(
                 player = player,
                 preferredAudioTrack = preferredAudioTrack,
                 preferredSubtitle = preferredSubtitle,
                 preferredSecondarySubtitle = preferredSecondarySubtitle,
-                defaultPlaybackSpeed = speed,
                 onAudioTrackChanged = ::onAudioTrackChanged,
                 onSubtitleTrackChanged = if (persistAutomaticSubtitleSelection) { track -> onSubtitleTrackChanged(track) } else null,
                 isActive = ::active,

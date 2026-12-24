@@ -1,8 +1,6 @@
 package com.edde746.plezy.ui.app
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,27 +17,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.edde746.plezy.app.AppBootstrap
 import com.edde746.plezy.app.AppSession
-import com.edde746.plezy.app.BuildFlavor
-import com.edde746.plezy.app.SystemInputs
-import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.TestDesktop
-import com.edde746.plezy.ui.TestMain
-import com.edde746.plezy.ui.probe.LayoutProbe
-import com.edde746.plezy.ui.probe.LocalLayoutProbe
-import kotlinx.coroutines.MainCoroutineDispatcher
-import kotlinx.coroutines.Runnable
-import java.awt.EventQueue
-import java.nio.file.Files
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.CoroutineContext
-import kotlin.test.BeforeTest
+import com.edde746.plezy.ui.appSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -49,17 +34,10 @@ import kotlin.test.fail
  * Going offline switches Home to Downloads and coming back online switches back, under the phone's bar and beside the
  * rail alike; the profile item carries the offline mark meanwhile, and its menu offers Reconnect first. A screen that
  * stays (Downloads) doesn't move by a pixel as the device goes offline or comes back. The screens left on Home's stack
- * keep their state through it. As on the desktop, the app's session runs on the UI's thread (Main is Swing's event
- * thread, [EventThreadMain]), where the navigation display's screens make their lifecycles.
+ * keep their state through it.
  */
 @OptIn(ExperimentalTestApi::class)
 class OfflineSwitchTest {
-    @BeforeTest
-    fun setUp() {
-        TestMain.install()
-        SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
-    }
-
     @Test
     fun underTheBarGoingOfflineAndBackMovesNothingOnDownloads() = runComposeUiTest { session(400.dp, 860.dp) { app, placed -> switchesAndStaysPut(app, placed) } }
 
@@ -95,29 +73,12 @@ class OfflineSwitchTest {
         }
     }
 
-    /** An app session started on Home in a [width] by [height] window, then [test] with the probes placed and where. */
-    private fun ComposeUiTest.session(width: Dp, height: Dp, test: ComposeUiTest.(AppSession, Map<String, Rect>) -> Unit) {
-        TestMain.install(EventThreadMain())
-        AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
-            val platform = TestDesktop(Files.createTempDirectory("offline").toString())
-            val app = runOnUiThread { AppSession(boot.graph, platform, TopLevelDestination.HOME) }
-            val placed = ConcurrentHashMap<String, Rect>()
-            val probe = LayoutProbe { name, bounds -> if (bounds == null) placed.remove(name) else placed[name] = bounds }
-            setContent {
-                CompositionLocalProvider(LocalLayoutProbe provides probe) {
-                    PlezyFrame(boot.graph, platform, appearance = null, Modifier.size(width, height)) { AppContent(app) }
-                }
-            }
-            try {
-                waitUntil(timeoutMillis = 20_000) { placed.keys.any { it.startsWith("home.") } }
-                test(app, placed)
-            } finally {
-                mainClock.autoAdvance = true
-                runOnUiThread { app.close() }
-                TestMain.install()
-            }
+    /** An app session on Home in a [width] by [height] window, then [test] once Home shows. */
+    private fun ComposeUiTest.session(width: Dp, height: Dp, test: ComposeUiTest.(AppSession, Map<String, Rect>) -> Unit) =
+        appSession(TopLevelDestination.HOME, { DpSize(width, height) }) { app, placed ->
+            waitUntil(timeoutMillis = 20_000) { placed.keys.any { it.startsWith("home.") } }
+            test(app, placed)
         }
-    }
 
     private fun ComposeUiTest.switchesAndStaysPut(app: AppSession, placed: Map<String, Rect>) {
         app.graph.holdOffline(true)
@@ -205,11 +166,3 @@ class OfflineSwitchTest {
     }
 }
 
-/** Main as the desktop app has it: Swing's event thread, whose immediate form runs in place there. */
-internal class EventThreadMain(private val inPlace: Boolean = false) : MainCoroutineDispatcher() {
-    override val immediate: MainCoroutineDispatcher get() = if (inPlace) this else EventThreadMain(inPlace = true)
-
-    override fun isDispatchNeeded(context: CoroutineContext) = !inPlace || !EventQueue.isDispatchThread()
-
-    override fun dispatch(context: CoroutineContext, block: Runnable) = EventQueue.invokeLater(block)
-}

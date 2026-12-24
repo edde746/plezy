@@ -27,7 +27,7 @@ class JellyfinWatchStateTest {
         val server = withPosition(12_000_000_000)
         JellyfinWatchState(server.core()).markWatched(item)
         assertEquals(listOf("POST /UserPlayedItems/item-1?userId=user-1", "POST /UserItems/item-1/UserData?userId=user-1"), server.log())
-        assertEquals("""{"PlaybackPositionTicks":0}""", server.requests.last().body)
+        assertEquals("""{"PlaybackPositionTicks":0,"Played":true}""", server.requests.last().body)
     }
 
     @Test
@@ -38,7 +38,7 @@ class JellyfinWatchStateTest {
             listOf("POST /Users/user-1/PlayedItems/item-1?userId=user-1", "POST /Users/user-1/Items/item-1/UserData?userId=user-1"),
             server.log(),
         )
-        assertEquals("""{"PlaybackPositionTicks":0}""", server.requests.last().body)
+        assertEquals("""{"PlaybackPositionTicks":0,"Played":true}""", server.requests.last().body, "Emby marks an item unplayed when Played is left out")
     }
 
     @Test

@@ -15,11 +15,14 @@ androidx-activity = "1.13.0"
 androidx-core = "1.19.1"
 jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
-# The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, wayland-touch, trackers, compose-focus and
-# the strings generator; https://github.com/edde746/mpv-build: mpv's engines and the libmpv artifacts plugin).
-edde746-kit = "0.2.4"
-edde746-mpv = "0.1.4"
+# The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, trackers, compose-focus and the strings
+# generator; https://github.com/edde746/mpv-build: mpv's engines and the libmpv artifacts plugin).
+edde746-kit = "0.5.2"
+edde746-mpv = "0.2.2"
 edde746-mpvArtifacts = "0.1.0"
+# The desktop app's window (https://github.com/edde746/compose-dcomp): Compose in a Win32 DirectComposition or Wayland
+# window, without AWT. Its shims are built against compose-multiplatform's exact version.
+compose-dcomp = "0.5.0"
 
 # Slices add their own versions under their marker (keeps parallel merges apart).
 # -- addons --
@@ -61,8 +64,6 @@ jmdns = "3.6.5"
 # -- android shell --
 # Custom Tabs for browser sign-in on Android phones and tablets.
 androidx-browser = "1.10.0"
-# Native Google sign-in on phones and tablets: Credential Manager with Sign in with Google, and Play services' check
-# that the device has them.
 # Offline downloads: the foreground dataSync worker the shared engine's transfers run in (DownloadWorker).
 androidx-work = "2.12.0"
 # Baseline Profiles: android/baselineprofile/ generates the app's profile (Macrobenchmark's BaselineProfileRule over
@@ -81,7 +82,8 @@ sentry-android-gradle = "6.29.0"
 
 [libraries]
 edde746-desktop-platform = { module = "dev.edde746:desktop-platform", version.ref = "edde746-kit" }
-edde746-wayland-touch = { module = "dev.edde746:wayland-touch", version.ref = "edde746-kit" }
+compose-dcomp-host = { module = "dev.edde746:compose-dcomp-host", version.ref = "compose-dcomp" }
+compose-dcomp-shims = { module = "dev.edde746:compose-dcomp-shims", version.ref = "compose-dcomp" }
 edde746-trackers = { module = "dev.edde746:trackers", version.ref = "edde746-kit" }
 edde746-compose-focus = { module = "dev.edde746:compose-focus", version.ref = "edde746-kit" }
 edde746-mpv-engine-core = { module = "dev.edde746:mpv-engine-core", version.ref = "edde746-mpv" }

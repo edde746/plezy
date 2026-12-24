@@ -10,7 +10,7 @@ final class SyncRuleTitleTests: PlezyUITestCase {
 
     func testPlaylistRuleKeepsItsNameAfterARestart() throws {
         let steps = LibrarySteps(test: self)
-        let session = ["--dev-server", try steps.libraryServer(), "--dev-data", "syncruletitle\(Int(Date().timeIntervalSince1970))"]
+        let session = ["--dev-server", Self.testServer, "--dev-data", "syncruletitle\(Int(Date().timeIntervalSince1970))"]
         launchDev(arguments: session + ["--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Shows")
@@ -26,45 +26,27 @@ final class SyncRuleTitleTests: PlezyUITestCase {
         // The download's questions, each the same dialog with new options: all episodes (the first option), Keep synced
         // (the second), then the pre-flight's Download where it asks.
         let first = require("downloads.dialog.option.0", timeout: 10, "the download dialog's which-episodes options")
-        let which = first.label
+        // The Mac asks in menus, whose entries have a title and no label.
+        let which = NSPredicate(format: "label == %@ AND title == %@", first.label, first.title)
         // An iPad's popover takes no tap while it still animates in.
         sleep(1)
         press(first)
-        let next = element("downloads.dialog.option.0")
-        if !waitUntil(10, { next.exists && next.label != which }) { fail("the download doesn't ask whether to keep it synced") }
+        let next = app.descendants(matching: .any).matching(identifier: "downloads.dialog.option.0")
+            .matching(NSCompoundPredicate(notPredicateWithSubpredicate: which)).firstMatch
+        if !next.exists(within: 10) { fail("the download doesn't ask whether to keep it synced") }
         sleep(1)
         press(require("downloads.dialog.option.1", "the download dialog's Keep synced"))
         let confirm = element("downloads.dialog.confirm")
         if confirm.exists(within: 3) { press(confirm) }
         openSyncRules()
-        // Lets the screen's rows settle before the shot.
-        sleep(1)
-        shot("sync rules after creating the rule")
+        shot("sync rules after creating the rule", settled: true)
         requireRule()
         app.terminate()
 
         launchDev(arguments: session + ["--dev-open", "downloads"])
         openSyncRules()
-        sleep(1)
-        shot("sync rules after a restart")
+        shot("sync rules after a restart", settled: true)
         requireRule()
-    }
-
-    /// Opens Downloads' Sync rules: Downloads from the chrome unless it shows (a launch opening on it), then its Sync
-    /// rules button, pressed again while the screen still settles and drops it.
-    private func openSyncRules() {
-        if !element("downloads.screen").exists(within: 10) {
-            showDownloads()
-        }
-        require("downloads.screen", timeout: 60, "the Downloads screen")
-        let button = require("downloads.syncRules", timeout: 20, "Downloads' Sync rules")
-        let screen = element("syncRules.screen")
-        for _ in 0..<3 where !screen.exists {
-            sleep(1)
-            press(button)
-            _ = screen.exists(within: 5)
-        }
-        if !screen.exists { fail("Sync rules doesn't open from Downloads") }
     }
 
     /// The one rule's row names the playlist.

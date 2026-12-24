@@ -17,12 +17,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -69,6 +68,8 @@ import com.edde746.plezy.ui.settings.RowText
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.rememberFocus
 import kotlin.time.TimeSource
 
 /**
@@ -79,7 +80,7 @@ import kotlin.time.TimeSource
  * @param artwork a server's image path drawn as the given kind.
  */
 @Composable
-internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, contentFocus: FocusRequester) {
+internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, contentFocus: FocusRequester, memory: FocusMemory) {
     val state by store.state.collectAsState()
     val appearance = LocalAppearance.current
     when {
@@ -92,6 +93,7 @@ internal fun WhatsOnTab(store: WhatsOnStore, artwork: (serverId: String?, path: 
                     HubRow(hub, appearance, Modifier.padding(bottom = 8.dp), cardModifier = { card ->
                         val index = card.id.substringAfterLast('/').toInt()
                         Modifier
+                            .rememberFocus(memory, card.id)
                             .cardActions({ store.tap(hub.id, index) }, { store.longPress(hub.id, index) })
                             .layoutProbe("liveTv.whatsOn.${hubs.indexOf(hub)}.$index")
                     })
@@ -159,10 +161,9 @@ private fun Modifier.cardActions(onTap: () -> Unit, onLongPress: () -> Unit): Mo
  * `liveTv.recordings.rule.<i>`, `liveTv.recordings.menu`.
  */
 @Composable
-internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester) {
+internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester, memory: FocusMemory) {
     val state by store.state.collectAsState()
     var tappedRule by remember { mutableStateOf<String?>(null) }
-    val ruleFocus = remember { HashMap<String, FocusRequester>() }
     when (val body = state.body) {
         RecordingsBody.Loading -> LoadingState()
         is RecordingsBody.Empty -> EmptyState(body.text, icon = PlezyIcons.Record)
@@ -176,11 +177,8 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                 item(key = "grabs") {
                     RowGroup {
                         body.grabs.forEachIndexed { index, grab ->
-                            val onClick = {
-                                tappedRule = null
-                                store.tapGrab(grab.id)
-                            }
-                            GrabTile(grab, groupShape(index, body.grabs.size), onClick, Modifier.layoutProbe("liveTv.recordings.grab.$index"))
+                            // Keyed as the rules below.
+                            key(grab.id) { GrabTile(grab, groupShape(index, body.grabs.size), { store.tapGrab(grab.id) }, Modifier.rememberFocus(memory, "grab/${grab.id}").layoutProbe("liveTv.recordings.grab.$index")) }
                         }
                     }
                 }
@@ -190,19 +188,22 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
                 item(key = "rules") {
                     RowGroup {
                         body.rules.forEachIndexed { index, rule ->
-                            Box {
-                                GroupRow(
-                                    rule.title,
-                                    onClick = {
-                                        tappedRule = rule.id
-                                        store.tapRule(rule.id)
-                                    },
-                                    modifier = Modifier.focusRequester(remember(rule.id) { ruleFocus.getOrPut(rule.id) { FocusRequester() } }).layoutProbe("liveTv.recordings.rule.$index"),
-                                    shape = groupShape(index, body.rules.size),
-                                    subtitle = rule.subtitle,
-                                    trailing = if (rule.busy) ({ RowSpinner() }) else null,
-                                )
-                                if (tappedRule == rule.id) RuleMenu(store)
+                            // Keyed by the rule: a reload that moves it takes along the focus a question gives back.
+                            key(rule.id) {
+                                Box {
+                                    GroupRow(
+                                        rule.title,
+                                        onClick = {
+                                            tappedRule = rule.id
+                                            store.tapRule(rule.id)
+                                        },
+                                        modifier = Modifier.rememberFocus(memory, "rule/${rule.id}").layoutProbe("liveTv.recordings.rule.$index"),
+                                        shape = groupShape(index, body.rules.size),
+                                        subtitle = rule.subtitle,
+                                        trailing = if (rule.busy) ({ RowSpinner() }) else null,
+                                    )
+                                    if (tappedRule == rule.id) RuleMenu(store)
+                                }
                             }
                         }
                     }
@@ -213,33 +214,17 @@ internal fun RecordingsTab(store: RecordingsStore, contentFocus: FocusRequester)
     state.confirmation?.let {
         ConfirmDialog(it.title, it.message, it.confirmText, store::confirm, store::dismissConfirmation, "liveTv.recordings.confirm")
     }
-    // The Edit rule sheet or the delete question closed: focus goes back to the rule they were about, if it is still there
-    // (the list reloads behind them).
-    val overlayOpen = state.recordOptions != null || state.confirmation != null
-    LaunchedEffect(overlayOpen) {
-        if (overlayOpen) return@LaunchedEffect
-        val id = tappedRule ?: return@LaunchedEffect
-        withFrameNanos { }
-        ruleFocus[id]?.requestFocus()
-    }
     state.recordOptions?.let { RecordOptionsSheet(it) }
 }
 
-/** The tapped rule's Edit / Delete menu; closed without a pick, the store hears of it a frame later. */
+/** The tapped rule's Edit / Delete menu. */
 @Composable
 private fun RuleMenu(store: RecordingsStore) {
     val state by store.state.collectAsState()
     val menu = state.ruleMenu
-    var closing by remember(menu) { mutableStateOf(false) }
-    // The menu closes before it runs the picked entry: a pick, once it ran, has cleared the menu.
-    LaunchedEffect(closing) {
-        if (!closing) return@LaunchedEffect
-        withFrameNanos { }
-        if (store.state.value.ruleMenu != null) store.chooseRuleAction(null)
-    }
     ItemMenu(
-        expanded = menu != null && !closing,
-        onDismiss = { closing = true },
+        expanded = menu != null,
+        onDismiss = { store.chooseRuleAction(null) },
         entries = menu?.actions.orEmpty().map { action ->
             ItemMenuEntry(
                 action.label,

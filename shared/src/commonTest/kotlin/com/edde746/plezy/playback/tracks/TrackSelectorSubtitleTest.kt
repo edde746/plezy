@@ -249,9 +249,9 @@ class TrackSelectorSubtitleTest {
     }
 
     @Test
-    fun `a selected keyed sidecar stays pending while only a same language container arrived`() {
+    fun `a selected keyed sidecar stays pending while only another same language file arrived`() {
         val info = sourceInfo(subs = listOf(sourceSub(10, language = "eng", selected = true, external = true, key = "/library/streams/10")))
-        val early = sub("20", lang = "eng", isExternal = true, isContainer = true)
+        val early = sub("20", lang = "eng", isExternal = true)
         assertNull(selector(info = info).selectSubtitleTrack(listOf(early), null, null))
     }
 

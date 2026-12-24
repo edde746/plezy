@@ -144,7 +144,7 @@ class ShellStore(
         navigator.select(libraries)
     }
 
-    /** A destination picked: the start's pending one, an offline switch's return and the armed exit are dropped. */
+    /** A destination picked or opened: the start's pending one, an offline switch's return and the armed exit are dropped. */
     private fun picked() {
         pending = null
         if (offline) autoSwitched = false
@@ -161,9 +161,7 @@ class ShellStore(
     /** Opens [destination] at its root (a library opened from an item, a link); ignored while it doesn't show. */
     fun openAtRoot(destination: TopLevelDestination) {
         if (destination !in visible) return
-        pending = null
-        if (offline) autoSwitched = false
-        disarmExit()
+        picked()
         navigator.select(destination)
     }
 
@@ -214,11 +212,10 @@ class ShellStore(
         visible = visibleFor(next)
         navigator.first = visible.first()
         val shown = navigator.stacks.value.shown
-        // The sign-in or the required picker holds the shown stack until the app is entered: switching away would leave
-        // it there, out of sight, to show again once the device is back online.
-        val gated = navigator.backStack.value.first().let { it == Route.SignIn || it == Route.ProfilePicker(required = true) }
         when {
-            gated -> Unit
+            // The sign-in or the required picker holds the shown stack until the app is entered: switching away would
+            // leave it there, out of sight, to show again once the device is back online.
+            navigator.gated -> Unit
             offline && !wasOffline -> {
                 lastOnline = shown
                 if (shown !in visible) {

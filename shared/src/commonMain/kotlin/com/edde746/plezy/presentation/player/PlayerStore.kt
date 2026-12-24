@@ -1,6 +1,5 @@
 package com.edde746.plezy.presentation.player
 
-import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.data.settings.DolbyVisionConversion
 import com.edde746.plezy.data.settings.SkipMode
@@ -30,7 +29,6 @@ import com.edde746.plezy.playback.AmbientLightingController
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.PlayerZoom
 import com.edde746.plezy.playback.queue.shouldRestartBeforePreviousItem
-import com.edde746.plezy.playback.session.ExternalSubtitle
 import com.edde746.plezy.playback.session.LiveWindow
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.PlayNextRetry
@@ -203,7 +201,7 @@ class PlayerStore(
     private var info: SessionInfo = session.info.value
 
     /**
-     * The controls ([PlayerChrome]); on TV they start hidden ([PlayerUiState.chromeHiddenAtStart]): the loading doesn't
+     * The controls ([PlayerChrome]); on TV they start hidden: the loading doesn't
      * raise them until something shows them. The content strip is part of them: it goes with them when they hide past
      * its hold (the pointer leaving the player). The skip button goes with them as they hide, except their timer's hide
      * in its first seconds.
@@ -224,8 +222,6 @@ class PlayerStore(
     private var menu: PlayerMenu? = null
     /** [PlayerMenu.WATCH_TOGETHER] was opened from [PlayerMenu.OPTIONS]: Back returns there rather than closing it. */
     private var watchFromOptions = false
-    /** The language of [PlayerMenu.SUBTITLE_LANGUAGE]'s page ([SubtitleLanguage.key]). */
-    private var subtitleLanguage: String? = null
 
     // The subtitle search ([PlayerMenu.SUBTITLE_SEARCH]).
     /** The language searched (ISO 639-1) since the sheet opened; null before. */
@@ -383,8 +379,8 @@ class PlayerStore(
     private var pinchToZoom = true
     /** The volume's top, in percent ([PlayerChoices.maxVolume]). */
     private var maxVolume = 100
-    /** The rotation lock ([PlayerChoices.rotationLocked]); the platform's player follows the setting. */
-    private var rotationLocked = true
+    /** The rotation lock ([PlayerChoices.rotationLocked]), null until the choices came; the platform's player follows the setting. */
+    private var rotationLocked: Boolean? = null
     /** Always on top ([PlayerChoices.alwaysOnTop]); null until the stored value came, then as the host was last told. */
     private var alwaysOnTop: Boolean? = null
     /** Playback opens at the brightness a swipe last settled on ([PlayerChoices.rememberBrightness]), null for none. */
@@ -490,10 +486,9 @@ class PlayerStore(
 
     private val audioItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.AUDIO, it.selected, it.second, it.locale) }
     private val subtitleItems = Memo<TrackKey, List<TrackItem>> { TrackLabels.items(it.tracks, TrackKind.SUBTITLE, it.selected, it.second, it.locale) }
-    private val moreSubtitles = Memo<MoreKey, List<SubtitleLanguage>> { MoreSubtitles.languages(it.subtitles, it.tracks, it.locale) }
     private val customSpeed = Memo<Pair<Double, String>, SpeedControl> { PlayerStates.customSpeed(it.first) }
     private val chapterMarks = Memo<Pair<List<Chapter>, Double>, List<Float>> { PlayerStates.chapterMarks(it.first, it.second) }
-    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { SkipSegments.of(it.first, it.second) }
+    private val skipSegments = Memo<Pair<List<Chapter>, Double>, List<SkipSegment>> { session.chapterSegments(engineState) }
     private val options = Memo<PlayerOptions.Values, List<PlayerOption>> { PlayerOptions.build(it) }
     private val audioOptions = Memo<PlayerOptions.AudioValues, List<PlayerOption>> { PlayerOptions.audio(it) }
 
@@ -789,9 +784,15 @@ class PlayerStore(
             update {
                 mutablePictureInPicture.value = active
                 // Picture in picture shows no bars: ambient lighting waits outside it.
+                watchLiveUnasked()
                 if (active) ambientLighting?.enterPictureInPicture() else if (ambientLighting?.exitPictureInPicture() == true) onAmbientLightingOn()
             }
         }
+    }
+
+    /** Picture in picture shows no question and takes no answer: the session's is dismissed. */
+    private fun watchLiveUnasked() {
+        if (pictureInPicture && info.choice != null) session.answerChoice(null)
     }
 
     /** The video went to an external screen ([shows]), or came back from it to the device. */
@@ -817,12 +818,14 @@ class PlayerStore(
     /**
      * The app went to the background where video pauses there ([PlayerLifecycle]): a video that plays pauses here
      * alone (a room this device is in stops waiting for it rather than pausing for everyone), and up next's countdown
-     * holds until [resumeAfterBackground]: nobody is there to answer it. True when it played.
+     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused. True when it
+     * played, or was about to.
      */
     internal fun pauseForBackground(): Boolean {
         if (released) return false
         update { backgrounded = true }
-        if (!engineState.loaded || engineState.eof || paused.resolve(engineState.paused)) return false
+        val plays = engineState.loaded && !engineState.eof && !paused.resolve(engineState.paused)
+        if (!plays && !session.opensPlaying()) return false
         setPaused(true)
         return true
     }
@@ -934,8 +937,8 @@ class PlayerStore(
             consumedKeys += key
             return true
         }
-        // The sleep timer's question and the error card hold buttons of their own.
-        if ((sleep.asking != null || info.failure != null) && (PlayerKeys.isDirection(key) || key == InputKey.SELECT)) return false
+        // The sleep timer's question, the session's and the error card hold buttons of their own.
+        if ((sleep.asking != null || info.choice != null || info.failure != null) && (PlayerKeys.isDirection(key) || key == InputKey.SELECT)) return false
         zapDirection(key)?.let { up ->
             if (!event.repeat) zap(up)
             consumedKeys += key
@@ -1325,15 +1328,6 @@ class PlayerStore(
             PlayerCommand.ExitFullscreen -> if (fullscreen) setFullscreen(false)
             is PlayerCommand.SelectTrack -> selectTrack(command.kind, command.id, announce = false)
             is PlayerCommand.ToggleSecondSubtitle -> toggleSecondSubtitle(command.id)
-            is PlayerCommand.OpenSubtitleLanguage -> if (info.failure == null) update {
-                subtitleLanguage = command.key
-                menu = PlayerMenu.SUBTITLE_LANGUAGE
-                show()
-            }
-            is PlayerCommand.AddSubtitle -> update {
-                session.addSubtitle(command.url)
-                if (menu?.parent == PlayerMenu.SUBTITLES) menu = null
-            }
             PlayerCommand.CycleAudio -> cycleAudio()
             PlayerCommand.CycleSubtitles -> cycleSubtitles()
             PlayerCommand.ToggleSubtitles -> toggleSubtitles()
@@ -1376,6 +1370,7 @@ class PlayerStore(
             PlayerCommand.GoToLive -> rewindWindow()?.let { window ->
                 abandonBurst()
                 seekFromControls(window.windowSeconds)
+                if (host.playbackAllowed) setPaused(false)
             }
             PlayerCommand.Retry -> if (info.failure != null) update { session.retry() }
             is PlayerCommand.SetVideoFit -> update {
@@ -1514,8 +1509,9 @@ class PlayerStore(
             }
             is PlayerCommand.AnswerChoice -> if (info.choice != null) session.answerChoice(command.index)
             PlayerCommand.ToggleRotationLock -> if (config.profile == InputProfile.TOUCH) update {
-                rotationLocked = !rotationLocked
-                preferences.setRotationLocked(rotationLocked)
+                val locked = rotationLocked != true
+                rotationLocked = locked
+                preferences.setRotationLocked(locked)
             }
             PlayerCommand.ToggleAlwaysOnTop -> if (host.keepsOnTop) update {
                 val onTop = alwaysOnTop != true
@@ -2189,12 +2185,14 @@ class PlayerStore(
                 showOsd(T.messages.burnedSubtitlesUseMenu)
             shown != null -> {
                 hiddenSubtitle = shown
+                session.onSubtitlesHidden(true)
                 subtitleTrack.request(TrackChoice(null))
                 engine.selectTrack(TrackKind.SUBTITLE, null)
                 if (menu == null) showOsd(T.player.osd.subtitlesOff)
             }
             hidden != null && engineState.tracks.any { it.kind == TrackKind.SUBTITLE && it.id == hidden } -> {
                 hiddenSubtitle = null
+                session.onSubtitlesHidden(false)
                 subtitleTrack.request(TrackChoice(hidden))
                 engine.selectTrack(TrackKind.SUBTITLE, hidden)
                 val track = engineState.tracks.first { it.kind == TrackKind.SUBTITLE && it.id == hidden }
@@ -2655,8 +2653,6 @@ class PlayerStore(
      */
     private fun offerNextAgain() {
         val retry = playNextRetryPresentation(
-            wasAtCompletion = true,
-            failureReason = PlaybackFailureReason.SERVER_UNAVAILABLE,
             hasNext = info.nextEpisode != null,
             autoPlayEnabled = info.nextEpisode?.autoplay == true,
             inWatchTogether = watchUi != null,
@@ -2908,14 +2904,15 @@ class PlayerStore(
             subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
+            hiddenSubtitle = null
             secondSubtitleTrack.clear()
             roomSpeed = null
             skip.reset()
             upNext.reset()
             nextRetries = 0
-            stoppedAtEnd = false
             dismissSkipBadge()
         }
+        if (old.eof && !new.eof) stoppedAtEnd = false
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
             stoppedAtEnd = true
@@ -2935,6 +2932,7 @@ class PlayerStore(
         val another = previous != null && new.item != null && new.item.id != previous.id
         if (failed || another) chrome.show()
         info = new
+        watchLiveUnasked()
         if (nextFailed) offerNextAgain()
         // The timeline goes while live without a window, its focus with it: Left and Right move focus along the buttons
         // again.
@@ -3064,7 +3062,6 @@ class PlayerStore(
         // During a drift nudge the player plays a little off the room's speed; it shows the room's.
         val currentSpeed = roomSpeed ?: speed.resolve(engineState.speed)
         val next = info.nextEpisode
-        val more = moreSubtitles(MoreKey(info.moreSubtitles, engineState.tracks, locale))
         val window = rewindWindow()
         val versions = PlayerStates.versions(info)
         val chapterList = chapters()
@@ -3105,10 +3102,7 @@ class PlayerStore(
             menu = menu,
             audioTracks = audioItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.AUDIO), null, locale)),
             subtitleTracks = subtitleItems(TrackKey(engineState.tracks, selectedTrack(TrackKind.SUBTITLE), selectedSecondSubtitle(), locale)),
-            moreSubtitles = more,
-            subtitleLanguage = if (menu == PlayerMenu.SUBTITLE_LANGUAGE) more.firstOrNull { it.key == subtitleLanguage } else null,
             customSpeed = customSpeed(currentSpeed to locale),
-            speedLabel = PlayerText.speed(currentSpeed),
             subtitleDelay = PlayerStates.delay(TrackKind.SUBTITLE, subtitleDelay.resolve(engineState.subtitleDelaySeconds), config),
             audioDelay = PlayerStates.delay(TrackKind.AUDIO, audioDelay.resolve(engineState.audioDelaySeconds), config),
             volume = PlayerStates.volume(volume.resolve(engineState.volume), muted.resolve(engineState.muted), maxVolume),
@@ -3161,7 +3155,6 @@ class PlayerStore(
             osdIcon = osdIcon,
             // With the controls up their Play/Pause already shows the state: a pause brings them up.
             transportFlash = transportFlash.takeUnless { controlsVisible() },
-            chromeHiddenAtStart = config.profile == InputProfile.TV,
             rotationLocked = rotationLocked.takeIf { config.profile == InputProfile.TOUCH },
             alwaysOnTop = alwaysOnTop.takeIf { host.keepsOnTop },
             choice = info.choice?.let { choice ->
@@ -3271,8 +3264,6 @@ class PlayerStore(
         if (seconds < 60) "$seconds${T.settings.secondsShort}" else formatTimecode(seconds.toDouble())
 
     private data class TrackKey(val tracks: List<Track>, val selected: Long?, val second: Long?, val locale: String)
-
-    private data class MoreKey(val subtitles: List<ExternalSubtitle>, val tracks: List<Track>, val locale: String)
 
     private data class ChapterKey(val chapters: List<Chapter>, val images: List<String?>, val current: Int, val canSeek: Boolean, val locale: String)
 

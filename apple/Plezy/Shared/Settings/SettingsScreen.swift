@@ -459,7 +459,7 @@ struct SettingsEvents: ViewModifier {
 
     @State private var dialog: SettingsDialog?
     @State private var editing: SettingTextRow?
-    @State private var toast: String?
+    @State private var toast: SettingsEventMessage?
     #if !os(tvOS)
     @State private var export: (name: String, file: SettingsFile)?
     @State private var importing = false
@@ -472,7 +472,7 @@ struct SettingsEvents: ViewModifier {
             .task {
                 for await event in events { handle(event) }
             }
-            .toast(toast, id: "settings.toast") { toast = nil }
+            .toast(toast?.text, id: "settings.toast", isError: toast?.error == true) { toast = nil }
             .confirmation(confirmation, onConfirm: confirm, onCancel: { dialog = nil })
             .appSheet(item: editing, onDismiss: { editing = nil }) { row in
                 SettingTextSheet(
@@ -507,16 +507,16 @@ struct SettingsEvents: ViewModifier {
                 let font = importingFont
                 let unreadable = font ? T.shared.subtitlingStyling.notAFont : T.shared.settings.importSettingsInvalidFile
                 guard case .success(let urls) = result, let url = urls.first else {
-                    toast = unreadable
+                    toast = SettingsEventMessage(text: unreadable, error: true)
                     return
                 }
                 Task {
                     if font, let data = await importedData(url) {
-                        store?.imported(bytes: KotlinByteArray.of(data))
+                        store?.imported(bytes: DataBytesKt.bytesOf(data: data))
                     } else if !font, let text = await importedText(url) {
-                        store?.imported(bytes: KotlinByteArray.of(Data(text.utf8)))
+                        store?.imported(bytes: DataBytesKt.bytesOf(data: Data(text.utf8)))
                     } else {
-                        toast = unreadable
+                        toast = SettingsEventMessage(text: unreadable, error: true)
                     }
                 }
             } onCancellation: {
@@ -539,7 +539,7 @@ struct SettingsEvents: ViewModifier {
             #if os(tvOS)
             store?.exported(saved: false, error: nil)
             #else
-            export = (save.fileName, SettingsFile(data: save.bytes.data))
+            export = (save.fileName, SettingsFile(data: DataBytesKt.dataOf(bytes: save.bytes)))
             #endif
         case .openFile, .openFontFile:
             #if os(tvOS)
@@ -550,8 +550,9 @@ struct SettingsEvents: ViewModifier {
             #endif
         case .clearImageCache:
             ImagePipeline.shared.cache.removeAll()
+            LastMade.removeAll()
         case .message(let message):
-            toast = message.text
+            toast = message
         case .openUrl(let link):
             app.session.openUrl(url: link.url)
         case .updateAvailable(let update):
@@ -608,33 +609,7 @@ struct SettingsEvents: ViewModifier {
         case .update(let update):
             if let url = update.url { app.session.openUrl(url: url) }
         case .uploaded(let id):
-            copyToClipboard(id)
+            Pasteboard.copy(id)
         }
-    }
-}
-
-/// Puts `text` on the system's clipboard; Apple TV has none.
-func copyToClipboard(_ text: String) {
-    #if os(iOS)
-    UIPasteboard.general.string = text
-    #elseif os(macOS)
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(text, forType: .string)
-    #endif
-}
-
-extension KotlinByteArray {
-    /// The bytes as `Data`.
-    var data: Data {
-        Data((0..<size).map { UInt8(bitPattern: get(index: $0)) })
-    }
-
-    /// `data` as a Kotlin byte array.
-    static func of(_ data: Data) -> KotlinByteArray {
-        let bytes = KotlinByteArray(size: Int32(data.count))
-        for (index, byte) in data.enumerated() {
-            bytes.set(index: Int32(index), value: Int8(bitPattern: byte))
-        }
-        return bytes
     }
 }

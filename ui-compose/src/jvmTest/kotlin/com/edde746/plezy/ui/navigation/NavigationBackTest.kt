@@ -13,7 +13,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -21,6 +20,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,9 +38,7 @@ class NavigationBackTest {
      */
     @Test
     fun onTvAPushedScreensBackStillPopsItAfterThePlayerHidTheNavigation() = runComposeUiTest {
-        val owner = object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher
-        }
+        val owner = backOwner(dispatcher)
         setContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 PlezyTheme {
@@ -71,9 +69,7 @@ class NavigationBackTest {
      */
     @Test
     fun aPushedScreensBackPopsItBeforeFocusGoesToTheNavigation() = runComposeUiTest {
-        val owner = object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher
-        }
+        val owner = backOwner(dispatcher)
         var pushed by mutableStateOf(true)
         setContent {
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {

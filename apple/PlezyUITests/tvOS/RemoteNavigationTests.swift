@@ -45,7 +45,7 @@ final class RemoteNavigationTests: PlezyUITestCase {
     /// Waits up to 5 s for the element `id` to have focus; fails with `what` and where focus is otherwise.
     private func expectFocus(_ id: String, _ what: String) {
         if !waitUntil(5, { self.focused(id) }) {
-            let here = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+            let here = focusedElement
             fail("\(what): focus is on \((try? here.snapshot())?.identifier ?? "nothing"), not \(id)")
         }
     }

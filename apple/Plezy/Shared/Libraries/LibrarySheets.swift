@@ -4,10 +4,10 @@ import PlezyKit
 #if !os(tvOS)
 /// Browse's filter editor: Clear all, then the library's fields. A yes/no field picks Any, Yes or No; every other
 /// field opens a page of its own (values to include or exclude with a search past 15, dates, text or numbers with their
-/// match modes), its summary beside it. Edits are staged and go to the store once, as the editor closes (but by Cancel),
-/// only when they changed, and only to the library the editor opened on. While Jellyfin's and Emby's fields are still on
-/// their way (they load beside the items) a spinner stands in for them, and they show as they come. Apple TV has the
-/// filters' menu instead (`LibraryFiltersMenu`).
+/// match modes), its summary beside it. Edits are staged (`FilterEdits`) and go to the store once, as the editor closes
+/// (but by Cancel), only when they changed, and only to the library the editor opened on. While Jellyfin's and Emby's
+/// fields are still on their way (they load beside the items) a spinner stands in for them, and they show as they come.
+/// Apple TV has the filters' menu instead (`LibraryFiltersMenu`).
 /// - iPhone, iPad: a settings form in the app's sheet (`appSheet`), Clear all first while any is set; a yes/no field is one
 ///   row that steps Any, Yes, No on a press (Left and Right step it with the arrow keys). Apply in its bar commits the
 ///   edits, Cancel drops them; a swipe down closes it as Apply does.
@@ -25,13 +25,9 @@ struct LibraryFiltersSheet: View {
     let browse: LibraryBrowseStore
     let onClose: () -> Void
 
-    @State private var staged: [LibraryFilter]
+    @Bindable var edits: FilterEdits
     /// Browse's state as it comes: the fields can arrive after the editor opened.
     @State private var browseState: StoreObserver<BrowseUiState>
-    /// The filters as the editor opened, to tell an edit from none.
-    private let opened: [LibraryFilter]
-    /// The library the editor opened on.
-    private let libraryKey: String
     #if os(macOS)
     /// The field whose page the popover shows; nil for the fields.
     @State private var page: MediaFilter?
@@ -39,21 +35,15 @@ struct LibraryFiltersSheet: View {
 
     private typealias Edit = LibraryFilterEditingKt
 
-    init(browse: LibraryBrowseStore, onClose: @escaping () -> Void) {
+    init(browse: LibraryBrowseStore, edits: FilterEdits, onClose: @escaping () -> Void) {
         self.browse = browse
+        self.edits = edits
         self.onClose = onClose
-        opened = browse.state.value.selectedFilters
-        libraryKey = browse.libraryKey
-        _staged = State(initialValue: opened)
         _browseState = State(initialValue: StoreObserver(browse.state))
     }
 
     var body: some View {
-        editor
-            .task { await browseState.observe() }
-            .onDisappear {
-                if staged != opened { browse.applyFilters(filters: staged, libraryKey: libraryKey) }
-            }
+        editor.task { await browseState.observe() }
     }
 
     #if os(macOS)
@@ -61,13 +51,13 @@ struct LibraryFiltersSheet: View {
         FiltersPopover(
             pageTitle: page?.title,
             ids: FiltersPopoverIds(sheet: "libraries.filters.sheet", clear: "libraries.filters.clear", back: "libraries.filters.back"),
-            canClear: !staged.isEmpty,
-            onClear: { staged = [] },
+            canClear: !edits.staged.isEmpty,
+            onClear: { edits.staged = [] },
             onBack: { page = nil },
             onClose: onClose
         ) {
             if let page {
-                FilterFieldPage(browse: browse, field: page, staged: $staged)
+                FilterFieldPage(browse: browse, field: page, staged: $edits.staged)
             } else {
                 Form {
                     Section { fields }
@@ -79,15 +69,15 @@ struct LibraryFiltersSheet: View {
     #else
     private var editor: some View {
         let cancel = SheetAction(title: T.shared.common.cancel, id: "libraries.filters.cancel") {
-            staged = opened
+            edits.cancel()
             onClose()
         }
         let apply = SheetAction(title: T.shared.common.apply, id: "libraries.filters.apply", action: onClose)
         return SheetPage(id: "libraries.filters.sheet", title: T.shared.libraries.filters, cancel: cancel, confirm: apply) {
             Form {
-                if !staged.isEmpty {
+                if !edits.staged.isEmpty {
                     Section {
-                        Button(T.shared.libraries.clearAll, role: .destructive) { staged = [] }
+                        Button(T.shared.libraries.clearAll, role: .destructive) { edits.staged = [] }
                             .accessibilityIdentifier("libraries.filters.clear")
                     }
                 }
@@ -119,7 +109,7 @@ struct LibraryFiltersSheet: View {
         }
         ForEach(state.filters, id: \.filter) { field in
             if field.isBoolean {
-                booleanRow(field)
+                BooleanFilterRow(field: field, staged: $edits.staged, id: "libraries.filter.\(field.filter)")
             } else {
                 fieldRow(field)
             }
@@ -129,7 +119,7 @@ struct LibraryFiltersSheet: View {
     /// A field that opens its page, its summary beside its title.
     @ViewBuilder
     private func fieldRow(_ field: MediaFilter) -> some View {
-        let summary = Text(Edit.filterFieldSummary(filter: field, clauses: staged, serverId: browse.serverId, libraryKey: browse.libraryKey) ?? "")
+        let summary = Text(Edit.filterFieldSummary(filter: field, clauses: edits.staged, serverId: browse.serverId, libraryKey: browse.libraryKey) ?? "")
         #if os(macOS)
         // A Mac form draws a button as a push button across the row: the row is plain, with a navigation link's chevron.
         Button { page = field } label: {
@@ -145,18 +135,132 @@ struct LibraryFiltersSheet: View {
         .accessibilityIdentifier("libraries.filter.\(field.filter)")
         #else
         NavigationLink {
-            FilterFieldPage(browse: browse, field: field, staged: $staged)
+            FilterFieldPage(browse: browse, field: field, staged: $edits.staged)
         } label: {
             LabeledContent(field.title) { summary }
         }
         .accessibilityIdentifier("libraries.filter.\(field.filter)")
         #endif
     }
+}
 
-    /// A yes/no field: Any, Yes, No (No where the field can be negated). The Mac picks one from a menu; iPhone and iPad
-    /// step through them on a press, Left and Right step back and forth.
-    @ViewBuilder
-    private func booleanRow(_ field: MediaFilter) -> some View {
+/// What a filter editor (Libraries', Downloads') has staged, for its presenter (`filterEditor`) to apply as it closes.
+@MainActor
+@Observable
+final class FilterEdits {
+    var staged: [LibraryFilter]
+    /// The filters as the editor opened, to tell an edit from none.
+    @ObservationIgnored private let opened: [LibraryFilter]
+    @ObservationIgnored private let apply: ([LibraryFilter]) -> Void
+
+    init(_ filters: [LibraryFilter], apply: @escaping ([LibraryFilter]) -> Void) {
+        staged = filters
+        opened = filters
+        self.apply = apply
+    }
+
+    /// The library's: only to the one the editor opened on.
+    convenience init(browse: LibraryBrowseStore) {
+        let libraryKey = browse.libraryKey
+        self.init(browse.state.value.selectedFilters) { browse.applyFilters(filters: $0, libraryKey: libraryKey) }
+    }
+
+    func cancel() {
+        staged = opened
+    }
+
+    fileprivate func commit() {
+        if staged != opened { apply(staged) }
+    }
+}
+
+extension View {
+    /// A filter editor (`editor`, with `edits` made as it opens) of `owner`, the library or tab it filters, while
+    /// `isPresented`: on the Mac a popover under this view, the Filters capsule; on iPhone and iPad the app's sheet.
+    /// However it closes, its edits are applied as it starts to: its content hears that it went (`onDisappear`) only
+    /// with the next event on macOS 26, and the list stayed unfiltered until the pointer moved. It closes, its edits
+    /// applied to the owner it opened on, when the owner changes or this view goes (a controller's shoulder button
+    /// changes the tab under the Mac's popover).
+    func filterEditor<Editor: View>(
+        isPresented: Binding<Bool>,
+        owner: AnyObject?,
+        edits: @escaping () -> FilterEdits?,
+        @ViewBuilder editor: @escaping (FilterEdits) -> Editor
+    ) -> some View {
+        modifier(FilterEditorHost(isPresented: isPresented, owner: owner.map(ObjectIdentifier.init), edits: edits, editor: editor))
+    }
+}
+
+private struct FilterEditorHost<Editor: View>: ViewModifier {
+    @Binding var isPresented: Bool
+    let owner: ObjectIdentifier?
+    let edits: () -> FilterEdits?
+    let editor: (FilterEdits) -> Editor
+
+    @State private var open = OpenEdits()
+
+    func body(content: Content) -> some View {
+        Group {
+            #if os(macOS)
+            content.popover(isPresented: $isPresented, arrowEdge: .bottom) { OpenedEditor(edits: edits(), open: open, editor: editor) }
+            #else
+            content.appSheet(isPresented: $isPresented) { OpenedEditor(edits: edits(), open: open, editor: editor) }
+            #endif
+        }
+        .onChange(of: isPresented) { _, shown in
+            if !shown { open.finish() }
+        }
+        .onChange(of: owner) { close() }
+        .onDisappear { close() }
+    }
+
+    private func close() {
+        open.finish()
+        isPresented = false
+    }
+}
+
+/// The edits of the editor opened last, for `FilterEditorHost` to apply: the editor itself may not hear that it closed.
+@MainActor
+private final class OpenEdits {
+    var edits: FilterEdits?
+
+    /// Applies them, once.
+    func finish() {
+        edits?.commit()
+        edits = nil
+    }
+}
+
+private struct OpenedEditor<Editor: View>: View {
+    let open: OpenEdits
+    let editor: (FilterEdits) -> Editor
+    /// Made as the editor opens, kept while it is.
+    @State private var edits: FilterEdits?
+
+    init(edits: FilterEdits?, open: OpenEdits, editor: @escaping (FilterEdits) -> Editor) {
+        self.open = open
+        self.editor = editor
+        _edits = State(initialValue: edits)
+    }
+
+    var body: some View {
+        if let edits {
+            editor(edits).onAppear { open.edits = edits }
+        }
+    }
+}
+
+/// A yes/no field's row in a filter editor (Libraries', Downloads'): Any, Yes, No (No where the field can be negated). The
+/// Mac picks one from a menu; iPhone and iPad step through them on a press, Left and Right step back and forth.
+struct BooleanFilterRow: View {
+    let field: MediaFilter
+    @Binding var staged: [LibraryFilter]
+    let id: String
+
+    private typealias Edit = LibraryFilterEditingKt
+
+    var body: some View {
         let value = Edit.booleanFilterState(filters: staged, field: field.filter)
         let states = booleanStates(field)
         #if os(macOS)
@@ -167,7 +271,7 @@ struct LibraryFiltersSheet: View {
             ForEach(states, id: \.self) { Text(booleanLabel($0)).tag($0) }
         }
         .pickerStyle(.menu)
-        .accessibilityIdentifier("libraries.filter.\(field.filter)")
+        .accessibilityIdentifier(id)
         #else
         let at = states.firstIndex(of: value) ?? 0
         let step = { (delta: Int) in
@@ -180,7 +284,7 @@ struct LibraryFiltersSheet: View {
         }
         .horizontalSteps(step)
         .accessibilityValue(label)
-        .accessibilityIdentifier("libraries.filter.\(field.filter)")
+        .accessibilityIdentifier(id)
         #endif
     }
 }
@@ -355,7 +459,7 @@ private struct FilterFieldPage: View {
 
 /// A row that picks one of a page's choices: its label, a check while it is the one picked. Plain on the Mac, whose
 /// form draws a button as a push button across the row.
-private struct ChoiceRow: View {
+struct ChoiceRow: View {
     let label: String
     let selected: Bool
     let id: String
@@ -384,6 +488,38 @@ private struct ChoiceRow: View {
     }
 }
 
+/// The head of a value list's page: All, checked while no value is picked, and Include or Exclude where the field can be
+/// negated.
+struct ValueScopeSection: View {
+    let field: MediaFilter
+    /// Include or Exclude's label.
+    let title: String
+    @Binding var staged: [LibraryFilter]
+    let allId: String
+    let excludeId: String
+
+    private typealias Edit = LibraryFilterEditingKt
+
+    var body: some View {
+        Section {
+            ChoiceRow(label: T.shared.libraries.all, selected: Edit.selectedFilterValues(filters: staged, field: field.filter).isEmpty, id: allId) {
+                staged = staged.filter { $0.field != field.filter }
+            }
+            if field.supportsExclusion {
+                Picker(title, selection: Binding(
+                    get: { Edit.isFilterExcluded(filters: staged, field: field.filter) },
+                    set: { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0) }
+                )) {
+                    Text(T.shared.libraries.advancedFilters.include).tag(false)
+                    Text(T.shared.libraries.advancedFilters.exclude).tag(true)
+                }
+                .horizontalSteps { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0 > 0) }
+                .accessibilityIdentifier(excludeId)
+            }
+        }
+    }
+}
+
 /// A value list: All, Include or Exclude where the field can be negated, then the values, each checked while picked
 /// (a search over them past 15). A list can run to tens of thousands of values (a large library's actors), which no
 /// form lays out in time, so at most `shownMost` of the values the search matches show, the picked ones always, and a
@@ -405,25 +541,12 @@ private struct ValuesPage: View {
     var body: some View {
         let selected = Edit.selectedFilterValues(filters: staged, field: field.filter)
         let excluded = Edit.isFilterExcluded(filters: staged, field: field.filter)
-        Section {
-            ChoiceRow(label: T.shared.libraries.all, selected: selected.isEmpty, id: "libraries.value.all") {
-                staged = staged.filter { $0.field != field.filter }
-            }
-            if field.supportsExclusion {
-                Picker(T.shared.libraries.filters, selection: Binding(
-                    get: { excluded },
-                    set: { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0) }
-                )) {
-                    Text(T.shared.libraries.advancedFilters.include).tag(false)
-                    Text(T.shared.libraries.advancedFilters.exclude).tag(true)
-                }
-                .horizontalSteps { staged = Edit.withFilterExcluded(filters: staged, field: field.filter, exclude: $0 > 0) }
-                .accessibilityIdentifier("libraries.exclude")
-            }
-        }
+        ValueScopeSection(
+            field: field, title: T.shared.libraries.filters, staged: $staged, allId: "libraries.value.all", excludeId: "libraries.exclude"
+        )
         Section {
             if failed {
-                Button(T.shared.errors.unableToLoad(context: field.title)) { Task { await load() } }
+                Button(T.shared.errors.unableToLoad(context: field.title)) { failed = false }
                     .accessibilityIdentifier("libraries.values.retry")
             } else if let values {
                 if values.count > 15 {
@@ -451,7 +574,6 @@ private struct ValuesPage: View {
     }
 
     private func load() async {
-        failed = false
         // The Kotlin store and filter aren't Sendable; `filterValues` runs on the main thread, so they stay there.
         nonisolated(unsafe) let browse = browse
         nonisolated(unsafe) let field = field
@@ -631,7 +753,7 @@ struct FiltersPopover<Content: View>: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let pageTitle {
-                    Button(T.shared.nav.back, systemImage: "chevron.backward", action: onBack)
+                    Button(T.shared.common.back, systemImage: "chevron.backward", action: onBack)
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
                         .accessibilityIdentifier(ids.back)

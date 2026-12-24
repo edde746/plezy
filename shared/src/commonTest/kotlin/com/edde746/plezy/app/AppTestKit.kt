@@ -1,5 +1,6 @@
 package com.edde746.plezy.app
 
+import com.edde746.plezy.cast.CastDiscovery
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.inMemoryDatabase
@@ -50,7 +51,9 @@ import kotlin.time.Clock
  * players.
  * [opensUrls] false is a device where nothing opens a link (an Apple TV): [opened] still records what was asked. With
  * [homeScreen], the device is a TV with a home screen. [formFactor]: a desktop unless a test says otherwise. With
- * [car], the device is a car (Android Automotive) whose car service that is.
+ * [car], the device is a car (Android Automotive) whose car service that is. With [castDiscovery], casting finds and
+ * announces receivers on it; [reclaimsSocketsInBackground] makes it an iPhone or Apple TV in that respect. With
+ * [hdrSubtitleBrightness], its playbacks dim subtitles over HDR video.
  */
 internal class FakeAppPlatform(
     override val externalPlayers: ExternalPlayerLauncher? = null,
@@ -60,6 +63,9 @@ internal class FakeAppPlatform(
     override val appleTv: Boolean = false,
     private val car: CarRestrictionsSource? = null,
     private val exitRestore: CompletableDeferred<Unit>? = null,
+    override val castDiscovery: CastDiscovery? = null,
+    override val reclaimsSocketsInBackground: Boolean = false,
+    private val hdrSubtitleBrightness: Boolean = false,
 ) : AppPlatform {
     override val musicSystem: MusicSystem get() = car?.let(::FakeMusicSystem) ?: super.musicSystem
 
@@ -102,7 +108,7 @@ internal class FakeAppPlatform(
     }
 
     override fun deviceFeatures() =
-        DeviceFeatures(hardwareDecoding = true, hdr = false, matchFrameRate = false, audioPassthrough = false)
+        DeviceFeatures(hdr = false, audioPassthrough = false, hdrSubtitleBrightness = hdrSubtitleBrightness)
 
     /** The tests' app bundles no resources. */
     override fun bundledTexts(folder: String): List<BundledText> = emptyList()
@@ -134,6 +140,7 @@ internal class FakePlatformPlayback(
     var attached: PlayerStore? = null
         private set
     val awake = mutableListOf<Boolean>()
+    val subtitleBrightness = mutableListOf<Int>()
 
     override val engine: PlayerEngine = object : PlayerEngine by scripted {
         override fun release() {
@@ -144,10 +151,17 @@ internal class FakePlatformPlayback(
 
     override val hardwareDecoder = HardwareDecoder.WINDOWS
 
+    /** Where the OS's media controls send what is asked of them; null while hidden. */
+    var systemControls: MediaCommandHandler? = null
+        private set
+
     override val mediaControls = object : MediaControlsHost {
-        override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) = Unit
+        override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) {
+            systemControls = commands
+        }
 
         override fun hide() {
+            systemControls = null
             log += "$number: controls hidden"
         }
     }
@@ -190,6 +204,10 @@ internal class FakePlatformPlayback(
 
     override fun keepDisplayAwake(awake: Boolean) {
         this.awake += awake
+    }
+
+    override fun setHdrSubtitleBrightness(percent: Int) {
+        subtitleBrightness += percent
     }
 
     override fun release() {

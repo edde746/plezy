@@ -2,7 +2,7 @@ import SwiftUI
 import PlezyKit
 
 /// What the Apple TV's panel shows, from the store's state: the open menu's card (`PlayerMenu.parent`: a delay and an
-/// audio setting's page belong to their track menu, More subtitles, its languages and the subtitle search to the
+/// audio setting's page belong to their track menu, the subtitle search to the
 /// subtitles, an option's page to the options, and here the watch-together room panel too); nil while no menu is open.
 /// The chapters and the queue are the tabs of the panel across the bottom, as AVKit's info panel has them; each other
 /// menu opens a card of its own above its button.
@@ -21,7 +21,7 @@ enum PlayerPanelTab: Hashable {
         case .queue: self = .queue
         case nil: return nil
         // The options, and the room panel, a page of the Options tab on Apple TV.
-        case .options, .speed, .customSpeed, .subtitleDelay, .audioDelay, .moreSubtitles, .subtitleLanguage, .videoFit, .zoom,
+        case .options, .speed, .customSpeed, .subtitleDelay, .audioDelay, .videoFit, .zoom,
              .shaders, .sleepTimer, .watchTogether, .versions, .fileInfo, .dolbyVisionConversion, .httpStatus:
             self = .options
         }
@@ -121,6 +121,41 @@ struct PlayerStillWatchingCard: View {
         .accessibilityValue(stillWatching.countdown)
         .accessibilityIdentifier("player.stillWatching")
         .announcing(T.shared.player.stillWatching.title)
+    }
+}
+
+/// The session's question (`PlayerUiState.choice`: where to join a live programme) in the still-watching card's look and
+/// place: its title, then its options one above the other, as their texts are long. The first takes focus on tvOS and
+/// Return elsewhere.
+struct PlayerChoiceCard: View {
+    let choice: ChoiceState
+    let store: PlayerStore
+    let focus: FocusState<PlayerFocus?>.Binding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PlayerMetrics.cardSpacing) {
+            Text(choice.title).font(PlayerMetrics.cardTitleFont).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: PlayerMetrics.cardButtonSpacing) {
+                ForEach(Array(choice.options.enumerated()), id: \.offset) { index, option in
+                    Button { store.dispatch(command: option.command) } label: {
+                        Text(option.label).minimumScaleFactor(0.75).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(CountdownButtonStyle(progress: nil))
+                    .focused(focus, equals: .choice(index))
+                    #if !os(tvOS)
+                    .keyboardShortcut(index == 0 ? .defaultAction : nil)
+                    #endif
+                    .accessibilityIdentifier("player.choice.\(index)")
+                }
+            }
+            .padding(.top, PlayerMetrics.cardSpacing)
+        }
+        .padding(PlayerMetrics.cardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .playerGlass(in: RoundedRectangle(cornerRadius: PlayerMetrics.cardRadius, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("player.choice")
+        .announcing(choice.title)
     }
 }
 

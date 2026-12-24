@@ -9,6 +9,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PARTIAL
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.QUEUED
 import com.edde746.plezy.downloads.DownloadProgress
+import com.edde746.plezy.downloads.determineDownloadAggregateStatus
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -119,6 +120,12 @@ class DownloadTreeTest {
     }
 
     @Test
+    fun finishedNextToFailedAggregatesToPartial() {
+        assertEquals(PARTIAL, determineDownloadAggregateStatus(listOf(FAILED, COMPLETED)))
+        assertEquals(PARTIAL, determineDownloadAggregateStatus(listOf(PARTIAL, FAILED)))
+    }
+
+    @Test
     fun aPartialChildKeepsTheContainerPartial() {
         assertEquals(PARTIAL, determineDownloadAggregateStatus(listOf(PARTIAL)))
         assertEquals(PARTIAL, determineDownloadAggregateStatus(listOf(COMPLETED, PARTIAL)))
@@ -129,7 +136,7 @@ class DownloadTreeTest {
         assertEquals(DOWNLOADING, determineDownloadAggregateStatus(listOf(COMPLETED, DOWNLOADING, CANCELLED)))
         assertEquals(QUEUED, determineDownloadAggregateStatus(listOf(CANCELLED, QUEUED)))
         assertEquals(PAUSED, determineDownloadAggregateStatus(listOf(COMPLETED, PAUSED)))
-        assertEquals(FAILED, determineDownloadAggregateStatus(listOf(FAILED, COMPLETED)))
+        assertEquals(FAILED, determineDownloadAggregateStatus(listOf(FAILED, CANCELLED)))
         assertEquals(COMPLETED, determineDownloadAggregateStatus(listOf(COMPLETED)))
         assertEquals(QUEUED, determineDownloadAggregateStatus(emptyList()))
     }
@@ -161,6 +168,27 @@ class DownloadTreeTest {
     }
 
     @Test
+    fun aShowCountsAndAveragesItsEpisodesNotItsSeasons() {
+        val downloads = mapOf(
+            "srv:s2e1" to DownloadProgress("srv:s2e1", COMPLETED, progress = 100),
+            "srv:s1e2" to DownloadProgress("srv:s1e2", QUEUED),
+            "srv:s1e1" to DownloadProgress("srv:s1e1", DOWNLOADING, progress = 50),
+        )
+        val show = buildDownloadTree(downloads, episodes).single()
+
+        assertEquals("1/3 episodes", show.summary)
+        assertEquals(0.5, show.progress)
+        assertEquals(listOf("0/2 episodes", "1/1 episode"), show.children.map { it.summary })
+    }
+
+    @Test
+    fun anAlbumCountsItsCompletedTracks() {
+        val tracks = listOf(COMPLETED, QUEUED).mapIndexed { i, status -> DownloadTreeNode("t$i", "Track", DownloadNodeType.TRACK, status) }
+
+        assertEquals("1/2 completed", DownloadTreeNode("album", "Album", DownloadNodeType.ALBUM, QUEUED, children = tracks).summary)
+    }
+
+    @Test
     fun retryAllRetriesAShowsFailedEpisodesInEpisodeOrderWhileAnotherStillDownloads() {
         val show = showRow(mapOf("srv:s2e1" to FAILED, "srv:s1e2" to FAILED, "srv:s1e1" to DOWNLOADING))
 
@@ -185,6 +213,17 @@ class DownloadTreeTest {
         assertEquals(listOf(DownloadRowAction.PAUSE_ALL, DownloadRowAction.DELETE_ALL), downloadRowActions(show(QUEUED)))
         assertEquals(listOf(DownloadRowAction.RESUME_ALL, DownloadRowAction.DELETE_ALL), downloadRowActions(show(PAUSED)))
         assertEquals(listOf(DownloadRowAction.DELETE_ALL), downloadRowActions(show(COMPLETED)))
+    }
+
+    @Test
+    fun aDownloadWaitingForItsServerPausesCancelsAndRetries() {
+        val waiting = DownloadProgress("srv:s1e1", QUEUED, progress = 40, waitingForServer = true)
+        val show = buildDownloadTree(mapOf("srv:s1e1" to waiting), episodes).single()
+
+        assertEquals(QUEUED, show.effectiveStatus)
+        assertEquals(listOf(DownloadRowAction.PAUSE_ALL, DownloadRowAction.RETRY_ALL, DownloadRowAction.DELETE_ALL), downloadRowActions(show))
+        val episode = show.children.single().children.single()
+        assertEquals(listOf(DownloadRowAction.PAUSE, DownloadRowAction.CANCEL, DownloadRowAction.RETRY), downloadRowActions(episode))
     }
 
     @Test

@@ -21,6 +21,7 @@ class AppSetting<T>(
     serializer: KSerializer<T>,
     normalize: (T) -> T = { it },
     val policy: SettingPolicy = SettingPolicy.NONE,
+    override val bounds: ClosedFloatingPointRange<Double>? = null,
 ) : DeviceSetting<T>(key, default, serializer) {
     private val normalizeValue = normalize
 

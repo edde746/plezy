@@ -1,13 +1,11 @@
 package com.edde746.plezy.catalog.trakt
 
 import com.edde746.plezy.catalog.body
-import com.edde746.plezy.catalog.fields
-import com.edde746.plezy.catalog.obj
 import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.requireFound
 import dev.edde746.trackers.ApiBody
 import dev.edde746.trackers.ApiResponse
 import dev.edde746.trackers.TrackerApiClient
-import dev.edde746.trackers.TrackerException
 import dev.edde746.trackers.TrackerService
 import io.ktor.http.encodeURLParameter
 import kotlinx.serialization.json.JsonObject
@@ -83,14 +81,10 @@ internal class TraktCatalogClient(private val api: TrackerApiClient) {
     }
 
     /**
-     * Body: `{"movies":[{"ids":{...}}],"shows":[{"ids":{...}}]}`. Trakt answers an add listing under `not_found` what
-     * it doesn't know, which fails the add.
+     * Body: `{"movies":[{"ids":{...}}],"shows":[{"ids":{...}}]}`. A title Trakt doesn't know fails the add.
      */
     suspend fun addToWatchlist(body: JsonObject) {
-        val notFound = api.post("/sync/watchlist", ApiBody.json(body)).fields["not_found"].obj
-        if (notFound != null && (notFound["movies"].objects.isNotEmpty() || notFound["shows"].objects.isNotEmpty())) {
-            throw TrackerException.Unsupported(TrackerService.TRAKT, "watchlist add of a title Trakt doesn't know")
-        }
+        api.post("/sync/watchlist", ApiBody.json(body)).requireFound(TrackerService.TRAKT)
     }
 
     suspend fun removeFromWatchlist(body: JsonObject) {

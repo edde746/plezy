@@ -1,7 +1,6 @@
 package com.edde746.plezy.playback.tracks
 
 import com.edde746.plezy.backend.PlaybackSubtitleSidecar
-import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.model.MediaAudioTrack
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaServerUserProfile
@@ -39,8 +38,8 @@ data class PlaybackSubtitleSelection(
     val isOff: Boolean get() = primaryTrack.id == NativeSubtitleTrack.OFF.id
 
     /** The files the player attaches at open, selected or not: the preloaded ones, the primary's, the second's; once each. */
-    val sidecarsAtOpen: List<SubtitleSidecar>
-        get() = (preloadedSidecars.map { it.track } + listOfNotNull(primarySidecar?.track, secondarySidecar?.track)).distinct()
+    val sidecarsAtOpen: List<PlaybackSubtitleSidecar>
+        get() = (preloadedSidecars + listOfNotNull(primarySidecar, secondarySidecar)).distinctBy { it.track }
 
     companion object {
         fun off(
@@ -164,19 +163,19 @@ object PlaybackSubtitleResolver {
     /**
      * Whether a subtitle change must go back to the server instead of to the running player; only ever on a transcode.
      * Something burned in now (a source row without a sidecar) needs a new negotiation whatever the target, since
-     * burned pixels are no track to hide; and a target that is neither off nor an external file arrives only with a new
-     * negotiation: burned in (Plex, bitmaps), or as a file the server extracts (Jellyfin and Emby text).
+     * burned pixels are no track to hide; and a target that is neither off nor delivered as a sidecar arrives only
+     * with a new negotiation (burned in: Plex embedded tracks, bitmaps).
      */
     fun burnRequiresRenegotiation(
         isTranscoding: Boolean,
         currentSourceStreamId: Int?,
         currentSelectionHasSidecar: Boolean,
         targetIsOff: Boolean,
-        targetIsExternalFile: Boolean,
+        targetHasSidecar: Boolean,
     ): Boolean {
         if (!isTranscoding) return false
         if (currentSourceStreamId != null && !currentSelectionHasSidecar) return true
-        return !targetIsOff && !targetIsExternalFile
+        return !targetIsOff && !targetHasSidecar
     }
 
     /** The stable reference of the viewer's pick of row [sourceStreamId], without a sidecar URL that may go stale. */
@@ -202,23 +201,19 @@ object PlaybackSubtitleResolver {
     }
 
     /**
-     * The player track for row [source]. A resolved sidecar matches a container track by container position, else the
-     * external track whose URI holds the row's key, else the selected external track when the row is the current
-     * choice. Rows without a sidecar match by metadata.
+     * The player track for row [source]. A sidecar (its file at [sidecarUrl]) matches the external track whose URI
+     * holds the row's key, else the selected external track when the row is the current choice and that track's file,
+     * if known, is the sidecar's. Rows without a sidecar match by metadata.
      */
     fun nativeTrackForSource(
         source: MediaSubtitleTrack,
         nativeTracks: List<NativeSubtitleTrack>,
         allSourceTracks: List<MediaSubtitleTrack>,
-        isResolvedSidecar: Boolean,
-        isContainerSidecar: Boolean,
+        sidecarUrl: String?,
         currentSourceStreamId: Int? = null,
         selectedNativeTrack: NativeSubtitleTrack? = null,
     ): NativeSubtitleTrack? {
-        if (!isResolvedSidecar) return findNativeTrackForSourceSubtitle(source, nativeTracks, allSourceTracks)
-        if (isContainerSidecar) {
-            return findNativeTrackForSourceSubtitle(source, nativeTracks.filter { it.isContainer }, allSourceTracks)
-        }
+        if (sidecarUrl == null) return findNativeTrackForSourceSubtitle(source, nativeTracks, allSourceTracks)
         val key = source.key
         if (!key.isNullOrEmpty()) {
             nativeTracks.firstOrNull { it.isExternal && it.uri?.contains(key) == true }?.let { return it }
@@ -226,7 +221,8 @@ object PlaybackSubtitleResolver {
         if (currentSourceStreamId == source.id &&
             selectedNativeTrack != null &&
             selectedNativeTrack.id != NativeSubtitleTrack.OFF.id &&
-            selectedNativeTrack.isExternal
+            selectedNativeTrack.isExternal &&
+            (selectedNativeTrack.uri == null || selectedNativeTrack.uri == sidecarUrl)
         ) {
             return selectedNativeTrack
         }

@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Mostrar temporada e episódio nos cartões de episódio",
     "showSeasonPostersOnTabs": "Mostrar Pôsteres de Temporada nas Abas",
     "showSeasonPostersOnTabsDescription": "Mostrar o pôster de cada temporada acima da aba",
-    "tvFullCardLayout": "Cartões TV completos",
-    "tvFullCardLayoutDescription": "Usar cartões de TV só com imagem e nomes dos atores sobrepostos",
     "visualEffects": "Efeitos visuais",
     "visualEffectsAuto": "Automático",
     "visualEffectsAutoDescription": "Reduzir os efeitos automaticamente em dispositivos de baixo consumo",
@@ -945,6 +943,8 @@
     "positionBottom": "Inferior",
     "useMargins": "Usar margens",
     "useMarginsDescription": "Permitir legendas de texto fora da imagem do vídeo",
+    "hdrBrightness": "Brilho das legendas em HDR",
+    "hdrBrightnessDescription": "Atenua as legendas que parecem brilhantes demais sobre vídeo HDR",
     "bold": "Negrito",
     "italic": "Itálico",
     "renderResolution": "Resolução de renderização",
@@ -1460,6 +1460,7 @@
     "addedToWatchlist": "Adicionado à lista de interesses",
     "removedFromWatchlist": "Removido da lista de interesses",
     "watchlistUpdateFailed": "Não foi possível atualizar a lista para assistir",
+    "alreadyOnList": "Já está na sua lista",
     "watchlistNoMatch": "Não foi possível associar este item a uma lista de interesses",
     "watchlistLookupFailed": "Não foi possível verificar suas listas para assistir. Verifique sua conexão e tente novamente.",
     "notInLibrary": "Não está na sua biblioteca",
@@ -1677,8 +1678,6 @@
     "live": "AO VIVO",
     "premiereBadge": "NOVO",
     "endedBadge": "ENCERRADO",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Recarregar Guia",
     "searchGuide": "Buscar no guia",
     "searchHint": "Buscar canais e programas",
@@ -2195,6 +2194,10 @@
     "unknownSeason": "Temporada desconhecida",
     "unknownAlbum": "Álbum desconhecido",
     "completedOfTotal": "${completed}/${total} concluídos",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} episódio",
+      "other": "${completed}/${n} episódios"
+    },
     "errorFileNotFound": "Arquivo não encontrado (404)",
     "errorDownloadNotAllowed": "Download não permitido pelo servidor (403)",
     "errorDownloadFailed": "Falha no download",
@@ -2619,8 +2622,7 @@
     "live": {
       "badge": "AO VIVO",
       "atEdge": "Ao vivo",
-      "behind": "Ao vivo · ${time} atrás",
-      "goToLive": "Ir para o ao vivo"
+      "behind": "Ao vivo · ${time} atrás"
     },
     "nextEpisode": "Próximo episódio",
     "previousEpisode": "Episódio anterior",
@@ -2648,14 +2650,11 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Silenciado",
-      "mute": "Silenciar",
-      "unmute": "Reativar som"
+      "muted": "Silenciado"
     },
     "menu": {
       "audio": "Áudio",
       "subtitles": "Legendas",
-      "moreSubtitles": "Mais legendas",
       "reset": "Redefinir",
       "subtitleDelayEarlier": "Atraso das legendas: adiantar",
       "subtitleDelayLater": "Atraso das legendas: atrasar",
@@ -2673,7 +2672,6 @@
       "second": "Segunda legenda",
       "showAsSecond": "Mostrar como segunda legenda",
       "removeSecond": "Remover segunda legenda",
-      "otherLanguage": "Outro",
       "mono": "Mono",
       "stereo": "Estéreo",
       "channels": {
@@ -2882,18 +2880,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Voltar",
-    "retry": "Tentar novamente",
-    "close": "Fechar",
     "dismiss": "Dispensar",
     "qrFailed": "Este link não pode ser mostrado como código QR.",
     "player": {
       "close": "Fechar reprodutor",
-      "fullscreen": "Tela cheia",
-      "exitFullscreen": "Sair da tela cheia",
       "rewind": "Retroceder",
-      "fastForward": "Avançar rápido",
-      "pictureInPicture": "Picture-in-picture"
+      "fastForward": "Avançar rápido"
     },
     "menu": {
       "playback": "Reprodução",

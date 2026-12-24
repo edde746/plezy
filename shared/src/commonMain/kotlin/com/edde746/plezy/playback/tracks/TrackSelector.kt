@@ -133,7 +133,7 @@ class TrackSelector(
 
     /**
      * The player track for subtitle reference [preferred]. A `source:` reference tries its file's URI first (a unique
-     * non-container hit is the same file), then the row's own match; any other reference its URI, then
+     * hit is the same file), then the row's own match; any other reference its URI, then
      * [findBestSubtitleTrackMatch].
      */
     fun findBestSubtitleMatch(tracks: List<NativeSubtitleTrack>, preferred: NativeSubtitleTrack): NativeSubtitleTrack? {
@@ -141,7 +141,7 @@ class TrackSelector(
         if (preferred.id.startsWith("source:")) {
             val uri = preferred.uri
             if (!uri.isNullOrEmpty()) {
-                tracks.filter { it.uri == uri && !it.isContainer }.singleOrNull()?.let { return it }
+                tracks.filter { it.uri == uri }.singleOrNull()?.let { return it }
             }
             val sourceTrack = sourceSubtitleTrack(preferred.id) ?: return null
             return findNativeTrackForSourceSubtitle(sourceTrack, tracks, sourceInfo?.subtitleTracks)
@@ -301,8 +301,8 @@ class TrackSelector(
 
     /**
      * Waits for [player]'s tracks (up to 10 s, unless nothing can arrive: a burned-in primary with no second subtitle
-     * wanted), then applies audio, subtitle, second subtitle and [defaultPlaybackSpeed] in that order, reporting each
-     * player command to [onMutationDispatched] as it starts (completed once it ended). A pick of the
+     * wanted), then applies audio, subtitle and second subtitle in that order, reporting each player
+     * command to [onMutationDispatched] as it starts (completed once it ended). A pick of the
      * viewer's carried choice ([TrackSelectionPriority.NAVIGATION]) is reported to
      * [onAudioTrackChanged]/[onSubtitleTrackChanged]. Returns whether every step ran while [isActive] and the player
      * lived.
@@ -312,7 +312,6 @@ class TrackSelector(
         preferredAudioTrack: NativeAudioTrack? = null,
         preferredSubtitle: PreferredSubtitle? = null,
         preferredSecondarySubtitle: PreferredSubtitle? = null,
-        defaultPlaybackSpeed: Double? = null,
         onAudioTrackChanged: (suspend (NativeAudioTrack) -> Unit)? = null,
         onSubtitleTrackChanged: (suspend (NativeSubtitleTrack) -> Unit)? = null,
         isActive: () -> Boolean = { true },
@@ -362,7 +361,6 @@ class TrackSelector(
 
         if (preferredSecondarySubtitle != null &&
             preferredSecondarySubtitle != PreferredSubtitle.Off &&
-            player.supportsSecondarySubtitles &&
             realSubtitles.isNotEmpty()
         ) {
             val secondary = secondarySubtitleMatch(realSubtitles, preferredSecondarySubtitle)
@@ -371,13 +369,6 @@ class TrackSelector(
                 dispatch(onMutationDispatched) { player.selectSecondarySubtitleTrack(secondary) }
                 if (!canMutate()) return false
             }
-        }
-
-        // Compared with the live rate, not 1.0: an in-place reload keeps the previous item's rate.
-        if (defaultPlaybackSpeed != null && defaultPlaybackSpeed != player.rate) {
-            if (!canMutate()) return false
-            dispatch(onMutationDispatched) { player.setRate(defaultPlaybackSpeed) }
-            if (!canMutate()) return false
         }
         return true
     }

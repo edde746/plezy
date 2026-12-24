@@ -66,13 +66,13 @@ struct AppCommands: Commands {
                 .disabled(!seeks)
             Divider()
             #if os(macOS)
-            Button(player?.fullscreen == true ? T.shared.nav.player.exitFullscreen : T.shared.nav.player.fullscreen) {
+            Button(player?.fullscreen == true ? T.shared.videoControls.exitFullscreenButton : T.shared.videoControls.fullscreenButton) {
                 player?.press(.f)
             }
             .keyboardShortcut(playerKey("f", player != nil))
             .disabled(player == nil)
             #endif
-            Toggle(T.shared.nav.player.pictureInPicture, isOn: Binding(
+            Toggle(T.shared.videoControls.pipButton, isOn: Binding(
                 get: { player?.pictureInPictureActive == true },
                 set: { _ in player?.pictureInPicture.toggle() }
             ))

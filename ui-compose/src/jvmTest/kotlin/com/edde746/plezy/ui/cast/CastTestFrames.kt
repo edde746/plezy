@@ -10,7 +10,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.cast.CastDevice
@@ -24,6 +23,7 @@ import com.edde746.plezy.presentation.cast.CastSenderUiState
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.theme.LocalAppearance
@@ -36,11 +36,7 @@ import com.edde746.plezy.ui.theme.PlezyTheme
 @Composable
 internal fun CastFrame(formFactor: FormFactor, back: DirectNavigationEventInput? = null, content: @Composable () -> Unit) {
     val dispatcher = remember { NavigationEventDispatcher().also { dispatcher -> back?.let(dispatcher::addInput) } }
-    val owner = remember {
-        object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher
-        }
-    }
+    val owner = remember { backOwner(dispatcher) }
     val size = when (formFactor) {
         FormFactor.HANDHELD -> DpSize(400.dp, 800.dp)
         FormFactor.TV -> DpSize(960.dp, 540.dp)

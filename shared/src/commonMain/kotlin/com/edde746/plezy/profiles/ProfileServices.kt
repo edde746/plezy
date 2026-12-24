@@ -24,9 +24,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -141,6 +144,9 @@ class ProfileServices(
     val profiles: StateFlow<List<Profile>> get() = provider.profiles
 
     val active: StateFlow<Profile?> get() = provider.active
+
+    /** The active profile's id, now and as another becomes active. */
+    val activeId: Flow<String?> get() = active.map { it?.id }.distinctUntilChanged()
 
     /** True once [profiles] and [active] were read. */
     val hydrated: StateFlow<Boolean> get() = provider.hydrated

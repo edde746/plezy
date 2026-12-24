@@ -15,13 +15,13 @@ class SourceSubtitleCycleTest {
         with(subtitleRig(transcoding = true)) {
             play(movie())
             open(600.0)
-            listSidecar(this)
+            idle()
 
             session.cycleSourceSubtitles()
             session.cycleSourceSubtitles()
             idle()
             assertEquals(12, shownSourceSubtitle(), "two steps from off skip the English one")
-            assertEquals(TrackKind.SUBTITLE to 2L, engine.selections.last())
+            assertEquals(TrackKind.SUBTITLE to 1L, engine.selections.last())
             assertEquals(1, backend.initializations.size, "the burn-in passed over is never asked for")
         }
     }

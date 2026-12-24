@@ -81,8 +81,7 @@ internal class CastPeers(private val secrets: SecretStore, private val key: Stri
          * the receiver (which announces it) and the sender (which leaves it out of its picker) never make two.
          */
         suspend fun installId(secrets: SecretStore): String = idLock.withLock {
-            secrets.get(ID)?.decodeToString() ?: CryptographyRandom.nextBytes(16)
-                .joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+            secrets.get(ID)?.decodeToString() ?: CryptographyRandom.nextBytes(16).toHexString()
                 .also { secrets.put(ID, it.encodeToByteArray()) }
         }
     }

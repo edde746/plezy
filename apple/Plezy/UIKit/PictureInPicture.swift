@@ -18,7 +18,7 @@ private let log = Logger(subsystem: "com.edde746.plezy", category: "player")
 /// -1003) with nothing to see, so the player's button stays disabled until the video is up, while a stream loads. It
 /// also stays disabled where AVKit doesn't support PiP at all (the iPhone simulators). The layer is read again when
 /// AVKit's answer changes, when the engine has shown a format (`videoShown`) and before a start; where the layer lags
-/// behind the video, a few times more, 100 ms apart. Nothing reads it while no video shows (a stream that loads, fails
+/// behind the video, a few times more, 50 ms apart. Nothing reads it while no video shows (a stream that loads, fails
 /// or has no video). AVKit's controller itself is set up once the video's first frame has shown (`setUp`, from
 /// `PlayerScreen`), not in the frames that bring the player up.
 ///
@@ -287,7 +287,7 @@ final class PictureInPicture: NSObject {
     }
 
     /// Reads again whether PiP can start; a change is logged with what made it. While AVKit says PiP is possible, the
-    /// engine has shown the video and the layer isn't ready yet, it reads again in 100 ms, while rechecks are left.
+    /// engine has shown the video and the layer isn't ready yet, it reads again in 50 ms, while rechecks are left.
     private func update() {
         guard let controller else { return }
         let system = controller.isPictureInPicturePossible

@@ -29,7 +29,6 @@ import com.edde746.plezy.model.WatchedRule
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** Items a hub preview asks for. */
@@ -38,7 +37,7 @@ const val DEFAULT_HUB_PREVIEW_LIMIT: Int = 20
 /** People [MediaBackend.searchPeople] returns by default. */
 const val DEFAULT_PEOPLE_SEARCH_LIMIT: Int = 20
 
-/** How old a cached full-detail row may be to start playback without a round trip. */
+/** How old a cached full-detail row may be to start playback, or to give an item's external ids, without a round trip. */
 val PLAYBACK_METADATA_CACHE_FRESHNESS: Duration = 5.minutes
 
 /**
@@ -119,16 +118,10 @@ interface MediaBackend {
      */
     val cacheServerId: String get() = serverId.value
 
-    /** Cache-only mode: reads serve cached rows and never touch the network. */
-    var isOfflineMode: Boolean
-
     val cache: BackendCache
 
     /** Releases HTTP resources and long-lived state. Idempotent. */
     fun close()
-
-    /** Lets in-flight requests finish for up to [drainTimeout], then [close]s. */
-    suspend fun closeGracefully(drainTimeout: Duration = 2.seconds) = close()
 
     /** A fresh library-change channel the caller owns, or null when the backend has none. */
     fun createLibraryEventChannel(): LibraryEventChannel? = null
@@ -136,16 +129,13 @@ interface MediaBackend {
     /** An auth-required lightweight probe. Never throws: 401 → AUTH_ERROR, 403 → ACCESS_DENIED, else failures OFFLINE. */
     suspend fun checkHealth(): HealthStatus
 
-    /** The server's own unique id; null when the probe fails. */
-    suspend fun getMachineIdentifier(): String?
-
     /** Headers the player sends with direct-play URLs. */
     val streamHeaders: Map<String, String>
 
     /**
      * [url], one of this server's media URLs with its credentials taken off (`withoutCredentials`), with this client's
      * access token added back, on the endpoint the client uses now where the server has several: a download's request
-     * as it is sent, each attempt.
+     * as it is sent, each attempt. A URL on none of the server's addresses comes back as it is, without the token.
      */
     fun authorizeDownloadUrl(url: String): String
 
@@ -160,7 +150,8 @@ interface MediaBackend {
 
     // Libraries and browse.
 
-    suspend fun fetchLibraries(): List<MediaLibrary>
+    /** The server's libraries. Plex keeps the list it connected with and asks the server again only with [refresh]. */
+    suspend fun fetchLibraries(refresh: Boolean = false): List<MediaLibrary>
 
     /** One page of a library ([LibraryQuery.offset], [LibraryQuery.limit]). [libraryKind] disambiguates a Jellyfin shows library. */
     suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind? = null): LibraryPage<MediaItem>
@@ -216,6 +207,12 @@ interface MediaBackend {
     suspend fun fetchExternalIds(itemId: String): ExternalIds
 
     /**
+     * [fetchExternalIds] of each of [itemIds], asked together in as few requests as the server allows, best effort: an
+     * item whose read failed is left out (and read again when next asked).
+     */
+    suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds>
+
+    /**
      * Every library movie or show verified against [ids], never truncated. Null: this backend can't run the query
      * (or the kind is unsupported). Empty: it ran and found nothing. [season] gates on its agreed season only.
      */
@@ -268,8 +265,7 @@ interface MediaBackend {
         diagnostics: HubFetchDiagnostics? = null,
     ): List<MediaHub>
 
-    suspend fun fetchMoreHubItems(hubId: String, limit: Int? = null): List<MediaItem>
-
+    /** A page of everything in a hub (View All); the next one starts [LibraryPage.rowCount] rows on. */
     suspend fun fetchMoreHubItemsPage(hubId: String, start: Int? = null, size: Int? = null): LibraryPage<MediaItem>
 
     // Search.
@@ -313,6 +309,7 @@ interface MediaBackend {
         itemId: String,
         position: Duration,
         duration: Duration? = null,
+        isPaused: Boolean = false,
         playSessionId: String? = null,
         playMethod: String? = null,
         liveStreamId: String? = null,
@@ -383,9 +380,6 @@ interface MediaBackend {
     ): ExternalPlaybackTarget?
 
     // Music.
-
-    /** Newest first. */
-    suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem>
 
     suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup>
 

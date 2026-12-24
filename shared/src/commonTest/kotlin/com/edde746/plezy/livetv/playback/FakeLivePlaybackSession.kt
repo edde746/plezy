@@ -19,7 +19,6 @@ class FakeLivePlaybackSession(
     override val program: LiveProgramInfo = LiveProgramInfo(durationMs = 999),
     override val backgroundPolicy: LiveTvBackgroundPolicy = LiveTvBackgroundPolicy.RETAIN_SESSION,
     override val subtitleTracks: List<MediaSubtitleTrack> = emptyList(),
-    override val canTimeShift: Boolean = captureBuffer != null,
     /** Called as each heartbeat is sent, before it answers. */
     private val onReport: (LiveTimelineState) -> Unit = {},
 ) : LiveTvPlaybackSession {

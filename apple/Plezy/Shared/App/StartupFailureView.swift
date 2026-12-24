@@ -54,7 +54,7 @@ struct StartupFailureView: View {
         ) {
             if fault == .unreadable { resetButton }
             Button(action: onRetry) {
-                Label(T.shared.nav.retry, systemImage: "arrow.clockwise")
+                Label(T.shared.common.retry, systemImage: "arrow.clockwise")
             }
             .buttonProminence(fault == .unreadable ? .secondary : .primary)
             .disabled(resetting)
@@ -63,7 +63,7 @@ struct StartupFailureView: View {
             if fault == .newer { resetButton }
             #if !os(tvOS)
             Button {
-                copy(failure.describe())
+                Pasteboard.copy(failure.describe())
             } label: {
                 Label(T.shared.startup.copyDetails, systemImage: "doc.on.doc")
             }
@@ -168,15 +168,4 @@ struct StartupFailureView: View {
             }
         }
     }
-
-    #if !os(tvOS)
-    private func copy(_ text: String) {
-        #if os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #else
-        UIPasteboard.general.string = text
-        #endif
-    }
-    #endif
 }

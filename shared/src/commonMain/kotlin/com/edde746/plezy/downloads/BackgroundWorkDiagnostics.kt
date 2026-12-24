@@ -16,8 +16,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
- * Why background downloads are expected to fail on this device. [id] is the reader's wire id; the order is how
- * actionable the remedy is, and [BackgroundWorkStatus.reasons] keeps the order the reader reports.
+ * Why background downloads are expected to fail on this device. [id] names it in log uploads; the order of
+ * [BackgroundWorkStatus.reasons] is the reader's, the most actionable first.
  */
 enum class BackgroundWorkReason(val id: String) {
     /** The per-app "Restricted" background usage (Samsung's sleeping apps land here too). */
@@ -40,11 +40,6 @@ enum class BackgroundWorkReason(val id: String) {
      * (OEMs that stop background work while reporting a clean bucket).
      */
     OEM_UNKNOWN("oem_unknown"),
-    ;
-
-    companion object {
-        fun fromId(id: String): BackgroundWorkReason? = entries.firstOrNull { it.id == id }
-    }
 }
 
 /** How bad the detected restrictions are. */
@@ -59,12 +54,8 @@ enum class BackgroundWorkVerdict {
     BLOCKED,
 }
 
-/** The system settings screen a remedy opens; [id] is the reader's wire id. */
-enum class BackgroundSettingsTarget(val id: String) {
-    APP_DETAILS("app_details"),
-    APP_NOTIFICATIONS("app_notifications"),
-    NOTIFICATION_CHANNEL("notification_channel"),
-}
+/** The system settings screen a remedy opens. */
+enum class BackgroundSettingsTarget { APP_DETAILS, APP_NOTIFICATIONS, NOTIFICATION_CHANNEL }
 
 /**
  * One probe's result. [probed] is false before the first probe lands (and on every platform without a reader), so
@@ -207,12 +198,8 @@ class DownloadStallDetector(
 
 /** The OS side of [BackgroundWorkDiagnosticsService]: Android's reader of its background-work signals. */
 interface BackgroundWorkProbe {
-    /**
-     * The OS's signals: `verdict` (`ok`, `degraded`, `blocked`), `reasons` (reason ids, most actionable first),
-     * `standbyBucket` (Int) and `ignoringBatteryOptimizations` (Boolean), plus the raw signals; null when the OS gave
-     * no answer. Throws [UnsupportedOperationException] when this build has no reader.
-     */
-    suspend fun backgroundWorkSignals(): Map<String, Any?>?
+    /** What the OS says now, [BackgroundWorkStatus.probed]; never [BackgroundWorkReason.OEM_UNKNOWN], the service's own conclusion. */
+    suspend fun backgroundWorkStatus(): BackgroundWorkStatus
 
     /** Opens the settings screen [target] names; false when the device has none. */
     suspend fun openBackgroundSettings(target: BackgroundSettingsTarget): Boolean
@@ -223,22 +210,24 @@ interface BackgroundWorkProbe {
  * ([DownloadStallDetector], scored on each return to the foreground while an activity source is bound).
  *
  * Every failure resolves to [BackgroundWorkVerdict.OK]: a warning that can't be substantiated trains users to ignore
- * the ones that can. [isSupported] is Android phones and tablets: TV boxes run on mains power, and mobile battery and
- * data restrictions there are noise.
+ * the ones that can.
  *
+ * @param probe null where there is nothing to read: it is set on Android phones and tablets. TV boxes run on mains power,
+ *   and mobile battery and data restrictions there are noise.
  * @param foreground whether the app is in the foreground; its changes after [bindActivitySource] arm and score the
  *   stall detector.
  * @param networkProbe whether the network and the download policy allow downloads now; an unknown answer is false.
  */
 class BackgroundWorkDiagnosticsService(
-    private val probe: BackgroundWorkProbe,
-    val isSupported: Boolean,
+    private val probe: BackgroundWorkProbe?,
     private val foreground: StateFlow<Boolean>,
     private val networkProbe: suspend () -> Boolean,
     private val scope: CoroutineScope,
     private val stallDetector: DownloadStallDetector = DownloadStallDetector(),
     private val clock: Clock = Clock.System,
 ) {
+    val isSupported: Boolean get() = probe != null
+
     private val mutableStatus = MutableStateFlow(BackgroundWorkStatus())
 
     /** The current status; it changes only when the verdict, reasons or signals do. */
@@ -248,7 +237,6 @@ class BackgroundWorkDiagnosticsService(
     private var activitySource: (() -> DownloadActivitySnapshot)? = null
     private var inFlightRefresh: CompletableDeferred<Unit>? = null
     private var observing: Job? = null
-    private var probeMissing = false
     private var closed = false
 
     /** Lets the download layer publish its aggregate activity, and probes for the cold start. */
@@ -267,7 +255,7 @@ class BackgroundWorkDiagnosticsService(
 
     /** Probes the OS again; concurrent calls share one probe. */
     suspend fun refresh(): BackgroundWorkStatus {
-        if (!isSupported || probeMissing || closed) return status.value
+        if (probe == null || closed) return status.value
         inFlightRefresh?.let {
             it.await()
             return status.value
@@ -275,7 +263,7 @@ class BackgroundWorkDiagnosticsService(
         val done = CompletableDeferred<Unit>()
         inFlightRefresh = done
         try {
-            probeNow()
+            probeNow(probe)
         } finally {
             if (inFlightRefresh === done) inFlightRefresh = null
             done.complete(Unit)
@@ -283,42 +271,18 @@ class BackgroundWorkDiagnosticsService(
         return status.value
     }
 
-    private suspend fun probeNow() {
-        val raw = try {
-            probe.backgroundWorkSignals()
+    private suspend fun probeNow(probe: BackgroundWorkProbe) {
+        val probed = try {
+            probe.backgroundWorkStatus()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: UnsupportedOperationException) {
-            // A build without the reader: never warn on a signal that couldn't be read, and stop asking.
-            probeMissing = true
-            return
         } catch (e: Exception) {
             Log.d(TAG, e) { "Background work probe failed" }
             return
         }
-        if (closed || raw == null) return
-        lastProbedStatus = parse(raw)
+        if (closed) return
+        lastProbedStatus = probed
         applyCurrentStatus()
-    }
-
-    private fun parse(raw: Map<String, Any?>): BackgroundWorkStatus {
-        val verdict = when (raw["verdict"]) {
-            "blocked" -> BackgroundWorkVerdict.BLOCKED
-            "degraded" -> BackgroundWorkVerdict.DEGRADED
-            else -> BackgroundWorkVerdict.OK
-        }
-        // oem_unknown is this service's own conclusion, never the reader's.
-        val reasons = (raw["reasons"] as? List<*>).orEmpty()
-            .mapNotNull { (it as? String)?.let(BackgroundWorkReason::fromId) }
-            .filter { it != BackgroundWorkReason.OEM_UNKNOWN }
-        return BackgroundWorkStatus(
-            // A verdict without a reason this build knows can't be explained to the user, so it doesn't count.
-            verdict = if (reasons.isEmpty()) BackgroundWorkVerdict.OK else verdict,
-            reasons = reasons,
-            standbyBucket = raw["standbyBucket"] as? Int,
-            ignoringBatteryOptimizations = raw["ignoringBatteryOptimizations"] as? Boolean,
-            probed = true,
-        )
     }
 
     private fun applyCurrentStatus() {
@@ -335,7 +299,7 @@ class BackgroundWorkDiagnosticsService(
 
     /** Opens the settings screen [target] names; false when the device has none, so the caller can say so. */
     suspend fun openSettings(target: BackgroundSettingsTarget): Boolean {
-        if (!isSupported) return false
+        if (probe == null) return false
         return try {
             probe.openBackgroundSettings(target)
         } catch (e: CancellationException) {

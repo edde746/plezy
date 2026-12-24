@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "在單集卡片上顯示季和集編號",
     "showSeasonPostersOnTabs": "在索引標籤上顯示單季海報",
     "showSeasonPostersOnTabsDescription": "在每季標籤上方顯示該季海報",
-    "tvFullCardLayout": "完整 TV 卡片版面配置",
-    "tvFullCardLayoutDescription": "使用僅顯示圖片的 TV 卡片，並在圖片上疊加演員姓名",
     "visualEffects": "視覺效果",
     "visualEffectsAuto": "自動",
     "visualEffectsAutoDescription": "在效能較低的裝置上自動減少效果",
@@ -937,6 +935,8 @@
     "positionBottom": "底部",
     "useMargins": "使用邊距",
     "useMarginsDescription": "允許文字字幕顯示在影片畫面之外",
+    "hdrBrightness": "HDR 字幕亮度",
+    "hdrBrightnessDescription": "調暗在 HDR 影片上顯得過亮的字幕",
     "bold": "粗體",
     "italic": "斜體",
     "renderResolution": "渲染解析度",
@@ -1432,6 +1432,7 @@
     "addedToWatchlist": "已加入待看清單",
     "removedFromWatchlist": "已從待看清單移除",
     "watchlistUpdateFailed": "無法更新待看清單",
+    "alreadyOnList": "已在你的清單中",
     "watchlistNoMatch": "無法將此項目與待看清單配對",
     "watchlistLookupFailed": "無法檢查你的待看清單。請檢查網路連線後重試。",
     "notInLibrary": "不在您的媒體庫中",
@@ -1623,8 +1624,6 @@
     "live": "直播",
     "premiereBadge": "首播",
     "endedBadge": "已完結",
-    "durationHours": "${n}小時",
-    "durationMinutes": "${n}分鐘",
     "reloadGuide": "重新載入節目表指南",
     "searchGuide": "搜尋節目表",
     "searchHint": "搜尋頻道和節目",
@@ -2117,6 +2116,9 @@
     "unknownSeason": "未知季度",
     "unknownAlbum": "未知專輯",
     "completedOfTotal": "已完成 ${completed}/${total}",
+    "episodesOfTotal": {
+      "other": "${completed}/${n} 集"
+    },
     "errorFileNotFound": "找不到檔案（404）",
     "errorDownloadNotAllowed": "伺服器不允許下載（403）",
     "errorDownloadFailed": "下載失敗",
@@ -2535,8 +2537,7 @@
     "live": {
       "badge": "直播",
       "atEdge": "直播",
-      "behind": "直播 · 落後 ${time}",
-      "goToLive": "回到直播"
+      "behind": "直播 · 落後 ${time}"
     },
     "nextEpisode": "下一集",
     "previousEpisode": "上一集",
@@ -2564,14 +2565,11 @@
     "volume": {
       "title": "音量",
       "level": "${percent}%",
-      "muted": "已靜音",
-      "mute": "靜音",
-      "unmute": "取消靜音"
+      "muted": "已靜音"
     },
     "menu": {
       "audio": "音訊",
       "subtitles": "字幕",
-      "moreSubtitles": "更多字幕",
       "reset": "重設",
       "subtitleDelayEarlier": "字幕延遲：提前",
       "subtitleDelayLater": "字幕延遲：延後",
@@ -2589,7 +2587,6 @@
       "second": "第二字幕",
       "showAsSecond": "顯示為第二字幕",
       "removeSecond": "移除第二字幕",
-      "otherLanguage": "其他",
       "mono": "單聲道",
       "stereo": "立體聲",
       "channels": {
@@ -2790,18 +2787,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "返回",
-    "retry": "重試",
-    "close": "關閉",
     "dismiss": "關閉",
     "qrFailed": "此連結無法以 QR 碼顯示。",
     "player": {
       "close": "關閉播放器",
-      "fullscreen": "全螢幕",
-      "exitFullscreen": "退出全螢幕",
       "rewind": "倒轉",
-      "fastForward": "快轉",
-      "pictureInPicture": "子母畫面"
+      "fastForward": "快轉"
     },
     "menu": {
       "playback": "播放",

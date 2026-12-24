@@ -43,9 +43,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,7 +73,6 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
 import com.edde746.plezy.ui.theme.PlezyDimens
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * A titled, horizontally scrolling row of cards (a catalog on the Board, Continue Watching, a search result group):
@@ -104,9 +101,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
  *
  * @param title the row's heading (the catalog name, preformatted by the store).
  * @param action a trailing element in the heading ("See all").
- * @param onNearEnd the row's end came into view (its last [SHELF_LOAD_AHEAD] cards), or the items changed while it is in
- *   view: the row's next page, where it pages (the store ignores the call otherwise). After a page that fails, it comes
- *   again once the end leaves the view and comes back.
  * @param end an element after the last card (Home's See all card on a remote's UI).
  * @param header the row's heading in place of [title]'s ([title] still names the row).
  * @param contentPadding the cards' padding inside the row, in place of the screen's padding and the focus room.
@@ -122,7 +116,6 @@ fun <T> ShelfRow(
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
     action: (@Composable () -> Unit)? = null,
-    onNearEnd: (() -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
     contentPadding: PaddingValues? = null,
@@ -175,7 +168,7 @@ fun <T> ShelfRow(
             // centred on the heading's line, whatever its own height. A large font's line takes more than the room.
             val line = with(LocalDensity.current) { sectionTitleStyle().lineHeight.toDp() }
             Row(
-                Modifier.fillMaxWidth().heightIn(min = HeaderHeight).padding(horizontal = dimens.screenPadding),
+                Modifier.fillMaxWidth().heightIn(min = shelfHeadingHeight()).padding(horizontal = dimens.screenPadding),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 SectionTitle(title, Modifier.weight(1f))
@@ -244,14 +237,6 @@ fun <T> ShelfRow(
         }
     }
     DisposableEffect(focusHost) { onDispose { focusHost?.endHandOff(focus) } }
-    if (onNearEnd != null) {
-        val nearEnd by rememberUpdatedState(onNearEnd)
-        LaunchedEffect(state, items.size) {
-            snapshotFlow { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) >= items.size - SHELF_LOAD_AHEAD }
-                .distinctUntilChanged()
-                .collect { if (it) nearEnd() }
-        }
-    }
 }
 
 /**
@@ -345,6 +330,10 @@ fun sectionTitleStyle(): TextStyle {
     return MaterialTheme.typography.titleLarge.copy(fontSize = size, lineHeight = size * 1.3f, fontWeight = FontWeight.SemiBold)
 }
 
+/** The height of a shelf's heading row: [HeaderHeight], or the title's line where a large font's needs more. */
+@Composable
+fun shelfHeadingHeight(): Dp = maxOf(HeaderHeight, with(LocalDensity.current) { sectionTitleStyle().lineHeight.toDp() })
+
 /** The room under a shelf's cards for a focused card's growth (TV); nothing elsewhere. */
 val PlezyDimens.shelfBottom get() = if (focusGrows) focusReach else 0.dp
 
@@ -353,9 +342,6 @@ val PlezyDimens.shelfSpacing get() = sectionSpacing - shelfBottom
 
 /** The room above a grid's first row for a focused poster's growth (TV); a hair elsewhere. */
 val PlezyDimens.gridTop get() = if (focusGrows) focusReach else 4.dp
-
-/** How many cards from a row's end its [ShelfRow] `onNearEnd` fires. */
-const val SHELF_LOAD_AHEAD: Int = 8
 
 /**
  * A shelf whose items are on their way: [title], the loading indicator and a row of blank cards the size of real ones
@@ -376,15 +362,15 @@ fun LoadingShelf(title: String, modifier: Modifier = Modifier, shape: CardShape 
 private val BLANK_CARDS = List(8) { it }
 
 /**
- * See all at the end of a row on TV: the size of the row's [shape]d artwork ([width] wide), in the blank cards' fill, a
+ * See all at the end of a row on TV: the size of the row's [shape]d artwork, in the blank cards' fill, a
  * chevron over "View All"; focus shows as on the cards (the ring and the growth). [onClick] opens the row's full list.
  */
 @Composable
-fun SeeAllCard(shape: CardShape, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = rowCardWidth(shape)) {
+fun SeeAllCard(shape: CardShape, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val corner = MaterialTheme.shapes.medium
     Box(
         modifier
-            .width(width)
+            .width(rowCardWidth(shape))
             .aspectRatio(shape.aspectRatio)
             .focusRing(corner)
             .clip(corner)

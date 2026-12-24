@@ -6,6 +6,7 @@ import android.os.Process
 import com.edde746.plezy.crash.MemoryPressure
 import com.edde746.plezy.crash.RssPolicy
 import com.edde746.plezy.crash.RssWatchdog
+import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.ui.image.ImageMemory
 import dev.edde746.mpv.engine.CaptionEdge
 import dev.edde746.mpv.engine.SystemCaptionStyle
@@ -32,6 +33,7 @@ import com.edde746.plezy.downloads.android.AndroidDownloads
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.DeviceRegion
 import com.edde746.plezy.playback.SystemMediaAccessibility
+import com.edde746.plezy.presentation.player.residentMemoryBytes
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.SystemLanguageSetting
 import com.edde746.plezy.ui.probe.LayoutProbe
@@ -110,8 +112,8 @@ class PlezyApplication : Application() {
     internal val memoryWatchdog: RssWatchdog by lazy {
         val activities = getSystemService(ActivityManager::class.java)
         val total = ActivityManager.MemoryInfo().also(activities::getMemoryInfo).totalMem.takeIf { it > 0 }
-        val lowEnd = RssPolicy.lowEndAndroid(Process.is64Bit(), activities.isLowRamDevice, total)
-        RssWatchdog(RssPolicy.android(total, lowEnd), { procStatusKb("VmRSS")?.let { it * 1024 } }, { ImageMemory.bytes }, ImageMemory::evict)
+        val lowEnd = ArtworkDevice(is64Bit = Process.is64Bit(), lowRamDevice = activities.isLowRamDevice, totalMemoryBytes = total).lowEndHardware
+        RssWatchdog(RssPolicy.android(total, lowEnd), ::residentMemoryBytes, { ImageMemory.bytes }, ImageMemory::evict)
     }
     private var memoryWatchdogArmed = false
 
@@ -141,11 +143,11 @@ class PlezyApplication : Application() {
         recordMemoryPressure()
     }
 
-    /** The process's resident memory now and at its peak (`VmRSS`, `VmHWM`), the image cache and the playback's state. */
+    /** The process's resident memory now and at its peak, the image cache and the playback's state. */
     private fun recordMemoryPressure() {
         val memory = listOfNotNull(
-            procStatusKb("VmRSS")?.let { "rssMb" to (it shr 10) },
-            procStatusKb("VmHWM")?.let { "maxRssMb" to (it shr 10) },
+            residentMemoryBytes()?.let { "rssMb" to (it shr 20) },
+            peakResidentKb()?.let { "maxRssMb" to (it shr 10) },
         ).toMap()
         memoryPressure.onPressure(memory + ImageMemory.pressureData(after = false) + MemoryPressure.currentPlayback()) {
             memoryWatchdog.onMemoryPressure()
@@ -153,9 +155,9 @@ class PlezyApplication : Application() {
         }
     }
 
-    /** The value of [key] in `/proc/self/status`, in kB; null when it can't be read. */
-    private fun procStatusKb(key: String): Long? = try {
-        File("/proc/self/status").readLines().firstOrNull { it.startsWith("$key:") }
+    /** The process's peak resident memory (`VmHWM` of `/proc/self/status`), in kB; null when it can't be read. */
+    private fun peakResidentKb(): Long? = try {
+        File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmHWM:") }
             ?.substringAfter(':')?.trim()?.substringBefore(' ')?.toLongOrNull()
     } catch (e: IOException) {
         Log.d("memory", e) { "could not read the process's memory" }

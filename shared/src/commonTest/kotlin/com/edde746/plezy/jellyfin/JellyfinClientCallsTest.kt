@@ -204,17 +204,17 @@ class JellyfinClientCallsTest {
 
     @Test
     fun `an answer is stored and mapped before its held caller sees it`() = runTest {
-        val server = JellyfinTestServer { FakeResponse(body = seasonRows) }
+        val server = JellyfinTestServer { FakeResponse(body = """{"Id":"1","Type":"Movie","Name":"Movie 1"}""") }
         val client = client(server)
         val caller = HeldCaller()
-        val seasons = backgroundScope.async(caller) { client.fetchChildren("1") }
+        val movie = backgroundScope.async(caller) { client.fetchItem("1") }
         caller.run()
         runCurrent()
 
         assertEquals(1, caller.waiting, "the answer is on its way to its caller")
         assertEquals(1, server.store.rows.size)
         caller.run()
-        assertEquals(listOf("Season 1"), seasons.await().map { it.title })
+        assertEquals("Movie 1", movie.await()?.title)
     }
 
     @Test

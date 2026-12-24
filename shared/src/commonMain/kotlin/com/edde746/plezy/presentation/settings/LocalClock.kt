@@ -13,10 +13,13 @@ internal fun localTimeOfDay(epochMillis: Long): String {
 }
 
 /** The local calendar date of [epochMillis] as year, month (1..12) and day. */
-internal fun localDate(epochMillis: Long): Triple<Int, Int, Int> {
-    val days = (epochMillis + localUtcOffsetMillis(epochMillis)).floorDiv(DAY_MILLIS)
+internal fun localDate(epochMillis: Long): Triple<Int, Int, Int> =
+    civilDate((epochMillis + localUtcOffsetMillis(epochMillis)).floorDiv(DAY_MILLIS))
+
+/** The date [epochDay] days after 1970-01-01 as year, month (1..12) and day. */
+fun civilDate(epochDay: Long): Triple<Int, Int, Int> {
     // Howard Hinnant's civil-from-days.
-    val z = days + 719_468
+    val z = epochDay + 719_468
     val era = z.floorDiv(146_097L)
     val doe = z - era * 146_097
     val yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365

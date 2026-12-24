@@ -258,4 +258,19 @@ class CommunityRatingsTest {
 
         assertEquals(1, trakt.calls)
     }
+
+    @Test
+    fun callersLeftByACancelledRequestShareTheNextOnesAnswer() = runTest {
+        val source = FakeRatingsSource(TrackerService.TRAKT, listOf(r("trakt", 8.8))).apply { gate = CompletableDeferred() }
+        val ratings = trackerRatings(listOf(source))
+        val answers = mutableListOf<List<List<MediaRatingSource>>>()
+        val callers = List(3) { launch { answers += ratings.movie(listOf(source)).toList() }.also { runCurrent() } }
+
+        source.gate = null
+        callers.first().cancel()
+        runCurrent()
+
+        assertEquals(2, answers.size)
+        assertEquals(2, source.calls)
+    }
 }

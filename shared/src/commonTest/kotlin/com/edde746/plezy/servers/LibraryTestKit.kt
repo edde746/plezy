@@ -13,9 +13,15 @@ class FakeLibraryPreferences : LibraryPreferences {
     val orders = mutableMapOf<String, List<String>>()
     val hidden = mutableMapOf<String, Set<String>>()
 
+    /** Holds each read of an order open. */
+    var orderGate: CompletableDeferred<Unit>? = null
+
     private fun prefix(profileId: String?) = (profileId ?: activeProfileId)?.let { "user_${it}_" } ?: ""
 
-    override suspend fun libraryOrder(profileId: String?) = orders["${prefix(profileId)}library_order"]
+    override suspend fun libraryOrder(profileId: String?): List<String>? {
+        orderGate?.await()
+        return orders["${prefix(profileId)}library_order"]
+    }
 
     override suspend fun setLibraryOrder(keys: List<String>, profileId: String?) {
         orders["${prefix(profileId)}library_order"] = keys
@@ -54,13 +60,17 @@ class FakeLibraryServer(
 class FakeLibraryServers : LibrariesFetcher {
     private val servers = linkedMapOf<ServerId, FakeLibraryServer>()
 
+    /** Whether each fetch asked the servers again. */
+    val refreshes = mutableListOf<Boolean>()
+
     fun add(server: FakeLibraryServer) = server.also { servers[it.id] = it }
 
     fun remove(id: ServerId) {
         servers.remove(id)
     }
 
-    override suspend fun fetch(serverIds: Set<ServerId>?): LibraryAggregationResult {
+    override suspend fun fetch(serverIds: Set<ServerId>?, refresh: Boolean): LibraryAggregationResult {
+        refreshes += refresh
         val libraries = mutableListOf<MediaLibrary>()
         val succeeded = mutableSetOf<ServerId>()
         val failed = mutableSetOf<ServerId>()

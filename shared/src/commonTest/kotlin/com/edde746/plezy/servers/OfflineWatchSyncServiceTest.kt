@@ -1,6 +1,5 @@
 package com.edde746.plezy.servers
 
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.BackendKind
@@ -9,6 +8,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.strings.T
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -24,39 +24,29 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 class OfflineWatchSyncServiceTest {
-    private val queue = InMemoryOfflineWatchQueue()
+    private val data = offlineWatchData()
+    private val queue = data.offlineWatch
     private val downloads = FakeOfflineWatchDownloads()
     private val clients = FakeWatchClients()
     private val notifier = WatchStateNotifier()
     private val trackers = RecordingTrackers()
     private val offlineMode = ToggleOfflineMode()
     private var cachedThresholdPercent: Int? = null
-    private val thresholds = object : WatchedThresholdSource {
-        override fun reportsServerThreshold(client: MediaBackend): Boolean = false
-        override fun cachedPercent(serverId: ServerId): Int? = cachedThresholdPercent
-    }
 
     private val srv = ServerId("srv")
     private val jf = ServerId("jf-machine")
     private val plex = ServerId("plex-machine")
     private val emby = ServerId("emby-machine")
 
+    @AfterTest
+    fun close() = data.close()
+
     private fun TestScope.service(
         minSyncInterval: Duration = Duration.ZERO,
         forceSyncOnResume: Boolean = false,
         trackers: ProfileTrackerWatchMarks = this@OfflineWatchSyncServiceTest.trackers,
-    ) = OfflineWatchSyncService(
-        queue = queue,
-        downloads = downloads,
-        clients = clients,
-        notifier = notifier,
-        trackers = trackers,
-        thresholds = thresholds,
-        offlineMode = offlineMode,
-        scope = backgroundScope,
-        minSyncInterval = minSyncInterval,
-        forceSyncOnResume = forceSyncOnResume,
-        timeSource = testScheduler.timeSource,
+    ) = offlineWatchSync(
+        notifier, clients, offlineMode, trackers, queue, downloads, { cachedThresholdPercent }, minSyncInterval, forceSyncOnResume,
     )
 
     private fun jellyfinUser(userId: String) = RecordingBackend("jf-machine", BackendKind.JELLYFIN, scopeId = "jf-machine/$userId")
@@ -415,7 +405,7 @@ class OfflineWatchSyncServiceTest {
         svc.syncPendingItems()
 
         assertTrue(client.watched.isEmpty())
-        assertEquals(1, queue.pendingCount(null, OfflineWatchSyncService.MAX_SYNC_ATTEMPTS))
+        assertEquals(1, pendingCount(null))
     }
 
     @Test
@@ -436,7 +426,7 @@ class OfflineWatchSyncServiceTest {
         assertEquals(1, client.watched.size)
         assertEquals(emptyList(), trackers.marks, "the switch came before the trackers heard of it")
         // The action the switch interrupted isn't acknowledged either: it replays again for p1.
-        assertEquals(2, queue.pendingCount("p1", OfflineWatchSyncService.MAX_SYNC_ATTEMPTS))
+        assertEquals(2, pendingCount("p1"))
     }
 
     @Test
@@ -463,14 +453,14 @@ class OfflineWatchSyncServiceTest {
         sync.join()
 
         assertEquals(emptyList(), marked, "no tracker hears of profile A's mark after the switch")
-        assertEquals(1, queue.pendingCount("profile-a", OfflineWatchSyncService.MAX_SYNC_ATTEMPTS), "it stays queued for profile A")
+        assertEquals(1, pendingCount("profile-a"), "it stays queued for profile A")
         assertEquals(0, queue.latest("jf-machine:item-1")?.syncAttempts)
 
         svc.setActiveProfileId("profile-a")
         client.markWatchedHandler = { client.watched += it.id }
         svc.syncPendingItems()
         assertEquals(listOf("profile-a item-1 true"), marked)
-        assertEquals(0, queue.pendingCount("profile-a", OfflineWatchSyncService.MAX_SYNC_ATTEMPTS))
+        assertEquals(0, pendingCount("profile-a"))
     }
 
     @Test
@@ -716,7 +706,7 @@ class OfflineWatchSyncServiceTest {
 
         val queued = svc.queueMarkWatched(plex, "item-1")
         assertEquals(clientA.cacheServerId, queued.clientScopeId)
-        assertEquals(clientA.cacheServerId, queue.rows.single().clientScopeId)
+        assertEquals(clientA.cacheServerId, data.queuedWatchRows.single().client_scope_id)
 
         svc.syncPendingItems()
 
@@ -760,7 +750,7 @@ class OfflineWatchSyncServiceTest {
         val queued = svc.queueMarkWatched(jf, "item-1")
 
         assertEquals("jf-machine/user-a", queued.clientScopeId)
-        assertEquals("jf-machine/user-a", queue.rows.single().clientScopeId)
+        assertEquals("jf-machine/user-a", data.queuedWatchRows.single().client_scope_id)
     }
 
     @Test
@@ -770,7 +760,7 @@ class OfflineWatchSyncServiceTest {
 
         svc.queueMarkWatched(jf, "item-1")
 
-        assertEquals("jf-machine/user-a", queue.rows.single().clientScopeId)
+        assertEquals("jf-machine/user-a", data.queuedWatchRows.single().client_scope_id)
     }
 
     @Test
@@ -794,7 +784,7 @@ class OfflineWatchSyncServiceTest {
         val queued = svc.queueMarkWatched(jf, "item-1")
 
         assertEquals("jf-machine/user-b", queued.clientScopeId)
-        assertEquals("jf-machine/user-b", queue.rows.single().clientScopeId)
+        assertEquals("jf-machine/user-b", data.queuedWatchRows.single().client_scope_id)
     }
 
     @Test
@@ -805,7 +795,7 @@ class OfflineWatchSyncServiceTest {
         val userB = jellyfinUser("user-b")
         clients.register(userA)
         svc.queueMarkWatched(jf, "item-1")
-        assertEquals("jf-machine/user-a", queue.rows.single().clientScopeId)
+        assertEquals("jf-machine/user-a", data.queuedWatchRows.single().client_scope_id)
 
         clients.register(userB, online = false)
         svc.syncPendingItems()
@@ -889,6 +879,117 @@ class OfflineWatchSyncServiceTest {
         assertTrue(userA.calls.isEmpty())
         assertTrue("fetchChildren:season-1" in userB.calls)
         assertEquals(listOf("jf-machine/user-b|ep-1|true"), (userB.cache as FakeBackendCache).applied)
+    }
+
+    /** The downloaded `movie-1` and `ep-1`, watched in the cache and unwatched on their server. */
+    private suspend fun TestScope.pullUnwatched(
+        svc: OfflineWatchSyncService,
+        duringFetch: suspend (String) -> Unit = {},
+        afterPull: () -> Unit = {},
+        mark: suspend () -> Unit = {},
+    ): Pair<RecordingBackend, List<WatchStateEvent>> {
+        fun item(id: String, kind: MediaKind, viewCount: Int) = MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = kind, serverId = "jf-machine", viewCount = viewCount)
+        val client = jellyfinUser("user-b")
+        client.items = { id ->
+            duringFetch(id)
+            item(id, MediaKind.MOVIE, viewCount = 0)
+        }
+        client.children = {
+            duringFetch("ep-1")
+            listOf(item("ep-1", MediaKind.EPISODE, viewCount = 0))
+        }
+        val cache = client.cache as FakeBackendCache
+        cache.metadata["jf-machine/user-b|movie-1"] = item("movie-1", MediaKind.MOVIE, viewCount = 1)
+        cache.metadata["jf-machine/user-b|ep-1"] = item("ep-1", MediaKind.EPISODE, viewCount = 1)
+        downloads.own("profile-b", DownloadedWatchItem(jf, "movie-1", MediaKind.MOVIE, parentId = null))
+        downloads.own("profile-b", DownloadedWatchItem(jf, "ep-1", MediaKind.EPISODE, parentId = "season-1"))
+        svc.setActiveProfileId("profile-b")
+        clients.register(client)
+        val events = mutableListOf<WatchStateEvent>()
+        backgroundScope.launch { notifier.events.collect { events += it } }
+        runCurrent()
+        mark()
+        events.clear()
+
+        svc.syncWatchStatesFromServer()
+        afterPull()
+        runCurrent()
+        return client to events
+    }
+
+    @Test
+    fun aPullLeavesItemsWhoseMarksStillWaitForTheServerAlone() = runTest {
+        val (client, events) = pullUnwatched(service()) {
+            queue.insertMark("profile-b", jf, "jf-machine/user-b", "movie-1", OfflineWatchActionType.WATCHED)
+            queue.insertMark("profile-b", jf, "jf-machine/user-b", "ep-1", OfflineWatchActionType.WATCHED)
+        }
+
+        assertEquals(emptyList(), events, "the server's older state is no change")
+        assertEquals(emptyList(), trackers.marks)
+        assertEquals(emptyList(), (client.cache as FakeBackendCache).applied)
+        assertFalse("fetchItem:movie-1" in client.calls, "the fetch would write the server's state over the mark")
+        assertEquals(2, data.queuedWatchRows.size)
+    }
+
+    @Test
+    fun aMarkMadeWhileThePullAsksItsServerWins() = runTest {
+        val svc = service()
+
+        val (_, events) = pullUnwatched(svc, duringFetch = { id -> svc.queueMarkWatched(jf, id) })
+
+        assertEquals(emptyList(), events)
+        assertEquals(emptyList(), trackers.marks)
+        assertEquals(setOf("movie-1", "ep-1"), data.queuedWatchRows.map { it.rating_key }.toSet(), "the marks still wait for the server")
+    }
+
+    @Test
+    fun aMarkTheServerTookWhileThePullAskedItWins() = runTest {
+        val watched = mutableListOf<String>()
+
+        val (_, events) = pullUnwatched(service(), duringFetch = { id ->
+            notifier.notifyWatched(movie(id, "jf-machine"), isNowWatched = true, serverAcknowledged = true)
+            watched += id
+            runCurrent()
+        })
+
+        assertEquals(watched, events.map { it.itemId }, "only the marks themselves are announced")
+        assertTrue(events.all { it.isNowWatched == true })
+    }
+
+    @Test
+    fun aProgressQueuedAsAPulledChangeIsAnnouncedStays() = runTest {
+        // Before the service, so it queues first.
+        backgroundScope.launch {
+            notifier.events.collect { if (it.itemId == "movie-1") queue.upsertProgress("profile-b", jf, "jf-machine/user-b", "movie-1", 5_000, 90_000, false) }
+        }
+        runCurrent()
+
+        pullUnwatched(service())
+
+        assertEquals(listOf("movie-1"), data.queuedWatchRows.map { it.rating_key }, "a pulled change deletes nothing that waits for the server")
+    }
+
+    @Test
+    fun aPulledChangeSettlesNothingOfAProfileSwitchedToMeanwhile() = runTest {
+        val svc = service()
+        queue.insertMark("profile-c", jf, "jf-machine/user-b", "movie-1", OfflineWatchActionType.WATCHED)
+
+        pullUnwatched(svc, afterPull = { svc.setActiveProfileId("profile-c") })
+
+        assertEquals(listOf("profile-c"), data.queuedWatchRows.map { it.profile_id })
+    }
+
+    @Test
+    fun aPullTakesAnotherDevicesMarkWhenNothingWaitsForTheItem() = runTest {
+        val (client, events) = pullUnwatched(service()) {
+            // Another profile's and another user's marks don't hold this one's pull back.
+            queue.insertMark("profile-a", jf, "jf-machine/user-b", "movie-1", OfflineWatchActionType.WATCHED)
+            queue.insertMark("profile-b", jf, "jf-machine/user-a", "ep-1", OfflineWatchActionType.WATCHED)
+        }
+
+        assertEquals(setOf("movie-1", "ep-1"), events.map { it.itemId }.toSet())
+        assertEquals(setOf("movie-1" to false, "ep-1" to false), trackers.marks.toSet())
+        assertEquals(listOf("jf-machine/user-b|ep-1|false"), (client.cache as FakeBackendCache).applied)
     }
 
     @Test
@@ -1150,6 +1251,10 @@ class OfflineWatchSyncServiceTest {
     private suspend fun OfflineWatchSyncService.getLocalWatchStatus(globalKey: String, clientScopeId: String? = null): Boolean? =
         getLocalWatchStatusesBatched(setOf(globalKey), clientScopeId?.let { mapOf(globalKey to it) })[globalKey]
 
+    /** The queued actions of [profileId], any profile's for null, that have attempts left. */
+    private fun pendingCount(profileId: String?): Int =
+        data.queuedWatchRows.count { (profileId == null || it.profile_id == profileId) && it.sync_attempts < OfflineWatchSyncService.MAX_SYNC_ATTEMPTS }
+
     private fun OfflineWatchSyncService.getPendingSyncCount(): Int =
-        queue.pendingCount(activeProfileId?.takeIf { it.isNotEmpty() }, OfflineWatchSyncService.MAX_SYNC_ATTEMPTS)
+        pendingCount(activeProfileId?.takeIf { it.isNotEmpty() })
 }

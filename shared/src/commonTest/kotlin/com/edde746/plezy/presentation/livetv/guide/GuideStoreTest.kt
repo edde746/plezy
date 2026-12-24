@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.livetv.guide
 
 import com.edde746.plezy.input.InputKey
+import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.groupLiveTvChannelsBySource
 import com.edde746.plezy.livetv.scopeKey
@@ -672,6 +673,22 @@ class GuideStoreTest {
         runCurrent()
         assertEquals(0, h.state.channelMenu)
         assertEquals(emptyList<GuideEvent>(), h.events)
+    }
+
+    @Test
+    fun anOpenChannelMenuStaysOnItsChannelAsOthersComeAndClosesWithIt() = runTest {
+        val h = GuideHarness.oneServer(this)
+        h.completeInitialEmpty()
+        val added = h.channels[0].copy(key = "added", number = "0")
+        fun show(channels: List<LiveTvChannel>) = h.store.setChannels(channels, groupLiveTvChannelsBySource(channels), emptySet())
+        h.store.openChannelMenu(0)
+        show(listOf(added) + h.channels)
+        assertEquals(1, h.state.channelMenu)
+
+        val requests = h.state.focusRequest
+        show(listOf(added))
+        assertNull(h.state.channelMenu)
+        assertEquals(requests + 1, h.state.focusRequest)
     }
 
     @Test

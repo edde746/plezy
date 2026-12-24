@@ -97,7 +97,8 @@ data class SettingNumberRow(
 
 /**
  * A continuous value on a slider from [min] to [max] in [steps] divisions (0: continuous), [startLabel] and
- * [endLabel] under its ends, [valueLabel] beside it. Every move writes ([SettingsPageStore.setSlider]).
+ * [endLabel] under its ends, [valueLabel] beside it, [caption] (what the setting does; no Apple page has one) under the
+ * title. Every move writes ([SettingsPageStore.setSlider]).
  */
 data class SettingSliderRow(
     override val id: String,
@@ -110,6 +111,7 @@ data class SettingSliderRow(
     val startLabel: String?,
     val endLabel: String?,
     override val icon: SettingIcon? = null,
+    val caption: String? = null,
 ) : SettingRow
 
 /**

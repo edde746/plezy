@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -73,7 +75,9 @@ internal data class ReceiverLimits(
 /**
  * This device as a cast receiver: while [allowed] it listens ([endpoint]) and announces itself ([discovery]), lets in
  * the senders it remembers ([senders]) and asks its user about the others ([state]'s prompt, with the code the sender
- * shows), and plays what they hand over through [playback]. The handed-over server access lives in memory only, for
+ * shows), and plays what they hand over through [playback]. It listens while [listening] is not null, on a new socket
+ * for each new value; linked senders stay linked meanwhile, and leave when [allowed] turns off. A handshake still
+ * running when listening stops is withdrawn. The handed-over server access lives in memory only, for
  * that cast: it goes when the cast ends or another replaces it. Every linked sender gets the state on each change and
  * every second, and may control the playback; one leaving changes nothing. Failed handshakes count per address: five
  * lock it out for 30 s. Main thread.
@@ -83,6 +87,7 @@ class CastReceiver internal constructor(
     private val me: suspend () -> CastPeerInfo,
     private val senders: CastPeers,
     allowed: Flow<Boolean>,
+    private val listening: Flow<Any?>,
     internal val playback: CastPlayback,
     private val access: CastServerAccess,
     private val endpoint: CastEndpoint,
@@ -98,7 +103,7 @@ class CastReceiver internal constructor(
     private val links = mutableListOf<CastLink>()
 
     /** The handshakes running: each holds a link's place while it runs (up to the approval's minute). */
-    private var handshakes = 0
+    private val handshakes = mutableSetOf<Job>()
 
     private val failures = HashMap<String, Int>()
     private val lockouts = HashMap<String, ComparableTimeMark>()
@@ -112,7 +117,7 @@ class CastReceiver internal constructor(
         private set
 
     init {
-        scope.launch { allowed.distinctUntilChanged().collectLatest { if (it) listen() } }
+        scope.launch { allowed.distinctUntilChanged().collectLatest { if (it) receive() } }
         scope.launch {
             var last: CastState? = null
             playback.state.collect { now ->
@@ -134,7 +139,16 @@ class CastReceiver internal constructor(
         }
     }
 
-    /** Lists, announces and admits until [allowed] turns off; the links open then close with it. */
+    /** Listens as [listening] says until [allowed] turns off, when the links close. */
+    private suspend fun receive() {
+        try {
+            listening.distinctUntilChanged().collectLatest { if (it != null) listen() }
+        } finally {
+            links.toList().forEach { it.close() }
+        }
+    }
+
+    /** Listens, announces and admits until cancelled; the handshakes running then end with it. */
     private suspend fun listen() {
         var advert: AutoCloseable? = null
         try {
@@ -157,27 +171,24 @@ class CastReceiver internal constructor(
         } finally {
             advert?.close()
             endpoint.close()
-            links.toList().forEach { it.close() }
+            handshakes.toList().forEach { it.cancel() }
         }
     }
 
     /** Takes a new connection through its handshake. */
     internal fun accept(transport: FrameTransport) {
         val source = transport.remoteAddress
-        if (lockedOut(source) || links.size + handshakes >= limits.maxLinks) return transport.close()
-        handshakes++
-        scope.launch {
+        if (lockedOut(source) || links.size + handshakes.size >= limits.maxLinks) return transport.close()
+        val handshake = scope.launch(start = CoroutineStart.LAZY) {
             val admission = try {
                 receiverHandshake(transport, me(), senders::get, ::ask, senders::remember, scope, limits.handshake)
             } catch (e: CancellationException) {
-                transport.close()
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, e) { "A handshake failed" }
                 Admission.Rejected(true)
-            } finally {
-                handshakes--
             }
+            handshakes -= coroutineContext.job
             when (admission) {
                 is Admission.Rejected -> {
                     if (admission.failedAttempt) failed(source)
@@ -189,6 +200,10 @@ class CastReceiver internal constructor(
                 }
             }
         }
+        handshakes += handshake
+        // A handshake withdrawn before it ended (listening stopped, the receiver closed) closes its connection.
+        handshake.invokeOnCompletion { if (handshakes.remove(handshake)) transport.close() }
+        handshake.start()
     }
 
     private fun lockedOut(source: String): Boolean {

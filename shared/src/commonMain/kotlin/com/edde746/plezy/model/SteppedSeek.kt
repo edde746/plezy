@@ -31,9 +31,6 @@ fun steppedSeekMultiplier(repeatCount: Int): Double = when {
  *
  * @param onChanged fires whenever the pending target changes, including when it is retired: a repaint ping for
  *   previews, not a seek notification.
- * @param onBurstAbandoned fires whenever a pending target is dropped instead of played out (a foreign jump, a player
- *   swap, [cancel]), so callers drop what described the burst (a running skip total). Only the natural settle, where
- *   playback reaches the target, retires a pin without it.
  */
 class DebouncedSeekAccumulator(
     private val scope: CoroutineScope,
@@ -41,7 +38,6 @@ class DebouncedSeekAccumulator(
     private val duration: () -> Duration,
     private val seek: (Duration) -> Unit,
     private val onChanged: (() -> Unit)? = null,
-    private val onBurstAbandoned: (() -> Unit)? = null,
     playheadJumps: Flow<Duration?>? = null,
     private val debounce: Duration = 800.milliseconds,
     private val settlePoll: Duration = 2.seconds,
@@ -152,7 +148,6 @@ class DebouncedSeekAccumulator(
         if (pendingPosition != null) {
             pendingPosition = null
             onChanged?.invoke()
-            onBurstAbandoned?.invoke()
         }
     }
 

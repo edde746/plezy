@@ -1,5 +1,6 @@
 package com.edde746.plezy.backend.net
 
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.log.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,7 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class EndpointRaceTest {
     private data class Probe(val url: String, val ok: Boolean)
 
-    private val headStart = 60.milliseconds
+    private val headStart = MediaServerTimeouts.PREFERRED_ENDPOINT_HEAD_START
     private val logs = mutableListOf<String>()
     private val originalSink = Log.sink
     private val originalLevel = Log.minLevel
@@ -59,9 +60,6 @@ class EndpointRaceTest {
         preferredUrl = preferred,
         tierOf = tierOf,
         fallbackOf = fallbackOf,
-        preferredTimeout = 500.milliseconds,
-        preferredHeadStart = headStart,
-        raceTimeout = 500.milliseconds,
     )
 
     /** Probes that answer only when the test completes their gate; [counts] records every probe started. */
@@ -335,7 +333,7 @@ class EndpointRaceTest {
         runCurrent()
         gates.answer("relay", ok = true)
 
-        advanceTimeBy(499.milliseconds)
+        advanceTimeBy(MediaServerTimeouts.CONNECTION_RACE - 1.milliseconds)
         runCurrent()
         assertEquals(emptyList(), selections)
 

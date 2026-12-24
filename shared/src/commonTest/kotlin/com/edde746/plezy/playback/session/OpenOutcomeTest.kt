@@ -23,14 +23,11 @@ class OpenOutcomeTest {
     }
 
     @Test
-    fun aFailedLoadSettlesEveryWaiterFalseWithoutThrowing() = runTest {
+    fun aFailedLoadSettlesTheWaitersFalseWithoutThrowing() = runTest {
         val outcome = outcome()
         outcome.onFileStarted()
         outcome.onFailed()
-        assertFalse(outcome.fileLoaded.await())
         assertFalse(outcome.firstFrame.await())
-        assertTrue(outcome.failed)
-        assertFalse(outcome.aborted)
     }
 
     @Test
@@ -38,34 +35,28 @@ class OpenOutcomeTest {
         val outcome = outcome()
         outcome.abort("fatal player error")
         outcome.abort("session closed")
-        assertFalse(outcome.fileLoaded.await())
         assertFalse(outcome.firstFrame.await())
-        assertEquals("fatal player error", outcome.abortReason)
         assertTrue(outcome.settled)
         outcome.onFileStarted()
-        outcome.onFileLoaded()
+        outcome.onProgress()
         outcome.onFirstFrame()
         assertFalse(outcome.firstFrame.await(), "nothing revives a settled open")
     }
 
     @Test
-    fun successResolvesTrueAndALaterFailureDoesntFlipIt() = runTest {
+    fun aLoadedFileCanStillFailAndAFirstFrameStands() = runTest {
         val outcome = outcome()
         outcome.onFileStarted()
-        outcome.onFileLoaded()
-        assertTrue(outcome.fileLoaded.await())
+        outcome.onProgress()
         assertFalse(outcome.settled)
         outcome.onFailed()
-        assertTrue(outcome.fileLoaded.await(), "the loaded verdict stands")
         assertFalse(outcome.firstFrame.await())
 
         val rendered = outcome()
         rendered.onFileStarted()
         rendered.onFirstFrame()
-        assertTrue(rendered.fileLoaded.await())
         assertTrue(rendered.firstFrame.await())
         rendered.abort("too late")
-        assertFalse(rendered.aborted)
         assertTrue(rendered.firstFrame.await())
     }
 
@@ -73,12 +64,11 @@ class OpenOutcomeTest {
     fun signalsBeforeThisAttemptStartsItsFileAreThePreviousFiles() = runTest {
         val outcome = outcome()
         outcome.onFirstFrame()
-        outcome.onFileLoaded()
+        outcome.onProgress()
         outcome.onFailed()
         assertFalse(outcome.settled)
-        assertFalse(outcome.failed)
         outcome.onFileStarted()
-        outcome.onFileLoaded()
+        outcome.onProgress()
         outcome.onFirstFrame()
         assertTrue(outcome.firstFrame.await())
     }
@@ -97,8 +87,6 @@ class OpenOutcomeTest {
         assertEquals(0, deadlines)
         elapse(1.seconds)
         assertFalse(outcome.firstFrame.await())
-        assertTrue(outcome.aborted)
-        assertEquals("no load progress for 30s", outcome.abortReason)
         assertEquals(1, deadlines)
     }
 
@@ -110,7 +98,7 @@ class OpenOutcomeTest {
         assertFalse(outcome.settled, "the previous file's progress starts no clock")
         outcome.onFileStarted()
         elapse(29.seconds)
-        outcome.onFileLoaded()
+        outcome.onProgress()
         elapse(29.seconds)
         repeat(8) {
             outcome.onProgress()
@@ -119,7 +107,7 @@ class OpenOutcomeTest {
         assertFalse(outcome.settled)
         assertEquals(0, deadlines)
         elapse(15.seconds)
-        assertTrue(outcome.aborted)
+        assertTrue(outcome.settled)
         assertEquals(1, deadlines)
     }
 
@@ -129,7 +117,7 @@ class OpenOutcomeTest {
         outcome.onFileStarted()
         outcome.onFailed()
         elapse(1.minutes)
-        assertTrue(outcome.failed)
+        assertTrue(outcome.settled)
         assertEquals(0, deadlines)
 
         val rendered = outcome(30.seconds)

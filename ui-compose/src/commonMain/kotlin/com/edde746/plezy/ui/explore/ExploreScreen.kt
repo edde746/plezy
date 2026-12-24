@@ -27,12 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
@@ -41,10 +35,12 @@ import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.presentation.browse.HubUi
+import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.explore.CatalogSearchBody
 import com.edde746.plezy.presentation.explore.ExploreBody
 import com.edde746.plezy.presentation.explore.ExploreRow
 import com.edde746.plezy.presentation.explore.ExploreUiState
+import com.edde746.plezy.presentation.explore.countedAt
 import com.edde746.plezy.presentation.explore.toCatalogCard
 import com.edde746.plezy.presentation.explore.toHubUi
 import com.edde746.plezy.presentation.layout.CardShape
@@ -83,6 +79,7 @@ import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** What the Explore screen asks of its store and the app. */
 class ExploreIntents(
@@ -122,7 +119,7 @@ fun ExploreScreen(app: AppSession, modifier: Modifier = Modifier) {
  * source switcher first, then on TV Search and Refresh), off TV the inline search field under it; then the active source's shelves
  * ([HubRow], View All in the heading or as the row's last card for the remote and the keyboard), or the search's
  * results in their place while the field holds text. Loading, the error with Retry or the empty state take the shelves'
- * place. A pull refreshes on a touch screen, Ctrl+R everywhere. A card opens its title's detail; a long press its menu.
+ * place. A pull refreshes on a touch screen. A card opens its title's detail; a long press its menu.
  * Harness names: `explore.*`.
  *
  * Focus as Explore comes on view (wherever keys are in use, and on TV): with a search on, its first result, else the
@@ -141,7 +138,7 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
     val backdropPx = with(density) { LocalWindowSize.current.value.width.roundToPx() }
     val now = remember(state) { Clock.System.now() }
     val rows = (state.body as? ExploreBody.Rows)?.rows.orEmpty()
-    val hubs = remember(rows, posterPx, backdropPx) { rows.map { it.toHubUi(now, posterPx, backdropPx) } }
+    val hubs = rememberHubs(rows, now, posterPx, backdropPx)
     val shelfItems = remember(rows) { rows.flatMap { it.hub.items } }
     val open = { items: List<MediaItem>, id: String -> items.catalogItemOf(id)?.let(actions.open) }
     val openMenu = { items: List<MediaItem>, id: String -> items.catalogItemOf(id)?.let { menu.open(it, id) } }
@@ -153,16 +150,12 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
         onMessage = { message = it },
         modifier
             .fillMaxSize()
-            .layoutProbe("explore", reportsFocus = false)
-            .onPreviewKeyEvent { event ->
-                val refresh = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.R
-                if (refresh) intents.refresh()
-                refresh
-            },
+            .layoutProbe("explore", reportsFocus = false),
     ) {
-        // Focus sent into the screen from outside by keys (the navigation opening it) goes to the first card, not the
-        // filter row's first chip; while the shelves load it waits for them ([RestoreFocus] brings it). A click or a
-        // tap goes where it lands: the field it was on takes the typing.
+        // Focus sent into the screen from outside by keys (the navigation opening it) enters the header first: it goes on
+        // to the first card, not the filter row's first chip; while the shelves load it waits for them ([RestoreFocus]
+        // brings it). Focus going back to a header control (its menu closed) stays there. A click or a tap goes where it
+        // lands: the field it was on takes the typing.
         val inputModes = LocalInputModeManager.current
         HeaderScaffold(
             filters = { padding, _ ->
@@ -187,9 +180,10 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
                     }
                 }
             },
-            modifier = Modifier.focusProperties {
+            headerModifier = Modifier.focusProperties {
                 onEnter = {
-                    if (requestedFocusDirection == FocusDirection.Enter && state.search == null && inputModes.inputMode != InputMode.Touch) {
+                    val back = memory.lastFocused?.let { it.startsWith(FILTER_PREFIX) || it == SEARCH_FIELD_KEY } == true
+                    if (requestedFocusDirection == FocusDirection.Enter && !back && state.search == null && inputModes.inputMode != InputMode.Touch) {
                         if (first != null) memory.focus(first) else if (state.body == ExploreBody.Loading) cancelFocusChange()
                     }
                 }
@@ -253,6 +247,9 @@ private fun cardKey(hub: HubUi, id: String) = "${hub.id}/$id"
 /** The focus key of a search result's row. */
 private fun resultKey(item: MediaItem): String = "result/${item.id}"
 
+/** The focus keys of the filter row's chips. */
+private const val FILTER_PREFIX = "filter:"
+
 /** The focus key of the inline search field. */
 private const val SEARCH_FIELD_KEY = "search"
 
@@ -282,18 +279,18 @@ private fun FilterRow(state: ExploreUiState, intents: ExploreIntents, memory: Fo
                     },
                     onPick = { intents.selectSource(state.sources[it].id) },
                     probe = "explore.switcher",
-                    modifier = Modifier.rememberFocus(memory, "filter:source"),
+                    modifier = Modifier.rememberFocus(memory, "${FILTER_PREFIX}source"),
                 )
             }
         }
         if (tv && active != null) {
             item(key = "search") {
-                PlezyChip(T.common.search, false, { intents.openSearch(active.id) }, Modifier.rememberFocus(memory, "filter:search").layoutProbe("explore.openSearch"), leadingIcon = PlezyIcons.Search)
+                PlezyChip(T.common.search, false, { intents.openSearch(active.id) }, Modifier.rememberFocus(memory, "${FILTER_PREFIX}search").layoutProbe("explore.openSearch"), leadingIcon = PlezyIcons.Search)
             }
         }
         if (tv) {
             item(key = "refresh") {
-                PlezyChip(T.common.refresh, false, intents.refresh, Modifier.rememberFocus(memory, "filter:refresh").layoutProbe("explore.refresh"), leadingIcon = PlezyIcons.Refresh)
+                PlezyChip(T.common.refresh, false, intents.refresh, Modifier.rememberFocus(memory, "${FILTER_PREFIX}refresh").layoutProbe("explore.refresh"), leadingIcon = PlezyIcons.Refresh)
             }
         }
     }
@@ -348,6 +345,20 @@ private fun BodyState(body: ExploreBody, onRetry: () -> Unit) {
         is ExploreBody.Failed -> ErrorState(body.text, onRetry = onRetry)
         is ExploreBody.Empty -> EmptyState(body.text, icon = PlezyIcons.Explore)
     }
+}
+
+/** [rows] as hub rows with their cards' countdowns as of [now], which alone makes only the cards that count anew. */
+@Composable
+internal fun rememberHubs(rows: List<ExploreRow>, now: Instant, posterPx: Int, backdropPx: Int): List<HubUi> {
+    val hubs = remember(rows, posterPx, backdropPx) { rows.map { it.toHubUi(now, posterPx, backdropPx) } }
+    return remember(hubs, now) { hubs.zip(rows) { hub, row -> hub.copy(items = hub.items.countedAt(now, row.hub.items)) } }
+}
+
+/** [items]' cards, their countdowns as of [now] ([rememberHubs]). */
+@Composable
+internal fun rememberCatalogCards(items: List<MediaItem>, now: Instant, posterPx: Int): List<MediaCardUi> {
+    val cards = remember(items, posterPx) { items.mapNotNull { it.toCatalogCard(now, posterPx, 0) } }
+    return remember(cards, now) { cards.countedAt(now, items) }
 }
 
 /** The width the cards' posters are asked for. */

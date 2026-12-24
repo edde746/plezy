@@ -95,8 +95,8 @@ internal fun Modifier.playerTouch(
 }
 
 /**
- * A mouse's or a pen's click on the video: [onInput] gets [InputEvent.Click] with the platform's click count as it
- * lifts where it went down (a drag is nothing). A press held still past the long-press time is a hold instead:
+ * A mouse's or a pen's click on the video: [onInput] gets [InputEvent.Click] as it lifts where it went down (a drag
+ * is nothing). A press held still past the long-press time is a hold instead:
  * [InputEvent.Hold] as it passes that time, and again (not held) as it lifts or is cancelled; no click follows it.
  * Touches are [playerTouch]'s.
  */
@@ -125,7 +125,7 @@ internal fun Modifier.videoClicks(onInput: (InputEvent) -> Boolean): Modifier = 
             false -> Unit
             true -> {
                 val x = if (size.width > 0) (last.position.x / size.width).coerceIn(0f, 1f) else 0.5f
-                if (onInput(InputEvent.Click(x, currentEvent.platformClickCount()))) last.consume()
+                if (onInput(InputEvent.Click(x, heldMillis = last.uptimeMillis - down.uptimeMillis))) last.consume()
             }
             null -> {
                 onInput(InputEvent.Hold(held = true))

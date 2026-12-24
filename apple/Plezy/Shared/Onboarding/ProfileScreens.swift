@@ -15,7 +15,7 @@ struct AddProfileScreen: View {
 
     var body: some View {
         if let model {
-            let state = model.state.state
+            let state = model.state.now
             let store = model.store
             let profiles = T.shared.profiles
             // The name's error: said by VoiceOver as it shows, and the field's hint while it does.
@@ -139,7 +139,7 @@ struct ProfileDetailScreen: View {
 
     var body: some View {
         if let model {
-            let state = model.state.state
+            let state = model.state.now
             let store = model.store
             let profiles = T.shared.profiles
             Form {

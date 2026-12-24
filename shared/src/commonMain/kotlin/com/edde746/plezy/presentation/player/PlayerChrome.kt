@@ -64,8 +64,6 @@ class PlayerChrome(
     var pendingPlayPauseFocus: Boolean = false
         private set
 
-    fun isHeld(hold: ChromeHold): Boolean = hold in holds
-
     /** A changed delay or first frame restarts the timer for the play state. */
     fun configure(hideDelay: Duration = this.hideDelay, hasFirstFrame: Boolean = this.hasFirstFrame) {
         val changed = hideDelay != this.hideDelay || hasFirstFrame != this.hasFirstFrame
@@ -114,10 +112,6 @@ class PlayerChrome(
         holds.remove(ChromeHold.CONTENT_STRIP)
         onChange()
         return true
-    }
-
-    fun toggle() {
-        if (visible) hide() else show()
     }
 
     /** The mouse moved over the player. False when throttled (the controls show and moved within [POINTER_THROTTLE]). */

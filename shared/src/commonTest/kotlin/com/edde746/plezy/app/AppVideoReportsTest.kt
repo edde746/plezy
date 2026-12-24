@@ -14,6 +14,7 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.music.FakeCarSource
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.LocalProfile
@@ -21,8 +22,10 @@ import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.secrets.MemorySecretStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -30,12 +33,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A server item's playback in the running app: its server hears it stopped where it was as the app ends, and the
  * player's pause key while the file reopens is how the new file opens.
  */
 class AppVideoReportsTest {
+    /** The movie's playback info answers once this completes. */
+    private var playbackInfo = CompletableDeferred(Unit)
+
     private val server = JellyfinTestServer(
         handler = { request ->
             when {
@@ -44,7 +51,10 @@ class AppVideoReportsTest {
                 request.path == "/UserViews" ->
                     FakeResponse(200, """{"Items":[{"Id":"lib-movies","Name":"Movies","CollectionType":"movies","Type":"CollectionFolder"}]}""")
                 request.path == "/Items/movie-1" -> FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","MediaSources":$SOURCES}""")
-                request.path == "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+                request.path == "/Items/movie-1/PlaybackInfo" -> {
+                    playbackInfo.await()
+                    FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+                }
                 request.path.startsWith("/Sessions/Playing") -> FakeResponse(204, "")
                 else -> FakeResponse(404)
             }
@@ -113,6 +123,30 @@ class AppVideoReportsTest {
         assertEquals(2, engine.loads.size)
         assertEquals(true, engine.pauses.last(), "paused as it reopened, the file opens paused: ${engine.pauses}")
         app.close()
+    }
+
+    /** The app comes to the front while the movie is still resolving. */
+    @Test
+    fun `a movie opened before the app is in front plays once it is but not in a car that never answered`() = runTest {
+        for (car in listOf(null, FakeCarSource().apply { neverAnswer = true })) {
+            playbackInfo = CompletableDeferred()
+            val handheld = FakeAppPlatform(formFactor = FormFactor.HANDHELD, car = car)
+            val app = appWithJellyfin(handheld)
+            val movie = MediaItem("movie-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "machine-1", durationMs = 600_000)
+            app.play(PlayRequest.Item(ServerId("machine-1"), "movie-1", item = movie))
+            advanceTimeBy(3.seconds)
+            runCurrent()
+            app.graph.setForeground(true)
+            runCurrent()
+            playbackInfo.complete(Unit)
+            runCurrent()
+            val engine = handheld.playbacks.single().scripted
+            engine.open(600.0)
+            runCurrent()
+            assertEquals(car != null, engine.state.paused, "car: ${car != null}, ${engine.pauses}")
+            app.close()
+            runCurrent()
+        }
     }
 
     private val platform = FakeAppPlatform()

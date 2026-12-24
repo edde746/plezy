@@ -10,11 +10,18 @@ import kotlinx.serialization.json.put
 
 /**
  * The decoders this device advertises: HEVC and AV1 only when the native decode probe accepts them and the user hasn't
- * refused them. H.264 is always accepted.
+ * refused them ([refused], the setting's codec ids). H.264 is always accepted.
  */
-data class VideoCodecSupport(val hevc: Boolean = true, val av1: Boolean = true) {
+data class VideoCodecSupport(val hevc: Boolean = true, val av1: Boolean = true, val refused: List<String> = emptyList()) {
     /** Transcode output preference, best first: av1, hevc, h264, each only when accepted. */
     val transcodeCodecs: List<String> get() = listOfNotNull("av1".takeIf { av1 }, "hevc".takeIf { hevc }, "h264")
+
+    /** Whether the user refused the source codec [codec] (a server's name for it, aliases included); H.264 never is. */
+    fun refuses(codec: String?): Boolean = when (codec?.lowercase()) {
+        "av1" -> "av1" in refused
+        "hevc", "h265", "hev1" -> "hevc" in refused
+        else -> false
+    }
 }
 
 /** The `DeviceProfile` sent with `PlaybackInfo`. */

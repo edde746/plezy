@@ -46,8 +46,7 @@ final class EngineDebug: @unchecked Sendable {
     /// (`ao=`).
     static let optionProperties: [String] = {
         var names = [
-            "vo", "ao", "avfoundation-composite-osd", "avfoundation-presentation", "hwdec", "hwdec-codecs",
-            "hwdec-software-fallback", "keep-open",
+            "vo", "ao", "avfoundation-presentation", "hwdec", "hwdec-codecs", "hwdec-software-fallback", "keep-open",
         ]
         #if os(macOS)
         names.append("ytdl")

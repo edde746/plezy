@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.player
 
 import com.edde746.plezy.backend.FakeMediaBackend
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -253,10 +254,7 @@ class DiscordRulesTest {
 
     @Test
     fun `poster URLs are cached per server and path until they expire and a non positive expiry is not cached`() = runTest {
-        var nowAt = Instant.fromEpochMilliseconds(now)
-        val clock = object : Clock {
-            override fun now() = nowAt
-        }
+        val clock = TestClock(now)
         var expiresIn = "600"
         val fetched = mutableListOf<String>()
         val engine = MockEngine { request ->
@@ -271,10 +269,10 @@ class DiscordRulesTest {
         val movie = item(MediaKind.MOVIE) { copy(thumbPath = "https://server.example/thumb") }
         val backend = FakeMediaBackend("srv")
         assertEquals("https://ice.plezy.app/posters/1.jpg", posters.posterFor(movie, backend))
-        nowAt += 599.seconds
+        clock.now += 599_000
         assertEquals("https://ice.plezy.app/posters/1.jpg", posters.posterFor(movie, backend), "a hit within the expiry")
         assertEquals("https://ice.plezy.app/posters/2.jpg", posters.posterFor(movie.copy(serverId = "other"), backend), "another server's same path")
-        nowAt += 1.seconds
+        clock.now += 1_000
         assertEquals("https://ice.plezy.app/posters/3.jpg", posters.posterFor(movie, backend), "evicted at its expiry")
 
         expiresIn = "0"
@@ -285,9 +283,9 @@ class DiscordRulesTest {
         expiresIn = "null"
         val track = item(MediaKind.TRACK) { copy(thumbPath = "https://server.example/album") }
         assertEquals("https://ice.plezy.app/posters/6.jpg", posters.posterFor(track, backend))
-        nowAt += 3.hours - 1.seconds
+        clock.now += (3.hours - 1.seconds).inWholeMilliseconds
         assertEquals("https://ice.plezy.app/posters/6.jpg", posters.posterFor(track, backend), "a missing expiry keeps it three hours")
-        nowAt += 1.seconds
+        clock.now += 1_000
         assertEquals("https://ice.plezy.app/posters/7.jpg", posters.posterFor(track, backend))
     }
 }

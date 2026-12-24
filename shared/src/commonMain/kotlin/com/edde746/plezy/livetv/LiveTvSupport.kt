@@ -51,17 +51,14 @@ interface LiveTvSupport {
 
     val favoritePersistenceMode: FavoriteChannelPersistenceMode
 
-    /**
-     * The whole favourites list (empty when none are stored); an unreadable store throws. [migrate] adopts favourites
-     * an earlier release kept under an older key. [checkCurrent] throws when the caller's load was superseded.
-     */
-    suspend fun fetchFavoriteChannels(migrate: Boolean = true, checkCurrent: (() -> Unit)? = null): List<FavoriteChannel>
+    /** The whole favourites list (empty when none are stored); an unreadable store throws. */
+    suspend fun fetchFavoriteChannels(): List<FavoriteChannel>
 
     /**
      * Saves [channels] in their order: Plex replaces the account's list on plex.tv; Jellyfin and Emby flag each
      * channel favourite on the server and keep the order locally, persisting only what the server confirmed.
      */
-    suspend fun setFavoriteChannels(channels: List<FavoriteChannel>, checkCurrent: (() -> Unit)? = null)
+    suspend fun setFavoriteChannels(channels: List<FavoriteChannel>)
 }
 
 /** The recording side of Live TV, in Plex's shapes (Jellyfin and Emby adapt their timers to them). */
@@ -81,7 +78,7 @@ interface LiveTvDvrSupport {
      */
     suspend fun createRecordingRule(request: MediaSubscriptionCreateRequest): MediaSubscription?
 
-    suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>, checkCurrent: (() -> Unit)? = null): MediaSubscription?
+    suspend fun updateRecordingRule(subscriptionId: String, prefs: Map<String, Any?>): MediaSubscription?
 
     suspend fun deleteRecordingRule(subscriptionId: String)
 
@@ -150,12 +147,9 @@ interface LiveTvPlaybackSession {
      */
     val subtitleTracks: List<MediaSubtitleTrack>
 
-    /** Whether [streamUrlAt] takes an offset. */
-    val canTimeShift: Boolean
-
     /**
      * The playable URL [offsetSeconds] past the capture buffer's origin (null: the live edge), with [subtitleTrack]
-     * (one of [subtitleTracks]) burned in. Null on failure, for an offset without time-shift, or when the server
+     * (one of [subtitleTracks]) burned in. Null on failure, for an offset without a [captureBuffer], or when the server
      * refuses the subtitle selection.
      */
     suspend fun streamUrlAt(offsetSeconds: Long? = null, subtitleTrack: MediaSubtitleTrack? = null): String?

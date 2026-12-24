@@ -8,16 +8,25 @@ import com.edde746.plezy.downloads.ControllerHarness
 import com.edde746.plezy.downloads.DmsHarness
 import com.edde746.plezy.downloads.DownloadFeedback
 import com.edde746.plezy.downloads.DownloadProgress
+import com.edde746.plezy.downloads.DownloadsController
 import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
 import com.edde746.plezy.downloads.FakeNativeDownloader
 import com.edde746.plezy.downloads.SupplementaryBackend
 import com.edde746.plezy.downloads.diagnostics
 import com.edde746.plezy.downloads.testMediaItem
+import com.edde746.plezy.downloads.until
+import com.edde746.plezy.model.CollectionMembership
+import com.edde746.plezy.model.LibraryPage
+import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.servers.Connectivity
+import com.edde746.plezy.servers.ConnectivityLink
+import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -34,15 +43,148 @@ class DetailDownloadTest {
         harness?.close()
     }
 
-    @Test
-    fun aPartlyDownloadedAlbumQueuesItsMissingTracksAgain() = runTest {
-        // The manager's queue drain is held: it runs on another thread and would move t2 on to downloading (through the
-        // unscripted offline client seed registers for the server) while the assertions read what the press queued.
+    /**
+     * A harness whose queue drain is held: it runs on another thread and would move a queued download on to downloading
+     * (through the unscripted offline client seed registers for the server) while the assertions read what the press
+     * queued.
+     */
+    private suspend fun queueingHarness(): ControllerHarness {
         val dms = DmsHarness.create()
         val downloader = FakeNativeDownloader()
-        val h = ControllerHarness(dms, downloader, managerOf = { servers ->
+        return ControllerHarness(dms, downloader, managerOf = { servers ->
             dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = downloader, queueProcessorOverride = {})
         }).also { harness = it; it.controller.ensureInitialized() }
+    }
+
+    private fun TestScope.detailOf(c: DownloadsController, dialogs: DownloadDialogs = DownloadDialogs()): DetailDownload {
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        return DetailDownload(c, DownloadActions(c, dialogs, warning, settings), dialogs, warning, SmartDeletion(c))
+    }
+
+    /** Seeds the show's episodes `e1`, `e2`… at [statuses]. */
+    private suspend fun ControllerHarness.seedShow(vararg statuses: DownloadedMediaStatus): List<MediaItem> {
+        val episodes = statuses.indices.map { testMediaItem("e${it + 1}", MediaKind.EPISODE, "srv", parentId = "season", grandparentId = "show") }
+        seed(
+            downloads = episodes.zip(statuses).associate { (episode, status) -> episode.globalKey to DownloadProgress(episode.globalKey, status) },
+            metadata = episodes.associateBy { it.globalKey },
+        )
+        return episodes
+    }
+
+    private val show = testMediaItem("show", MediaKind.SHOW, "srv", title = "Show")
+
+    @Test
+    fun aFailedShowRetriesItsFailedEpisodesAlone() = runTest {
+        val h = queueingHarness()
+        val c = h.controller
+        h.seedShow(DownloadedMediaStatus.FAILED, DownloadedMediaStatus.FAILED)
+        assertEquals(DownloadedMediaStatus.FAILED, c.getProgress(show.globalKey)?.status)
+        // Nothing is scripted: a retry that lists the show's episodes throws.
+        val client = FakeMediaBackend("srv")
+
+        val feedback = detailOf(c).press(show, client)
+
+        assertEquals(DownloadFeedback(T.downloads.episodesQueued(2), isError = false), feedback)
+        until { c.downloads.values.all { it.status == DownloadedMediaStatus.QUEUED } }
+        assertEquals(setOf("srv:e1", "srv:e2"), c.downloads.keys)
+        assertEquals(emptyList(), client.calls)
+    }
+
+    @Test
+    fun aFailedMovieBlockedOnCellularKeepsItsDownload() = runTest {
+        val h = queueingHarness()
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv")
+        h.seed(mapOf(movie.globalKey to DownloadProgress(movie.globalKey, DownloadedMediaStatus.FAILED)), mapOf(movie.globalKey to movie))
+        h.dms.data.deviceSettings.set(AppSettings.downloadOnWifiOnly, true)
+        h.connectivity = Connectivity.of(ConnectivityLink.MOBILE)
+
+        val feedback = detailOf(h.controller).press(movie, FakeMediaBackend("srv").apply { items = { movie } })
+
+        assertEquals(DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true), feedback)
+        assertEquals(DownloadedMediaStatus.FAILED, h.controller.getProgress(movie.globalKey)?.status)
+    }
+
+    @Test
+    fun aFailedShowBlockedOnCellularStaysFailed() = runTest {
+        val h = queueingHarness()
+        h.seedShow(DownloadedMediaStatus.FAILED, DownloadedMediaStatus.FAILED)
+        h.dms.data.deviceSettings.set(AppSettings.downloadOnWifiOnly, true)
+        h.connectivity = Connectivity.of(ConnectivityLink.MOBILE)
+
+        val feedback = detailOf(h.controller).press(show, FakeMediaBackend("srv"))
+        h.dms.idle()
+
+        assertEquals(DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true), feedback)
+        assertEquals(listOf(DownloadedMediaStatus.FAILED.code, DownloadedMediaStatus.FAILED.code), h.dms.library.getAllDownloads().map { it.status })
+    }
+
+    @Test
+    fun aPausedShowOffersToResumeItsPausedEpisodes() = runTest {
+        val h = queueingHarness()
+        val c = h.controller
+        h.seedShow(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.PAUSED, DownloadedMediaStatus.PAUSED)
+        assertEquals(DownloadButtonIcon.PAUSED, downloadButtonSpec(c, show).icon)
+        val dialogs = DownloadDialogs()
+
+        val feedback = async { detailOf(c, dialogs).press(show, FakeMediaBackend("srv")) }
+        dialogs.pick(T.downloads.resumeDownload)
+
+        assertEquals(DownloadFeedback(T.downloads.downloadResumed, isError = false), feedback.await())
+        until { c.downloads.values.none { it.status == DownloadedMediaStatus.PAUSED } }
+        assertEquals(DownloadedMediaStatus.COMPLETED, c.getProgress("srv:e1")?.status)
+    }
+
+    @Test
+    fun aPausedShowOffersToDeleteIt() = runTest {
+        val h = queueingHarness()
+        val c = h.controller
+        h.seedShow(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.PAUSED)
+        val dialogs = DownloadDialogs()
+
+        val feedback = async { detailOf(c, dialogs).press(show, FakeMediaBackend("srv")) }
+        dialogs.pick(T.downloads.deleteDownload)
+        dialogs.dialog.first { it is DownloadDialog.Confirm }
+        dialogs.confirm()
+
+        assertEquals(DownloadFeedback(T.downloads.downloadDeleted, isError = false), feedback.await())
+        assertEquals(emptyMap(), c.downloads)
+    }
+
+    /** Picks the row labelled [label] of the next options asked for. */
+    private suspend fun DownloadDialogs.pick(label: String) {
+        val options = dialog.first { it is DownloadDialog.Options } as DownloadDialog.Options
+        choose(options.options.indexOfFirst { it.label == label })
+    }
+
+    @Test
+    fun aPartlyFailedShowFetchesTheRest() = runTest {
+        val h = queueingHarness()
+        val c = h.controller
+        val downloaded = h.seedShow(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.FAILED)
+        val episodes = downloaded + testMediaItem("e3", MediaKind.EPISODE, "srv", parentId = "season", grandparentId = "show")
+        assertEquals(DownloadButtonIcon.PARTIAL, downloadButtonSpec(c, show).icon)
+        val season = testMediaItem("season", MediaKind.SEASON, "srv", parentId = "show")
+        val client = object : SupplementaryBackend(show, { DownloadResolution("https://example.test/e.mkv") }) {
+            // The queued episodes' collections are looked up behind the press.
+            override suspend fun fetchCollectionMemberships(itemIds: Set<String>) = emptyList<CollectionMembership>()
+        }.apply {
+            children = { id -> if (id == "show") listOf(season) else episodes }
+            childrenPage = { _, _, _ -> LibraryPage(episodes, totalCount = episodes.size) }
+            playableDescendants = { episodes }
+            items = { id -> (episodes + season + show).firstOrNull { it.id == id } }
+        }
+
+        val feedback = detailOf(c).press(show, client)
+
+        assertEquals(DownloadFeedback(T.downloads.episodesQueued(2), isError = false), feedback)
+        assertEquals(DownloadedMediaStatus.COMPLETED, c.getProgress("srv:e1")?.status)
+        until { listOf("srv:e2", "srv:e3").all { c.getProgress(it)?.status == DownloadedMediaStatus.QUEUED } }
+    }
+
+    @Test
+    fun aPartlyDownloadedAlbumQueuesItsMissingTracksAgain() = runTest {
+        val h = queueingHarness()
         val c = h.controller
         val tracks = listOf("t1", "t2").map { testMediaItem(it, MediaKind.TRACK, "srv", parentId = "album", grandparentId = "artist") }
         h.seed(

@@ -1,13 +1,10 @@
 package com.edde746.plezy.ui.settings
 
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -18,26 +15,15 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.edde746.plezy.app.AppBootstrap
 import com.edde746.plezy.app.AppSession
-import com.edde746.plezy.app.BuildFlavor
-import com.edde746.plezy.app.SystemInputs
-import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.settings.SettingsPageId
-import com.edde746.plezy.ui.TestDesktop
-import com.edde746.plezy.ui.TestMain
-import com.edde746.plezy.ui.app.PlezyFrame
+import com.edde746.plezy.ui.PlacedProbes
+import com.edde746.plezy.ui.appSession
 import com.edde746.plezy.ui.onboarding.OnboardingRoute
-import com.edde746.plezy.ui.probe.LayoutProbe
-import com.edde746.plezy.ui.probe.LocalLayoutProbe
-import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -48,15 +34,8 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalTestApi::class)
 class SettingsRowDialogsTest {
-    private val main = TestMain.dispatcher
     private var width by mutableStateOf(400.dp)
     private var height by mutableStateOf(800.dp)
-
-    @BeforeTest
-    fun setUp() {
-        TestMain.install()
-        SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
-    }
 
     @Test
     fun aRowsFieldDialogStaysOpenWhileTheShortenedWindowScrollsTheRowAway() = settings { app, placed ->
@@ -90,28 +69,15 @@ class SettingsRowDialogsTest {
     }
 
     private fun ComposeUiTest.open(app: AppSession, route: Route) {
-        runBlocking(main) { app.navigator.navigate(route) }
+        runOnUiThread { app.navigator.navigate(route) }
         waitForIdle()
     }
 
     /** The app on Settings in a window of [width] by [height], the names its harness probes have placed now in `placed`. */
-    private fun settings(test: ComposeUiTest.(AppSession, Set<String>) -> Unit) = runComposeUiTest {
-        AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
-            val platform = TestDesktop(Files.createTempDirectory("settings").toString())
-            val app = runBlocking(main) { AppSession(boot.graph, platform, TopLevelDestination.SETTINGS) }
-            val placed: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
-            val probe = LayoutProbe { name, bounds -> if (bounds == null) placed.remove(name) else placed.add(name) }
-            setContent {
-                CompositionLocalProvider(LocalLayoutProbe provides probe) {
-                    PlezyFrame(boot.graph, platform, appearance = null, Modifier.size(width, height)) { Top(app) }
-                }
-            }
-            try {
-                waitUntil(timeoutMillis = 20_000) { "settings.list" in placed }
-                test(app, placed)
-            } finally {
-                runBlocking(main) { app.close() }
-            }
+    private fun settings(test: ComposeUiTest.(AppSession, PlacedProbes) -> Unit) = runComposeUiTest {
+        appSession(TopLevelDestination.SETTINGS, { DpSize(width, height) }, content = { Top(it) }) { app, placed ->
+            waitUntil(timeoutMillis = 20_000) { "settings.list" in placed }
+            test(app, placed)
         }
     }
 

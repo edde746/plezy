@@ -9,9 +9,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * mpv-build.lock.json's android entry pins the AAR the app ships, dev.edde746:mpv-android at gradle/libs.versions.toml's
- * edde746-mpv (`plezy.mpvArtefact.android`): the release workflow uploads that entry's symbols for the APK's native
- * libraries, which match them by build ID only when they are the same build.
+ * mpv-build.lock.json's android entry pins the AAR the app ships, dev.edde746:mpv-android at the version
+ * dev.edde746:mpv-engine-android depends on (`plezy.mpvArtefact.android`): the release workflow uploads that entry's
+ * symbols for the APK's native libraries, which match them by build ID only when they are the same build.
  */
 class MpvBuildLockTest {
     @Test

@@ -161,11 +161,7 @@ struct ScrubThumbnail: View {
 
     /// The frame's encoded image (JPEG from the server's BIF).
     private static func image(_ bytes: KotlinByteArray) -> Image? {
-        let count = Int(bytes.size)
-        var data = Data(count: count)
-        data.withUnsafeMutableBytes { buffer in
-            for index in 0..<count { buffer[index] = UInt8(bitPattern: bytes.get(index: Int32(index))) }
-        }
+        let data = DataBytesKt.dataOf(bytes: bytes)
         #if os(macOS)
         return NSImage(data: data).map(Image.init(nsImage:))
         #else

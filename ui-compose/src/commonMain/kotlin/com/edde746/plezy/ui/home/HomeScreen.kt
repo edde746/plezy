@@ -47,12 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -70,12 +65,14 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.pxOrElse
 import coil3.transform.Transformation
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.browse.BackdropRotation
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -85,6 +82,7 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
@@ -102,6 +100,7 @@ import com.edde746.plezy.ui.components.fadeStops
 import com.edde746.plezy.ui.components.isDown
 import com.edde746.plezy.ui.components.playKey
 import com.edde746.plezy.ui.components.rememberShelfNavigation
+import com.edde746.plezy.ui.components.shelfHeadingHeight
 import com.edde746.plezy.ui.components.shelfSpacing
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.RestoreFocus
@@ -114,6 +113,7 @@ import com.edde746.plezy.ui.image.BACKDROP_SCALE
 import com.edde746.plezy.ui.image.LocalArtworkDisplay
 import com.edde746.plezy.ui.image.SizedArtwork
 import com.edde746.plezy.ui.image.blurred
+import com.edde746.plezy.ui.image.closeNative
 import com.edde746.plezy.ui.image.toCoilBitmap
 import com.edde746.plezy.ui.image.toComposeBitmap
 import com.edde746.plezy.ui.navigation.ScrollEdgeScrim
@@ -138,7 +138,7 @@ import com.edde746.plezy.ui.components.TouchPullToRefresh
 
 /**
  * Home over [app]'s store ([HomeContent]), with Home's shortcuts ([HomeShortcuts]), the copy picker of a merged
- * Continue Watching card and the user menu's dialogs. Ctrl+R refreshes Home wherever focus is in it.
+ * Continue Watching card and the user menu's dialogs.
  */
 @Composable
 fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
@@ -156,13 +156,7 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
             openLibrary = store::openLibrary,
         )
     }
-    Box(
-        modifier.fillMaxSize().onPreviewKeyEvent { event ->
-            val refresh = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.R
-            if (refresh) actions.refresh()
-            refresh
-        },
-    ) {
+    Box(modifier.fillMaxSize()) {
         HomeContent(state, actions, refreshing = refreshing) { memory, below, shortcutsModifier ->
             HomeShortcuts(app, state.libraries, state.shortcutsShown, actions, memory, below, shortcutsModifier)
         }
@@ -231,9 +225,13 @@ internal fun HomeContent(
         if (showsBackdrop) Backdrop { backdropCard(currentShelves, focusedCard) }
         val navigation = rememberShelfNavigation(list)
         val platformScroll = LocalBringIntoViewSpec.current
-        // On TV a shelf counts as in view only above the overscan-safe band along the bottom edge.
-        val safeBottom = with(LocalDensity.current) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
-        val stayInView = remember(platformScroll, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom) }
+        val topPadding = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap
+        val density = LocalDensity.current
+        // A shelf counts as in view only with its heading whole under the list's top padding and, on TV, above the
+        // overscan-safe band along the bottom edge.
+        val heading = with(density) { (topPadding + shelfHeadingHeight() + dimens.shelfHeaderGap).toPx() }
+        val safeBottom = with(density) { (if (dimens.focusGrows) TvSafeVertical else 0.dp).toPx() }
+        val stayInView = remember(platformScroll, heading, safeBottom) { StayInViewSpec(platformScroll, after = safeBottom, heading = heading) }
         val failed = state.failedServers != null
         val keys = remember(continueWatching, loading, failed, hubs) {
             buildList {
@@ -273,7 +271,7 @@ internal fun HomeContent(
                 LazyColumn(
                     state = list,
                     modifier = Modifier.fillMaxSize().then(navigation.modifier).layoutProbe("home.list", reportsFocus = false),
-                    contentPadding = PaddingValues(top = (if (dimens.focusGrows) 24.dp else 12.dp) + statusBarOverlap, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
+                    contentPadding = PaddingValues(top = topPadding, bottom = maxOf(dimens.sectionSpacing, if (dimens.focusGrows) TvSafeVertical else 0.dp)),
                     verticalArrangement = Arrangement.spacedBy(dimens.shelfSpacing),
                 ) {
                     when {
@@ -310,7 +308,7 @@ internal fun HomeContent(
         }
         // The screens' scroll edge behind the status bar, on a phone, where Home reaches up under it.
         if (statusBarOverlap > 0.dp) ScrollEdgeScrim({ list.canScrollBackward }, statusBarOverlap)
-        state.message?.let { TimedToast(it, "home.message", actions.messageShown, Modifier.align(Alignment.BottomCenter)) }
+        state.message?.let { TimedToast(it, "home.message", actions.messageShown, Modifier.align(Alignment.BottomCenter), isError = true) }
     }
     // In touch mode (a phone, or after a tap or a click) the cards take no focus, as Android focuses nothing while the
     // user touches the screen; the key that ends the touch brings focus to the first card.
@@ -426,6 +424,8 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
     val density = LocalDensity.current.density
+    // The backdrop changes at once ([CyclingBackdrop]): the loader's own fade would show the new picture faint over the page.
+    val instant = BackdropRotation.fadeMillis(display.reduced, art.size > 1 && LocalPlezyPlatform.current.reducedMotion) == 0
     var area by remember { mutableStateOf(IntSize.Zero) }
     Box(
         Modifier
@@ -439,11 +439,12 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     ) {
         if (area != IntSize.Zero) {
             CyclingBackdrop(shown?.id, art, Modifier.fillMaxSize(), fill = Color.Transparent) { artwork, layer, onResult ->
-                val request = remember(artwork, area, background, rtl) {
+                val request = remember(artwork, area, background, rtl, instant) {
                     ImageRequest.Builder(context)
                         .data(SizedArtwork(artwork, display, density))
                         .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)
                         .transformations(BackdropArtwork(background, rtl))
+                        .apply { if (instant) crossfade(false) }
                         .build()
                 }
                 AsyncImage(
@@ -479,24 +480,28 @@ private class BackdropArtwork(private val background: Color, private val rtl: Bo
         val artwork = blurred(input.toComposeBitmap(), BACKDROP_BLUR)
         val baked = ImageBitmap(width, height, hasAlpha = false)
         val area = Size(width.toFloat(), height.toFloat())
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(baked), area) {
-            drawRect(background)
-            val scale = max(area.width / artwork.width, area.height / artwork.height)
-            val drawn = IntSize((artwork.width * scale).roundToInt(), (artwork.height * scale).roundToInt())
-            drawImage(artwork, dstOffset = IntOffset(if (rtl) 0 else width - drawn.width, 0), dstSize = drawn, alpha = BACKDROP_ALPHA)
-            val fadeTop = area.height * 0.3f
-            drawRect(
-                Brush.verticalGradient(*fadeStops(background, 1f, 0f, from = 1f), startY = fadeTop, endY = area.height),
-                topLeft = Offset(0f, fadeTop),
-                size = Size(area.width, area.height - fadeTop),
-            )
-            val fade = area.width * BACKDROP_FADE
-            val across = fadeStops(background, 0f, 1f, from = 1f)
-            if (rtl) {
-                drawRect(Brush.horizontalGradient(*across, startX = area.width, endX = area.width - fade), topLeft = Offset(area.width - fade, 0f), size = Size(fade, area.height))
-            } else {
-                drawRect(Brush.horizontalGradient(*across, startX = 0f, endX = fade), size = Size(fade, area.height))
+        try {
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(baked), area) {
+                drawRect(background)
+                val scale = max(area.width / artwork.width, area.height / artwork.height)
+                val drawn = IntSize((artwork.width * scale).roundToInt(), (artwork.height * scale).roundToInt())
+                drawImage(artwork, dstOffset = IntOffset(if (rtl) 0 else width - drawn.width, 0), dstSize = drawn, alpha = BACKDROP_ALPHA)
+                val fadeTop = area.height * 0.3f
+                drawRect(
+                    Brush.verticalGradient(*fadeStops(background, 1f, 0f, from = 1f), startY = fadeTop, endY = area.height),
+                    topLeft = Offset(0f, fadeTop),
+                    size = Size(area.width, area.height - fadeTop),
+                )
+                val fade = area.width * BACKDROP_FADE
+                val across = fadeStops(background, 0f, 1f, from = 1f)
+                if (rtl) {
+                    drawRect(Brush.horizontalGradient(*across, startX = area.width, endX = area.width - fade), topLeft = Offset(area.width - fade, 0f), size = Size(fade, area.height))
+                } else {
+                    drawRect(Brush.horizontalGradient(*across, startX = 0f, endX = fade), size = Size(fade, area.height))
+                }
             }
+        } finally {
+            artwork.toCoilBitmap().closeNative()
         }
         return baked.toCoilBitmap()
     }

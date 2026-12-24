@@ -1,5 +1,6 @@
 package com.edde746.plezy.ui.player
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
@@ -8,17 +9,10 @@ import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.utf16CodePoint
-import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerIcon
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.KeyModifiers
 import com.edde746.plezy.input.KeySource
-
-/**
- * The platform's click count for this pointer event (AWT's `clickCount` on desktop, so the OS double-click interval
- * decides), or 1 where the platform doesn't count (the store then pairs clicks itself).
- */
-internal expect fun PointerEvent.platformClickCount(): Int
 
 /**
  * Where the key came from: a physical keyboard (desktop always; on Android a full keyboard), or a remote, game
@@ -27,8 +21,12 @@ internal expect fun PointerEvent.platformClickCount(): Int
  */
 internal expect fun KeyEvent.inputSource(): KeySource
 
-/** A pointer icon that hides the mouse cursor over the video while the controls are hidden (desktop). */
-internal expect val HiddenPointerIcon: PointerIcon
+/**
+ * The pointer icon that draws nothing, as the desktop app's window provides it: the player hides the mouse cursor over
+ * the video with it while the controls are hidden, and the app while keyboard focus shows. Null where nothing provides
+ * one: the system pointer stays.
+ */
+val LocalHiddenPointerIcon = staticCompositionLocalOf<PointerIcon?> { null }
 
 /**
  * The modifiers held with this key, as the keymap reads them. AltGr typing one of the player's punctuation keys is the

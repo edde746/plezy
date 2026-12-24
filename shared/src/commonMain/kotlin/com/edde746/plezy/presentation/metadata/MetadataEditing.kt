@@ -21,6 +21,7 @@ import com.edde746.plezy.settings.json.RecentTags
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -28,23 +29,45 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the metadata screens need from the app. */
 class MetadataEditDeps(
     /** The client of a server, online or not. */
     val client: (ServerId) -> MediaBackend?,
-    /** The active profile's recent tags of a field on a server ([RecentTags]); none without a profile. */
-    val recentTags: suspend (serverId: String, fieldId: String) -> List<String>,
-    /** Records tags just applied to a field on a server for the active profile; nothing without a profile. */
-    val addRecentTags: suspend (tags: List<String>, serverId: String, fieldId: String) -> Unit,
+    /** A profile's recent tags of a field on a server ([RecentTags]). */
+    val recentTags: suspend (profileId: String, serverId: String, fieldId: String) -> List<String>,
+    /** Records tags just applied to a field on a server for a profile. */
+    val addRecentTags: suspend (tags: List<String>, profileId: String, serverId: String, fieldId: String) -> Unit,
     /** Shows a message over the app, which outlives the screen that shows it. */
-    val notify: (String) -> Unit,
+    val notify: (text: String, isError: Boolean) -> Unit,
     /** Leaves a screen. */
     val close: (Route) -> Unit,
     /** An item was edited or its editor closed: who shows it refreshes it. */
     val edited: (ServerId, String) -> Unit,
 ) {
     internal fun client(route: Route.MetadataEdit) = client(route.serverId)
+
+    /** [profileId]'s recent tags of [fieldId] on [serverId]; none without a profile. */
+    internal suspend fun recentTags(profileId: String?, serverId: ServerId, fieldId: String): List<String> =
+        profileId?.let { recentTags(it, serverId.value, fieldId) }.orEmpty()
+
+    /**
+     * Records [tags], just saved to [fieldId] on [serverId], as [profileId]'s, even when the edit's screen closes
+     * meanwhile. A failure is only logged: the edit itself is saved.
+     */
+    internal suspend fun recordTags(tags: List<String>, profileId: String?, serverId: ServerId, fieldId: String) {
+        if (profileId == null) return
+        withContext(NonCancellable) {
+            try {
+                addRecentTags(tags, profileId, serverId.value, fieldId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MetadataEditing", e) { "Recording recent tags failed" }
+            }
+        }
+    }
 }
 
 /** A metadata entry of an item's menu, in the order a menu lists them. */
@@ -141,7 +164,7 @@ class MetadataEditing(
             MetadataAction.MATCH -> navigator.navigate(
                 Route.PlexMatch(serverId, item.id, item.title.orEmpty(), item.year, matched = !PlexMappers.isUnmatched(item.guid)),
             )
-            MetadataAction.QUICK_TAG -> return QuickTagStore(item, serverId, deps, scope)
+            MetadataAction.QUICK_TAG -> return QuickTagStore(item, serverId, deps, activeProfile()?.id, scope)
             MetadataAction.UNMATCH -> Unit
         }
         return null
@@ -149,11 +172,11 @@ class MetadataEditing(
 
     /** The editor's store of [route], kept while the route is on a stack. */
     fun editor(route: Route.MetadataEdit): MetadataEditStore? =
-        navigator.retain(route, KEY, { MetadataEditStore(route, deps, scope) }, MetadataEditStore::close)
+        navigator.retain(route, { MetadataEditStore(route, deps, activeProfile()?.id, scope) }, MetadataEditStore::close)
 
     /** The match screen's store of [route], kept while the route is on a stack. */
     fun match(route: Route.PlexMatch): PlexMatchStore? =
-        navigator.retain(route, KEY, { PlexMatchStore(route, deps, scope) }, PlexMatchStore::close)
+        navigator.retain(route, { PlexMatchStore(route, deps, scope) }, PlexMatchStore::close)
 
     /** Clears [item]'s Plex match, after the user confirmed ([UnmatchConfirm]); says how it went. */
     fun unmatch(item: MediaItem) {
@@ -162,22 +185,21 @@ class MetadataEditing(
             try {
                 val client = deps.client(serverId) as? PlexClient ?: throw IllegalStateException("No Plex server $serverId")
                 if (client.unmatchItem(item.id)) {
-                    deps.notify(T.matchScreen.unmatchSuccess)
+                    deps.notify(T.matchScreen.unmatchSuccess, false)
                     deps.edited(serverId, item.id)
                 } else {
-                    deps.notify(T.matchScreen.unmatchFailed)
+                    deps.notify(T.matchScreen.unmatchFailed, true)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Unmatch failed" }
-                deps.notify(T.messages.errorLoading(localizedErrorReason(e)))
+                deps.notify(T.messages.errorLoading(localizedErrorReason(e)), true)
             }
         }
     }
 
     private companion object {
-        const val KEY = "metadata"
         const val TAG = "MetadataEditing"
     }
 }
@@ -195,12 +217,13 @@ object UnmatchConfirm {
 /**
  * Quick Tag on a movie or show: the Label tag dialog at once, loading the item's labels and the recent and server tags
  * ([TagEditUiState.loading]); Save writes the labels unless they are the same set, the dialog [saving] meanwhile, and
- * says how it went. [done] once it is over: the UI drops it.
+ * says how it went. [done] once it is over: the UI drops it. The recent tags are [profileId]'s, who started it.
  */
 class QuickTagStore internal constructor(
     private val item: MediaItem,
     private val serverId: ServerId,
     private val deps: MetadataEditDeps,
+    private val profileId: String?,
     private val scope: CoroutineScope,
 ) {
     private val adapter = MetadataEditAdapter.of(deps.client(serverId))
@@ -219,14 +242,14 @@ class QuickTagStore internal constructor(
                 draft = loaded
                 val existing = loaded.list(LABEL)
                 tags.load(existing) {
-                    val recent = deps.recentTags(serverId.value, LABEL)
+                    val recent = deps.recentTags(profileId, serverId, LABEL)
                     RecentTags.mergeSuggestions(recent, adapter.tagSuggestions(loaded, field), existing)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Quick tag load failed" }
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
                 finish()
             }
         }
@@ -251,11 +274,11 @@ class QuickTagStore internal constructor(
                 null
             }
             if (saved != null) {
-                added[LABEL]?.let { deps.addRecentTags(it, serverId.value, LABEL) }
-                deps.notify(T.metadataEdit.metadataUpdated)
+                added[LABEL]?.let { deps.recordTags(it, profileId, serverId, LABEL) }
+                deps.notify(T.metadataEdit.metadataUpdated, false)
                 deps.edited(serverId, item.id)
             } else {
-                deps.notify(T.metadataEdit.metadataUpdateFailed)
+                deps.notify(T.metadataEdit.metadataUpdateFailed, true)
             }
             finish()
         }

@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -91,7 +90,7 @@ internal class AppWatchTogether(
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            servers.profiles.active.map { it?.id }.distinctUntilChanged().collect { profileId ->
+            servers.profiles.activeId.collect { profileId ->
                 session.value?.watch?.close()
                 session.value = profileId?.let { Session(it, newWatch(it)) }
             }

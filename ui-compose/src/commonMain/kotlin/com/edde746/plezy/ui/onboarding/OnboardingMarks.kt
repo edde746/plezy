@@ -25,61 +25,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.icons.pathNodes
 import com.edde746.plezy.ui.image.RemoteImage
 
 /**
- * The marks the sign-in and connection screens draw: each backend's (one colour, tinted with the content around it, as
- * a button's icon), Plezy's own logo in its gradient, and the few Material icons only these screens use.
+ * The marks only the sign-in and connection screens draw: Plezy's own logo in its gradient and a few Material icons.
  */
 internal object OnboardingMarks {
-    /** Plex's chevron. */
-    val Plex: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
-        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 269.72f, viewportHeight = 269.72f)
-            .addGroup(translationX = -636.71f, translationY = -89.58f)
-            .addPath(pathNodes("M774.47 359.3H677.74L768.67 224.5L677.74 89.58H774.47L865.4 224.5L774.47 359.3Z"), fill = SolidColor(Color.Black))
-            .clearGroup()
-            .build()
-    }
-
-    /** Jellyfin's triangle in a triangle. */
-    val Jellyfin: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
-        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 72f, viewportHeight = 72f)
-            .addPath(
-                pathNodes("M24.2116 49.1581C22.6599 46.0424 32.8378 27.5879 35.9999 27.5879C39.1666 27.5895 49.3228 46.0764 47.7882 49.1581C46.2536 52.2398 25.7632 52.2738 24.2116 49.1581Z"),
-                fill = SolidColor(Color.Black),
-            )
-            .addPath(
-                pathNodes(
-                    "M0.481861 64.9951C-4.19479 55.6047 26.4765 0 36 0C45.5328 0 76.153 55.713 71.5274 64.9951C66.9018 74.2773 5.15852 74.3856 0.481861 64.9951Z" +
-                        "M12.7358 56.847C15.8005 62.9995 56.2536 62.9314 59.2843 56.847C62.3149 50.761 42.2515 14.2605 36.0093 14.2605C29.767 14.2605 9.67118 50.6944 12.7358 56.847Z",
-                ),
-                fill = SolidColor(Color.Black),
-                pathFillType = PathFillType.EvenOdd,
-            )
-            .build()
-    }
-
-    /** Emby's play mark in its rotated square. */
-    val Emby: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
-        ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
-            .addPath(
-                pathNodes(
-                    "M11.041 0c-.007 0-1.456 1.43-3.219 3.176L4.615 6.352l.512.513.512.512-2.819 2.791L0 12.961l1.83 1.848c1.006 1.016 2.438 2.46 3.182 3.209" +
-                        "l1.351 1.359.508-.496c.28-.273.515-.498.524-.498.008 0 1.266 1.264 2.794 2.808L12.97 24l.187-.182c.23-.225 5.007-4.95 5.717-5.656" +
-                        "l.52-.516-.502-.513c-.276-.282-.5-.52-.496-.53.003-.009 1.264-1.26 2.802-2.783 1.538-1.522 2.8-2.776 2.803-2.785.005-.012-3.617-3.684" +
-                        "-6.107-6.193L17.65 4.6l-.505.505c-.279.278-.517.501-.53.497-.013-.005-1.27-1.267-2.793-2.805A449.655 449.655 0 0011.041 0z" +
-                        "M9.223 7.367c.091.038 7.951 4.608 7.957 4.627.003.013-1.781 1.056-3.965 2.32a999.898 999.898 0 01-3.996 2.307" +
-                        "c-.019.006-.026-1.266-.026-4.629 0-3.7.007-4.634.03-4.625Z",
-                ),
-                fill = SolidColor(Color.Black),
-                pathFillType = PathFillType.EvenOdd,
-            )
-            .build()
-    }
-
     /** Plezy's logo: the play triangle with its two waves, in its orange gradient (drawn in its own colours). */
     val Logo: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(defaultWidth = 108.dp, defaultHeight = 120.dp, viewportWidth = 358.32f, viewportHeight = 399.86f)
@@ -114,13 +67,6 @@ internal object OnboardingMarks {
         "M3,11h8V3H3V11zM5,5h4v4H5V5zM3,21h8v-8H3V21zM5,15h4v4H5V15zM13,3v8h8V3H13zM19,9h-4V5h4V9zM19,19h2v2h-2V19z" +
             "M13,13h2v2h-2V13zM15,15h2v2h-2V15zM13,17h2v2h-2V17zM15,19h2v2h-2V19zM17,17h2v2h-2V17zM17,13h2v2h-2V13zM19,15h2v2h-2V15z",
     )
-
-    /** [kind]'s mark. */
-    fun backend(kind: BackendKind): ImageVector = when (kind) {
-        BackendKind.PLEX -> Plex
-        BackendKind.JELLYFIN -> Jellyfin
-        BackendKind.EMBY -> Emby
-    }
 
     private fun icon(pathData: String) = lazy(LazyThreadSafetyMode.NONE) {
         ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)

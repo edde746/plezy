@@ -15,13 +15,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.TouchPhase
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -95,11 +94,7 @@ class PlayerNewStoreTest {
 
     /** The player on a 960 × 540 dp window of [formFactor], reporting to the current [store]. */
     private fun ComposeUiTest.player(formFactor: FormFactor) = setContent {
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = NavigationEventDispatcher()
-            }
-        }
+        val owner = remember { backOwner() }
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
             PlezyTheme {
                 Box(Modifier.size(960.dp, 540.dp)) {

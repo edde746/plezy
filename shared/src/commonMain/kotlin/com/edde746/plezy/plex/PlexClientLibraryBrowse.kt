@@ -2,6 +2,7 @@ package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerTimeouts
+import com.edde746.plezy.backend.PLAYBACK_METADATA_CACHE_FRESHNESS
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.fetchWithCacheFallback
 import com.edde746.plezy.backend.net.retryTransientMediaServerCall
@@ -27,6 +28,7 @@ import com.edde746.plezy.model.MediaPerson
 import com.edde746.plezy.model.MediaPersonDetails
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.buildArtistDiscographyGroups
+import com.edde746.plezy.model.objectList
 import com.edde746.plezy.model.sortEpisodesByWatchOrder
 import com.edde746.plezy.net.UriComponent
 import com.edde746.plezy.strings.T
@@ -82,7 +84,7 @@ suspend fun PlexClient.emptyLibraryTrash(sectionId: String): Unit = onRequests {
 
 // Filters, sorts, genres, alphabet.
 
-/** The values of a filter field, from its `key` ([filterKey], a path under the section). */
+/** The values of a filter field (a section's genres, labels), from its `key` ([filterKey], a path under the section). */
 suspend fun PlexClient.fetchFilterValues(filterKey: String): List<MediaFilterValue> = onRequests {
     getWithFailover(filterKey).directories().map {
         MediaFilterValue(it["key"].stringOrNull() ?: "", it["title"].stringOrNull() ?: "", it["type"].stringOrNull())
@@ -100,13 +102,6 @@ suspend fun PlexClient.getLibraryFilters(sectionId: String): List<MediaFilter> =
             key = json["key"].stringOrNull() ?: "",
             type = json["type"].stringOrNull() ?: "filter",
         )
-    }
-}
-
-/** The values a `/filters` entry's [filterKey] lists (a section's genres, labels). */
-suspend fun PlexClient.getFilterValues(filterKey: String): List<MediaFilterValue> = onRequests {
-    getWithFailover(filterKey).directories().map { json ->
-        MediaFilterValue(key = json["key"].stringOrNull() ?: "", title = json["title"].stringOrNull() ?: "", type = json["type"].stringOrNull())
     }
 }
 
@@ -386,11 +381,11 @@ internal suspend fun PlexClient.fetchPersonMediaPageImpl(personId: String, start
 
 /**
  * A person's biography from Plex Discover, reached through the tag's plex.tv id with the bound plex.tv user's token.
- * Empty offline, without a plex.tv user, or for a tag with no plex.tv id.
+ * Empty without a plex.tv user, or for a tag with no plex.tv id.
  */
 internal suspend fun PlexClient.fetchPersonDetailsImpl(personId: String): MediaPersonDetails {
     val accountToken = plexTvUser?.token
-    if (isOfflineMode || accountToken.isNullOrEmpty()) return MediaPersonDetails.EMPTY
+    if (accountToken.isNullOrEmpty()) return MediaPersonDetails.EMPTY
     val tagKey = getWithFailover("/library/people/$personId").directories().firstOrNull()?.get("tagKey").stringOrNull()
     if (tagKey.isNullOrEmpty()) return MediaPersonDetails.EMPTY
     // A plex.tv failure says nothing about this server's endpoints, so it must not walk the failover list.
@@ -438,19 +433,36 @@ internal suspend fun PlexClient.searchPeopleImpl(query: String, limit: Int, excl
 // External ids.
 
 /**
- * An item's ids: the modern `Guid` array wins per field and the legacy scalar `guid` fills the rest. A 404 (the item
- * is gone) reads as no ids; every other failure propagates, so an outage never reads as an unmatched item.
+ * An item's ids from its cached row, without a request; null when the row can't say. Every read that caches an item's
+ * row asks for its `Guid` tags (`includeGuids`), so a row cached in the last [PLAYBACK_METADATA_CACHE_FRESHNESS] (the
+ * detail screen's own read, playback's) answers when it holds the `Guid` array; a row without it (an item without
+ * modern ids, which the server then omits, or a row an earlier version cached) can't.
  */
-internal suspend fun PlexClient.fetchExternalIdsImpl(itemId: String): ExternalIds {
-    val response = try {
-        getWithFailover("/library/metadata/$itemId", mapOf("includeGuids" to 1))
+internal suspend fun PlexClient.cachedExternalIdsImpl(itemId: String, context: PlexClient.RequestContext): ExternalIds? {
+    val row = cache.store.getIfFresh(context.cacheServerId, plexMetadataPath(itemId), PLAYBACK_METADATA_CACHE_FRESHNESS)
+    return row.firstMetadata()?.takeIf { it["Guid"] is JsonArray }?.let(::plexExternalIds)
+}
+
+/**
+ * Items' ids from one `/library/metadata/{id,id,…}` read with their `Guid` tags, as [context]'s user: the modern `Guid`
+ * array wins per field and the legacy scalar `guid` fills the rest. An item the read leaves out, or a 404 for all of
+ * them, is gone and has no ids; every other failure propagates, so an outage never reads as unmatched items.
+ */
+internal suspend fun PlexClient.fetchExternalIdsImpl(itemIds: List<String>, context: PlexClient.RequestContext): Map<String, ExternalIds> {
+    val rows = try {
+        val path = "/library/metadata/" + itemIds.joinToString(",") { plexPathSegment(it) }
+        getWithFailover(path, mapOf("includeGuids" to 1), context.headers).data.mediaContainer()?.get("Metadata").objectList()
     } catch (e: MediaServerHttpException) {
-        if (e.statusCode == 404) return ExternalIds()
+        if (e.statusCode == 404) return emptyMap()
         throw e
     }
-    val first = response.firstMetadata() ?: return ExternalIds()
-    return ExternalIds.fromGuids(first["Guid"] as? JsonArray).fillFrom(ExternalIds.fromLegacyPlexGuid(first["guid"].stringOrNull()))
+    return buildMap {
+        for (row in rows) row["ratingKey"].scalarString()?.let { put(it, plexExternalIds(row)) }
+    }
 }
+
+private fun plexExternalIds(row: JsonObject): ExternalIds =
+    ExternalIds.fromGuids(row["Guid"] as? JsonArray).fillFrom(ExternalIds.fromLegacyPlexGuid(row["guid"].stringOrNull()))
 
 /**
  * Server-wide reverse lookup of a movie or show: one `/library/all?guid=` prefix-filter request for [plexGuid] and every
@@ -560,17 +572,16 @@ private suspend fun PlexClient.searchTitleForLookup(title: String, plexType: Int
 
 /**
  * Every album row of the artist's section filtered to the artist (the artist's `/children` holds only the primary
- * album bucket), newest first. Cached under the artist's children key so offline fallback and invalidation cover it.
+ * album bucket), newest first. Cached under the artist's children key so the fallback and invalidation cover it.
  */
-internal suspend fun PlexClient.fetchArtistAlbumsImpl(artist: MediaItem): List<MediaItem> {
+internal suspend fun PlexClient.fetchArtistAlbums(artist: MediaItem): List<MediaItem> {
     val sectionId = artist.libraryId?.takeIf { it.isNotEmpty() } ?: fetchItemImpl(artist.id)?.libraryId
     check(!sectionId.isNullOrEmpty()) { "Plex artist ${artist.id} is missing a library section ID" }
     val context = captureRequestContext()
     return fetchWithCacheFallback(
         cache = cache.store,
         cacheServerId = context.cacheServerId,
-        cacheKey = "/library/metadata/${artist.id}/children",
-        offline = isOfflineMode,
+        cacheKey = "${plexMetadataPath(artist.id)}/children",
         networkCall = {
             fetchAllPagesResponse(
                 "/library/sections/$sectionId/all",
@@ -588,7 +599,7 @@ internal suspend fun PlexClient.fetchArtistAlbumsImpl(artist: MediaItem): List<M
  * re-read by id in batches; a failed tag fetch degrades to one flat albums group. One album at most skips the lookup.
  */
 internal suspend fun PlexClient.fetchArtistDiscographyImpl(artist: MediaItem): List<ArtistDiscographyGroup> {
-    val albums = fetchArtistAlbumsImpl(artist)
+    val albums = fetchArtistAlbums(artist)
     if (albums.size <= 1) {
         return if (albums.isEmpty()) emptyList() else listOf(ArtistDiscographyGroup(DiscographyGroupKind.ALBUMS, albums))
     }
@@ -613,7 +624,6 @@ private suspend fun PlexClient.fetchDiscographyKinds(artistId: String, albumIds:
                     cache = cache.store,
                     cacheServerId = context.cacheServerId,
                     cacheKey = "/library/metadata/$artistId/discography-tags/$index",
-                    offline = isOfflineMode,
                     networkCall = { http.get("/library/metadata/${chunk.joinToString(",")}", plexPaginationParams(0, chunk.size), context.headers) },
                     parseCache = { PlexCacheParser.extractMetadataList(it).objectList() },
                     parseResponse = { it.data.mediaContainer()?.get("Metadata").objectList() },

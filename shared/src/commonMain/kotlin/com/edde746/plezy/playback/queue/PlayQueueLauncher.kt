@@ -97,18 +97,18 @@ class PlayQueueLauncher(
 
     /**
      * Plays a show's episodes shuffled; a season shuffles its whole show. The item played gets the show's server and
-     * library.
+     * library. Cancelling [scope] stops the launch.
      */
-    fun launchShuffledShow(metadata: MediaItem): PlayQueueLaunch {
+    fun launchShuffledShow(metadata: MediaItem, scope: CoroutineScope = this.scope): PlayQueueLaunch {
         val title = T.common.shuffle
         if (metadata.kind != MediaKind.SHOW && metadata.kind != MediaKind.SEASON) {
-            return failed(title, IllegalArgumentException("Shuffle play only works for shows and seasons"))
+            return failed(title, IllegalArgumentException("Shuffle play only works for shows and seasons"), scope)
         }
         if (metadata.backend.usesMediaBrowserApi) {
             val seriesId = if (metadata.kind == MediaKind.SHOW) metadata.id else metadata.parentId
-            return launchLocal(title, metadata.serverId, seriesId.orEmpty()) { it.buildShuffledShowQueue(metadata) }
+            return launchLocal(title, metadata.serverId, seriesId.orEmpty(), scope) { it.buildShuffledShowQueue(metadata) }
         }
-        return launchPlex(title, metadata.serverId) { client ->
+        return launchPlex(title, metadata.serverId, scope) { client ->
             val showKey = if (metadata.kind == MediaKind.SHOW) metadata.id else metadata.parentId ?: throw IllegalStateException("Season is missing parentRatingKey")
             val queue = client.createShowPlayQueue(
                 showRatingKey = showKey,
@@ -169,11 +169,15 @@ class PlayQueueLauncher(
      * A Plex launch through the client of [serverId] only: Plex ids mean nothing on another server. Without it the
      * launch fails with "No client available".
      */
-    private fun launchPlex(title: String, serverId: String?, work: suspend PlayQueueLaunch.(PlexClient) -> PlayQueueResult) =
-        PlayQueueLaunch(title, scope) {
-            val client = ServerId.tryParse(serverId)?.let(servers::client) as? PlexClient
-            if (client == null) PlayQueueResult.Error(IllegalStateException("No Plex client for server $serverId"), T.errors.noClientAvailable) else work(client)
-        }
+    private fun launchPlex(
+        title: String,
+        serverId: String?,
+        scope: CoroutineScope = this.scope,
+        work: suspend PlayQueueLaunch.(PlexClient) -> PlayQueueResult,
+    ) = PlayQueueLaunch(title, scope) {
+        val client = ServerId.tryParse(serverId)?.let(servers::client) as? PlexClient
+        if (client == null) PlayQueueResult.Error(IllegalStateException("No Plex client for server $serverId"), T.errors.noClientAvailable) else work(client)
+    }
 
     /** Creation can answer a queue without its items: it is read again by id, kept when that one has items. */
     private suspend fun PlexClient.refetchIfEmpty(queue: ServerPlayQueue, libraryId: String?, libraryTitle: String?): ServerPlayQueue {
@@ -199,10 +203,11 @@ class PlayQueueLauncher(
     ): PlayQueueResult {
         val items = queue?.items
         if (items.isNullOrEmpty()) return PlayQueueResult.Empty
+        var item = selected ?: items.first()
+        val fromStart = shuffle && (item.viewOffsetMs ?: 0) > 0 && shuffleStartsFromBeginning()
         finishLoading()
         playbackState.setPlayQueueWindowFetcher(client.playQueueWindows(libraryId, libraryTitle))
         playbackState.setPlaybackFromPlayQueue(queue, contextKey)
-        var item = selected ?: items.first()
         if (stampServer != null) {
             item = item.copy(
                 serverId = stampServer,
@@ -211,7 +216,6 @@ class PlayQueueLauncher(
                 libraryTitle = item.libraryTitle ?: libraryTitle,
             )
         }
-        val fromStart = shuffle && (item.viewOffsetMs ?: 0) > 0 && shuffleStartsFromBeginning()
         if (fromStart) item = item.copy(viewOffsetMs = 0)
         play(item, !fromStart)
         return PlayQueueResult.Success
@@ -221,21 +225,26 @@ class PlayQueueLauncher(
      * A Jellyfin or Emby launch: [build] fetches the items of [serverId]'s client and builds the local queue, published
      * under [contextKey] (the list's own id, a shuffled show's series id).
      */
-    private fun launchLocal(title: String, serverId: String?, contextKey: String, build: suspend (JellyfinSequentialLauncher) -> LocalQueueLaunch) =
-        PlayQueueLaunch(title, scope) {
-            val id = ServerId.tryParse(serverId) ?: throw IllegalArgumentException("Item is missing serverId")
-            val queues = servers.client(id)?.let(mediaBrowserQueues)
-            if (queues == null) {
-                PlayQueueResult.Error(IllegalStateException("No client for server $serverId"), T.errors.noClientAvailable)
-            } else {
-                val built = try {
-                    build(queues)
-                } catch (e: EmptyPlayQueueException) {
-                    null
-                }
-                if (built == null) PlayQueueResult.Empty else playLocalQueue(built.queue, contextKey)
+    private fun launchLocal(
+        title: String,
+        serverId: String?,
+        contextKey: String,
+        scope: CoroutineScope = this.scope,
+        build: suspend (JellyfinSequentialLauncher) -> LocalQueueLaunch,
+    ) = PlayQueueLaunch(title, scope) {
+        val id = ServerId.tryParse(serverId) ?: throw IllegalArgumentException("Item is missing serverId")
+        val queues = servers.client(id)?.let(mediaBrowserQueues)
+        if (queues == null) {
+            PlayQueueResult.Error(IllegalStateException("No client for server $serverId"), T.errors.noClientAvailable)
+        } else {
+            val built = try {
+                build(queues)
+            } catch (e: EmptyPlayQueueException) {
+                null
             }
+            if (built == null) PlayQueueResult.Empty else playLocalQueue(built.queue, contextKey)
         }
+    }
 
     /**
      * Publishes the client-side [queue] and plays its current item, as it is: the items were fetched in this launch, so
@@ -245,19 +254,19 @@ class PlayQueueLauncher(
         if (queue.items.isEmpty()) return PlayQueueResult.Empty
         val index = queue.currentIndex ?: 0
         if (index !in queue.items.indices) throw IndexOutOfBoundsException("currentIndex $index outside a queue of ${queue.items.size}")
-        finishLoading()
         var item = queue.items[index]
         var published = queue
         if (queue.shuffled && (item.viewOffsetMs ?: 0) > 0 && shuffleStartsFromBeginning()) {
             item = item.copy(viewOffsetMs = 0)
             published = queue.copy(items = queue.items.toMutableList().also { it[index] = item })
         }
+        finishLoading()
         playbackState.setPlaybackFromLocalQueue(published, contextKey)
         play(item, false)
         return PlayQueueResult.Success
     }
 
-    private fun failed(title: String, error: Exception) = PlayQueueLaunch(title, scope) { throw error }
+    private fun failed(title: String, error: Exception, scope: CoroutineScope = this.scope) = PlayQueueLaunch(title, scope) { throw error }
 
     private fun titleFor(shuffle: Boolean) = if (shuffle) T.common.shuffle else T.common.play
 

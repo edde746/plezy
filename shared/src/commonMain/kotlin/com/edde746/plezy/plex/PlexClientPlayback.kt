@@ -22,9 +22,7 @@ import com.edde746.plezy.backend.TranscodeFallbackReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.backend.buildArtworkSpecs
 import com.edde746.plezy.backend.classifyPlaybackFailure
-import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.fetchWithCacheFallback
-import com.edde746.plezy.backend.net.fetchWithCacheFirst
 import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.format.isTranscodableSubtitleCodec
 import com.edde746.plezy.format.subtitleExtension
@@ -39,6 +37,8 @@ import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.model.findSourceAudioTrackForIntent
 import com.edde746.plezy.model.findSourceTrackForIntent
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.objectList
 import com.edde746.plezy.net.UriComponent
 import dev.edde746.mpv.engine.ChapterMarkerClassifier
 import com.edde746.plezy.playback.tracks.SourceSubtitleChoice
@@ -60,8 +60,6 @@ import kotlin.uuid.Uuid
 private const val TAG = "PlexPlayback"
 
 private const val MALFORMED_PLAYBACK_METADATA = "Malformed Plex playback metadata"
-
-private val PLAYBACK_METADATA_QUERY = mapOf("includeMarkers" to 1, "includeChapters" to 1, "checkFiles" to 1, "includeStreams" to 1)
 
 /** Plex's `streamType` of a lyrics sidecar. */
 private const val LYRICS_STREAM_TYPE = 4
@@ -106,8 +104,6 @@ data class PlexTranscodeStart(val startPath: String?, val outcome: TranscodeDeci
 
 private data class DecisionResult(val startPath: String?, val outcome: TranscodeDecisionOutcome, val containerHonored: Boolean)
 
-private fun JsonObject?.firstMetadata(): JsonObject? = mediaContainer()?.get("Metadata").firstObject()
-
 // Playback metadata.
 
 /**
@@ -125,7 +121,7 @@ suspend fun PlexClient.getVideoPlaybackData(
     forceRefresh: Boolean = false,
 ): PlexVideoPlaybackData = onRequests {
     val context = captureRequestContext()
-    val cacheKey = "/library/metadata/$ratingKey"
+    val endpoint = plexMetadataPath(ratingKey)
     fun parse(metadata: JsonObject?) = parsePlexVideoPlaybackDataFromJson(
         metadata,
         baseUrl = config.baseUrl,
@@ -139,11 +135,11 @@ suspend fun PlexClient.getVideoPlaybackData(
         position = position,
     )
     if (!forceRefresh) {
-        val fresh = cache.store.getIfFresh(context.cacheServerId, cacheKey, PLAYBACK_METADATA_CACHE_FRESHNESS)
+        val fresh = cache.store.getIfFresh(context.cacheServerId, endpoint, PLAYBACK_METADATA_CACHE_FRESHNESS)
         if (fresh != null) {
             try {
                 val metadata = validatedPlaybackMetadata(fresh)
-                if (metadata != null && plexMetadataHasStreamDetail(metadata)) return@onRequests parse(metadata)
+                if (metadata != null && hasStreamDetail(metadata)) return@onRequests parse(metadata)
             } catch (_: IllegalArgumentException) {
                 // A malformed cached row: the network read below overwrites it.
             }
@@ -152,9 +148,8 @@ suspend fun PlexClient.getVideoPlaybackData(
     val data = fetchWithCacheFallback(
         cache = cache.store,
         cacheServerId = context.cacheServerId,
-        cacheKey = cacheKey,
-        offline = isOfflineMode,
-        networkCall = { http.get(cacheKey, PLAYBACK_METADATA_QUERY, context.headers) },
+        cacheKey = endpoint,
+        networkCall = { http.get(endpoint, FULL_METADATA_QUERY, context.headers) },
         parseCache = { it },
         parseResponse = { response -> responseObject(response.data) },
     )
@@ -190,15 +185,6 @@ private fun playbackObjects(value: JsonElement?, allowSingleton: Boolean = true)
     }
     throw IllegalArgumentException(MALFORMED_PLAYBACK_METADATA)
 }
-
-/**
- * Whether every part of the row carries the keys `includeStreams=1` and `checkFiles=1` add. A fully probed part may
- * report `Stream: []`; a row without media needs nothing more.
- */
-private fun plexMetadataHasStreamDetail(metadata: JsonObject?): Boolean =
-    metadata?.get("Media").objectList().all { media ->
-        media["Part"].objectList().all { "Stream" in it && "exists" in it && "accessible" in it }
-    }
 
 // Playback initialization.
 
@@ -675,9 +661,9 @@ suspend fun PlexClient.downloadSubtitle(
 // Extras and cached sources.
 
 /**
- * Chapters and markers from the shared `/library/metadata/{id}` row: cache-first with a lean request on a miss,
- * network-first with [forceRefresh]. Credits markers go when the show or movie has credits detection off. Any failure
- * is empty extras.
+ * Chapters and markers from the shared `/library/metadata/{id}` row: cache-first, network-first with [forceRefresh].
+ * The server is read with playback's query, so the row it caches is never leaner than playback's. Credits markers go
+ * when the show or movie has credits detection off. Any failure is empty extras.
  */
 internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     itemId: String,
@@ -687,16 +673,8 @@ internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
     forceRefresh: Boolean,
 ): PlaybackExtras = try {
     val context = captureRequestContext()
-    val cacheKey = "/library/metadata/$itemId"
-    val networkCall: suspend () -> MediaServerResponse = {
-        http.get(cacheKey, mapOf("includeChapters" to 1, "includeMarkers" to 1), context.headers)
-    }
-    val data = if (forceRefresh) {
-        fetchWithCacheFallback(cache.store, context.cacheServerId, cacheKey, isOfflineMode, networkCall, { it }, { it.data as? JsonObject })
-    } else {
-        fetchWithCacheFirst(cache.store, context.cacheServerId, cacheKey, isOfflineMode, networkCall, { it }, { it.data as? JsonObject })
-    }
-    val metadata = data.firstMetadata()
+    val body = if (forceRefresh) fetchMetadataBody(itemId, context) else fetchMetadataBodyCacheFirst(itemId, context)
+    val metadata = body.firstMetadata()
     val extras = plexPlaybackExtrasFromCacheJson(
         metadata,
         ChapterMarkerClassifier.bundled,
@@ -704,27 +682,15 @@ internal suspend fun PlexClient.fetchPlaybackExtrasImpl(
         creditsPattern,
         forceChapterFallback,
     )
-    plexApplyCreditsDetectionPreference(extras, metadata) { ratingKey -> fetchSharedMetadataRow(ratingKey, context) }
+    // A show's row not cached yet is read as its detail screen does.
+    plexApplyCreditsDetectionPreference(extras, metadata) { ratingKey ->
+        fetchMetadataBodyCacheFirst(ratingKey, context, DETAIL_METADATA_QUERY).firstMetadata()
+    }
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
     Log.w(TAG, e) { "Failed to get playback extras" }
     PlaybackExtras(chapters = emptyList(), markers = emptyList())
-}
-
-/** The shared metadata row of [ratingKey], cache-first; a miss fetches the detail screen's query shape. */
-private suspend fun PlexClient.fetchSharedMetadataRow(ratingKey: String, context: PlexClient.RequestContext): JsonObject? {
-    val cacheKey = "/library/metadata/$ratingKey"
-    val data = fetchWithCacheFirst(
-        cache.store,
-        context.cacheServerId,
-        cacheKey,
-        isOfflineMode,
-        networkCall = { http.get(cacheKey, PLAYBACK_METADATA_QUERY, context.headers) },
-        parseCache = { it },
-        parseResponse = { it.data as? JsonObject },
-    )
-    return data.firstMetadata()
 }
 
 /**
@@ -735,7 +701,7 @@ private suspend fun PlexClient.fetchSharedMetadataRow(ratingKey: String, context
 internal suspend fun PlexClient.watchedRuleImpl(itemId: String): WatchedRule {
     val rule = WatchedRule.Plex(watchedThresholdPercent, watchedPlayedAt)
     if (rule.playedAt == WatchedRule.Plex.PlayedAt.THRESHOLD) return rule
-    val metadata = cache.store.get(cacheServerId, "/library/metadata/$itemId").firstMetadata()
+    val metadata = cache.store.get(cacheServerId, plexMetadataPath(itemId)).firstMetadata()
     return rule.copy(credits = plexCreditsMarkers(metadata))
 }
 
@@ -745,7 +711,7 @@ internal suspend fun PlexClient.fetchPlaybackExtrasFromCacheOnlyImpl(
     creditsPattern: String?,
     forceChapterFallback: Boolean,
 ): PlaybackExtras? {
-    val metadata = cache.store.get(cacheServerId, "/library/metadata/$itemId").firstMetadata() ?: return null
+    val metadata = cache.store.get(cacheServerId, plexMetadataPath(itemId)).firstMetadata() ?: return null
     return plexPlaybackExtrasFromCacheJson(metadata, ChapterMarkerClassifier.bundled, introPattern, creditsPattern, forceChapterFallback)
 }
 
@@ -755,7 +721,7 @@ internal suspend fun PlexClient.fetchCachedMediaSourceInfoImpl(
     mediaSourceId: String?,
     preferredVersionSignature: String?,
 ): MediaSourceInfo? {
-    val metadata = cache.store.get(cacheServerId, "/library/metadata/$itemId").firstMetadata() ?: return null
+    val metadata = cache.store.get(cacheServerId, plexMetadataPath(itemId)).firstMetadata() ?: return null
     return plexMediaSourceInfoFromCacheJson(metadata, mediaIndex, mediaSourceId, preferredVersionSignature)
 }
 
@@ -879,23 +845,14 @@ internal suspend fun PlexClient.fetchInstantMixImpl(itemId: String, limit: Int):
 
 /**
  * The track's lyrics: its lyric stream (`streamType` 4, LRC preferred) read as `Lyrics > Line > Span`. A cached row
- * without stream detail is re-read online first. Lyrics are decorative: any failure is null.
+ * without stream detail is re-read first. Lyrics are decorative: any failure is null.
  */
 internal suspend fun PlexClient.fetchLyricsImpl(track: MediaItem): Lyrics? = try {
     val context = captureRequestContext()
-    val cacheKey = "/library/metadata/${track.id}"
-    var metadata = fetchWithCacheFirst(
-        cache.store,
-        context.cacheServerId,
-        cacheKey,
-        isOfflineMode,
-        networkCall = { http.get(cacheKey, PLAYBACK_METADATA_QUERY, context.headers) },
-        parseCache = { it },
-        parseResponse = { it.data as? JsonObject },
-    ).firstMetadata()
+    var metadata = fetchMetadataBodyCacheFirst(track.id, context).firstMetadata()
     var streamKey = lyricStreamKey(metadata)
-    if (streamKey == null && !hasStreamMetadata(metadata) && !isOfflineMode) {
-        metadata = getWithFailover(cacheKey, mapOf("checkFiles" to 1, "includeStreams" to 1), context.headers).firstMetadata()
+    if (streamKey == null && !hasStreamMetadata(metadata)) {
+        metadata = getWithFailover(plexMetadataPath(track.id), mapOf("checkFiles" to 1, "includeStreams" to 1), context.headers).firstMetadata()
         streamKey = lyricStreamKey(metadata)
     }
     if (streamKey == null) {

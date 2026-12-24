@@ -166,9 +166,9 @@ interface AppPlatform {
     val subtitleFonts: SubtitleFonts? get() = null
 
     /**
-     * Discord's Rich Presence on this computer: the desktop and the Mac speak to the Discord app over its local IPC, and
-     * Settings offers the switch ([DeviceFeatures.discordPresence]); null elsewhere, in a build given a blank Discord
-     * application ([com.edde746.plezy.presentation.player.DiscordConfig]) and in a development session given none.
+     * Discord's Rich Presence on this computer: the desktop and the Mac speak to the Discord app over its local IPC;
+     * null elsewhere, in a build given a blank Discord application
+     * ([com.edde746.plezy.presentation.player.DiscordConfig]) and in a development session given none.
      */
     val discordPresence: DiscordPresenceHost? get() = null
 
@@ -193,6 +193,14 @@ interface AppPlatform {
      * platform builds none (tests, tools): this device then neither finds receivers nor is found.
      */
     val castDiscovery: CastDiscovery? get() = null
+
+    /**
+     * The system suspends the app soon after it leaves the foreground and may then take back its sockets (iPhone, iPad,
+     * Apple TV), so a socket listening then stays dead once the app resumes: the cast receiver listens and announces
+     * itself only while the app is in the foreground ([AppGraph.foregroundVisit]), on a new socket each time it returns.
+     * False everywhere else.
+     */
+    val reclaimsSocketsInBackground: Boolean get() = false
 
     /** Android 13+'s notification permission, asked by downloads; nothing to ask elsewhere. */
     val notificationPermission: NotificationPermission get() = NoNotificationPermission
@@ -277,6 +285,12 @@ interface PlatformPlayback {
      * with the process however it ends.
      */
     fun keepDisplayAwake(awake: Boolean)
+
+    /**
+     * Draws the subtitles over HDR video at [percent] of their brightness (0–100), at once: the device's setting as the
+     * playback starts and again as it changes. Nothing where [DeviceFeatures.hdrSubtitleBrightness] is false.
+     */
+    fun setHdrSubtitleBrightness(percent: Int) {}
 
     /** The playback ended, before its store and engine are: picture in picture stops, the audio session ends. Called once. */
     fun release() {}

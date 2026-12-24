@@ -1,12 +1,12 @@
-// The desktop app: Windows, and Linux as a native Wayland client (X11 sessions run it without video).
+// The desktop app: Windows, and Linux as a native Wayland client (a Wayland session is required), in a compose-dcomp
+// window (Compose without AWT).
 //
 //   ./gradlew :app-desktop:run --args="--mpv-log mpv.log"
 //   ./gradlew :app-desktop:writeHarnessArgs && "$(cat desktop/app/build/run/java.txt)" @desktop/app/build/run/harness.args \
 //     com.edde746.plezy.desktop.harness.TestMainKt --dev
 //
-// `run` starts the product (the release jar's main class) on a JDK 25 toolchain; on Linux and on Windows arm64 that is
-// JetBrains Runtime 25 (vendor JETBRAINS, provisioned by the foojay resolver): on another runtime AWT may miss the
-// window manager's resizes on Linux, and Windows arm64 has no Temurin 25.
+// `run` starts the product (the release jar's main class) on a JDK 25 toolchain: Temurin 25 (vendor ADOPTIUM,
+// provisioned by the foojay resolver), Microsoft's OpenJDK 25 on Windows arm64, which has no Temurin 25.
 // The test-only options (a dev session, the test report) are the harness launcher's, in the harness source set below,
 // started without Gradle through `writeHarnessArgs`' argfile (the desktop test harness does that).
 import java.net.URI
@@ -15,6 +15,7 @@ import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import javax.inject.Inject
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask
 
@@ -32,33 +33,15 @@ val isWindows = System.getProperty("os.name").startsWith("Windows")
 val isWindowsArm64 = isWindows && System.getProperty("os.arch") == "aarch64"
 val mainClassName = "com.edde746.plezy.desktop.MainKt"
 val nativeAccess = "--enable-native-access=ALL-UNNAMED"
-// The app's JVM flags: FFM, and the AWT internals that reach each window's native window (its HWND; its X window and
-// AWT's X connection; or its wl_surface and AWT's Wayland connection) for its dark title bar and frame (kmp-kit's
-// DesktopWindow.useChrome, mpv-engine-desktop's WaylandSession.useChrome) and, under Wayland, the video plane below it
-// (mpv-engine-desktop's WaylandWindow). On Linux also the app id, the desktop entry's id (desktop/app/packaging/linux),
-// so the desktop shows the window as that entry's app: JetBrains Runtime gives it a Wayland window (by default the main
-// class's name), and AWT's X11 toolkit takes it as the windows' class through its internals (kmp-kit's
-// DesktopWindow.useAppId), and the key events' raw keycode, which names a remote's Back key (LinuxRemoteBack.kt). On
-// Windows also Windows's proxy settings, which the JDK's default proxy selector (and so the HTTP client) reads only with
-// java.net.useSystemProxies, and the Java Access Bridge, through which NVDA and JAWS read the app (Compose's
-// accessibility on Windows): the JDK loads it only when asked to, as Windows's `jabswitch /enable` asks every Java app
-// of the user to; this asks for Plezy's runtime alone. Its module, jdk.accessibility, is in the image (below).
+// The app's JVM flags: FFM (compose-dcomp's window, libmpv, the system's APIs), and on Windows Windows's proxy settings,
+// which the JDK's default proxy selector (and so the HTTP client) reads only with java.net.useSystemProxies.
 val appJvmFlags = listOf(
     nativeAccess,
-    "--add-exports=java.desktop/sun.awt=ALL-UNNAMED",
     // CVE-2026-114938, the AVX-512 Base64 decoder's overflow: drop once the bundled runtime is a fixed build.
     "-XX:-UseBASE64Intrinsics",
-) + if (isLinux) {
-    listOf(
-        "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
-        "--add-opens=java.desktop/java.awt.event=ALL-UNNAMED",
-        "--add-exports=java.desktop/sun.awt.wl=ALL-UNNAMED",
-        "-Dawt.app.id=com.edde746.plezy",
-    )
-} else {
-    listOf("--add-exports=java.desktop/sun.awt.windows=ALL-UNNAMED", "-Djava.net.useSystemProxies=true") +
-        if (isWindows) listOf("-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge") else emptyList()
-}
+    "-Xms16m",
+    "-XX:+UseCompactObjectHeaders",
+) + if (isLinux) emptyList() else listOf("-Djava.net.useSystemProxies=true")
 // version.xcconfig, through settings.gradle.kts.
 val appVersion = project.extra["plezy.version"] as String
 
@@ -89,8 +72,9 @@ dependencies {
     implementation(project(":ui-compose"))
     // mpv-build's desktop engine: libmpv over the FFM API, Windows' child window and Linux's Wayland video plane.
     implementation(libs.edde746.mpv.engine.desktop)
+    // The window: compose-dcomp, with its shims of Compose's AWT parts (DropShimmedClasses, below).
+    implementation(libs.compose.dcomp.host)
     implementation(compose.desktop.currentOs)
-    implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.kotlinx.serialization.json)
     // AppGraph's HttpClient.
     implementation(libs.ktor.client.core)
@@ -104,9 +88,7 @@ dependencies {
             capabilities { requireCapability("dev.edde746:desktop-platform-linux") }
         }
     }
-    // kmp-kit's wayland-touch: touch screens under JetBrains Runtime's Wayland toolkit, which gives AWT no touch.
-    implementation(libs.edde746.wayland.touch)
-    // The accessibility bridge (linux/LinuxAccessibility.kt): compiled everywhere, shipped only in Linux builds.
+    // The desktop portal's settings (linux/LinuxAccessibility.kt): compiled everywhere, shipped only in Linux builds.
     compileOnly(libs.dbus.java.core)
     if (isLinux) {
         implementation(libs.dbus.java.core)
@@ -186,6 +168,73 @@ dependencies {
 configurations.matching { it.name in setOf("runtimeClasspath", "harnessRuntimeClasspath", "testRuntimeClasspath") }
     .configureEach { attributes.attribute(sqliteNatives, sqliteNativeFolder) }
 
+// compose-dcomp's shims replace classes of Compose's ui-desktop and foundation-desktop and of skiko-awt (their AWT
+// parts) under the same names, and must win. The runtime classpaths take every other jar without the classes the shims
+// jar holds, so each such class has one definition whatever the order of a classpath (the app image's, ProGuard's
+// input, the harness launcher's argfile); compose-dcomp's start still checks that its shims are the ones loaded.
+abstract class DropShimmedClasses : TransformAction<DropShimmedClasses.Parameters> {
+    interface Parameters : TransformParameters {
+        @get:InputFiles
+        @get:PathSensitive(PathSensitivity.NAME_ONLY)
+        val shims: ConfigurableFileCollection
+    }
+
+    @get:InputArtifact
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val jar: Provider<FileSystemLocation>
+
+    override fun transform(outputs: TransformOutputs) {
+        val input = jar.get().asFile
+        val shimJars = parameters.shims.files
+        if (shimJars.any { it.name == input.name }) {
+            outputs.file(input)
+            return
+        }
+        val shimmed = shimJars.flatMapTo(HashSet()) { shims ->
+            ZipFile(shims).use { zip -> zip.entries().asSequence().map { it.name }.filter { it.endsWith(".class") }.toList() }
+        }
+        val drops = ZipFile(input).use { zip -> zip.entries().asSequence().any { it.name in shimmed } }
+        if (!drops) {
+            outputs.file(input)
+            return
+        }
+        ZipFile(input).use { zip ->
+            ZipOutputStream(outputs.file(input.name).outputStream()).use { out ->
+                for (entry in zip.entries()) {
+                    if (entry.name in shimmed) continue
+                    out.putNextEntry(ZipEntry(entry.name).apply { time = entry.time })
+                    zip.getInputStream(entry).use { it.copyTo(out) }
+                    out.closeEntry()
+                }
+            }
+        }
+    }
+}
+
+val dcompShims = configurations.create("dcompShims") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies { dcompShims(libs.compose.dcomp.shims) }
+// compose-dcomp's host jar, for its native library (the app image's resources, below).
+val dcompHost = configurations.create("dcompHost") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies { dcompHost(libs.compose.dcomp.host) }
+val shimmedClasses = Attribute.of("com.edde746.plezy.shimmed-classes", String::class.java)
+dependencies {
+    attributesSchema { attribute(shimmedClasses) }
+    artifactTypes.getByName("jar").attributes.attribute(shimmedClasses, "kept")
+    registerTransform(DropShimmedClasses::class) {
+        from.attribute(shimmedClasses, "kept")
+        to.attribute(shimmedClasses, "dropped")
+        parameters.shims.from(dcompShims)
+    }
+}
+configurations.matching { it.name in setOf("runtimeClasspath", "harnessRuntimeClasspath", "testRuntimeClasspath") }
+    .configureEach { attributes.attribute(shimmedClasses, "dropped") }
+
 // The modules the app ships, a group:name per line, for which :shared's ThirdPartyNoticesCoverageTest finds a notice.
 tasks.register("shippedModules") {
     val modules = configurations.runtimeClasspath.map { classpath ->
@@ -198,9 +247,11 @@ tasks.register("shippedModules") {
     doLast { output.get().asFile.writeText(modules.get().joinToString("\n")) }
 }
 
+// The app's runtime and the desktop modules' toolchain. CI turns Gradle's detection and provisioning off and names the
+// JDKs setup-java installed (.github/workflows/build.yml), so a release image carries exactly the JDK 25 build there.
 val runtimeJdk = javaToolchains.launcherFor {
     languageVersion.set(JavaLanguageVersion.of(25))
-    if (isLinux || isWindowsArm64) vendor.set(JvmVendorSpec.JETBRAINS)
+    vendor.set(if (isWindowsArm64) JvmVendorSpec.MICROSOFT else JvmVendorSpec.ADOPTIUM)
 }
 
 // The licence texts each desktop app ships: its groups of the repository's licenses/ (licenses/apps.json), each with
@@ -216,9 +267,16 @@ val licenseGroups = listOf("linux", "windows").associateWith { os -> (licenseApp
 // mpv/licenses/ the artifact's licenses/ as it is: the licence texts of every component linked into libmpv, one folder
 // per component, which mpv-build collects from the sources it built; and in licenses/ the licence texts of what else the
 // app ships (licenses/README.md). About shows both: the groups both desktops take in common/, the others in their OS's.
+// compose-dcomp's native library for this OS and architecture is in dcomp/ (AppWindow loads it from there), so the
+// packaged app never unpacks it from its jar.
 // Two groups never hold the same folder: the copy fails on a duplicate. An artifact without licence texts fails it too.
 // mpv-build's Linux libmpv carries its DWARF (about 33 MB); the copy here loses it (strip --strip-debug, which keeps the
 // build ID that matches it to the symbols zip tools/upload_symbols.sh uploads), so the packages ship it stripped.
+/** Gradle's archive reading, for a task's configuration that the configuration cache keeps. */
+interface Archives {
+    @get:Inject val operations: ArchiveOperations
+}
+
 val packagedResources = tasks.register<Sync>("packagedResources") {
     from(mpvNativesPath) {
         include("**/libmpv-2.dll", "**/vulkan-1.dll", "**/libmpv.so.2", "licenses/**")
@@ -227,6 +285,12 @@ val packagedResources = tasks.register<Sync>("packagedResources") {
     for (group in licenseGroups.values.flatten().distinct()) {
         val os = licenseGroups.filterValues { group in it }.keys.singleOrNull() ?: "common"
         from(rootProject.file("licenses/$group")) { into("$os/licenses") }
+    }
+    val dcompArch = (if (isWindows) "windows-" else "linux-") + if (mpvVariant == "aarch64") "arm64" else "x64"
+    val archives = objects.newInstance<Archives>().operations
+    from(dcompHost.elements.map { jars -> jars.map { archives.zipTree(it.asFile) } }) {
+        include("natives/$dcompArch/*")
+        eachFile { path = "common/dcomp/$name" }
     }
     // The player's bundled shaders (one copy in the repository, which the Android app ships as assets).
     from(rootProject.file("android/app/src/main/assets/shaders")) { into("common/shaders") }
@@ -299,16 +363,16 @@ compose.desktop.application {
         copyright = "Copyright (C) 2025 edde746. All rights reserved."
         // Beyond Compose's defaults: what `./gradlew :app-desktop:suggestRuntimeModules` lists (java.sql for the
         // SQLite driver, jdk.unsupported, java.management, java.instrument; on Linux also jdk.security.auth, whose
-        // UnixSystem gives dbus-java's authentication the user's uid), plus jdk.accessibility for screen readers on
-        // Windows, and on Windows jdk.crypto.mscapi for its certificate store (the HTTP client's trusted roots). Run it
-        // again on each OS when dependencies change: a missing module fails only at run time.
-        modules("java.instrument", "java.management", "java.sql", "jdk.unsupported", "jdk.accessibility")
+        // UnixSystem gives dbus-java's authentication the user's uid), and on Windows jdk.crypto.mscapi for its
+        // certificate store (the HTTP client's trusted roots). Run it again on each OS when dependencies change: a
+        // missing module fails only at run time.
+        modules("java.instrument", "java.management", "java.sql", "jdk.unsupported")
+        // Not Compose's java.desktop: nothing reaches AWT under compose-dcomp's window (Skiko's AWT layers and the JBR
+        // API, which only reference it, are never loaded).
+        modules.remove("java.desktop")
         if (isLinux) modules("jdk.security.auth")
         if (isWindows) modules("jdk.crypto.mscapi")
         appResourcesRootDir.set(layout.buildDirectory.dir("app-resources"))
-        // The runtime's own fonts (JetBrains Runtime's lib/fonts), which Compose strips by default, stay in the image:
-        // AWT's text (JetBrains Runtime's Wayland window decorations, Swing's dialogs) may be drawn with them.
-        stripJreFonts = false
         // Icons are generated by tools/brand/generate.sh.
         windows { iconFile.set(project.file("icons/plezy.ico")) }
         linux { iconFile.set(project.file("icons/plezy.png")) }
@@ -391,7 +455,7 @@ if (harnessRelease) {
  *   libmpv directory, its resources folder (prepareAppResources', as the run task's: the licence texts About shows)
  *   and a classpath of the app's jar (its manifest names the version and flavor), the harness and their dependencies;
  *   with -Pplezy.harnessRelease=true (above) ProGuard's jars instead: the release image's, the harness's and :dev's;
- * - java.txt: the path of the runtime JDK's java executable (JetBrains Runtime on Linux);
+ * - java.txt: the path of the runtime JDK's java executable;
  * - harness.classpath: the harness's entries the app image lacks (its classes, :dev), one per line, which
  *   a test run adds to a copy of the image's Plezy.cfg to start the harness
  *   launcher with the image's launcher, runtime and jars; none with -Pplezy.harnessRelease=true, whose image has them.

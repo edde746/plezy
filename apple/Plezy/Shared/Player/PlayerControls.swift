@@ -278,7 +278,7 @@ struct PlayerOverlay: View {
             }
             .animation(.easeInOut(duration: 0.16), value: state.level?.kind)
             PlayerWatchStatus(state: state)
-            if (state.stillWatching != nil || state.prompt != nil || state.watch?.playBlocked != nil) && cornerPlaced {
+            if (state.stillWatching != nil || state.choice != nil || state.prompt != nil || state.watch?.playBlocked != nil) && cornerPlaced {
                 #if os(iOS)
                 // Beside the title lines where it fits there, else above them.
                 ViewThatFits(in: .horizontal) {
@@ -432,6 +432,9 @@ struct PlayerOverlay: View {
             if let stillWatching = state.stillWatching {
                 PlayerStillWatchingCard(stillWatching: stillWatching, store: playback.store, focus: focus)
             }
+            if let choice = state.choice {
+                PlayerChoiceCard(choice: choice, store: playback.store, focus: focus)
+            }
             // Apple TV: not over an open panel or card (Watch Together, the options, the tracks); back as it closes.
             if let prompt = state.prompt, !tvPanelOpen {
                 PlayerPromptButton(prompt: prompt, store: playback.store, focus: focus)
@@ -445,7 +448,7 @@ struct PlayerOverlay: View {
         .glassGroup(spacing: PlayerMetrics.overlayGap)
         .playbackInfoObstacle()
         // A card's width at most: the card fills it, the prompt button hugs its label within it.
-        .frame(maxWidth: min(PlayerMetrics.cardWidth, cornerMaxWidth(bottom: bottom) ?? .infinity), alignment: .trailing)
+        .frame(maxWidth: min(state.choice != nil ? PlayerMetrics.choiceWidth : PlayerMetrics.cardWidth, cornerMaxWidth(bottom: bottom) ?? .infinity), alignment: .trailing)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .padding(.trailing, cornerTrailing)
         .padding(.bottom, bottom)
@@ -510,6 +513,8 @@ struct PlayerOverlay: View {
     /// takes the transport's place at its whole width. Judged on the transport's last frame, which stays while it is
     /// hidden.
     private var cardHidesTransport: Bool {
+        // The session's question: nothing plays until its answer.
+        if state.choice != nil { return true }
         guard state.stillWatching != nil || state.watch?.playBlocked != nil, let lastTransport, bounds.width > 0 else { return false }
         let cornerTop = bounds.maxY - cornerBottom - cornerHeight
         guard cornerTop < lastTransport.maxY + PlayerMetrics.overlayGap else { return false }
@@ -518,17 +523,11 @@ struct PlayerOverlay: View {
     #endif
 }
 
-extension PlayerUiState {
-    /// The video has shown its first frame.
-    var hasFirstFrame: Bool { status != .resolving && status != .opening }
-}
-
-/// The title and the episode line: under it, beside it on the Mac's title bar, above it on tvOS (AVKit's place, the
-/// title on up to two lines there, 871 pt across as AVKit's).
 /// VoiceOver's and Switch Control's adjustment of the timeline: ten seconds each way, whatever the seek step.
 let timelineAdjustSeconds: Double = 10
 
-/// The title and the episode line, and while this device plays a cast "Casting from <device>" after them
+/// The title and the episode line: under it, beside it on the Mac's title bar, above it on tvOS (AVKit's place, the
+/// title on up to two lines there, 871 pt across as AVKit's); and while this device plays a cast "Casting from <device>" after them
 /// (`player.castingFrom`), semibold with its symbol so it reads at a glance beside the smaller episode line. Their text
 /// is the title's colour with a light shadow, over the scrim's edge that reaches in under them (`PlayerScrim`): over a
 /// white frame it reads at 4.5:1 or more.
@@ -727,7 +726,7 @@ struct LiveLabel: View {
         .buttonStyle(PlayerPressStyle())
         #endif
         .modifier(OptionalPlayerFocus(focus: focus, target: .goToLive))
-        .accessibilityLabel(T.shared.player.live.goToLive)
+        .accessibilityLabel(T.shared.liveTv.goToLive)
         .accessibilityValue(now.positionLabel)
         .accessibilityIdentifier("player.live")
     }
@@ -800,6 +799,7 @@ struct PlayerTransport: View {
                 PlayerIconButton(
                     systemImage: state.paused ? "play.fill" : "pause.fill",
                     label: state.playPauseLabel,
+                    value: loading ? T.shared.common.loading : nil,
                     id: "player.playPause",
                     size: PlayerMetrics.transportPlay,
                     iconSize: PlayerMetrics.transportPlayIcon,
@@ -871,7 +871,7 @@ struct PictureInPictureButton: View {
     var body: some View {
         PlayerIconButton(
             systemImage: pictureInPicture.active ? "pip.exit" : "pip.enter",
-            label: T.shared.nav.player.pictureInPicture,
+            label: T.shared.videoControls.pipButton,
             id: "player.pip"
         ) {
             pictureInPicture.toggle()

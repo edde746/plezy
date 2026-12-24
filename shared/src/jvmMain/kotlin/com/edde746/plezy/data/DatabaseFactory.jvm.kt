@@ -21,6 +21,8 @@ actual class DatabaseFactory private constructor(private val file: Path?, @Suppr
             setProperty("journal_mode", "WAL")
             setProperty("busy_timeout", BUSY_TIMEOUT_MILLIS.toString())
             setProperty("foreign_keys", "true")
+            // About 1,000 KiB of page cache per pooled connection instead of SQLite's default of about 2,000 KiB.
+            setProperty("cache_size", "-1000")
         }
         if (file == null) return JdbcSqliteDriver("jdbc:sqlite::memory:", properties, schema)
         val path = file.toAbsolutePath()

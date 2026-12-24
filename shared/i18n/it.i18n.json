@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Mostra il numero della stagione e dell'episodio sulle schede degli episodi",
     "showSeasonPostersOnTabs": "Mostra i poster delle stagioni nelle schede",
     "showSeasonPostersOnTabsDescription": "Mostra il poster di ogni stagione sopra la sua scheda",
-    "tvFullCardLayout": "Schede TV a tutta immagine",
-    "tvFullCardLayoutDescription": "Usa schede TV con la sola immagine e i nomi degli attori sovrapposti",
     "visualEffects": "Effetti visivi",
     "visualEffectsAuto": "Automatico",
     "visualEffectsAutoDescription": "Riduci automaticamente gli effetti sui dispositivi a basso consumo",
@@ -945,6 +943,8 @@
     "positionBottom": "In basso",
     "useMargins": "Usa i margini",
     "useMarginsDescription": "Consenti i sottotitoli testuali fuori dall'immagine video",
+    "hdrBrightness": "Luminosità dei sottotitoli in HDR",
+    "hdrBrightnessDescription": "Attenua i sottotitoli che appaiono troppo luminosi sui video HDR",
     "bold": "Grassetto",
     "italic": "Corsivo",
     "renderResolution": "Risoluzione di rendering",
@@ -1460,6 +1460,7 @@
     "addedToWatchlist": "Aggiunto alla lista titoli",
     "removedFromWatchlist": "Rimosso dalla lista titoli",
     "watchlistUpdateFailed": "Impossibile aggiornare la lista da guardare",
+    "alreadyOnList": "Già nella tua lista",
     "watchlistNoMatch": "Impossibile associare questo elemento a una lista titoli",
     "watchlistLookupFailed": "Impossibile controllare le tue liste da guardare. Controlla la connessione e riprova.",
     "notInLibrary": "Non è nella tua libreria",
@@ -1677,8 +1678,6 @@
     "live": "IN DIRETTA",
     "premiereBadge": "NOVITÀ",
     "endedBadge": "TERMINATO",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Ricarica la guida",
     "searchGuide": "Cerca nella guida",
     "searchHint": "Cerca canali e programmi",
@@ -2195,6 +2194,10 @@
     "unknownSeason": "Stagione sconosciuta",
     "unknownAlbum": "Album sconosciuto",
     "completedOfTotal": "${completed}/${total} completati",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} episodio",
+      "other": "${completed}/${n} episodi"
+    },
     "errorFileNotFound": "File non trovato (404)",
     "errorDownloadNotAllowed": "Download non consentito dal server (403)",
     "errorDownloadFailed": "Download non riuscito",
@@ -2619,8 +2622,7 @@
     "live": {
       "badge": "DIRETTA",
       "atEdge": "In diretta",
-      "behind": "In diretta · ${time} di ritardo",
-      "goToLive": "Vai alla diretta"
+      "behind": "In diretta · ${time} di ritardo"
     },
     "nextEpisode": "Episodio successivo",
     "previousEpisode": "Episodio precedente",
@@ -2648,14 +2650,11 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Audio disattivato",
-      "mute": "Disattiva audio",
-      "unmute": "Riattiva audio"
+      "muted": "Audio disattivato"
     },
     "menu": {
       "audio": "Audio",
       "subtitles": "Sottotitoli",
-      "moreSubtitles": "Altri sottotitoli",
       "reset": "Ripristina",
       "subtitleDelayEarlier": "Ritardo sottotitoli: anticipa",
       "subtitleDelayLater": "Ritardo sottotitoli: posticipa",
@@ -2673,7 +2672,6 @@
       "second": "Secondi sottotitoli",
       "showAsSecond": "Mostra come secondi sottotitoli",
       "removeSecond": "Rimuovi i secondi sottotitoli",
-      "otherLanguage": "Altro",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2882,18 +2880,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Indietro",
-    "retry": "Riprova",
-    "close": "Chiudi",
     "dismiss": "Ignora",
     "qrFailed": "Questo link non può essere mostrato come codice QR.",
     "player": {
       "close": "Chiudi player",
-      "fullscreen": "Schermo intero",
-      "exitFullscreen": "Esci da schermo intero",
       "rewind": "Riavvolgi",
-      "fastForward": "Avanti veloce",
-      "pictureInPicture": "Picture in picture"
+      "fastForward": "Avanti veloce"
     },
     "menu": {
       "playback": "Riproduzione",

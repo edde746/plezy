@@ -25,17 +25,12 @@ final class PlayerFailureTests: PlezyUITestCase {
 
         let engine = require("player.engine", "the player's engine probe")
         press(retry)
-        let reopened = NSPredicate { _, _ in Self.reading(engine).hasPrefix("loads=2") }
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: reopened, evaluatedWith: nil)], timeout: 20), .completed, "Retry opens the video again: \(Self.reading(engine))")
+        let reopened = NSPredicate { _, _ in self.reading(engine).hasPrefix("loads=2") }
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: reopened, evaluatedWith: nil)], timeout: 20), .completed, "Retry opens the video again: \(reading(engine))")
         _ = require("player.error", timeout: 60, "the failure after the retry")
         press(element("player.error.close"))
         XCTAssertTrue(element("player.error").waitForNonExistence(timeout: 10), "Close leaves the player")
         shot("closed")
-    }
-
-    /// The probe's reading: the Mac's accessibility gives its label, the others its value.
-    private static func reading(_ probe: XCUIElement) -> String {
-        probe.label.isEmpty ? (probe.value as? String ?? "") : probe.label
     }
 
     override func press(_ button: XCUIElement) {

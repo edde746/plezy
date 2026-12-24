@@ -5,6 +5,7 @@ import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.SubtitleSidecar
 import com.edde746.plezy.data.LocalData
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
@@ -28,18 +29,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Instant
 
 class ExternalPlayerServiceTest {
-    private class FakeClock(var now: Instant = Instant.fromEpochMilliseconds(1_790_000_000_000)) : Clock {
-        override fun now(): Instant = now
-    }
-
     /** Records each launch; reports [ended] through the last launch's callback when a test calls [finish]. */
     private class FakeLauncher(override val platform: ExternalPlayerPlatform, var status: ExternalLaunchStatus = ExternalLaunchStatus.LAUNCHED) :
         ExternalPlayerLauncher {
@@ -72,7 +67,7 @@ class ExternalPlayerServiceTest {
         }
     }
 
-    private val clock = FakeClock()
+    private val clock = TestClock()
 
     private fun TestScope.data() = LocalData(inMemoryDatabase(), { 1_790_000_000_000L }, StandardTestDispatcher(testScheduler))
 
@@ -329,7 +324,7 @@ class ExternalPlayerServiceTest {
     fun aLinkFromAReplacedLaunchIsIgnoredAndEachLinkIsUsedOnce() = runTest {
         val service = service(FakeLauncher(ExternalPlayerPlatform.IOS))
         val stale = service.beginCallbackSession("outplayer", movie(), null)
-        clock.now = clock.now.plus(1.milliseconds)
+        clock.now += 1
         val current = service.beginCallbackSession("outplayer", movie(), null)
 
         assertFalse(service.handleCallbackUrl(link("cancel", stale, "position=10")))
@@ -549,7 +544,7 @@ class ExternalPlayerServiceTest {
         val data = data()
         service(FakeLauncher(ExternalPlayerPlatform.ANDROID), data).launch(movie().copy(serverId = "srv"), Server(ExternalPlaybackTarget("http://srv/v.mkv")))
         runCurrent()
-        clock.now += 25.hours
+        clock.now += 25.hours.inWholeMilliseconds
 
         val launcher = FakeLauncher(ExternalPlayerPlatform.ANDROID)
         service(launcher, data)

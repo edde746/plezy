@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
 import com.edde746.plezy.backend.DownloadScrubPreview
+import com.edde746.plezy.backend.ExternalIdLookup
 import com.edde746.plezy.backend.ExternalPlaybackTarget
 import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.backend.HubFetchDiagnostics
@@ -50,6 +51,7 @@ import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.WatchedRule
+import com.edde746.plezy.model.flexBoolOrNull
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.withContextReleasingUntaken
 import io.ktor.client.HttpClient
@@ -212,9 +214,6 @@ class PlexClient internal constructor(
 
     override val cacheServerId: String get() = profileScopeId.value
 
-    @Volatile
-    override var isOfflineMode: Boolean = false
-
     /** Runs a member on [requests]: its caller resumes with the result. */
     internal suspend fun <T> onRequests(block: suspend CoroutineScope.() -> T): T = withContext(requests, block)
 
@@ -226,6 +225,22 @@ class PlexClient internal constructor(
         withContextReleasingUntaken(requests, scope, release, block)
 
     internal val scope = appScope.childScope()
+
+    /** The external-id lookup of the authentication session it serves; read and replaced on [requests]. */
+    private var externalIds: Pair<Any, ExternalIdLookup>? = null
+
+    /**
+     * The external-id lookup of the authentication session the client acts in now, with that session's cache scope and
+     * headers: another Home user starts a new one, so no answer, queued ask or fetch crosses users.
+     */
+    internal fun externalIdLookup(): ExternalIdLookup {
+        val session = state.authSession
+        externalIds?.takeIf { it.first === session }?.let { return it.second }
+        val context = captureRequestContext()
+        return ExternalIdLookup(scope, { cachedExternalIdsImpl(it, context) }) { itemIds ->
+            onRequests { fetchExternalIdsImpl(itemIds, context) }
+        }.also { externalIds = session to it }
+    }
 
     init {
         // Before any request: the first probe's URL and token never reach a log line verbatim.
@@ -282,27 +297,13 @@ class PlexClient internal constructor(
 
     override val streamHeaders: Map<String, String> get() = config.headers
 
-    /**
-     * [url] on the endpoint the client uses now, with the token: a download queued over another of the server's
-     * endpoints (a local address away from home, a name that stopped resolving) continues over the current one.
-     */
-    override fun authorizeDownloadUrl(url: String): String {
-        val current = http.baseUrl.trimEnd('/')
-        val queuedOn = http.endpoints.map { it.trimEnd('/') }.filter { url.startsWith("$it/") }.maxByOrNull { it.length }
-        val rebased = if (queuedOn == null || queuedOn == current) url else current + url.removePrefix(queuedOn)
-        return withPlexToken(rebased, config.token)
-    }
+    override fun authorizeDownloadUrl(url: String): String = http.onCurrentEndpoint(url)?.let { withPlexToken(it, config.token) } ?: url
 
     override val liveTv: LiveTvSupport = PlexLiveTvSupport(this)
 
     override fun close() {
         scope.cancel()
         http.close()
-    }
-
-    override suspend fun closeGracefully(drainTimeout: Duration) {
-        scope.cancel()
-        http.closeGracefully(drainTimeout)
     }
 
     // Requests.
@@ -422,6 +423,13 @@ class PlexClient internal constructor(
 
     // Server state.
 
+    /** Reads the providers again; an answer read under a token or profile replaced meanwhile is dropped. */
+    internal suspend fun refreshMediaProviders() {
+        val session = state.authSession
+        val found = fetchMediaProviders()
+        if (state.authSession === session) state = state.copy(providers = found)
+    }
+
     /** Discovers libraries, hub keys and EPG providers; a failure leaves the `/library/sections` fallback. */
     internal suspend fun initMediaProviders() = onRequests {
         val found = try {
@@ -452,15 +460,6 @@ class PlexClient internal constructor(
         }
     } catch (e: Exception) {
         HealthStatus.OFFLINE
-    }
-
-    override suspend fun getMachineIdentifier(): String? = try {
-        onRequests { getWithFailover("/").data.mediaContainer()?.get("machineIdentifier").scalarString() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, e) { "Failed to get the machine identifier" }
-        null
     }
 
     /**
@@ -495,7 +494,7 @@ class PlexClient internal constructor(
 
     override fun createLibraryEventChannel(): LibraryEventChannel? = createLibraryEventChannelImpl()
 
-    override suspend fun fetchLibraries(): List<MediaLibrary> = onRequests { fetchLibrariesImpl() }
+    override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = onRequests { fetchLibrariesImpl(refresh) }
 
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
         onRequests { fetchLibraryPagedContentImpl(libraryId, query, libraryKind) }
@@ -534,7 +533,10 @@ class PlexClient internal constructor(
 
     override suspend fun fetchPersonDetails(personId: String): MediaPersonDetails = onRequests { fetchPersonDetailsImpl(personId) }
 
-    override suspend fun fetchExternalIds(itemId: String): ExternalIds = onRequests { fetchExternalIdsImpl(itemId) }
+    override suspend fun fetchExternalIds(itemId: String): ExternalIds = onRequests { externalIdLookup().get(itemId) }
+
+    override suspend fun fetchExternalIds(itemIds: Collection<String>): Map<String, ExternalIds> =
+        onRequests { externalIdLookup().getAll(itemIds) }
 
     override suspend fun findByExternalIds(
         ids: ExternalIds,
@@ -560,7 +562,7 @@ class PlexClient internal constructor(
 
     override suspend fun fetchClientSideEpisodeQueue(seriesId: String): List<MediaItem>? = onRequests { fetchClientSideEpisodeQueueImpl(seriesId) }
 
-    override suspend fun fetchContinueWatching(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> = onRequests { fetchContinueWatchingImpl(count) }
+    override suspend fun fetchContinueWatching(count: Int?, excludedLibraryIds: Set<String>): List<MediaItem> = onRequests { fetchContinueWatchingImpl(count, excludedLibraryIds) }
 
     override suspend fun fetchGlobalHubs(limit: Int, includePlaybackHubs: Boolean, diagnostics: HubFetchDiagnostics?): List<MediaHub> =
         onRequests { fetchGlobalHubsImpl(limit, diagnostics) }
@@ -573,8 +575,6 @@ class PlexClient internal constructor(
         libraryKind: MediaKind?,
         diagnostics: HubFetchDiagnostics?,
     ): List<MediaHub> = onRequests { fetchLibraryHubsImpl(libraryId, limit, diagnostics) }
-
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = onRequests { fetchMoreHubItemsImpl(hubId) }
 
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
         onRequests { fetchMoreHubItemsPageImpl(hubId, start, size) }
@@ -602,13 +602,14 @@ class PlexClient internal constructor(
         itemId: String,
         position: Duration,
         duration: Duration?,
+        isPaused: Boolean,
         playSessionId: String?,
         playMethod: String?,
         liveStreamId: String?,
         mediaSourceId: String?,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
-    ) = onRequests { updateProgress(itemId, position, "playing", duration, playSessionId) }
+    ) = onRequests { updateProgress(itemId, position, if (isPaused) "paused" else "playing", duration, playSessionId) }
 
     override suspend fun reportPlaybackProgress(
         itemId: String,
@@ -662,8 +663,6 @@ class PlexClient internal constructor(
 
     override suspend fun resolveExternalPlayback(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, position: Duration?): ExternalPlaybackTarget? =
         onRequests { resolveExternalPlaybackImpl(item, mediaIndex, mediaSourceId, position) }
-
-    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = onRequests { fetchArtistAlbumsImpl(artist) }
 
     override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = onRequests { fetchArtistDiscographyImpl(artist) }
 
@@ -843,4 +842,4 @@ class PlexClient internal constructor(
 }
 
 /** The first `Metadata` object of a response's container. */
-internal fun MediaServerResponse.firstMetadata(): JsonObject? = data.mediaContainer()?.get("Metadata").firstObject()
+internal fun MediaServerResponse.firstMetadata(): JsonObject? = (data as? JsonObject).firstMetadata()

@@ -69,6 +69,9 @@ internal expect fun ComponentRegistry.Builder.addDecoders()
 /** The bitmaps this platform decodes into on the [reduced] tier. */
 internal expect fun ImageLoader.Builder.tierBitmaps(reduced: Boolean): ImageLoader.Builder
 
+/** Frees a discarded intermediate bitmap's native pixels now (Skia); a no-op where the platform's GC owns them. */
+internal expect fun Bitmap.closeNative()
+
 /** An image from [url] as it is: [RemoteImage] of [Artwork.fixed]. */
 @Composable
 fun RemoteImage(

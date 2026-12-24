@@ -1,10 +1,6 @@
 import SwiftUI
 import PlezyKit
 
-#if os(macOS) || os(tvOS)
-import Combine
-#endif
-
 #if os(macOS)
 import Carbon.HIToolbox
 #endif
@@ -88,9 +84,10 @@ struct HardwareKeys: UIViewRepresentable {
         }
         /// The keys whose press the store took, by key code: their release goes to it too.
         private var taken: [UIKeyboardHIDUsage: InputKey] = [:]
-        /// The last key the store took while it is held, repeating as the keyboard's own repeat does.
-        private var held: (code: UIKeyboardHIDUsage, key: InputKey, modifiers: KeyModifiers)?
-        private var repeater: Timer?
+        /// The last key the store took while it is held.
+        private var held: UIKeyboardHIDUsage?
+        /// Repeats the held key as the keyboard's own repeat does: after half a second, ten times a second.
+        private lazy var repeater = KeyRepeat(delayMillis: 500, intervalMillis: 100)
 
         override var canBecomeFirstResponder: Bool { true }
 
@@ -157,33 +154,27 @@ struct HardwareKeys: UIViewRepresentable {
                     others.insert(press)
                     continue
                 }
-                if held?.code == code { stopRepeating() }
+                if held == code { stopRepeating() }
                 if let store { _ = PlayerKeys.up(key, to: store) }
             }
             return others
         }
 
-        /// Repeats a held key after half a second, ten times a second, until it comes up (UIKit reports a key's
-        /// press and release only); the store drops the repeats of commands that don't repeat.
+        /// Repeats a held key until it comes up (UIKit reports a key's press and release only); the store drops the
+        /// repeats of commands that don't repeat.
         private func startRepeating(_ code: UIKeyboardHIDUsage, _ key: InputKey, _ modifiers: KeyModifiers) {
-            stopRepeating()
-            held = (code, key, modifiers)
-            let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.repeatHeld() }
+            held = code
+            repeater.hold { [weak self] in
+                // Run on the main thread (the repeat's main scope).
+                MainActor.assumeIsolated {
+                    guard let store = self?.store else { return }
+                    _ = PlayerKeys.down(key, modifiers: modifiers, repeat: true, to: store)
+                }
             }
-            timer.fireDate = Date().addingTimeInterval(0.5)
-            RunLoop.main.add(timer, forMode: .common)
-            repeater = timer
-        }
-
-        private func repeatHeld() {
-            guard let held, let store else { return }
-            _ = PlayerKeys.down(held.key, modifiers: held.modifiers, repeat: true, to: store)
         }
 
         func stopRepeating() {
-            repeater?.invalidate()
-            repeater = nil
+            repeater.stop()
             held = nil
         }
     }
@@ -215,6 +206,13 @@ extension InputKey {
             guard let character = characters.lowercased().first ?? key.character.lowercased().first else { return nil }
             self.init(typed: character, usCharacter: keyCode.flatMap { Self.usCharacters[Int($0)] })
         }
+    }
+
+    /// The shared key for a key event, as the player reads its key press.
+    init?(_ event: NSEvent) {
+        guard let character = event.characters(byApplyingModifiers: [])?.first else { return nil }
+        // AppKit's Backspace types DEL, which SwiftUI's key isn't.
+        self.init(character == "\u{7F}" ? .delete : KeyEquivalent(character), characters: String(character), keyCode: event.keyCode)
     }
 
     /// What the keys the keymaps use type on a US keyboard, by the Mac's key code for their place.

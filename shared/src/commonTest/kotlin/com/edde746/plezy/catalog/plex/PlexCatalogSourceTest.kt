@@ -396,6 +396,8 @@ class PlexCatalogSourceTest {
             }
         }
 
+        source.ensureWatchlistLoaded()
+        http.requests.clear()
         source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(imdb = "tt1375666"))
 
         assertEquals(listOf("/library/metadata/matches", "/actions/addToWatchlist"), http.requests.map { it.path })

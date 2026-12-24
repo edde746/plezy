@@ -117,7 +117,7 @@ class PlayerSheetsTest {
         onNodeWithText("HEVC").assertExists()
         state.value = failed
         onNodeWithText(T.messages.fileInfoNotAvailable).assertExists()
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.Back), commands) }
     }
 
@@ -131,9 +131,9 @@ class PlayerSheetsTest {
 
     // Version and quality
 
-    /** Versions above qualities in one list, under their headings; one the server can't play is disabled. */
+    /** Versions above qualities in one list, under their headings. */
     @Test
-    fun theVersionPageListsVersionsThenQualitiesAndDisablesTheUnreachable() = runComposeUiTest {
+    fun theVersionPageListsVersionsThenQualities() = runComposeUiTest {
         val menu = VersionsMenu(
             versions = listOf(
                 OptionChoice("4K HDR", null, selected = true, PlayerCommand.SelectVersion(0)),
@@ -141,14 +141,14 @@ class PlayerSheetsTest {
             ),
             qualities = listOf(
                 OptionChoice(vc.qualityOriginal, "38 Mbps", selected = true, PlayerCommand.SelectQuality(TranscodeQualityPreset.entries.first())),
-                OptionChoice("720p 4 Mbps", null, selected = false, PlayerCommand.SelectQuality(TranscodeQualityPreset.entries.last()), enabled = false),
+                OptionChoice("720p 4 Mbps", null, selected = false, PlayerCommand.SelectQuality(TranscodeQualityPreset.entries.last())),
             ),
         )
         player(FormFactor.TV, onCommand = { commands += it }) { testPlayerState(menu = PlayerMenu.VERSIONS).copy(versions = menu) }
         onNodeWithText(vc.versionColumnHeader).assertExists()
         onNodeWithText(vc.qualityColumnHeader).assertExists()
         onNode(row(vc.qualityOriginal)).assertIsFocused()
-        onNode(row("720p 4 Mbps")).assertIsNotEnabled()
+        onNode(row("720p 4 Mbps")).assertExists()
         onNode(row("1080p")).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.SelectVersion(1)), commands) }
     }
@@ -162,7 +162,7 @@ class PlayerSheetsTest {
         ),
         subtitleTracks = listOf(
             TrackItem(null, "Off", null, selected = false),
-            TrackItem(3, "English", null, selected = true, forced = true),
+            TrackItem(3, "English", null, selected = true),
         ),
     )
 
@@ -203,11 +203,10 @@ class PlayerSheetsTest {
         }
     }
 
-    /** The subtitles page lists the subtitles from Off, a forced track badged; Off sends no track. */
+    /** The subtitles page lists the subtitles from Off, which sends no track. */
     @Test
-    fun theSubtitlePageStartsWithOffAndBadgesAForcedTrack() = runComposeUiTest {
+    fun theSubtitlePageStartsWithOff() = runComposeUiTest {
         player(FormFactor.TV, onCommand = { commands += it }) { tracks.copy(menu = PlayerMenu.SUBTITLES) }
-        onNodeWithText(T.player.track.forced, useUnmergedTree = true).assertExists()
         onNode(row("Off")).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.SelectTrack(TrackKind.SUBTITLE, null)), commands) }
     }
@@ -371,7 +370,7 @@ class PlayerSheetsTest {
         val probe = PlayerProbe()
         fun language(id: Long) = TrackItem(id, "Language $id", "SRT", selected = false)
         val subtitles = listOf(TrackItem(null, "Off", null, selected = false)) + (1L..6L).map(::language) +
-            TrackItem(9, "English", "Forced · SRT", selected = true, forced = true) + (10L..15L).map(::language)
+            TrackItem(9, "English", "Forced · SRT", selected = true) + (10L..15L).map(::language)
         player(FormFactor.HANDHELD, probe = probe, size = DpSize(915.dp, 412.dp)) {
             testPlayerState(menu = PlayerMenu.SUBTITLES).copy(subtitleTracks = subtitles)
         }

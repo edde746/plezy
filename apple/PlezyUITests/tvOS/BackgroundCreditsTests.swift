@@ -3,11 +3,6 @@ import XCTest
 /// Apple TV leaving Plezy for the Home screen with an episode playing: one in its credits closes, counted as watched,
 /// and Plezy comes back on the page under the player; one midway stays in the player.
 final class BackgroundCreditsTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
-
     /// Pattern Report's Part 21 (1751 s, Part 22 after it) and Weather Loop's Part 33 (312 s: the server keeps a resume
     /// point only in items of 5 minutes or more) on the test server.
     private static let part21 = "37004f2a0f04984c4f8f8874f62fa2b8"
@@ -41,7 +36,7 @@ final class BackgroundCreditsTests: PlezyUITestCase {
     /// Opens the page of `show`, then plays `item` from `seconds` over it, for 8 s.
     private func play(_ item: String, of show: String, from seconds: Int, _ what: String) {
         launchDev(
-            arguments: ["--dev-server", Self.server, "--dev-open-item", show, "--dev-play", "jellyfin:\(item)"],
+            arguments: ["--dev-server", Self.testServer, "--dev-open-item", show, "--dev-play", "jellyfin:\(item)"],
             playFrom: seconds
         )
         require("player.video", timeout: 90, what)

@@ -8,6 +8,7 @@ import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -16,6 +17,7 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.io.readString
+import kotlin.time.Duration.Companion.seconds
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -90,5 +92,19 @@ class SidecarFetcherTest {
         val sidecars = fetcher { respond(ByteArray(32 * 1024 * 1024 + 1)) }
 
         assertNull(sidecars.fetch("https://plex.example:32400/huge.ass", stream, headers))
+    }
+
+    @Test
+    fun aSlowExtractionSucceedsWithinTheExtractionTimeout() = runTest {
+        val subtitle = "1\n00:00:01,000 --> 00:00:02,000\nExtracted\n"
+        val sidecars = fetcher {
+            delay(60.seconds)
+            respond(subtitle)
+        }
+
+        val file = assertNotNull(
+            sidecars.fetch("https://plex.example:32400/Subtitles/3/0/Stream.srt", stream, headers, timeout = SidecarFetcher.EXTRACTION_TIMEOUT),
+        )
+        assertEquals(subtitle, SystemFileSystem.source(Path(file)).buffered().use { it.readString() })
     }
 }

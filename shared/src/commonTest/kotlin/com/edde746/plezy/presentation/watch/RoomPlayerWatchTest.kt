@@ -112,6 +112,8 @@ class RoomPlayerWatchTest {
             together(host, listOf(guest))
             hostPlays(host, hostAlien)
             until("the guest follows") { guest.watch.isFollowing }
+            host.watch.setControl(Control.HOST)
+            until("only the host controls playback") { !guest.watch.canControl }
 
             val ui = side.ui
             assertEquals("2", ui.pill.count)
@@ -148,8 +150,8 @@ class RoomPlayerWatchTest {
             val side = player(host)
 
             assertNotNull(side.ui.room.settings)
-            side.watch.execute(WatchCommand.SetEveryoneControls(true))
-            until("the guest controls playback") { guest.watch.canControl }
+            side.watch.execute(WatchCommand.SetEveryoneControls(false))
+            until("only the host controls playback") { !guest.watch.canControl }
             side.watch.execute(WatchCommand.Lock(true))
             until("the guest sees the lock") { guest.state.locked }
 
@@ -294,8 +296,8 @@ class RoomPlayerWatchTest {
             assertTrue(side.opens.isEmpty(), "nothing plays until the user answers")
 
             // A room change that isn't the mismatch keeps its key: the player asks once.
-            host.watch.setControl(Control.EVERYONE)
-            until("the guest sees the control") { guest.watch.canControl }
+            host.watch.setControl(Control.HOST)
+            until("the guest sees the control") { !guest.watch.canControl }
             assertEquals(mismatch.key, side.ui.mismatch?.key)
             // The sheet's media row still says it.
             assertEquals(text.mismatchTitle, side.ui.room.media.summary)
@@ -562,7 +564,6 @@ class RoomPlayerWatchTest {
             together(host, listOf(guest))
             hostPlays(host, hostAlien)
             until("the guest follows and plays") { guest.watch.isFollowing && side.player.playing }
-            host.watch.setControl(Control.EVERYONE)
             until("the guest controls") { guest.watch.canControl }
             assertFalse(side.ui.atMediaEnd)
 

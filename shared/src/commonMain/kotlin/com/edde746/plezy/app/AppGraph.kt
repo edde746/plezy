@@ -47,7 +47,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
 
 /**
  * Where this build is distributed, which decides what it offers: update checks only where nothing else updates the app
@@ -206,8 +205,22 @@ class AppGraph internal constructor(
      */
     val foreground: StateFlow<Boolean> = mutableForeground.asStateFlow()
 
+    private val mutableForegroundVisit = MutableStateFlow<Int?>(null)
+    private var foregroundVisits = 0
+
+    /**
+     * The app's stay in the foreground as [foreground] says: null in the background, a new number each time the app
+     * comes back. A collector that missed the background in between still sees the return.
+     */
+    val foregroundVisit: StateFlow<Int?> = mutableForegroundVisit.asStateFlow()
+
     internal fun setForeground(foreground: Boolean) {
         mutableForeground.value = foreground
+        if (!foreground) {
+            mutableForegroundVisit.value = null
+        } else if (mutableForegroundVisit.value == null) {
+            mutableForegroundVisit.value = ++foregroundVisits
+        }
     }
 
     /** The Mac's window as it last reported it ([AppBootstrap.onWindowVisibleChanged]); null where nothing reports it. */
@@ -258,28 +271,28 @@ class AppGraph internal constructor(
                 audioNormalization = it.audioNormalization,
                 audioChannels = it.audioChannels,
                 hdr = it.hdr,
-                audioOutputDevice = values[4] as String,
+                audioOutputDevice = values[AppSettings.audioOutputDevice],
                 configAudioDevice = "audio-device" in MpvStartup.userConfig(it).keys,
-                sleepTimerMinutes = values[5] as Int,
+                sleepTimerMinutes = values[AppSettings.sleepTimerDuration],
                 dolbyVisionConversion = it.dvConversionMode,
                 brightnessSwipe = it.brightnessSwipe,
                 volumeSwipe = it.volumeSwipe,
                 pinchToZoom = it.pinchToZoom,
-                rotationLocked = values[0] as Boolean,
-                alwaysOnTop = values[1] as Boolean,
-                maxVolume = values[2] as Int,
-                subtitleSearchLanguage = values[3] as String?,
-                downmix = Downmix(values[12] as Int, values[13] as Boolean),
-                showPlaybackInfo = values[14] as Boolean,
-                autoHidePlaybackInfo = values[15] as Boolean,
-                ambientLighting = values[16] as Boolean,
-                rememberBrightness = values[6] as Boolean,
-                rememberedBrightness = values[7] as Double,
-                seekSeconds = values[8] as Int,
-                longSeekSeconds = values[9] as Int,
-                playerNavigation = values[10] as Boolean?,
-                forceTvMode = values[17] as Boolean,
-                hotkeys = Hotkeys.decode(values[11] as JsonObject),
+                rotationLocked = values[AppSettings.rotationLocked],
+                alwaysOnTop = values[AppSettings.playerAlwaysOnTop],
+                maxVolume = values[AppSettings.maxVolume],
+                subtitleSearchLanguage = values[AppSettings.subtitleSearchLanguage],
+                downmix = Downmix(values[AppSettings.downmixCenterBoost], values[AppSettings.audioDownmixNormalize]),
+                showPlaybackInfo = values[AppSettings.showPlaybackInfo],
+                autoHidePlaybackInfo = values[AppSettings.autoHidePlaybackInfo],
+                ambientLighting = values[AppSettings.ambientLighting],
+                rememberBrightness = values[AppSettings.rememberBrightnessLevel],
+                rememberedBrightness = values[AppSettings.rememberedBrightnessLevel],
+                seekSeconds = values[AppSettings.seekTimeSmall],
+                longSeekSeconds = values[AppSettings.seekTimeLarge],
+                playerNavigation = values[AppSettings.videoPlayerNavigationEnabled],
+                forceTvMode = values[AppSettings.forceTvMode],
+                hotkeys = Hotkeys.decode(values[AppSettings.keyboardHotkeys]),
             )
         }
             .distinctUntilChanged()

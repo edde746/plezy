@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Vis sæson- og episodenummer på episodekort",
     "showSeasonPostersOnTabs": "Vis sæsonplakater på faner",
     "showSeasonPostersOnTabsDescription": "Vis hver sæsons plakat over dens fane",
-    "tvFullCardLayout": "TV-kort med billeder over hele fladen",
-    "tvFullCardLayoutDescription": "Brug TV-kort, der kun viser billeder, med skuespillernavnene ovenpå",
     "visualEffects": "Visuelle effekter",
     "visualEffectsAuto": "Automatisk",
     "visualEffectsAutoDescription": "Reducer automatisk effekter på enheder med lav ydeevne",
@@ -943,6 +941,8 @@
     "positionBottom": "Nederst",
     "useMargins": "Brug margener",
     "useMarginsDescription": "Lad tekstundertekster stå uden for videobilledet",
+    "hdrBrightness": "Undertekstlysstyrke i HDR",
+    "hdrBrightnessDescription": "Dæmp undertekster, der ser for lyse ud over HDR-video",
     "bold": "Fed",
     "italic": "Kursiv",
     "renderResolution": "Gengivelsesopløsning",
@@ -1447,6 +1447,7 @@
     "addedToWatchlist": "Føjet til overvågningslisten",
     "removedFromWatchlist": "Fjernet fra overvågningslisten",
     "watchlistUpdateFailed": "Kunne ikke opdatere ønskelisten",
+    "alreadyOnList": "Allerede på din liste",
     "watchlistNoMatch": "Kunne ikke knytte dette element til en overvågningsliste",
     "watchlistLookupFailed": "Dine ønskelister kunne ikke tjekkes. Tjek din forbindelse, og prøv igen.",
     "notInLibrary": "Ikke i dit bibliotek",
@@ -1646,8 +1647,6 @@
     "live": "LIVE",
     "premiereBadge": "NY",
     "endedBadge": "AFSLUTTET",
-    "durationHours": "${n} t",
-    "durationMinutes": "${n} min",
     "reloadGuide": "Genindlæs guide",
     "searchGuide": "Søg i guiden",
     "searchHint": "Søg efter kanaler og programmer",
@@ -2153,6 +2152,10 @@
     "unknownSeason": "Ukendt sæson",
     "unknownAlbum": "Ukendt album",
     "completedOfTotal": "${completed}/${total} fuldført",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} afsnit",
+      "other": "${completed}/${n} afsnit"
+    },
     "errorFileNotFound": "Filen blev ikke fundet (404)",
     "errorDownloadNotAllowed": "Serveren tillader ikke download (403)",
     "errorDownloadFailed": "Download mislykkedes",
@@ -2573,8 +2576,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} bagud",
-      "goToLive": "Gå til live"
+      "behind": "Live · ${time} bagud"
     },
     "nextEpisode": "Næste episode",
     "previousEpisode": "Forrige episode",
@@ -2602,14 +2604,11 @@
     "volume": {
       "title": "Lydstyrke",
       "level": "${percent}%",
-      "muted": "Lydløs",
-      "mute": "Slå lyden fra",
-      "unmute": "Slå lyden til"
+      "muted": "Lydløs"
     },
     "menu": {
       "audio": "Lyd",
       "subtitles": "Undertekster",
-      "moreSubtitles": "Flere undertekster",
       "reset": "Nulstil",
       "subtitleDelayEarlier": "Undertekstforsinkelse: tidligere",
       "subtitleDelayLater": "Undertekstforsinkelse: senere",
@@ -2627,7 +2626,6 @@
       "second": "Anden undertekst",
       "showAsSecond": "Vis som anden undertekst",
       "removeSecond": "Fjern anden undertekst",
-      "otherLanguage": "Andet",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2832,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Tilbage",
-    "retry": "Prøv igen",
-    "close": "Luk",
     "dismiss": "Afvis",
     "qrFailed": "Dette link kan ikke vises som QR-kode.",
     "player": {
       "close": "Luk afspiller",
-      "fullscreen": "Fuldskærm",
-      "exitFullscreen": "Forlad fuldskærm",
       "rewind": "Spol tilbage",
-      "fastForward": "Spol frem",
-      "pictureInPicture": "Billede-i-billede"
+      "fastForward": "Spol frem"
     },
     "menu": {
       "playback": "Afspilning",

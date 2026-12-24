@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +68,7 @@ import com.edde746.plezy.presentation.watch.WatchOffsetUi
 import com.edde746.plezy.presentation.watch.WatchRoomUi
 import com.edde746.plezy.presentation.watch.WatchToggleUi
 import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.GroupHeader
@@ -87,7 +89,6 @@ import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.focusEntry
 import com.edde746.plezy.ui.focus.focusReach
 import dev.edde746.focus.rememberFocus
-import dev.edde746.focus.rememberFocusMemory
 import dev.edde746.focus.scrollPastControls
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -103,6 +104,22 @@ internal class RoomActions(
     val execute: (WatchCommand) -> Unit,
     val copy: (text: String, done: String) -> Unit,
 )
+
+/** [RoomActions] that run commands with [execute], copy with the platform's clipboard and say so in [toasts]. */
+@Composable
+internal fun rememberRoomActions(toasts: WatchToasts, execute: (WatchCommand) -> Unit): RoomActions {
+    val platform = LocalPlezyPlatform.current
+    val current by rememberUpdatedState(execute)
+    return remember(platform, toasts) {
+        RoomActions(
+            execute = { current(it) },
+            copy = { text, done ->
+                platform.setClipboardText(text)
+                toasts.show(done)
+            },
+        )
+    }
+}
 
 /** Work under way: a loading indicator and what runs ("Reconnecting…", "Looking for this video…"). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -130,7 +147,7 @@ private fun Muted(text: String, modifier: Modifier = Modifier) {
  * (a host badge, each one's app, connection and match, Make host and Remove for the host) and Leave Room, with End Room
  * beside it for the host, each asked first. [wide] puts the code and the QR code beside the rest. [firstFocus] goes on
  * the first control: Copy Code, on TV the details' first (Leave in a guest's room with none). Choose a Copy opens in a
- * sheet of its own.
+ * sheet of its own. [focus] remembers which control had focus.
  *
  * Wide on TV it fills its room and scrolls itself: the code, Leave and End stay put while the details beside them
  * scroll, so the code is never cut; elsewhere the caller scrolls it.
@@ -146,12 +163,11 @@ internal fun WatchRoomContent(
     actions: RoomActions,
     wide: Boolean,
     qrSize: Dp,
+    focus: FocusMemory,
     modifier: Modifier = Modifier,
     firstFocus: FocusRequester? = null,
     offset: Boolean = true,
 ) {
-    // The buttons that ask first: a closing question gives focus back to the one that opened it.
-    val focus = rememberFocusMemory()
     var choosing by remember { mutableStateOf(false) }
     val onChoose = { choosing = true }
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
@@ -165,7 +181,7 @@ internal fun WatchRoomContent(
         // The room's first focus goes to the details' first control; where they have none (a guest's room with nothing
         // to act on), to Leave, the first control beside them. Later entries (a question giving focus back to Leave,
         // a move down from the header) go where they ask.
-        val entry = remember { FirstEntry() }
+        val entry = remember { FirstEntry(pending = focus.lastFocused == null) }
         val roomFocus = if (firstFocus != null) {
             Modifier
                 .onFocusChanged { if (it.hasFocus) entry.pending = false }
@@ -195,24 +211,25 @@ internal fun WatchRoomContent(
         }
     } else if (wide) {
         Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            RoomInvite(room.header, actions, qrSize, inviteFocus, beside = true)
+            RoomInvite(room.header, actions, focus, qrSize, inviteFocus, beside = true)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 RoomDetails(room, actions, offset, onChoose, focus, exits = true)
             }
         }
     } else {
         Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (tv) RoomCode(room.header, large = false) else RoomInvite(room.header, actions, qrSize, inviteFocus, beside = false)
+            if (tv) RoomCode(room.header, large = false) else RoomInvite(room.header, actions, focus, qrSize, inviteFocus, beside = false)
             Column(detailsFocus, verticalArrangement = Arrangement.spacedBy(16.dp)) { RoomDetails(room, actions, offset, onChoose, focus, exits = true) }
         }
     }
     if (choosing) CopiesSheet(room.media.copies, actions, onClose = { choosing = false })
 }
 
+/** A control's place in the screen's [focus] memory, under its harness name [probe]. */
+internal fun Modifier.control(focus: FocusMemory, probe: String): Modifier = rememberFocus(focus, probe).layoutProbe(probe)
+
 /** Whether focus has yet to enter the TV room for the first time. */
-private class FirstEntry {
-    var pending = true
-}
+private class FirstEntry(var pending: Boolean)
 
 /** The room code under its label: [large] (88 sp) where it stands beside the details on TV. */
 @Composable
@@ -236,7 +253,7 @@ private fun RoomCode(header: WatchHeaderUi, large: Boolean) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RoomInvite(header: WatchHeaderUi, actions: RoomActions, qrSize: Dp, copyFocus: FocusRequester?, beside: Boolean) {
+private fun RoomInvite(header: WatchHeaderUi, actions: RoomActions, focus: FocusMemory, qrSize: Dp, copyFocus: FocusRequester?, beside: Boolean) {
     val focusManager = LocalFocusManager.current
     val towardsDetails = if (LocalLayoutDirection.current == LayoutDirection.Rtl) Key.DirectionLeft else Key.DirectionRight
     val shareModifier = if (beside) {
@@ -252,13 +269,13 @@ private fun RoomInvite(header: WatchHeaderUi, actions: RoomActions, qrSize: Dp, 
             PlezyButton(
                 header.copy,
                 { actions.copy(header.code, header.copied) },
-                (if (copyFocus != null) Modifier.focusRequester(copyFocus) else Modifier).layoutProbe("watch.copy"),
+                (if (copyFocus != null) Modifier.focusRequester(copyFocus) else Modifier).control(focus, "watch.copy"),
                 icon = PlezyIcons.ContentCopy,
             )
             PlezyButton(
                 header.share,
                 { actions.copy(header.invite, header.invited) },
-                shareModifier.layoutProbe("watch.share"),
+                shareModifier.control(focus, "watch.share"),
                 icon = PlezyIcons.Share,
             )
         }
@@ -289,10 +306,10 @@ private fun RoomDetails(room: WatchRoomUi, actions: RoomActions, offset: Boolean
     }
     Column {
         GroupHeader(room.media.heading)
-        MediaSection(room.media, actions, onChoose)
+        MediaSection(room.media, actions, focus, onChoose)
     }
-    if (offset && room.media.title != null) OffsetControl(room.offset, actions)
-    room.settings?.let { HostSettings(it, actions) }
+    if (offset && room.media.title != null) OffsetControl(room.offset, actions, focus)
+    room.settings?.let { HostSettings(it, actions, focus) }
     Column {
         GroupHeader(room.participantsTitle)
         RowGroup {
@@ -321,7 +338,7 @@ private fun LockedLine(text: String) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MediaSection(media: WatchMediaUi, actions: RoomActions, onChoose: () -> Unit) {
+internal fun MediaSection(media: WatchMediaUi, actions: RoomActions, focus: FocusMemory, onChoose: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val title = media.title
         Text(title ?: media.idle, style = MaterialTheme.typography.titleMedium, modifier = Modifier.layoutProbe("watch.media", reportsFocus = false))
@@ -335,13 +352,13 @@ internal fun MediaSection(media: WatchMediaUi, actions: RoomActions, onChoose: (
                 Muted(note)
             }
         }
-        media.match?.let { MatchSection(it, actions, onChoose) }
+        media.match?.let { MatchSection(it, actions, focus, onChoose) }
         media.joinPlayback?.let { join ->
             Muted(join.description)
-            PlezyButton(join.label, { actions.execute(WatchCommand.JoinPlayback) }, Modifier.layoutProbe("watch.joinPlayback"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow)
+            PlezyButton(join.label, { actions.execute(WatchCommand.JoinPlayback) }, Modifier.control(focus, "watch.joinPlayback"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow)
         }
         media.stop?.let { stop ->
-            PlezyButton(stop, { actions.execute(WatchCommand.StopMedia) }, Modifier.layoutProbe("watch.stop"), icon = PlezyIcons.Stop)
+            PlezyButton(stop, { actions.execute(WatchCommand.StopMedia) }, Modifier.control(focus, "watch.stop"), icon = PlezyIcons.Stop)
         }
     }
 }
@@ -352,24 +369,24 @@ internal fun MediaSection(media: WatchMediaUi, actions: RoomActions, onChoose: (
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MatchSection(match: WatchMatchUi, actions: RoomActions, onChoose: () -> Unit) {
+private fun MatchSection(match: WatchMatchUi, actions: RoomActions, focus: FocusMemory, onChoose: () -> Unit) {
     when (match) {
         is WatchMatchUi.Sharing -> CopySummary(match.copy)
         is WatchMatchUi.Searching -> ProgressLine(match.text, Modifier.layoutProbe("watch.searching", reportsFocus = false))
-        is WatchMatchUi.Mismatch -> MismatchBlock(match.mismatch, actions, onChoose, showTitle = true)
+        is WatchMatchUi.Mismatch -> MismatchBlock(match.mismatch, actions, focus, onChoose, showTitle = true)
         is WatchMatchUi.Playing -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val copy = match.copy
             if (copy != null) CopySummary(copy, match.label) else Text(match.label, style = MaterialTheme.typography.bodyMedium)
             match.chooseAnother?.let { choose ->
-                PlezyButton(choose, onChoose, Modifier.layoutProbe("watch.chooseAnother"), icon = PlezyIcons.SwapHoriz)
+                PlezyButton(choose, onChoose, Modifier.control(focus, "watch.chooseAnother"), icon = PlezyIcons.SwapHoriz)
             }
         }
         is WatchMatchUi.Unavailable -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(match.title, style = MaterialTheme.typography.titleSmall)
             Muted(match.description)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlezyButton(match.choose, onChoose, Modifier.layoutProbe("watch.chooseCopy"), icon = PlezyIcons.VideoLibrary)
-                PlezyButton(match.searchAgain, { actions.execute(WatchCommand.SearchAgain) }, Modifier.layoutProbe("watch.searchAgain"), icon = PlezyIcons.Refresh)
+                PlezyButton(match.choose, onChoose, Modifier.control(focus, "watch.chooseCopy"), icon = PlezyIcons.VideoLibrary)
+                PlezyButton(match.searchAgain, { actions.execute(WatchCommand.SearchAgain) }, Modifier.control(focus, "watch.searchAgain"), icon = PlezyIcons.Refresh)
             }
         }
     }
@@ -383,7 +400,7 @@ private fun MatchSection(match: WatchMatchUi, actions: RoomActions, onChoose: ()
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MismatchBlock(mismatch: WatchMismatchUi, actions: RoomActions, onChoose: () -> Unit, showTitle: Boolean, playFocus: FocusRequester? = null) {
+internal fun MismatchBlock(mismatch: WatchMismatchUi, actions: RoomActions, focus: FocusMemory, onChoose: () -> Unit, showTitle: Boolean, playFocus: FocusRequester? = null) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showTitle) Text(mismatch.title, style = MaterialTheme.typography.titleSmall)
         Muted(mismatch.description)
@@ -392,12 +409,12 @@ internal fun MismatchBlock(mismatch: WatchMismatchUi, actions: RoomActions, onCh
             PlezyButton(
                 mismatch.playAnyway,
                 { actions.execute(WatchCommand.PlayAnyway) },
-                (if (playFocus != null) Modifier.focusRequester(playFocus) else Modifier).layoutProbe("watch.playAnyway"),
+                (if (playFocus != null) Modifier.focusRequester(playFocus) else Modifier).control(focus, "watch.playAnyway"),
                 style = ButtonStyle.PRIMARY,
                 icon = PlezyIcons.PlayArrow,
             )
-            PlezyButton(mismatch.chooseAnother, onChoose, Modifier.layoutProbe("watch.mismatchChoose"), icon = PlezyIcons.SwapHoriz)
-            PlezyButton(mismatch.dontPlay, { actions.execute(WatchCommand.DontPlay) }, Modifier.layoutProbe("watch.dontPlay"), style = ButtonStyle.TEXT, icon = PlezyIcons.Block)
+            PlezyButton(mismatch.chooseAnother, onChoose, Modifier.control(focus, "watch.mismatchChoose"), icon = PlezyIcons.SwapHoriz)
+            PlezyButton(mismatch.dontPlay, { actions.execute(WatchCommand.DontPlay) }, Modifier.control(focus, "watch.dontPlay"), style = ButtonStyle.TEXT, icon = PlezyIcons.Block)
         }
     }
 }
@@ -421,7 +438,7 @@ private fun CopySummary(copy: WatchCopyUi, label: String? = copy.label) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OffsetControl(offset: WatchOffsetUi, actions: RoomActions, modifier: Modifier = Modifier) {
+internal fun OffsetControl(offset: WatchOffsetUi, actions: RoomActions, focus: FocusMemory, modifier: Modifier = Modifier) {
     val first = remember { FocusRequester() }
     Column(modifier.layoutProbe("watch.offset", reportsFocus = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -439,14 +456,14 @@ internal fun OffsetControl(offset: WatchOffsetUi, actions: RoomActions, modifier
                 PlezyButton(
                     step.label,
                     { actions.execute(WatchCommand.SetOffset(step.offsetMs)) },
-                    (if (index == 0) Modifier.focusRequester(first) else Modifier).layoutProbe("watch.offset.$index"),
+                    (if (index == 0) Modifier.focusRequester(first) else Modifier).control(focus, "watch.offset.$index"),
                     enabled = step.enabled,
                 )
             }
             PlezyButton(
                 offset.reset.label,
                 { actions.execute(WatchCommand.SetOffset(offset.reset.offsetMs)) },
-                Modifier.layoutProbe("watch.offset.reset"),
+                Modifier.control(focus, "watch.offset.reset"),
                 style = ButtonStyle.TEXT,
                 enabled = offset.reset.enabled,
             )
@@ -458,7 +475,7 @@ internal fun OffsetControl(offset: WatchOffsetUi, actions: RoomActions, modifier
             PlezyButton(
                 apply.label,
                 { actions.execute(WatchCommand.SetOffset(apply.offsetMs)) },
-                Modifier.layoutProbe("watch.offset.apply"),
+                Modifier.control(focus, "watch.offset.apply"),
                 icon = PlezyIcons.Tune,
                 enabled = apply.enabled,
             )
@@ -468,12 +485,12 @@ internal fun OffsetControl(offset: WatchOffsetUi, actions: RoomActions, modifier
 
 /** The host's room settings under their title: who controls playback, then the lock. */
 @Composable
-private fun HostSettings(settings: WatchHostSettingsUi, actions: RoomActions) {
+private fun HostSettings(settings: WatchHostSettingsUi, actions: RoomActions, focus: FocusMemory) {
     Column {
         GroupHeader(settings.title)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ControlModeSelector(settings.everyone) { actions.execute(WatchCommand.SetEveryoneControls(it)) }
-            LockSwitch(settings.lock) { actions.execute(WatchCommand.Lock(it)) }
+            ControlModeSelector(settings.everyone, focus) { actions.execute(WatchCommand.SetEveryoneControls(it)) }
+            LockSwitch(settings.lock, focus) { actions.execute(WatchCommand.Lock(it)) }
         }
     }
 }
@@ -484,14 +501,14 @@ private fun HostSettings(settings: WatchHostSettingsUi, actions: RoomActions) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ControlModeSelector(everyone: WatchToggleUi, onSelect: (everyone: Boolean) -> Unit) {
+private fun ControlModeSelector(everyone: WatchToggleUi, focus: FocusMemory, onSelect: (everyone: Boolean) -> Unit) {
     val text = T.watchTogether
     FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PlezyChip(
             text.hostControlsPlayback,
             selected = !everyone.checked,
             onClick = { if (everyone.checked) onSelect(false) },
-            modifier = Modifier.layoutProbe("watch.control.host"),
+            modifier = Modifier.control(focus, "watch.control.host"),
             leadingIcon = PlezyIcons.Lock,
             tab = true,
         )
@@ -499,7 +516,7 @@ private fun ControlModeSelector(everyone: WatchToggleUi, onSelect: (everyone: Bo
             text.anyoneCanControl,
             selected = everyone.checked,
             onClick = { if (!everyone.checked) onSelect(true) },
-            modifier = Modifier.layoutProbe("watch.control.everyone"),
+            modifier = Modifier.control(focus, "watch.control.everyone"),
             leadingIcon = PlezyIcons.Groups,
             tab = true,
         )
@@ -508,8 +525,8 @@ private fun ControlModeSelector(everyone: WatchToggleUi, onSelect: (everyone: Bo
 
 /** The host's lock: a switch row (the whole row is the control) with what locking means. Harness name `watch.lock`. */
 @Composable
-private fun LockSwitch(lock: WatchToggleUi, onLock: (Boolean) -> Unit) {
-    PlezyToggleSurface(lock.checked, onLock, Modifier.fillMaxWidth().layoutProbe("watch.lock"), shape = MaterialTheme.shapes.large) {
+private fun LockSwitch(lock: WatchToggleUi, focus: FocusMemory, onLock: (Boolean) -> Unit) {
+    PlezyToggleSurface(lock.checked, onLock, Modifier.fillMaxWidth().control(focus, "watch.lock"), shape = MaterialTheme.shapes.large) {
         Row(
             Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -615,7 +632,7 @@ private fun RoomExits(room: WatchRoomUi, actions: RoomActions, focus: FocusMemor
 }
 
 /** Leave's harness name, also its key in the room's focus memory. */
-private const val LEAVE_PROBE = "watch.leave"
+internal const val LEAVE_PROBE = "watch.leave"
 
 /**
  * A control that asks first: [button] draws it (its modifier carries the harness name [probe] and its place in [focus];
@@ -630,7 +647,7 @@ private fun ConfirmButton(
     button: @Composable (open: () -> Unit, modifier: Modifier) -> Unit,
 ) {
     var asking by remember { mutableStateOf(false) }
-    button({ asking = true }, Modifier.rememberFocus(focus, probe).layoutProbe(probe))
+    button({ asking = true }, Modifier.control(focus, probe))
     if (asking) {
         ConfirmDialog(
             confirm.question,

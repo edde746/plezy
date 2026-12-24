@@ -1,9 +1,9 @@
 package com.edde746.plezy.trackers
 
-import dev.edde746.trackers.TrackerService.Companion.ANILIST
-import dev.edde746.trackers.TrackerService.Companion.MYANIMELIST
-import dev.edde746.trackers.TrackerService.Companion.SIMKL
-import dev.edde746.trackers.TrackerService.Companion.TRAKT
+import dev.edde746.trackers.TrackerService.ANILIST
+import dev.edde746.trackers.TrackerService.MYANIMELIST
+import dev.edde746.trackers.TrackerService.SIMKL
+import dev.edde746.trackers.TrackerService.TRAKT
 import dev.edde746.trackers.DeviceCodeGrant
 import dev.edde746.trackers.DevicePoll
 import dev.edde746.trackers.OAuthRelay
@@ -137,6 +137,46 @@ class TrackerAccountsTest {
         assertEquals("trakt-access-1", credentials.refreshAfterUnauthorized("a0"))
         assertEquals("trakt-access-1", credentials.accessToken())
         assertEquals(1, refresher.refreshes)
+    }
+
+    @Test
+    fun aRefreshWhoseCallerIsCancelledStillKeepsTheNewSession() = runTest {
+        val f = fixture()
+        val refresher = f.refresher(TRAKT).apply { latency = 5.seconds }
+        f.connect(TRAKT)
+        val credentials = f.tracker(TRAKT).credentials
+        val caller = async { credentials.refreshAfterUnauthorized("a0") }
+        f.advance(1.seconds)
+        caller.cancel()
+        f.advance(10.seconds)
+
+        assertEquals(1, refresher.refreshes, "the refresh the service was answering went on")
+        assertEquals(listOf("trakt-access-1", "r1"), f.stored(TRAKT)?.let { listOf(it.accessToken, it.refreshToken) }, "its rotated session was kept")
+        assertEquals("trakt-access-1", credentials.accessToken())
+        assertEquals(1, refresher.refreshes)
+    }
+
+    @Test
+    fun aRefreshRefusedForGoodWhileItsCallerIsCancelledStillDropsTheConnection() = runTest {
+        val f = fixture()
+        f.refresher(TRAKT).apply {
+            latency = 5.seconds
+            failure = TrackerException.Auth(TRAKT, "refresh refused", 401, permanent = true)
+        }
+        f.connect(TRAKT)
+        f.queueWrite(TRAKT)
+        val credentials = f.tracker(TRAKT).credentials
+        // The caller's own outcome is not this test's: only what the dead sign-in leaves behind.
+        val caller = async { runCatching { credentials.refreshAfterUnauthorized("a0") } }
+        f.advance(1.seconds)
+        caller.cancel()
+        f.advance(10.seconds)
+        f.settle()
+
+        assertEquals(emptyList(), f.hub.accounts.accounts(f.profileId), "the account is disconnected")
+        assertEquals(emptyList(), f.hub.accounts.bindings(f.profileId).first(), "no binding is left")
+        assertNull(f.stored(TRAKT), "nor its session")
+        assertEquals(emptyList(), f.queued(), "nor its queued writes")
     }
 
     @Test
@@ -283,6 +323,33 @@ class TrackerAccountsTest {
         // The next launch takes the rotated session, without refreshing again.
         val next = f.newHub().accounts.bindings(f.profileId).first().single()
         assertEquals("trakt-access-1", next.credentials.accessToken())
+        assertEquals(1, refresher.refreshes)
+    }
+
+    @Test
+    fun aRotatedSessionWhoseRetriedKeepingIsCancelledIsStillKept() = runTest {
+        val f = fixture()
+        val refresher = f.refresher(TRAKT)
+        f.connect(TRAKT, TrackerSession("a0", "r0", expiresAt = f.clock.now().epochSeconds + 60, username = "alex", createdAt = 1))
+        val credentials = f.tracker(TRAKT).credentials
+        f.store.failWrites = true
+        assertEquals("trakt-access-1", credentials.accessToken())
+        assertEquals("r0", f.stored(TRAKT)?.refreshToken, "the store failed to keep it")
+
+        f.store.failWrites = false
+        val gate = CompletableDeferred<Unit>()
+        f.store.writeGate = gate
+        val caller = async { credentials.accessToken() }
+        f.settle()
+        caller.cancel()
+        f.settle()
+        f.store.writeGate = null
+        gate.complete(Unit)
+        f.settle()
+
+        assertEquals("r1", f.stored(TRAKT)?.refreshToken, "the retry its caller left went on")
+        val next = f.newHub().accounts.bindings(f.profileId).first().single()
+        assertEquals("trakt-access-1", next.credentials.accessToken(), "the next start has the rotated session")
         assertEquals(1, refresher.refreshes)
     }
 

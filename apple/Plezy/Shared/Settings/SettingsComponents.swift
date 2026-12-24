@@ -655,6 +655,7 @@ struct SettingsRowLayout: Layout {
         let footnote = NSFont.preferredFont(forTextStyle: .footnote)
         #endif
         let width = max(8 * titleFont.pointSize, widestWord(title, font: titleFont), subtitle.map { widestWord($0, font: footnote) } ?? 0)
+        if leastTextWidths.count >= 256 { leastTextWidths.removeAll(keepingCapacity: true) }
         leastTextWidths[key] = width
         return width
     }

@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Toon seizoen- en afleveringsnummer op afleveringskaarten",
     "showSeasonPostersOnTabs": "Toon seizoensposters op tabbladen",
     "showSeasonPostersOnTabsDescription": "Toon de poster van elk seizoen boven het tabblad",
-    "tvFullCardLayout": "Volledige tv-kaarten",
-    "tvFullCardLayoutDescription": "Gebruik tv-kaarten met alleen afbeeldingen en namen van acteurs als overlay",
     "visualEffects": "Visuele effecten",
     "visualEffectsAuto": "Automatisch",
     "visualEffectsAutoDescription": "Effecten automatisch verminderen op apparaten met laag vermogen",
@@ -943,6 +941,8 @@
     "positionBottom": "Onderaan",
     "useMargins": "Marges gebruiken",
     "useMarginsDescription": "Sta tekstondertitels buiten het videobeeld toe",
+    "hdrBrightness": "Ondertitelhelderheid bij HDR",
+    "hdrBrightnessDescription": "Dim ondertitels die te helder lijken over HDR-video",
     "bold": "Vet",
     "italic": "Cursief",
     "renderResolution": "Renderresolutie",
@@ -1447,6 +1447,7 @@
     "addedToWatchlist": "Aan kijklijst toegevoegd",
     "removedFromWatchlist": "Uit kijklijst verwijderd",
     "watchlistUpdateFailed": "Kon kijklijst niet bijwerken",
+    "alreadyOnList": "Staat al op je lijst",
     "watchlistNoMatch": "Kon dit item niet aan een kijklijst koppelen",
     "watchlistLookupFailed": "Je kijklijsten konden niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.",
     "notInLibrary": "Niet in je bibliotheek",
@@ -1646,8 +1647,6 @@
     "live": "LIVE",
     "premiereBadge": "NIEUW",
     "endedBadge": "AFGELOPEN",
-    "durationHours": "${n}u",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Gids herladen",
     "searchGuide": "Zoeken in gids",
     "searchHint": "Zoek zenders en programma's",
@@ -2153,6 +2152,10 @@
     "unknownSeason": "Onbekend seizoen",
     "unknownAlbum": "Onbekend album",
     "completedOfTotal": "${completed}/${total} voltooid",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} aflevering",
+      "other": "${completed}/${n} afleveringen"
+    },
     "errorFileNotFound": "Bestand niet gevonden (404)",
     "errorDownloadNotAllowed": "Downloaden niet toegestaan door de server (403)",
     "errorDownloadFailed": "Download mislukt",
@@ -2573,8 +2576,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} achter",
-      "goToLive": "Naar live"
+      "behind": "Live · ${time} achter"
     },
     "nextEpisode": "Volgende aflevering",
     "previousEpisode": "Vorige aflevering",
@@ -2602,14 +2604,11 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Gedempt",
-      "mute": "Dempen",
-      "unmute": "Dempen opheffen"
+      "muted": "Gedempt"
     },
     "menu": {
       "audio": "Audio",
       "subtitles": "Ondertiteling",
-      "moreSubtitles": "Meer ondertitels",
       "reset": "Resetten",
       "subtitleDelayEarlier": "Ondertitelvertraging: eerder",
       "subtitleDelayLater": "Ondertitelvertraging: later",
@@ -2627,7 +2626,6 @@
       "second": "Tweede ondertiteling",
       "showAsSecond": "Tonen als tweede ondertiteling",
       "removeSecond": "Tweede ondertiteling verwijderen",
-      "otherLanguage": "Overig",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2832,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Terug",
-    "retry": "Opnieuw",
-    "close": "Sluiten",
     "dismiss": "Negeren",
     "qrFailed": "Deze link kan niet als QR-code worden getoond.",
     "player": {
       "close": "Speler sluiten",
-      "fullscreen": "Volledig scherm",
-      "exitFullscreen": "Volledig scherm sluiten",
       "rewind": "Terugspoelen",
-      "fastForward": "Vooruitspoelen",
-      "pictureInPicture": "Beeld-in-beeld"
+      "fastForward": "Vooruitspoelen"
     },
     "menu": {
       "playback": "Afspelen",

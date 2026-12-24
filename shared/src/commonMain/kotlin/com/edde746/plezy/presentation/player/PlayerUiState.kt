@@ -31,11 +31,6 @@ import kotlin.time.TimeMark
  * @param scan Apple TV's continuous fast forward or rewind running ([PlayerCommand.Scan]); null when none runs.
  * @param subtitleTracks starts with the "Off" entry; the subtitle's row is [TrackItem.selected], the second subtitle's
  *   [TrackItem.second] ([PlayerCommand.ToggleSecondSubtitle]).
- * @param moreSubtitles the subtitles found for the file but not added to it, by language ([PlayerMenu.MORE_SUBTITLES]):
- *   the languages the subtitle menu already has first, then the others by name, subtitles without a language code
- *   last. The subtitle menu offers them after its tracks while there are any.
- * @param subtitleLanguage the language whose page is open ([PlayerMenu.SUBTITLE_LANGUAGE]); null on any other menu.
- * @param speedLabel the current speed ("Normal", "1.5×").
  * @param customSpeed the custom speed's control ([PlayerMenu.CUSTOM_SPEED]) at the current speed.
  * @param episodes the controls' previous and next episode buttons, for an episode of a series; null for a movie.
  * @param options the player's options ([PlayerMenu.OPTIONS]), in order: the speed, the zoom, version and quality (with
@@ -88,11 +83,11 @@ import kotlin.time.TimeMark
  *   while the controls are hidden.
  * @param skipBadge the double-tap or hidden-controls seek's badge: the seconds moved in one direction, summed while it
  *   shows.
- * @param rotationLocked the rotation lock button's state on a phone or tablet (locked to landscape); null elsewhere.
+ * @param rotationLocked the rotation lock button's state on a phone or tablet (locked to landscape), null until the
+ *   setting is read; null elsewhere.
  * @param alwaysOnTop the always-on-top button's state on Windows and Linux; null elsewhere.
  * @param settingsHighlighted the settings button is drawn amber: the picture is zoomed or a shader runs.
  * @param sleepTimer the active sleep timer's banner in its sheet; null while none runs.
- * @param chromeHiddenAtStart the controls start hidden (on TV, the first D-pad press raises them).
  * @param videoFit the aspect button: the picture's fit ([PlayerOption.value] its name) and its choices, which the button
  *   cycles through ([PlayerCommand.SetVideoFit]).
  * @param choice the session's question over the video ([SessionInfo.choice]); null while there is none.
@@ -121,10 +116,7 @@ data class PlayerUiState(
     val menu: PlayerMenu?,
     val audioTracks: List<TrackItem>,
     val subtitleTracks: List<TrackItem>,
-    val moreSubtitles: List<SubtitleLanguage> = emptyList(),
-    val subtitleLanguage: SubtitleLanguage? = null,
     val customSpeed: SpeedControl,
-    val speedLabel: String,
     val subtitleDelay: DelayState,
     val audioDelay: DelayState,
     val volume: VolumeState,
@@ -160,7 +152,6 @@ data class PlayerUiState(
     val alwaysOnTop: Boolean? = null,
     val settingsHighlighted: Boolean = false,
     val sleepTimer: SleepTimerBanner? = null,
-    val chromeHiddenAtStart: Boolean = false,
     val videoFit: PlayerOption? = null,
     val choice: ChoiceState? = null,
     val playbackInfo: PlaybackInfoState? = null,
@@ -174,10 +165,7 @@ data class PlayerUiState(
             options.firstOrNull { it.page == open } ?: audioOptions.firstOrNull { it.page == open } ?: videoFit?.takeIf { it.page == open }
         }
 
-    /**
-     * [menu]'s title, the same in every view: a delay's name ([DelayState.title]), the language of a subtitle
-     * language's page ([subtitleLanguage]; More subtitles while none is open), an option page's option's name.
-     */
+    /** [menu]'s title, the same in every view: a delay's name ([DelayState.title]), an option page's option's name. */
     fun menuTitle(menu: PlayerMenu): String = when (menu) {
         PlayerMenu.AUDIO -> T.player.menu.audio
         PlayerMenu.SUBTITLES -> T.player.menu.subtitles
@@ -185,8 +173,6 @@ data class PlayerUiState(
         PlayerMenu.CUSTOM_SPEED -> T.player.speed.customTitle
         PlayerMenu.SUBTITLE_DELAY -> subtitleDelay.title
         PlayerMenu.AUDIO_DELAY -> audioDelay.title
-        PlayerMenu.MORE_SUBTITLES -> T.player.menu.moreSubtitles
-        PlayerMenu.SUBTITLE_LANGUAGE -> subtitleLanguage?.label ?: T.player.menu.moreSubtitles
         PlayerMenu.OPTIONS -> T.videoControls.settingsButton
         PlayerMenu.VIDEO_FIT -> T.player.options.videoFit
         PlayerMenu.ZOOM -> T.player.options.zoom
@@ -212,16 +198,24 @@ data class PlayerUiState(
     }
 
     /**
-     * The entry [menu] opens on, by its index in its list: the selected audio or subtitle track, speed, language
-     * page's subtitle or option page's choice; 0 (the first) where none is selected, and in the other menus.
+     * The entry [menu] opens on, by its index in its list: the selected audio or subtitle track, speed or
+     * option page's choice; 0 (the first) where none is selected, and in the other menus.
      */
     val selectedEntry: Int
         get() = when (menu) {
-            PlayerMenu.AUDIO -> sourceAudioTracks.ifEmpty { audioTracks }.indexOfFirst { it.selected }
-            PlayerMenu.SUBTITLES -> sourceSubtitleTracks.ifEmpty { subtitleTracks }.indexOfFirst { it.selected }
-            PlayerMenu.SUBTITLE_LANGUAGE -> subtitleLanguage?.subtitles?.indexOfFirst { it.selected } ?: 0
+            PlayerMenu.AUDIO -> shownAudioTracks.indexOfFirst { it.selected }
+            PlayerMenu.SUBTITLES -> shownSubtitleTracks.indexOfFirst { it.selected }
             else -> openOption?.choices?.indexOfFirst { it.selected } ?: 0
         }.coerceAtLeast(0)
+
+    /** The audio menu's tracks: the server's while it offers any (it transcodes, or serves the file's audio), else the player's. */
+    val shownAudioTracks: List<TrackItem> get() = sourceAudioTracks.ifEmpty { audioTracks }
+
+    /** The subtitle menu's tracks: the server's while it offers any (it transcodes, or the stream is live), else the player's. */
+    val shownSubtitleTracks: List<TrackItem> get() = sourceSubtitleTracks.ifEmpty { subtitleTracks }
+
+    /** The video has shown its first frame: before it (the session resolving, the file opening) the bottom controls stay away. */
+    val hasFirstFrame: Boolean get() = status != PlaybackStatus.RESOLVING && status != PlaybackStatus.OPENING
 
     /** Play, pause, seeking and the speed are this device's to change: not a guest's in a host-only room. */
     val canControl: Boolean get() = watch?.canControl ?: true
@@ -244,9 +238,19 @@ data class PlayerUiState(
     /** The audio menu's button shows: the video has an audio track. */
     val showsAudioMenu: Boolean get() = audioTracks.isNotEmpty() || sourceAudioTracks.isNotEmpty()
 
-    /** The subtitle menu's button shows: there is a track besides Off, the server's subtitles, or one to add or search for. */
+    /** The subtitle menu's button shows: there is a track besides Off, the server's subtitles, or a search for one. */
     val showsSubtitleMenu: Boolean
-        get() = subtitleTracks.size > 1 || sourceSubtitleTracks.isNotEmpty() || moreSubtitles.isNotEmpty() || subtitleSearch != null
+        get() = subtitleTracks.size > 1 || sourceSubtitleTracks.isNotEmpty() || subtitleSearch != null
+
+    /**
+     * The name of what [PlayerCommand.ToggleSecondSubtitle] does with [track]'s row in the subtitle menu: shows it as the
+     * second subtitle, or removes the second (its own row's, or Off's while there is one). Null where it does nothing.
+     */
+    fun secondSubtitleAction(track: TrackItem): String? = when {
+        track.second || (track.id == null && subtitleTracks.any { it.second }) -> T.player.track.removeSecond
+        track.id == null || track.selected -> null
+        else -> T.player.track.showAsSecond
+    }
 
     /**
      * The controls show more than the title and Back (where the platform's controls have them): the transport, the
@@ -256,13 +260,10 @@ data class PlayerUiState(
      */
     val showsPlaybackControls: Boolean get() = error == null
 
-    /** How many subtitles [moreSubtitles] holds in all, for the subtitle menu's More subtitles entry. */
-    val moreSubtitlesCount: String get() = moreSubtitles.sumOf { it.subtitles.size }.toString()
-
     /** What covers the middle of the video ([PlayerCentre]); null while nothing does. */
     val centre: PlayerCentre? = when {
         error != null -> PlayerCentre.Error(error)
-        status.isLoading -> PlayerCentre.Loading(loadingText)
+        status.isLoading && choice == null -> PlayerCentre.Loading(loadingText)
         else -> null
     }
 
@@ -371,7 +372,8 @@ data class SkipBadge(val forward: Boolean, val label: String, val serial: Int) {
 data class SleepTimerBanner(val text: String, val extend: String?)
 /**
  * What covers the middle of the video, one at a time, the first that applies: the error panel ([PlayerUiState.error]),
- * the loading spinner with [PlayerUiState.loadingText] while the playback loads ([PlaybackStatus.isLoading]).
+ * the loading spinner with [PlayerUiState.loadingText] while the playback loads ([PlaybackStatus.isLoading]), but not
+ * while the session's question ([PlayerUiState.choice]) waits for its answer.
  */
 sealed interface PlayerCentre {
     data class Error(val error: ErrorState) : PlayerCentre
@@ -531,7 +533,6 @@ data class ScrubState(
  * @param detail the second line: the title when the language took the first, flags (Forced, SDH, Default), codec,
  *   channel layout, External; null when there is nothing to add.
  * @param second a subtitle track showing as the second subtitle, at the top of the picture.
- * @param forced a forced track: the views add the Forced badge.
  */
 data class TrackItem(
     val id: Long?,
@@ -539,15 +540,7 @@ data class TrackItem(
     val detail: String?,
     val selected: Boolean,
     val second: Boolean = false,
-    val forced: Boolean = false,
 )
-
-/**
- * One language of [PlayerUiState.moreSubtitles]: its name ([label]; "Other" for subtitles that name no language by
- * code), how many subtitles it has ([count]) and those subtitles, each with the command that adds and selects it
- * ([PlayerCommand.AddSubtitle]). [key] opens its page ([PlayerCommand.OpenSubtitleLanguage]).
- */
-data class SubtitleLanguage(val key: String, val label: String, val count: String, val subtitles: List<OptionChoice>)
 
 /**
  * A level a swipe changed ([PlayerUiState.level]): the screen's brightness or the system's volume, at [fraction] (0 to
@@ -752,7 +745,6 @@ data class PlayerOption(
  * @param detail a second line: what a channel limit does.
  * @param delete the command that deletes it (an imported shader), which a view sends once the viewer confirms
  *   ("Delete “Shader”?"); null for an entry that can't be deleted.
- * @param enabled false for a choice that can't be picked (a quality above the source's), drawn dimmed.
  */
 data class OptionChoice(
     val label: String,
@@ -760,7 +752,6 @@ data class OptionChoice(
     val selected: Boolean,
     val command: PlayerCommand,
     val delete: PlayerCommand? = null,
-    val enabled: Boolean = true,
 )
 
 /**

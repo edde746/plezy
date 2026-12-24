@@ -63,14 +63,13 @@ fun HubRow(
     hub: HubUi,
     appearance: Appearance,
     modifier: Modifier = Modifier,
-    state: LazyListState? = null,
     cardModifier: @Composable (MediaCardUi) -> Modifier = { Modifier },
     seeAllModifier: Modifier = Modifier,
     onCardClick: ((MediaCardUi) -> Unit)? = null,
     onCardLongClick: ((MediaCardUi) -> Unit)? = null,
     onViewAll: (() -> Unit)? = null,
 ) {
-    val listState = state ?: rememberLazyListState()
+    val listState = rememberLazyListState()
     val open = onViewAll?.takeIf { hub.more || listState.canScrollForward || listState.canScrollBackward }
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     ShelfRow(

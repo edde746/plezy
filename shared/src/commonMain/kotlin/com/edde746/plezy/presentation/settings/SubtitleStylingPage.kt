@@ -8,11 +8,13 @@ import com.edde746.plezy.settings.SubtitleRenderResolution
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.roundToInt
 
 /**
  * Settings → Video Playback → Subtitle Styling: Text (ASS override, render resolution on Apple and Android, font
  * where the device lists its fonts ([fontsOffered]: the Font page, [SubtitleFontPage]), size, colour, position,
- * margins, bold, italic), Border and Background.
+ * margins, brightness over HDR video where the device dims it ([DeviceFeatures.hdrSubtitleBrightness]), bold, italic),
+ * Border and Background.
  */
 internal class SubtitleStylingPage(
     settings: DeviceSettingsRepository,
@@ -28,6 +30,7 @@ internal class SubtitleStylingPage(
                 AppSettings.subtitleTextColor, AppSettings.subtitlePosition, AppSettings.subtitleUseMargins,
                 AppSettings.subtitleBold, AppSettings.subtitleItalic, AppSettings.subtitleBorderSize, AppSettings.subtitleBorderColor,
                 AppSettings.subtitleBackgroundOpacity, AppSettings.subtitleBackgroundColor, AppSettings.subtitleFont,
+                AppSettings.hdrSubtitleBrightness,
             ),
         )
     }
@@ -61,6 +64,16 @@ internal class SubtitleStylingPage(
             rows.color(TEXT_COLOR, AppSettings.subtitleTextColor, T.subtitlingStyling.textColor, SettingIcon.COLOR),
             rows.number(POSITION, AppSettings.subtitlePosition, T.subtitlingStyling.position, ::positionLabel, "%", SettingIcon.POSITION),
             rows.toggle(USE_MARGINS, AppSettings.subtitleUseMargins, T.subtitlingStyling.useMargins, T.subtitlingStyling.useMarginsDescription, SettingIcon.POSITION),
+            if (facts.features.hdrSubtitleBrightness) {
+                val brightness = value(AppSettings.hdrSubtitleBrightness)
+                rows.slider(
+                    HDR_BRIGHTNESS, T.subtitlingStyling.hdrBrightness, brightness.toDouble(), 0.0, 100.0, steps = 20,
+                    valueLabel = "$brightness%", startLabel = null, endLabel = null, icon = SettingIcon.BRIGHTNESS,
+                    caption = T.subtitlingStyling.hdrBrightnessDescription,
+                ) { write(AppSettings.hdrSubtitleBrightness, it.roundToInt()) }
+            } else {
+                null
+            },
             rows.toggle(BOLD, AppSettings.subtitleBold, T.subtitlingStyling.bold, null, SettingIcon.BOLD),
             rows.toggle(ITALIC, AppSettings.subtitleItalic, T.subtitlingStyling.italic, null, SettingIcon.ITALIC),
         )
@@ -87,6 +100,7 @@ internal class SubtitleStylingPage(
         const val TEXT_COLOR = "subtitle_text_color"
         const val POSITION = "subtitle_position"
         const val USE_MARGINS = "subtitle_use_margins"
+        const val HDR_BRIGHTNESS = "hdr_subtitle_brightness"
         const val BOLD = "subtitle_bold"
         const val ITALIC = "subtitle_italic"
         const val BORDER_SIZE = "subtitle_border_size"

@@ -135,24 +135,20 @@ class DetailWatchlistStoreTest {
     }
 
     @Test
-    fun pressesDuringAChangeEndWhereTheLastOneAsked() = runTest {
+    fun aPressDuringAChangeDoesNothing() = runTest {
         val store = store()
         val held = CompletableDeferred<Unit>()
         trakt.holding = held
         store.press()
         runCurrent()
-        assertEquals(listOf("add tt1"), trakt.mutations)
         store.press()
-        assertEquals(false, store.state.value?.onWatchlist, "the undo shows at once")
-        store.press()
-        store.press()
+        assertEquals(true, store.state.value?.onWatchlist, "the running change's state")
         runCurrent()
-        assertEquals(listOf("add tt1"), trakt.mutations, "nothing more while the change runs")
         trakt.holding = null
         held.complete(Unit)
         runCurrent()
-        assertEquals(listOf("add tt1", "remove tt1"), trakt.mutations)
-        assertEquals(DetailWatchlistUi(onWatchlist = false, label = T.explore.addToWatchlist, enabled = true), store.state.value)
+        assertEquals(listOf("add tt1"), trakt.mutations)
+        assertEquals(DetailWatchlistUi(onWatchlist = true, label = T.explore.removeFromWatchlist, enabled = true), store.state.value)
     }
 
     @Test
@@ -274,7 +270,7 @@ class DetailWatchlistStoreTest {
     }
 
     @Test
-    fun pressesAfterTheAccountIsReplacedDuringAChangeGoToTheNewAccount() = runTest {
+    fun aPressStaysWithTheAccountItWasMadeOn() = runTest {
         val store = store()
         val held = CompletableDeferred<Unit>()
         trakt.holding = held
@@ -284,8 +280,26 @@ class DetailWatchlistStoreTest {
         val replaced = WatchlistSource(CatalogSourceId.TRAKT)
         rebind(replaced)
         runCurrent()
+        assertEquals(false, store.state.value?.onWatchlist, "the new account's own")
+        held.complete(Unit)
+        runCurrent()
+        assertEquals(emptyList(), replaced.mutations)
+        assertEquals(false, store.state.value?.onWatchlist)
+    }
+
+    @Test
+    fun aPressOnTheNewAccountWaitsForNoneOnTheReplacedOne() = runTest {
+        val store = store()
+        val held = CompletableDeferred<Unit>()
+        trakt.holding = held
         store.press()
+        runCurrent()
+        val replaced = WatchlistSource(CatalogSourceId.TRAKT)
+        rebind(replaced)
+        runCurrent()
         store.press()
+        runCurrent()
+        assertEquals(listOf("add tt1"), replaced.mutations)
         held.complete(Unit)
         runCurrent()
         assertEquals(listOf("add tt1"), trakt.mutations)

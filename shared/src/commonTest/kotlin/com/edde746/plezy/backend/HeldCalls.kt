@@ -63,7 +63,6 @@ internal class HeldCalls(private val scope: TestScope) {
         val hubId = if (client.backend == BackendKind.PLEX) "/hubs/1" else "library.1.recent"
         val source = MediaSourceInfo(videoUrl = "", audioTracks = emptyList(), subtitleTracks = emptyList(), chapters = emptyList(), partId = 7)
         call("checkHealth") { client.checkHealth() }
-        call("getMachineIdentifier") { client.getMachineIdentifier() }
         call("fetchLibraries") { client.fetchLibraries() }
         call("fetchLibraryPagedContent") { client.fetchLibraryPagedContent("1", LibraryQuery()) }
         call("fetchLibraryFiltersWithValues") { client.fetchLibraryFiltersWithValues("1") }
@@ -79,6 +78,7 @@ internal class HeldCalls(private val scope: TestScope) {
         call("fetchPersonMediaPage") { client.fetchPersonMediaPage("1") }
         call("fetchPersonDetails") { client.fetchPersonDetails("1") }
         call("fetchExternalIds") { client.fetchExternalIds("1") }
+        call("fetchExternalIds of several items") { client.fetchExternalIds(listOf("1", "2")) }
         call("findByExternalIds") { client.findByExternalIds(ExternalIds(imdb = "tt1"), MediaKind.MOVIE, titles = listOf("Title")) }
         call("fetchChildren") { client.fetchChildren("1") }
         call("fetchChildrenPage") { client.fetchChildrenPage("1") }
@@ -88,7 +88,6 @@ internal class HeldCalls(private val scope: TestScope) {
         call("fetchContinueWatching") { client.fetchContinueWatching() }
         call("fetchGlobalHubs") { client.fetchGlobalHubs() }
         call("fetchLibraryHubs") { client.fetchLibraryHubs("1", "Movies") }
-        call("fetchMoreHubItems") { client.fetchMoreHubItems(hubId) }
         call("fetchMoreHubItemsPage") { client.fetchMoreHubItemsPage(hubId) }
         call("searchItems") { client.searchItems("title") }
         call("searchPeople") { client.searchPeople("name") }
@@ -105,7 +104,6 @@ internal class HeldCalls(private val scope: TestScope) {
         call("fetchCachedMediaSourceInfo") { client.fetchCachedMediaSourceInfo("1") }
         call("createScrubPreviewSource") { client.createScrubPreviewSource(item, source) }
         call("resolveExternalPlayback") { client.resolveExternalPlayback(item) }
-        call("fetchArtistAlbums") { client.fetchArtistAlbums(item) }
         call("fetchArtistDiscography") { client.fetchArtistDiscography(item) }
         call("fetchAlbumTracks") { client.fetchAlbumTracks("1") }
         call("fetchInstantMix") { client.fetchInstantMix("1") }

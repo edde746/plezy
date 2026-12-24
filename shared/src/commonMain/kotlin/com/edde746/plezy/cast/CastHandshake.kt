@@ -23,7 +23,7 @@ internal data class HandshakeLimits(
 
 /** How a receiver's handshake ended: a [link], or a rejection ([failedAttempt]: counts toward the source's lockout). */
 internal sealed interface Admission {
-    data class Linked(val link: CastLink, val paired: Boolean) : Admission
+    data class Linked(val link: CastLink) : Admission
 
     data class Rejected(val failedAttempt: Boolean) : Admission
 }
@@ -63,7 +63,7 @@ internal suspend fun receiverHandshake(
                 }
                 // The sender's name and system as it says them now; the secret stays the paired one.
                 if (peer.device != message.device) remember(peer.copy(device = message.device))
-                return welcome(transport, message.device, peer.secretBytes, nonce, senderNonce, scope, paired = false)
+                return welcome(transport, message.device, peer.secretBytes, nonce, senderNonce, scope)
             }
             is Handshake.Pair -> {
                 val senderNonce = decodeNonce(message.nonce) ?: return Admission.Rejected(true)
@@ -95,7 +95,7 @@ internal suspend fun receiverHandshake(
                     return Admission.Rejected(true)
                 }
                 remember(RememberedPeer(message.device, Base64.encode(pairing.secret)))
-                return welcome(transport, message.device, pairing.secret, nonce, senderNonce, scope, paired = true)
+                return welcome(transport, message.device, pairing.secret, nonce, senderNonce, scope)
             }
             else -> return Admission.Rejected(true)
         }
@@ -109,11 +109,10 @@ private fun welcome(
     nonce: ByteArray,
     senderNonce: ByteArray,
     scope: CoroutineScope,
-    paired: Boolean,
 ): Admission {
     val link = CastLink(sender, transport, CastCrypto.sessionKey(secret, nonce, senderNonce), CastCrypto.Direction.RECEIVER, scope)
     link.send(CastMessage.Welcome)
-    return Admission.Linked(link, paired)
+    return Admission.Linked(link)
 }
 
 /** Why a sender's handshake failed. */

@@ -62,7 +62,8 @@ typealias ProfilePinPrompt = suspend (profile: Profile, incorrectPin: Boolean) -
  * session's first) may ask for a PIN. A kept token plex.tv refuses (401/403) or that lists no server is dropped and
  * minted again; a fresh token refused marks the account for a new sign-in. Every server list plex.tv answers is stored
  * on the account, unless the account changed meanwhile. At cold start the servers whose kept token is the profile's
- * own connect at once, and plex.tv's answer is applied when it lands.
+ * own connect at once, and plex.tv's answer is applied when it lands. A kept token a stored server just accepted is
+ * not stale: when plex.tv lists no server for it, the token and the stored servers stay.
  *
  * Confined to [scope]'s thread, like the manager.
  */
@@ -543,6 +544,11 @@ class ActiveProfileBinder(
                     return result.copy(discovered = mapOf(account.id to result.expected))
                 }
                 FetchStatus.EMPTY -> {
+                    if (optimistic != null && optimistic.visible.isNotEmpty()) {
+                        Log.w(TAG) { "plex.tv listed no server of $profileLabel: keeping the stored ones" }
+                        markUsed?.invoke()
+                        return optimistic
+                    }
                     if (usingCachedToken) {
                         Log.w(TAG) { "The kept token of $profileLabel lists no server: minting a new one" }
                         invalidateCachedToken()
@@ -637,8 +643,12 @@ class ActiveProfileBinder(
         FetchOutcome(status, emptyList(), e)
     }
 
-    /** Stores [fresh] on the account, unless the account changed or went meanwhile (a sign-out, a new sign-in). */
+    /**
+     * Stores [fresh] on the account when it differs, unless the account changed or went meanwhile (a sign-out, a new
+     * sign-in).
+     */
     private suspend fun persistRefreshedServers(stored: StoredConnection, account: PlexAccountConnection, fresh: List<PlexServer>) {
+        if (fresh == account.servers) return
         try {
             connections.upsert(account.copy(servers = fresh).stored(), expected = stored)
         } catch (e: CancellationException) {
@@ -675,9 +685,10 @@ class ActiveProfileBinder(
     }
 
     /**
-     * Applies a server list fetched outside a bind: stores it, then binds again when the servers changed, or moves the
-     * bound servers to its tokens and addresses. A refused token is dropped (whatever profile is active now) and, while
-     * the profile is active, its account flagged; a failure or an empty answer keeps the stored servers.
+     * Applies a server list fetched outside a bind: stores it, then binds again when the servers changed, else binds
+     * those not bound yet or listed with another token or address. A refused token is dropped (whatever profile is
+     * active now) and, while the profile is active, its account flagged; a failure or an empty answer keeps the stored
+     * servers.
      */
     private suspend fun applyResourceRefresh(
         outcome: FetchOutcome,
@@ -720,7 +731,8 @@ class ActiveProfileBinder(
             rebindIfActive(profileId)
             return
         }
-        manager.refreshTokensForProfile(account.copy(servers = fresh), profileId, user)
+        val unbound = fresh.filterNot { manager.isRegistered(it, account.accountId, user, profileId) }
+        if (unbound.isNotEmpty()) manager.refreshTokensForProfile(account.copy(servers = unbound), profileId, user)
     }
 
     private suspend fun bindMediaBrowser(connection: JellyfinConnection, profileId: String, generation: Int): BindResult {

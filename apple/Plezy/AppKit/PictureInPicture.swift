@@ -107,9 +107,12 @@ final class PictureInPicture: NSObject {
         possible = false
         appObservers.forEach(NotificationCenter.default.removeObserver)
         appObservers = []
-        guard active else { return }
-        if let content { controller?.dismiss(content) }
-        ended()
+        if active {
+            if let content { controller?.dismiss(content) }
+            ended()
+        }
+        controller?.delegate = nil
+        controller = nil
     }
 
     /// The window is gone (dismissed here, or closed by its own buttons): unless the playback ended, its layers go

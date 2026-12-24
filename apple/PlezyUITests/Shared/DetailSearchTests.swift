@@ -17,16 +17,40 @@ final class DetailSearchTests: PlezyUITestCase {
     private static let movie = "Maestro Movie"
     private static let show = "Maestro Show"
 
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
+    #if os(iOS)
+    /// Search's field covers neither its first result, upright and in landscape, nor the kind filter, and one tap on
+    /// the result opens it while the keyboard is up; back from it they are where they were.
+    func testResultsStartClearOfTheField() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
+        require("search.screen", timeout: 90, "the Search screen")
+        type("Credits Movie")
+        let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
+        if !result.exists(within: 30) { return fail("Credits Movie isn't found") }
+        shot("search one result")
+        requireClearOfField(result, "the first result")
+        let top = result.frame.minY
+        turn(to: .landscapeLeft)
+        shot("search one result landscape")
+        requireClearOfField(result, "the first result in landscape")
+        turn(to: .portrait)
+        result.tap()
+        require("detail.screen", "one tap opens the result")
+        backButton.tap()
+        require("search.screen", "Search again")
+        _ = waitUntil(5) { result.isHittable && result.frame.minY == top }
+        XCTAssertEqual(result.frame.minY, top, "the results are back where they were")
+        (element("search.clear").exists ? element("search.clear") : app.searchFields.buttons["Clear text"]).tap()
+        type("maestro")
+        let filter = require("search.filter", timeout: 30, "the kind filter")
+        shot("search several kinds")
+        requireClearOfField(filter, "the kind filter")
     }
+
+    private func requireClearOfField(_ shown: XCUIElement, _ what: String) {
+        let field = requireSearchField().frame
+        XCTAssertFalse(field.intersects(shown.frame), "the field (\(field)) covers \(what) (\(shown.frame))")
+    }
+    #endif
 
     func testMovieDetailFromSearch() {
         openDetail(of: Self.movie)
@@ -61,11 +85,9 @@ final class DetailSearchTests: PlezyUITestCase {
         press(.down)
         shot("movie detail down")
         #else
-        tap(require("detail.more", "the movie's ⋯"))
+        press(require("detail.more", "the movie's ⋯"))
         require("menu.fileinfo", "⋯ opens the movie's shared menu")
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("movie more menu")
+        shotOfMenu("movie more menu", settled: true)
         // Jellyfin keeps favorites, not ratings, and no tracker is connected: Rate's place holds Favorite.
         require("menu.favorite", "the menu's Favorite in Rate's place")
         XCTAssertFalse(element("menu.rate").exists, "the menu offers no Rate where Favorite is all a rating would hold")
@@ -75,10 +97,8 @@ final class DetailSearchTests: PlezyUITestCase {
             #if os(iOS)
             XCTAssertGreaterThanOrEqual(more.frame.height, 44, "More is a 44 pt target")
             #endif
-            tap(more)
-            // Settle: the overview finishes expanding before its screenshot.
-            Thread.sleep(forTimeInterval: 1)
-            shot("movie overview opened")
+            press(more)
+            shot("movie overview opened", settled: true)
         }
         scrollDown()
         shot("movie detail scrolled")
@@ -114,15 +134,13 @@ final class DetailSearchTests: PlezyUITestCase {
         moveFocus(prefix: "detail.episode.", with: .down, "Down moves focus from the actions to the episodes")
         shot("show detail episodes")
         #else
-        tap(require("detail.more", "the show's ⋯"))
+        press(require("detail.more", "the show's ⋯"))
         require("menu.favorite", "⋯ opens the show's shared menu")
         XCTAssertFalse(element("menu.shuffle_play").exists, "⋯ leaves out Shuffle Play: the row shows Shuffle")
         #if os(iOS)
         require("menu.title", "the menu names the show it acts on")
         #endif
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("show more menu")
+        shotOfMenu("show more menu", settled: true)
         dismissMenu()
         require("detail.shuffle", "the show's Shuffle once ⋯'s menu closes")
         require("detail.season.0", "the show's season tabs")
@@ -142,17 +160,15 @@ final class DetailSearchTests: PlezyUITestCase {
         let showInfo = info.label
         let top = info.frame.minY
         moveFocus(prefix: "detail.episode.", with: .down, "Down moves focus from the actions to the episodes")
-        let card = focused.label
+        let card = focusedElement.label
         let title = card.split(separator: ".", maxSplits: 1).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? card
         if !waitUntil(10, { info.label != showInfo && info.label.contains(title) }) {
             fail("the hero doesn't follow the focused episode \(card): it reads \(info.label)")
         }
-        // Settle: the hero's artwork comes in before its screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("tv hero follows episode")
+        shot("tv hero follows episode", settled: true)
         let screen = app.frame
-        if info.frame.minY < screen.minY || focused.frame.maxY > screen.maxY {
-            fail("the hero's block (\(info.frame)) or the focused card (\(focused.frame)) runs off the screen \(screen)")
+        if info.frame.minY < screen.minY || focusedElement.frame.maxY > screen.maxY {
+            fail("the hero's block (\(info.frame)) or the focused card (\(focusedElement.frame)) runs off the screen \(screen)")
         }
         // Up lands on the action row's button nearest above, not always Play (through the season tabs between).
         let actions = ["detail.play", "detail.versions", "detail.castTo", "detail.trailer", "detail.shuffle", "detail.watched", "detail.more"]
@@ -166,9 +182,7 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("tv hero information focused")
         press(.select)
         require("detail.infoPanel", "Select on the information block (Up from the actions) opens the details sheet")
-        // Settle: the sheet finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("details sheet")
+        shot("details sheet", settled: true)
         press(.down)
         shot("details sheet down")
         press(.menu)
@@ -190,7 +204,7 @@ final class DetailSearchTests: PlezyUITestCase {
         guard UIDevice.current.userInterfaceIdiom == .phone else { throw XCTSkip("iPhone's floating tab bar") }
         let title = "Subtitled Movie"
         launchDev(arguments: [
-            "--dev-open", "search", "--dev-server", Self.server,
+            "--dev-open", "search", "--dev-server", Self.testServer,
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
         ])
         require("search.screen", timeout: 90, "the Search screen")
@@ -201,22 +215,20 @@ final class DetailSearchTests: PlezyUITestCase {
             try requireBottomTabBar()
         } catch {
             // Tabs along the side leave no foot to clear (the iPhone Duo): Play still opens the player at large text.
-            tap(scrollClearOfTabBar(require("detail.play", "the movie's Play"), in: detail, "Play at large text"))
+            press(scrollClearOfTabBar(require("detail.play", "the movie's Play"), in: detail, "Play at large text"))
             require("player.video", timeout: 60, "Play opens the player at large text")
             throw error
         }
         for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
             turn(to: orientation)
-            // Settle: the rotation and relayout finish before the screenshot.
-            Thread.sleep(forTimeInterval: 2)
-            shot("large text \(name) detail")
+            shot("large text \(name) detail", settled: true)
             requireEndClearsTabBar(detail, "\(title)'s detail in \(name) at large text")
             shot("large text \(name) detail end")
             for _ in 0..<6 { detail.swipeDown() }
         }
         let play = scrollClearOfTabBar(require("detail.play", "the movie's Play"), in: detail, "Play in landscape at large text")
         shot("large text landscape play")
-        tap(play)
+        press(play)
         require("player.video", timeout: 60, "Play opens the player in landscape at large text")
     }
     #endif
@@ -227,9 +239,7 @@ final class DetailSearchTests: PlezyUITestCase {
         openDetail(of: Self.movie)
         openActor()
         require("person.name", "the actor's name")
-        // Settle: the portrait comes over the network before the screenshot.
-        Thread.sleep(forTimeInterval: 3)
-        shot("actor")
+        shot("actor", settled: true)
         let header = require("person.header", "the actor's header").frame
         let window = app.windows.firstMatch.frame
         XCTAssertTrue(window.contains(header), "the header \(header) inside the window \(window)")
@@ -262,9 +272,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'")).firstMatch
         if !entry.exists(within: 10) { fail("the actor's title opens no item menu") }
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("actor title menu")
+        shot("actor title menu", settled: true)
         dismissMenu()
         if !waitUntil(5, { !entry.exists }) { fail("the title's menu stays open") }
         require("person.screen", "the actor's screen once the menu closes")
@@ -297,9 +305,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'")).firstMatch
         if !entry.exists(within: 10) { fail("the related title opens no item menu") }
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("related title menu")
+        shot("related title menu", settled: true)
         dismissMenu()
         if !waitUntil(5, { !entry.exists }) { fail("the related title's menu stays open") }
         require("detail.screen", "the movie's detail once the menu closes")
@@ -309,8 +315,8 @@ final class DetailSearchTests: PlezyUITestCase {
     /// server has said the item may be deleted: Cancel keeps the movie, Delete deletes it and its detail leaves. The
     /// test's proxy answers the deletion itself, passing nothing on to the server.
     func testDetailDeleteAsksFirst() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -320,23 +326,21 @@ final class DetailSearchTests: PlezyUITestCase {
             proxy.stop()
         }
         proxy.respondNoContent(method: "DELETE", pathContaining: "/Items/")
-        openDetail(of: Self.movie, server: proxy.server(for: Self.server))
-        tap(require("detail.more", "the movie's ⋯"))
+        openDetail(of: Self.movie, server: proxy.server(for: Self.testServer))
+        press(require("detail.more", "the movie's ⋯"))
         tapSettled(require("menu.delete_media", "⋯'s Delete"))
         let ok = require("menu.confirm.ok", "Delete's confirmation")
-        // Settle: the alert finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("delete confirmation")
-        tap(require("menu.confirm.cancel", "the confirmation's Cancel"))
+        shot("delete confirmation", settled: true)
+        press(require("menu.confirm.cancel", "the confirmation's Cancel"))
         if !waitUntil(5, { !ok.exists }) { fail("Cancel leaves the confirmation up") }
         XCTAssertTrue(element("detail.screen").exists, "Cancel keeps the movie's detail")
         XCTAssertFalse(proxy.log.contains("DELETE "), "Cancel deleted the movie")
 
-        tap(require("detail.more", "the movie's ⋯ after Cancel"))
+        press(require("detail.more", "the movie's ⋯ after Cancel"))
         tapSettled(require("menu.delete_media", "⋯'s Delete after Cancel"))
         let again = require("menu.confirm.ok", "Delete's confirmation, asked again")
         if !waitUntil(20, { again.isEnabled }) { fail("Delete stays disabled once the server's checks are in") }
-        tap(again)
+        press(again)
         if !waitUntil(20, { proxy.log.contains("DELETE /Items/") }) { fail("confirming sends no deletion") }
         if !element("detail.screen").waitForNonExistence(timeout: 20) { fail("the deleted movie's detail stays") }
         shot("after delete")
@@ -346,8 +350,8 @@ final class DetailSearchTests: PlezyUITestCase {
     /// The actor's screen shows its spinner alone until its titles are in (the test's proxy holds them), then
     /// the whole page at once, which stays where it first showed.
     func testActorShowsASpinnerUntilItsTitles() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -356,7 +360,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        openDetail(of: Self.movie, server: proxy.server(for: Self.server))
+        openDetail(of: Self.movie, server: proxy.server(for: Self.testServer))
         // The actor's titles: the one request of the bare items path the screen makes.
         proxy.hold(path: "/Items")
         openActor()
@@ -383,8 +387,8 @@ final class DetailSearchTests: PlezyUITestCase {
         #if os(tvOS)
         throw XCTSkip("Retry is reached by touch or click here")
         #else
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -393,7 +397,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        openDetail(of: Self.movie, server: proxy.server(for: Self.server))
+        openDetail(of: Self.movie, server: proxy.server(for: Self.testServer))
         try proxy.rewriteJSON(#""TotalRecordCount":\d+"#, with: #""TotalRecordCount":40"#)
         // The first page (held, then let through) and the next one (404) are the bare items path's requests.
         proxy.hold(path: "/Items")
@@ -407,17 +411,13 @@ final class DetailSearchTests: PlezyUITestCase {
         for _ in 0..<6 where !retry.isHittable {
             scrollDown()
         }
-        // Settle: the scroll and the error row finish before the screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("actor later page failed")
+        shot("actor later page failed", settled: true)
         let cards = app.descendants(matching: .any).matching(identifier: "grid.items").firstMatch
         XCTAssertTrue(cards.exists, "the loaded cards stay above the error")
         proxy.clearRules()
-        tap(retry)
+        press(retry)
         if !retry.waitForNonExistence(timeout: 30) { fail("Retry loaded the page") }
-        // Settle: the loaded page's artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("actor later page retried")
+        shot("actor later page retried", settled: true)
         XCTAssertTrue(cards.exists, "the cards still there")
         #endif
     }
@@ -426,8 +426,8 @@ final class DetailSearchTests: PlezyUITestCase {
     /// title at once, with no spinner, while its item loads (the test's proxy holds both); off Apple TV the facts and
     /// the actions wait for the item, so nothing it brings moves the page.
     func testSearchShowsASpinnerUntilItsResultsAndADetailItsResultAtOnce() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -436,7 +436,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", proxy.server(for: Self.server)])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", proxy.server(for: Self.testServer)])
         require("search.screen", timeout: 90, "the Search screen")
         // Paced: the screen's own startup requests go through before the proxy holds the items path.
         Thread.sleep(forTimeInterval: 3)
@@ -472,21 +472,17 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// Search's idle and empty states show their message alone under the magnifier.
     func testSearchStatesShowTheirMessageAlone() {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let prompt = require("search.prompt", timeout: 30, "Search's prompt")
-        // Settle: the prompt finishes laying out before its screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("search idle")
+        shot("search idle", settled: true)
         // A state's texts: on screen as text, or its label where it reads as one element.
         let shows = { [self] (state: XCUIElement, text: String) in app.staticTexts[text].exists || state.label.contains(text) }
         if !shows(prompt, "Enter a title, actor, or keyword") { fail("the prompt doesn't say Enter a title, actor, or keyword") }
         if shows(prompt, "Search your media") { fail("a title shows over the prompt's message") }
         type("zzqxvj")
         let empty = require("search.empty", timeout: 30, "no results for a term nothing matches")
-        // Settle: the empty state finishes laying out before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("search empty")
+        shot("search empty", settled: true)
         if !shows(empty, "No results found") { fail("the empty state doesn't say No results found") }
         if shows(empty, "Try a different search term") { fail("a second line shows under No results found") }
     }
@@ -494,7 +490,7 @@ final class DetailSearchTests: PlezyUITestCase {
     /// VoiceOver hears what each search found as it lands, its focus left in the field: how many results, then none
     /// once a term nothing matches is typed on.
     func testSearchSaysWhatItFound() {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let announcements = require("app.announcements", "the announcements probe")
         let said = { (matches: (String) -> Bool) in announcements.label.components(separatedBy: "\n").contains(where: matches) }
@@ -523,7 +519,7 @@ final class DetailSearchTests: PlezyUITestCase {
         for _ in 0..<4 where !member.isHittable {
             scrollDown()
         }
-        tap(member)
+        press(member)
         #endif
         require("person.screen", "the actor's screen")
     }
@@ -566,11 +562,11 @@ final class DetailSearchTests: PlezyUITestCase {
         let focusedExtra = extras.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
         requireFocus("detail.play", "Play has focus once the detail shows")
         for _ in 0..<8 where !focusedExtra.exists { press(.down) }
-        if !focusedExtra.exists { fail("Down doesn't move focus into the extras: focus is on \(focused.identifier)") }
+        if !focusedExtra.exists { fail("Down doesn't move focus into the extras: focus is on \(focusedElement.identifier)") }
         shot("tv extra focused")
         press(.up)
-        if !waitUntil(5, { focused.exists && focused.identifier.hasPrefix("detail.cast.") }) {
-            fail("Up from the extras doesn't move focus back to the cast: focus is on \(focused.exists ? focused.identifier : "nothing")")
+        if !waitUntil(5, { focusedElement.exists && focusedElement.identifier.hasPrefix("detail.cast.") }) {
+            fail("Up from the extras doesn't move focus back to the cast: focus is on \(focusedId)")
         }
         press(.down)
         if !focusedExtra.exists { fail("Down from the cast doesn't move focus back into the extras") }
@@ -595,9 +591,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'")).firstMatch
         if !entry.exists(within: 10) { fail("the extra's menu doesn't open the shared media menu") }
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("extra menu")
+        shot("extra menu", settled: true)
         dismissMenu()
         if !waitUntil(5, { !entry.exists }) { fail("the extra's menu stays open") }
         #if os(tvOS)
@@ -607,7 +601,7 @@ final class DetailSearchTests: PlezyUITestCase {
         // The card's own frame: the right-click catcher over it hides its activation point.
         extra.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).click()
         #else
-        tap(extra)
+        press(extra)
         #endif
         require("player.video", timeout: 90, "selecting the extra plays it")
         // Settle: the video's first frames before the screenshot.
@@ -665,24 +659,20 @@ final class DetailSearchTests: PlezyUITestCase {
         moveFocus(ids: ["detail.versions"], with: .right, limit: 2, "Right moves focus from Play to its versions")
         press(.select)
         #else
-        tap(require("detail.versions", "Play's chevron"))
+        press(require("detail.versions", "Play's chevron"))
         #endif
         let second = require("detail.version.1", timeout: 10, "the versions list the second")
-        // Settle: the menu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("version menu")
+        shotOfMenu("version menu", settled: true)
         XCTAssertTrue(checked(element("detail.version.0")), "the version Play plays is checked")
         XCTAssertFalse(checked(second), "the other version isn't checked")
         let qualityMenu = require("detail.quality", "the versions' menu offers Quality")
         #if os(tvOS)
         steps.tvSelect(qualityMenu)
         #else
-        tap(qualityMenu)
+        press(qualityMenu)
         #endif
         let original = submenuEntry("detail.quality.0", label: "label BEGINSWITH 'Original'", "Quality's submenu lists the original first")
-        // Settle: the submenu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("quality menu")
+        shotOfMenu("quality menu", settled: true)
         XCTAssertTrue(checked(original), "the quality Play plays at (the original by default) is checked")
         dismissMenu()
         #if os(tvOS)
@@ -697,10 +687,10 @@ final class DetailSearchTests: PlezyUITestCase {
         XCTAssertFalse(element("menu.play_version").exists, "⋯ leaves out Play Version: the row's chevron offers it")
         steps.tvSelect(addTo)
         #else
-        tap(require("detail.more", "the movie's ⋯"))
+        press(require("detail.more", "the movie's ⋯"))
         let addTo = require("menu.add_to", timeout: 10, "the shared menu's Add to…")
         XCTAssertFalse(element("menu.play_version").exists, "⋯ leaves out Play Version: the row's chevron offers it")
-        tap(addTo)
+        press(addTo)
         #if os(macOS)
         // A Mac's submenu shows while the pointer rests on its entry.
         addTo.hover()
@@ -708,9 +698,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         submenuEntry("menu.add_to_playlist", label: "label == 'Playlist'", "Add to… opens its submenu with Playlist")
         submenuEntry("menu.add_to_collection", label: "label == 'Collection'", "Add to…'s submenu offers Collection")
-        // Settle: the submenu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("add to submenu")
+        shotOfMenu("add to submenu", settled: true)
         dismissMenu()
         #if os(tvOS)
         dismissMenu()
@@ -723,13 +711,11 @@ final class DetailSearchTests: PlezyUITestCase {
     /// the quality is looked up.
     func testPlayVersionChecksTheDefaultQuality() {
         openDetail(of: "Two Versions", settings: ["default_quality_preset=p720_4mbps"])
-        tap(require("detail.versions", "Play's chevron"))
-        tap(require("detail.quality", timeout: 10, "the versions' menu offers Quality"))
+        press(require("detail.versions", "Play's chevron"))
+        tapSettled(require("detail.quality", timeout: 10, "the versions' menu offers Quality"))
         let quality = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '720p 4'")).firstMatch
         if !quality.exists(within: 10) { fail("Quality's submenu lists no 720p 4 Mbps") }
-        // Settle: the submenu finishes presenting before its screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("play version default quality")
+        shot("play version default quality", settled: true)
         XCTAssertTrue(checked(quality), "Quality's submenu checks the default quality, 720p 4 Mbps")
         dismissMenu()
     }
@@ -771,8 +757,8 @@ final class DetailSearchTests: PlezyUITestCase {
     ///   done;
     /// - hidden while the device is offline, back once online. The download is deleted again at the end.
     func testDownloadButtonStates() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock {
             let log = XCTAttachment(string: proxy.log)
@@ -781,7 +767,7 @@ final class DetailSearchTests: PlezyUITestCase {
             self.add(log)
             proxy.stop()
         }
-        let server = proxy.server(for: Self.server)
+        let server = proxy.server(for: Self.testServer)
         openDetail(of: Self.bigMovie, server: server)
         var film = require("detail.download", timeout: 30, "the film's download button")
         resetDownload(film)
@@ -789,7 +775,7 @@ final class DetailSearchTests: PlezyUITestCase {
 
         // The queue's pass stops at the film's PlaybackInfo, which it asks for once the film reads Downloading...
         proxy.hold(firstPathContaining: "/PlaybackInfo")
-        tap(film)
+        press(film)
         answerDownloadDialogs()
         guard let held = proxy.heldPath(within: 30) else { return fail("the film's download asked for no PlaybackInfo") }
         let parts = held.split(separator: "/")
@@ -802,7 +788,7 @@ final class DetailSearchTests: PlezyUITestCase {
         searchAgain(for: Self.secondMovie)
         let second = require("detail.download", timeout: 30, "the second film's download button")
         resetDownload(second)
-        tap(second)
+        press(second)
         answerDownloadDialogs()
         requireLabel(second, "Queued", "the second film queued behind the first")
         shot("download queued", of: second)
@@ -819,7 +805,7 @@ final class DetailSearchTests: PlezyUITestCase {
         requireLabel(film, "Retry download", timeout: 60, "the film whose file answered 404")
         shot("download failed", of: film)
         proxy.clearRules()
-        tap(film)
+        press(film)
         answerDownloadDialogs()
         requireLabel(film, Self.downloadDone, timeout: 180, "the retried film, its file served again")
         shot("download done", of: film)
@@ -838,7 +824,7 @@ final class DetailSearchTests: PlezyUITestCase {
         openDetail(of: Self.bigMovie)
         let button = require("detail.download", timeout: 30, "the film's download button")
         if button.label == Self.downloadDone { deleteDownload(button) }
-        tap(button)
+        press(button)
         answerDownloadDialogs()
         changeDevSetting("offline=true")
         // On purpose: the device stays offline long enough for the download to lose its network.
@@ -853,7 +839,7 @@ final class DetailSearchTests: PlezyUITestCase {
             || back.label.hasPrefix("Downloading"), "after the network came back the button reads \(state)")
         if back.label != Self.downloadDone {
             // Retry or resume, so the film ends downloaded and can be deleted.
-            tap(back)
+            press(back)
             answerDownloadDialogs()
             let done = NSPredicate(format: "label == %@", Self.downloadDone)
             if XCTWaiter.wait(for: [expectation(for: done, evaluatedWith: back)], timeout: 180) != .completed {
@@ -867,18 +853,18 @@ final class DetailSearchTests: PlezyUITestCase {
     /// the test's own proxy), and takes no second press; a queue that then fails (its episodes answering 404) says so
     /// and leaves the button at Download.
     func testShowDownloadSpinsThroughTheVersionLookup() {
-        guard let upstream = ServerProxy.upstream(of: Self.server), let proxy = ServerProxy(upstream: upstream) else {
-            return fail("no proxy on the loopback in front of \(Self.server)")
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
-        openDetail(of: Self.show, server: proxy.server(for: Self.server))
+        openDetail(of: Self.show, server: proxy.server(for: Self.testServer))
         let button = require("detail.download", timeout: 30, "the show's download button")
         guard button.label == "Download" else { return fail("the show's download button reads \(downloadState(button)), not Download") }
         shot("show download idle", of: button)
 
         proxy.hold(firstPathContaining: "/Episodes")
-        tap(button)
-        tap(require("downloads.dialog.option.0", timeout: 10, "the episode choices' All episodes"))
+        press(button)
+        press(require("downloads.dialog.option.0", timeout: 10, "the episode choices' All episodes"))
         if proxy.heldPath(within: 30) == nil { return fail("the show's download looked up no episode") }
         shot("show download looking up versions", of: button)
         XCTAssertEqual(downloadState(button), "Download Loading…", "the button spins while the versions are looked up")
@@ -908,17 +894,17 @@ final class DetailSearchTests: PlezyUITestCase {
             let option = element("downloads.dialog.option.0"), confirm = element("downloads.dialog.confirm")
             if !waitUntil(1, { option.exists || confirm.exists }) { return }
             if option.exists {
-                tap(option)
+                press(option)
             } else if confirm.exists {
-                tap(confirm)
+                press(confirm)
             }
         }
     }
 
     /// Deletes the film's download (Delete download, then the alert's Delete) and waits for Download again.
     private func deleteDownload(_ button: XCUIElement) {
-        tap(button)
-        tap(require("downloads.dialog.confirm", timeout: 10, "Delete download's question"))
+        press(button)
+        press(require("downloads.dialog.confirm", timeout: 10, "Delete download's question"))
         let idle = NSPredicate(format: "label == 'Download'")
         if XCTWaiter.wait(for: [expectation(for: idle, evaluatedWith: button)], timeout: 30) != .completed {
             fail("the deleted download's button reads \(downloadState(button)), not Download")
@@ -934,7 +920,7 @@ final class DetailSearchTests: PlezyUITestCase {
             case Self.downloadDone:
                 deleteDownload(button)
             case "Retry download", "Resume download":
-                tap(button)
+                press(button)
                 answerDownloadDialogs()
                 _ = waitUntil(2) { !["Retry download", "Resume download"].contains(button.label) }
             case let label:
@@ -963,7 +949,7 @@ final class DetailSearchTests: PlezyUITestCase {
         require("search.screen", timeout: 10, "Back from the detail shows Search")
         // The header row's Clear, or on iPhone the system search field's own.
         let clear = element("search.clear").exists(within: 5) ? element("search.clear") : app.searchFields.buttons["Clear text"]
-        if clear.exists(within: 2) { tap(clear) }
+        if clear.exists(within: 2) { press(clear) }
         pickResult(title)
         waitForDetail(of: title)
     }
@@ -993,7 +979,7 @@ final class DetailSearchTests: PlezyUITestCase {
             // The chip's own frame, not its hittability: the right-click catcher over it hides its activation point.
             season.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
             #else
-            tap(season)
+            press(season)
             #endif
         }
         if !row.exists(within: 20) { fail("Season 1 lists no Maestro Episode 3") }
@@ -1007,8 +993,8 @@ final class DetailSearchTests: PlezyUITestCase {
             Thread.sleep(forTimeInterval: 1)
         }
         if row.label.hasPrefix("watched") {
-            tap(element("\(row.identifier).menu"))
-            tap(require("menu.unwatch", timeout: 10, "the episode's Mark as Unwatched"))
+            press(element("\(row.identifier).menu"))
+            press(require("menu.unwatch", timeout: 10, "the episode's Mark as Unwatched"))
             if !waitUntil(15, { !row.label.hasPrefix("watched") }) { fail("Maestro Episode 3 stays watched: \(row.label)") }
         }
         // The still comes over the network.
@@ -1057,9 +1043,7 @@ final class DetailSearchTests: PlezyUITestCase {
     func testAlbumResultOpensItsMusicScreen() {
         openResult("Sine Album")
         require("music.album", timeout: 30, "the album's music screen")
-        // Settle: the album's artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 3)
-        shot("album from search")
+        shot("album from search", settled: true)
     }
 
     /// A track among the results plays in its album's queue in the music player.
@@ -1080,15 +1064,13 @@ final class DetailSearchTests: PlezyUITestCase {
     /// A query that finds titles of several kinds and a person lists them under All in groups headed by their kind;
     /// on Apple TV Down walks from the keyboard into the results and on past a heading.
     func testResultsOfSeveralKindsShowUnderTheirKind() {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type("Maestro")
         let movie = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", Self.movie)).firstMatch
         if !movie.exists(within: 30) { fail("typing Maestro lists no \(Self.movie)") }
-        // Settle: the results' artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 3)
-        shot("search maestro")
+        shot("search maestro", settled: true)
         // Before moving: the list is lazy, so a heading scrolled far off is gone from the tree.
         require("search.group.0", "the first kind's heading")
         require("search.group.1", "the second kind's heading")
@@ -1117,8 +1099,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
         let titleFrame = title.frame
         let play = require("detail.play", "the result's Play").frame
-        Thread.sleep(forTimeInterval: 3)
-        shot("detail details failed")
+        shot("detail details failed", settled: true)
         let retry = require("detail.loadError.retry", "the missing details' Retry")
         XCTAssertTrue(
             app.staticTexts["Couldn't load all of this item's details: the server could not be reached"].exists,
@@ -1128,17 +1109,15 @@ final class DetailSearchTests: PlezyUITestCase {
         XCTAssertEqual(title.frame.minY, titleFrame.minY, accuracy: 1, "the notice moved the title as it came")
         pressDetailRetry(retry)
         if !waitUntil(30, { !self.element("detail.loadError").exists }) { fail("the notice stays after Retry") }
-        Thread.sleep(forTimeInterval: 3)
-        shot("detail details after retry")
+        shot("detail details after retry", settled: true)
     }
 
     /// A detail opened with no result to show (`--dev-open-item`) whose fetch failed as an expired sign-in
     /// (`--dev-fail-detail expired`) says so with Retry, not that the item is gone; Retry loads it.
     func testDetailFailureWithoutAResultSaysWhy() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-item", Self.movie, "--dev-fail-detail", "expired"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-item", Self.movie, "--dev-fail-detail", "expired"])
         require("detail.error", timeout: 90, "the detail's error")
-        Thread.sleep(forTimeInterval: 1)
-        shot("detail failed")
+        shot("detail failed", settled: true)
         // The error state takes the screen's identifier: its Retry is the button labelled so.
         let retry = app.buttons.matching(NSPredicate(format: "identifier == 'detail.error' AND label == 'Retry'")).firstMatch
         if !retry.exists(within: 20) { fail("the detail's error offers no Retry") }
@@ -1149,8 +1128,7 @@ final class DetailSearchTests: PlezyUITestCase {
         XCTAssertFalse(app.staticTexts["This content is no longer available."].exists, "not that the item is gone")
         pressDetailRetry(retry)
         require("detail.play", timeout: 60, "the movie's Play after Retry")
-        Thread.sleep(forTimeInterval: 3)
-        shot("detail after retry")
+        shot("detail after retry", settled: true)
     }
 
     /// Presses `retry`: on Apple TV with the remote, focus moved down to it first.
@@ -1166,7 +1144,7 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
     }
 
-    private func openDetail(of title: String, settings: [String] = [], server: String = DetailSearchTests.server) {
+    private func openDetail(of title: String, settings: [String] = [], server: String = DetailSearchTests.testServer) {
         openResult(title, settings: settings, server: server)
         waitForDetail(of: title)
     }
@@ -1174,7 +1152,7 @@ final class DetailSearchTests: PlezyUITestCase {
     #if os(macOS)
     /// Opens `title`'s detail from the Movies library's grid, typing nothing (`LibrarySteps.openCard`).
     private func openDetailFromLibrary(of title: String) {
-        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "libraries", "--dev-server", Self.testServer])
         require("libraries.screen", timeout: 60, "Libraries")
         LibrarySteps(test: self).openCard(title, in: "Movies")
         waitForDetail(of: title)
@@ -1193,7 +1171,7 @@ final class DetailSearchTests: PlezyUITestCase {
     }
 
     /// Starts on Search, types `title` and selects its result.
-    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.server, arguments: [String] = []) {
+    private func openResult(_ title: String, settings: [String] = [], server: String = DetailSearchTests.testServer, arguments: [String] = []) {
         launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", server] + arguments)
         require("search.screen", timeout: 90, "the Search screen")
         pickResult(title)
@@ -1207,9 +1185,7 @@ final class DetailSearchTests: PlezyUITestCase {
         let result = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
-        // Settle: the results' artwork before the screenshot.
-        Thread.sleep(forTimeInterval: 2)
-        shot("search \(title)")
+        shot("search \(title)", settled: true)
         beforeOpening?()
         #if os(tvOS)
         moveFocus(label: title, with: .down, "Down moves focus from the keyboard to \(title)")
@@ -1220,7 +1196,7 @@ final class DetailSearchTests: PlezyUITestCase {
         // The row's own frame, not its hittability: the right-click catcher over it hides its activation point.
         result.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         #else
-        tap(result)
+        press(result)
         #endif
         #endif
     }
@@ -1302,14 +1278,6 @@ final class DetailSearchTests: PlezyUITestCase {
         // Settle: the scroll finishes before its callers read frames or take screenshots.
         Thread.sleep(forTimeInterval: 2)
     }
-
-    private func tap(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
-    }
     #endif
 
     #if os(tvOS)
@@ -1319,22 +1287,18 @@ final class DetailSearchTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
-    private var focused: XCUIElement {
-        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-    }
-
     /// Whether focus is on `id`. A system menu's button reports focus on an unnamed element inside it, which counts when
     /// its frame is the button's.
     private func focusIs(_ id: String) -> Bool {
-        guard focused.exists else { return false }
-        if focused.identifier == id { return true }
+        guard focusedElement.exists else { return false }
+        if focusedElement.identifier == id { return true }
         let button = app.buttons[id]
-        return focused.identifier.isEmpty && button.exists && button.frame.insetBy(dx: -4, dy: -4).contains(focused.frame)
+        return focusedElement.identifier.isEmpty && button.exists && button.frame.insetBy(dx: -4, dy: -4).contains(focusedElement.frame)
     }
 
     private func requireFocus(_ id: String, timeout: TimeInterval = 20, _ what: String) {
         if waitUntil(timeout, every: 0.5, { focusIs(id) }) { return }
-        fail("\(what): focus is on \(focused.exists ? focused.identifier : "nothing"), not \(id)")
+        fail("\(what): focus is on \(focusedId), not \(id)")
     }
 
     /// Presses `button` until the focused element matches, at most `limit` times.
@@ -1343,12 +1307,12 @@ final class DetailSearchTests: PlezyUITestCase {
     ) {
         for _ in 0..<limit {
             press(button)
-            guard focused.exists else { continue }
-            if let prefix, focused.identifier.hasPrefix(prefix) { return }
-            if let label, focused.label == label { return }
+            guard focusedElement.exists else { continue }
+            if let prefix, focusedElement.identifier.hasPrefix(prefix) { return }
+            if let label, focusedElement.label == label { return }
             if ids.contains(where: focusIs) { return }
         }
-        fail("\(what): focus is on \(focused.exists ? focused.identifier : "nothing")")
+        fail("\(what): focus is on \(focusedId)")
     }
     #endif
 }

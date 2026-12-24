@@ -187,6 +187,7 @@ object ImageMemory {
     /** Drops every image; those on screen stay drawn and load again from the disk cache when next asked for. */
     fun evict() {
         cache?.clear()
+        LoadedImageKeys.clear()
     }
 
     /** What the cache holds as [MemoryPressure.imageCacheData], [after] a release or before it. */
@@ -222,6 +223,10 @@ internal object LoadedImageKeys {
             keys[lookup] = key
             if (keys.size > MAX_KEYS) keys.remove(keys.keys.first())
         }
+    }
+
+    fun clear() {
+        synchronized(keys) { keys.clear() }
     }
 }
 

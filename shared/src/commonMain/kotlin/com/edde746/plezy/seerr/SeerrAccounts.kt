@@ -3,6 +3,7 @@ package com.edde746.plezy.seerr
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.servers.KeyedLoads
 import io.ktor.client.HttpClient
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
@@ -33,7 +34,7 @@ import kotlinx.coroutines.withContext
  *
  * @param http the app's client.
  * @param scope where the background work runs: the refresh after a bind, the saves of a client's changes.
- * @param plexToken the active profile's Plex token (its Home user's own, else the account's), for Plex sign-in and
+ * @param plexToken the active profile's Plex token (its Home user's own, never another's), for Plex sign-in and
  *   re-auth; null when there is none right now.
  * @param language the app's interface language as Seerr's `language` parameter ([SeerrClient]).
  * @param dispatcher where the account and its clients run, one coroutine at a time.
@@ -52,7 +53,7 @@ class SeerrAccounts(
 
     private val store = SeerrSessionStore(secrets)
     private val serial = dispatcher.limitedParallelism(1)
-    private val userRefresh = SerialCoalescer<Unit>()
+    private val userRefresh = KeyedLoads<Unit, Unit>(memoize = false)
 
     private val sessionState = MutableStateFlow<SeerrSession?>(null)
     private val clientState = MutableStateFlow<SeerrClient?>(null)
@@ -112,7 +113,7 @@ class SeerrAccounts(
      */
     suspend fun refreshUser() {
         withContext(serial) {
-            userRefresh.run {
+            userRefresh.run(Unit) {
                 val client = clientState.value
                 if (!closed && client != null) {
                     try {
@@ -186,7 +187,7 @@ class SeerrAccounts(
 
     private fun rebind(profileId: String?, generation: Int, session: SeerrSession?) {
         if (!isCurrent(profileId, generation)) return
-        userRefresh.reset()
+        userRefresh.remove(Unit)
         clientState.value?.dispose()
         clientState.value = session?.let { bind(checkNotNull(profileId), generation, it) }
         sessionState.value = session

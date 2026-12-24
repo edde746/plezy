@@ -3,6 +3,8 @@ package com.edde746.plezy.plex
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.objectList
 import kotlinx.coroutines.CancellationException
 
 private const val TAG = "PlexActivities"

@@ -151,6 +151,8 @@ private struct ActionSymbol: View {
     var body: some View {
         Image(systemName: systemImage)
             .opacity(busy ? 0 : 1)
-            .overlay { if busy { ProgressView().controlSize(.small).tint(filled ? Palette.onPrimary : Palette.onBackground) } }
+            .overlay {
+                if busy { ProgressView().controlSize(.small).tint(filled ? Palette.onPrimary : Palette.onBackground).accessibilityHidden(true) }
+            }
     }
 }

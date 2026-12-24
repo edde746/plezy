@@ -357,6 +357,16 @@ final class AppleAppPlatform: @preconcurrency AppPlatform {
     /// DNS-SD for casting (`AppPlatform.castDiscovery`): Bonjour, for the type Info.plist's NSBonjourServices lists.
     let castDiscovery: (any CastDiscovery)? = BonjourCastDiscovery()
 
+    /// iPhone, iPad and Apple TV suspend the app soon after it leaves the foreground and may take back its sockets
+    /// (`AppPlatform.reclaimsSocketsInBackground`); the Mac doesn't.
+    var reclaimsSocketsInBackground: Bool {
+        #if os(macOS)
+        false
+        #else
+        true
+        #endif
+    }
+
     /// Downloads on this device (`AppPlatform.downloads`): iPhone, iPad and the Mac (`AppleDownloads`); Apple TV has
     /// none, its storage being a cache the system purges.
     #if os(tvOS)

@@ -32,7 +32,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.seerr.SeerrRequestBody
@@ -44,6 +43,7 @@ import com.edde746.plezy.presentation.seerr.SeerrPickerOption
 import com.edde746.plezy.presentation.seerr.SeerrTagsPicker
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -160,11 +160,7 @@ class SeerrRequestSheetTest {
     )
 
     private fun ComposeUiTest.sheet(formFactor: FormFactor = FormFactor.HANDHELD, state: () -> SeerrRequestUiState) = setContent {
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = dispatcher
-            }
-        }
+        val owner = remember { backOwner(dispatcher) }
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
             PlezyTheme {
                 Box(Modifier.size(DpSize(411.dp, 900.dp))) {

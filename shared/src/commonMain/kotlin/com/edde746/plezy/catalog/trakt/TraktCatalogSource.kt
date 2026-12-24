@@ -17,6 +17,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
+import com.edde746.plezy.catalog.weekdayFor
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
@@ -197,18 +198,6 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
             else -> null
         }
 
-        /** ISO weekday (Monday = 1) of a Trakt day name. */
-        fun weekdayFor(day: String?): Int? = when (day?.lowercase()) {
-            "monday" -> 1
-            "tuesday" -> 2
-            "wednesday" -> 3
-            "thursday" -> 4
-            "friday" -> 5
-            "saturday" -> 6
-            "sunday" -> 7
-            else -> null
-        }
-
         /** `HH:mm` from Trakt's `airs.time`; null unless it starts with a valid 24-hour time. */
         private fun broadcastTime(time: String?): String? {
             if (time == null || time.length < 5 || time[2] != ':') return null
@@ -274,12 +263,12 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
         /** Directors, writers and producers in that order, each person once per role. */
         private fun creditsFrom(crew: List<TraktCastEntry>): List<CatalogCredit> {
             val credits = ArrayList<CatalogCredit>()
-            val seen = HashSet<String>()
+            val seen = HashSet<Pair<CatalogCreditRole, String>>()
             for (role in listOf(CatalogCreditRole.DIRECTOR, CatalogCreditRole.WRITER, CatalogCreditRole.PRODUCER)) {
                 for (entry in crew) {
                     val name = entry.person?.name?.takeIf { it.isNotEmpty() } ?: continue
                     if (!hasCreditRole(entry, role)) continue
-                    if (seen.add("${role.id}/${name.lowercase()}")) credits += CatalogCredit(name, role)
+                    if (seen.add(role to name.lowercase())) credits += CatalogCredit(name, role)
                 }
             }
             return credits

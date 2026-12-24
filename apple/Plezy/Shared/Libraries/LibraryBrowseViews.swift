@@ -28,7 +28,6 @@ struct BrowseTab: View {
         let current = observer.state
         let letters = current.alphaLetters.isEmpty && current.load == .loading ? heldLetters : current.alphaLetters
         let index = current.grouping != .folders && !letters.isEmpty
-        let mark = pinned ?? current.currentLetter
         HStack(spacing: 0) {
             Group {
                 if current.load == .error {
@@ -54,7 +53,6 @@ struct BrowseTab: View {
                         sameCards: { ($0 as? BrowseUiState).map { current.hasSameCards(other: $0) } ?? false },
                         forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                         shape: current.shape,
-                        caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.captionsAlways,
                         jump: jump, jumps: browse, claimsFocus: !indexFocused, focusRequest: gridFocusRequest,
                         trailingRoom: index ? AlphabetIndex.room(side: sides.trailing) : 0,
                         onLayout: { browse.setLayout(columns: Int32($0), visibleRows: Int32($1)) },
@@ -85,10 +83,11 @@ struct BrowseTab: View {
             // In the grid's trailing margin, as the system's section index: the grid counts its columns on the margin
             // the index sits in. Beside the grid, not over it, so a drag down it never reaches the grid's scrolling.
             if index {
-                AlphabetIndex(
-                    letters: letters, current: mark, rows: { browse.alphaRows(count: Int32($0)) },
-                    focused: $indexFocused, onLetter: pick
-                ) { gridFocusRequest += 1 }
+                BrowseAlphabetIndex(
+                    browse: browse, letters: letters, pinned: pinned ?? current.filterLetter, focused: $indexFocused, onLetter: pick
+                ) {
+                    gridFocusRequest += 1
+                }
                     .padding(.trailing, AlphabetIndex.gap(side: sides.trailing))
                     #if os(macOS)
                     // Clear of the window's rounded corner too.
@@ -118,6 +117,32 @@ struct BrowseTab: View {
     }
 }
 
+/// Browse's alphabet index, marking `pinned` (the letter last jumped to, or the one filtering the list), else Plex's scroll
+/// letter (`LibraryBrowseStore.scrollLetter`), observed here: the letter changing as the grid scrolls redraws the index
+/// alone.
+private struct BrowseAlphabetIndex: View {
+    let browse: LibraryBrowseStore
+    let letters: [String]
+    let pinned: String?
+    @Binding var focused: Bool
+    let onLetter: (String) -> Void
+    let onLeave: () -> Void
+
+    @State private var letter: StoreObserver<String?>?
+
+    var body: some View {
+        let observer = letter ?? StoreObserver(browse.scrollLetter)
+        AlphabetIndex(
+            letters: letters, current: pinned ?? observer.state, rows: { browse.alphaRows(count: Int32($0)) },
+            focused: $focused, onLetter: onLetter, onLeave: onLeave
+        )
+        .task {
+            letter = observer
+            await observer.observe()
+        }
+    }
+}
+
 /// Collections and Playlists: their items page by page.
 struct PagedTab<Item: AnyObject>: View {
     let app: AppModel
@@ -142,7 +167,6 @@ struct PagedTab<Item: AnyObject>: View {
                     sameCards: { ($0 as? PagedGridUiState).map { current.hasSameCards(other: $0) } ?? false },
                     forEachCard: { visit in current.forEachCard { index, card in visit(index.intValue, card) } },
                     shape: current.shape,
-                    caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout) || current.shape == .square,
                     onMissing: { tab.ensureIndexLoaded(index: Int32($0)) },
                     onOpen: { store.open(cardId: $0.id) },
                     onMenu: { store.menu(cardId: $0.id) }
@@ -213,7 +237,6 @@ struct LibraryPagedGrid: View {
     let sameCards: (AnyObject) -> Bool
     let forEachCard: (@escaping (Int, MediaCardUi) -> Void) -> Void
     let shape: CardShape_
-    var caption = true
     var jump: GridJump?
     var jumps: LibraryBrowseStore?
     var claimsFocus = true
@@ -260,21 +283,20 @@ struct LibraryPagedGrid: View {
         let list = appearance.viewMode == .list
         GeometryReader { proxy in
             let layout = dimens.grid(width: proxy.size.width + trailingRoom - sides.horizontal, shape: shape, appearance: appearance)
-            let height = caption ? cardHeight : layout.cell / CGFloat(shape.aspect)
             let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
             ZStack(alignment: .topLeading) {
-                if !list && caption {
+                if !list {
                     BlankCard(shape: shape, width: layout.cell)
                         .gridCards(layout)
                         .fixedSize()
                         .hidden()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
                 }
-                if list || height > 0 {
+                if list || cardHeight > 0 {
                     CardCollection(
                         model: collection, total: total, card: card, cardsToken: cardsToken, sameCards: sameCards,
-                        forEachCard: forEachCard, shape: shape, caption: caption, list: list,
-                        density: appearance.libraryDensity, cells: layout, cardHeight: height,
+                        forEachCard: forEachCard, shape: shape, list: list,
+                        density: appearance.libraryDensity, cells: layout, cardHeight: cardHeight,
                         margins: EdgeInsets(top: dimens.focusRoom + 4, leading: sides.leading, bottom: dimens.focusRoom + 4, trailing: sides.trailing - trailingRoom),
                         safeArea: proxy.safeAreaInsets, active: active, tv: appearance.tv, visualEffects: appearance.visualEffects,
                         onVisible: onVisible, onScrolling: onScrolling, onMove: onMove, onScrolledUnderTop: scrolledUnderTop?.report,
@@ -324,7 +346,7 @@ struct LibraryPagedGrid: View {
                     guard let jump else { return }
                     jumpGeneration += 1
                     let generation = jumpGeneration
-                    withAnimation(.easeInOut(duration: 0.3)) { scroller.scrollTo(key(jump.index), anchor: .top) }
+                    withAnimation(.easeInOut(duration: 0.3)) { scroller.scrollTo(key(jump.index, card(jump.index)), anchor: .top) }
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(300))
                         if generation == jumpGeneration { settled = jump }
@@ -333,17 +355,17 @@ struct LibraryPagedGrid: View {
                 // An animated scroll across a lazy grid can stop short of rows it hadn't laid out, and the target's page
                 // may have loaded meanwhile (its cell's id with it): the newest jump ends exactly on its row.
                 .onChange(of: settled) { _, jump in
-                    if let jump { scroller.scrollTo(key(jump.index), anchor: .top) }
+                    if let jump { scroller.scrollTo(key(jump.index, card(jump.index)), anchor: .top) }
                 }
                 .task(id: jumps.map { ObjectIdentifier($0) }) {
                     guard let jumps else { return }
-                    for await index in jumps.jumps { scroller.scrollTo(key(Int(truncating: index)), anchor: .top) }
+                    for await index in jumps.jumps {
+                        let index = Int(truncating: index)
+                        scroller.scrollTo(key(index, card(index)), anchor: .top)
+                    }
                 }
             }
-            .onAppear {
-                let rows = max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))
-                onLayout(list ? 1 : layout.columns, rows)
-            }
+            .onChange(of: [list ? 1 : layout.columns, max(1, Int(proxy.size.height / max(layout.cell / CGFloat(shape.aspect) + layout.spacing, 1)))], initial: true) { _, layout in onLayout(layout[0], layout[1]) }
         }
         // Down from the header row lands on the grid.
         .shelfFocusSection()
@@ -374,8 +396,8 @@ struct LibraryPagedGrid: View {
         .accessibilityIdentifier("libraries.grid")
     }
 
-    /// The cell at `index`'s identity: its card's id, or its slot while it isn't loaded.
-    private func key(_ index: Int) -> String { card(index)?.id ?? "slot.\(index)" }
+    /// The cell at `index`'s identity: its card's (`item`) id, or its slot while it isn't loaded.
+    private func key(_ index: Int, _ item: MediaCardUi?) -> String { item?.id ?? "slot.\(index)" }
 
     @ViewBuilder
     private func cells(layout: GridCells, list: Bool) -> some View {
@@ -393,7 +415,7 @@ struct LibraryPagedGrid: View {
                         #endif
                     } else {
                         PosterCard(
-                            card: item, shape: shape, width: layout.cell, caption: caption,
+                            card: item, shape: shape, width: layout.cell,
                             focus: CardFocus(binding: $cellFocus, key: item.id), onOpen: { open(item, at: index) }, onMenu: { onMenu(item) }
                         )
                     }
@@ -402,7 +424,7 @@ struct LibraryPagedGrid: View {
                         .onAppear { onMissing(index) }
                 }
             }
-            .id(key(index))
+            .id(key(index, item))
             // A live refetch put another item in the focused cell, whose view goes with its id: focus follows the item
             // to where it went, if shown, once the system has let go of the cell.
             .onChange(of: item?.id) { old, _ in
@@ -439,9 +461,14 @@ struct LibraryPagedGrid: View {
     /// there, those not asked for as the last cell showed.
     private func prefetch(first: Int, last: Int, layout: GridCells, list: Bool) {
         guard !list else { return }
-        let loaded = (first..<min(total, last + 1 + layout.columns * 2)).filter { card($0) != nil }
-        let artworks = loaded.filter { !shown.prefetched.contains($0) }.compactMap { card($0)?.artwork }
-        shown.prefetched = Set(loaded)
+        var loaded = Set<Int>()
+        var artworks: [Artwork] = []
+        for index in first..<min(total, last + 1 + layout.columns * 2) {
+            guard let card = card(index) else { continue }
+            loaded.insert(index)
+            if !shown.prefetched.contains(index), let artwork = card.artwork { artworks.append(artwork) }
+        }
+        shown.prefetched = loaded
         guard !artworks.isEmpty else { return }
         let appearance = app.appearance.state
         ArtworkPrefetch.start(

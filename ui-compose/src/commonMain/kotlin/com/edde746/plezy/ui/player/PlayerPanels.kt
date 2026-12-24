@@ -9,6 +9,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
+import com.edde746.plezy.presentation.player.ChoiceState
 import com.edde746.plezy.presentation.player.OsdIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -345,53 +347,88 @@ internal fun StillWatchingCard(stillWatching: StillWatchingState, focus: PlayerF
     var focusInside by remember { mutableStateOf(false) }
     val focusVisible = isFocusVisible()
     val keyFocus = focusInside && focusVisible
-    Surface(
-        modifier.width(if (tv) CornerTvWidth else CornerWidth),
-        shape = PanelShape,
-        color = PlezyColors.Surface,
-        contentColor = PlezyColors.OnVideo,
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                T.player.stillWatching.title,
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = if (tv) typography.labelLarge else typography.labelMedium,
-                color = PlezyColors.OnVideoMuted,
-                maxLines = 1,
+    CornerCard(modifier) {
+        Text(
+            T.player.stillWatching.title,
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = if (tv) typography.labelLarge else typography.labelMedium,
+            color = PlezyColors.OnVideoMuted,
+            maxLines = 1,
+        )
+        Text(
+            stillWatching.countdown,
+            style = (if (tv) typography.titleLarge else typography.titleMedium).copy(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(
+            Modifier.padding(top = 12.dp).height(IntrinsicSize.Min).onFocusChanged { focusInside = it.hasFocus },
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PlezyButton(
+                T.player.stillWatching.keepWatching,
+                onClick = { onCommand(PlayerCommand.KeepWatching) },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .focusRequester(focus.stillWatching)
+                    .layoutProbe("player.stillWatching.continue"),
+                style = if (keyFocus) ButtonStyle.SECONDARY else ButtonStyle.PRIMARY,
+                icon = PlezyIcons.PlayArrow,
+                progress = stillWatching.progress,
+                grows = false,
             )
-            Text(
-                stillWatching.countdown,
-                style = (if (tv) typography.titleLarge else typography.titleMedium).copy(fontFeatureSettings = "tnum"),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            PlezyButton(
+                T.player.stillWatching.pause,
+                onClick = { onCommand(PlayerCommand.Pause) },
+                modifier = Modifier.fillMaxHeight().layoutProbe("player.stillWatching.pause"),
+                style = ButtonStyle.SECONDARY,
+                grows = false,
             )
-            Row(
-                Modifier.padding(top = 12.dp).height(IntrinsicSize.Min).onFocusChanged { focusInside = it.hasFocus },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        }
+    }
+}
+
+/**
+ * The session's question ([ChoiceState]: where to join a live programme) in [StillWatchingCard]'s card and place: its
+ * title, then its options one above the other, as their texts are long. The first has focus with a remote or keys (the
+ * player gives it), and focus shows as that card's does.
+ */
+@Composable
+internal fun ChoiceCard(choice: ChoiceState, focus: PlayerFocus, onCommand: (PlayerCommand) -> Unit, modifier: Modifier = Modifier) {
+    val typography = MaterialTheme.typography
+    var focusInside by remember { mutableStateOf(false) }
+    val focusVisible = isFocusVisible()
+    CornerCard(modifier) {
+        Text(
+            choice.title,
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = if (rememberPlayerMetrics().tv) typography.titleLarge else typography.titleMedium,
+        )
+        Column(Modifier.padding(top = 12.dp).onFocusChanged { focusInside = it.hasFocus }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            choice.options.forEachIndexed { index, option ->
                 PlezyButton(
-                    T.player.stillWatching.keepWatching,
-                    onClick = { onCommand(PlayerCommand.KeepWatching) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .focusRequester(focus.stillWatching)
-                        .layoutProbe("player.stillWatching.continue"),
-                    style = if (keyFocus) ButtonStyle.SECONDARY else ButtonStyle.PRIMARY,
-                    icon = PlezyIcons.PlayArrow,
-                    progress = stillWatching.progress,
-                    grows = false,
-                )
-                PlezyButton(
-                    T.player.stillWatching.pause,
-                    onClick = { onCommand(PlayerCommand.Pause) },
-                    modifier = Modifier.fillMaxHeight().layoutProbe("player.stillWatching.pause"),
-                    style = ButtonStyle.SECONDARY,
+                    option.label,
+                    onClick = { onCommand(option.command) },
+                    modifier = (if (index == 0) Modifier.focusRequester(focus.choice) else Modifier).layoutProbe("player.choice.$index"),
+                    style = if (index == 0 && !(focusInside && focusVisible)) ButtonStyle.PRIMARY else ButtonStyle.SECONDARY,
+                    fill = true,
                     grows = false,
                 )
             }
         }
     }
+}
+
+/** The bottom trailing corner's card, [CornerWidth] wide (TV [CornerTvWidth]), around [content]. */
+@Composable
+private fun CornerCard(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Surface(
+    modifier.width(if (rememberPlayerMetrics().tv) CornerTvWidth else CornerWidth),
+    shape = PanelShape,
+    color = PlezyColors.Surface,
+    contentColor = PlezyColors.OnVideo,
+) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
 }
 
 /**

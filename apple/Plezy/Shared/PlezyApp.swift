@@ -19,6 +19,11 @@ struct PlezyApp: App {
     /// surface can only live in one view hierarchy, so there is one window.
     @State private var launch = AppLaunch()
 
+    #if !os(macOS)
+    /// The app's phase, every window's at once: active while any window is, background once all are.
+    @Environment(\.scenePhase) private var scenePhase
+    #endif
+
     init() {
         ArtworkPipeline.setUp()
         MemoryWarnings.observe()
@@ -69,6 +74,16 @@ struct PlezyApp: App {
         #if os(iOS)
         .commands { AppCommands() }
         #endif
+        // The shared core's foreground: the app's phase from the start, not one window's, so an iPad window going to
+        // the background leaves the app in front while another is. Background is the home screen, or the app running
+        // on for audio or picture in picture; inactive is a passing overlay (Control Center, the app switcher).
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .active: launch.onForeground()
+            case .background: launch.onBackground()
+            default: break
+            }
+        }
         #endif
     }
 }
@@ -127,31 +142,21 @@ struct LaunchView: View {
         .offersExternalScreen()
         #endif
         .background(Palette.background)
-        // The shared core's foreground: the scene's phase from the start. Background is the home screen, or the app
-        // running on for audio or picture in picture; inactive is a passing overlay (Control Center, the app switcher),
-        // but on the Mac, where it counts as background. The Mac's scene stays active while another app is frontmost,
-        // so there the app's own activation decides too; the window's occlusion, reported apart, says whether it can be
-        // seen.
+        #if os(macOS)
+        // The shared core's foreground on the Mac: the window's phase, inactive counting as background, and the app's
+        // own activation, as the scene stays active while another app is frontmost; the window's occlusion, reported
+        // apart, says whether it can be seen. iPhone, iPad and Apple TV report it from the app's phase (`PlezyApp`).
         .onChange(of: scenePhase, initial: true) { _, phase in
             switch phase {
             case .active:
-                #if os(macOS)
                 frontmost = NSApp.isActive
                 if NSApp.isActive { launch.onForeground() }
-                #else
-                launch.onForeground()
-                #endif
-            case .background:
+            case .background, .inactive:
                 launch.onBackground()
-            #if os(macOS)
-            case .inactive:
-                launch.onBackground()
-            #endif
             default:
                 break
             }
         }
-        #if os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             frontmost = true
             if scenePhase == .active { launch.onForeground() }

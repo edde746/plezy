@@ -267,7 +267,7 @@ class ExploreStore internal constructor(
             // Stale rows beat an error.
             if (rows.isEmpty() && providerHubs.isEmpty()) {
                 loadState = LoadState.ERROR
-                error = firstError?.message
+                error = firstError?.let { T.errors.unableToLoad(isolate(source.displayName)) }
             } else {
                 loadState = LoadState.LOADED
             }

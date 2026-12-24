@@ -105,7 +105,7 @@ object SettingsMigrations {
 
     private fun Tx.migrateMpvConfig() {
         if (raw(AppSettings.mpvConfigText.key) != null) return
-        val entries = raw(LEGACY_MPV_CONFIG_ENTRIES)?.let(::unwrapped) ?: return
+        val entries = raw(LEGACY_MPV_CONFIG_ENTRIES)?.let(LibraryPrefs::unwrapped) ?: return
         if (entries !is JsonArray) {
             Log.w(TAG) { "the stored mpv configuration entries aren't a list: they aren't migrated" }
             return
@@ -115,7 +115,7 @@ object SettingsMigrations {
 
     private fun Tx.migrateMpvPresets() {
         val stored = raw(AppSettings.mpvConfigPresets.key) ?: return
-        val presets = unwrapped(stored) as? JsonArray ?: return
+        val presets = LibraryPrefs.unwrapped(stored) as? JsonArray ?: return
         val migrated = JsonArray(
             presets.map { preset ->
                 if (preset !is JsonObject || "text" in preset) return@map preset
@@ -144,17 +144,6 @@ object SettingsMigrations {
         val enabled = (entry["isEnabled"] as? JsonPrimitive)?.booleanOrNull ?: true
         if (key.isEmpty()) null else if (enabled) "$key=$value" else "#$key=$value"
     }.joinToString("\n")
-
-    /** [value], or the list or map a string holds as JSON (how Plezy's earlier releases stored them). */
-    private fun unwrapped(value: JsonElement): JsonElement {
-        if (value !is JsonPrimitive || !value.isString) return value
-        val inner = try {
-            settingsJson.parseToJsonElement(value.content)
-        } catch (_: SerializationException) {
-            return value
-        }
-        return if (inner is JsonArray || inner is JsonObject) inner else value
-    }
 
     private fun Tx.raw(key: String): JsonElement? {
         val json = q.deviceSettingQueries.selectByKey(key).executeAsOneOrNull() ?: return null

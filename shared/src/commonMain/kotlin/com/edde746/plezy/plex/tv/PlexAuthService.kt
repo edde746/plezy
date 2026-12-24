@@ -31,8 +31,8 @@ import kotlin.time.Duration.Companion.seconds
 /** A plex.tv sign-in PIN: [id] to poll, [code] for the auth URL. */
 data class PlexPin(val id: Int, val code: String)
 
-/** plex.tv listed servers but none of them parsed; [invalidServers] are the rejected entries, for diagnosis. */
-class PlexServerParsingException(message: String, val invalidServers: List<JsonObject>) : Exception(message)
+/** plex.tv listed servers but none of them parsed. */
+class PlexServerParsingException(message: String) : Exception(message)
 
 /**
  * plex.tv's account API (v2): PIN sign-in, token checks, the account's servers and Home users, Home user switches and
@@ -151,24 +151,28 @@ class PlexAuthService(
 
     /**
      * The account's servers (`/resources`, `provides == "server"`). A server that doesn't parse is skipped; when every
-     * listed server is malformed, [PlexServerParsingException]. No servers at all is an empty list.
+     * listed server is malformed, [PlexServerParsingException]. No servers at all is an empty list; the product and
+     * role of each device plex.tv listed instead are logged.
      */
     suspend fun fetchServers(authToken: String): List<PlexServer> {
         val response = getClientsApi("/resources?includeHttps=1&includeRelay=1&includeIPv6=1", authToken)
         throwIfHttpError(response)
         val resources = response.data as? JsonArray ?: throw IllegalStateException("Plex resources response is not a list")
         val servers = mutableListOf<PlexServer>()
-        val invalid = mutableListOf<JsonObject>()
-        for (resource in resources.filterIsInstance<JsonObject>().filter { it["provides"].stringOrNull() == "server" }) {
+        val devices = resources.filterIsInstance<JsonObject>()
+        val listed = devices.filter { it["provides"].stringOrNull() == "server" }
+        if (listed.isEmpty() && devices.isNotEmpty()) {
+            Log.w(TAG) { "plex.tv listed no server: ${devices.joinToString { "${it["product"].stringOrNull()} (${it["provides"].stringOrNull()})" }}" }
+        }
+        for (resource in listed) {
             try {
                 servers += PlexServer.fromJson(resource)
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, e) { "Skipping a malformed Plex server" }
-                invalid += resource
             }
         }
-        if (servers.isEmpty() && invalid.isNotEmpty()) {
-            throw PlexServerParsingException("No valid servers found. All ${invalid.size} server(s) have malformed data.", invalid)
+        if (servers.isEmpty() && listed.isNotEmpty()) {
+            throw PlexServerParsingException("No valid servers found. All ${listed.size} server(s) have malformed data.")
         }
         return servers
     }

@@ -35,9 +35,9 @@ internal class AppearancePage(
             listOf(
                 AppSettings.themeMode, AppSettings.customThemePalette, AppSettings.visualEffects, AppSettings.viewMode,
                 AppSettings.libraryDensity, AppSettings.gridSpacing, AppSettings.episodePosterMode, AppSettings.showEpisodeNumberOnCards,
-                AppSettings.showSeasonPostersOnTabs, AppSettings.hideSpoilers, AppSettings.showWatchedIndicators, AppSettings.tvFullCardLayout,
-                AppSettings.focusGlow, AppSettings.continueWatchingAction,
-                AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showServerNameOnHubs, AppSettings.showExploreTab,
+                AppSettings.showSeasonPostersOnTabs, AppSettings.hideSpoilers, AppSettings.showWatchedIndicators, AppSettings.focusGlow,
+                AppSettings.continueWatchingAction, AppSettings.episodeAction, AppSettings.useGlobalHubs, AppSettings.showServerNameOnHubs,
+                AppSettings.showExploreTab,
                 AppSettings.alwaysKeepSidebarOpen, AppSettings.groupLibrariesByServer, AppSettings.showNavBarLabels,
                 AppSettings.showUnwatchedCount, AppSettings.liveTvDefaultFavorites,
             ),
@@ -103,7 +103,6 @@ internal class AppearancePage(
             if (tv) null else rows.toggle(SHOW_SEASON_POSTERS, AppSettings.showSeasonPostersOnTabs, T.settings.showSeasonPostersOnTabs, T.settings.showSeasonPostersOnTabsDescription, SettingIcon.IMAGE),
             rows.toggle(HIDE_SPOILERS, AppSettings.hideSpoilers, T.settings.hideSpoilers, T.settings.hideSpoilersDescription, SettingIcon.VISIBILITY_OFF),
             rows.toggle(SHOW_WATCHED_INDICATORS, AppSettings.showWatchedIndicators, T.settings.showWatchedIndicators, T.settings.showWatchedIndicatorsDescription, SettingIcon.CHECK),
-            if (tv) rows.toggle(TV_FULL_CARDS, AppSettings.tvFullCardLayout, T.settings.tvFullCardLayout, T.settings.tvFullCardLayoutDescription, SettingIcon.GRID) else null,
         )
         val home = listOfNotNull(
             rows.choice(
@@ -151,7 +150,6 @@ internal class AppearancePage(
         const val SHOW_SEASON_POSTERS = "show_season_posters_on_tabs"
         const val HIDE_SPOILERS = "hide_spoilers"
         const val SHOW_WATCHED_INDICATORS = "show_watched_indicators"
-        const val TV_FULL_CARDS = "tv_full_card_layout"
         const val CONTINUE_WATCHING_ACTION = "continue_watching_action"
         const val EPISODE_ACTION = "episode_action"
         const val USE_GLOBAL_HUBS = "use_global_hubs"

@@ -373,15 +373,26 @@ val licenseTestCompilation = kotlin.jvm().compilations.create("licenseTest") {
         implementation(libs.kotlinx.serialization.json)
     }
 }
-val mpvArtefacts = configurations.dependencyScope("mpvArtefacts")
-val mpvAar = configurations.resolvable("mpvAar") { extendsFrom(mpvArtefacts.get()) }
+// mpv-android's AAR at the version mpv-engine-android depends on, the one the Android app ships.
+val mpvEngine = configurations.dependencyScope("mpvEngine")
+val mpvEngineRuntime = configurations.resolvable("mpvEngineRuntime") {
+    extendsFrom(mpvEngine.get())
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(TargetJvmEnvironment.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(TargetJvmEnvironment.ANDROID))
+    }
+}
+val mpvAar = mpvEngineRuntime.map { runtime ->
+    runtime.incoming.artifactView { componentFilter { it is ModuleComponentIdentifier && it.module == "mpv-android" } }.files
+}
 val mpvNatives = configurations.dependencyScope("mpvNatives")
 val mpvNativesPath = configurations.resolvable("mpvNativesPath") {
     extendsFrom(mpvNatives.get())
     attributes { attribute(Usage.USAGE_ATTRIBUTE, objects.named("plezy-mpv-natives")) }
 }
 dependencies {
-    add(mpvArtefacts.name, "dev.edde746:mpv-android:${libs.versions.edde746.mpv.get()}@aar")
+    add(mpvEngine.name, libs.edde746.mpv.engine.android)
     add(mpvNatives.name, project(":app-desktop"))
 }
 val licenseTest = tasks.register<Test>("licenseTest") {

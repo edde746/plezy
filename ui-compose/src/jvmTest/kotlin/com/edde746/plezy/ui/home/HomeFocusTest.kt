@@ -1,11 +1,15 @@
 package com.edde746.plezy.ui.home
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -14,14 +18,17 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaKind
@@ -51,6 +58,7 @@ import coil3.SingletonImageLoader
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * TV Home under the remote: focus goes to the first shelf's first card once content is there (also from a shortcut the
@@ -58,15 +66,16 @@ import kotlin.test.assertEquals
  * Watching that lands first, stays on the navigation a key took it to, waits while a root route covers Home, moves
  * between the shortcuts and the first hub (through a failed server's Retry when it shows), reaches View All as the
  * row's last card, comes back to the card whose menu
- * closes after an action, follows its card as Continue Watching refreshes under it, and the backdrop follows the card
+ * closes after an action, or to the one in its place once a refresh took it, follows its card as Continue Watching refreshes under it, and the backdrop follows the card
  * focus rests on, in its latest copy, turning through its backgrounds, giving way to the first shelf's first card once
  * that item is gone.
  */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalTestApi::class)
 class HomeFocusTest {
     private var load by mutableStateOf(LoadState.CONTENT)
     private var continueWatching by mutableStateOf<HubUi?>(null)
     private var recent by mutableStateOf(hub("recent", "Recently Added", "Alpha", "Bravo", "Charlie"))
+    private var extraHubs by mutableStateOf<List<HubUi>>(emptyList())
     private var menuFor by mutableStateOf<String?>(null)
     private var failedServers by mutableStateOf<String?>(null)
     private var retries = 0
@@ -239,13 +248,87 @@ class HomeFocusTest {
         recent = recent.copy(items = recent.items.map { if (it.title == "Bravo") it.copy(watched = true) else it })
         mainClock.advanceTimeByFrame()
         mainClock.advanceTimeByFrame()
-        onNodeWithText(MARK_WATCHED).assertExists()
-        // The screen under an open overlay is hidden from the merged tree.
+        // Still drawn, out of the merged tree as it slides away.
+        onNodeWithText(MARK_WATCHED, useUnmergedTree = true).assertExists()
         onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
 
         mainClock.autoAdvance = true
         onNodeWithText(MARK_WATCHED).assertDoesNotExist()
         onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
+    }
+
+    /**
+     * A refresh that takes a card off its shelf while its menu is open (after one that kept it, and before one that takes
+     * the card after it too): the closed menu gives focus to the card now in its place, the last one at the shelf's
+     * end, where it stays as Home refreshes again.
+     */
+    @Test
+    fun aMenuClosingOverACardARefreshTookGivesFocusToTheCardInItsPlace() = runComposeUiTest {
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Resume")
+        recent = hub("recent", "Recently Added", "Alpha", "Bravo", "Charlie", "Delta", "Echo")
+        home()
+        repeat(2) { key(Key.DirectionDown) }
+        key(Key.DirectionRight)
+        onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
+
+        refreshUnderTheMenuOf(
+            "Bravo",
+            listOf("Alpha", "Bravo", "Charlie", "Delta", "Echo", "New"),
+            listOf("Alpha", "Charlie", "Delta", "Echo"),
+            listOf("Alpha", "Delta", "Echo"),
+        )
+        onNode(card("Delta")).assertIsFocused()
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Next", "Resume")
+        waitForIdle()
+        onNode(card("Delta")).assertIsFocused()
+
+        key(Key.DirectionRight)
+        refreshUnderTheMenuOf("Echo", listOf("Alpha", "Delta"))
+        onNode(card("Delta")).assertIsFocused()
+    }
+
+    /** The refresh landing as the menu closes: focus goes to the card in the gone one's place, never by Home's first card. */
+    @Test
+    fun aRefreshTakingACardAsItsMenuClosesNeverPutsFocusOnTheFirstCard() = runComposeUiTest {
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Resume")
+        home()
+        repeat(2) { key(Key.DirectionDown) }
+        key(Key.DirectionRight)
+        menuFor = "Bravo"
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+
+        mainClock.autoAdvance = false
+        menuFor = null
+        recent = hub("recent", "Recently Added", "Alpha", "Charlie")
+        repeat(30) {
+            mainClock.advanceTimeByFrame()
+            onNode(card("Resume"), useUnmergedTree = true).assertIsNotFocused()
+        }
+        onNode(card("Charlie"), useUnmergedTree = true).assertIsFocused()
+    }
+
+    /** A refresh that takes a card's whole shelf while its menu is open: focus goes to the next shelf, else the one before. */
+    @Test
+    fun aMenuClosingOverAShelfARefreshTookGivesFocusToTheNearestShelf() = runComposeUiTest {
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Resume")
+        extraHubs = listOf(hub("h2", "Popular", "Delta"), hub("h3", "More", "Echo"))
+        home()
+        repeat(3) { key(Key.DirectionDown) }
+        onNode(card("Delta")).assertIsFocused()
+
+        menuFor = "Delta"
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+        extraHubs = extraHubs.drop(1)
+        waitForIdle()
+        menuFor = null
+        onNode(card("Echo")).assertIsFocused()
+
+        menuFor = "Echo"
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+        extraHubs = emptyList()
+        waitForIdle()
+        menuFor = null
+        onNode(card("Alpha")).assertIsFocused()
     }
 
     /**
@@ -397,6 +480,62 @@ class HomeFocusTest {
         assertBackdrop("Bravo")
     }
 
+    /**
+     * Scrolling down to lower hubs and back up to Continue Watching restores its heading whole (unclipped) at the top
+     * instead of stopping as soon as the focused card clears the viewport's top edge.
+     */
+    @Test
+    fun scrollingDownAndBackUpShowsTheFirstHeadingWhole() = runComposeUiTest {
+        val tvPivot = object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                offset - minOf(containerSize * 0.3f, containerSize - size)
+        }
+        continueWatching = HubUi(
+            id = CONTINUE_WATCHING,
+            title = "Continue Watching",
+            items = listOf(movieCard("Resume").copy(caption = "S2:04 · The B-Day")),
+            shape = CardShape.WIDE,
+        )
+        extraHubs = listOf(hub("h2", "Popular", "Delta"), hub("h3", "More", "Echo"))
+        home(bringIntoView = tvPivot)
+        onNode(card("Resume")).assertIsFocused()
+        val initialTop = onNodeWithText("Continue Watching").getBoundsInRoot().top
+        assertTrue(initialTop >= 24.dp, "expected initial heading top >= 24.dp, was $initialTop")
+
+        // Down to shortcuts: Continue Watching stays put.
+        key(Key.DirectionDown)
+        onNodeWithText(LIVE_TV).assertIsFocused()
+        assertEquals(initialTop.value, onNodeWithText("Continue Watching").getBoundsInRoot().top.value, 1f)
+
+        // Down to hubs so the list scrolls down.
+        key(Key.DirectionDown)
+        onNode(card("Alpha")).assertIsFocused()
+        key(Key.DirectionDown)
+        onNode(card("Delta")).assertIsFocused()
+
+        // Up all the way back to Continue Watching: heading must be back at its unclipped top position.
+        key(Key.DirectionUp)
+        onNode(card("Alpha")).assertIsFocused()
+        key(Key.DirectionUp)
+        onNodeWithText(LIVE_TV).assertIsFocused()
+        key(Key.DirectionUp)
+        onNode(card("Resume")).assertIsFocused()
+        val restoredTop = onNodeWithText("Continue Watching").getBoundsInRoot().top
+        assertTrue(restoredTop >= initialTop - 1.dp, "expected heading restored to >= ${initialTop - 1.dp}, was $restoredTop")
+    }
+
+    /** The focused card [title]'s long press opens its menu, [recent] takes each of [shelves] in turn, and the menu closes. */
+    private fun ComposeUiTest.refreshUnderTheMenuOf(title: String, vararg shelves: List<String>) {
+        onNode(card(title), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnLongClick)
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+        for (titles in shelves) {
+            recent = hub("recent", "Recently Added", *titles.toTypedArray())
+            waitForIdle()
+        }
+        menuFor = null
+        waitForIdle()
+    }
+
     private fun ComposeUiTest.assertBackdrop(title: String) =
         onNodeWithTag("home.backdrop").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "https://art.test/$title.jpg"))
 
@@ -409,13 +548,16 @@ class HomeFocusTest {
      * TV Home over [continueWatching] and [recent] with two shortcuts, and the menu of the card [menuFor] while open, on
      * a platform without reduced motion.
      */
-    private fun ComposeUiTest.home() = setContent {
-        CompositionLocalProvider(LocalPlezyPlatform provides TestPlatform(FormFactor.TV)) {
+    private fun ComposeUiTest.home(bringIntoView: BringIntoViewSpec? = null) = setContent {
+        CompositionLocalProvider(
+            LocalPlezyPlatform provides TestPlatform(FormFactor.TV),
+            LocalBringIntoViewSpec provides (bringIntoView ?: LocalBringIntoViewSpec.current),
+        ) {
             TvFrame(onView = { onView }) {
                 val state = HomeUiState(
                     load = load,
                     continueWatching = continueWatching.takeIf { load == LoadState.CONTENT },
-                    hubs = if (load == LoadState.CONTENT) listOf(recent) else emptyList(),
+                    hubs = if (load == LoadState.CONTENT) listOf(recent) + extraHubs else emptyList(),
                     hubsLoading = false,
                     error = null,
                     failedServers = failedServers.takeIf { load == LoadState.CONTENT },

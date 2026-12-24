@@ -3,38 +3,12 @@ package com.edde746.plezy.model
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 // The persisted JSON of items and their parts: offline caches and download rows store it, and rows written by earlier
 // app versions must keep reading. `backend` carries the server kind; null fields are omitted; Plex-only fields are
 // written for Plex items only.
-
-private fun JsonObjectBuilder.putIfNotNull(key: String, value: String?) {
-    if (value != null) put(key, value)
-}
-
-private fun JsonObjectBuilder.putIfNotNull(key: String, value: Number?) {
-    if (value != null) put(key, value)
-}
-
-private fun JsonObjectBuilder.putIfNotNull(key: String, value: Boolean?) {
-    if (value != null) put(key, value)
-}
-
-private fun JsonObjectBuilder.putIfNotNull(key: String, value: JsonElement?) {
-    if (value != null) put(key, value)
-}
-
-private fun JsonObjectBuilder.putStrings(key: String, values: List<String>?) {
-    if (values != null) put(key, JsonArray(values.map { JsonPrimitive(it) }))
-}
-
-private fun <T> JsonObjectBuilder.putObjects(key: String, values: List<T>?, toJson: (T) -> JsonObject) {
-    if (values != null) put(key, JsonArray(values.map(toJson)))
-}
 
 private fun <T> objectsOrNull(raw: JsonElement?, fromJson: (JsonObject) -> T?): List<T>? =
     (raw as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(fromJson) }
@@ -51,45 +25,45 @@ fun MediaItem.toJson(): JsonObject {
         put("backend", backend.id)
         put("id", id)
         put("kind", kind.id)
-        putIfNotNull("guid", guid)
-        putIfNotNull("title", title)
-        putIfNotNull("titleSort", titleSort)
-        putIfNotNull("summary", summary)
-        putIfNotNull("tagline", tagline)
-        putIfNotNull("originalTitle", originalTitle)
-        if (plex) putIfNotNull("editionTitle", editionTitle)
-        putIfNotNull("studio", studio)
-        putIfNotNull("year", year)
-        putIfNotNull("originallyAvailableAt", originallyAvailableAt)
-        putIfNotNull("contentRating", contentRating)
-        putIfNotNull("parentId", parentId)
-        putIfNotNull("parentTitle", parentTitle)
-        putIfNotNull("parentThumbPath", parentThumbPath)
-        putIfNotNull("parentIndex", parentIndex)
-        putIfNotNull("index", index)
-        putIfNotNull("grandparentId", grandparentId)
-        putIfNotNull("grandparentTitle", grandparentTitle)
-        putIfNotNull("grandparentThumbPath", grandparentThumbPath)
-        putIfNotNull("grandparentArtPath", grandparentArtPath)
+        putOpt("guid", guid)
+        putOpt("title", title)
+        putOpt("titleSort", titleSort)
+        putOpt("summary", summary)
+        putOpt("tagline", tagline)
+        putOpt("originalTitle", originalTitle)
+        if (plex) putOpt("editionTitle", editionTitle)
+        putOpt("studio", studio)
+        putOpt("year", year)
+        putOpt("originallyAvailableAt", originallyAvailableAt)
+        putOpt("contentRating", contentRating)
+        putOpt("parentId", parentId)
+        putOpt("parentTitle", parentTitle)
+        putOpt("parentThumbPath", parentThumbPath)
+        putOpt("parentIndex", parentIndex)
+        putOpt("index", index)
+        putOpt("grandparentId", grandparentId)
+        putOpt("grandparentTitle", grandparentTitle)
+        putOpt("grandparentThumbPath", grandparentThumbPath)
+        putOpt("grandparentArtPath", grandparentArtPath)
         putStrings("grandparentBackdropPaths", grandparentBackdropPaths)
-        putIfNotNull("thumbPath", thumbPath)
-        putIfNotNull("artPath", artPath)
+        putOpt("thumbPath", thumbPath)
+        putOpt("artPath", artPath)
         putStrings("backdropPaths", backdropPaths)
-        putIfNotNull("clearLogoPath", clearLogoPath)
-        putIfNotNull("backgroundSquarePath", backgroundSquarePath)
-        putIfNotNull("durationMs", durationMs)
-        putIfNotNull("viewOffsetMs", viewOffsetMs)
-        putIfNotNull("viewCount", viewCount)
-        putIfNotNull("lastViewedAt", lastViewedAt)
-        putIfNotNull("leafCount", leafCount)
-        putIfNotNull("viewedLeafCount", viewedLeafCount)
-        putIfNotNull("childCount", childCount)
-        putIfNotNull("addedAt", addedAt)
-        putIfNotNull("updatedAt", updatedAt)
-        putIfNotNull("rating", rating)
-        putIfNotNull("userRating", userRating)
+        putOpt("clearLogoPath", clearLogoPath)
+        putOpt("backgroundSquarePath", backgroundSquarePath)
+        putOpt("durationMs", durationMs)
+        putOpt("viewOffsetMs", viewOffsetMs)
+        putOpt("viewCount", viewCount)
+        putOpt("lastViewedAt", lastViewedAt)
+        putOpt("leafCount", leafCount)
+        putOpt("viewedLeafCount", viewedLeafCount)
+        putOpt("childCount", childCount)
+        putOpt("addedAt", addedAt)
+        putOpt("updatedAt", updatedAt)
+        putOpt("rating", rating)
+        putOpt("userRating", userRating)
         putObjects("ratings", ratings) { it.toJson() }
-        putIfNotNull("isFavorite", isFavorite)
+        putOpt("isFavorite", isFavorite)
         putStrings("genres", genres)
         putStrings("directors", directors)
         putStrings("writers", writers)
@@ -101,22 +75,22 @@ fun MediaItem.toJson(): JsonObject {
         putStrings("moods", moods)
         putObjects("roles", roles) { it.toJson() }
         putObjects("mediaVersions", mediaVersions) { it.toJson() }
-        putIfNotNull("libraryId", libraryId)
-        putIfNotNull("libraryTitle", libraryTitle)
+        putOpt("libraryId", libraryId)
+        putOpt("libraryTitle", libraryTitle)
         if (plex) {
-            putIfNotNull("trailerKey", trailerKey)
+            putOpt("trailerKey", trailerKey)
             // Plex's playlist entry id is numeric on the wire.
             val numericPlaylistItemId = playlistItemId?.toLongOrNull()
-            if (numericPlaylistItemId != null) put("playlistItemId", numericPlaylistItemId) else putIfNotNull("playlistItemId", playlistItemId)
-            putIfNotNull("playQueueItemId", playQueueItemId)
-            putIfNotNull("subtype", subtype)
+            if (numericPlaylistItemId != null) put("playlistItemId", numericPlaylistItemId) else putOpt("playlistItemId", playlistItemId)
+            putOpt("playQueueItemId", playQueueItemId)
+            putOpt("subtype", subtype)
         } else {
-            putIfNotNull("playlistItemId", playlistItemId)
+            putOpt("playlistItemId", playlistItemId)
         }
-        putIfNotNull("serverId", serverId)
-        putIfNotNull("serverName", serverName)
-        putIfNotNull("backendFolderKey", backendFolderKey)
-        putIfNotNull("raw", raw)
+        putOpt("serverId", serverId)
+        putOpt("serverName", serverName)
+        putOpt("backendFolderKey", backendFolderKey)
+        putOpt("raw", raw)
     }
 }
 
@@ -136,14 +110,14 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         originalTitle = json.string("originalTitle"),
         editionTitle = if (plex) json.string("editionTitle") else null,
         studio = json.string("studio"),
-        year = flexibleInt(json["year"]),
+        year = json["year"].flexibleInt(),
         originallyAvailableAt = json.string("originallyAvailableAt"),
         contentRating = json.string("contentRating"),
         parentId = json.string("parentId"),
         parentTitle = json.string("parentTitle"),
         parentThumbPath = json.string("parentThumbPath"),
-        parentIndex = flexibleInt(json["parentIndex"]),
-        index = flexibleInt(json["index"]),
+        parentIndex = json["parentIndex"].flexibleInt(),
+        index = json["index"].flexibleInt(),
         grandparentId = json.string("grandparentId"),
         grandparentTitle = json.string("grandparentTitle"),
         grandparentThumbPath = json.string("grandparentThumbPath"),
@@ -154,17 +128,17 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         backdropPaths = json.strings("backdropPaths"),
         clearLogoPath = json.string("clearLogoPath"),
         backgroundSquarePath = json.string("backgroundSquarePath"),
-        durationMs = flexibleLong(json["durationMs"]),
-        viewOffsetMs = flexibleLong(json["viewOffsetMs"]),
-        viewCount = flexibleInt(json["viewCount"]),
-        lastViewedAt = flexibleLong(json["lastViewedAt"]),
-        leafCount = flexibleInt(json["leafCount"]),
-        viewedLeafCount = flexibleInt(json["viewedLeafCount"]),
-        childCount = flexibleInt(json["childCount"]),
-        addedAt = flexibleLong(json["addedAt"]),
-        updatedAt = flexibleLong(json["updatedAt"]),
-        rating = flexibleDouble(json["rating"]),
-        userRating = flexibleDouble(json["userRating"]),
+        durationMs = json["durationMs"].flexibleLong(),
+        viewOffsetMs = json["viewOffsetMs"].flexibleLong(),
+        viewCount = json["viewCount"].flexibleInt(),
+        lastViewedAt = json["lastViewedAt"].flexibleLong(),
+        leafCount = json["leafCount"].flexibleInt(),
+        viewedLeafCount = json["viewedLeafCount"].flexibleInt(),
+        childCount = json["childCount"].flexibleInt(),
+        addedAt = json["addedAt"].flexibleLong(),
+        updatedAt = json["updatedAt"].flexibleLong(),
+        rating = json["rating"].flexibleDouble(),
+        userRating = json["userRating"].flexibleDouble(),
         ratings = objectsOrNull(json["ratings"]) { MediaRatingSource.fromJson(it) },
         isFavorite = json["isFavorite"].asBooleanOrNull,
         genres = json.stringifiedStrings("genres"),
@@ -181,8 +155,8 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         libraryId = json.string("libraryId"),
         libraryTitle = json.string("libraryTitle"),
         trailerKey = if (plex) json.string("trailerKey") else null,
-        playlistItemId = if (plex) flexibleLong(json["playlistItemId"])?.toString() else json.string("playlistItemId"),
-        playQueueItemId = if (plex) flexibleInt(json["playQueueItemId"]) else null,
+        playlistItemId = if (plex) json["playlistItemId"].flexibleLong()?.toString() else json.string("playlistItemId"),
+        playQueueItemId = if (plex) json["playQueueItemId"].flexibleInt() else null,
         subtype = if (plex) json.string("subtype") else null,
         serverId = json.string("serverId"),
         serverName = json.string("serverName"),
@@ -193,23 +167,23 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
 
 fun MediaVersion.toJson(): JsonObject = buildJsonObject {
     put("id", id)
-    putIfNotNull("width", width)
-    putIfNotNull("height", height)
-    putIfNotNull("videoResolution", videoResolution)
-    putIfNotNull("videoCodec", videoCodec)
-    putIfNotNull("bitrate", bitrate)
-    putIfNotNull("container", container)
+    putOpt("width", width)
+    putOpt("height", height)
+    putOpt("videoResolution", videoResolution)
+    putOpt("videoCodec", videoCodec)
+    putOpt("bitrate", bitrate)
+    putOpt("container", container)
     put("parts", JsonArray(parts.map { it.toJson() }))
-    putIfNotNull("name", name)
+    putOpt("name", name)
 }
 
 fun MediaVersion.Companion.fromJson(json: JsonObject): MediaVersion = MediaVersion(
     id = stringOrEmpty(json["id"]),
-    width = flexibleInt(json["width"]),
-    height = flexibleInt(json["height"]),
+    width = json["width"].flexibleInt(),
+    height = json["height"].flexibleInt(),
     videoResolution = json.string("videoResolution"),
     videoCodec = json.string("videoCodec"),
-    bitrate = flexibleInt(json["bitrate"]),
+    bitrate = json["bitrate"].flexibleInt(),
     container = json.string("container"),
     parts = objectsOrNull(json["parts"]) { MediaPart.fromJson(it) }.orEmpty(),
     name = json.string("name"),
@@ -218,31 +192,31 @@ fun MediaVersion.Companion.fromJson(json: JsonObject): MediaVersion = MediaVersi
 /** Streams are not persisted. */
 fun MediaPart.toJson(): JsonObject = buildJsonObject {
     put("id", id)
-    putIfNotNull("streamPath", streamPath)
-    putIfNotNull("file", file)
-    putIfNotNull("sizeBytes", sizeBytes)
-    putIfNotNull("container", container)
-    putIfNotNull("durationMs", durationMs)
-    putIfNotNull("accessible", accessible)
-    putIfNotNull("exists", exists)
+    putOpt("streamPath", streamPath)
+    putOpt("file", file)
+    putOpt("sizeBytes", sizeBytes)
+    putOpt("container", container)
+    putOpt("durationMs", durationMs)
+    putOpt("accessible", accessible)
+    putOpt("exists", exists)
 }
 
 fun MediaPart.Companion.fromJson(json: JsonObject): MediaPart = MediaPart(
     id = stringOrEmpty(json["id"]),
     streamPath = json.string("streamPath"),
     file = json.string("file"),
-    sizeBytes = flexibleLong(json["sizeBytes"]),
+    sizeBytes = json["sizeBytes"].flexibleLong(),
     container = json.string("container"),
-    durationMs = flexibleLong(json["durationMs"]),
+    durationMs = json["durationMs"].flexibleLong(),
     accessible = json["accessible"].asBooleanOrNull,
     exists = json["exists"].asBooleanOrNull,
 )
 
 fun MediaRole.toJson(): JsonObject = buildJsonObject {
-    putIfNotNull("id", id)
+    putOpt("id", id)
     put("tag", tag)
-    putIfNotNull("role", role)
-    putIfNotNull("thumbPath", thumbPath)
+    putOpt("role", role)
+    putOpt("thumbPath", thumbPath)
 }
 
 fun MediaRole.Companion.fromJson(json: JsonObject): MediaRole = MediaRole(
@@ -256,14 +230,14 @@ fun MediaRole.Companion.fromJson(json: JsonObject): MediaRole = MediaRole(
 fun MediaRatingSource.toJson(): JsonObject = buildJsonObject {
     put("source", source)
     put("value", value)
-    putIfNotNull("votes", votes)
+    putOpt("votes", votes)
 }
 
 /** Null without a string `source` and a numeric `value`. */
 fun MediaRatingSource.Companion.fromJson(json: JsonObject): MediaRatingSource? {
     val source = json.string("source") ?: return null
-    val value = json["value"].takeIf { it.asStringOrNull == null }?.let(::flexibleDouble) ?: return null
-    val votes = json["votes"].takeIf { it.asStringOrNull == null }?.let(::flexibleInt)
+    val value = json["value"].takeIf { it.asStringOrNull == null }.flexibleDouble() ?: return null
+    val votes = json["votes"].takeIf { it.asStringOrNull == null }.flexibleInt()
     return MediaRatingSource(source, value, votes)
 }
 
@@ -287,7 +261,7 @@ fun MediaFilter.Companion.fromJson(json: JsonObject): MediaFilter = MediaFilter(
 fun MediaFilterValue.toJson(): JsonObject = buildJsonObject {
     put("key", key)
     put("title", title)
-    putIfNotNull("type", type)
+    putOpt("type", type)
 }
 
 fun MediaFilterValue.Companion.fromJson(json: JsonObject): MediaFilterValue = MediaFilterValue(

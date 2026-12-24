@@ -213,7 +213,7 @@ private fun isVersionOne(element: JsonElement?): Boolean =
     element is JsonPrimitive && !element.isString && dartNumber(element).let { it == 1L || it == 1.0 }
 
 private suspend fun sha256Hex(value: String): String =
-    cryptoProvider.get(SHA256).hasher().hash(value.encodeToByteArray()).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+    cryptoProvider.get(SHA256).hasher().hash(value.encodeToByteArray()).toHexString()
 
 /** UTF-8 size of the recovery keys as the earlier releases measured it: the JSON object of them, sorted by key. */
 internal fun recoveryImageSize(prefs: EarlierReleasePrefs): Int {

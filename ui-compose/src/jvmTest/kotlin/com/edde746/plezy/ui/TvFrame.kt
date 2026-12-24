@@ -42,11 +42,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 @Composable
 internal fun TvFrame(back: DirectNavigationEventInput? = null, onView: () -> Boolean = { true }, content: @Composable () -> Unit) {
     val dispatcher = remember { NavigationEventDispatcher().also { dispatcher -> back?.let(dispatcher::addInput) } }
-    val owner = remember {
-        object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher
-        }
-    }
+    val owner = remember { backOwner(dispatcher) }
     CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
         PlezyTheme {
             Box(Modifier.size(960.dp, 540.dp)) {
@@ -77,3 +73,8 @@ internal fun movieCard(id: String, title: String = id) =
 
 /** The card titled [title]. */
 internal fun card(title: String): SemanticsMatcher = hasContentDescription(title)
+
+/** A window whose system Back comes to [dispatcher]. */
+internal fun backOwner(dispatcher: NavigationEventDispatcher = NavigationEventDispatcher()) = object : NavigationEventDispatcherOwner {
+    override val navigationEventDispatcher = dispatcher
+}

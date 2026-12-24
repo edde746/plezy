@@ -1,6 +1,8 @@
 package com.edde746.plezy.profiles
 
 import com.edde746.plezy.backend.Connection
+import com.edde746.plezy.data.connections.ConnectionChangedException
+import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.model.BackendKind
@@ -16,3 +18,20 @@ fun StoredConnection.mediaBrowser(): JellyfinConnection? =
 
 /** [this] as a row to store. */
 fun Connection.stored(): StoredConnection = StoredConnection(id, kind, toConfigJson(), createdAt, lastAuthenticatedAt)
+
+/**
+ * Stores what a client learned of its connection as [connection], where the row still is what the client was made from
+ * ([expected]'s sign-in and addresses). False, with nothing stored, when it was removed, edited or signed in again.
+ */
+suspend fun ConnectionStore.updateMediaBrowser(connection: JellyfinConnection, expected: JellyfinConnection): Boolean {
+    val row = get(expected.id) ?: return false
+    val stored = row.mediaBrowser()
+    if (stored == null || !stored.connectsLike(expected)) return false
+    if (stored == connection) return true
+    return try {
+        upsert(connection.stored(), expected = row)
+        true
+    } catch (_: ConnectionChangedException) {
+        false
+    }
+}

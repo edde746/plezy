@@ -1,14 +1,6 @@
 import SwiftUI
 import PlezyKit
 
-#if os(macOS) || os(tvOS)
-import Combine
-#endif
-
-#if os(macOS)
-import Carbon.HIToolbox
-#endif
-
 /// Where focus goes in the player. tvOS moves it as the Compose TV player does (`PlayerFocus.target`); iOS and macOS
 /// leave focus to the user (a Mac's keyboard keeps its focus on the video, whose keys go to the store, until Tab takes it
 /// to the timeline and the buttons; iOS takes a hardware keyboard's keys without focus, `HardwareKeys`).
@@ -34,11 +26,11 @@ enum PlayerFocus: Hashable {
     case delayDecrease
     /// The custom speed's − (`PlayerMenu.customSpeed`).
     case speedDecrease
-    /// The subtitle menu's More subtitles row.
-    case moreSubtitles
     /// The Options menu's row of an option.
     case option(PlayerOptionId)
     case stillWatching
+    /// The session's question's options, by index (`PlayerChoiceCard`): the first takes focus.
+    case choice(Int)
     /// The prompt button (skip, up next).
     case prompt
     /// The error's buttons (`ErrorState.buttons`), by what each does: the primary one takes focus.
@@ -49,19 +41,18 @@ enum PlayerFocus: Hashable {
     /// The focus a change of the player's layers calls for, or nil to leave it where it is: the error's primary
     /// action; when the panel opens, the open menu's selected entry (the current chapter or queue entry on their tabs,
     /// the first option's row for the options), the delay's decrease button when a
-    /// delay opens in it, a page's selected entry when it opens (an option's choices, More subtitles' languages, a
-    /// language's subtitles) and the row that opened it when Back leaves it; nothing as another tab of the panel takes
-    /// its place while focus is on the tabs (moving along them switches it); a watch-together room's Play as it comes
-    /// up; still watching's Continue and the prompt button when they come up (the prompt button by itself, not as it
-    /// comes back with the controls past its own seconds, and not in the middle of a scrub, whose left and right the
-    /// timeline takes); the timeline when a scrub starts; when the panel closes (Menu, a pick, its own close) what
-    /// opened it (`opener`, from `panelOpener`; a menu button only while it is among `menuButtons`), as AVKit's menus
-    /// give focus back to their button; and the timeline (live: play/pause in its place, `home`) when the controls come
-    /// up, the prompt button with them or not, when a tab of the panel opened from it (Down) closes, when the error
-    /// goes, when the first frame shows, when the playback turns live or back under the controls and when the episode
-    /// button that has focus (`focused`) turns off, Previous on a series' first episode, where tvOS would leave focus on
-    /// the dimmed button until the controls go; the card or the prompt button while the controls are down, else the
-    /// video.
+    /// delay opens in it, a page's selected entry when it opens (an option's choices) and the row that opened it when
+    /// Back leaves it; nothing as another tab of the panel takes its place while focus is on the tabs (moving along
+    /// them switches it); a watch-together room's Play as it comes up; still watching's Continue and the prompt button
+    /// when they come up (the prompt button by itself, not as it comes back with the controls past its own seconds, and
+    /// not in the middle of a scrub, whose left and right the timeline takes); the timeline when a scrub starts; when
+    /// the panel closes (Menu, a pick, its own close) what opened it (`opener`, from `panelOpener`; a menu button only
+    /// while it is among `menuButtons`), as AVKit's menus give focus back to their button; and the timeline (live:
+    /// play/pause in its place, `home`) when the controls come up, the prompt button with them or not, when a tab of
+    /// the panel opened from it (Down) closes, when the error goes, when the first frame shows, when the playback turns
+    /// live or back under the controls and when the episode button that has focus (`focused`) turns off, Previous on a
+    /// series' first episode, where tvOS would leave focus on the dimmed button until the controls go; the card or the
+    /// prompt button while the controls are down, else the video.
     static func target(
         from old: PlayerFocusContext,
         to new: PlayerFocusContext,
@@ -79,7 +70,7 @@ enum PlayerFocus: Hashable {
             }
             if new.page != old.page {
                 if let page = old.page, new.page == nil || new.page == page.back,
-                   let row = Self.opener(of: page, language: old.language, state: state) {
+                   let row = Self.opener(of: page, state: state) {
                     return row
                 }
                 if new.page != nil { return entry(menu, state: state) }
@@ -89,6 +80,7 @@ enum PlayerFocus: Hashable {
         // A watch-together room's Play, as it comes up.
         if new.watchPrompt, !old.watchPrompt { return .watchPrompt }
         // Still watching's Continue and the prompt button, as they come up, over the controls too.
+        if new.choice, !old.choice { return .choice(0) }
         if new.stillWatching, !old.stillWatching { return .stillWatching }
         if new.prompt, !old.prompt, !new.stillWatching, !new.scrubbing { return .prompt }
         if new.scrubbing, !old.scrubbing { return .scrub }
@@ -102,7 +94,7 @@ enum PlayerFocus: Hashable {
             if let focused, old.episodeButtons.contains(focused), !new.episodeButtons.contains(focused) { return home }
             return nil
         }
-        return new.stillWatching ? .stillWatching : new.prompt ? .prompt : new.watchPrompt ? .watchPrompt : .video
+        return new.choice ? .choice(0) : new.stillWatching ? .stillWatching : new.prompt ? .prompt : new.watchPrompt ? .watchPrompt : .video
     }
 
     /// Where focus rests with the controls up: the timeline, live without a rewind window play/pause in its place.
@@ -123,7 +115,7 @@ enum PlayerFocus: Hashable {
         switch opener {
         case .menuButton(let tab): menuButtons.contains(tab)
         case .video, .scrub, .playPause, .goToLive, .previousEpisode, .nextEpisode, .panelTab, .panelItem, .menuItem,
-             .delayDecrease, .speedDecrease, .moreSubtitles, .option, .stillWatching, .prompt, .error, .watchPrompt:
+             .delayDecrease, .speedDecrease, .option, .stillWatching, .choice, .prompt, .error, .watchPrompt:
             true
         }
     }
@@ -137,9 +129,9 @@ enum PlayerFocus: Hashable {
         case .options: state.menuOptions.first.map { .option($0.id) } ?? .menuItem(0)
         case .chapters, .contentStrip: .panelItem(state.chapters.firstIndex(where: \.current) ?? 0)
         case .queue: .panelItem(state.queue.firstIndex(where: \.current) ?? 0)
-        // The selected track, speed or choice (`PlayerUiState.selectedEntry`); the first of More subtitles' languages,
+        // The selected track, speed or choice (`PlayerUiState.selectedEntry`); the first
         // of a page that lists apart (the version and quality, the subtitle search, the file info) and of the room's.
-        case .audio, .subtitles, .speed, .moreSubtitles, .subtitleLanguage, .videoFit, .zoom, .shaders, .sleepTimer,
+        case .audio, .subtitles, .speed, .videoFit, .zoom, .shaders, .sleepTimer,
              .audioChannels, .audioOutput, .watchTogether, .tracks, .subtitleSearch, .versions, .fileInfo,
              .dolbyVisionConversion, .httpStatus:
             .menuItem(Int(state.selectedEntry))
@@ -147,11 +139,8 @@ enum PlayerFocus: Hashable {
     }
 
     /// The row that opened `page`, which takes focus when Back leaves it: the option's (in the options or the audio
-    /// menu), More subtitles', the speeds' Custom (their last), or the row of `language` (the language page's key) among
-    /// More subtitles' languages.
-    private static func opener(of page: PlayerMenu, language: String?, state: PlayerUiState) -> PlayerFocus? {
-        if page == .moreSubtitles { return .moreSubtitles }
-        if page == .subtitleLanguage { return state.moreSubtitles.firstIndex { $0.key == language }.map(PlayerFocus.menuItem) }
+    /// menu) or the speeds' Custom (their last).
+    private static func opener(of page: PlayerMenu, state: PlayerUiState) -> PlayerFocus? {
         if page == .customSpeed { return state.openOption.map { PlayerFocus.menuItem($0.choices.count - 1) } }
         return (state.menuOptions + state.audioOptions).first { $0.page == page }.map { PlayerFocus.option($0.id) }
     }
@@ -164,15 +153,14 @@ struct PlayerFocusContext: Equatable {
     var panel: PlayerPanelTab?
     /// A delay shows in the panel.
     var delay: Bool
-    /// The page that shows in the panel: an option's, More subtitles or one of its languages.
+    /// The page that shows in the panel: an option's, the subtitle search.
     var page: PlayerMenu?
-    /// The language whose page shows (`PlayerUiState.subtitleLanguage`).
-    var language: String?
     var scrubbing: Bool
     /// The playback is live without a rewind window (`PlayerUiState.showsTimeline` false): play/pause in the timeline's
     /// place.
     var live: Bool
     var stillWatching: Bool
+    var choice: Bool
     /// The prompt button (skip, up next) shows by itself: counting down or in its first seconds, not only with the
     /// controls (`PlayerPrompt.withControls`).
     var prompt: Bool
@@ -191,10 +179,10 @@ struct PlayerFocusContext: Equatable {
         panel = PlayerPanelTab(state)
         delay = state.menu == .subtitleDelay || state.menu == .audioDelay
         page = state.menu?.back != nil ? state.menu : nil
-        language = state.subtitleLanguage?.key
         scrubbing = state.scrubbing
         live = !state.showsTimeline
         stillWatching = state.stillWatching != nil
+        choice = state.choice != nil
         prompt = state.prompt.map { !$0.withControls } ?? false
         error = state.error.map { PlayerFocus.error($0.primary.action) }
         episodeButtons = state.episodes != nil ? [.previousEpisode, .nextEpisode] : []
@@ -210,10 +198,10 @@ struct PlayerFocusContext: Equatable {
         panel = nil
         delay = false
         page = nil
-        language = nil
         scrubbing = false
         live = false
         stillWatching = false
+        choice = false
         prompt = false
         error = nil
         episodeButtons = []

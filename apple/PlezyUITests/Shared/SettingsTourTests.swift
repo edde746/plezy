@@ -10,16 +10,6 @@ import AppKit
 /// opens; Theme → Light repainting the app's background; Library Density changing the Libraries grid's cards. On
 /// Apple TV everything goes through the remote, and focus comes back to the hub row that opened a page.
 final class SettingsTourTests: PlezyUITestCase {
-    /// The test server: the Mac reaches it through a loopback tunnel, the simulators over the network.
-    private var server: String {
-        if let given = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"], !given.isEmpty { return given }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     private var platform: String {
         #if os(macOS)
         "mac"
@@ -38,7 +28,7 @@ final class SettingsTourTests: PlezyUITestCase {
 
     /// Starts a session on `destination` in `theme` and waits for `screen`.
     private func open(_ destination: String, screen: String, theme: String = "dark") {
-        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-open", destination, "--dev-server", server])
+        launchDev(settings: ["theme_mode=\(theme)"], arguments: ["--dev-open", destination, "--dev-server", Self.testServer])
         require(screen, timeout: 90, "the \(destination) screen")
         // The first frames fade in: the shots and pixel reads that follow have no element to wait on.
         Thread.sleep(forTimeInterval: 2)
@@ -74,9 +64,7 @@ final class SettingsTourTests: PlezyUITestCase {
                 // Custom opens the editor, a sheet over the picker: Cancel (nothing changed) closes it.
                 self.press(self.element("settings.theme.custom"))
                 self.require("settings.page.custom_theme", "the custom theme editor")
-                // The sheet's presentation ends with nothing to wait on before the shot.
-                Thread.sleep(forTimeInterval: 1.5)
-                self.shot("\(self.platform) settings custom theme")
+                self.shot("\(self.platform) settings custom theme", settled: true)
                 #if os(iOS)
                 // A colour well is drawn 28 pt and takes taps in the 44 pt square around it: a tap 7.5 pt outside the
                 // drawing (half a point inside the square, clear of its edge) opens the colour picker over the editor.
@@ -181,12 +169,12 @@ final class SettingsTourTests: PlezyUITestCase {
     /// profile card, no rows arriving above them), Manage Libraries among them from the start.
     func testHubRowsKeepTheirPlacesWhileTheSessionLoads() throws {
         let data = ["--dev-data", "hubrows\(Int(Date().timeIntervalSince1970))"]
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.row.general", timeout: 90, "the first launch's hub")
         // Its sign-in made the profile and stored its connection.
         sleep(8)
         app.terminate()
-        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.screen", timeout: 90, "the settings screen")
         let ids: Set<String> = ["settings.profile.switch", "settings.row.general", "settings.row.manage_libraries", "settings.row.services",
                                 "settings.row.add_connection", "settings.row.profiles", "settings.row.account_preferences", "settings.row.logout"]
@@ -249,7 +237,7 @@ final class SettingsTourTests: PlezyUITestCase {
     /// App Store's iPhone, iPad and Apple TV builds (the test build's flavor; Apple TV in every build) sell the perks,
     /// so the Supporter tile leads the hub; the Mac's DMG gives them free and links to donations instead.
     func testSupporterTileFollowsTheBuild() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", server, "--dev-supporter", "build"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", Self.testServer, "--dev-supporter", "build"])
         require("settings.screen", timeout: 90, "the settings screen")
         let general = require("settings.row.general", "the hub's General row")
         // The hidden tile must not turn up while the hub settles.
@@ -268,7 +256,7 @@ final class SettingsTourTests: PlezyUITestCase {
     /// In a build that sells it (`--dev-supporter iap`), the hub's top tile names the purchase, the Theme & Icon Pack,
     /// and opens its sheet.
     func testSupporterTileOpensTheThemeAndIconPack() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", server, "--dev-supporter", "iap"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings", "--dev-server", Self.testServer, "--dev-supporter", "iap"])
         require("settings.screen", timeout: 90, "the settings screen")
         let tile = require("settings.supporter", "the hub's Supporter tile")
         _ = waitUntil(5) { tile.label.contains("Theme & Icon Pack") }
@@ -281,9 +269,7 @@ final class SettingsTourTests: PlezyUITestCase {
         press(tile)
         #endif
         require("supporter.sheet", "the Theme & Icon Pack sheet")
-        // The sheet's presentation ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(platform) theme and icon pack sheet")
+        shot("\(platform) theme and icon pack sheet", settled: true)
     }
 
     #if !os(tvOS)
@@ -320,7 +306,7 @@ final class SettingsTourTests: PlezyUITestCase {
         ]
         for (language, value) in immediate.sorted(by: { $0.key < $1.key }) {
             launchDev(settings: ["theme_mode=dark"], languages: [language], arguments: [
-                "--dev-open", "settings", "--dev-server", server, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
+                "--dev-open", "settings", "--dev-server", Self.testServer, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL",
             ])
             require("settings.screen", timeout: 90, "the settings screen in \(language)")
             let playback = reveal("settings.row.playback")
@@ -360,9 +346,7 @@ final class SettingsTourTests: PlezyUITestCase {
             let row = reveal("settings.row.\(id)")
             guard row.exists else { return fail("no \(name) row") }
             press(row)
-            // The menu opens with nothing to wait on before the shot.
-            Thread.sleep(forTimeInterval: 1)
-            shotOfMenu("\(platform) \(name) choices \(Self.languages.joined(separator: ","))")
+            shotOfMenu("\(platform) \(name) choices \(Self.languages.joined(separator: ","))", settled: true)
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
             Thread.sleep(forTimeInterval: 1)
         }
@@ -383,9 +367,7 @@ final class SettingsTourTests: PlezyUITestCase {
             XCUIRemote.shared.press(.select)
             XCTAssertTrue(focus("\(id).option.\(option)"), "\(label) focused")
             if let name {
-                // The list's presentation ends with nothing to wait on before the shot.
-                Thread.sleep(forTimeInterval: 1.5)
-                shot(name)
+                shot(name, settled: true)
             }
             XCUIRemote.shared.press(.select)
             _ = element("\(id).option.\(option)").waitForNonExistence(timeout: 5)
@@ -393,9 +375,7 @@ final class SettingsTourTests: PlezyUITestCase {
             press(reveal(id))
             guard let entry = scrolledMenuEntry(label) else { return fail("no \(label) in Buffer Size's menu") }
             if let name {
-                // The menu opens with nothing to wait on before the shot.
-                Thread.sleep(forTimeInterval: 1)
-                shotOfMenu(name)
+                shotOfMenu(name, settled: true)
             }
             entry.tap()
             #endif
@@ -421,9 +401,7 @@ final class SettingsTourTests: PlezyUITestCase {
         guard reveal(id).exists else { return fail("no Buffer Size row") }
         #endif
         requireShows("Auto")
-        // The page's transition ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(platform) settings buffer size")
+        shot("\(platform) settings buffer size", settled: true)
         pick("1024", label: "1024 MB", shot: "\(platform) settings buffer size values")
         requireShows("1024 MB")
         XCTAssertTrue(warning.waitForExistence(timeout: 10), "1024 MB warned of on a device of 2 GB")
@@ -440,13 +418,79 @@ final class SettingsTourTests: PlezyUITestCase {
         open("settings", screen: "settings.screen")
         open(row: "settings.row.manage_libraries", page: "settings.page.manage_libraries", shot: "manage libraries", back: false)
         XCTAssertTrue(element("settings.libraries.row.0").exists(within: 20), "the libraries with their switches")
-        // The switches finish drawing with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(platform) settings manage libraries")
+        shot("\(platform) settings manage libraries", settled: true)
     }
     #endif
 
+    /// Manage libraries opened while the server still owes its libraries shows a spinner, not an empty page.
+    func testManageLibrariesShowsASpinnerWhileItsLibrariesLoad() throws {
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy in front of the server")
+        }
+        addTeardownBlock { proxy.stop() }
+        let data = ["--dev-data", "managelibraries\(Int(Date().timeIntervalSince1970))"]
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "libraries", "--dev-server", proxy.server(for: Self.testServer)])
+        // Its sign-in made the profile and stored its connection.
+        require("libraries.grid", timeout: 90, "the first launch's library")
+        app.terminate()
+        proxy.hold(everyPathContaining: "Views")
+        launchDev(settings: ["theme_mode=dark"], arguments: data + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "Settings")
+        #if os(tvOS)
+        XCTAssertTrue(focus("settings.row.manage_libraries"), "Manage libraries focused")
+        XCUIRemote.shared.press(.select)
+        #else
+        press(reveal("settings.row.manage_libraries"))
+        #endif
+        require("settings.page.manage_libraries", "Manage libraries")
+        let page = element("settings.page.manage_libraries")
+        let spins = waitUntil(5) { page.activityIndicators.firstMatch.exists || page.progressIndicators.firstMatch.exists }
+        shot("\(platform) settings manage libraries loading")
+        XCTAssertTrue(spins, "a spinner while the libraries load")
+    }
+
     #if !os(tvOS)
+    /// A burst of keys into mpv.conf's editor arrives whole, whatever the store echoes meanwhile.
+    func testMpvEditorKeepsABurstOfKeys() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        let editor = require("settings.mpv.text", "mpv.conf's editor")
+        press(editor)
+        let typed = String(repeating: "cache-secs=120 demuxer-max-bytes=64MiB ", count: 4)
+        editor.typeText(typed)
+        _ = waitUntil(5) { editor.value as? String == typed }
+        XCTAssertEqual(editor.value as? String, typed, "the editor keeps every key")
+    }
+
+    #if os(macOS)
+    /// A letter typed and deleted in a burst, then a preset of that very letter loaded: the editor shows the preset.
+    func testMpvEditorShowsAPresetLikeADeletedEdit() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        // The text view, not the empty editor's placeholder, which has its identifier.
+        let editor = app.textViews["settings.mpv.text"]
+        if !editor.exists(within: 20) { return fail("no mpv.conf editor") }
+        press(editor)
+        editor.typeText("a")
+        let save = require("settings.mpv.savePreset", "Save as Preset")
+        XCTAssertTrue(waitUntil(5) { save.isEnabled }, "Save as Preset takes a press")
+        press(save)
+        require("settings.text.field", "the preset's name").typeText("Letter")
+        press(element("settings.text.save"))
+        let preset = require("settings.mpv.preset.0", "the preset")
+        press(editor)
+        editor.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(waitUntil(5) { !save.isEnabled }, "the editor is empty")
+        // Bursts: the letter and its deletion may reach the page as one change.
+        for _ in 0..<5 { editor.typeText("a" + XCUIKeyboardKey.delete.rawValue) }
+        press(preset)
+        _ = waitUntil(5) { editor.value as? String == "a" }
+        XCTAssertEqual(editor.value as? String, "a", "the editor shows the loaded preset")
+    }
+    #endif
+
     /// Every page with values, shot a screen at a time from its top to its foot: where each row's value sits beside
     /// its title and where it goes under it.
     func testEveryPageScrolledThrough() {
@@ -494,27 +538,9 @@ final class SettingsTourTests: PlezyUITestCase {
     }
 
     /// The window's pixels below the status bar and left of the scroll indicator (which shows as the page moves and
-    /// fades after), drawn at a quarter of their size: what changes only when the page moves.
+    /// fades after): what changes only when the page moves.
     private func pageContent() -> [UInt8] {
-        #if os(macOS)
-        let image = app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        #else
-        let image = app.windows.firstMatch.screenshot().image.cgImage
-        #endif
-        guard let image, let crop = image.cropping(to: CGRect(
-            x: 0, y: image.height / 10, width: image.width * 9 / 10, height: image.height * 8 / 10
-        )) else { return [] }
-        let width = crop.width / 4, height = crop.height / 4
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
-            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        return drawn ? pixels : []
+        Self.pixels(of: app.windows.firstMatch.screenshot(), in: CGRect(x: 0, y: 0.1, width: 0.9, height: 0.8))
     }
     #endif
 
@@ -679,13 +705,11 @@ final class SettingsTourTests: PlezyUITestCase {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPhone has no sidebar") }
         turn(to: .landscapeLeft)
         #endif
-        launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark", "always_keep_sidebar_open=true"], arguments: ["--dev-open", "home", "--dev-server", Self.testServer])
         require("home.screen", timeout: 90, "Home")
         let library = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nav.library.'")).firstMatch
         XCTAssertTrue(hittable(library, within: 20), "the sidebar shows from the start")
-        // The sidebar's appearance ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(platform) sidebar kept open")
+        shot("\(platform) sidebar kept open", settled: true)
         #if os(iOS)
         let toggle = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'")).firstMatch
         XCTAssertTrue(toggle.exists(within: 5), "the sidebar's toggle")
@@ -767,9 +791,7 @@ final class SettingsTourTests: PlezyUITestCase {
         guard tile.exists else { return }
         press(tile)
         require("supporter.sheet", "the Supporter sheet")
-        // The sheet's presentation ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(platform) settings supporter")
+        shot("\(platform) settings supporter", settled: true)
         let close = element("supporter.close")
         if close.exists(within: 2) { press(close) } else { app.swipeDown(velocity: .fast) }
         requireGone("supporter.sheet", "the Supporter sheet closes")
@@ -789,8 +811,7 @@ final class SettingsTourTests: PlezyUITestCase {
     private func tourTv() {
         // Presses paced so the focus engine takes each one, then the scroll ends before the shot.
         for _ in 0..<12 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.2) }
-        Thread.sleep(forTimeInterval: 1)
-        shot("tv settings hub scrolled")
+        shot("tv settings hub scrolled", settled: true)
         let pages: [(String, String, String)] = [
             ("settings.row.general", "settings.page.general", "general"),
             ("settings.row.appearance", "settings.page.appearance", "appearance"),
@@ -803,9 +824,7 @@ final class SettingsTourTests: PlezyUITestCase {
             XCTAssertTrue(focus(row), "\(row) focused")
             XCUIRemote.shared.press(.select)
             require(page, "the \(name) page")
-            // The page's transition ends with nothing to wait on before the shot.
-            Thread.sleep(forTimeInterval: 1.5)
-            shot("tv settings \(name)")
+            shot("tv settings \(name)", settled: true)
             if name == "appearance" {
                 tvThemeEditor()
             } else if name == "video playback" {
@@ -817,9 +836,7 @@ final class SettingsTourTests: PlezyUITestCase {
                 if focus("settings.row.seek_time_small") {
                     XCUIRemote.shared.press(.select)
                     require("settings.number.spinner", "the number dialog")
-                    // The dialog's presentation ends with nothing to wait on before the shot.
-                    Thread.sleep(forTimeInterval: 1)
-                    shot("tv settings number dialog")
+                    shot("tv settings number dialog", settled: true)
                     XCUIRemote.shared.press(.menu)
                     _ = element("settings.number.spinner").waitForNonExistence(timeout: 5)
                 }
@@ -840,21 +857,15 @@ final class SettingsTourTests: PlezyUITestCase {
         XCTAssertTrue(focus("settings.row.theme"), "Theme focused")
         XCUIRemote.shared.press(.select)
         require("settings.page.theme", "the theme picker")
-        // The page's transition ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("tv settings theme picker")
+        shot("tv settings theme picker", settled: true)
         if element("settings.theme.custom").exists, focus("settings.theme.custom") {
             XCUIRemote.shared.press(.select)
             require("settings.page.custom_theme", "the custom theme editor")
-            // The page's transition ends with nothing to wait on before the shot.
-            Thread.sleep(forTimeInterval: 1.5)
-            shot("tv settings custom theme")
+            shot("tv settings custom theme", settled: true)
             XCTAssertTrue(focus("settings.custom.slot.0"), "the first colour focused")
             XCUIRemote.shared.press(.select)
             require("settings.custom.slot.panel", "the colour's panel")
-            // The panel's presentation ends with nothing to wait on before the shot.
-            Thread.sleep(forTimeInterval: 1.5)
-            shot("tv settings custom theme colour")
+            shot("tv settings custom theme colour", settled: true)
             XCUIRemote.shared.press(.menu)
             _ = element("settings.custom.slot.panel").waitForNonExistence(timeout: 5)
             XCUIRemote.shared.press(.menu)
@@ -870,9 +881,7 @@ final class SettingsTourTests: PlezyUITestCase {
         XCTAssertTrue(focus(row), "\(row) focused")
         XCUIRemote.shared.press(.select)
         require(page, "the \(name) page")
-        // The page's transition ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("tv settings \(name)")
+        shot("tv settings \(name)", settled: true)
         XCUIRemote.shared.press(.menu)
         _ = element(page).waitForNonExistence(timeout: 5)
     }
@@ -1000,9 +1009,7 @@ final class SettingsTourTests: PlezyUITestCase {
         let from = currentPage()
         press(found)
         require(page, "the \(name) page")
-        // The page's transition ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("\(platform) settings \(name)")
+        shot("\(platform) settings \(name)", settled: true)
         if back, let from { backOne(to: from) }
     }
 
@@ -1012,9 +1019,7 @@ final class SettingsTourTests: PlezyUITestCase {
         guard found.exists else { return fail("no \(row)") }
         press(found)
         let cancel = require(probe, "the \(name)")
-        // The dialog's presentation ends with nothing to wait on before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(platform) settings \(name)")
+        shot("\(platform) settings \(name)", settled: true)
         cancelDialog(cancel)
         _ = waitUntil(5) { found.isHittable }
     }

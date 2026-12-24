@@ -7,6 +7,7 @@ import java.net.InetAddress
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -39,5 +40,23 @@ class UdpBroadcastJvmTest {
         responder.join()
         val parsed = received.mapNotNull { JellyfinLanDiscovery.parseResponse(it.encodeToByteArray(), MediaBrowserDialect.JELLYFIN) }
         assertEquals(setOf("who is JellyfinServer?"), parsed.map { it.name }.toSet())
+    }
+
+    /**
+     * The caller's thread stays blocked until both packets arrive, so neither send may need it: on Android the caller is
+     * the main thread, where socket calls throw.
+     */
+    @Test fun exchangeSendsWhileTheCallersThreadIsBlocked() = runBlocking {
+        val server = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5_000 }
+        val exchange = launch(start = CoroutineStart.UNDISPATCHED) {
+            udpBroadcastExchange("who is JellyfinServer?".toByteArray(), "127.0.0.1", server.localPort, 50, 30_000) {}
+        }
+        try {
+            val buf = ByteArray(1024)
+            repeat(2) { server.receive(DatagramPacket(buf, buf.size)) }
+        } finally {
+            exchange.cancel()
+            server.close()
+        }
     }
 }

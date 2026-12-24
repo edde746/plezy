@@ -735,6 +735,23 @@ class PlexClientPlaybackTest {
     }
 
     @Test
+    fun `playback after the detail read asks the server to check the files`() = runTest {
+        val unchecked = """[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv",
+            "Stream":[{"streamType":1,"id":300,"codec":"h264"}]}]}]"""
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({
+            requests += it
+            jsonResponse(metadataBody(if (it.query("checkFiles") == "1") streamDetailedMedia else unchecked))
+        })
+
+        client.fetchItem("42")
+        val data = client.getVideoPlaybackData("42")
+
+        assertEquals(listOf(null, "1"), requests.map { it.query("checkFiles") })
+        assertEquals(401, data.mediaInfo?.subtitleTracks?.single()?.id)
+    }
+
+    @Test
     fun `forceRefresh bypasses a fresh stream rich cached row`() = runTest {
         val store = MemoryApiCacheStore().apply { seed(metadataBody(streamDetailedMedia)) }
         val requests = mutableListOf<HttpRequestData>()
@@ -1061,7 +1078,7 @@ class PlexClientPlaybackTest {
 
     @Test
     fun `fetchInstantMix propagates a failed station play queue as a typed error issue 2141`() = runTest {
-        val client = testPlexClient({ respond("boom", HttpStatusCode.InternalServerError) }, machineIdentifier = "machine-1")
+        val client = testPlexClient({ respond("boom", HttpStatusCode.InternalServerError) })
 
         assertEquals(500, assertFailsWith<MediaServerHttpException> { client.fetchInstantMix("track-1", 100) }.statusCode)
     }
@@ -1163,22 +1180,6 @@ class PlexClientPlaybackTest {
         assertEquals("1", refetch.query("includeStreams"))
     }
 
-    @Test
-    fun `offline lyrics read the cached row only and never refetch it`() = runTest {
-        val store = MemoryApiCacheStore().apply {
-            seed("""{"MediaContainer":{"Metadata":[{"ratingKey":"track-1","type":"track"}]}}""", "/library/metadata/track-1")
-        }
-        val requests = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ request ->
-            requests += request
-            jsonResponse("{}", 404)
-        }, store = store)
-        client.isOfflineMode = true
-
-        assertNull(client.fetchLyrics(item("track-1", MediaKind.TRACK)))
-        assertEquals(emptyList(), requests.map { it.url.encodedPath })
-    }
-
     // Playback extras and credits detection.
 
     private fun chapter(id: Int, tag: String, start: Int, end: Int) =
@@ -1228,18 +1229,58 @@ class PlexClientPlaybackTest {
         assertEquals(listOf(episodeEndpoint, showEndpoint), requested)
     }
 
+    /** Movie 42's row as the server answers [request], with [markers]: its streams and file flags only when asked for. */
+    private fun askedMovieRow(request: HttpRequestData, markers: String = ""): String {
+        val flags = if (request.query("checkFiles") == "1") ""","exists":true,"accessible":true""" else ""
+        val streams = if (request.query("includeStreams") == "1") ""","Stream":[{"streamType":1,"id":300,"codec":"h264"}]""" else ""
+        return metadataBody(
+            """[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv"$flags$streams}]}]""",
+            extra = """"type":"movie","title":"Movie",$markers""",
+        )
+    }
+
     @Test
-    fun `the extras request stays lean`() = runTest {
+    fun `an extras read leaves playback a row it can answer from`() = runTest {
         val requests = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ requests += it; jsonResponse(episodeResponse(emptyList())) })
+        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it)) })
+
+        client.fetchPlaybackExtras("42", null, null, false, false)
+        client.getVideoPlaybackData("42")
+
+        assertEquals(1, requests.size)
+        assertEquals("1", requests.single().query("includeChapters"))
+        assertEquals("1", requests.single().query("includeMarkers"))
+    }
+
+    @Test
+    fun `a forced extras read brings the markers the server added since playback read the row and leaves it whole`() = runTest {
+        var markers = ""
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ requests += it; jsonResponse(askedMovieRow(it, markers)) })
+        client.getVideoPlaybackData("42")
+        assertTrue(client.fetchPlaybackExtras("42", null, null, false, false).markers.isEmpty())
+
+        markers = """"Marker":[{"id":1,"type":"intro","startTimeOffset":0,"endTimeOffset":60000}],"""
+        val extras = client.fetchPlaybackExtras("42", null, null, false, forceRefresh = true)
+        client.getVideoPlaybackData("42")
+
+        assertEquals(listOf("intro"), extras.markers.map { it.type })
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun `the show read for its credits preference leaves the files unchecked`() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({
+            requests += it
+            jsonResponse(if (it.url.encodedPath == showEndpoint) showResponse(0) else episodeResponse(reporterChapters))
+        })
 
         client.extras()
 
-        val query = requests.single().url.parameters
-        assertEquals("1", query["includeChapters"])
-        assertEquals("1", query["includeMarkers"])
-        assertNull(query["includeStreams"])
-        assertNull(query["checkFiles"])
+        val show = requests.single { it.url.encodedPath == showEndpoint }
+        assertNull(show.query("checkFiles"))
+        assertEquals("1", show.query("includeGuids"))
     }
 
     @Test

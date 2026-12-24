@@ -2,6 +2,8 @@ package com.edde746.plezy.presentation.livetv
 
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.livetv.LiveTvChannel
+import com.edde746.plezy.livetv.inChannelOrder
+import com.edde746.plezy.livetv.liveTvEntryChannels
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LiveTvServerEntry
@@ -51,8 +53,7 @@ suspend fun LiveTvServers.forEachLiveTvServer(
 }
 
 /**
- * The channels of [serverId]'s Live TV, each of its lineups in order, stamped with the server and DVR they tune on. A
- * lineup that fails is logged and left out.
+ * The channels of [serverId]'s Live TV ([inChannelOrder]). A lineup that fails is logged and left out.
  */
 suspend fun LiveTvServers.channelsOf(serverId: ServerId): List<LiveTvChannel> {
     val channels = mutableListOf<LiveTvChannel>()
@@ -61,9 +62,9 @@ suspend fun LiveTvServers.channelsOf(serverId: ServerId): List<LiveTvChannel> {
         onError = { _, entry, e -> Log.w(TAG, e) { "Channels of ${entry.serverId.value} (${entry.dvrKey}) failed" } },
     ) { client, entry ->
         if (entry.serverId != serverId) return@forEachLiveTvServer
-        client.liveTv.fetchChannels(entry.lineup).mapTo(channels) { it.copy(serverId = serverId.value, liveDvrKey = entry.dvrKey) }
+        channels += liveTvEntryChannels(client, entry)
     }
-    return channels
+    return channels.inChannelOrder()
 }
 
 private const val TAG = "LiveTvServers"

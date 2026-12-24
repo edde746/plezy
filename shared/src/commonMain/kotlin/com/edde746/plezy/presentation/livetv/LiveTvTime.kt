@@ -1,6 +1,8 @@
 package com.edde746.plezy.presentation.livetv
 
+import com.edde746.plezy.format.formatDurationTextual
 import com.edde746.plezy.strings.T
+import kotlin.time.Duration.Companion.minutes
 
 /** The device time zone's offset from UTC at [epochMillis] in seconds, summer time included: `7200` for UTC+2. */
 expect fun localUtcOffsetSeconds(epochMillis: Long): Int
@@ -32,17 +34,8 @@ fun liveTvDayName(epochDay: Long, todayEpochDay: Long): String = when (epochDay 
     else -> localizedDate(epochDay, "EEEE", T.locale)
 }
 
-/** A program's length in hours and minutes, the zero units left out: "1h 30min", "2h", "45min"; "0min" for none. */
-fun liveTvDuration(minutes: Int): String {
-    val total = minutes.coerceAtLeast(0)
-    val hours = total / 60
-    val rest = total % 60
-    return when {
-        hours == 0 -> T.liveTv.durationMinutes(rest.toString())
-        rest == 0 -> T.liveTv.durationHours(hours.toString())
-        else -> "${T.liveTv.durationHours(hours.toString())} ${T.liveTv.durationMinutes(rest.toString())}"
-    }
-}
+/** An airing's length as the app writes one ([formatDurationTextual]: "1 h 30 min"); null when it has none. */
+internal fun liveTvLength(minutes: Int): String? = minutes.takeIf { it > 0 }?.let { formatDurationTextual(it.minutes) }
 
 /** The local calendar day (days since 1970-01-01) of [epochMillis]. */
 fun localDay(epochMillis: Long, utcOffset: (Long) -> Int): Long = (epochMillis + utcOffset(epochMillis) * 1000L).floorDiv(MILLIS_PER_DAY)

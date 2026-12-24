@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Show season and episode number on episode cards",
     "showSeasonPostersOnTabs": "Show Season Posters on Tabs",
     "showSeasonPostersOnTabsDescription": "Show each season's poster above its tab",
-    "tvFullCardLayout": "Full TV Cards",
-    "tvFullCardLayoutDescription": "Use image-only TV cards with actor names overlaid",
     "visualEffects": "Visual Effects",
     "visualEffectsAuto": "Auto",
     "visualEffectsAutoDescription": "Reduce effects automatically on low-power devices",
@@ -943,6 +941,8 @@
     "positionBottom": "Bottom",
     "useMargins": "Use margins",
     "useMarginsDescription": "Let text subtitles sit outside the video picture",
+    "hdrBrightness": "HDR subtitle brightness",
+    "hdrBrightnessDescription": "Dim subtitles that look too bright over HDR video",
     "bold": "Bold",
     "italic": "Italic",
     "renderResolution": "Render Resolution",
@@ -1447,6 +1447,7 @@
     "addedToWatchlist": "Added to watchlist",
     "removedFromWatchlist": "Removed from watchlist",
     "watchlistUpdateFailed": "Couldn't update watchlist",
+    "alreadyOnList": "Already on your list",
     "watchlistNoMatch": "Couldn't match this item to a watchlist",
     "watchlistLookupFailed": "Couldn't check your watchlists. Check your connection and try again.",
     "notInLibrary": "Not in your library",
@@ -1646,8 +1647,6 @@
     "live": "LIVE",
     "premiereBadge": "NEW",
     "endedBadge": "ENDED",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Reload Guide",
     "searchGuide": "Search Guide",
     "searchHint": "Search channels & programs",
@@ -2153,6 +2152,10 @@
     "unknownSeason": "Unknown Season",
     "unknownAlbum": "Unknown Album",
     "completedOfTotal": "${completed}/${total} completed",
+    "episodesOfTotal": {
+      "one": "${completed}/${n} episode",
+      "other": "${completed}/${n} episodes"
+    },
     "errorFileNotFound": "File not found (404)",
     "errorDownloadNotAllowed": "Download not allowed by the server (403)",
     "errorDownloadFailed": "Download failed",
@@ -2573,8 +2576,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} behind",
-      "goToLive": "Go to live"
+      "behind": "Live · ${time} behind"
     },
     "nextEpisode": "Next episode",
     "previousEpisode": "Previous episode",
@@ -2602,14 +2604,11 @@
     "volume": {
       "title": "Volume",
       "level": "${percent}%",
-      "muted": "Muted",
-      "mute": "Mute",
-      "unmute": "Unmute"
+      "muted": "Muted"
     },
     "menu": {
       "audio": "Audio",
       "subtitles": "Subtitles",
-      "moreSubtitles": "More subtitles",
       "reset": "Reset",
       "subtitleDelayEarlier": "Subtitle delay: earlier",
       "subtitleDelayLater": "Subtitle delay: later",
@@ -2627,7 +2626,6 @@
       "second": "Second subtitle",
       "showAsSecond": "Show as second subtitle",
       "removeSecond": "Remove second subtitle",
-      "otherLanguage": "Other",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2832,18 +2830,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Back",
-    "retry": "Retry",
-    "close": "Close",
     "dismiss": "Dismiss",
     "qrFailed": "This link can't be shown as a QR code.",
     "player": {
       "close": "Close player",
-      "fullscreen": "Full screen",
-      "exitFullscreen": "Exit full screen",
       "rewind": "Rewind",
-      "fastForward": "Fast forward",
-      "pictureInPicture": "Picture in picture"
+      "fastForward": "Fast forward"
     },
     "menu": {
       "playback": "Playback",

@@ -441,7 +441,7 @@ class DownloadsControllerLibraryTest {
         val deleting = async { h.controller.deleteDownload("srv:deleting") }
         until { h.controller.isQueueing("srv:queueing") && h.controller.getDeletionProgress("srv:deleting") != null }
 
-        h.controller.refresh()
+        h.controller.loadPersistedDownloads()
 
         assertFalse(h.controller.isQueueing("srv:queueing"))
         assertNull(h.controller.getDeletionProgress("srv:deleting"))

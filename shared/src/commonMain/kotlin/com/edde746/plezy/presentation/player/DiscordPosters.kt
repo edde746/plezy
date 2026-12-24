@@ -4,13 +4,14 @@ import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.net.readBytes
+import com.edde746.plezy.net.sameOrigin
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.timeout
-import io.ktor.client.request.get
 import io.ktor.client.request.headers
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Url
@@ -64,18 +65,17 @@ class DiscordPosters(private val http: HttpClient, private val clock: Clock, pri
     private suspend fun upload(key: String, item: MediaItem, path: String, backend: MediaBackend): String? {
         val (width, height) = size(item)
         val imageUrl = backend.thumbnailUrl(path, width, height).ifEmpty { return null }
-        val onServer = sameOrigin(imageUrl, backend.thumbnailUrl("/"))
-        val image = http.get(imageUrl) {
+        val onServer = Url(imageUrl).sameOrigin(Url(backend.thumbnailUrl("/")))
+        val bytes = http.prepareGet(imageUrl) {
             if (onServer) headers { backend.streamHeaders.forEach { (name, value) -> append(name, value) } }
             timeout { requestTimeoutMillis = FETCH_TIMEOUT.inWholeMilliseconds }
-        }
-        if (!image.status.isSuccess()) return null
-        val bytes = image.bodyAsBytes()
+        }.execute { image ->
+            if (!image.status.isSuccess()) return@execute null
+            image.readBytes(MAX_BYTES.toLong()).also {
+                if (it == null) Log.d(TAG) { "Discord poster skipped: image exceeds $MAX_BYTES bytes" }
+            }
+        } ?: return null
         if (bytes.isEmpty()) return null
-        if (bytes.size > MAX_BYTES) {
-            Log.d(TAG) { "Discord poster skipped: the image is ${bytes.size} bytes" }
-            return null
-        }
         val response = http.post(uploadUrl) {
             contentType(ContentType.Application.OctetStream)
             setBody(bytes)
@@ -87,7 +87,10 @@ class DiscordPosters(private val http: HttpClient, private val clock: Clock, pri
         val hosted = hostedUrl((body["url"] as? JsonPrimitive)?.takeIf { it.isString }?.content, uploadUrl) ?: return null
         val now = clock.now()
         val expiresAt = expiry(body["expiresIn"], now)
-        if (expiresAt > now) cache[key] = Hosted(hosted, expiresAt)
+        if (expiresAt > now) {
+            cache.entries.removeAll { it.value.expiresAt <= now }
+            cache[key] = Hosted(hosted, expiresAt)
+        }
         return hosted
     }
 
@@ -109,13 +112,6 @@ class DiscordPosters(private val http: HttpClient, private val clock: Clock, pri
 
         /** The pixels Discord gets: a square for a track, else a poster. */
         internal fun size(item: MediaItem): Pair<Int, Int> = if (item.kind == MediaKind.TRACK) 512 to 512 else 512 to 768
-
-        /** Whether [a] and [b] share scheme, host and port. */
-        private fun sameOrigin(a: String, b: String): Boolean {
-            val x = Url(a)
-            val y = Url(b)
-            return x.protocol == y.protocol && x.host.equals(y.host, ignoreCase = true) && x.port == y.port
-        }
 
         /**
          * When a hosted poster expires: [expiresIn] seconds after [receivedAt]; at once when not positive; 3 hours when

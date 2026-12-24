@@ -2,9 +2,9 @@ package com.edde746.plezy.catalog
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.servers.KeyedLoads
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -45,9 +45,6 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
      */
     protected abstract suspend fun performWatchlistMutation(kind: MediaKind, ids: CatalogItemIds, add: Boolean)
 
-    /** Every membership key of [ids], namespaced by [kind] (`<kind>/<idform>`); sources with other identity rules override. */
-    protected open fun membershipKeysFor(kind: MediaKind, ids: CatalogItemIds): List<String> = ids.allKeys.map { "${kind.id}/$it" }
-
     /**
      * The concrete ids the mutation needs (MAL maps external ids to a MAL id). Throws when the item cannot exist in
      * this source's domain. Default: [ids] unchanged.
@@ -63,7 +60,10 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
     private var snapshot: Snapshot? = null
     private var generations = 0L
     private val snapshotLock = Mutex()
-    private var inFlightLoad: CompletableDeferred<Unit>? = null
+    private val loads = KeyedLoads<Unit, Unit>(memoize = false)
+
+    /** Changes made with no snapshot to put them in: what a load read before one is out of date. */
+    private var unseenChanges = 0
 
     @Volatile
     private var disposed = false
@@ -76,25 +76,12 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
     }
 
     override suspend fun ensureWatchlistLoaded() {
-        if (snapshot != null) return
-        var owner = false
-        val load = snapshotLock.withLock {
-            if (snapshot != null) return
-            inFlightLoad ?: CompletableDeferred<Unit>().also {
-                inFlightLoad = it
-                owner = true
-            }
-        }
-        if (!owner) return load.await()
-        try {
-            loadSnapshot()
-        } finally {
-            withContext(NonCancellable) { snapshotLock.withLock { inFlightLoad = null } }
-            load.complete(Unit)
-        }
+        if (snapshot == null) loads.run(Unit) { loadSnapshot() }
     }
 
     private suspend fun loadSnapshot() {
+        if (snapshot != null) return
+        val changesBefore = snapshotLock.withLock { unseenChanges }
         val groups = HashMap<String, Set<String>>()
         try {
             var page = 1
@@ -117,8 +104,10 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
             Log.w(TAG, e) { "$watchlistLogLabel snapshot load failed" }
             return
         }
-        snapshotLock.withLock { snapshot = Snapshot(++generations, groups) }
-        notifyChanged()
+        val current = snapshotLock.withLock {
+            (unseenChanges == changesBefore).also { if (it) snapshot = Snapshot(++generations, groups) }
+        }
+        if (current) notifyChanged() else loadSnapshot()
     }
 
     /** Drops the snapshot and loads it afresh, for a source that found the service disagreeing with it. */
@@ -139,13 +128,20 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
     private suspend fun mutateWatchlist(kind: MediaKind, ids: CatalogItemIds, add: Boolean) {
         val resolved = resolveWatchlistMutationIds(kind, ids)
         val keys = membershipKeysFor(kind, resolved)
+        // A snapshot still loading would land pages read before this change.
+        ensureWatchlistLoaded()
 
         // Optimistic: flip the snapshot first so the UI toggles at once; revert on failure.
         var generation: Long? = null
+        var unseen = false
         var addedGroup: Set<String>? = null
         var removedGroups: List<Set<String>> = emptyList()
         snapshotLock.withLock {
-            val current = snapshot ?: return@withLock
+            val current = snapshot
+            if (current == null) {
+                unseen = true
+                return@withLock
+            }
             if (keys.isEmpty()) return@withLock
             val groups = current.groups.toMutableMap()
             if (add) {
@@ -166,6 +162,12 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
         } catch (e: Throwable) {
             if (generation != null && revert(generation, addedGroup, removedGroups)) notifyChanged()
             throw e
+        }
+        if (unseen) {
+            snapshotLock.withLock {
+                unseenChanges++
+                snapshot = null
+            }
         }
         // The optimistic notify (none without a snapshot, or when the snapshot already agreed) reached listeners
         // before the service had the change; listeners that read the service itself hear it now.

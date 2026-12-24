@@ -1,6 +1,7 @@
 package com.edde746.plezy.seerr
 
 import com.edde746.plezy.backend.net.MockServer
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.log.Redactor
 import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.respond
@@ -189,13 +190,11 @@ class SeerrAuthServiceTest {
     }
 
     @Test
-    fun theConnectFlowKeepsTheSessionNamedAndTypedByTheInstanceThatAnswered() = runTest {
+    fun theInstanceThatAnsweredSaysItsNameAndProduct() = runTest {
         val auth = authService(MockServer(this) { json("""{"initialized":true,"applicationTitle":"Requests","mediaServerType":2}""") })
-        val instance = auth.probeFirstReachable("https://seerr.example.com/")
-        val kept = instance.complete(session())
-        assertEquals("Requests", kept.instanceLabel)
-        assertEquals(SeerrProduct.JELLYSEERR, kept.product)
-        assertEquals(session().copy(instanceLabel = "Requests", product = SeerrProduct.JELLYSEERR), kept)
+        val settings = auth.probeFirstReachable("https://seerr.example.com/").settings
+        assertEquals("Requests", settings.instanceLabel)
+        assertEquals(SeerrProduct.JELLYSEERR, settings.product)
     }
 
     // ---- Sign-in ----
@@ -219,7 +218,7 @@ class SeerrAuthServiceTest {
         assertEquals(7, session.userId)
         assertEquals("hunter2", session.secret)
         assertEquals("Alice", session.displayName)
-        assertEquals(FixedClock.now().epochSeconds, session.createdAt)
+        assertEquals(TestClock().now().epochSeconds, session.createdAt)
         assertNull(server.requests.first().cookie, "a login sends no cookie")
 
         val emby = authService(MockServer(this) { if (it.path == "/api/v1/auth/jellyfin") login() else json(user()) })

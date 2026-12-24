@@ -169,12 +169,15 @@ object HidUsage {
         put(InputKey.MEDIA_PLAY_PAUSE, 0x000c00cdL)
     }
 
-    private val KEYS: Map<Long, InputKey> = USAGES.entries.associate { (key, usage) -> usage to key } + mapOf(
-        // The numeric keypad's Enter, minus and plus are the same keys to the player.
-        0x00070058L to InputKey.SELECT,
-        0x00070056L to InputKey.MINUS,
-        0x00070057L to InputKey.PLUS,
-    )
+    private val KEYS: Map<Long, InputKey> = buildMap {
+        for ((key, usage) in USAGES) put(usage, key)
+        // The numeric keypad's digits, Enter, minus and plus are the same keys to the player.
+        put(0x00070056L, InputKey.MINUS)
+        put(0x00070057L, InputKey.PLUS)
+        put(0x00070058L, InputKey.SELECT)
+        for (n in 1..9) put(0x00070058L + n, InputKey.digit(n))
+        put(0x00070062L, InputKey.digit(0))
+    }
 
     fun of(key: InputKey): Long? = USAGES[key]
 

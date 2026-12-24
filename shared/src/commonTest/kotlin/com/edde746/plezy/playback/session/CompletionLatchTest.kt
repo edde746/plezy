@@ -1,6 +1,5 @@
 package com.edde746.plezy.playback.session
 
-import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.servers.QueueNavigationStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,8 +7,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CompletionLatchTest {
-    private fun CompletionLatch.tick(positionMillis: Long, durationMillis: Long = 60_000, promptVisible: Boolean = false, countdownActive: Boolean = false) =
-        classifyPosition(positionMillis, durationMillis, promptVisible, countdownActive)
+    private fun CompletionLatch.tick(positionMillis: Long, durationMillis: Long = 60_000) =
+        classifyPosition(positionMillis, durationMillis)
 
     @Test
     fun positionTicksNeverLatchByThemselves() {
@@ -46,29 +45,9 @@ class CompletionLatchTest {
     }
 
     @Test
-    fun refusesToReArmWhileAPromptOrCountdownIsActive() {
-        val latch = CompletionLatch().apply { latch() }
-        latch.tick(50_000, promptVisible = true)
-        assertTrue(latch.triggered)
-        latch.tick(50_000, countdownActive = true)
-        assertTrue(latch.triggered)
-        latch.tick(50_000)
-        assertFalse(latch.triggered)
-    }
-
-    @Test
     fun resetClearsUnconditionally() {
         val latch = CompletionLatch().apply { latch() }
         latch.reset()
-        assertFalse(latch.triggered)
-    }
-
-    @Test
-    fun rearmIfClearHonoursPromptAndCountdown() {
-        val latch = CompletionLatch().apply { latch() }
-        latch.rearmIfClear(promptVisible = true, countdownActive = false)
-        assertTrue(latch.triggered)
-        latch.rearmIfClear(promptVisible = false, countdownActive = false)
         assertFalse(latch.triggered)
     }
 
@@ -139,30 +118,15 @@ class CompletionLatchTest {
     }
 
     private fun retry(
-        wasAtCompletion: Boolean = true,
-        failureReason: PlaybackFailureReason? = PlaybackFailureReason.SERVER_UNAVAILABLE,
         hasNext: Boolean = true,
         autoPlayEnabled: Boolean = true,
         inWatchTogether: Boolean = false,
         autoRetriesUsed: Int = 0,
-    ) = playNextRetryPresentation(wasAtCompletion, failureReason, hasNext, autoPlayEnabled, inWatchTogether, autoRetriesUsed)
+    ) = playNextRetryPresentation(hasNext, autoPlayEnabled, inWatchTogether, autoRetriesUsed)
 
     @Test
     fun aServerBlipAtTheEndShowsUpNextAgainCountingDown() {
         assertEquals(PlayNextRetry.COUNTDOWN, retry())
-    }
-
-    @Test
-    fun aNextPressMidEpisodeKeepsThePlainFailure() {
-        assertEquals(PlayNextRetry.NONE, retry(wasAtCompletion = false))
-    }
-
-    @Test
-    fun otherFailuresNeverRetryLoop() {
-        for (reason in PlaybackFailureReason.entries - PlaybackFailureReason.SERVER_UNAVAILABLE) {
-            assertEquals(PlayNextRetry.NONE, retry(failureReason = reason), "$reason")
-        }
-        assertEquals(PlayNextRetry.NONE, retry(failureReason = null))
     }
 
     @Test

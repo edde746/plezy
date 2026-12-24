@@ -134,8 +134,6 @@ class SyncRuleRepository internal constructor(private val db: Db) {
         episodeCount: Int? = null,
         downloadFilter: SyncRuleFilter? = null,
         enabled: Boolean? = null,
-        includeSpecials: Boolean? = null,
-        mediaIndex: Int? = null,
     ): SyncRule = db.write {
         val queries = q.syncRuleQueries
         val current = queries.selectByKey(expected.globalKey).executeAsOneOrNull()
@@ -144,8 +142,6 @@ class SyncRuleRepository internal constructor(private val db: Db) {
             episodeCount?.toLong() ?: current.episode_count,
             downloadFilter?.id ?: current.download_filter,
             enabled ?: current.enabled,
-            includeSpecials ?: current.include_specials,
-            mediaIndex?.toLong() ?: current.media_index,
             current.id,
         )
         queries.selectByKey(expected.globalKey).executeAsOne().toModel()
@@ -189,12 +185,8 @@ class SyncRuleRepository internal constructor(private val db: Db) {
      * The downloads [rule] covers that no other rule of its profile covers: what removing the rule may remove. Another
      * profile's rules don't count; that profile's ownership of the download keeps it.
      */
-    suspend fun exclusiveDownloadKeys(rule: SyncRule): List<String> = db.read {
-        val keys = syncRuleQueries.selectLinkedKeys(rule.id).executeAsList()
-        if (keys.isEmpty()) return@read emptyList()
-        val linkCounts = syncRuleQueries.selectLinksForKeys(rule.profileId, keys).executeAsList().groupingBy { it }.eachCount()
-        keys.filter { linkCounts[it] == 1 }
-    }
+    suspend fun exclusiveDownloadKeys(rule: SyncRule): List<String> =
+        db.read { syncRuleQueries.selectExclusiveKeys(rule.id, rule.profileId).executeAsList() }
 
     /**
      * Gives [profileId] the rules made before profiles (an empty profile id, the public key): each moves to the

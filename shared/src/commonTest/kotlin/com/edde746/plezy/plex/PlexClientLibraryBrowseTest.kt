@@ -1,8 +1,12 @@
 package com.edde746.plezy.plex
 
 import com.edde746.plezy.servers.PlexTvUser
+import com.edde746.plezy.app.WatchlistSource
+import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.model.LibraryFirstCharacter
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.ExternalSeasonRef
@@ -11,6 +15,7 @@ import com.edde746.plezy.model.LibraryFilterOperator
 import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.MediaFilterField
 import com.edde746.plezy.model.MediaFilterUnit
+import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.PersonCredit
 import com.edde746.plezy.model.BackendKind
@@ -20,8 +25,16 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.HttpMethod
+import com.edde746.plezy.servers.PlexProfileScopeId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import io.ktor.http.Url
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -29,6 +42,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 private fun MockRequestHandleScope.notFound(): HttpResponseData = respond("not found", HttpStatusCode.NotFound)
 
@@ -578,6 +593,7 @@ class PlexFoldersAndPeopleTest {
     }
 }
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PlexExternalIdsFetchTest {
     private fun metadata(guidArray: String? = null, scalarGuid: String? = null): String {
         val fields = listOfNotNull(scalarGuid?.let { "\"guid\":$it" }, guidArray?.let { "\"Guid\":$it" })
@@ -603,6 +619,101 @@ class PlexExternalIdsFetchTest {
         assertEquals("/library/metadata/show-1", request!!.path)
         assertEquals("1", request!!.param("includeGuids"))
         assertEquals(ExternalIds(imdb = "tt12345", tmdb = 456, tvdb = 789), ids)
+    }
+
+    /** A playable movie's row; its `Guid` tags only when the read asked for them, as a server may send them. */
+    private fun movieRow(guids: Boolean): String {
+        val tags = if (guids) ""","Guid":[{"id":"imdb://tt12345"},{"id":"tmdb://456"}]""" else ""
+        return """{"MediaContainer":{"Metadata":[{"ratingKey":"item-1","type":"movie","title":"Movie","guid":"plex://movie/abc"$tags,
+            "Media":[{"id":7,"container":"mkv","Part":[{"id":99,"key":"/library/parts/99/file.mkv","exists":true,"accessible":true,
+            "Stream":[{"streamType":1,"id":300,"codec":"h264"},{"streamType":2,"id":301,"codec":"aac"}]}]}]}]}}"""
+    }
+
+    @Test
+    fun everyReadThatCachesTheItemRowGivesItsIdsWithoutAnotherRequest() = runTest {
+        val reads: List<suspend PlexClient.(String) -> Unit> = listOf(
+            { fetchItem(it) },
+            { fetchItemWithOnDeck(it) },
+            { getVideoPlaybackData(it) },
+            { getFileInfo(MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.MOVIE)) },
+            { fetchPlaybackExtras(it, null, null, forceChapterFallback = false, forceRefresh = false) },
+            { fetchLyrics(MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.TRACK)) },
+        )
+        reads.forEachIndexed { index, read ->
+            val requests = mutableListOf<HttpRequestData>()
+            val client = testPlexClient({ r ->
+                requests += r
+                jsonResponse(movieRow(guids = r.param("includeGuids") == "1"))
+            })
+            client.read("item-1")
+            val sent = requests.size
+
+            assertEquals(ExternalIds(imdb = "tt12345", tmdb = 456), client.fetchExternalIds("item-1"), "read $index")
+            assertEquals(sent, requests.size, "read $index")
+        }
+    }
+
+    @Test
+    fun aRowWithAnEmptyGuidArrayMeansNoIdsWithoutAnotherRequest() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(metadata(guidArray = "[]", scalarGuid = "\"plex://show/abc\""))
+        })
+
+        client.fetchItemWithOnDeck("show-1")
+        val ids = client.fetchExternalIds("show-1")
+
+        assertEquals("1", requests.single().param("includeGuids"))
+        assertFalse(ids.hasAny)
+    }
+
+    @Test
+    fun aRowWithoutTheGuidArrayIsAskedForItsIds() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(metadata(scalarGuid = "\"plex://show/abc\""))
+        })
+
+        client.fetchItemWithOnDeck("show-1")
+
+        assertFalse(client.fetchExternalIds("show-1").hasAny)
+        assertEquals(2, requests.size)
+        assertEquals("1", requests.last().param("includeGuids"))
+    }
+
+    @Test
+    fun aFreshRowCachedWithoutTheGuidArrayStillFindsTheItemsWatchlistCandidates() = runTest {
+        val store = MemoryApiCacheStore()
+        store.put(testProfileScope.value, "/library/metadata/item-1", Json.parseToJsonElement(movieRow(guids = false)).jsonObject)
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(movieRow(guids = r.param("includeGuids") == "1"))
+        }, store)
+        val candidates = LibraryWatchlistCandidates { listOf(WatchlistSource(CatalogSourceId.TRAKT)) }
+
+        val found = candidates.watchlistCandidatesFor(ServerId(TEST_SERVER_ID), "item-1", MediaKind.MOVIE, client)
+
+        assertEquals(listOf("tt12345"), found.map { it.ids.imdb })
+        assertEquals("1", requests.single().param("includeGuids"))
+    }
+
+    @Test
+    fun aDetailReadOlderThanTheFreshnessWindowIsAskedForAgain() = runTest {
+        val store = MemoryApiCacheStore()
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(metadata(guidArray = """[{"id":"tvdb://789"}]"""))
+        }, store)
+        client.fetchItem("show-1")
+        store.now = { (5.minutes + 1.seconds).inWholeMilliseconds }
+
+        assertEquals(789, client.fetchExternalIds("show-1").tvdb)
+        assertEquals(2, requests.size)
+        assertEquals("1", requests.last().param("includeGuids"))
     }
 
     @Test
@@ -637,6 +748,119 @@ class PlexExternalIdsFetchTest {
         val client = testPlexClient({ jsonResponse(metadata(scalarGuid = "\"com.plexapp.agents.none://315500\"")) })
 
         assertFalse(client.fetchExternalIds("show-1").hasAny)
+    }
+
+    @Test
+    fun itemsAskedTogetherAreReadInOneRequestWithTheirGuids() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse(
+                """{"MediaContainer":{"Metadata":[
+                  {"ratingKey":1,"type":"movie","title":"A","Guid":[{"id":"tmdb://11"}]},
+                  {"ratingKey":"2","type":"movie","title":"B","guid":"com.plexapp.agents.imdb://tt0000002"}]}}""",
+            )
+        })
+
+        val ids = client.fetchExternalIds(listOf("1", "2", "3"))
+
+        assertEquals(mapOf("1" to ExternalIds(tmdb = 11), "2" to ExternalIds(imdb = "tt0000002"), "3" to ExternalIds()), ids)
+        assertEquals("/library/metadata/1,2,3", requests.single().path)
+        assertEquals("1", requests.single().param("includeGuids"))
+    }
+
+    private val scopeB = PlexProfileScopeId.of(ServerId(TEST_SERVER_ID), "profile-b")
+
+    /**
+     * A server two Home users sign in to, each seeing their own ids for every item (tmdb 1 as `token-a`, 2 as
+     * `token-b`); each metadata read is in [reads] as its token and path, and a read starting with an item of [held]
+     * waits for its gate.
+     */
+    private fun TestScope.homeUsersClient(reads: MutableList<Pair<String?, String>>, held: Map<String, CompletableDeferred<Unit>> = emptyMap()) =
+        testPlexClient({ request ->
+            when (request.path) {
+                "/" -> jsonResponse("""{"MediaContainer":{"machineIdentifier":"$TEST_SERVER_ID"}}""")
+                "/media/providers" -> jsonResponse("""{"MediaContainer":{"MediaProvider":[]}}""")
+                else -> {
+                    val token = request.headers["X-Plex-Token"]
+                    val ids = request.path.removePrefix("/library/metadata/").split(",")
+                    reads += token to request.path
+                    held[ids.first()]?.await()
+                    val tmdb = if (token == "token-a") 1 else 2
+                    jsonResponse("""{"MediaContainer":{"Metadata":[${ids.joinToString(",") { """{"ratingKey":"$it","Guid":[{"id":"tmdb://$tmdb"}]}""" }}]}}""")
+                }
+            }
+        }, token = "token-a", scope = backgroundScope)
+
+    @Test
+    fun anotherHomeUserIsNeverAnsweredWithTheIdsTheFirstUserFetched() = runTest {
+        val reads = mutableListOf<Pair<String?, String>>()
+        val client = homeUsersClient(reads)
+
+        assertEquals(1, client.fetchExternalIds("7").tmdb)
+        assertTrue(client.applyProfileUpdate("token-b", scopeB))
+        assertEquals(2, client.fetchExternalIds("7").tmdb)
+        assertTrue(client.applyProfileUpdate("token-b", scopeB), "the same user again")
+        assertEquals(2, client.fetchExternalIds("7").tmdb)
+
+        assertEquals(listOf<Pair<String?, String>>("token-a" to "/library/metadata/7", "token-b" to "/library/metadata/7"), reads)
+    }
+
+    @Test
+    fun readsRunningOrQueuedAsTheHomeUserSwitchesStayThatUsers() = runTest {
+        val reads = mutableListOf<Pair<String?, String>>()
+        val gate = CompletableDeferred<Unit>()
+        val client = homeUsersClient(reads, mapOf("1" to gate))
+
+        val running = async { client.fetchExternalIds("1") }
+        runCurrent()
+        val queued = async { client.fetchExternalIds("7") }
+        runCurrent()
+        assertTrue(client.applyProfileUpdate("token-b", scopeB))
+        val switched = async { client.fetchExternalIds("1") }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(1, running.await().tmdb)
+        assertEquals(1, queued.await().tmdb, "asked before the switch, read as the first user")
+        assertEquals(2, switched.await().tmdb, "asked after it, never joining the first user's read")
+        assertEquals(
+            setOf<Pair<String?, String>>("token-a" to "/library/metadata/1", "token-a" to "/library/metadata/7", "token-b" to "/library/metadata/1"),
+            reads.toSet(),
+        )
+        assertEquals(3, reads.size)
+    }
+
+    @Test
+    fun aClosedClientNoLongerAnswersIdsItReadBefore() = runTest {
+        val client = testPlexClient({ jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"7","Guid":[{"id":"tmdb://7"}]}]}}""") }, scope = backgroundScope)
+        assertEquals(7, client.fetchExternalIds("7").tmdb)
+
+        client.close()
+
+        assertEquals(MediaServerHttpErrorType.CANCELLED, assertFailsWith<MediaServerHttpException> { client.fetchExternalIds("7") }.type)
+        assertEquals(emptyMap<String, ExternalIds>(), client.fetchExternalIds(listOf("7")))
+    }
+
+    @Test
+    fun aRematchedItemsIdsAreReadAgain() = runTest {
+        var tmdb = 1
+        val reads = mutableListOf<String>()
+        val client = testPlexClient({ r ->
+            if (r.method == HttpMethod.Put) {
+                jsonResponse("{}")
+            } else {
+                reads += r.path
+                jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"7","Guid":[{"id":"tmdb://$tmdb"}]}]}}""")
+            }
+        }, scope = backgroundScope)
+
+        assertEquals(1, client.fetchExternalIds("7").tmdb)
+        tmdb = 2
+        assertTrue(client.applyMatch("7", "plex://movie/other"))
+
+        assertEquals(2, client.fetchExternalIds("7").tmdb)
+        assertEquals(2, reads.size)
     }
 
     @Test

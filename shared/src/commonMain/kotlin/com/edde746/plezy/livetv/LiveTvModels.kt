@@ -2,14 +2,14 @@ package com.edde746.plezy.livetv
 
 import com.edde746.plezy.data.livetv.FavoriteChannel
 import com.edde746.plezy.model.MediaItem
-import com.edde746.plezy.model.flexibleBool
-import com.edde746.plezy.model.flexibleBoolNullable
+import com.edde746.plezy.model.firstObject
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
 import com.edde746.plezy.model.flexibleDouble
 import com.edde746.plezy.model.flexibleInt
 import com.edde746.plezy.model.flexibleLong
-import com.edde746.plezy.model.flexibleMapList
-import com.edde746.plezy.model.firstFlexibleMap
 import com.edde746.plezy.model.formatEpisodeCode
+import com.edde746.plezy.model.objectList
 import com.edde746.plezy.model.parseFlexibleJsonList
 import com.edde746.plezy.model.readStringField
 import com.edde746.plezy.strings.T
@@ -31,10 +31,7 @@ data class LiveTvChannel(
     val thumb: String? = null,
     val art: String? = null,
     val number: String? = null,
-    val hd: Boolean = false,
     val lineup: String? = null,
-    val slug: String? = null,
-    val drm: Boolean? = null,
     val serverId: String? = null,
     val serverName: String? = null,
     /** The DVR (Plex) or synthesized Live TV entry (Jellyfin, Emby: the server id) the channel was loaded through. */
@@ -64,10 +61,7 @@ data class LiveTvChannel(
             art = json.string("art"),
             number = json.string("number") ?: json.string("channelNumber") ?: readStringField(json, "channelVcn")
                 ?: readStringField(json, "vcn"),
-            hd = flexibleBool(json["hd"]),
             lineup = json.string("lineup"),
-            slug = json.string("slug"),
-            drm = json["drm"]?.let { flexibleBool(it) },
         )
     }
 }
@@ -187,11 +181,11 @@ data class LiveTvProgram(
          */
         fun fromJson(json: JsonObject, mediaOverride: JsonObject? = null): LiveTvProgram {
             val pinned = mediaOverride != null
-            val media = mediaOverride ?: firstFlexibleMap(json["Media"])
-            val channel = firstFlexibleMap(json["Channel"])
+            val media = mediaOverride ?: json["Media"].firstObject()
+            val channel = json["Channel"].firstObject()
             fun pickLong(name: String): Long? {
-                val fromMedia = flexibleLong(media?.get(name))
-                val fromJson = flexibleLong(json[name])
+                val fromMedia = media?.get(name).flexibleLong()
+                val fromJson = json[name].flexibleLong()
                 return if (pinned) fromMedia ?: fromJson else fromJson ?: fromMedia
             }
             fun pickString(name: String): String? {
@@ -200,8 +194,8 @@ data class LiveTvProgram(
                 return if (pinned) fromMedia ?: fromJson else fromJson ?: fromMedia
             }
             fun pickBool(name: String): Boolean? {
-                val fromMedia = flexibleBoolNullable(media?.get(name))
-                val fromJson = flexibleBoolNullable(json[name])
+                val fromMedia = media?.get(name).flexBoolOrNull()
+                val fromJson = json[name].flexBoolOrNull()
                 return if (pinned) fromMedia ?: fromJson else fromJson ?: fromMedia
             }
             return LiveTvProgram(
@@ -211,18 +205,18 @@ data class LiveTvProgram(
                 title = json.string("title") ?: T.liveTv.unknownProgram,
                 summary = json.string("summary"),
                 type = json.string("type"),
-                year = flexibleInt(json["year"]),
+                year = json["year"].flexibleInt(),
                 beginsAt = pickLong("beginsAt"),
                 endsAt = pickLong("endsAt"),
                 grandparentTitle = json.string("grandparentTitle"),
                 parentTitle = json.string("parentTitle"),
-                index = flexibleInt(json["index"]),
-                parentIndex = flexibleInt(json["parentIndex"]),
+                index = json["index"].flexibleInt(),
+                parentIndex = json["parentIndex"].flexibleInt(),
                 thumb = json.string("thumb") ?: json.string("grandparentThumb"),
                 art = json.string("art"),
                 channelIdentifier = pickString("channelIdentifier") ?: channel?.let { readStringField(it, "id") },
                 channelCallSign = pickString("channelCallSign"),
-                live = flexibleBool(json["live"]),
+                live = json["live"].flexBool(),
                 premiere = pickBool("premiere"),
                 subscriptionId = readStringField(json, "subscriptionID"),
                 grandparentSubscriptionId = readStringField(json, "grandparentSubscriptionID"),
@@ -247,7 +241,7 @@ data class LiveTvDvr(
             lineupTitle = json.string("lineupTitle"),
             lineupUrl = json.string("lineupURL"),
             channelMappings = parseFlexibleJsonList(json["ChannelMapping"], ChannelMapping::fromJson).ifEmpty {
-                flexibleMapList(json["Device"]).flatMap { parseFlexibleJsonList(it["ChannelMapping"], ChannelMapping::fromJson) }
+                json["Device"].objectList().flatMap { parseFlexibleJsonList(it["ChannelMapping"], ChannelMapping::fromJson) }
             },
         )
     }
@@ -257,7 +251,7 @@ data class LiveTvDvr(
 data class ChannelMapping(val channelKey: String? = null, val enabled: Boolean? = null) {
     companion object {
         fun fromJson(json: JsonObject): ChannelMapping =
-            ChannelMapping(channelKey = json.strictString("channelKey"), enabled = json["enabled"]?.let { flexibleBool(it) })
+            ChannelMapping(channelKey = json.strictString("channelKey"), enabled = json["enabled"]?.flexBool())
     }
 }
 
@@ -272,9 +266,9 @@ data class CaptureBuffer(val startedAt: Double, val seekStartSeconds: Double, va
     companion object {
         /** Null unless `timeStamp`, `minOffsetAvailable` and `maxOffsetAvailable` are all numbers. */
         fun fromTranscodeSession(session: JsonObject): CaptureBuffer? {
-            val timeStamp = flexibleDouble(session["timeStamp"]) ?: return null
-            val min = flexibleDouble(session["minOffsetAvailable"]) ?: return null
-            val max = flexibleDouble(session["maxOffsetAvailable"]) ?: return null
+            val timeStamp = session["timeStamp"].flexibleDouble() ?: return null
+            val min = session["minOffsetAvailable"].flexibleDouble() ?: return null
+            val max = session["maxOffsetAvailable"].flexibleDouble() ?: return null
             return CaptureBuffer(timeStamp, min, max)
         }
     }

@@ -33,6 +33,8 @@ import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.followRemovals
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +50,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.flow.filter
 
 /**
  * What a library's tabs load from and follow.
@@ -58,10 +61,13 @@ import kotlin.time.TimeSource
  */
 class LibraryTabContext(
     val library: MediaLibrary,
-    val client: MediaBackend?,
+    /** The library's server as connected now, null while it isn't. */
+    val client: () -> MediaBackend?,
     val libraries: LibrariesStore,
     val libraryEvents: Flow<LibraryChangeEvent>,
     val watchStates: Flow<WatchStateEvent> = emptyFlow(),
+    /** The watch state the app knows over the server's: the folder view's rows show it. */
+    val watchState: WatchStateStore? = null,
     val deletions: Flow<DeletionEvent> = emptyFlow(),
     /** The removals the user makes, as they go: taken out at once, fetched back when refused. */
     val removals: Flow<RemovalEvent> = emptyFlow(),
@@ -81,9 +87,10 @@ data class LivePacing(val debounce: Duration = 3.seconds, val cooldown: Duration
 
 /**
  * One tab of one library. Its loads credit the library's content epoch they started under, on success only, so a
- * server push marks it stale ([refreshIfStale] reloads it when the tab shows again); while the tab is visible a push
- * refreshes it in place, paced. A load superseded by a newer one is discarded. Nothing loads until the first [reload].
- * Main thread only; [close] it when the library or the screen goes.
+ * server push marks it stale (selected again, it reloads: [setActive]); while the tab is visible a push refreshes it in
+ * place, paced, and one that came while the screen was out of view does as soon as it is back ([onSurfaceVisible]). A
+ * load superseded by a newer one is discarded. Nothing loads until the first [reload]. Main thread only; [close] it when
+ * the library or the screen goes.
  */
 abstract class LibraryTabStore internal constructor(protected val context: LibraryTabContext, parentScope: CoroutineScope) {
     protected val scope = parentScope.childScope()
@@ -106,7 +113,8 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         context.livePacing.blockedRetry,
         isBlocked = { liveBlocked },
         runPass = {
-            if (!liveVisible) {
+            // Nothing owed any more once another load took the push in (the screen came back meanwhile).
+            if (!liveVisible || !isStale) {
                 false
             } else {
                 scope.launch { liveRefresh() }
@@ -124,23 +132,13 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
         }
     }
 
-    /** The removals under way whose items this tab took out ([followRemovals]). */
-    private val removing = mutableSetOf<RemovalEvent>()
-
     /**
      * Follows the removals the user makes on the library's server: [drop] takes an item out as its removal starts, true
      * when the tab showed it; a refused one has the tab fetch again in place ([liveRefresh]).
      */
     protected fun followRemovals(drop: (RemovalEvent) -> Boolean) {
         scope.launch {
-            context.removals.collect { event ->
-                if (event.serverId.value != library.serverId) return@collect
-                if (!event.refused) {
-                    if (drop(event)) removing += event
-                } else if (removing.remove(event.copy(refused = false))) {
-                    liveRefresh()
-                }
-            }
+            context.removals.filter { it.serverId.value == library.serverId }.followRemovals(drop) { liveRefresh() }
         }
     }
 
@@ -153,19 +151,27 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
     fun setActive(value: Boolean) {
         if (active == value) return
         active = value
-        if (value) refreshIfStale()
+        if (value && isStale) reload()
     }
 
-    /** The screen came back into view: a push dropped meanwhile is replayed in place, paced. */
+    /**
+     * The screen came back into view: a tab a push marked stale meanwhile refreshes at once, in place, so focus goes back
+     * to the card a screen was opened from; one that doesn't show its content whole ([showsWhole]) loads from the start.
+     */
     fun onSurfaceVisible() {
-        if (liveVisible && isStale) pacer.schedule()
+        if (!liveVisible || !isStale) return
+        if (!showsWhole) return reload()
+        scope.launch { liveRefresh() }
+        refreshOptions()
     }
 
-    /** Reloads if a server push marked the library since the last load and no load is fetching it already. */
-    fun refreshIfStale() {
-        if (isStale) reload()
-    }
+    /** The tab shows its content with no part of it failed or on its way. */
+    protected abstract val showsWhole: Boolean
 
+    /** Loads again what [reload] does beside the content (Browse's filter options), as an in-place refresh leaves it. */
+    protected open fun refreshOptions() {}
+
+    /** A server push marked the library since the last load and no load is fetching it already. */
     val isStale: Boolean
         get() {
             val epoch = context.libraries.libraryContentEpoch(library.globalKey)
@@ -198,7 +204,7 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
     }
 
     /** The library's own server, or the failure a load shows without it. */
-    protected fun requireClient(): MediaBackend = context.client ?: throw IllegalStateException(T.errors.noClientAvailable)
+    protected fun requireClient(): MediaBackend = context.client() ?: throw IllegalStateException(T.errors.noClientAvailable)
 
     protected fun errorText(e: Throwable): String = localizedLoadErrorText(e, T.libraries.content)
 
@@ -237,6 +243,8 @@ abstract class LibraryListTabStore<R, T> internal constructor(context: LibraryTa
     }
 
     override suspend fun liveRefresh() = load(live = true).join()
+
+    override val showsWhole: Boolean get() = mutableState.value.load == LoadState.CONTENT
 
     override fun refreshCards() {
         if (mutableState.value.load == LoadState.CONTENT) replaceRaw(raw)
@@ -285,8 +293,7 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
         scope.launch {
             context.deletions.collect { event ->
                 if (event.isDownloadOnly || event.serverId.value != library.serverId) return@collect
-                val gone = event.itemId
-                dropFromHubs({ true }) { it.id == gone || it.parentId == gone || it.grandparentId == gone }
+                dropFromHubs({ true }, event::isOrHolds)
                 if (event.origin == DeletionOrigin.LOCAL) liveRefresh()
             }
         }
@@ -302,10 +309,9 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
             }
         }
         followRemovals { event ->
-            val gone = event.itemId
             when (event.from) {
-                RemovedFrom.Server -> dropFromHubs({ true }) { it.id == gone || it.parentId == gone || it.grandparentId == gone }
-                RemovedFrom.ContinueWatching -> dropFromHubs({ it.isContinueWatchingHub }) { it.id == gone }
+                RemovedFrom.Server -> dropFromHubs({ true }, event::isOrHolds)
+                RemovedFrom.ContinueWatching -> dropFromHubs({ it.isContinueWatchingHub }) { it.id == event.itemId }
                 is RemovedFrom.Collection -> false
             }
         }
@@ -326,7 +332,7 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
     }
 
     override fun present(raw: List<MediaHub>): List<HubUi> =
-        raw.map { it.toHubUi(context.client, context.cardOptions(), continueWatching = it.isContinueWatchingHub) }
+        raw.map { it.toHubUi(context.client(), context.cardOptions(), continueWatching = it.isContinueWatchingHub) }
 
     /** The item behind a card of the hubs. */
     fun item(cardId: String): MediaItem? = raw.firstNotNullOfOrNull { hub -> hub.items.firstOrNull { it.globalKey == cardId } }
@@ -350,7 +356,7 @@ class LibraryGenresStore(context: LibraryTabContext, parentScope: CoroutineScope
         GenreTileUi(
             it.title,
             it.filterValue,
-            Artwork.of(context.client, it.artPath, ImageKind.THUMB),
+            Artwork.of(context.client(), it.artPath, ImageKind.THUMB),
             (it.accentRgb ?: fallbackGenreAccent(it.title)) and 0xFFFFFF,
         )
     }
@@ -466,6 +472,8 @@ abstract class LibraryPagedTabStore<R> internal constructor(
         if (pages.repopulate(::idOf) != null) recordEpoch(epoch) else releaseEpoch()
     }
 
+    override val showsWhole: Boolean get() = mutableState.value.load == LoadState.CONTENT && pages.error == null && !pages.isLoading
+
     /** A skeleton at [index] showed: loads its page. */
     fun ensureIndexLoaded(index: Int) = pages.ensureIndexLoaded(index, pageSize)
 
@@ -485,7 +493,7 @@ abstract class LibraryPagedTabStore<R> internal constructor(
             loading?.isActive == true -> LoadState.LOADING
             else -> LoadState.EMPTY
         }
-        val cards = madeCards.cards(loaded, Pair(context.client, context.cardOptions())) { _, it -> card(it) }
+        val cards = madeCards.cards(loaded, Pair(context.client(), context.cardOptions())) { _, it -> card(it) }
         val pageError = pages.error?.let(::errorText)
         mutableState.value = PagedGridUiState(load, total, cards, shapeFor(loaded.values), null, pageError, pageError != null && pages.isLoading)
     }
@@ -496,7 +504,7 @@ class LibraryCollectionsStore(context: LibraryTabContext, parentScope: Coroutine
     LibraryPagedTabStore<MediaItem>(context, parentScope, pageSize = 36, LibraryRefreshType.COLLECTIONS) {
     override suspend fun fetchPage(client: MediaBackend, start: Int, size: Int) = client.fetchCollectionsPage(library.id, start, size)
 
-    override fun card(item: MediaItem) = item.toCardUi(context.client, context.cardOptions())
+    override fun card(item: MediaItem) = item.toCardUi(context.client(), context.cardOptions())
 
     override fun idOf(item: MediaItem) = item.globalKey
 
@@ -522,7 +530,7 @@ class LibraryPlaylistsStore(context: LibraryTabContext, parentScope: CoroutineSc
     override suspend fun fetchPage(client: MediaBackend, start: Int, size: Int) =
         client.fetchPlaylistsPage(playlistType = if (music) "audio" else "video", start = start, size = size)
 
-    override fun card(item: MediaPlaylist): MediaCardUi = item.toCardUi(context.client, if (music) CardShape.SQUARE else CardShape.POSTER)
+    override fun card(item: MediaPlaylist): MediaCardUi = item.toCardUi(context.client(), if (music) CardShape.SQUARE else CardShape.POSTER)
 
     override fun idOf(item: MediaPlaylist) = item.globalKey
 

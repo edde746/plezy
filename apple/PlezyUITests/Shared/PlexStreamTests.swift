@@ -77,8 +77,8 @@ final class PlexStreamTests: PlezyUITestCase {
         launchDev(settings: settings, arguments: ["--dev-entry", "boot"])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
         if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
-        click(qr)
-        let code = Self.text(require("signin.code", timeout: 30, "the code to enter at plex.tv/link"))
+        press(qr)
+        let code = text(require("signin.code", timeout: 30, "the code to enter at plex.tv/link"))
         try code.write(toFile: path(exchange, "plex-link-code"), atomically: true, encoding: .utf8)
 
         let tile = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'picker.tile.' AND label CONTAINS %@", user)).firstMatch
@@ -88,7 +88,7 @@ final class PlexStreamTests: PlezyUITestCase {
             return nil
         }
         shot("picker")
-        click(tile)
+        press(tile)
         if element("pin.dialog").exists(within: 10) {
             try "".write(toFile: path(exchange, "plex-pin-wanted"), atomically: true, encoding: .utf8)
             let pinFile = path(exchange, "plex-pin")
@@ -98,7 +98,7 @@ final class PlexStreamTests: PlezyUITestCase {
             }
             let pin = try String(contentsOfFile: pinFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
             try FileManager.default.removeItem(atPath: pinFile)
-            for digit in pin { click(element("pin.digit.\(digit)")) }
+            for digit in pin { press(element("pin.digit.\(digit)")) }
         }
         let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         if !hub.exists(within: 90) {
@@ -109,9 +109,9 @@ final class PlexStreamTests: PlezyUITestCase {
         shot("signed in")
         openFromOutside(link)
         let state = require("player.state", timeout: 90, "the player opening on \(play)")
-        if !waitUntil(90, { Self.text(state).contains("firstFrame=true") }) {
+        if !waitUntil(90, { text(state).contains("firstFrame=true") }) {
             shot("no first frame")
-            fail("the video's first frame never came: \(Self.text(state))")
+            fail("the video's first frame never came: \(text(state))")
             return nil
         }
         shot("playing")
@@ -119,18 +119,5 @@ final class PlexStreamTests: PlezyUITestCase {
     }
 
     private func path(_ folder: String, _ name: String) -> String { (folder as NSString).appendingPathComponent(name) }
-
-    private func click(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
-    }
-
-    /// A Mac's text reads as its value, elsewhere as its label.
-    private static func text(_ element: XCUIElement) -> String {
-        element.label.isEmpty ? (element.value as? String ?? "") : element.label
-    }
 }
 #endif

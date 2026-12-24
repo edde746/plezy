@@ -40,13 +40,13 @@ internal class SafGrantLedger(
         return safStorage.resolvePersistedPermissionUri(snapshot.path)
     }
 
-    suspend fun setDownloadLocation(path: String, pathType: String, checkCurrent: (() -> Unit)?) {
+    suspend fun setDownloadLocation(path: String, pathType: String) {
         if (path.isBlank() || (pathType != FILE && pathType != SAF)) throw IllegalArgumentException("Invalid download location")
-        serialize { installDownloadLocation(DownloadLocationSnapshot(path, pathType), checkCurrent) }
+        serialize { installDownloadLocation(DownloadLocationSnapshot(path, pathType)) }
     }
 
-    suspend fun resetDownloadLocation(checkCurrent: (() -> Unit)?) {
-        serialize { installDownloadLocation(DownloadLocationSnapshot(null, null), checkCurrent) }
+    suspend fun resetDownloadLocation() {
+        serialize { installDownloadLocation(DownloadLocationSnapshot(null, null)) }
     }
 
     /**
@@ -55,38 +55,29 @@ internal class SafGrantLedger(
      * caller's cancellation doesn't stop it halfway: the switch runs to its end (applied or rolled back), as a settings
      * screen closing mid-switch would otherwise leave the stored and the live location apart.
      */
-    private suspend fun installDownloadLocation(next: DownloadLocationSnapshot, checkCurrent: (() -> Unit)?): Unit = withContext(NonCancellable) {
-        checkCurrent?.invoke()
+    private suspend fun installDownloadLocation(next: DownloadLocationSnapshot): Unit = withContext(NonCancellable) {
         val previous = location.read()
         val previousRoot = canonicalRootForLocation(previous)
-        checkCurrent?.invoke()
         val nextRoot = canonicalRootForLocation(next)
-        checkCurrent?.invoke()
         if (next.type == SAF && next.path != null && nextRoot == null) {
             throw DownloadStorageException("Selected SAF root has no persisted permission", next.path, IllegalStateException("Persisted SAF permission is unavailable"))
         }
         if (next.type == FILE && next.path != null) {
-            val writable = isDirectoryWritable(next.path)
-            checkCurrent?.invoke()
-            if (!writable) throw DownloadStorageException("Download directory is not writable", next.path, IllegalStateException("Access denied"))
+            if (!isDirectoryWritable(next.path)) throw DownloadStorageException("Download directory is not writable", next.path, IllegalStateException("Access denied"))
         }
 
         var storageRefreshStarted = false
         try {
-            checkCurrent?.invoke()
             location.write(next)
-            checkCurrent?.invoke()
             storageRefreshStarted = true
             location.refreshStorage()
         } catch (error: Throwable) {
-            checkCurrent?.invoke()
             var rollbackError: Throwable? = null
             for (step in listOf<suspend () -> Unit>(
                 { location.write(previous) },
                 { location.refreshStorage() },
             )) {
                 try {
-                    checkCurrent?.invoke()
                     step()
                 } catch (e: Exception) {
                     if (rollbackError == null) rollbackError = e
@@ -94,14 +85,12 @@ internal class SafGrantLedger(
             }
             if (rollbackError != null) Log.e(TAG, rollbackError) { "Failed to restore download location after transition failure" }
             if (!storageRefreshStarted && nextRoot != null && nextRoot != previousRoot) {
-                checkCurrent?.invoke()
                 releaseSafRootIfUnowned(nextRoot)
             }
             throw error
         }
 
         if (previousRoot != null && previousRoot != nextRoot) {
-            checkCurrent?.invoke()
             releaseSafRootIfUnowned(previousRoot)
         }
     }

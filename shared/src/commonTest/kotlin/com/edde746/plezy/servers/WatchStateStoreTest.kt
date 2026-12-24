@@ -1,5 +1,6 @@
 package com.edde746.plezy.servers
 
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -9,8 +10,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.assertFalse
-import kotlin.time.Clock
-import kotlin.time.Instant
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -38,11 +37,7 @@ class WatchStateStoreTest {
     private val notifier = WatchStateNotifier()
     private var sequence = 0L
 
-    private val fixedClock = object : Clock {
-        override fun now(): Instant = Instant.fromEpochMilliseconds(1_000)
-    }
-
-    private fun TestScope.store(): WatchStateStore = WatchStateStore(notifier, backgroundScope, fixedClock)
+    private fun TestScope.store(): WatchStateStore = WatchStateStore(notifier, backgroundScope, TestClock(1_000))
 
     private fun TestScope.emit(
         changeType: WatchStateChangeType,

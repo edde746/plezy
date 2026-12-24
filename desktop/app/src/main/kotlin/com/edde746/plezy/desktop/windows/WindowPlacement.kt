@@ -2,8 +2,14 @@ package com.edde746.plezy.desktop.windows
 
 import com.edde746.plezy.desktop.bind
 import com.edde746.plezy.desktop.int
-import java.awt.event.ComponentAdapter
-import java.awt.event.ComponentEvent
+import com.edde746.plezy.desktop.AppWindow
+import dev.composedcomp.WindowPlacementMode
+import dev.composedcomp.WindowPlacementSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -13,11 +19,11 @@ import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.invoke.MethodHandle
+import java.lang.invoke.MethodHandles
+import java.lang.invoke.MethodType
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import javax.swing.JFrame
-import javax.swing.SwingUtilities
-import javax.swing.Timer
+import kotlin.time.Duration.Companion.milliseconds
 
 /** A Win32 `RECT`. */
 internal data class PlacementRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -47,6 +53,19 @@ internal data class WindowPlacement(
     /** The window shows maximized: maximized, or minimized from maximized (it restores to maximized). */
     val maximized: Boolean get() = showCmd == SW_SHOWMAXIMIZED || flags and WPF_RESTORETOMAXIMIZED != 0
 
+    /**
+     * The window opens as this placement left it: at its restored rect, maximized when it was. A rect on a monitor that
+     * is gone (a laptop undocked, a TV off) keeps its size at the window's default position (compose-dcomp's restore), so
+     * it never opens off screen.
+     */
+    fun snapshot() = WindowPlacementSnapshot(
+        normal.left,
+        normal.top,
+        normal.width,
+        normal.height,
+        if (maximized) WindowPlacementMode.Maximized else WindowPlacementMode.Normal,
+    )
+
     fun encode(): ByteArray = ByteBuffer.allocate(SIZE).order(ByteOrder.LITTLE_ENDIAN).apply {
         putInt(SIZE)
         putInt(flags)
@@ -64,11 +83,13 @@ internal data class WindowPlacement(
     companion object {
         /** `sizeof(WINDOWPLACEMENT)`. */
         const val SIZE = 44
-        const val SW_HIDE = 0
         const val SW_SHOWMAXIMIZED = 3
         const val WPF_RESTORETOMAXIMIZED = 2
 
-        /** The placement in [bytes]; null unless they are a whole one. */
+        /**
+         * The placement in [bytes]; null unless they are a whole one with a restored rect of some size (a window can't
+         * open at no size: compose-dcomp refuses such a placement, and the start with it).
+         */
         fun decode(bytes: ByteArray): WindowPlacement? {
             if (bytes.size != SIZE) return null
             val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -81,7 +102,7 @@ internal data class WindowPlacement(
                 maxX = b.getInt(),
                 maxY = b.getInt(),
                 normal = PlacementRect(b.getInt(), b.getInt(), b.getInt(), b.getInt()),
-            )
+            ).takeIf { it.normal.width > 0 && it.normal.height > 0 }
         }
 
         /**
@@ -92,76 +113,50 @@ internal data class WindowPlacement(
          */
         fun arranged(placement: WindowPlacement, windowRect: PlacementRect, monitor: PlacementMonitor): WindowPlacement =
             placement.copy(normal = windowRect.offset(monitor.bounds.left - monitor.work.left, monitor.bounds.top - monitor.work.top))
-
-        /**
-         * [saved] as the window restores it: as it was where its rect is on a monitor still there; where it isn't (a
-         * laptop undocked, a TV off), its size at the window's default position ([current], the new window's own
-         * placement), so it never restores off screen. [nearestMonitor] is the monitor nearest a workspace rect
-         * (`MonitorFromRect`'s nearest), [onScreen] whether a screen rect touches any monitor.
-         */
-        fun restored(
-            saved: WindowPlacement,
-            current: WindowPlacement,
-            nearestMonitor: (PlacementRect) -> PlacementMonitor?,
-            onScreen: (PlacementRect) -> Boolean,
-        ): WindowPlacement {
-            val monitor = nearestMonitor(saved.normal)
-            val shown = monitor != null && onScreen(saved.normal.offset(monitor.work.left - monitor.bounds.left, monitor.work.top - monitor.bounds.top))
-            if (shown) return saved
-            val at = current.normal
-            return saved.copy(normal = PlacementRect(at.left, at.top, at.left + saved.normal.width, at.top + saved.normal.height))
-        }
     }
 }
 
 /**
  * The app window's place on Windows, kept across starts in `HKCU\Software\Plezy` as `WindowPlacement` (a `REG_BINARY`
- * [WindowPlacement]), the value the earlier releases kept. [restore] puts the window there before it shows; from
- * [track] on, a move, a resize or a maximize saves it 500 ms after the last one, never while the window is
- * fullscreen, changing fullscreen ([fullscreenChanging]) or hidden; closing saves it at once ([saveOnClose]), the
- * place from before fullscreen if the window is fullscreen then. A window Aero Snap arranged saves its rect on screen
- * ([WindowPlacement.arranged]). Event thread only.
+ * [WindowPlacement]), the value the earlier releases kept. The window opens there ([saved]); from [track] on, a move,
+ * a resize, a maximize or a restore saves it 500 ms after the last one, never while the window is fullscreen (minimized
+ * from fullscreen too: [AppWindow.isFullscreen]) or hidden; closing saves it at once ([saveOnClose]), the place from
+ * before fullscreen if the window is fullscreen then ([fullscreenChanging]). A window Aero Snap arranged saves its rect
+ * on screen ([WindowPlacement.arranged]). UI thread only.
  */
-internal class WindowsWindowPlacement(private val window: JFrame, private val hwnd: () -> Long, private val fullscreen: () -> Boolean) {
-    private val saveTimer = Timer(SAVE_DELAY_MS) { save() }.apply { isRepeats = false }
-    private var togglingFullscreen = false
+internal class WindowsWindowPlacement(private val window: AppWindow) {
     private var beforeFullscreen: WindowPlacement? = null
+    private var pending: Job? = null
 
-    /** Saves the place after each move, resize or maximize, once they rest. */
-    fun track() {
-        window.addComponentListener(object : ComponentAdapter() {
-            override fun componentMoved(e: ComponentEvent) = changed()
-
-            override fun componentResized(e: ComponentEvent) = changed()
-        })
-        window.addWindowStateListener { changed() }
+    /**
+     * Saves the place after each move, resize, maximize or restore (Windows's location changes of the window), once
+     * they rest. On the UI thread, whose messages bring the changes.
+     */
+    fun track(scope: CoroutineScope) {
+        Win32Placement.onLocationChange(window.hwnd) {
+            if (window.isFullscreen || !Win32Placement.isVisible(window.hwnd)) return@onLocationChange
+            pending?.cancel()
+            pending = scope.launch(Dispatchers.Main) {
+                delay(SAVE_DELAY)
+                save()
+            }
+        }
     }
 
     /** The window is about to enter or leave fullscreen: its place before fullscreen is kept for [saveOnClose]. */
     fun fullscreenChanging(entering: Boolean) {
-        saveTimer.stop()
-        togglingFullscreen = true
+        pending?.cancel()
         beforeFullscreen = if (entering) query() else null
     }
 
-    /** The fullscreen change is done; its own moves, queued meanwhile, save nothing. */
-    fun fullscreenChanged() {
-        SwingUtilities.invokeLater { togglingFullscreen = false }
-    }
-
     fun saveOnClose() {
-        saveTimer.stop()
+        pending?.cancel()
         val before = beforeFullscreen
-        if (fullscreen() && before != null) write(before) else save()
-    }
-
-    private fun changed() {
-        if (fullscreen() || togglingFullscreen || !Win32Placement.isVisible(hwnd())) return
-        saveTimer.restart()
+        if (window.isFullscreen && before != null) write(before) else save()
     }
 
     private fun save() {
-        if (!Win32Placement.isVisible(hwnd())) return
+        if (!Win32Placement.isVisible(window.hwnd)) return
         query()?.let(::write)
     }
 
@@ -173,7 +168,7 @@ internal class WindowsWindowPlacement(private val window: JFrame, private val hw
 
     /** The window's placement, its rect on screen in place of the restored one while Aero Snap arranges it. */
     private fun query(): WindowPlacement? {
-        val handle = hwnd()
+        val handle = window.hwnd
         val placement = Win32Placement.get(handle) ?: return null
         if (!Win32Placement.isArranged(handle)) return placement
         val rect = Win32Placement.windowRect(handle) ?: return placement
@@ -184,14 +179,10 @@ internal class WindowsWindowPlacement(private val window: JFrame, private val hw
     companion object {
         const val KEY = "Software\\Plezy"
         const val VALUE = "WindowPlacement"
-        private const val SAVE_DELAY_MS = 500
+        private val SAVE_DELAY = 500.milliseconds
 
-        /**
-         * Puts the window [hwnd], not shown yet, where the last start left it (on a monitor that is gone: that size at
-         * its default position). True when it was maximized: the caller maximizes it as it shows. Nothing when nothing
-         * was saved.
-         */
-        fun restore(hwnd: Long): Boolean {
+        /** Where the last start left the window ([WindowPlacement.snapshot]); null when nothing was saved. */
+        fun saved(): WindowPlacementSnapshot? {
             // An unreadable registry must not stop the start: the window then opens where it would without a saved place.
             val bytes = try {
                 WindowsRegistry.binary(WindowsRegistry.Root.CURRENT_USER, KEY, VALUE)
@@ -199,12 +190,7 @@ internal class WindowsWindowPlacement(private val window: JFrame, private val hw
                 System.err.println("plezy: the window's saved place couldn't be read: ${e.message}")
                 null
             }
-            val saved = bytes?.let(WindowPlacement::decode) ?: return false
-            val current = Win32Placement.get(hwnd) ?: return false
-            val placement = WindowPlacement.restored(saved, current, Win32Placement::nearestMonitor, Win32Placement::onScreen)
-            // Applied hidden: the window shows once, where it belongs.
-            Win32Placement.set(hwnd, placement.copy(showCmd = WindowPlacement.SW_HIDE))
-            return placement.maximized
+            return bytes?.let(WindowPlacement::decode)?.snapshot()
         }
     }
 }
@@ -213,22 +199,55 @@ internal class WindowsWindowPlacement(private val window: JFrame, private val hw
 private object Win32Placement {
     private val user32 = SymbolLookup.libraryLookup("user32", Arena.global())
     private val getWindowPlacement = user32.bind("GetWindowPlacement", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS))
-    private val setWindowPlacement = user32.bind("SetWindowPlacement", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS))
     private val isWindowVisible = user32.bind("IsWindowVisible", FunctionDescriptor.of(JAVA_INT, ADDRESS))
     private val isIconic = user32.bind("IsIconic", FunctionDescriptor.of(JAVA_INT, ADDRESS))
     private val isZoomed = user32.bind("IsZoomed", FunctionDescriptor.of(JAVA_INT, ADDRESS))
     private val getWindowRect = user32.bind("GetWindowRect", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS))
     private val monitorFromWindow = user32.bind("MonitorFromWindow", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT))
-    private val monitorFromRect = user32.bind("MonitorFromRect", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT))
     private val getMonitorInfoW = user32.bind("GetMonitorInfoW", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS))
+    private val setWinEventHook = user32.bind(
+        "SetWinEventHook",
+        FunctionDescriptor.of(ADDRESS, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT),
+    )
 
     /** Windows 10 1903 and later; exported without a header. */
     private val isWindowArranged: MethodHandle? = user32.find("IsWindowArranged").map {
         Linker.nativeLinker().downcallHandle(it, FunctionDescriptor.of(JAVA_INT, ADDRESS))
     }.orElse(null)
 
-    private const val MONITOR_DEFAULTTONULL = 0
     private const val MONITOR_DEFAULTTONEAREST = 2
+    private const val EVENT_OBJECT_LOCATIONCHANGE = 0x800B
+    private const val WINEVENT_OUTOFCONTEXT = 0
+    private const val OBJID_WINDOW = 0
+    private const val CHILDID_SELF = 0
+
+    /**
+     * Runs [changed] on each move, resize, minimize, maximize or restore of [hwnd] from now on, on the calling thread,
+     * whose message loop delivers them (an out-of-context WinEvent hook on this process's location changes).
+     */
+    fun onLocationChange(hwnd: Long, changed: () -> Unit) {
+        val event = MethodHandles.lookup().findVirtual(
+            LocationChanges::class.java,
+            "event",
+            MethodType.methodType(Void.TYPE, MemorySegment::class.java, Int::class.java, MemorySegment::class.java, Int::class.java, Int::class.java, Int::class.java, Int::class.java),
+        ).bindTo(LocationChanges(hwnd, changed))
+        val stub = Linker.nativeLinker().upcallStub(
+            event,
+            FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT),
+            Arena.global(),
+        )
+        val pid = ProcessHandle.current().pid().toInt()
+        val hook = setWinEventHook.invokeWithArguments(EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE, MemorySegment.NULL, stub, pid, 0, WINEVENT_OUTOFCONTEXT) as MemorySegment
+        check(hook.address() != 0L) { "SetWinEventHook failed" }
+    }
+
+    /** The hook's callback (WINEVENTPROC): the window's own location changes, not its children's, cursor's or caret's. */
+    private class LocationChanges(private val hwnd: Long, private val changed: () -> Unit) {
+        @Suppress("unused")
+        fun event(hook: MemorySegment, event: Int, window: MemorySegment, idObject: Int, idChild: Int, thread: Int, time: Int) {
+            if (window.address() == hwnd && idObject == OBJID_WINDOW && idChild == CHILDID_SELF) changed()
+        }
+    }
     private const val MONITORINFO_SIZE = 40
 
     private fun window(hwnd: Long) = MemorySegment.ofAddress(hwnd)
@@ -236,12 +255,6 @@ private object Win32Placement {
     fun get(hwnd: Long): WindowPlacement? = Arena.ofConfined().use { a ->
         val buffer = a.allocate(WindowPlacement.SIZE.toLong(), 4).also { it.set(JAVA_INT, 0, WindowPlacement.SIZE) }
         if (getWindowPlacement.int(window(hwnd), buffer) == 0) null else WindowPlacement.decode(buffer.toArray(JAVA_BYTE))
-    }
-
-    fun set(hwnd: Long, placement: WindowPlacement): Boolean = Arena.ofConfined().use { a ->
-        val bytes = placement.encode()
-        val buffer = a.allocate(bytes.size.toLong(), 4).also { MemorySegment.copy(bytes, 0, it, JAVA_BYTE, 0, bytes.size) }
-        setWindowPlacement.int(window(hwnd), buffer) != 0
     }
 
     fun isVisible(hwnd: Long): Boolean = isWindowVisible.int(window(hwnd)) != 0
@@ -260,27 +273,12 @@ private object Win32Placement {
 
     fun monitorOf(hwnd: Long): PlacementMonitor? = info(monitorFromWindow.invokeWithArguments(window(hwnd), MONITOR_DEFAULTTONEAREST) as MemorySegment)
 
-    fun nearestMonitor(rect: PlacementRect): PlacementMonitor? = Arena.ofConfined().use { a ->
-        info(monitorFromRect.invokeWithArguments(a.rect(rect), MONITOR_DEFAULTTONEAREST) as MemorySegment)
-    }
-
-    fun onScreen(rect: PlacementRect): Boolean = Arena.ofConfined().use { a ->
-        (monitorFromRect.invokeWithArguments(a.rect(rect), MONITOR_DEFAULTTONULL) as MemorySegment).address() != 0L
-    }
-
     private fun info(monitor: MemorySegment): PlacementMonitor? {
         if (monitor.address() == 0L) return null
         return Arena.ofConfined().use { a ->
             val info = a.allocate(MONITORINFO_SIZE.toLong(), 4).also { it.set(JAVA_INT, 0, MONITORINFO_SIZE) }
             if (getMonitorInfoW.int(monitor, info) == 0) null else PlacementMonitor(info.rect(4), info.rect(20))
         }
-    }
-
-    private fun Arena.rect(rect: PlacementRect): MemorySegment = allocate(16, 4).also {
-        it.set(JAVA_INT, 0, rect.left)
-        it.set(JAVA_INT, 4, rect.top)
-        it.set(JAVA_INT, 8, rect.right)
-        it.set(JAVA_INT, 12, rect.bottom)
     }
 
     private fun MemorySegment.rect(offset: Long) =

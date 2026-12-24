@@ -25,29 +25,30 @@ class ClickTest {
     @Test
     fun aDoubleClickPausesOnceAndTogglesFullscreen() = playerTest {
         playing()
-        input(InputEvent.Click(x = 0.5f, clickCount = 1))
+        input(InputEvent.Click(x = 0.5f))
         advance(200.milliseconds)
-        input(InputEvent.Click(x = 0.5f, clickCount = 2))
+        input(InputEvent.Click(x = 0.5f))
         assertEquals(listOf(true), host.fullscreenRequests)
         assertTrue(state.fullscreen)
         advance(2.seconds)
         assertEquals(listOf(true), engine.paused, "the first click paused, the second went fullscreen alone")
 
         // And back: the first click plays, the second leaves fullscreen; a triple click's third starts a new pair.
-        input(InputEvent.Click(x = 0.5f, clickCount = 1))
-        input(InputEvent.Click(x = 0.5f, clickCount = 2))
-        input(InputEvent.Click(x = 0.5f, clickCount = 3))
+        input(InputEvent.Click(x = 0.5f))
+        input(InputEvent.Click(x = 0.5f))
+        input(InputEvent.Click(x = 0.5f))
         advance(2.seconds)
         assertEquals(listOf(true, false), host.fullscreenRequests)
         assertEquals(listOf(true, false, true), engine.paused)
     }
 
     @Test
-    fun platformsThatDontCountClicksGetDoubleClicksToo() = playerTest {
+    fun aDoubleClickIsTimedFromPressToPress() = playerTest {
         playing()
         input(InputEvent.Click(x = 0.5f))
-        advance(300.milliseconds)
-        input(InputEvent.Click(x = 0.5f))
+        // Pressed 100 ms after the first click, released 450 ms later: 550 ms between the releases.
+        advance(550.milliseconds)
+        input(InputEvent.Click(x = 0.5f, heldMillis = 450))
         advance(2.seconds)
         assertEquals(listOf(true), host.fullscreenRequests)
         assertEquals(listOf(true), engine.paused)
@@ -113,9 +114,9 @@ class ClickTest {
     fun withTheControlsChosenADoubleClickTogglesTheControlsOnceAndFullscreen() = playerTest {
         playing()
         sessionInfo { it.copy(videoClick = VideoClickAction.CONTROLS) }
-        input(InputEvent.Click(x = 0.5f, clickCount = 1))
+        input(InputEvent.Click(x = 0.5f))
         advance(200.milliseconds)
-        input(InputEvent.Click(x = 0.5f, clickCount = 2))
+        input(InputEvent.Click(x = 0.5f))
         advance(1.seconds)
         assertEquals(listOf(true), host.fullscreenRequests)
         assertFalse(state.controlsVisible, "the first click hid the controls, the second didn't bring them back")

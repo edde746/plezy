@@ -48,13 +48,27 @@ internal class ScriptedEngine : PlayerEngine {
     /** Subtitle URLs that don't load: as mpv's `sub-add` of a dead link, adding one lists no track. */
     var deadSubtitles: Set<String> = emptySet()
 
+    /** As a slow `sub-add`: an added subtitle lists no track until the test [report]s it. */
+    var listsSubtitlesLater = false
+
     fun report(change: (EngineState) -> EngineState) {
         state = change(state)
         listener?.onState(state)
     }
 
+    /** A pause or play shows in the state only once the file opens, is refused, or [reportPause] says so. */
+    var reportsPausesLater = false
+    private var unreported: Boolean? = null
+
+    fun reportPause() {
+        val paused = unreported ?: return
+        unreported = null
+        report { it.copy(paused = paused || it.eof) }
+    }
+
     /** The last loaded file opens: [duration] long, at the load's start position. */
     fun open(duration: Double) {
+        reportPause()
         val start = loads.last().startSeconds
         report {
             it.copy(
@@ -80,6 +94,7 @@ internal class ScriptedEngine : PlayerEngine {
         val before = checkNotNull(outgoing) { "no load to take back" }
         outgoing = null
         fail(message, kind = EngineErrorKind.OPEN)
+        reportPause()
         report {
             before.copy(
                 paused = it.paused, speed = it.speed, volume = it.volume, muted = it.muted, audioDelaySeconds = it.audioDelaySeconds,
@@ -104,7 +119,8 @@ internal class ScriptedEngine : PlayerEngine {
     override fun setPaused(paused: Boolean) {
         pauses += paused
         // As mpv with keep-open: at the end of a file it pauses again on its own, until a load replaces the file.
-        report { it.copy(paused = paused || it.eof) }
+        unreported = paused
+        if (!reportsPausesLater) reportPause()
     }
 
     override fun seek(seconds: Double, exact: Boolean) {
@@ -161,7 +177,8 @@ internal class ScriptedEngine : PlayerEngine {
 
     override fun addSubtitle(url: String, title: String?, lang: String?) {
         addedSubtitles += Triple(url, title, lang)
-        if (url in deadSubtitles) return
+        // As mpv: `sub-add` while idle or before the file loaded fails and lists no track.
+        if (!state.loaded || url in deadSubtitles || listsSubtitlesLater) return
         report { s ->
             val id = (s.tracks.filter { it.kind == TrackKind.SUBTITLE }.maxOfOrNull { it.id } ?: 0) + 1
             s.copy(tracks = s.tracks + Track(id, TrackKind.SUBTITLE, title, lang, "subrip", selected = false, external = true, externalFilename = url))

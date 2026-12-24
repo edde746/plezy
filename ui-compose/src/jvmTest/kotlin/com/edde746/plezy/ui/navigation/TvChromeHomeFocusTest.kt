@@ -21,14 +21,13 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.PlezyButton
 import dev.edde746.focus.LocalScreenFocus
@@ -87,11 +86,7 @@ class TvChromeHomeFocusTest {
 
     /** The TV navigation column beside Home, whose items come once it is [ready]. */
     private fun ComposeUiTest.app() = setContent {
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = NavigationEventDispatcher()
-            }
-        }
+        val owner = remember { backOwner() }
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
             PlezyTheme {
                 Box(Modifier.size(960.dp, 540.dp)) {

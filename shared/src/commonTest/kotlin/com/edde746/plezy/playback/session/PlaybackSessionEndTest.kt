@@ -11,6 +11,7 @@ import com.edde746.plezy.playback.report.ReportCall
 import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.Chapter
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -176,6 +177,22 @@ class PlaybackSessionEndTest {
         val (stopped, events) = advanceFrom(rig(BackendKind.JELLYFIN), leftAt = 60.0, close = true)
         assertEquals(60_000, stopped.positionMs)
         assertFalse(events.any { it.isNowWatched == true }, "$events")
+    }
+
+    @Test
+    fun `without the servers markers the credits are the files own chapters`() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            backend.extrasFail = true
+            play(episode("e2", 2, durationMs = 90_000))
+            open(90.0)
+            engine.report { it.copy(chapters = listOf(Chapter("Story", 0.0), Chapter("Credits", 75.0))) }
+            at(60.0)
+            idle()
+            assertFalse(session.finishesIfClosed())
+            at(76.0)
+            idle()
+            assertTrue(session.finishesIfClosed(), "where up next comes up")
+        }
     }
 
     @Test

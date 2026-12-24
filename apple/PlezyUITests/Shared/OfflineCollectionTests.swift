@@ -12,7 +12,7 @@ final class OfflineCollectionTests: PlezyUITestCase {
 
     func testDownloadedCollectionOpensOffline() throws {
         let steps = LibrarySteps(test: self)
-        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         steps.showLibraryTab("collections")
@@ -54,9 +54,7 @@ final class OfflineCollectionTests: PlezyUITestCase {
         let folder = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label CONTAINS %@", Self.collection)).firstMatch
         if !folder.exists(within: 20) { fail("the Movies tab grouped by collections shows no \(Self.collection)") }
-        // Lets the folder's artwork load before the shot; nothing signals it.
-        sleep(2)
-        shot("collection folder in downloads")
+        shot("collection folder in downloads", settled: true)
         #if os(macOS)
         folder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).click()
         #else
@@ -68,9 +66,7 @@ final class OfflineCollectionTests: PlezyUITestCase {
         let delete = require("collection.offline.delete", "the offline collection's Delete downloads")
         let titles = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'"))
         if !waitUntil(20, { titles.count > 0 }) { fail("the offline collection lists none of its downloaded titles") }
-        // Lets the titles' artwork load before the shot; nothing signals it.
-        sleep(2)
-        shot("offline collection")
+        shot("offline collection", settled: true)
         press(delete)
         require("collection.offline.delete.confirm", timeout: 10, "Delete downloads asks first")
         shot("offline collection delete question")

@@ -1,23 +1,18 @@
 package com.edde746.plezy.desktop
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.window.WindowExceptionHandler
 import com.edde746.plezy.app.AppBootstrap
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.app.BundledText
@@ -33,20 +28,17 @@ import com.edde746.plezy.crash.crashReports
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.settings.DeviceSettings
 import com.edde746.plezy.desktop.discord.DesktopDiscordPresence
+import com.edde746.plezy.desktop.linux.LinuxAccessibility
 import com.edde746.plezy.desktop.linux.LinuxJoysticks
 import com.edde746.plezy.desktop.linux.LinuxPlaybackOutput
-import com.edde746.plezy.desktop.linux.LinuxAccessibility
 import com.edde746.plezy.desktop.linux.PipeWirePassthrough
-import com.edde746.plezy.desktop.linux.WaylandConnection
-import com.edde746.plezy.desktop.linux.installRemoteBack
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
-import com.edde746.plezy.desktop.windows.XInputGamepads
-import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
-import com.edde746.plezy.desktop.windows.WindowCloak
-import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
 import com.edde746.plezy.desktop.windows.WindowsAccessibility
+import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
+import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
+import com.edde746.plezy.desktop.windows.XInputGamepads
 import com.edde746.plezy.image.ArtworkDevice
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.model.FormFactor
@@ -57,25 +49,34 @@ import com.edde746.plezy.presentation.player.BuildDiscordConfig
 import com.edde746.plezy.presentation.player.DiscordPresenceHost
 import com.edde746.plezy.presentation.player.MediaControlsHost
 import com.edde746.plezy.presentation.player.PlayerConfig
+import com.edde746.plezy.presentation.player.residentMemoryBytes
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.presentation.theme.Appearance
-import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.HdrToneMapping
-import com.edde746.plezy.strings.T
 import com.edde746.plezy.supporter.SupporterPlatform
-import com.edde746.plezy.ui.app.SaveResult
-import com.edde746.plezy.ui.app.StartingScreen
-import com.edde746.plezy.ui.app.StartupFailureScreen
 import com.edde746.plezy.ui.app.PlezyApp
 import com.edde746.plezy.ui.app.PlezyPlatform
 import com.edde746.plezy.ui.app.PlezyRoot
+import com.edde746.plezy.ui.app.SaveResult
+import com.edde746.plezy.ui.app.StartingScreen
+import com.edde746.plezy.ui.app.StartupFailureScreen
 import com.edde746.plezy.ui.app.framePalette
 import com.edde746.plezy.ui.app.shownAppearance
 import com.edde746.plezy.ui.crash.SentryReports
 import com.edde746.plezy.ui.image.ImageMemory
+import com.edde746.plezy.ui.player.LocalHiddenPointerIcon
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
-import dev.edde746.desktop.DesktopWindow
+import dev.composedcomp.DirectCompositionCloseReason
+import dev.composedcomp.Win32PointerIcons
+import dev.composedcomp.WindowPlacementMode
+import dev.edde746.desktop.DesktopNetwork
+import dev.edde746.desktop.DisplayAwake
+import dev.edde746.desktop.SingleInstance
+import dev.edde746.desktop.linux.LinuxDisplayAwake
+import dev.edde746.desktop.linux.LinuxMediaControls
+import dev.edde746.desktop.windows.WindowsDisplayAwake
+import dev.edde746.desktop.windows.WindowsMediaControls
 import dev.edde746.mpv.engine.AudioPlayer
 import dev.edde746.mpv.engine.BundledShaders
 import dev.edde746.mpv.engine.PlayerEngine
@@ -86,56 +87,35 @@ import dev.edde746.mpv.engine.jvm.MpvPlayerEngine
 import dev.edde746.mpv.engine.jvm.MpvVideoSurface
 import dev.edde746.mpv.engine.jvm.ReleaseOutcome
 import dev.edde746.mpv.engine.jvm.WaylandSession
-import dev.edde746.mpv.engine.jvm.WaylandWindow
 import dev.edde746.mpv.engine.jvm.desktopAudioPlayer
 import io.sentry.Sentry
-import dev.edde746.desktop.DesktopNetwork
-import dev.edde746.desktop.DisplayAwake
-import dev.edde746.desktop.SingleInstance
-import dev.edde746.desktop.linux.LinuxDisplayAwake
-import dev.edde746.desktop.linux.LinuxMediaControls
-import dev.edde746.desktop.windows.WindowsDisplayAwake
-import dev.edde746.desktop.windows.WindowsMediaControls
-import dev.edde746.touch.WaylandTouch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
-import java.awt.Color
-import java.awt.Dimension
-import java.awt.Frame
-import java.awt.GraphicsEnvironment
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
-import java.awt.event.WindowAdapter
-import java.awt.event.WindowEvent
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import sun.misc.Signal
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
-import javax.imageio.ImageIO
-import javax.swing.JFrame
-import javax.swing.SwingUtilities
-import javax.swing.Timer
-import javax.swing.WindowConstants
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isDirectory
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readText
-import kotlin.math.roundToInt
 import kotlin.system.exitProcess
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
-import org.jetbrains.skiko.SystemTheme
-import org.jetbrains.skiko.currentSystemTheme
-import sun.misc.Signal
 
 private val isWindows = System.getProperty("os.name").startsWith("Windows")
 private val isLinux = System.getProperty("os.name").startsWith("Linux")
@@ -147,13 +127,16 @@ private val isLinux = System.getProperty("os.name").startsWith("Linux")
 internal val MinimumWindowSize = 640 to 480
 
 /**
- * The desktop app (Windows; Linux as a native Wayland client, or under X11 without video) in one window, with mpv's
- * video under the Compose layer behind the player route: the product ([PlezyRoot]). See [Cli] for its options.
+ * The UI thread (`Dispatchers.Main`: the window's, compose-dcomp's), as an executor: what is handed to it before the
+ * window exists runs once the window does.
+ */
+internal val uiThread: Executor = Dispatchers.Main.asExecutor()
+
+/**
+ * The desktop app (Windows; Linux as a native Wayland client) in one window ([AppWindow]), with mpv's video under the
+ * Compose layer behind the player route: the product ([PlezyRoot]). See [Cli] for its options.
  */
 fun main(args: Array<String>) {
-    // A Wayland session gets a native Wayland window, the only one a video plane can go under: before anything
-    // touches AWT (runApp's callers do the same).
-    WaylandSession.useNativeToolkit()
     val cli = try {
         Cli.parse(args)
     } catch (e: Cli.Error) {
@@ -166,7 +149,8 @@ fun main(args: Array<String>) {
 /**
  * Runs the app with [cli]'s options: the product, or what [test] asks for instead (the harness launcher's, in
  * desktop/app/src/harness: a session of its own such as a dev session's app ([PlezyApp]), a device of its own, the
- * test report). Returns once the window and the core are on their way; the UI thread fills the window.
+ * test report). The window runs on this thread, which becomes the UI thread, while another starts the core; returns
+ * once the window has closed, and the process ends there unless the app's own close ends it ([DesktopApp.close]).
  */
 internal fun runApp(cli: Cli, test: TestLaunch?) {
     val session = test?.session
@@ -181,50 +165,69 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
             exitProcess(1)
         }
     }
-    // Windows: Compose draws over mpv's child window through Skiko's DirectComposition swapchain. Must be set before
-    // any Compose/Skiko class initializes.
-    if (isWindows) System.setProperty("compose.interop.blending", "true")
-    // Where Compose draws nothing (the frames before its first, a screen fading in or out, a screen after the player),
-    // the window under its swapchain shows on Windows. AWT paints Skiko's canvas window with its background colour
-    // (black: Compose asks for a transparent one) only while background erasing is on; Skiko turns it off unless told
-    // otherwise, which left the look and feel's light grey or the video host's last pixels there.
-    if (isWindows) System.setProperty("skiko.rendering.noerasebackground", "false")
-    // The window is made on the UI thread while this thread gets the system's settings, which its title and splash are
-    // in; then it shows with the splash while this thread starts the shared core (the database) and builds DesktopApp
-    // over it, whose root prepares the app meanwhile. The UI thread fills the window once it shows.
-    val window = CompletableFuture<JFrame>()
-    SwingUtilities.invokeLater {
-        test?.mark("windowStart")
-        createWindow(test, window::complete)
-    }
     // An abort() in native code (libmpv's failed assertions) reported as HotSpot reports a native crash (NativeCrashes).
     // SIGABRT's handler becomes the C library's strlen: called with the signal's number as its string, it faults on
     // that address on the aborting thread, and HotSpot reports faults, never SIGABRT, so no handler code of ours runs
     // inside the abort.
     if (isWindows || isLinux) NativeAborts.install(windows = isWindows)
-    // A remote's Back key is the app's Back.
-    if (isLinux) installRemoteBack()
     // The product's portable copy opens plezy:// links from now on (the packages register them themselves).
     if (session == null) Thread(LinkRegistration::register, "link-registration").apply { isDaemon = true }.start()
-    if (isLinux && !System.getProperty("java.vm.vendor").orEmpty().contains("JetBrains")) {
-        System.err.println("plezy: warning: not running on JetBrains Runtime; without its Wayland toolkit there is no video, and window resizes by the window manager may be missed. Start Plezy with JetBrains Runtime 25, which the Flatpak bundles.")
-    }
     // The system's languages, region and caption settings, before the window's title or the core reads them.
     Bootstrap.reportSystemInputs()
-    test?.start()
+    val window = AppWindow(test)
+    test?.start(window)
     // The product's start begins before the window shows, so the splash can name its steps.
     val startup = if (session != null) null else Startup(test?.slowStartMillis ?: 0)
-    SwingUtilities.invokeLater { showWindow(window.get(), startup, test) }
+    // Until DesktopApp takes it, closing the window ends the process at once: while the core starts under the splash or
+    // after it failed to (the startup failure screen) there is no playback to end and nothing to save, so the start is
+    // left wherever it got (the database's own journal keeps it whole).
+    val startupClosed = AtomicBoolean(false)
+    val startupExit = AtomicInteger(0)
+    window.onClose = { reason ->
+        test?.event("close", mapOf("starting" to true, "reason" to reason.toString()))
+        test?.finish("ok")
+        startupExit.set(reason.exitCode)
+        startupClosed.set(true)
+        window.close()
+    }
+    if (isLinux) closeOnSignals(window)
+    // The splash ([StartingScreen], naming [startup]'s step; a test session's has none) in the system's light or dark
+    // theme, until the app's is known.
+    window.setContent {
+        val palette = framePalette(null, FormFactor.DESKTOP, isSystemInDarkTheme())
+        window.Frame(palette) {
+            PlezyTheme(palette) { StartingScreen(startup?.state?.collectAsState()?.value?.status) }
+        }
+    }
     test?.mark("bootstrap")
     val version = DesktopApp::class.java.`package`?.implementationVersion ?: "dev"
-    startCore(cli, test, instance, startup, version, window::get)
+    Thread({ startCore(cli, test, instance, startup, version, window) }, "bootstrap").start()
+    val (width, height) = test?.windowSize ?: (1280 to 720)
+    // Windows: where the last start left it (a test launch only when it asks).
+    val placement = if (isWindows && (test == null || test.windowPlacement)) WindowsWindowPlacement.saved() else null
+    try {
+        window.run(width, height, placement)
+    } catch (e: Exception) {
+        // No window (no Wayland compositor, no Direct3D 12 device): no app.
+        System.err.println("plezy: the window couldn't open: ${e.message}")
+        e.printStackTrace()
+        exitProcess(1)
+    }
+    when {
+        startupClosed.get() -> exitProcess(startupExit.get())
+        // Ended without a close request (a WM_QUIT): the UI thread is gone, so the app's close can't run.
+        !window.closing -> {
+            System.err.println("plezy: the window ended without a close request")
+            exitProcess(1)
+        }
+    }
 }
 
 /**
  * Builds the shared core, then [DesktopApp], which fills the window on the UI thread. A product start that fails shows
  * the startup failure screen in the window, whose Retry runs this again.
  */
-private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, startup: Startup?, version: String, window: () -> JFrame) {
+private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, startup: Startup?, version: String, window: AppWindow) {
     val session = test?.session
     val boot = try {
         session?.boot(version) ?: Bootstrap.product(version, checkNotNull(startup), test?.dataDir)
@@ -236,19 +239,22 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
             Bootstrap.resetData(test?.dataDir)
             again()
         })
-        SwingUtilities.invokeLater {
-            window().setContent {
+        uiThread.execute {
+            window.setContent {
                 // A test launch's report places the screen's controls, as the app's.
                 CompositionLocalProvider(LocalLayoutProbe provides test?.layoutProbe) {
-                    PlezyTheme { StartupFailureScreen(e.record, { again() }, reset) }
+                    window.Frame(framePalette(null, FormFactor.DESKTOP, isSystemInDarkTheme())) {
+                        PlezyTheme { StartupFailureScreen(e.record, { again() }, reset) }
+                    }
                 }
             }
         }
         return
     } catch (e: Exception) {
-        // Without the core there is no app: the window goes, so the process ends with the error.
-        SwingUtilities.invokeLater { window().dispose() }
-        throw e
+        // Without the core there is no app: the process ends with the error.
+        System.err.println("plezy: the core couldn't start")
+        e.printStackTrace()
+        exitProcess(1)
     }
     test?.mark("bootstrapped")
     // Crash reports through Sentry's Java SDK while this device has them on: the product's to this build's endpoint, a
@@ -267,198 +273,43 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
         }
     }
     // Online or not, for the offline states and the downloads; the shared core hears it on the UI thread.
-    val network = DesktopNetwork({ online -> SwingUtilities.invokeLater { boot.onNetworkChanged(online, metered = false) } }, desktopLog)
+    val network = DesktopNetwork({ online -> uiThread.execute { boot.onNetworkChanged(online, metered = false) } }, desktopLog)
     network.start()
 
-    val app = DesktopApp(cli, test, boot, network, startup, instance, window())
-    SwingUtilities.invokeLater {
-        // Closed while the core started ([StartupClose]): the process is ending.
-        if (!window().isDisplayable) return@invokeLater
-        test?.mark("edt")
+    // The product's root prepares the app holding the UI thread step by step ([HeldUiThread]), and a step may read the
+    // window (the display under it): the app is made once the window exists, never while it opens. Closed meanwhile:
+    // the process is ending.
+    if (!window.awaitReady()) return
+    val app = DesktopApp(cli, test, boot, network, startup, instance, window)
+    uiThread.execute {
+        if (window.closing) return@execute
         app.show()
     }
 }
 
 /**
- * Makes the window, handed to [created] as soon as it exists (DesktopApp, built off the UI thread meanwhile, only keeps
- * it), not shown yet ([showWindow]): in the system's light or dark theme until the app's is known
- * ([paintTheme]: what Swing paints where the window grows before Compose catches up, Skiko's clear colour on Linux, and
- * the system chrome), a 16:9 content area (or [test]'s window size) scaled down to fit the screen's work area (the
- * screen without its taskbar or panels: Windows clamps a larger frame to the whole screen, which puts the player's
- * controls under the taskbar), on Windows at the place the last start left it in ([WindowsWindowPlacement]). The frame
- * is sized once the peer exists and its insets are known (pack() would use Compose's intrinsic size). Physical pixels
- * under X11, where Compose applies the desktop scale itself; AWT scales on Windows and under Wayland. Resizing stops at
- * [MinimumWindowSize], or at the fitted size on a work area smaller than that. Until [DesktopApp] takes it and fills
- * it, closing it ends the process at once ([StartupClose]): the splash, the startup failure screen. Under Wayland it is
- * a [WaylandWindow], whose touch screen input reaches Compose through [WaylandTouch] (the toolkit gives it none),
- * elsewhere a [ComposeWindow]; under X11 its class is the app's id ([DesktopWindow.useAppId]).
- */
-@OptIn(ExperimentalComposeUiApi::class)
-private fun createWindow(test: TestLaunch?, created: (JFrame) -> Unit) {
-    val palette = framePalette(null, FormFactor.DESKTOP, currentSystemTheme == SystemTheme.DARK)
-    DesktopWindow.useAppId()
-    val window = if (WaylandSession.active) WaylandWindow() else ComposeWindow()
-    // An exception in Compose's frame (its layout or drawing, input) goes where an uncaught one on the UI thread goes
-    // (stderr, crash reports) and the window keeps drawing: thrown on, it would end the window's frame loop, leaving a
-    // window that never paints again while the app runs on.
-    val reportOnly = WindowExceptionHandler { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } }
-    when (window) {
-        is WaylandWindow -> {
-            window.compose.exceptionHandler = reportOnly
-            WaylandTouch.install(window.compose, desktopLog)
-        }
-        is ComposeWindow -> window.exceptionHandler = reportOnly
-    }
-    created(window)
-    val scale = DesktopWindow.uiScale
-    window.paintTheme(palette)
-    // Packaged builds get their icon from nativeDistributions; this covers the title bar and taskbar of `run`.
-    // Decode off the EDT so window creation does not block on ImageIO / PNG decoding.
-    DesktopApp::class.java.getResource("/icons/plezy.png")?.let { url ->
-        Thread({
-            val image = runCatching { ImageIO.read(url) }.getOrNull() ?: return@Thread
-            SwingUtilities.invokeLater { if (window.isDisplayable) window.iconImage = image }
-        }, "window-icon").apply { isDaemon = true }.start()
-    }
-    window.defaultCloseOperation = WindowConstants.DO_NOTHING_ON_CLOSE
-    window.addWindowListener(StartupClose(window, test))
-    if (isLinux) closeOnSignals(window)
-    window.addNotify()
-    val insets = window.insets
-    val frameWidth = insets.left + insets.right
-    val frameHeight = insets.top + insets.bottom
-    val (width, height) = test?.windowSize ?: (1280 to 720)
-    val workArea = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-    val fit = minOf(1f, (workArea.width - frameWidth) / (width * scale), (workArea.height - frameHeight) / (height * scale))
-    val contentWidth = (width * scale * fit).roundToInt()
-    val contentHeight = (height * scale * fit).roundToInt()
-    val (minWidth, minHeight) = MinimumWindowSize
-    window.minimumSize = Dimension(
-        minOf((minWidth * scale).roundToInt(), contentWidth) + frameWidth,
-        minOf((minHeight * scale).roundToInt(), contentHeight) + frameHeight,
-    )
-    window.setSize(contentWidth + frameWidth, contentHeight + frameHeight)
-    window.setLocationRelativeTo(null)
-    // Windows: where the last start left it, over the size and place above (a test launch only when it asks).
-    val maximized = isWindows && (test == null || test.windowPlacement) && WindowsWindowPlacement.restore((window as ComposeWindow).windowHandle)
-    if (maximized) window.extendedState = window.extendedState or Frame.MAXIMIZED_BOTH
-}
-
-/**
- * Shows [window] ([createWindow]) titled and in front, with the splash ([StartingScreen], naming [startup]'s step; a
- * test session's has none; its first frame is [test]'s `firstFrame`).
- */
-private fun showWindow(window: JFrame, startup: Startup?, test: TestLaunch?) {
-    val palette = framePalette(null, FormFactor.DESKTOP, currentSystemTheme == SystemTheme.DARK)
-    val scale = DesktopWindow.uiScale
-    window.title = T.app.title
-    // Windows: shown cloaked ([WindowCloak]: it draws, the desktop doesn't show it) and uncloaked on its first frame, so
-    // it never shows blank or anywhere but its place; uncloaked after FIRST_FRAME_WAIT_MS whatever happens. Elsewhere
-    // (no saved place to apply) shown at once.
-    val hwnd = (window as? ComposeWindow)?.takeIf { isWindows }?.windowHandle
-    val cloaked = hwnd != null && WindowCloak.set(hwnd, cloaked = true)
-    var revealed = !cloaked
-    fun reveal() {
-        if (revealed) return
-        revealed = true
-        WindowCloak.set(hwnd!!, cloaked = false)
-        test?.mark("windowVisible")
-    }
-    window.isVisible = true
-    window.toFront()
-    if (cloaked) Timer(FIRST_FRAME_WAIT_MS) { reveal() }.apply { isRepeats = false }.start() else test?.mark("windowVisible")
-    window.setContent(
-        onFirstFrame = {
-            test?.mark("firstFrame")
-            reveal()
-        },
-    ) {
-        val base = LocalDensity.current
-        CompositionLocalProvider(LocalDensity provides Density(base.density * scale, base.fontScale)) {
-            PlezyTheme(palette) { StartingScreen(startup?.state?.collectAsState()?.value?.status) }
-        }
-    }
-}
-
-/** How long a cloaked window waits for its first frame before it shows anyway ([showWindow]). */
-private const val FIRST_FRAME_WAIT_MS = 1000
-
-private const val CONTENT_SLOT = "plezy.contentSlot"
-
-/**
- * Installs Compose's root content once on the window and swaps a mutable state slot on subsequent calls, so replacing
- * the splash with the app (or a startup failure screen) reuses the existing root composition instead of tearing down
- * and recreating the window's Compose scene.
- */
-@Suppress("UNCHECKED_CAST")
-private fun JFrame.setContent(onFirstFrame: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val existing = rootPane.getClientProperty(CONTENT_SLOT) as? MutableState<@Composable () -> Unit>
-    if (existing != null) {
-        existing.value = content
-        return
-    }
-    val slot = mutableStateOf(content)
-    rootPane.putClientProperty(CONTENT_SLOT, slot)
-    val root: @Composable () -> Unit = {
-        slot.value()
-        if (onFirstFrame != null) {
-            // Marked at the next frame's start, as the report's other milestones are.
-            LaunchedEffect(Unit) {
-                withFrameNanos { }
-                onFirstFrame()
-            }
-        }
-    }
-    when (this) {
-        is WaylandWindow -> setContent(root)
-        is ComposeWindow -> setContent { root() }
-        else -> error("not the app's window: ${javaClass.name}")
-    }
-}
-
-/**
- * Closing [window] before [DesktopApp] has it (which takes this listener away): while the core starts under the splash
- * or after it failed to (the startup failure screen) there is no playback to end and nothing to save, so the window
- * goes and the process ends with status 0, the start left wherever it got (the database's own journal keeps it whole).
- * The window goes first, on the UI thread (under Wayland the toolkit's shutdown would dispose it off it), unless its
- * Wayland connection has failed ([WaylandConnection.lost]); the exit runs off it, as [DesktopApp.close]'s does.
- */
-private class StartupClose(private val window: JFrame, private val test: TestLaunch?) : WindowAdapter() {
-    override fun windowClosing(e: WindowEvent) {
-        test?.event("close", mapOf("starting" to true))
-        test?.finish("ok")
-        if (!WaylandConnection.lost) window.dispose()
-        Thread({ exitProcess(0) }, "shutdown").start()
-    }
-}
-
-/**
  * On Linux, the signals that ask the process to end (SIGTERM: a session's logout, `kill`; SIGINT: Ctrl+C in a terminal;
- * SIGHUP: the terminal gone) close [window] as its close button does, so the exit is the app's own ([StartupClose],
- * [DesktopApp.close]): the playback's last reports go out and the window goes on the UI thread first. The runtime's own
- * handling of them runs the shutdown hooks with the window still up, and WLToolkit's hook takes it down off the UI
- * thread, which Compose's Swing panel refuses with an uncaught exception. A signal the process was started ignoring
- * (`nohup`) stays ignored.
+ * SIGHUP: the terminal gone) close [window] as its close button does, so the exit is the app's own ([DesktopApp.close]):
+ * the playback's last reports go out and the window goes once the video has let go of it. A signal the process was
+ * started ignoring (`nohup`) stays ignored.
  */
-private fun closeOnSignals(window: JFrame) {
+private fun closeOnSignals(window: AppWindow) {
     for (name in listOf("TERM", "INT", "HUP")) {
-        Signal.handle(Signal(name)) {
-            SwingUtilities.invokeLater { window.dispatchEvent(WindowEvent(window, WindowEvent.WINDOW_CLOSING)) }
-        }
+        Signal.handle(Signal(name)) { uiThread.execute { window.onClose(DirectCompositionCloseReason.User) } }
     }
 }
 
 /**
  * Where the product's root prepares the app ([RootSession]'s preparation): on the background threads, so it goes on
- * while the UI thread opens the window, each step holding the UI thread's later work until it ends. What the app
- * starts on the UI thread as it's built (the Swing dispatcher's tasks) so runs once it's whole, as when the UI thread
+ * while the UI thread draws the splash, each step holding the UI thread's later work until it ends. What the app
+ * starts on the UI thread as it's built (the main dispatcher's tasks) so runs once it's whole, as when the UI thread
  * builds it. A step must never wait for the UI thread.
  */
 private object HeldUiThread : CoroutineDispatcher() {
     override fun dispatch(context: CoroutineContext, block: Runnable) {
         Dispatchers.Default.dispatch(context) {
             val done = CountDownLatch(1)
-            SwingUtilities.invokeLater { done.await() }
+            uiThread.execute { done.await() }
             try {
                 block.run()
             } finally {
@@ -469,29 +320,15 @@ private object HeldUiThread : CoroutineDispatcher() {
 }
 
 /**
- * The window in [palette]: its own paint (where Compose draws nothing: before its first frame, as the window grows, a
- * screen fading in or out) and the system chrome of every window the app opens, dark or light as the palette is, as
- * the earlier releases themed their window frame. On the AWT event thread.
- */
-private fun JFrame.paintTheme(palette: Palette) {
-    background = Color(palette.bg.toInt(), true)
-    contentPane.background = background
-    repaint()
-    DesktopWindow.useChrome(palette.isDark, desktopLog)
-    WaylandSession.useChrome(palette.isDark)
-}
-
-/**
- * The window and everything in it. Borderless fullscreen goes through [DesktopWindow] (Win32 on Windows),
- * never AWT's exclusive fullscreen. On Windows the playbacks show in the System Media Transport Controls
- * ([WindowsMediaControls]) and switch the display's mode and HDR state ([WindowsDisplayMatching]); on Linux they show
- * through MPRIS ([LinuxMediaControls]). On both the Passthrough setting reaches each playback's mpv
- * ([WindowsDisplayMatching], [LinuxPlaybackOutput]), and with the Discord setting on, the playbacks show on Discord
- * ([DesktopDiscordPresence]). A playing video keeps the display awake ([WindowsDisplayAwake], [LinuxDisplayAwake])
- * while the window isn't minimized. The app hands the `plezy://` link it started with and, on Windows, the ones later
- * starts hand it ([SingleInstance]) to the product's root, bringing its window forward. Closing hides the window, then
- * releases the playback (under Wayland before the window goes: the video's plane hangs on it) and puts the display
- * back, then exits ([close]).
+ * The window and everything in it. Fullscreen is borderless on Windows, the compositor's under Wayland ([AppWindow]).
+ * On Windows the playbacks show in the System Media Transport Controls ([WindowsMediaControls]) and switch the
+ * display's mode and HDR state ([WindowsDisplayMatching]); on Linux they show through MPRIS ([LinuxMediaControls]). On
+ * both the Passthrough setting reaches each playback's mpv ([WindowsDisplayMatching], [LinuxPlaybackOutput]), and with
+ * the Discord setting on, the playbacks show on Discord ([DesktopDiscordPresence]). A playing video keeps the display
+ * awake ([WindowsDisplayAwake], [LinuxDisplayAwake]) while the window isn't minimized. The app hands the `plezy://` link
+ * it started with and the ones later starts hand it ([SingleInstance]) to the product's root, bringing its window
+ * forward. Closing hides the window, releases the playback and puts the display back, closes the window once the video
+ * has let go of it, then exits ([close]).
  */
 private class DesktopApp(
     private val cli: Cli,
@@ -501,10 +338,8 @@ private class DesktopApp(
     /** The product's start, which its root finishes; null for a test session. */
     private val startup: Startup?,
     private val instance: SingleInstance?,
-    /** The window [createWindow] made. */
-    private val window: JFrame,
+    private val window: AppWindow,
 ) {
-    private val desktop = DesktopWindow(window)
     private val closing = AtomicBoolean(false)
     /** The engines whose mpv hasn't terminated yet: the playing one, and earlier ones still tearing down. */
     private val engines = CopyOnWriteArrayList<MpvPlayerEngine>()
@@ -513,9 +348,9 @@ private class DesktopApp(
     private var app: AppSession? = null
 
     private val mediaControls: DesktopMediaControls? = when {
-        isWindows -> WindowsMediaControls(artworkLoader(boot.graph.http), { (window as ComposeWindow).windowHandle }, log = desktopLog)
+        isWindows -> WindowsMediaControls(artworkLoader(boot.graph.http), { window.hwnd }, uiThread, desktopLog)
         // MPRIS as `org.mpris.MediaPlayer2.com.edde746.plezy`, the desktop entry's id.
-        isLinux -> LinuxMediaControls("com.edde746.plezy", "Plezy", artworkLoader(boot.graph.http), raise = { window.toFront(); window.requestFocus() }, log = desktopLog)
+        isLinux -> LinuxMediaControls("com.edde746.plezy", "Plezy", artworkLoader(boot.graph.http), raise = window::raise, uiThread, desktopLog)
         else -> null
     }?.let { session ->
         DesktopMediaControls(session) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
@@ -539,16 +374,15 @@ private class DesktopApp(
         ?.let(::DesktopDiscordPresence)
 
     /**
-     * The device settings this desktop offers: hardware decoding everywhere; HDR where the display under the window
-     * can switch it (Windows) or the compositor can show an HDR video plane (Linux under Wayland); frame-rate matching
-     * on Windows; passthrough on Windows and Linux whatever the output, which says nothing there of the formats it
-     * takes undecoded; and the total memory, which a large Buffer Size is warned against. Crash reporting isn't
-     * integrated. Detected when Settings first shows.
+     * What this desktop does: HDR where the display under the window can switch it (Windows) or the compositor can show
+     * an HDR video plane (Linux); passthrough on Windows and Linux whatever the output, which says nothing there of the
+     * formats it takes undecoded; and the total memory, which a large Buffer Size is warned against. Detected when first
+     * read.
      */
     private val deviceFeatures by lazy {
         (
             displayMatching?.features()
-                ?: DeviceFeatures(hardwareDecoding = true, hdr = isLinux && WaylandSession.compositorDescribesHdr, matchFrameRate = false, audioPassthrough = isLinux)
+                ?: DeviceFeatures(hdr = isLinux && WaylandSession.compositorDescribesHdr, audioPassthrough = isLinux)
             ).copy(memoryBytes = DesktopMemory.totalBytes())
     }
 
@@ -569,6 +403,9 @@ private class DesktopApp(
         DesktopSubtitleFonts(data.resolve("subtitle_fonts"))
     }
 
+    /** The file dialogs over the window ([FileChoosers]). */
+    private val files = FileChoosers(window)
+
     /**
      * The OS's accessibility settings ([SystemAccessibility]): read as the app starts, and again whenever its window
      * comes to the front, as the user may have changed them meanwhile ([refreshAccessibility]). Compose state.
@@ -583,16 +420,17 @@ private class DesktopApp(
 
         /** The main screen's display mode in pixels, for the artwork budgets ([screenArtworkDevice]). */
         override val artworkDevice: ArtworkDevice
-            get() = screenArtworkDevice(GraphicsEnvironment.getLocalGraphicsEnvironment())
+            get() = screenArtworkDevice()
 
         override val artworkCacheDirectory = desktopArtworkCacheDirectory()
 
-        override val playerConfig = PlayerConfig.defaults(InputProfile.DESKTOP, doubleClickIntervalMillis())
+        /** The OS's double-click interval, as the window reads it (Windows `GetDoubleClickTime`, the desktop's on Linux). */
+        override val playerConfig by lazy { PlayerConfig.defaults(InputProfile.DESKTOP, window.state.doubleClickTimeoutMillis) }
 
         /** A game controller's press or stick ([DesktopGamepad.nonPointerInput]). */
         override val nonPointerInput: Flow<Unit> = gamepad?.nonPointerInput ?: emptyFlow()
 
-        /** False while the window is minimized (the listener in [show]). */
+        /** False while the window is minimized (followed in [show]). */
         override var windowVisible by mutableStateOf(true)
 
         /** A screen reader runs (Windows): the player keeps its controls up. */
@@ -634,7 +472,7 @@ private class DesktopApp(
         }
 
         @Composable
-        override fun VideoSurface(engine: PlayerEngine, modifier: Modifier) = MpvVideoSurface(engine as MpvPlayerEngine, window, modifier)
+        override fun VideoSurface(engine: PlayerEngine, modifier: Modifier) = MpvVideoSurface(engine as MpvPlayerEngine, window.scope, modifier)
 
         override fun deviceFeatures(): DeviceFeatures = this@DesktopApp.deviceFeatures
 
@@ -657,35 +495,36 @@ private class DesktopApp(
          */
         override val externalPlayers: ExternalPlayerLauncher = DesktopPlayerApps(DesktopSystem.Real(), observer = test?.externalPlayers)
 
-        override val isFullscreen: Boolean get() = desktop.isFullscreen
+        override val isFullscreen: Boolean get() = window.isFullscreen
 
         override fun setFullscreen(fullscreen: Boolean) {
-            val before = WindowProbe.frameRect(window, desktop.isFullscreen)
-            val changes = fullscreen != desktop.isFullscreen
+            val before = test?.let { WindowProbe.frameRect(window) }
+            val changes = fullscreen != window.isFullscreen
             if (changes) placement?.fullscreenChanging(entering = fullscreen)
-            desktop.setFullscreen(fullscreen)
-            if (changes) placement?.fullscreenChanged()
+            window.setFullscreen(fullscreen)
             test?.event(
                 "fullscreen",
-                mapOf("fullscreen" to desktop.isFullscreen, "frameBefore" to before, "frameAfter" to WindowProbe.frameRect(window, desktop.isFullscreen), "monitor" to WindowProbe.monitorRect(window)),
+                mapOf("fullscreen" to window.isFullscreen, "frameBefore" to before, "frameAfter" to WindowProbe.frameRect(window), "monitor" to WindowProbe.monitorRect(window)),
             )
         }
 
-        /** Wherever AWT can keep the window above the others ([java.awt.Window.isAlwaysOnTopSupported]). */
-        override val keepsOnTop: Boolean get() = window.isAlwaysOnTopSupported
+        /** Windows keeps a window above the others; Wayland leaves that to the compositor. */
+        override val keepsOnTop: Boolean = isWindows
 
         override fun setAlwaysOnTop(onTop: Boolean) {
-            window.isAlwaysOnTop = onTop
+            window.state.alwaysOnTop = onTop
         }
 
         /** The system browser ([browse]); false where it doesn't take [url], and the app offers it to a phone instead. */
         override fun openUrl(url: String): Boolean = browse(url)
 
-        // AWT has no sensitive flag: a secret is copied as any other text (AppPlatform.setClipboardText).
-        override fun setClipboardText(text: String, sensitive: Boolean) =
-            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+        // The window's clipboard has no sensitive flag: a secret is copied as any other text (AppPlatform.setClipboardText).
+        // A clipboard the OS refuses (another app holds it) is left as it is, as the earlier releases left it.
+        override fun setClipboardText(text: String, sensitive: Boolean) {
+            window.scope.setClipboardText(text)
+        }
 
-        override val downloads: PlatformDownloads = DesktopPlatformDownloads(window)
+        override val downloads: PlatformDownloads = DesktopPlatformDownloads(files)
 
         override val hasFileDialogs = true
 
@@ -708,13 +547,13 @@ private class DesktopApp(
             )
         }
 
-        override fun saveFile(fileName: String, text: String, done: (SaveResult) -> Unit) = saveTextFile(window, fileName, text, done)
+        override fun saveFile(fileName: String, text: String, done: (SaveResult) -> Unit) = files.saveTextFile(fileName, text, done)
 
-        override fun openFile(opened: (name: String, text: String) -> Unit, failed: () -> Unit) = openTextFile(window, opened, failed)
+        override fun openFile(opened: (name: String, text: String) -> Unit, failed: () -> Unit) = files.openTextFile(opened, failed)
 
-        override fun openImage(opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) = openImageFile(window, opened, failed)
+        override fun openImage(opened: (name: String, bytes: ByteArray) -> Unit, failed: () -> Unit) = files.openImageFile(opened, failed)
 
-        override fun openFont(opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) = openFontFile(window, opened, failed)
+        override fun openFont(opened: (bytes: ByteArray) -> Unit, failed: () -> Unit) = files.openFontFile(opened, failed)
 
         /**
          * The files under [folder] in the app's resources folder (`compose.application.resources.dir`, which the
@@ -734,9 +573,9 @@ private class DesktopApp(
         override val updates = if (test == null) desktopUpdates(boot.graph.http, Bootstrap.build) { close(0) } else null
     }
 
-    private val displayMatching = if (isWindows) WindowsDisplayMatching({ (window as ComposeWindow).windowHandle }) { name, detail -> test?.event(name, detail) } else null
+    private val displayMatching = if (isWindows) WindowsDisplayMatching({ window.hwnd }) { name, detail -> test?.event(name, detail) } else null
     private val displayAwake: DisplayAwake? = when {
-        isWindows -> WindowsDisplayAwake()
+        isWindows -> WindowsDisplayAwake(desktopLog)
         isLinux -> LinuxDisplayAwake("Plezy", "Playing a video", desktopLog)
         else -> null
     }
@@ -745,22 +584,19 @@ private class DesktopApp(
     private val powerEvents = if (isWindows) windowsDisplayChanges(onResume = { engines.forEach(MpvPlayerEngine::onSystemResume) }) else null
 
     /** Windows: the window's place, saved as it changes (a test launch's only when it asks). */
-    private val placement = if (isWindows && (test == null || test.windowPlacement)) {
-        WindowsWindowPlacement(window, { (window as ComposeWindow).windowHandle }, { desktop.isFullscreen })
-    } else {
-        null
-    }
+    private val placement = if (isWindows && (test == null || test.windowPlacement)) WindowsWindowPlacement(window) else null
 
     /** The image caches go before the process's memory grows past 1.5 GiB (1 GiB minimized). */
-    private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, DesktopMemory::residentBytes, ImageMemory::bytes, ImageMemory::evict)
+    private val memoryWatchdog = RssWatchdog(RssPolicy.DESKTOP, ::residentMemoryBytes, ImageMemory::bytes, ImageMemory::evict)
 
     /**
-     * The product's root, whose start prepares the app from here on, while the window still opens on the UI thread
-     * ([HeldUiThread]); null for a test session. Built last: the app it prepares reads the platform's fields off the UI
-     * thread from then on (a server's first connect reads the display matching through [deviceFeatures]).
+     * The product's root, whose start prepares the app from here on, while the splash still shows ([HeldUiThread]);
+     * null for a test session. Built last: the app it prepares reads the platform's fields off the UI thread from then
+     * on (a server's first connect reads the display matching through [deviceFeatures], which reads the window).
      */
     private val root = if (test?.session == null) RootSession(boot.graph, platform, checkNotNull(startup), HeldUiThread) else null
 
+    /** Fills the window with the app. On the UI thread, once the window exists. */
     fun show() {
         test?.mark("appCreated")
         val session = test?.session
@@ -789,57 +625,58 @@ private class DesktopApp(
             ({ PlezyRoot(root, platform) })
         }
         val content = test?.content(platform, product) ?: product
-        test?.onShow(window, desktop, root, app) { close(0) }
+        test?.onShow(window, root, app)
 
-        val scale = DesktopWindow.uiScale
         // Closing is the app's from now on, no longer the start's.
-        window.windowListeners.filterIsInstance<StartupClose>().forEach(window::removeWindowListener)
-        window.addWindowListener(object : WindowAdapter() {
-            override fun windowClosing(e: WindowEvent) = close(0)
-
+        window.onClose = { reason -> close(reason.exitCode) }
+        val state = window.state
+        boot.graph.scope.launch(Dispatchers.Main) {
+            // Minimized, the app is in the background and the player lets the display sleep (PlezyPlatform.windowVisible).
+            // What the window went through before: it opened while the core started.
+            val minimized = snapshotFlow { state.placementMode == WindowPlacementMode.Minimized }
+            platform.windowVisible = state.placementMode != WindowPlacementMode.Minimized
+            if (platform.windowVisible) boot.onForeground()
+            minimized.drop(1).collect { iconified ->
+                platform.windowVisible = !iconified
+                if (iconified) {
+                    boot.onBackground()
+                    memoryWatchdog.onBackground()
+                } else {
+                    boot.onForeground()
+                }
+            }
+        }
+        boot.graph.scope.launch(Dispatchers.Main) {
             // The desktop's foreground: the window came back.
-            override fun windowActivated(e: WindowEvent) {
+            snapshotFlow { state.isFocused }.drop(1).filter { it }.collect {
                 boot.onForeground()
                 refreshAccessibility()
             }
-
-            // Minimized, the app is in the background and the player lets the display sleep
-            // (PlezyPlatform.windowVisible).
-            override fun windowIconified(e: WindowEvent) {
-                platform.windowVisible = false
-                boot.onBackground()
-                memoryWatchdog.onBackground()
-            }
-
-            override fun windowDeiconified(e: WindowEvent) {
-                platform.windowVisible = true
-                boot.onForeground()
-            }
-        })
-        // What the window went through before the listener: it opened while the core started.
-        platform.windowVisible = window.extendedState and Frame.ICONIFIED == 0
-        if (platform.windowVisible) boot.onForeground()
-        placement?.track()
+        }
+        placement?.track(boot.graph.scope)
         boot.graph.scope.launch { memoryWatchdog.run() }
         window.setContent {
             if (test != null) LaunchedEffect(test) { test.watchStartup() }
             val palette = framePalette(appearance(), platform.formFactor, isSystemInDarkTheme())
-            LaunchedEffect(palette) { window.paintTheme(palette) }
-            val base = LocalDensity.current
-            CompositionLocalProvider(
-                // The OS's text size over the desktop's scale.
-                LocalDensity provides Density(base.density * scale, base.fontScale * accessibility.textScale),
-                LocalLayoutProbe provides test?.layoutProbe,
-            ) {
-                content()
+            // The window's own keys, before anything takes them: a game controller's button Steam Input also typed acts once.
+            window.Frame(palette, Modifier.onPreviewKeyEvent { gamepad?.systemKey(it); false }) {
+                val base = LocalDensity.current
+                CompositionLocalProvider(
+                    // The OS's text size over the desktop's.
+                    LocalDensity provides Density(base.density, base.fontScale * accessibility.textScale),
+                    LocalLayoutProbe provides test?.layoutProbe,
+                    LocalHiddenPointerIcon provides Win32PointerIcons.None,
+                ) {
+                    content()
+                }
             }
         }
         test?.mark("contentSet")
         gamepad?.start()
         cli.link?.let(::openLink)
         instance?.receive { link ->
-            SwingUtilities.invokeLater {
-                raise()
+            uiThread.execute {
+                window.raise()
                 link?.let(::openLink)
             }
         }
@@ -848,13 +685,6 @@ private class DesktopApp(
     /** Hands a link the OS opened Plezy with ([Cli.link], or a later start's) to the product's root, or a test session's app. */
     private fun openLink(url: String) {
         root?.openUrl(url) ?: app?.links?.open(url)
-    }
-
-    /** The window in front, restored if minimized: a later start (a link opened, the app started again) comes here. */
-    private fun raise() {
-        if (window.extendedState and Frame.ICONIFIED != 0) window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
-        window.toFront()
-        window.requestFocus()
     }
 
     /**
@@ -875,21 +705,19 @@ private class DesktopApp(
     private fun refreshAccessibility() {
         boot.graph.scope.launch(Dispatchers.IO) {
             val read = readAccessibility()
-            SwingUtilities.invokeLater { accessibility = read }
+            uiThread.execute { accessibility = read }
         }
     }
 
     /**
-     * Exits with [code] as the earlier releases did, the window gone first so the exit reads as instant: hidden at once
-     * (its place saved before), or under Wayland, where hiding destroys the surface a playback's video plane hangs on,
-     * minimized and taken down once no plane is left. A window an engine isn't RELEASED from (pending, or abandoned on a
-     * native call) is never disposed: it stays until the exit. Nor is a window whose Wayland connection has failed
-     * ([WaylandConnection.lost]: the session ended, the compositor quit or ended it, and the toolkit closes the window
-     * itself): the compositor has already taken it off the screen, and every request to it throws. Then the playback
-     * ends and its last reports go out to the server, and the trackers hear the stop ([RootSession.shutdown],
-     * [AppSession.shutdownForExit]); the engine terminates on its own thread (the display restore is queued), mpv and
-     * the display are waited for, and the rest closes. However far that gets, the process ends [EXIT_DEADLINE] after
-     * the close: a step that hangs (the network, the database) never keeps it alive.
+     * Exits with [code] as the earlier releases did, the window gone from the screen first so the exit reads as instant:
+     * hidden at once (its place saved before), or under Wayland minimized while an engine isn't RELEASED (hiding unmaps
+     * the surface its video may still draw on). Then the playback ends and its last reports go out to the server, and the
+     * trackers hear the stop ([RootSession.shutdown], [AppSession.shutdownForExit]); the engine terminates on its own
+     * thread (the display restore is queued), mpv and the display are waited for, the file dialogs end, and the window
+     * closes once every engine is RELEASED: a pending or abandoned video output (a native call that never returned) may
+     * still draw into it, so it stays, hidden, until the exit. However far that gets, the process ends [EXIT_DEADLINE]
+     * after the close: a step that hangs (the network, the database) never keeps it alive.
      */
     fun close(code: Int) {
         if (!closing.compareAndSet(false, true)) return
@@ -900,19 +728,9 @@ private class DesktopApp(
             test?.finish("exit-deadline")
             Runtime.getRuntime().halt(code)
         }, "shutdown-deadline").apply { isDaemon = true; start() }
-        val plane = WaylandSession.active && engines.any { it.awaitReleased(Duration.ZERO) != ReleaseOutcome.RELEASED }
-        onUiThread {
-            when {
-                WaylandConnection.lost -> {}
-                // A Wayland window whose video plane isn't released yet stays displayable and showing: hiding or
-                // disposing it destroys the wl_surface the plane is attached to. Minimized, it keeps the surface.
-                WaylandSession.active -> if (plane) window.extendedState = Frame.ICONIFIED else window.dispose()
-                // Elsewhere hiding keeps the native window, which an engine not yet released may still draw into.
-                else -> {
-                    placement?.saveOnClose()
-                    window.isVisible = false
-                }
-            }
+        uiThread.execute {
+            placement?.saveOnClose()
+            if (isLinux && engines.any { it.awaitReleased(Duration.ZERO) != ReleaseOutcome.RELEASED }) window.minimize() else window.hide()
         }
         // A start from now on waits for this process to end and is the next app.
         instance?.stop()
@@ -929,29 +747,24 @@ private class DesktopApp(
             val outcomes = engines.map { it.awaitReleased(TERMINATE_BUDGET) }
             val released = outcomes.all { it == ReleaseOutcome.RELEASED }
             if (!released) System.err.println("plezy: mpv did not terminate within $TERMINATE_BUDGET (${outcomes.joinToString()}); the window is kept until the exit")
-            // Disposed only once every engine is RELEASED: a pending or abandoned video output (a native call that never
-            // returned) may still draw into the window, so it stays for the rest of the process.
-            if (plane && released && !WaylandConnection.lost) SwingUtilities.invokeAndWait(window::dispose)
             displayMatching?.close()
             mediaControls?.close()
             discord?.close()
             displayAwake?.close()
             powerEvents?.close()
+            // Before the window goes: a dialog still open over it ends.
+            files.close()
             test?.event("released", mapOf("terminated" to released, "engines" to playbacks, "ms" to (System.nanoTime() - start) / 1_000_000))
             test?.finish(if (released) "ok" else "terminate-timeout")
-            // Gone before the exit (a plane's window already is): under Wayland the toolkit's shutdown would dispose it
-            // off the UI thread, which Compose's Swing panel refuses. Not while an engine isn't released (Windows).
-            if (!plane && released && !WaylandConnection.lost) SwingUtilities.invokeAndWait(window::dispose)
+            if (released) {
+                window.close()
+                window.awaitClosed()
+            }
             network.close()
             boot.close()
             instance?.close()
             exitProcess(code)
         }, "shutdown").start()
-    }
-
-    /** [block] on the UI thread: at once from there, else queued. */
-    private fun onUiThread(block: () -> Unit) {
-        if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
     }
 
     companion object {
@@ -961,9 +774,5 @@ private class DesktopApp(
         /** The exit's share of [EXIT_DEADLINE] for the playback's last reports, then for mpv's termination. */
         private val REPORTS_BUDGET = 6.seconds
         private val TERMINATE_BUDGET = 6.seconds
-
-        /** The OS double-click interval (Windows `GetDoubleClickTime`, the desktop's setting on Linux). */
-        private fun doubleClickIntervalMillis(): Long =
-            (Toolkit.getDefaultToolkit().getDesktopProperty("awt.multiClickInterval") as? Int)?.toLong() ?: 500L
     }
 }

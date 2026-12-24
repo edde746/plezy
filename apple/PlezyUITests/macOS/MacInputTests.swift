@@ -17,15 +17,9 @@ import XCTest
 ///   player closes, Escape goes back from the detail under it.
 /// - A diagonal scroll over a row of cards moves the page or the row, not both.
 final class MacInputTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
 
     func testGamepadGoesBack() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         click(rowCard())
         require("detail.screen", timeout: 30, "a card's detail")
@@ -46,12 +40,10 @@ final class MacInputTests: PlezyUITestCase {
         // Bit 2 of the system's AppleKeyboardUIMode: keyboard navigation.
         let mode = CFPreferencesGetAppIntegerValue("AppleKeyboardUIMode" as CFString, kCFPreferencesAnyApplication, nil)
         try XCTSkipUnless(mode & 2 != 0, "the Mac's keyboard navigation is off: no key or controller moves focus")
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         _ = firstCard()
-        // Home's artwork comes over the network.
-        sleep(3)
-        shot("home")
+        shot("home", settled: true)
 
         focusCard()
         let first = keyboardFocus
@@ -67,9 +59,7 @@ final class MacInputTests: PlezyUITestCase {
         focusOpeningCard()
         gamepad("press=a")
         require("detail.screen", timeout: 30, "A opens the focused card's detail")
-        // The detail's artwork comes over the network.
-        sleep(2)
-        shot("gamepad opened detail")
+        shot("gamepad opened detail", settled: true)
         gamepad("press=b")
         if !element("detail.screen").waitForNonExistence(timeout: 10) { fail("B leaves the detail") }
         require("home.screen", "B goes back to Home")
@@ -103,7 +93,7 @@ final class MacInputTests: PlezyUITestCase {
     func testGamepadUnpluggedWithAHeldOpensNothing() throws {
         let mode = CFPreferencesGetAppIntegerValue("AppleKeyboardUIMode" as CFString, kCFPreferencesAnyApplication, nil)
         try XCTSkipUnless(mode & 2 != 0, "the Mac's keyboard navigation is off: no key or controller moves focus")
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         _ = firstCard()
         // Home's rows settle as the rest of its content comes.
@@ -128,7 +118,7 @@ final class MacInputTests: PlezyUITestCase {
     }
 
     func testShoulderButtonsStepThroughLibrariesTabs() throws {
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         let tabs = viewMenuTabs()
         if tabs.count < 3 { fail("Libraries shows \(tabs)") }
@@ -159,7 +149,7 @@ final class MacInputTests: PlezyUITestCase {
     }
 
     func testEscapeGoesBackAndLeavesFullScreenAtHome() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         // Clicked as soon as it is in view (the hero's turns can take the page back to its top), at its middle: the
         // row's scroll view answers the accessibility hit test there.
@@ -177,9 +167,7 @@ final class MacInputTests: PlezyUITestCase {
         let more = require("detail.more", timeout: 20, "the detail's More")
         _ = waitUntil(5) { more.isHittable }
         more.click()
-        // The open menu isn't in the element tree: its animation given time before the shot.
-        sleep(1)
-        shot("detail more menu")
+        shot("detail more menu", settled: true)
         app.typeKey(.escape, modifierFlags: [])
         // Gives Escape time to leave the detail too; checked after that it didn't.
         sleep(2)
@@ -198,9 +186,7 @@ final class MacInputTests: PlezyUITestCase {
         _ = waitUntil(5) { self.app.windows.firstMatch.buttons["_XCUI:FullScreenWindow"].isHittable }
         app.windows.firstMatch.buttons["_XCUI:FullScreenWindow"].click()
         if !waitUntil(10, { self.fullScreen }) { fail("the window's full screen button puts it in full screen") }
-        // Lets the full screen animation finish before the shot.
-        sleep(2)
-        shot("home full screen")
+        shot("home full screen", settled: true)
         app.typeKey(.escape, modifierFlags: [])
         if !waitUntil(10, { !self.fullScreen }) { fail("Escape at Home's root leaves full screen") }
         // Gives Escape time to arm the exit; checked after that it didn't.
@@ -215,7 +201,7 @@ final class MacInputTests: PlezyUITestCase {
     }
 
     func testEscapeGoesBackAfterThePlayerCloses() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         require("nav.library.Shows", timeout: 30, "the sidebar's Shows").click()
         let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
@@ -237,7 +223,7 @@ final class MacInputTests: PlezyUITestCase {
     }
 
     func testSidebarArrowsPickTheNextRow() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         // Libraries' rows: their screens leave the keys in the sidebar (Search's takes them into its field).
         require("nav.library.Home Videos", timeout: 30, "Home Videos' row").click()
@@ -262,7 +248,7 @@ final class MacInputTests: PlezyUITestCase {
     }
 
     func testDiagonalScrollMovesOneAxis() throws {
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         // The card queried inside its row: the same item can show in another row (Continue Watching) under the same
         // identifier, so an app-wide lookup by it can find that copy instead.
@@ -302,7 +288,7 @@ final class MacInputTests: PlezyUITestCase {
     /// from Play down to what lies under it and back up into Play's row, to whichever of its buttons lies nearest above.
     func testArrowsMoveFocusBetweenCards() throws {
         try requireKeyboardNavigation()
-        launchDev(arguments: ["--dev-server", try server()])
+        launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         _ = firstCard()
         // Home's rows settle as the rest of its content comes.

@@ -72,6 +72,7 @@ enum WatchStateRestore {
         let url: String
         let token: String
         let userId: String
+        private let client = MediaBrowserTestAccount.makeClient()
 
         /// `jellyfin=<user>:<password>@<url>`; nil when the sign-in fails.
         init?(spec: String) {
@@ -82,7 +83,7 @@ enum WatchStateRestore {
             let signIn = try? JSONSerialization.data(withJSONObject: [
                 "Username": credentials.first ?? "", "Pw": credentials.count > 1 ? credentials[1] : "",
             ])
-            guard let auth = Self.call(url, "/Users/AuthenticateByName", method: "POST", token: nil, body: signIn),
+            guard let auth = Self.call(url, client, "/Users/AuthenticateByName", method: "POST", token: nil, body: signIn),
                   let token = auth["AccessToken"] as? String,
                   let userId = (auth["User"] as? [String: Any])?["Id"] as? String else { return nil }
             self.token = token
@@ -90,19 +91,19 @@ enum WatchStateRestore {
         }
 
         func userData(_ item: String) -> [String: Any]? {
-            Self.call(url, "/UserItems/\(item)/UserData?userId=\(userId)", method: "GET", token: token, body: nil)
+            Self.call(url, client, "/UserItems/\(item)/UserData?userId=\(userId)", method: "GET", token: token, body: nil)
         }
 
         func setUserData(_ item: String, _ body: Data) -> Bool {
-            Self.call(url, "/UserItems/\(item)/UserData?userId=\(userId)", method: "POST", token: token, body: body) != nil
+            Self.call(url, client, "/UserItems/\(item)/UserData?userId=\(userId)", method: "POST", token: token, body: body) != nil
         }
 
         /// `method` `path` on the server, waited for; its JSON answer (an empty one for none), nil when it failed.
-        private static func call(_ base: String, _ path: String, method: String, token: String?, body: Data?) -> [String: Any]? {
+        private static func call(_ base: String, _ client: String, _ path: String, method: String, token: String?, body: Data?) -> [String: Any]? {
             let payload = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
             return try? MediaBrowserTestAccount.call(
                 method, base + path,
-                client: MediaBrowserTestAccount.makeClient("plezy-ui-tests-watch-state"),
+                client: client,
                 token: token, body: payload
             )
         }

@@ -9,31 +9,19 @@ import UIKit
 #endif
 
 /// What this device can do with a playback's output, detected here and reported to shared code (capabilities are
-/// native, decisions are shared): the device settings Settings offers, and whether the screen can show HDR, which the
+/// native, decisions are shared): what Settings and the player read of it, and whether the screen can show HDR, which the
 /// playback output's `DisplayInfo` carries to the shared `OutputPolicy`.
 extension ApplePlatform {
-    /// The device settings this device offers: hardware decoding; HDR output where the screen can show HDR; audio
-    /// passthrough on every one: the system's own decoder takes Dolby Digital (Plus) whatever the route,
-    /// decoding it for a route that doesn't, so nothing is detected (`MpvAppleOutput.passthroughCodecs`). The
-    /// frame-rate switch only on a Mac
-    /// with a screen whose current resolution comes with more than one refresh rate (any screen, since the window can
-    /// move; `DisplayModeSwitch`): tvOS asks the TV for every video's rate and its own Match Content setting decides, and
-    /// iOS can't force a mode. Discord's switch follows `AppleAppPlatform.discordPresence`, which the shared settings
-    /// session reads itself. The physical memory, which a large Buffer Size is warned against.
+    /// HDR output where the screen can show HDR; audio passthrough on every device: the system's own decoder takes Dolby
+    /// Digital (Plus) whatever the route, decoding it for a route that doesn't, so nothing is detected
+    /// (`MpvAppleOutput.passthroughCodecs`); the physical memory, which a large Buffer Size is warned against.
     static var deviceFeatures: DeviceFeatures {
-        #if os(macOS)
-        let matchFrameRate = NSScreen.screens.contains { (DisplayModeSwitch.modes(on: $0)?.variants.count ?? 0) > 1 }
-        #else
-        let matchFrameRate = false
-        #endif
-        return DeviceFeatures(
-            hardwareDecoding: true,
+        DeviceFeatures(
             hdr: hdrOutputSupported,
-            matchFrameRate: matchFrameRate,
             audioPassthrough: true,
-            discordPresence: false,
             passthroughTarget: passthroughTarget,
-            memoryBytes: KotlinLong(value: Int64(ProcessInfo.processInfo.physicalMemory))
+            memoryBytes: KotlinLong(value: Int64(ProcessInfo.processInfo.physicalMemory)),
+            hdrSubtitleBrightness: false
         )
     }
 

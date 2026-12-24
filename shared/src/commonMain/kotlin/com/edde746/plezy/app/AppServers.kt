@@ -17,6 +17,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.plex.PlexServer
+import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.output.VideoCapabilities
 import com.edde746.plezy.playback.source.CachedPlaybackMetadata
 import com.edde746.plezy.playback.output.VideoCodec
@@ -29,7 +30,7 @@ import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileServices
 import com.edde746.plezy.profiles.mediaBrowser
-import com.edde746.plezy.profiles.stored
+import com.edde746.plezy.profiles.updateMediaBrowser
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.ConnectivityProbe
 import com.edde746.plezy.servers.DataAggregationService
@@ -93,7 +94,7 @@ import kotlin.time.Duration
  * changes reach the manager through [AppGraph.network]; the interface language reaches the Plex clients' metadata.
  *
  * @param downloads what offline watch state reads of the downloads.
- * @param trackers where watched marks are mirrored to (Trakt, MyAnimeList, …): the active profile's trackers.
+ * @param trackerMarks where watched marks are mirrored to (Trakt, MyAnimeList, …): the active profile's trackers.
  * @param profileTrackers each profile's own trackers, for the offline watch sync's work that outlives a profile switch.
  * @param startupProfile / [settleStartupProfile] the profile a launch link names, which the profiles' start activates
  *   ([ProfileServices.start]).
@@ -102,7 +103,7 @@ class AppServers internal constructor(
     private val graph: AppGraph,
     platform: AppPlatform,
     downloads: OfflineWatchDownloads,
-    trackers: TrackerWatchMarks,
+    internal val trackerMarks: TrackerWatchMarks,
     profileTrackers: ProfileTrackerWatchMarks,
     private val startupProfile: (List<Profile>) -> Profile? = { null },
     private val settleStartupProfile: (applied: Boolean) -> Unit = {},
@@ -139,7 +140,7 @@ class AppServers internal constructor(
     /** What the Plex clients of this device's own servers run with; [handedOverPlexClient]'s records nothing. */
     private val plexEnvironment = PlexClientEnvironment(
         transcodeVideoCodecIds = { videoCodecSupport(videoCapabilities, refusedVideoCodecs.value).transcodeCodecs },
-        isVideoCodecRefused = { codec -> isRefusedVideoCodec(codec, refusedVideoCodecs.value) },
+        isVideoCodecRefused = { codec -> videoCodecSupport(videoCapabilities, refusedVideoCodecs.value).refuses(codec) },
         directPlayCoveredQuality = { directPlayCoveredQuality.value },
         onWatchedThresholdChanged = thresholds::record,
         specialsOrdering = { specialsOrdering.value },
@@ -196,6 +197,10 @@ class AppServers internal constructor(
     val hiddenLibraries: HiddenLibrariesStore
 
     val offlineWatchSync: OfflineWatchSyncService
+
+    /** Where playbacks leave the progress no server took: [offlineWatchSync]'s queue. */
+    internal val offlineProgress: OfflineProgressQueue
+
     val offlineWatch: OfflineWatchProvider
 
     /** The user's watched and unwatched marks. */
@@ -260,6 +265,9 @@ class AppServers internal constructor(
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
             timeSource = graph.timeSource,
         )
+        offlineProgress = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
+            offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
+        }
         offlineWatch = OfflineWatchProvider(
             syncService = offlineWatchSync,
             downloads = downloads,
@@ -268,7 +276,7 @@ class AppServers internal constructor(
             specialsOrdering = { specialsOrdering.value },
             autoRemoveWatchedDownloads = { autoRemoveWatchedDownloads.value },
         )
-        watchActions = WatchActions(manager, offlineMode, offlineWatch, watchStates, trackers, scope)
+        watchActions = WatchActions(manager, offlineMode, offlineWatch, watchStates, trackerMarks, scope)
         libraries = LibrariesStore(
             preferences = data.libraryPrefs,
             scope = scope,
@@ -277,7 +285,7 @@ class AppServers internal constructor(
             isProfileBinding = { profiles.bindState.value.binding },
             serverOrder = { manager.serverOrder },
         )
-        libraries.initialize(LibrariesFetcher { aggregation.getMediaLibrariesFromAllServers(it) })
+        libraries.initialize(LibrariesFetcher(aggregation::getMediaLibrariesFromAllServers))
         start()
     }
 
@@ -311,7 +319,7 @@ class AppServers internal constructor(
             // The overlay is the active profile's, and keys a user-scoped server's marks (a Jellyfin or Emby user, a
             // Plex Home profile) by the scope its bound client signed in as: without the scopes, those marks never
             // resolve onto items.
-            combine(profiles.active.map { it?.id }.distinctUntilChanged(), manager.statusUpdates.onStart { emit(emptyMap()) }) { id, _ -> id }
+            combine(profiles.activeId, manager.statusUpdates.onStart { emit(emptyMap()) }) { id, _ -> id }
                 .collect { profileId ->
                     watchState.setActiveProfileId(profileId)
                     watchState.setActiveClientScopesByServer(manager.serverIds.associateWith { manager.client(it)?.cacheServerId })
@@ -320,7 +328,7 @@ class AppServers internal constructor(
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch.
             profiles.hydrated.first { it }
-            profiles.active.map { it?.id }.distinctUntilChanged().drop(1).collect {
+            profiles.activeId.drop(1).collect {
                 libraries.clear()
                 hiddenLibraries.refresh()
             }
@@ -388,7 +396,7 @@ class AppServers internal constructor(
         identity = { connection -> jellyfinIdentity(connection.deviceId.ifEmpty { checkNotNull(clientIdentifier) }) },
         cache = cache,
         scope = scope,
-        persist = { connection -> connections.upsert(connection.stored()) },
+        persist = connections::updateMediaBrowser,
         codecs = { videoCodecSupport(videoCapabilities, refusedVideoCodecs.value) },
         specialsOrdering = { specialsOrdering.value },
         favorites = data.liveTvFavorites,
@@ -431,7 +439,7 @@ class AppServers internal constructor(
     private fun <T> Flow<T>.current(initial: T): StateFlow<T> = stateIn(scope, SharingStarted.Eagerly, initial)
 
     /**
-     * Stops everything: the profiles' work, the stores and the push channels at once; the servers' clients drain in the
+     * Stops everything: the profiles' work, the stores and the push channels at once; the servers' clients close in the
      * background. Later calls do nothing.
      */
     fun close() {
@@ -461,17 +469,10 @@ class AppServers internal constructor(
 internal fun videoCodecSupport(capabilities: VideoCapabilities, refused: List<String>): VideoCodecSupport {
     val known = capabilities.hardwareCodecs
     fun accepts(id: String, codec: VideoCodec) = id !in refused && (known.isEmpty() || codec in known)
-    return VideoCodecSupport(hevc = accepts("hevc", VideoCodec.HEVC), av1 = accepts("av1", VideoCodec.AV1))
+    return VideoCodecSupport(hevc = accepts("hevc", VideoCodec.HEVC), av1 = accepts("av1", VideoCodec.AV1), refused = refused)
 }
 
-/** Whether the user refused the source codec [codec] (a server's name for it, aliases included); H.264 never is. */
-internal fun isRefusedVideoCodec(codec: String?, refused: List<String>): Boolean = when (codec?.lowercase()) {
-    "av1" -> "av1" in refused
-    "hevc", "h265", "hev1" -> "hevc" in refused
-    else -> false
-}
-
-/** The language Plex metadata is asked in for the interface language [tag]: its language, Traditional Chinese as `zh-TW`. */
+/** The language Plex, Plex Discover and Seerr are asked in for the interface language [tag]: its language, Traditional Chinese as `zh-TW`. */
 internal fun plexLanguageCode(tag: String): String {
     val shown = Locales.resolve(tag)
     return if (shown == "zh-Hant") "zh-TW" else shown.substringBefore('-')

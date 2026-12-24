@@ -2,9 +2,10 @@ package com.edde746.plezy.catalog
 
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.Flow
 
-/** Content rows a catalog source can serve on the Explore tab. [id] is the JSON and persisted name. */
+/** Content rows a catalog source can serve on the Explore tab. [id] is the persisted name. */
 enum class CatalogRowId(override val id: String) : CatalogWireEnum {
     WATCHLIST("watchlist"),
     RECOMMENDED_MOVIES("recommendedMovies"),
@@ -66,16 +67,16 @@ data class CatalogDetail(
 )
 
 /** How a group of titles relates to the item they were fetched from. */
-enum class CatalogRelationType(override val id: String) : CatalogWireEnum {
-    PREQUEL("prequel"),
-    SEQUEL("sequel"),
-    SIDE_STORY("sideStory"),
-    SPIN_OFF("spinOff"),
-    ALTERNATIVE_VERSION("alternativeVersion"),
-    SUMMARY("summary"),
-    PARENT_STORY("parentStory"),
-    ADAPTATION("adaptation"),
-    OTHER("other"),
+enum class CatalogRelationType {
+    PREQUEL,
+    SEQUEL,
+    SIDE_STORY,
+    SPIN_OFF,
+    ALTERNATIVE_VERSION,
+    SUMMARY,
+    PARENT_STORY,
+    ADAPTATION,
+    OTHER,
 }
 
 /** One labelled group of franchise relations. */
@@ -117,6 +118,9 @@ interface CatalogSource {
      */
     suspend fun ensureWatchlistLoaded()
 
+    /** Every membership key of [ids], namespaced by [kind] (`<kind>/<idform>`); sources with other identity rules override. */
+    fun membershipKeysFor(kind: MediaKind, ids: CatalogItemIds): List<String> = ids.allKeys.map { "${kind.id}/$it" }
+
     /** Whether the item is on the watchlist; null until the snapshot has loaded. */
     fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean?
 
@@ -126,7 +130,10 @@ interface CatalogSource {
      */
     suspend fun resolveItemIds(kind: MediaKind, external: ExternalIds): CatalogItemIds?
 
-    /** Adds optimistically: membership flips before the request and reverts if it fails; the failure is rethrown. */
+    /**
+     * Adds optimistically: membership flips before the request and reverts if it fails; the failure is rethrown.
+     * [AlreadyOnListException] when the title is on the user's list under another status.
+     */
     suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds)
 
     /** Removes optimistically, dropping every id form of the entry any of [ids] names; reverts and rethrows on failure. */
@@ -137,3 +144,10 @@ interface CatalogSource {
 
     fun dispose()
 }
+
+/** An add left alone: the title is on the user's list as watching, completed or the like, which adding would overwrite. */
+class AlreadyOnListException(status: String?) : Exception("already on the list as $status")
+
+/** What to tell the user about a watchlist change that failed with [e]. */
+internal fun watchlistFailureText(e: Exception): String =
+    if (e is AlreadyOnListException) T.explore.alreadyOnList else T.explore.watchlistUpdateFailed

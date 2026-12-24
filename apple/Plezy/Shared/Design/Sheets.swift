@@ -86,6 +86,16 @@ extension View {
             .accessibilityIdentifier(id)
         }
     }
+
+    /// While a play queue loads (`title`: its own): a spinner and Cancel (`progressSheet`).
+    func launchingSheet(_ title: String?, onCancel: @escaping () -> Void) -> some View {
+        progressSheet(
+            title, isPresented: title != nil, id: "launching.dialog",
+            cancel: SheetAction(title: T.shared.common.cancel, id: "launching.cancel", action: onCancel)
+        ) {
+            ProgressView().largeSpinner()
+        }
+    }
 }
 
 private struct LastItemSheet<Item: Equatable, Sheet: View>: ViewModifier {
@@ -118,6 +128,9 @@ private struct LastItemSheet<Item: Equatable, Sheet: View>: ViewModifier {
 /// row), and the form fills the sheet, the safe area with it.
 struct SheetHeightFromForm: ViewModifier {
     let active: Bool
+    /// About as tall as the content, the height until it has been read. A list needs it: its table lays its rows out,
+    /// and so tells their height, only once it has some height itself.
+    var estimate: CGFloat?
 
     /// The form's content with its insets, the safe area's among them: the height that shows it all.
     @State private var height: CGFloat?
@@ -126,7 +139,8 @@ struct SheetHeightFromForm: ViewModifier {
     func body(content: Content) -> some View {
         if active, #available(macOS 15, *) {
             let bars = safeArea.top + safeArea.bottom
-            let fit = height.map { min(($0 - bars).rounded(.up), SheetSize.formMaxHeight) }
+            let read = height.map { $0 - bars }.flatMap { $0 > 0 ? $0 : nil }
+            let fit = (read ?? estimate).map { min($0.rounded(.up), SheetSize.formMaxHeight) }
             content
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     geometry.contentSize.height + geometry.contentInsets.top + geometry.contentInsets.bottom
@@ -327,7 +341,7 @@ struct SheetPage<Content: View>: View {
             .toolbar {
                 if let onBack {
                     ToolbarItem(placement: .navigation) {
-                        Button(T.shared.nav.back, systemImage: "chevron.backward", action: onBack)
+                        Button(T.shared.common.back, systemImage: "chevron.backward", action: onBack)
                             .accessibilityIdentifier("sheet.back")
                     }
                 }

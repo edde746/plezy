@@ -122,6 +122,29 @@ class AppSessionPlayTest {
         app.close()
     }
 
+    /** Each playback gets the stored brightness as it starts, and a change while it plays; one that ended gets no more. */
+    @Test
+    fun hdrSubtitleBrightnessReachesThePlaybackAsItStartsAndAsItChanges() = runTest {
+        val graph = testGraph()
+        val platform = FakeAppPlatform(hdrSubtitleBrightness = true)
+        val app = AppSession(graph, platform)
+        app.play(FIRST)
+        runCurrent()
+        val first = platform.playbacks.single()
+        assertEquals(listOf(100), first.subtitleBrightness)
+        graph.data.deviceSettings.set(AppSettings.hdrSubtitleBrightness, 50)
+        runCurrent()
+        assertEquals(listOf(100, 50), first.subtitleBrightness)
+
+        app.play(SECOND)
+        runCurrent()
+        graph.data.deviceSettings.set(AppSettings.hdrSubtitleBrightness, 20)
+        runCurrent()
+        assertEquals(listOf(100, 50), first.subtitleBrightness)
+        assertEquals(listOf(50, 20), platform.playbacks[1].subtitleBrightness)
+        app.close()
+    }
+
     @Test
     fun theDisplayStaysAwakeAsThePlayerSaysAndIsLetGoWhenThePlaybackEnds() = runTest {
         val (app, platform) = app()
@@ -338,6 +361,49 @@ class AppSessionPlayTest {
     }
 
     @Test
+    fun cancellingAPlayWhileTheRoomStillHoldsTheOneItReplacesLeavesNoEmptyPlayer() = runTest {
+        val (app, platform) = app()
+        val held = Job()
+        app.play(FIRST)
+        runCurrent()
+        app.playbacks.roomRelease = { _, _ -> held }
+        app.play(SECOND)
+        runCurrent()
+        assertNull(app.player.value)
+
+        assertTrue(app.cancelOpening())
+        held.complete()
+        runCurrent()
+        assertEquals(listOf<Route>(Route.Home), app.navigator.backStack.value)
+        assertEquals(1, platform.playbacks.size)
+        assertTrue(platform.playbacks.single().scripted.released)
+        app.playbacks.roomRelease = null
+        app.close()
+    }
+
+    /** A cast that gives up on its player after another play of the same was asked for. */
+    @Test
+    fun cancellingOnePlayLeavesALaterOneOfTheSameVideoOpening() = runTest {
+        val graph = testGraph()
+        val platform = FakeAppPlatform()
+        val app = AppSession(graph, platform)
+        val teardown = CompletableDeferred<Unit>()
+        graph.playbackCoordinator.registerMusicSession { teardown.await() }
+        val given = PlayRequest.Url(FIRST.url)
+        app.playbacks.play(given)
+        runCurrent()
+        assertTrue(app.cancelOpening())
+        app.playbacks.play(PlayRequest.Url(FIRST.url))
+        runCurrent()
+
+        app.playbacks.cancelOpening(given)
+        teardown.complete(Unit)
+        runCurrent()
+        assertEquals(1, platform.playbacks.size)
+        app.close()
+    }
+
+    @Test
     fun theEndedPlaybacksAreAwaitedWhileTheirWatchTogetherRoomStillHoldsThePlayer() = runTest {
         val (app, platform) = app()
         val held = Job()
@@ -358,6 +424,30 @@ class AppSessionPlayTest {
         runCurrent()
         assertTrue(platform.playbacks.single().scripted.released)
         assertTrue(ended)
+        app.playbacks.roomRelease = null
+        app.close()
+    }
+
+    @Test
+    fun aQuitWhileAPlayWaitsForTheRoomToLetGoOpensNothing() = runTest {
+        val (app, platform) = app()
+        val held = Job()
+        app.playbacks.roomRelease = { _, _ -> held }
+        app.play(FIRST)
+        runCurrent()
+        app.play(SECOND)
+        runCurrent()
+        val quit = backgroundScope.launch { app.playbacks.shutdownVideo() }
+        runCurrent()
+        assertFalse(quit.isCompleted, "the first player still has its room")
+
+        held.complete()
+        runCurrent()
+        assertTrue(quit.isCompleted)
+        assertTrue(platform.playbacks.single().scripted.released, "the waiting play opened no player")
+        app.play(SECOND)
+        runCurrent()
+        assertEquals(1, platform.playbacks.size, "nor does a later one")
         app.playbacks.roomRelease = null
         app.close()
     }

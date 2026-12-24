@@ -48,11 +48,11 @@ internal actual suspend fun udpBroadcastExchange(
     repeatDelayMillis: Long,
     listenMillis: Long,
     onDatagram: (ByteArray) -> Unit,
-) {
+) = withContext(Dispatchers.IO) {
     val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
     if (fd < 0) {
         Log.w(TAG) { "UDP socket failed" }
-        return
+        return@withContext
     }
     try {
         memScoped {
@@ -74,21 +74,19 @@ internal actual suspend fun udpBroadcastExchange(
         delay(repeatDelayMillis)
         send()
         val end = TimeSource.Monotonic.markNow() + listenMillis.milliseconds
-        withContext(Dispatchers.IO) {
-            val buffer = ByteArray(8192)
-            while (true) {
-                ensureActive()
-                val remaining = -end.elapsedNow().inWholeMilliseconds
-                if (remaining <= 0) break
-                val ready = memScoped {
-                    val p = alloc<pollfd>().apply { this.fd = fd; events = POLLIN.convert() }
-                    poll(p.ptr, 1u, remaining.toInt().coerceAtMost(200))
-                }
-                if (ready < 0) break
-                if (ready == 0) continue
-                val n = buffer.usePinned { recv(fd, it.addressOf(0), buffer.size.convert(), 0) }
-                if (n > 0) onDatagram(buffer.copyOf(n.toInt()))
+        val buffer = ByteArray(8192)
+        while (true) {
+            ensureActive()
+            val remaining = -end.elapsedNow().inWholeMilliseconds
+            if (remaining <= 0) break
+            val ready = memScoped {
+                val p = alloc<pollfd>().apply { this.fd = fd; events = POLLIN.convert() }
+                poll(p.ptr, 1u, remaining.toInt().coerceAtMost(200))
             }
+            if (ready < 0) break
+            if (ready == 0) continue
+            val n = buffer.usePinned { recv(fd, it.addressOf(0), buffer.size.convert(), 0) }
+            if (n > 0) onDatagram(buffer.copyOf(n.toInt()))
         }
     } finally {
         close(fd)

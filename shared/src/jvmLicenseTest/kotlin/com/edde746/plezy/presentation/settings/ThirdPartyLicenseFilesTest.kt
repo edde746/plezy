@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -120,7 +121,9 @@ class ThirdPartyLicenseFilesTest {
     @Test
     fun theApkShipsTheLicenceFilesItsLibrariesCarry() {
         // Absent from a build without Android (PLEZY_ANDROID=false).
-        val carried = System.getProperty("plezy.shippedLicenseFiles.android")?.let { File(it).readLines().filter(String::isNotBlank) } ?: return
+        val list = System.getProperty("plezy.shippedLicenseFiles.android")
+        assumeTrue("a build with Android", list != null)
+        val carried = File(list).readLines().filter(String::isNotBlank)
         fun sha256(file: File) = MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) }
         val shipped = groups.getValue("android").flatMap { group ->
             licenses.resolve(group).walk().filter { it.isFile && it.name == "third_party_licenses.txt" }.toList()

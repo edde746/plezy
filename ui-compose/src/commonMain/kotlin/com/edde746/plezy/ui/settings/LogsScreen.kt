@@ -144,7 +144,7 @@ private fun LogEntry(entry: LogEntryUi, use24HourClock: Boolean, modifier: Modif
 /** A level's colour: errors red, warnings amber, the rest muted. */
 @Composable
 private fun levelColor(level: String): Color = when (level.uppercase()) {
-    "ERROR", "FATAL", "E" -> PlezyColors.Error
-    "WARNING", "WARN", "W" -> Color(0xFFFFB300)
+    "ERROR" -> PlezyColors.Error
+    "WARN" -> Color(0xFFFFB300)
     else -> PlezyColors.TextMuted
 }

@@ -36,6 +36,37 @@
 - Shared behaviour (models, stores, server clients, settings) lives in `shared/`; the two UIs are `ui-compose/`
   (Android, Android TV, desktop) and `apple/` (SwiftUI). Change shared code once rather than both UIs.
 - Test your changes on every platform they touch.
+- A pull request that changes what the app shows must include screenshots in its description: before and after, on
+  every platform the change touches (phone, tablet, Android TV, Apple TV, desktop). Changes to motion, focus or
+  navigation need a short screen recording instead.
+- New features and large changes start as an issue, so design and scope can be agreed before any code; a pull request
+  without that discussion may be closed. Keep each pull request to one change.
+
+### Contributor License Agreement
+
+Every pull request description must contain this sentence, written by the person submitting it:
+
+> I have read and agree to the terms in CONTRIBUTING.md.
+
+A pull request without it will not be merged. By including it, you agree to the following for everything you submit in
+that pull request, including later commits to it (the "Contribution"):
+
+1. **Copyright assignment.** You assign to edde746, the owner of the Plezy project (the "Owner"), all copyright in the
+   Contribution, worldwide and for its full term, effective when the Contribution is merged.
+2. **License where assignment is not possible.** Where the law does not allow that assignment, or it is not effective,
+   you instead grant the Owner a perpetual, worldwide, irrevocable, royalty-free, transferable and exclusive license,
+   with the right to sublicense, to use, copy, modify, publish, distribute and relicense the Contribution.
+3. **Any license.** The Owner may distribute the Contribution under the GPL-3.0 and under any other terms, including
+   proprietary and commercial ones, and in app stores.
+4. **License back.** The Owner grants you a perpetual, worldwide, non-exclusive, royalty-free license to use, copy,
+   modify, distribute and sublicense your own Contribution for any purpose.
+5. **Patents.** You grant the Owner and everyone who receives the Contribution from the Owner a perpetual, worldwide,
+   royalty-free, irrevocable license to any patent claims you can license that the Contribution infringes.
+6. **Your right to submit.** You confirm that the Contribution is your own work, or that you have the right to submit
+   it under these terms, including your employer's permission where it is needed. Name any third-party code and its
+   license in the pull request description; these terms do not transfer rights in that code.
+
+The Contribution is provided as is, without warranty, and you are not required to support it.
 
 ### AI-assisted contributions
 
@@ -57,7 +88,7 @@ CI runs these on every pull request; all must pass before a change is merged.
 4. **Generated code:** `python3 scripts/codegen/generate_relay_protocol.py` and
    `python3 scripts/codegen/generate_ducet_order.py` must leave no diff.
 5. **Repository:** the Python tests under `tools/`, `scripts/` and `desktop/app/packaging/`, and
-   `scripts/checks/check_workflow_action_pins.py` and `scripts/checks/check_workflow_security.py`.
+   `scripts/checks/check_workflow_security.py`.
 
 ### Production container image updates
 

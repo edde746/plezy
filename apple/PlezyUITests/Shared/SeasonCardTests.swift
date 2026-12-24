@@ -18,7 +18,7 @@ final class SeasonCardTests: PlezyUITestCase {
 
     func testSeasonCardsOpenTheirShowAtTheirSeason() throws {
         executionTimeAllowance = 600
-        launchDev(arguments: ["--dev-server", try steps.libraryServer(), "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Shows")
         steps.showLibraryTab("browse")
@@ -86,29 +86,14 @@ final class SeasonCardTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    private var focusedElement: XCUIElement {
-        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-    }
-
-    /// Presses `button` until the focused element matches `found`, at most `limit` times.
-    private func moveFocus(with button: XCUIRemote.Button, limit: Int, _ what: String, found: (XCUIElement) -> Bool) {
-        for _ in 0..<limit {
-            if focusedElement.exists, found(focusedElement) { return }
-            XCUIRemote.shared.press(button)
-            // Paces the presses so the focus engine doesn't coalesce them.
-            usleep(600_000)
-        }
-        if focusedElement.exists, found(focusedElement) { return }
-        fail("\(what): focus is on \(focusedElement.exists ? focusedElement.identifier : "nothing")")
-    }
-
-    /// Focus onto the start of the focused card's row.
+    /// Focus onto the start of the focused card's row, a press for each card before it: one more opens the sidebar.
     private func rowStart() {
-        for _ in 0..<10 {
-            let at = focusedElement.identifier
+        let at = focusedElement.frame
+        let before = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND NOT (identifier ENDSWITH '.menu')"))
+            .allElementsBoundByIndex.map(\.frame).filter { abs($0.midY - at.midY) < at.height / 2 && $0.midX < at.minX }
+        for _ in before {
             XCUIRemote.shared.press(.left)
             usleep(600_000)
-            if focusedElement.identifier == at { return }
         }
     }
 

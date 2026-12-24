@@ -47,7 +47,7 @@ class JellyfinLiveTvSupportTest {
         for ((answer, expected) in cases) {
             val server = JellyfinTestServer { answer }
             assertEquals(expected, server.liveTv(this).isAvailable(), answer.body)
-            val probe = server.requests.single()
+            val probe = server.calls.single()
             assertEquals("/LiveTv/Channels", probe.path)
             assertEquals(mapOf("limit" to "1", "userId" to "user-1"), probe.query)
         }

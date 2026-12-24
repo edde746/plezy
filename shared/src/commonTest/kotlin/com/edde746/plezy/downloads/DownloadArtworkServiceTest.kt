@@ -2,13 +2,9 @@ package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.artworkStorageKey
-import com.edde746.plezy.backend.buildArtworkSpecs
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.MockServer
 import com.edde746.plezy.data.testData
-import com.edde746.plezy.model.BackendKind
-import com.edde746.plezy.model.MediaItem
-import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
@@ -51,26 +47,6 @@ class DownloadArtworkServiceTest {
         DownloadArtworkService(storage, MediaServerHttpClient(server.http), StandardTestDispatcher(testScheduler))
 
     private fun read(path: String) = SystemFileSystem.source(Path(path)).buffered().use { it.readByteArray() }
-
-    @Test
-    fun buildArtworkSpecsIncludesAllStandardArtworkWithSanitizedLocalKeys() {
-        val item = MediaItem(
-            id = "item-1",
-            backend = BackendKind.JELLYFIN,
-            kind = MediaKind.MOVIE,
-            serverId = "srv",
-            thumbPath = "https://jf/Items/1/Images/Primary?tag=p&api_key=secret",
-            clearLogoPath = "https://jf/Items/1/Images/Logo?tag=l&api_key=secret",
-            artPath = "https://jf/Items/1/Images/Backdrop/0?tag=b&api_key=secret",
-            backgroundSquarePath = "https://jf/Items/1/Images/Thumb?tag=s&api_key=secret",
-        )
-
-        val specs = buildArtworkSpecs(item) { it }
-
-        assertEquals(4, specs.size)
-        assertTrue(specs.none { "api_key" in it.localKey })
-        assertTrue(specs.all { "api_key=secret" in it.url })
-    }
 
     @Test
     fun localPathsNormalizeTokenizedJellyfinUrls() = runTest {

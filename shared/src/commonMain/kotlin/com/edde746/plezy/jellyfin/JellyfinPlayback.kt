@@ -127,14 +127,13 @@ internal class JellyfinPlayback(
     }
 
     /**
-     * Jellyfin's segments, cached under `/MediaSegments/{id}` (served offline and after a failed request). Emby answers
+     * Jellyfin's segments, cached under `/MediaSegments/{id}` (served after a failed request). Emby answers
      * the route with 404, so it is never asked. A failure means no native markers, never a failed load.
      */
     private suspend fun fetchSegmentMarkers(itemId: String): List<MediaMarker> {
         if (!core.dialect.supportsMediaSegments) return emptyList()
         val endpoint = segmentsEndpoint(itemId)
         val store = core.store
-        if (core.offlineMode) return JellyfinMediaInfo.segmentMarkers(store?.get(core.cacheServerId, endpoint))
         return try {
             val response = core.get(endpoint)
             if (response.status == 404) return emptyList()
@@ -215,9 +214,11 @@ internal class JellyfinPlayback(
 
     /**
      * Always negotiates (`PlaybackInfo`) so the server resolves external audio and subtitle streams. A capped preset or
-     * a forced transcode (direct play and direct stream refused) plays the returned `TranscodingUrl`; original
+     * a forced transcode (direct play and direct stream refused) or a source video codec the user refused (at every
+     * preset, Original included) plays the returned `TranscodingUrl`; original
      * quality, a direct-play decision and a failed negotiation play the static stream of the source the negotiation
-     * settled on, or the source's own URL when it is a remote stream ([remoteStreamUrl]). An item stacked across files
+     * settled on, or the source's own URL when it is a remote stream ([remoteStreamUrl]). Original never follows the
+     * server's transcode decision, whatever its reason: that would quietly lower the quality asked for. An item stacked across files
      * opens the part holding the start position ([stackedTimeline]).
      */
     suspend fun getPlaybackInitialization(options: PlaybackInitializationOptions): PlaybackInitializationResult {
@@ -259,7 +260,9 @@ internal class JellyfinPlayback(
         val preset = options.qualityPreset
         val audioPreset = options.audioQualityPreset ?: AudioQualityPreset.ORIGINAL
         val wantsOriginal = if (isTrack) audioPreset.isOriginal else preset.isOriginal
-        val transcodes = !wantsOriginal || options.forceTranscode
+        val sourceCodec = bundle.selectedSource.objects("MediaStreams").firstOrNull { it.str("Type").equals("Video", ignoreCase = true) }?.str("Codec")
+        val sourceCodecRefused = !isTrack && core.codecs.refuses(sourceCodec)
+        val transcodes = !wantsOriginal || options.forceTranscode || sourceCodecRefused
         val requestedAudioStreamId = if (options.selectedAudioStreamId == null) {
             options.preferredAudioTrack?.let { findSourceAudioTrackForIntent(it, mediaInfo.audioTracks)?.id }
         } else {
@@ -311,10 +314,7 @@ internal class JellyfinPlayback(
             }
             val transcodingUrl = chosen.str("TranscodingUrl")
             playSessionId = negotiation?.str("PlaySessionId")
-            // At original quality only the server's own bandwidth policy refuses direct play: follow it.
-            val serverLimited = !transcodingUrl.isNullOrEmpty() && chosen.bool("SupportsDirectPlay") != true &&
-                JellyfinImageAbsolutizer.queryParams(transcodingUrl)["TranscodeReasons"].orEmpty().split(',').contains("ContainerBitrateExceedsLimit")
-            if ((transcodes || serverLimited) && !transcodingUrl.isNullOrEmpty()) {
+            if (transcodes && !transcodingUrl.isNullOrEmpty()) {
                 // Server-relative and already carrying container, codecs, MediaSourceId and PlaySessionId; only the
                 // token is added.
                 val urlSessionId = JellyfinImageAbsolutizer.queryParams(transcodingUrl)["PlaySessionId"]
@@ -487,13 +487,14 @@ internal class JellyfinPlayback(
         itemId: String,
         position: Duration,
         duration: Duration? = null,
+        isPaused: Boolean = false,
         playSessionId: String? = null,
         playMethod: String? = null,
         liveStreamId: String? = null,
         mediaSourceId: String? = null,
         audioStreamIndex: Int? = null,
         subtitleStreamIndex: Int? = null,
-    ) = postPlayingState("/Sessions/Playing", itemId, position, false, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex)
+    ) = postPlayingState("/Sessions/Playing", itemId, position, isPaused, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex)
 
     /** The server keeps the resume point and, when the user enabled it, the remembered stream indexes from these. */
     suspend fun reportPlaybackProgress(

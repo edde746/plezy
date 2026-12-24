@@ -3,6 +3,8 @@ package com.edde746.plezy.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,13 +29,13 @@ import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,6 +44,7 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class, InternalComposeUiApi::class)
 class DropdownMenuFocusTest {
     private var open by mutableStateOf(false)
+    private var page by mutableStateOf(false)
     private var picked = 0
     private var screenBacks = 0
     private val dispatcher = NavigationEventDispatcher()
@@ -78,6 +81,27 @@ class DropdownMenuFocusTest {
         }
     }
 
+    /**
+     * A menu whose focused entry gave way to a page nothing has focus in (the library's Filters, a field opened) gives
+     * focus back as Escape closes it too.
+     */
+    @Test
+    fun escapeOnAPageWithNothingFocusedClosesTheMenuWithFocusBackOnItsControl() = runComposeUiTest {
+        menuBesideNavigation {
+            PlezyDropdownMenu(open, { open = false }) {
+                if (page) Text("Page") else PlezyMenuItem("Entry", { page = true })
+            }
+        }
+        onNodeWithText("Anchor").requestFocus().performKeyInput { pressKey(Key.Enter) }
+        onNode(hasClickAction() and hasText("Entry")).requestFocus().performKeyInput { pressKey(Key.Enter) }
+        onNodeWithText("Page").assertExists()
+
+        windowBack.backCompleted()
+        onNodeWithText("Page").assertDoesNotExist()
+        onNodeWithText("Anchor").assertIsFocused()
+        runOnIdle { assertEquals(0, screenBacks) }
+    }
+
     /** Focus on the anchor, Enter opens its menu; the menu's first entry takes focus. */
     private fun ComposeUiTest.openWithEnter() {
         onNodeWithText("Anchor").requestFocus().performKeyInput { pressKey(Key.Enter) }
@@ -94,11 +118,11 @@ class DropdownMenuFocusTest {
         onNode(isFocused()).performKeyPress(KeyEvent(Key.Escape, KeyEventType.KeyUp))
     }
 
-    /** The navigation's button, then the screen's button with its menu, in the app's overlay host. */
-    private fun ComposeUiTest.menuBesideNavigation() = setContent {
-        val owner = object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher
-        }
+    /** The navigation's button, then the screen's button with its [menu], in the app's overlay host. */
+    private fun ComposeUiTest.menuBesideNavigation(
+        menu: @Composable () -> Unit = { ItemMenu(open, { open = false }, listOf(ItemMenuEntry("Entry") { picked++ }), probe = "menu") },
+    ) = setContent {
+        val owner = backOwner(dispatcher)
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
             PlezyTheme {
                 AdaptiveLayout(FormFactor.DESKTOP) {
@@ -108,7 +132,7 @@ class DropdownMenuFocusTest {
                             PlezyButton("Navigation", {})
                             Box {
                                 PlezyButton("Anchor", { open = true })
-                                ItemMenu(open, { open = false }, listOf(ItemMenuEntry("Entry") { picked++ }), probe = "menu")
+                                menu()
                             }
                         }
                     }
