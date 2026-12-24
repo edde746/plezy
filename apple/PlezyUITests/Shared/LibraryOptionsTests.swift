@@ -1403,6 +1403,7 @@ private struct ServerAdmin: Sendable {
     let base: String
     let token: String
     let user: String
+    private static let client = MediaBrowserTestAccount.makeClient()
 
     init(devServer: String) throws {
         let spec = devServer.split(separator: "=", maxSplits: 1).last.map(String.init) ?? devServer
@@ -1451,6 +1452,6 @@ private struct ServerAdmin: Sendable {
 
     /// `method` `path` waited for: its JSON answer (empty for none; an array as `list`), nil when it failed.
     private static func call(_ base: String, _ token: String?, _ method: String, _ path: String, _ body: [String: Any]?) -> [String: Any]? {
-        try? MediaBrowserTestAccount.call(method, base + path, client: MediaBrowserTestAccount.makeClient("plezy-ui-tests-libraries"), token: token, body: body, wrapArray: true)
+        try? MediaBrowserTestAccount.call(method, base + path, client: client, token: token, body: body, wrapArray: true)
     }
 }

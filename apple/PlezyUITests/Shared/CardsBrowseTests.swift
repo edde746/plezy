@@ -219,7 +219,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// Resume Movie at 90 s, in progress): other runs play or mark them watched, and the episode card needs both.
     private func restoreContinueWatching() {
         let base = Self.testJellyfin
-        let client = "MediaBrowser Client=\"Plezy UI tests\", Device=\"ui-tests\", DeviceId=\"plezy-ui-tests\", Version=\"1\""
+        let client = MediaBrowserTestAccount.makeClient()
         guard let auth = jellyfin("POST", "\(base)/Users/AuthenticateByName", client: client, token: nil,
                                   body: ["Username": "maestro", "Pw": "maestro"]),
               let token = auth["AccessToken"] as? String,
