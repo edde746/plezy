@@ -20,7 +20,8 @@ extension ApplePlatform {
             hdr: hdrOutputSupported,
             audioPassthrough: true,
             passthroughTarget: passthroughTarget,
-            memoryBytes: KotlinLong(value: Int64(ProcessInfo.processInfo.physicalMemory))
+            memoryBytes: KotlinLong(value: Int64(ProcessInfo.processInfo.physicalMemory)),
+            hdrSubtitleBrightness: false
         )
     }
 

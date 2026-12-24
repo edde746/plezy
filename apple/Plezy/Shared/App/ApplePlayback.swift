@@ -110,6 +110,9 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
     /// libplacebo runs mpv's shaders on the display layer output, ambient lighting's among them.
     var runsAmbientLighting: Bool { true }
 
+    /// Nothing: the engine dims subtitles over HDR video on Android only (`DeviceFeatures.hdrSubtitleBrightness`).
+    func setHdrSubtitleBrightness(percent: Int32) {}
+
     func attach(store: PlayerStore) {
         #if os(iOS) || os(tvOS)
         audio = PlaybackAudioSession(store: store) { [mpv] in mpv.reloadAudioOutput() }
