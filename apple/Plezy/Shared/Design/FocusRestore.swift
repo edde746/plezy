@@ -79,6 +79,14 @@ enum FocusRestore {
         _ focus: FocusState<Value?>.Binding, to target: Value?, hold: Double = 0.5, since: Int? = nil, replacing: Bool = false,
         afterCover: Bool = false
     ) async {
+        await restore(Binding(focus), to: target, hold: hold, since: since, replacing: replacing, afterCover: afterCover)
+    }
+
+    /// The same for a focus that isn't a `FocusState`'s: `focus` reads what has it and moves it (a collection view's
+    /// cards, `CardCollectionModel`).
+    static func restore<Value: Hashable>(
+        _ focus: Binding<Value?>, to target: Value?, hold: Double = 0.5, since: Int? = nil, replacing: Bool = false, afterCover: Bool = false
+    ) async {
         guard let target else { return }
         var since = since ?? userMoves
         if afterCover, coverShown() {
@@ -104,6 +112,14 @@ enum FocusRestore {
             }
             try? await Task.sleep(for: .milliseconds(100))
         }
+    }
+}
+
+extension Binding {
+    /// A focus state's value as a binding: reads what has focus, moves it as it is set.
+    @MainActor
+    init<Wrapped: Hashable>(_ focus: FocusState<Wrapped?>.Binding) where Value == Wrapped? {
+        self.init(get: { focus.wrappedValue }, set: { focus.wrappedValue = $0 })
     }
 }
 
@@ -138,12 +154,17 @@ extension View {
     /// After a sidebar pick (`SidebarPickClaim`), focus onto `first`: on the pick, as `first` arrives, and on each focus
     /// update until focus is on it (the sidebar closing moves focus after the pick).
     func sidebarPickFocus<Value: Hashable>(_ focus: FocusState<Value?>.Binding, first: Value?, active: Bool) -> some View {
+        sidebarPickFocus(Binding(focus), first: first, active: active)
+    }
+
+    /// The same for a focus that isn't a `FocusState`'s (`FocusRestore.restore`).
+    func sidebarPickFocus<Value: Hashable>(_ focus: Binding<Value?>, first: Value?, active: Bool) -> some View {
         modifier(SidebarPickFocus(focus: focus, first: first, active: active))
     }
 }
 
 private struct SidebarPickFocus<Value: Hashable>: ViewModifier {
-    let focus: FocusState<Value?>.Binding
+    let focus: Binding<Value?>
     let first: Value?
     let active: Bool
 

@@ -224,11 +224,14 @@ enum ArtworkPrefetch {
         })
     }
 
+    /// Fetches the images of cells coming next (`PosterCell.Style.request`).
+    static func start(_ requests: [ImageRequest]) {
+        prefetcher.startPrefetching(with: requests)
+    }
+
     /// Cancels prefetches for cells that scrolled out of the upcoming window before finishing.
-    static func stop(_ artworks: [Artwork], size: CGSize, displayScale: CGFloat, tv: Bool, visualEffects: VisualEffects) {
-        prefetcher.stopPrefetching(with: artworks.compactMap {
-            request($0, filling: size, displayScale: displayScale, tv: tv, visualEffects: visualEffects)
-        })
+    static func stop(_ requests: [ImageRequest]) {
+        prefetcher.stopPrefetching(with: requests)
     }
 
     /// `artwork`'s request for a centred, filled frame of `size` points on this display, as `RemoteImage` asks for it;
