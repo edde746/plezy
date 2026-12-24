@@ -107,18 +107,19 @@ final class EngineStartupTests: PlezyUITestCase {
     }
 
     /// Plays the video with `settings`: the engine probe shows each of `fields` once mpv has opened it and taken the
-    /// values that come after (the playback's subtitle style, a profile's options).
+    /// values that come after (the playback's subtitle style, a profile's options). Read by the element's own label: a
+    /// value, and on the Mac a snapshot's label too, ends at 512 characters.
     private func play(settings: [String], shows fields: [String]) {
         launchDev(settings: settings, arguments: ["--url", mediaUrl])
         let probe = require("player.engine", timeout: 60, "the player's engine probe")
         var value = ""
         let started = waitUntil(60) {
-            value = reading(probe)
+            value = text(probe)
             return value.contains("ao=") && !value.contains("ao=none") && !value.contains("sub-use-margins=none")
         }
         guard started else { return fail("the video never started: \(value)") }
         _ = waitUntil(20) {
-            value = reading(probe)
+            value = text(probe)
             return fields.allSatisfy(value.contains)
         }
         let report = XCTAttachment(string: value)

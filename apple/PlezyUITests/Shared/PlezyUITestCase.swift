@@ -1131,10 +1131,11 @@ class PlezyUITestCase: XCTestCase {
 
     // MARK: - The player's probes
 
-    /// A probe's reading: its label, else its value, which XCTest cuts at 512 characters.
+    /// A probe's reading: its value, else (the Mac reports no plain element's value) its label.
     func reading(_ probe: XCUIElement) -> String {
         guard let found = try? probe.snapshot() else { return "absent" }
-        return found.label.isEmpty ? (found.value as? String ?? "") : found.label
+        if let value = found.value as? String, !value.isEmpty { return value }
+        return found.label
     }
 
     /// The player's state probe (`player.state`: `firstFrame=…; performance=…; zoom=…; sleep=…; extend=…; osd=…`).
