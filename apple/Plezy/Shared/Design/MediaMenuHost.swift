@@ -287,6 +287,10 @@ private struct MediaMenuHost: ViewModifier {
     #if os(tvOS)
     /// A system menu holds focus (`FocusRestore.inSystemMenu`): the context menu an entry was picked from, closing.
     @State private var systemMenuFocused = false
+    /// The playlist or collection picker is up, or going with focus not back on the page yet. Its Create new asks for the
+    /// name past that: an alert that comes up over a page without focus leaves focus on the page's first control, not
+    /// on the card, as it closes.
+    @State private var pickerFocused = false
     #endif
 
     func body(content: Content) -> some View {
@@ -310,7 +314,11 @@ private struct MediaMenuHost: ViewModifier {
         #else
         let options: MenuPromptOptions? = if case .options(let options) = prompt, sourceChoice == nil { options } else { nil }
         #endif
+        #if os(tvOS)
+        let input: MenuPromptTextInput? = if case .textInput(let input) = prompt, !pickerFocused { input } else { nil }
+        #else
         let input: MenuPromptTextInput? = if case .textInput(let input) = prompt { input } else { nil }
+        #endif
         let panel: MenuPanel? = switch prompt {
         case .picker(let picker): .picker(picker.picker)
         case .fileInfo(let info): .fileInfo(info)
@@ -348,7 +356,11 @@ private struct MediaMenuHost: ViewModifier {
                 if case .picker(let picker) = panel { picker.cancel() } else { menu.closePrompt() }
             }) { panel in
                 switch panel {
-                case .picker(let picker): PickerSheet(picker: picker).id(ObjectIdentifier(picker))
+                case .picker(let picker):
+                    PickerSheet(picker: picker).id(ObjectIdentifier(picker))
+                        #if os(tvOS)
+                        .onAppear { pickerFocused = true }
+                        #endif
                 case .fileInfo(let info): FileInfoSheet(prompt: info, menu: menu)
                 case .link(let link): LinkSheet(prompt: link, menu: menu)
                 }
@@ -381,6 +393,7 @@ private struct MediaMenuHost: ViewModifier {
                 let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
                 let inMenu = FocusRestore.inSystemMenu(context?.nextFocusedItem)
                 if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
+                if pickerFocused, !(model.prompt is MenuPromptPicker), context?.nextFocusedItem != nil { pickerFocused = false }
             }
             #endif
     }

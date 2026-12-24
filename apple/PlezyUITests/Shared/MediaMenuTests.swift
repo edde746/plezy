@@ -72,6 +72,39 @@ final class MediaMenuTests: PlezyUITestCase {
     }
     #endif
 
+    #if os(tvOS)
+    /// The name asked for a new playlist (a card's Add to… › Playlist › Create new), closed with Menu, gives focus back to
+    /// the card.
+    func testCancellingANewPlaylistsNameReturnsToTheCard() throws {
+        let steps = LibrarySteps(test: self)
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        XCTAssertNotNil(steps.focusedCard(within: 30), "a card has focus")
+        pressAndSettle(.right)
+        let card = try XCTUnwrap(steps.focusedCard(within: 5), "the next card has focus")
+        let id = card.identifier
+        openMenu(on: card, showing: ["menu.watch", "menu.unwatch"], "the card's menu")
+        activate(element("menu.add_to"))
+        // Lets the submenu open: a press meanwhile is dropped.
+        sleep(1)
+        let playlist = element("menu.add_to_playlist").orMenuRow("Playlist", of: app)
+        XCTAssertTrue(playlist.exists(within: 10), "Add to…'s Playlist")
+        activate(playlist)
+        let create = require("menu.picker.create", timeout: 20, "Create new")
+        XCTAssertTrue(waitUntil(5) { self.entryHasFocus(create) }, "the list opens with focus on Create new")
+        activate(create)
+        let cancel = require("menu.text.cancel", timeout: 10, "the new playlist's name")
+        shot("new playlist name", settled: true)
+        XCUIRemote.shared.press(.menu)
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10), "Menu closes the name")
+        // Past the closing, whose last focus counts.
+        sleep(2)
+        shot("back from the name")
+        XCTAssertEqual(focusedId, id, "focus is back on the card")
+    }
+    #endif
+
     #if os(macOS)
     /// On the Mac a Control-click on a card opens its menu as a right click does, and doesn't open the card; a plain
     /// click on it still opens it.
