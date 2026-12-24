@@ -1,6 +1,7 @@
 package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.ApiCacheRow
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.PlexProfileScopeId
 import com.edde746.plezy.servers.PlexTransferScopeId
@@ -17,16 +18,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 class PlexApiCacheTest {
     private val store = MemoryApiCacheStore()
-    private val cache = PlexApiCache(store, clock = FixedClock)
-
-    private object FixedClock : Clock {
-        override fun now(): Instant = Instant.fromEpochSeconds(1_800_000_000)
-    }
+    private val cache = PlexApiCache(store, clock = TestClock(1_800_000_000_000))
 
     private fun container(
         ratingKey: String = "42",

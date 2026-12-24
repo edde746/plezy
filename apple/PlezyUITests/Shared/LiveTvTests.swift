@@ -44,9 +44,7 @@ final class LiveTvTests: PlezyUITestCase {
         let first = element("livetv.guide.channel.0")
         if !waitUntil(10, { hasFocus(first) }) { fail("the first channel takes no focus once the programs are in") }
         #endif
-        // The logos come over the network.
-        Thread.sleep(forTimeInterval: 3)
-        shot("livetv loaded")
+        shot("livetv loaded", settled: true)
     }
 
     func testGuideDetailsAndRecordings() {
@@ -57,15 +55,11 @@ final class LiveTvTests: PlezyUITestCase {
         // The guide takes focus on the first channel once its channels load; Right moves to an airing.
         focus(element("livetv.guide.channel.0"), pressing: .left, limit: 2, "the first channel")
         XCUIRemote.shared.press(.right)
-        // Focus on an airing whose block isn't known ahead: the focus animation settles before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("livetv guide focused program")
+        shot("livetv guide focused program", settled: true)
         // A hold of Select opens the details.
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         require("livetv.details", timeout: 10, "the program details")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv program details")
+        shot("livetv program details", settled: true)
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(element("livetv.details").waitForNonExistence(timeout: 10), "the details close")
 
@@ -79,9 +73,7 @@ final class LiveTvTests: PlezyUITestCase {
         shot("livetv channel menu details focused")
         XCUIRemote.shared.press(.select)
         require("livetv.details", timeout: 10, "the details of what the channel airs")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv channel menu details")
+        shot("livetv channel menu details", settled: true)
         XCUIRemote.shared.press(.menu)
         XCTAssertTrue(element("livetv.details").waitForNonExistence(timeout: 10), "the channel's details close")
         _ = waitUntil(5) { hasFocus(channel) }
@@ -97,9 +89,7 @@ final class LiveTvTests: PlezyUITestCase {
         }
         activate(program)
         let details = require("livetv.details", timeout: 10, "the program details")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv program details")
+        shot("livetv program details", settled: true)
         XCTAssertTrue(element("livetv.details.title").exists, "the details' title")
         closeSheet("livetv.details.close")
         XCTAssertTrue(details.waitForNonExistence(timeout: 5), "the details close")
@@ -147,9 +137,7 @@ final class LiveTvTests: PlezyUITestCase {
             XCUIRemote.shared.press(.right)
             Thread.sleep(forTimeInterval: 0.4)
         }
-        // The scroll to the last block settles.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("livetv guide pill scrolled")
+        shot("livetv guide pill scrolled", settled: true)
         if !waitUntil(5, { day.label != "Now" }) { fail("the day pill still says Now with now out of view: \(day.label)") }
         #else
         throw XCTSkip("the remote walks the airings on Apple TV alone")
@@ -236,17 +224,13 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
         activate(day)
         let now = require("livetv.guide.menu.0", timeout: 10, "the day picker")
-        // The menu's opening animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv day picker")
+        shot("livetv day picker", settled: true)
         #if os(tvOS)
         let tomorrow = element("livetv.guide.menu.2")
         focus(tomorrow, pressing: .down, limit: 4, "Tomorrow")
         activate(tomorrow)
         let morning = require("livetv.guide.menu.2.2", timeout: 10, "Tomorrow's time slots")
-        // The submenu's opening animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv day slots")
+        shot("livetv day slots", settled: true)
         focus(morning, pressing: .down, limit: 4, "Morning")
         activate(morning)
         XCTAssertTrue(morning.waitForNonExistence(timeout: 5), "the slots close")
@@ -309,9 +293,7 @@ final class LiveTvTests: PlezyUITestCase {
         XCTAssertEqual(field.value as? String, "tone", "the search field holds the query")
         let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'livetv.search.program.'")).firstMatch
         if !result.exists(within: 15) { fail("a program found") }
-        // More results fill in after the first: the list settles before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv search tone")
+        shot("livetv search tone", settled: true)
         #endif
     }
 
@@ -363,9 +345,7 @@ final class LiveTvTests: PlezyUITestCase {
         // Select picks the first row up, Down moves it, Select puts it down.
         focus(row0, pressing: .up, "the first row")
         XCUIRemote.shared.press(.select)
-        // The row's pick-up animation: nothing signals it.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv reorder picked up")
+        shot("livetv reorder picked up", settled: true)
         XCUIRemote.shared.press(.down)
         // A gap between the presses so the focus engine takes both.
         Thread.sleep(forTimeInterval: 1)
@@ -384,9 +364,7 @@ final class LiveTvTests: PlezyUITestCase {
         _ = waitUntil(10) { shows(element("livetv.reorder.row.0"), names.1) }
         if !shows(element("livetv.reorder.row.0"), names.1) { fail("the second favourite moved first") }
         XCTAssertTrue(shows(element("livetv.reorder.row.1"), names.0), "the first favourite second")
-        // The rows' move animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv reorder moved")
+        shot("livetv reorder moved", settled: true)
 
         // Closed, the guide lists the favourites in the new order; reopened, so does the sheet.
         closeSheet("livetv.reorder.close")
@@ -422,16 +400,10 @@ final class LiveTvTests: PlezyUITestCase {
     /// rule starts no recording, and one no rule records yet, so that Recordings lists its rule alone under its title.
     func testEditRule() throws {
         let api = try JellyfinApi(server: Self.testServer)
-        let before = try api.seriesTimers()
-        let rulesBefore = before.map(\.id)
-        let show = try api.seriesNotAiringNow(excluding: Set(before.map(\.name)))
-        let added: @Sendable () throws -> [JellyfinApi.SeriesTimer] = {
-            try api.seriesTimers().filter { !rulesBefore.contains($0.id) && $0.name == show }
-        }
-        addTeardownBlock {
-            XCTAssertNoThrow(try added().forEach { try api.deleteSeriesTimer($0.id) }, "the rule deleted")
-            XCTAssertEqual(try added().count, 0, "no rule left on the server")
-        }
+        try api.deleteLeftRules()
+        let show = try api.seriesToRecord()
+        let rulesBefore = try api.seriesTimers().map(\.id)
+        let added = { try api.seriesTimers().filter { !rulesBefore.contains($0.id) && $0.name == show } }
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "live_tv", "--dev-open-show-schedule", show])
         let record = require("livetv.schedule.record", timeout: 90, "Record show in the schedule of \(show)")
         // The airings come in and take focus.
@@ -475,12 +447,12 @@ final class LiveTvTests: PlezyUITestCase {
         if !anyTime.exists { fail("the rule's Record at any time") }
         #endif
         activate(anyTime)
-        // The switch's animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv record series")
+        shot("livetv record series", settled: true)
         saveRecordOptions()
         _ = waitUntil(20, every: 1) { (try? added().first) != nil }
         guard let rule = try added().first else { return fail("no series rule on the server") }
+        addTeardownBlock { XCTAssertNoThrow(try api.deleteMadeRule(rule.id), "the rule deleted") }
+        try api.noteMadeRule(rule.id)
         XCTAssertEqual(rule.name, show, "the rule records the show")
 
         // Back to Live TV, its Recordings tab: the rule.
@@ -492,9 +464,7 @@ final class LiveTvTests: PlezyUITestCase {
         activate(tab)
         // The show's rule (the server may hold others), once the reload the tab starts as it's selected brings it.
         guard let ruleRow = recordingRule(show) else { return fail("the rule of \(show) in Recordings") }
-        // The list's scroll to the row settles before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv recordings rule")
+        shot("livetv recordings rule", settled: true)
 
         // Edit: Record new only flipped and saved.
         openRuleMenu(ruleRow)
@@ -510,9 +480,7 @@ final class LiveTvTests: PlezyUITestCase {
         focus(newOnly, pressing: .down, "Record new only")
         #endif
         activate(newOnly)
-        // The switch's animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv edit rule")
+        shot("livetv edit rule", settled: true)
         saveRecordOptions()
         waitForMessage("Recording rule updated")
         shot("livetv rule updated")
@@ -550,26 +518,21 @@ final class LiveTvTests: PlezyUITestCase {
         throw XCTSkip("the guide's later airings are reached by taps here; the stores' tests cover the waits")
         #else
         let api = try JellyfinApi(server: Self.testServer)
-        let timersBefore = try api.timers()
-        let rulesBefore = try api.seriesTimers().map(\.id)
-        addTeardownBlock {
-            XCTAssertNoThrow(try api.timers().filter { !timersBefore.contains($0) }.forEach { try api.deleteTimer($0) }, "the recording cancelled")
-            XCTAssertNoThrow(try api.seriesTimers().filter { !rulesBefore.contains($0.id) }.forEach { try api.deleteSeriesTimer($0.id) }, "the rule deleted")
-        }
+        let row = JellyfinApi.device
         guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
             return fail("no proxy on the loopback in front of \(Self.testServer)")
         }
         addTeardownBlock { proxy.stop() }
         launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "live_tv"])
         require("livetv.guide.channel.0", timeout: 90, "the guide's channels")
-        let programs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'livetv.guide.program.0.'"))
+        let programs = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "livetv.guide.program.\(row)."))
         if !programs.firstMatch.exists(within: 30) { fail("the guide's programs") }
-        // An airing of the first channel still to start, clear of the channel column: its details offer Watch Channel
+        // An airing of this device's channel still to start, clear of the channel column: its details offer Watch Channel
         // and Record (one on now offers Play, and its recording would start at once and leave a file on the server; one
         // that ended offers no Record). A block past the window's edge can't be asked whether it is hittable.
         let channelEnd = element("livetv.guide.channel.0").frame.maxX
         let window = app.windows.firstMatch.frame
-        let inView = Array((0..<16).lazy.map { self.element("livetv.guide.program.0.\($0)") }
+        let inView = Array((0..<16).lazy.map { self.element("livetv.guide.program.\(row).\($0)") }
             .filter { $0.exists && $0.frame.minX >= channelEnd - 1 && window.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) && $0.isHittable })
         let details = element("livetv.details")
         var later = false
@@ -583,6 +546,11 @@ final class LiveTvTests: PlezyUITestCase {
             }
         }
         guard later else { return fail("an airing still to start in view") }
+        let show = text(element("livetv.details.title"))
+        let timersBefore = try api.timers(of: show)
+        addTeardownBlock {
+            XCTAssertNoThrow(try api.timers(of: show).filter { !timersBefore.contains($0) }.forEach { try api.deleteTimer($0) }, "the recording cancelled")
+        }
         let record = require("livetv.details.action.record", timeout: 10, "Record on a later airing")
         // The sheet's presentation animation.
         Thread.sleep(forTimeInterval: 1)
@@ -621,8 +589,7 @@ final class LiveTvTests: PlezyUITestCase {
         pressRetry()
         require("livetv.guide.channel.0", timeout: 60, "the guide's channels after Retry")
         XCTAssertFalse(element("state.retry").exists, "the error gone with the guide")
-        Thread.sleep(forTimeInterval: 3)
-        shot("livetv guide after retry")
+        shot("livetv guide after retry", settled: true)
     }
 
     /// A show's schedule that couldn't load (`--dev-fail-live-tv schedule`) says so with Retry, not that nothing airs;
@@ -680,9 +647,7 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
         activate(record)
         let sheet = require("livetv.record.save", timeout: 15, "the Record Options sheet")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv schedule record options")
+        shot("livetv schedule record options", settled: true)
         #if os(tvOS)
         XCUIRemote.shared.press(.menu)
         #else
@@ -697,9 +662,7 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
         activate(laterRow)
         let details = require("livetv.details", timeout: 10, "the later airing's details")
-        // The sheet's presentation animation.
-        Thread.sleep(forTimeInterval: 1)
-        shot("livetv schedule details")
+        shot("livetv schedule details", settled: true)
         closeSheet("livetv.details.close")
         XCTAssertTrue(details.waitForNonExistence(timeout: 10), "the details close")
 
@@ -743,11 +706,12 @@ final class LiveTvTests: PlezyUITestCase {
     private func focus(
         _ target: XCUIElement, pressing direction: XCUIRemote.Button, limit: Int = 8, pause: TimeInterval = 0.8, _ what: String
     ) {
-        for _ in 0..<limit where !hasFocus(target) {
+        if hasFocus(target) { return }
+        for _ in 0..<limit {
             XCUIRemote.shared.press(direction)
-            _ = waitUntil(pause) { hasFocus(target) }
+            if waitUntil(pause, { hasFocus(target) }) { return }
         }
-        if !hasFocus(target) { fail("\(what) takes no focus") }
+        fail("\(what) takes no focus")
     }
 
     /// Whether `target` has focus, or the list row (cell) it sits in does, as a list's and a form's rows take it, or a
@@ -992,11 +956,55 @@ private struct JellyfinApi: Sendable {
         return name
     }
 
-    /// The title of a series on later but not now, none of `excluding`.
-    func seriesNotAiringNow(excluding: Set<String>) throws -> String {
-        let later = try seriesNames(airing: false).subtracting(seriesNames(airing: true)).subtracting(excluding)
-        guard let name = later.max() else { throw Failure(description: "no series on later but not now, none of \(excluding)") }
+    /// The kind of device the test runs on. Runs on different kinds may share the server at the same time: each kind
+    /// records shows and a channel of its own.
+    static var device: Int {
+        #if os(tvOS)
+        3
+        #elseif os(macOS)
+        2
+        #else
+        MainActor.assumeIsolated { UIDevice.current.userInterfaceIdiom == .pad } ? 1 : 0
+        #endif
+    }
+
+    /// The title of a series on later but not now, which no rule records: one of the two that are this device's.
+    func seriesToRecord() throws -> String {
+        let own = try seriesNames(airing: false).sorted().dropFirst(Self.device * 2).prefix(2)
+        let taken = try seriesNames(airing: true).union(seriesTimers().map(\.name))
+        guard let name = own.first(where: { !taken.contains($0) }) else { throw Failure(description: "each of \(own) is on now or has a rule") }
         return name
+    }
+
+    /// The ids of the rules this kind of device's tests made and haven't deleted yet, each with when (Unix seconds), in
+    /// display preferences of the tests' own on the server.
+    private static let madeRules = "/DisplayPreferences/recording-rules-\(device)?client=plezy-ui-tests&userId="
+    private static let madeRuleKey = "rule:"
+
+    /// Notes that the test made the rule `id`, until `deleteMadeRule`.
+    func noteMadeRule(_ id: String) throws {
+        try editMadeRules { $0[Self.madeRuleKey + id] = String(Date().timeIntervalSince1970) }
+    }
+
+    func deleteMadeRule(_ id: String) throws {
+        if try seriesTimers().contains(where: { $0.id == id }) { try deleteSeriesTimer(id) }
+        try editMadeRules { $0[Self.madeRuleKey + id] = nil }
+    }
+
+    /// Deletes the rules of runs that were cut off before they did: made longer ago than a test may run.
+    func deleteLeftRules() throws {
+        for (key, made) in try call("GET", Self.madeRules + userId)?["CustomPrefs"] as? [String: Any] ?? [:] {
+            guard key.hasPrefix(Self.madeRuleKey), let made = (made as? String).flatMap(Double.init) else { continue }
+            if Date().timeIntervalSince1970 - made > 300 { try deleteMadeRule(String(key.dropFirst(Self.madeRuleKey.count))) }
+        }
+    }
+
+    private func editMadeRules(_ edit: (inout [String: Any]) -> Void) throws {
+        var preferences = try call("GET", Self.madeRules + userId) ?? [:]
+        var rules = preferences["CustomPrefs"] as? [String: Any] ?? [:]
+        edit(&rules)
+        preferences["CustomPrefs"] = rules
+        _ = try Self.call(url, token, "POST", Self.madeRules + userId, body: preferences)
     }
 
     /// The titles of the series on now (`airing`), else of those still to end.
@@ -1006,10 +1014,10 @@ private struct JellyfinApi: Sendable {
         return Set(items.compactMap { $0["Name"] as? String })
     }
 
-    /// The ids of the account's one-off recordings.
-    func timers() throws -> [String] {
+    /// The ids of the one-off recordings of `name`, not those a rule made.
+    func timers(of name: String) throws -> [String] {
         let items = try call("GET", "/LiveTv/Timers")?["Items"] as? [[String: Any]] ?? []
-        return items.compactMap { $0["Id"] as? String }
+        return items.filter { $0["Name"] as? String == name && ($0["SeriesTimerId"] as? String ?? "").isEmpty }.compactMap { $0["Id"] as? String }
     }
 
     func deleteTimer(_ id: String) throws {
@@ -1035,7 +1043,7 @@ private struct JellyfinApi: Sendable {
     private static let client = MediaBrowserTestAccount.makeClient()
 
     /// One request, waited for: the tests' steps are synchronous.
-    private static func call(_ url: String, _ token: String?, _ method: String, _ path: String, body: [String: String]?) throws -> [String: Any]? {
+    private static func call(_ url: String, _ token: String?, _ method: String, _ path: String, body: [String: Any]?) throws -> [String: Any]? {
         try MediaBrowserTestAccount.call(method, url + path, client: client, token: token, body: body)
     }
 }

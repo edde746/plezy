@@ -1,5 +1,6 @@
 package com.edde746.plezy.downloads
 
+import com.edde746.plezy.data.TestClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,10 +58,6 @@ internal class FakeBackgroundWorkProbe(var status: BackgroundWorkStatus = Backgr
         openedTargets += target
         return opens
     }
-}
-
-internal class MutableClock(var now: Instant) : Clock {
-    override fun now(): Instant = now
 }
 
 internal fun TestScope.diagnostics(
@@ -372,7 +369,7 @@ class BackgroundWorkDiagnosticsServiceTest {
     fun returningToTheForegroundScoresTheSnapshotCapturedAtThatMoment() = runTest {
         val detector = DownloadStallDetector(observationsToConfirm = 1, minimumBackgroundGap = Duration.ZERO)
         val networkGate = CompletableDeferred<Boolean>()
-        val clock = MutableClock(Instant.parse("2026-01-01T00:00:00Z"))
+        val clock = TestClock()
         var current = activity(downloadedBytes = 1000)
         val foreground = MutableStateFlow(true)
         val service = diagnostics(probe, stallDetector = detector, networkProbe = { networkGate.await() }, clock = clock, foreground = foreground)
@@ -382,7 +379,7 @@ class BackgroundWorkDiagnosticsServiceTest {
 
         foreground.value = false
         runCurrent()
-        clock.now += 5.minutes
+        clock.now += 5.minutes.inWholeMilliseconds
         foreground.value = true
         runCurrent()
         current = activity(downloadedBytes = 5L * 1024 * 1024)

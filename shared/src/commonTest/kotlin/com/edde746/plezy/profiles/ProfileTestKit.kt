@@ -48,9 +48,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.testTimeSource
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
-import kotlin.time.Clock
 import kotlin.time.Duration
-import kotlin.time.Instant
 
 /** A Plex server as plex.tv's resources list it, one LAN connection. */
 internal fun serverJson(id: String = "srv-1", accessToken: String = "server-token", owned: Boolean = true) =
@@ -202,9 +200,7 @@ internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
         plexAuth = { PlexAuthService(http.client, "client-id", "1.0", "1", "Test") },
         jellyfinAuth = { dialect -> JellyfinAuthService(jellyfinHttp.client, JellyfinDeviceIdentity("Plezy Test", "Test", "1.0", "device-1"), dialect) },
         scope = test.backgroundScope,
-        clock = object : Clock {
-            override fun now(): Instant = Instant.fromEpochMilliseconds(clock.now)
-        },
+        clock = clock,
     )
 
     /** The downloads [removal] releases; a profile is present while it has a row or a binding. */

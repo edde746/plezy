@@ -15,7 +15,6 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
-import com.edde746.plezy.presentation.catalog.CatalogRelationEntry
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -41,7 +40,6 @@ import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
@@ -64,6 +62,7 @@ import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.probe.FocusedProbe
@@ -73,6 +72,8 @@ import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.test.requestFocus
 
 /** A catalog title's detail over states built here: its action bar, and the D-pad through its sections and library copies. */
 @OptIn(ExperimentalTestApi::class)
@@ -80,6 +81,7 @@ class CatalogDetailScreenTest {
     private val calls = mutableListOf<String>()
     private val dispatcher = NavigationEventDispatcher()
     private val probe = FocusedProbe()
+    private var covered by mutableStateOf(false)
     private var shown by mutableStateOf<CatalogDetailUiState?>(null)
 
     /**
@@ -311,6 +313,53 @@ class CatalogDetailScreenTest {
     }
 
     /**
+     * On TV the page a copy, or a player, covered comes back with focus where it was; a request sent from it then still
+     * hands focus from Request on to the next action.
+     */
+    @Test
+    fun focusComesBackToTheControlThePageWasLeftFrom() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(watchlist = null, library = copies(MOVIES, UHD)))
+        onNode(button(UHD)).requestFocus()
+        leaveAndComeBack()
+        onNode(button(UHD)).assertIsFocused()
+
+        onNodeWithText(T.seerr.request).requestFocus()
+        leaveAndComeBack()
+        onNodeWithText(T.seerr.request).assertIsFocused()
+        runOnIdle { shown = checkNotNull(shown).copy(request = CatalogRequestAction(329865, "Arrival", SeerrBlock.REQUESTED)) }
+        waitForIdle()
+        onNode(hasContentDescription(T.explore.detail.watchTrailer)).assertIsFocused()
+    }
+
+    /** Request sent elsewhere while the page is covered: it comes back with focus on the next action. */
+    @Test
+    fun aRequestGoneWhileThePageWasCoveredHandsFocusOn() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(watchlist = null))
+        onNodeWithText(T.seerr.request).assertIsFocused()
+        leaveAndComeBack { shown = checkNotNull(shown).copy(request = CatalogRequestAction(329865, "Arrival", SeerrBlock.REQUESTED)) }
+        onNode(hasContentDescription(T.explore.detail.watchTrailer)).assertIsFocused()
+    }
+
+    private fun ComposeUiTest.leaveAndComeBack(meanwhile: () -> Unit = {}) {
+        covered = true
+        waitForIdle()
+        onNodeWithText("Arrival").assertDoesNotExist()
+        meanwhile()
+        covered = false
+        waitForIdle()
+    }
+
+    /** On TV a title whose actions take no press opens with focus on its first library copy, once the copies are in. */
+    @Test
+    fun focusStartsOnTheFirstCopyWhereNoActionTakesAPress() = runComposeUiTest {
+        val available = state().copy(watchlist = null, request = CatalogRequestAction(329865, "Arrival", SeerrBlock.AVAILABLE), hasTrailer = false)
+        detail(FormFactor.TV, available.copy(library = CatalogLibrarySection.Checking))
+        runOnIdle { shown = available.copy(library = copies(MOVIES, UHD)) }
+        waitForIdle()
+        onNode(button(MOVIES)).assertIsFocused()
+    }
+
+    /**
      * The Ratings section names each score's source as people know it (Rotten Tomatoes' two panels, IMDb), never by
      * its key, and writes the score as that source does; a tracker's score for a source the title already carries
      * shows once.
@@ -365,11 +414,7 @@ class CatalogDetailScreenTest {
             focus = LocalFocusManager.current
             val inputModes = LocalInputModeManager.current
             if (touch) SideEffect { inputModes.requestInputMode(InputMode.Touch) }
-            val owner = remember {
-                object : NavigationEventDispatcherOwner {
-                    override val navigationEventDispatcher = dispatcher
-                }
-            }
+            val owner = remember { backOwner(dispatcher) }
             val size = if (formFactor == FormFactor.TV) DpSize(960.dp, 540.dp) else DpSize(411.dp, 900.dp)
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
@@ -379,7 +424,10 @@ class CatalogDetailScreenTest {
                 PlezyTheme {
                     Box(Modifier.size(size)) {
                         AdaptiveLayout(formFactor, Modifier.arrowKeyFocus()) {
-                            OverlayHostBox { CatalogDetailContent(checkNotNull(shown), intents()) }
+                            OverlayHostBox {
+                                val saved = rememberSaveableStateHolder()
+                                if (!covered) saved.SaveableStateProvider("page") { CatalogDetailContent(checkNotNull(shown), intents()) }
+                            }
                         }
                     }
                 }

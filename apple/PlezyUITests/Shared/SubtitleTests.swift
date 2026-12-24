@@ -84,14 +84,14 @@ final class SubtitleTests: PlezyUITestCase {
         var controlsSeen = Date()
         let deadline = Date().addingTimeInterval(end + 30)
         while Date() < deadline {
-            let from = position()
+            let from = livePosition()
             if from > end { break }
             guard state("controls") == "false" else {
                 controlsSeen = Date()
                 continue
             }
             guard Date().timeIntervalSince(controlsSeen) > 1, let screen = screenImage(window), let bands = bands(of: frame, on: screen, cover: cover) else { continue }
-            let to = position()
+            let to = livePosition()
             guard to >= from, state("controls") == "false" else {
                 controlsSeen = Date()
                 continue
@@ -165,18 +165,6 @@ final class SubtitleTests: PlezyUITestCase {
         add(attachment)
     }
 
-    #if os(iOS)
-    /// `image` as the device shows it: a portrait-shaped capture of a landscape screen turned a quarter.
-    private static func upright(_ image: UIImage) -> UIImage {
-        let orientation = XCUIDevice.shared.orientation
-        guard orientation.isLandscape, let cgImage = image.cgImage, cgImage.height > cgImage.width else { return image }
-        let turned = UIImage(cgImage: cgImage, scale: image.scale, orientation: orientation == .landscapeLeft ? .left : .right)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        let size = CGSize(width: turned.size.width * image.scale, height: turned.size.height * image.scale)
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in turned.draw(in: CGRect(origin: .zero, size: size)) }
-    }
-    #endif
 
     /// The shares of yellow (the sign's), blue (the box's) and white (text) pixels in `area` (points) of `screen`.
     private func band(_ screen: (image: CGImage, scale: CGFloat, origin: CGPoint), _ area: CGRect) -> Band? {
@@ -207,24 +195,6 @@ final class SubtitleTests: PlezyUITestCase {
     }
 
     // MARK: - Probes
-
-    /// A probe's reading: its value, else (the Mac reports no plain element's value) its label.
-    private func reading(_ probe: XCUIElement) -> String {
-        guard let found = try? probe.snapshot() else { return "absent" }
-        if let value = found.value as? String, !value.isEmpty { return value }
-        return found.label
-    }
-
-    private var stateReading: String { reading(element("player.state")) }
-
-    private func state(_ key: String) -> String {
-        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
-    }
-
-    /// The position in seconds (`player.livePosition`: `position=12.3`).
-    private func position() -> Double {
-        Double(reading(element("player.livePosition")).dropFirst("position=".count)) ?? -1
-    }
 
     /// A note in the run's report, `name` numbered in the order taken.
     private func note(_ name: String, _ text: String) {

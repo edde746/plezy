@@ -215,6 +215,7 @@ struct PlayPauseButton: View {
                     ProgressView()
                         .tint(Palette.background)
                         .controlSize(.regular)
+                        .accessibilityHidden(true)
                 } else {
                     Image(systemName: playing ? "pause.fill" : "play.fill")
                         .font(.system(size: side * 0.4, weight: .bold))
@@ -227,6 +228,7 @@ struct PlayPauseButton: View {
         .buttonStyle(GrowOnFocusStyle())
         .effectsAnimation(.spring(duration: 0.35), value: playing)
         .accessibilityLabel(playing ? T.shared.common.pause : T.shared.common.play)
+        .accessibilityValue(loading ? T.shared.common.loading : "")
         .accessibilityIdentifier("music.playPause")
     }
 

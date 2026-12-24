@@ -31,6 +31,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogSourceMaterial
 import com.edde746.plezy.catalog.CatalogTag
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
@@ -56,7 +57,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
@@ -1166,7 +1166,7 @@ class CatalogDetailStoreTest {
             seerrRequested = requested,
             host = host,
             parentScope = scope.backgroundScope,
-            clock = FixedClock,
+            clock = TestClock(Instant.parse("2026-01-01T00:00:00Z").toEpochMilliseconds()),
         )
         val state: CatalogDetailUiState get() = store.state.value
     }
@@ -1267,10 +1267,6 @@ class CatalogDetailStoreTest {
             fetched += id
             return extras
         }
-    }
-
-    private object FixedClock : Clock {
-        override fun now(): Instant = Instant.parse("2026-01-01T00:00:00Z")
     }
 
     private companion object {

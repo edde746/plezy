@@ -34,13 +34,11 @@ final class WatchTogetherTests: PlezyUITestCase {
             press(.select)
             #else
             shot("home")
-            tap(button)
+            press(button)
             #endif
         }
         require("watch.create", "the lobby's Create Room")
-        // Lets the lobby's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("lobby")
+        shot("lobby", settled: true)
         #if os(tvOS)
         requireFocus("watch.create", "the lobby focuses Create Room")
         #endif
@@ -80,9 +78,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         // The Mac reports a text's string as its value, iOS and tvOS as its label.
         let text = shown.label.isEmpty ? shown.value as? String ?? "" : shown.label
         XCTAssertEqual(text, "\(code.prefix(3))-\(code.suffix(3))", "the code shows as K7M-Q2X")
-        // Lets the room's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("room-host")
+        shot("room-host", settled: true)
         reveal("watch.leave", "Leave Room")
         shot("room-host-bottom")
 
@@ -102,21 +98,17 @@ final class WatchTogetherTests: PlezyUITestCase {
         activate(confirm)
         require("watch.create", timeout: 20, "the lobby after leaving")
         require("watch.recent.\(code)", timeout: 10, "the room under Recent Rooms")
-        // Lets the lobby's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("lobby-recent")
+        shot("lobby-recent", settled: true)
 
         // Create Room: a room of its own, the user its host.
         activate("watch.create")
         require("watch.code", timeout: 60, "the created room's code")
-        // Lets the room's appearance finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("room-created")
+        shot("room-created", settled: true)
         #if os(tvOS)
         // The card is focusable, and reports its focus on one of its texts.
         let header = require("watch.header", "the code's card")
         if !header.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists(within: 10) {
-            fail("a room focuses its code's card: focus is on \(focused.exists ? focused.identifier : "nothing")")
+            fail("a room focuses its code's card: focus is on \(focusedId)")
         }
         let participant = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'watch.participant.'")).firstMatch
         requireFocusShows(on: header, beside: participant, "the code's focused card")
@@ -196,7 +188,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         // The sign-in finishes after Home shows: a press meanwhile can go to the Home it replaces.
         Thread.sleep(forTimeInterval: 5)
         let create = element("watch.create")
-        for _ in 0..<3 where !create.exists(within: 5) { tap(button) }
+        for _ in 0..<3 where !create.exists(within: 5) { press(button) }
         require("watch.create", "the lobby's Create Room")
         try requireBottomTabBar()
         let screen = element("watch.screen")
@@ -225,7 +217,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         // The sign-in finishes after Home shows: a press meanwhile can go to the Home it replaces.
         Thread.sleep(forTimeInterval: 5)
         let create = element("watch.create")
-        for _ in 0..<3 where !create.exists(within: 5) { tap(button) }
+        for _ in 0..<3 where !create.exists(within: 5) { press(button) }
         require("watch.create", "the lobby's Create Room")
         try requireBottomTabBar()
         turn(to: .landscapeLeft)
@@ -272,13 +264,13 @@ final class WatchTogetherTests: PlezyUITestCase {
         press(.menu)
         require("watch.sheet.media", timeout: 10, "Menu goes back to the session's first page")
         #else
-        tap(roomPill())
+        press(roomPill())
         require("watch.sheet.code", timeout: 10, "the session sheet's code row")
         require("watch.sheet.copy", timeout: 5, "the session sheet's Copy Code row")
         // Lets the sheet's presentation finish before the screenshot.
         sleep(1)
         shot("session-sheet")
-        tap(require("watch.sheet.participants", timeout: 5, "the participants row"))
+        press(require("watch.sheet.participants", timeout: 5, "the participants row"))
         requirePrefix("watch.participant.", timeout: 5, "a participant")
         // Lets the page's push finish before the screenshot.
         sleep(1)
@@ -291,7 +283,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         // The page's back button, in its bar (titled as the page is; the run is in English).
         app.navigationBars["Participants"].buttons.firstMatch.tap()
         #endif
-        tap(require("watch.sheet.offset", timeout: 5, "the offset row"))
+        press(require("watch.sheet.offset", timeout: 5, "the offset row"))
         require("watch.offset.reset", timeout: 5, "the offset page's Reset")
         // Lets the page's push finish before the screenshot.
         sleep(1)
@@ -325,7 +317,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         #else
         let control = element("player.playPause")
         if control.exists && control.isHittable { return }
-        tap(element("player.video"))
+        press(element("player.video"))
         #endif
     }
 
@@ -370,7 +362,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         moveFocus(to: element.identifier, element.identifier)
         press(.select)
         #else
-        tap(element)
+        press(element)
         #endif
     }
 
@@ -401,23 +393,19 @@ final class WatchTogetherTests: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
-    private var focused: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-    }
-
     /// `target` has focus: itself, an element inside it (a system menu's or a card's text), or an unnamed element over
     /// it (an alert's button reports its focus on a twin without the identifier).
     private func hasFocus(_ target: XCUIElement) -> Bool {
         if target.hasFocus { return true }
         if target.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists { return true }
-        let now = focused
+        let now = focusedElement
         return now.exists && now.identifier.isEmpty && now.frame == target.frame
     }
 
     private func requireFocus(_ id: String, timeout: TimeInterval = 10, _ what: String) {
         let target = element(id)
         if waitUntil(timeout, every: 0.5, { target.exists && self.hasFocus(target) }) { return }
-        fail("\(what): focus is on \(focused.exists ? focused.identifier : "nothing"), not \(id)")
+        fail("\(what): focus is on \(focusedId), not \(id)")
     }
 
     /// Moves focus with the remote toward `id` until it has it: each press goes the way the target lies from the
@@ -428,7 +416,7 @@ final class WatchTogetherTests: PlezyUITestCase {
         guard target.exists(within: 10) else { return fail("\(what): no \(id)") }
         for _ in 0..<24 {
             if hasFocus(target) { return }
-            let now = focused
+            let now = focusedElement
             let to = target.frame, from = now.exists ? now.frame : .zero
             let direction: XCUIRemote.Button
             if to.isEmpty {
@@ -449,16 +437,9 @@ final class WatchTogetherTests: PlezyUITestCase {
             }
             press(direction)
         }
-        if !hasFocus(target) { fail("\(what): focus is on \(focused.exists ? focused.identifier : "nothing"), not \(id)") }
+        if !hasFocus(target) { fail("\(what): focus is on \(focusedId), not \(id)") }
     }
     #else
-    private func tap(_ element: XCUIElement) {
-        #if os(macOS)
-        element.click()
-        #else
-        element.tap()
-        #endif
-    }
     #endif
 
     #if os(iOS)

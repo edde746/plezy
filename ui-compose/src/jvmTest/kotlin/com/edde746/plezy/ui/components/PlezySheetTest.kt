@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -54,6 +53,7 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import dev.edde746.focus.rememberFocus
 import dev.edde746.focus.rememberFocusMemory
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -146,9 +146,7 @@ class PlezySheetTest {
         var second by mutableStateOf(true)
         var secondDismissed = 0
         setContent {
-            val owner = object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = dispatcher
-            }
+            val owner = backOwner(dispatcher)
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 PlezyTheme {
                     OverlayHostBox(Modifier.fillMaxSize()) {
@@ -437,9 +435,7 @@ class PlezySheetTest {
      * column (a focus group of its own) and part of its focus memory, under a sheet of [buttons].
      */
     private fun ComposeUiTest.sheetOverScreen() = setContent {
-        val owner = object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = dispatcher
-        }
+        val owner = backOwner(dispatcher)
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
             PlezyTheme {
                 OverlayHostBox(Modifier.fillMaxSize()) {

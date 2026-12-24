@@ -2,15 +2,14 @@ package com.edde746.plezy.presentation.livetv.schedule
 
 import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.livetv.FakeLiveTv
 import com.edde746.plezy.livetv.LiveTvChannel
 import com.edde746.plezy.livetv.LiveTvLaunch
 import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.livetv.FakeLiveTvServers
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
-import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.presentation.livetv.details.ProgramActionKind
 import com.edde746.plezy.presentation.livetv.liveTvRelativeDay
 import com.edde746.plezy.servers.LiveTvServerEntry
@@ -33,10 +32,7 @@ class ShowScheduleStoreTest {
     private val launches = mutableListOf<LiveTvLaunch>()
     private val channel = LiveTvChannel(key = "ch-1", identifier = "station-a", callSign = "KABC", serverId = "server-a", liveDvrKey = "dvr-a")
 
-    private val servers = object : LiveTvServers {
-        override val entries = listOf(LiveTvServerEntry(ServerId("server-a"), "dvr-a"))
-        override fun client(serverId: ServerId): MediaBackend? = client.takeIf { serverId == it.serverId }
-    }
+    private val servers = FakeLiveTvServers(listOf(LiveTvServerEntry(ServerId("server-a"), "dvr-a")), listOf(client))
 
     private fun TestScope.open(programs: List<LiveTvProgram>, channels: Flow<List<LiveTvChannel>> = flowOf(emptyList()), failing: Boolean = false): ShowScheduleStore {
         liveTv.schedule = { from, to ->

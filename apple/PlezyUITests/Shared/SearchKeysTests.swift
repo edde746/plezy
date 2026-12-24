@@ -16,8 +16,7 @@ final class SearchKeysTests: PlezyUITestCase {
         type(Self.query, into: field)
         let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
         if !result.exists(within: 30) { fail("typing \(Self.query) lists nothing") }
-        Thread.sleep(forTimeInterval: 2)
-        shot("search results")
+        shot("search results", settled: true)
 
         focusField()
 

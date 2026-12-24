@@ -13,16 +13,17 @@ final class HdrSwitchTests: PlezyUITestCase {
         launchDev(arguments: ["--url", mediaUrl])
         require("player.video", timeout: 90, "the player opening \(mediaUrl)")
         let probe = require("player.engine", timeout: 60, "the player's engine probe")
-        guard waitUntil(60, { !Self.reading(probe).contains("video=no") }) else { return fail("no video: \(Self.reading(probe))") }
-        guard let start = hint(probe, until: { $0 != "none" }) else { return fail("mpv never reported target-colorspace-hint") }
-        let hdrDisplay = start == "auto"
-        record("before the switch: target-colorspace-hint=\(start), \(hdrDisplay ? "an EDR display" : "no EDR display")")
+        guard waitUntil(60, { !reading(probe).contains("video=no") }) else { return fail("no video: \(reading(probe))") }
+        let hdrDisplay = NSScreen.screens.contains { $0.maximumPotentialExtendedDynamicRangeColorComponentValue > 1 }
+        let expected = hdrDisplay ? "auto" : "no"
+        record("\(hdrDisplay ? "an EDR display" : "no EDR display"): target-colorspace-hint \(expected) with the switch on")
+        // mpv starts at `auto`; the output plan follows.
+        guard hint(probe, until: { $0 == expected }) == expected else { return fail("before the switch: expected \(expected), \(reading(probe))") }
         toggleHdr()
-        guard hint(probe, until: { $0 == "no" }) == "no" else { return fail("the switch off never reached mpv: \(Self.reading(probe))") }
+        guard hint(probe, until: { $0 == "no" }) == "no" else { return fail("the switch off never reached mpv: \(reading(probe))") }
         shot("hdr off")
         toggleHdr()
-        let expected = hdrDisplay ? "auto" : "no"
-        guard hint(probe, until: { $0 == expected }) == expected else { return fail("the switch on: expected \(expected), \(Self.reading(probe))") }
+        guard hint(probe, until: { $0 == expected }) == expected else { return fail("the switch on: expected \(expected), \(reading(probe))") }
         shot("hdr on")
     }
 
@@ -40,7 +41,7 @@ final class HdrSwitchTests: PlezyUITestCase {
         guard options.exists else { return fail("no options button") }
         options.click()
         // A native menu's entry: its title (with its detail on a second line), the identifier not reaching AppKit's item.
-        let row = app.menuItems.matching(NSPredicate(format: "title == 'HDR' OR title BEGINSWITH 'HDR\n'")).firstMatch
+        let row = app.menuItems.matching(NSPredicate(format: "title == 'HDR' OR title BEGINSWITH %@", "HDR\n")).firstMatch
         if !row.exists(within: 5) { return fail("no HDR switch in the player's options menu") }
         shot("options", of: XCUIScreen.main)
         row.click()
@@ -50,7 +51,7 @@ final class HdrSwitchTests: PlezyUITestCase {
     private func hint(_ probe: XCUIElement, until done: (String) -> Bool) -> String? {
         var value: String?
         let found = waitUntil(30, every: 0.5) {
-            guard let field = Self.reading(probe).split(separator: " ").first(where: { $0.hasPrefix("target-colorspace-hint=") }) else { return false }
+            guard let field = reading(probe).split(separator: " ").first(where: { $0.hasPrefix("target-colorspace-hint=") }) else { return false }
             let candidate = String(field.dropFirst("target-colorspace-hint=".count))
             value = candidate
             return done(candidate)
@@ -63,10 +64,5 @@ final class HdrSwitchTests: PlezyUITestCase {
         note.name = "hdr"
         note.lifetime = .keepAlways
         add(note)
-    }
-
-    /// The probe's reading: the Mac's accessibility gives its label.
-    private static func reading(_ probe: XCUIElement) -> String {
-        probe.label.isEmpty ? (probe.value as? String ?? "") : probe.label
     }
 }

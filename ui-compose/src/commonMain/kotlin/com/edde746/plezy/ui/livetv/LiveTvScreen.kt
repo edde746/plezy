@@ -36,6 +36,7 @@ import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.livetv.LiveTvScreen as LiveTvStores
 import com.edde746.plezy.presentation.livetv.LiveTvAction
 import com.edde746.plezy.presentation.livetv.LiveTvActionUi
 import com.edde746.plezy.presentation.livetv.LiveTvBody
@@ -68,6 +69,10 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.navigation.LocalSideNavigation
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 
 /**
  * Live TV: its header row ([HeaderScaffold]): the tab chips (Guide, What's On, Scheduled), or where they don't fit
@@ -88,6 +93,13 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
     val clock24 = use24HourClock()
     val stores = remember(app) { app.liveTv(Route.LiveTv, clock24) } ?: return
     LaunchedEffect(clock24) { stores.setUse24HourClock(clock24) }
+    val artwork = remember(app) { { serverId: String?, path: String?, kind: ImageKind -> app.liveTvArtwork(serverId, path, kind) } }
+    LiveTvContent(stores, artwork, modifier)
+}
+
+/** [LiveTvScreen] over its [stores]; [artwork] is a server's image path drawn as the given kind. */
+@Composable
+internal fun LiveTvContent(stores: LiveTvStores, artwork: (serverId: String?, path: String?, kind: ImageKind) -> Artwork?, modifier: Modifier = Modifier) {
     DisposableEffect(stores) {
         stores.screen.setShown(true)
         onDispose { stores.screen.setShown(false) }
@@ -97,8 +109,9 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
     val details by stores.details.collectAsState()
     val whatsOn by stores.whatsOn.state.collectAsState()
     val recordings by stores.recordings.state.collectAsState()
-    val artwork = remember(app) { { serverId: String?, path: String?, kind: ImageKind -> app.liveTvArtwork(serverId, path, kind) } }
 
+    // The header row's controls and the shown tab's: a player over the screen gives focus back to the one that had it.
+    val memory = rememberFocusMemory()
     val tabFocus = remember { FocusRequester() }
     val actionsFocus = remember { FocusRequester() }
     val contentFocus = remember { FocusRequester() }
@@ -116,7 +129,9 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
     val side = LocalSideNavigation.current != null
     val enterTab = Modifier.focusProperties {
         onEnter = {
-            if (!side && ui.body == LiveTvBody.Tabs) {
+            // Asked for rather than moved in by an arrow, with a control that had it: focus going back to that one.
+            val back = requestedFocusDirection == FocusDirection.Enter && memory.lastFocused != null
+            if (!back && !side && ui.body == LiveTvBody.Tabs) {
                 when {
                     ui.selectedTab != LiveTvTab.GUIDE -> contentFocus.requestFocus()
                     ui.guideEmpty != null -> Unit
@@ -139,7 +154,7 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
             filters = { padding, measuring ->
                 if (tabs) {
                     Row(Modifier.padding(padding), horizontalArrangement = Arrangement.spacedBy(FILTER_GAP), verticalAlignment = Alignment.CenterVertically) {
-                        TabChips(ui, store, tabFocus, Modifier, measuring, toTime = if (timeBeside) ({ guide.focusTimeNav(GuideTimeNavItem.EARLIER) }) else null)
+                        TabChips(ui, store, memory, tabFocus, Modifier, measuring, toTime = if (timeBeside) ({ guide.focusTimeNav(GuideTimeNavItem.EARLIER) }) else null)
                         // Measured whatever the tab, so the chips and the dropdown don't trade places as the tab changes.
                         if (timeBeside || (measuring && timeInRow)) GuideTimeChoices(guide)
                     }
@@ -147,8 +162,8 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
                     Text(ui.title, Modifier.padding(padding), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
-            fitted = if (tabs) ({ padding -> TabMenu(ui, store, tabFocus, Modifier.padding(padding), time = if (timeBeside) ({ GuideTimeChoices(guide) }) else null) }) else null,
-            actions = { Actions(ui.actions, store, actionsFocus, fromTime = if (timeBeside) ({ guide.focusTimeNav(GuideTimeNavItem.LATER) }) else null) },
+            fitted = if (tabs) ({ padding -> TabMenu(ui, store, memory, tabFocus, Modifier.padding(padding), time = if (timeBeside) ({ GuideTimeChoices(guide) }) else null) }) else null,
+            actions = { Actions(ui.actions, store, memory, actionsFocus, fromTime = if (timeBeside) ({ guide.focusTimeNav(GuideTimeNavItem.LATER) }) else null) },
         ) {
             when (val body = ui.body) {
                 LiveTvBody.Loading -> LoadingState()
@@ -166,7 +181,7 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
                                 PlezyButton(
                                     empty.actionLabel,
                                     { store.showAllChannels(focused) },
-                                    Modifier.focusRequester(showAllFocus).onFocusChanged { focused = it.isFocused }.layoutProbe("liveTv.showAll"),
+                                    Modifier.rememberFocus(memory, "showAll", showAllFocus).onFocusChanged { focused = it.isFocused }.layoutProbe("liveTv.showAll"),
                                     style = ButtonStyle.PRIMARY,
                                     icon = PlezyIcons.ListAll,
                                 )
@@ -178,11 +193,12 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
                                 thumb = { artwork(it.serverId, it.thumb, ImageKind.THUMB) },
                                 focusRequester = guideFocus,
                                 timeChoicesBeside = if (timeInRow) ({ left -> if (left) store.focusTabBar() else store.focusActions() }) else null,
+                                memory = memory,
                             )
                         }
                     }
-                    LiveTvTab.WHATS_ON -> WhatsOnTab(stores.whatsOn, artwork, contentFocus)
-                    LiveTvTab.RECORDINGS -> RecordingsTab(stores.recordings, contentFocus)
+                    LiveTvTab.WHATS_ON -> WhatsOnTab(stores.whatsOn, artwork, contentFocus, memory)
+                    LiveTvTab.RECORDINGS -> RecordingsTab(stores.recordings, contentFocus, memory)
                 }
             }
         }
@@ -196,6 +212,7 @@ fun LiveTvScreen(app: AppSession, modifier: Modifier = Modifier) {
         )
     }
 
+    RestoreFocus(memory, ready = ui.body == LiveTvBody.Tabs, fallback = null)
     ui.search?.let { GuideSearchSheet(it, store, searchResult) { serverId, thumb -> artwork(serverId, thumb, ImageKind.THUMB) } }
     ui.reorder?.let { ReorderFavoritesSheet(it, store) { serverId, thumb -> artwork(serverId, thumb, ImageKind.THUMB) } }
     details?.let { ProgramDetailsSheet(it, stores::closeDetails) }
@@ -241,7 +258,7 @@ internal fun AppSession.liveTvArtwork(serverId: String?, path: String?, kind: Im
  * composed to be measured only ([HeaderScaffold]).
  */
 @Composable
-private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusRequester, modifier: Modifier, measuring: Boolean, toTime: (() -> Unit)?) {
+private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, memory: FocusMemory, selectedFocus: FocusRequester, modifier: Modifier, measuring: Boolean, toTime: (() -> Unit)?) {
     Row(
         if (measuring) modifier else modifier.onKeyEvent { event -> tabBarKey(event, store) },
         horizontalArrangement = Arrangement.spacedBy(FILTER_GAP),
@@ -258,6 +275,7 @@ private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: Focus
                 } else {
                     Modifier
                         .then(if (selected) Modifier.focusRequester(selectedFocus) else Modifier)
+                        .rememberFocus(memory, "tab/${tab.tab}")
                         .onKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                             if (event.key == Key.DirectionRight && last) {
@@ -282,7 +300,7 @@ private fun TabChips(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: Focus
  * choices beside it where the row holds them; Down goes into the tab, Up to the actions. Harness name `liveTv.view`.
  */
 @Composable
-private fun TabMenu(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusRequester, modifier: Modifier, time: (@Composable () -> Unit)?) {
+private fun TabMenu(ui: LiveTvUiState, store: LiveTvStore, memory: FocusMemory, selectedFocus: FocusRequester, modifier: Modifier, time: (@Composable () -> Unit)?) {
     val selected = ui.tabs.firstOrNull { it.tab == ui.selectedTab } ?: return
     FittingRow(modifier.onKeyEvent { event -> tabBarKey(event, store) }) {
         MenuChip(
@@ -290,7 +308,7 @@ private fun TabMenu(ui: LiveTvUiState, store: LiveTvStore, selectedFocus: FocusR
             choices = ui.tabs.map { MenuChoice(it.label, it.tab == ui.selectedTab) },
             onPick = { store.selectTab(ui.tabs[it].tab) },
             probe = "liveTv.view",
-            modifier = Modifier.focusRequester(selectedFocus),
+            modifier = Modifier.rememberFocus(memory, "tabs", selectedFocus),
         )
         time?.invoke()
     }
@@ -319,7 +337,7 @@ private val LiveTvTab.probe: String
  * time choices beside the tab chips ([fromTime]) where the row holds them.
  */
 @Composable
-private fun Actions(actions: List<LiveTvActionUi>, store: LiveTvStore, firstFocus: FocusRequester, fromTime: (() -> Unit)?) {
+private fun Actions(actions: List<LiveTvActionUi>, store: LiveTvStore, memory: FocusMemory, firstFocus: FocusRequester, fromTime: (() -> Unit)?) {
     Row(
         Modifier.onKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown || event.key != Key.DirectionDown || store.state.value.body != LiveTvBody.Tabs) return@onKeyEvent false
@@ -342,13 +360,13 @@ private fun Actions(actions: List<LiveTvActionUi>, store: LiveTvStore, firstFocu
                 { store.perform(action.action) },
                 "liveTv.action.$probe",
                 if (index == 0) {
-                    Modifier.focusRequester(firstFocus).onKeyEvent { event ->
+                    Modifier.rememberFocus(memory, "action/$probe", firstFocus).onKeyEvent { event ->
                         if (fromTime == null || event.type != KeyEventType.KeyDown || event.key != Key.DirectionLeft) return@onKeyEvent false
                         fromTime()
                         true
                     }
                 } else {
-                    Modifier
+                    Modifier.rememberFocus(memory, "action/$probe")
                 },
                 selected = if (action.action == LiveTvAction.FAVORITES_FILTER) action.active else null,
                 busy = action.busy,

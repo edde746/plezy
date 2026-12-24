@@ -25,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +56,10 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.focus.focusReach
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocus
+import dev.edde746.focus.rememberFocusMemory
 
 /** Active sync rules over [store]; [onBack] closes it. */
 @Composable
@@ -86,6 +89,7 @@ fun SyncRulesContent(
 ) {
     val touch = LocalWindowLayout.current.formFactor == FormFactor.HANDHELD
     val list = rememberLazyListState()
+    val memory = rememberFocusMemory()
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(state.title, onBack = onBack, scrolled = { list.canScrollBackward })
@@ -102,6 +106,7 @@ fun SyncRulesContent(
                         val tile = @Composable {
                             RuleRow(
                                 rule,
+                                memory,
                                 groupShape(index, state.rules.size),
                                 state.removeLabel,
                                 { onEnabled(rule.globalKey, it) },
@@ -114,7 +119,7 @@ fun SyncRulesContent(
                     }
                     if (state.unsyncedWatchChanges > 0) {
                         item(key = "unsynced") {
-                            UnsyncedWatchChanges(state, onRetryUnsynced, onDiscardUnsynced, Modifier.padding(top = if (state.rules.isEmpty()) 0.dp else GroupSpacing))
+                            UnsyncedWatchChanges(state, memory, onRetryUnsynced, onDiscardUnsynced, Modifier.padding(top = if (state.rules.isEmpty()) 0.dp else GroupSpacing))
                         }
                     }
                 }
@@ -122,11 +127,13 @@ fun SyncRulesContent(
         }
         state.message?.let { TimedToast(it.message, "syncRules.message", onMessageShown, Modifier.align(Alignment.BottomCenter), it.isError) }
     }
+    val first = state.rules.firstOrNull()?.globalKey ?: RETRY_KEY.takeIf { state.unsyncedWatchChanges > 0 }
+    RestoreFocus(memory, ready = first != null, fallback = first)
 }
 
 /** The watch changes the server kept refusing: what happened, then Retry and Discard as rows of one group. */
 @Composable
-private fun UnsyncedWatchChanges(state: SyncRulesUiState, onRetry: () -> Unit, onDiscard: () -> Unit, modifier: Modifier) {
+private fun UnsyncedWatchChanges(state: SyncRulesUiState, memory: FocusMemory, onRetry: () -> Unit, onDiscard: () -> Unit, modifier: Modifier) {
     RowGroup(modifier.layoutProbe("syncRules.unsynced", reportsFocus = false)) {
         GroupRow(
             state.unsyncedTitle,
@@ -136,11 +143,11 @@ private fun UnsyncedWatchChanges(state: SyncRulesUiState, onRetry: () -> Unit, o
             icon = PlezyIcons.SyncProblem,
             iconTint = PlezyColors.Error,
         )
-        GroupRow(state.retryLabel, onClick = onRetry, Modifier.layoutProbe("syncRules.unsynced.retry"), shape = groupShape(1, 3), icon = PlezyIcons.Refresh)
+        GroupRow(state.retryLabel, onClick = onRetry, Modifier.rememberFocus(memory, RETRY_KEY).layoutProbe("syncRules.unsynced.retry"), shape = groupShape(1, 3), icon = PlezyIcons.Refresh)
         GroupRow(
             state.discardLabel,
             onClick = onDiscard,
-            Modifier.layoutProbe("syncRules.unsynced.discard"),
+            Modifier.rememberFocus(memory, "discard").layoutProbe("syncRules.unsynced.discard"),
             shape = groupShape(2, 3),
             icon = PlezyIcons.Delete,
             destructive = true,
@@ -153,13 +160,22 @@ private fun UnsyncedWatchChanges(state: SyncRulesUiState, onRetry: () -> Unit, o
  * (Right from the card, Left back to it).
  */
 @Composable
-private fun RuleRow(rule: SyncRuleRow, shape: Shape, removeLabel: String, onEnabled: (Boolean) -> Unit, onEdit: () -> Unit, onRemove: () -> Unit, modifier: Modifier) {
+private fun RuleRow(
+    rule: SyncRuleRow,
+    memory: FocusMemory,
+    shape: Shape,
+    removeLabel: String,
+    onEnabled: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier,
+) {
     val card = remember { FocusRequester() }
     val switch = remember { FocusRequester() }
     PlezySurface(
         onClick = onEdit,
         // The switch sits inside the card's bounds, where a directional search from the card never looks.
-        modifier = modifier.fillMaxWidth().focusRequester(card).focusProperties { end = switch }.layoutProbe("syncRules.${rule.globalKey}"),
+        modifier = modifier.fillMaxWidth().rememberFocus(memory, rule.globalKey, card).focusProperties { end = switch }.layoutProbe("syncRules.${rule.globalKey}"),
         shape = shape,
         grows = false,
     ) {
@@ -188,7 +204,7 @@ private fun RuleRow(rule: SyncRuleRow, shape: Shape, removeLabel: String, onEnab
                 PlezyToggleSurface(
                     rule.enabled,
                     onEnabled,
-                    Modifier.focusRequester(switch).focusProperties { start = card }.layoutProbe("syncRules.${rule.globalKey}.enabled"),
+                    Modifier.rememberFocus(memory, "${rule.globalKey}/enabled", switch).focusProperties { start = card }.layoutProbe("syncRules.${rule.globalKey}.enabled"),
                     shape = CircleShape,
                     color = Color.Transparent,
                     contentColor = LocalContentColor.current,
@@ -200,9 +216,12 @@ private fun RuleRow(rule: SyncRuleRow, shape: Shape, removeLabel: String, onEnab
                     removeLabel,
                     onClick = onRemove,
                     style = IconButtonStyle.PLAIN,
-                    modifier = Modifier.layoutProbe("syncRules.${rule.globalKey}.remove"),
+                    modifier = Modifier.rememberFocus(memory, "${rule.globalKey}/remove").layoutProbe("syncRules.${rule.globalKey}.remove"),
                 )
             }
         }
     }
 }
+
+/** Retry's key in the screen's focus memory. */
+private const val RETRY_KEY = "retry"

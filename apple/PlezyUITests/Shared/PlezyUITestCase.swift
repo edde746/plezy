@@ -17,6 +17,8 @@ class PlezyUITestCase: XCTestCase {
     nonisolated static let testHost = ProcessInfo.processInfo.environment["PLEZY_TEST_HOST"].flatMap { $0.isEmpty ? nil : $0 } ?? "127.0.0.1"
     nonisolated static let testJellyfin = "http://\(testHost):28096"
     nonisolated static let testEmby = "http://\(testHost):28097"
+    /// A video played by its address, with no sign-in: the test Jellyfin's Codec Numbered Chapters (420 s).
+    nonisolated static let testVideo = "\(testJellyfin)/Videos/53a72229cd0ed5cfd0cb5f9a1b251a35/stream?static=true"
     nonisolated static let testPlex = "http://\(testHost):32400"
     /// The fake Seerr and the fake trackers; `/run/<id>` on each is a run of its own.
     nonisolated static let testSeerr = "http://\(testHost):28099"
@@ -109,6 +111,29 @@ class PlezyUITestCase: XCTestCase {
         for setting in Self.harnessSettings + settings { arguments += ["--dev-setting", setting] }
         if let failure = WatchStateRestore.keep(extra, from: seconds) { fail(failure) }
         launch(arguments + extra, languages: languages)
+    }
+
+    /// A new account of the test server (`testServer`, an administrator's), on which nothing is played or picked but
+    /// what the test does, deleted as the test ends: tests running at the same time, on other platforms too, share no
+    /// state on it.
+    func newAccount() throws -> MediaBrowserTestAccount {
+        let account = try MediaBrowserTestAccount.create(on: Self.testServer)
+        addTeardownBlock { @MainActor in
+            // No progress report of the app's, and no watch state written back, once the account is gone.
+            self.app.terminate()
+            for failure in WatchStateRestore.restoreAll() { XCTFail(failure) }
+            try account.remove()
+        }
+        return account
+    }
+
+    /// Launches the app signed in as a new account of the test server (`newAccount`), readied by `prepare`, with
+    /// `arguments` after it.
+    func launchAsNewAccount(settings: [String] = [], _ arguments: [String], prepare: (MediaBrowserTestAccount) throws -> Void = { _ in }) throws {
+        executionTimeAllowance = 600
+        let account = try newAccount()
+        try prepare(account)
+        launchDev(settings: settings, arguments: ["--dev-server", account.spec] + arguments)
     }
 
     /// Device settings every `--dev` launch of the run starts with: `PLEZY_DEV_SETTINGS` (`enable_hdr=false`, a run
@@ -466,8 +491,10 @@ class PlezyUITestCase: XCTestCase {
     /// A screenshot of the app (or of `source`; on the Mac its window), kept in the result bundle as `NN name` (numbered
     /// in the order taken), and beside it the app's element tree as `NN name.tree.txt` (two shots' trees compare their
     /// controls). On iPhone and iPad a landscape screen comes from the simulator in its portrait
-    /// pixels: the shot is turned to the device's orientation.
-    func shot(_ name: String, of source: (any XCUIScreenshotProviding)? = nil) {
+    /// pixels: the shot is turned to the device's orientation. A `settled` one is taken once the screen has come to rest
+    /// (an animation over, the artwork in): two captures half a second apart alike, or after 5 s of a screen that keeps
+    /// moving.
+    func shot(_ name: String, of source: (any XCUIScreenshotProviding)? = nil, settled: Bool = false) {
         shots += 1
         #if os(macOS)
         // The pointer off the window's buttons, whose hover popover (the green button's Move & Resize) would cover the
@@ -476,12 +503,28 @@ class PlezyUITestCase: XCTestCase {
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.995)).hover()
             Thread.sleep(forTimeInterval: 0.5)
         }
-        let screenshot = (source ?? app.windows.firstMatch).screenshot()
-        let attachment = XCTAttachment(screenshot: screenshot)
+        let screen: any XCUIScreenshotProviding = source ?? app.windows.firstMatch
         #elseif os(iOS)
-        let attachment = XCTAttachment(image: Self.upright((source ?? XCUIScreen.main).screenshot().image))
+        let screen: any XCUIScreenshotProviding = source ?? XCUIScreen.main
         #else
-        let attachment = XCTAttachment(screenshot: (source ?? app).screenshot())
+        let screen: any XCUIScreenshotProviding = source ?? app
+        #endif
+        var screenshot = screen.screenshot()
+        if settled {
+            let deadline = Date(timeIntervalSinceNow: 5)
+            var last: [UInt8]
+            var pixels = Self.pixels(of: screenshot)
+            repeat {
+                last = pixels
+                Thread.sleep(forTimeInterval: 0.5)
+                screenshot = screen.screenshot()
+                pixels = Self.pixels(of: screenshot)
+            } while pixels != last && Date.now < deadline
+        }
+        #if os(iOS)
+        let attachment = XCTAttachment(image: Self.upright(screenshot.image))
+        #else
+        let attachment = XCTAttachment(screenshot: screenshot)
         #endif
         attachment.name = String(format: "%02d %@", shots, name)
         attachment.lifetime = .keepAlways
@@ -496,12 +539,37 @@ class PlezyUITestCase: XCTestCase {
 
     /// The open menu shot as `name`: on the Mac the screen (a menu is a window of its own, which may reach past the
     /// app's window, and the pointer stays where it is, off the menu's entries), elsewhere as `shot` takes it.
-    func shotOfMenu(_ name: String) {
+    func shotOfMenu(_ name: String, settled: Bool = false) {
         #if os(macOS)
-        shot(name, of: XCUIScreen.main)
+        shot(name, of: XCUIScreen.main, settled: settled)
         #else
-        shot(name)
+        shot(name, settled: settled)
         #endif
+    }
+
+    /// `screenshot`'s pixels drawn at a quarter of their size, to compare; only those in `part` of it (its unit square).
+    /// Empty when it can't be read.
+    static func pixels(of screenshot: XCUIScreenshot, in part: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> [UInt8] {
+        #if os(macOS)
+        let image = screenshot.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        let image = screenshot.image.cgImage
+        #endif
+        guard let image, let crop = image.cropping(to: CGRect(
+            x: Int(part.minX * CGFloat(image.width)), y: Int(part.minY * CGFloat(image.height)),
+            width: Int(part.width * CGFloat(image.width)), height: Int(part.height * CGFloat(image.height))
+        )) else { return [] }
+        let width = crop.width / 4, height = crop.height / 4
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? pixels : []
     }
 
     #if os(iOS)
@@ -594,7 +662,7 @@ class PlezyUITestCase: XCTestCase {
 
     #if os(iOS)
     /// `image` as the device shows it: a portrait-shaped capture of a landscape screen turned a quarter.
-    private static func upright(_ image: UIImage) -> UIImage {
+    static func upright(_ image: UIImage) -> UIImage {
         let orientation = XCUIDevice.shared.orientation
         guard orientation.isLandscape, let cgImage = image.cgImage, cgImage.height > cgImage.width else { return image }
         // The capture is the landscape screen turned a quarter counterclockwise (landscape left) or clockwise.
@@ -656,24 +724,23 @@ class PlezyUITestCase: XCTestCase {
     #endif
 
     #if !os(tvOS)
-    /// Shows Downloads from the chrome: its tab or sidebar row; beside Live TV, iPhone's profile menu entry and iPad's
-    /// sidebar (opened from the floating tab bar), whose bar leaves it out.
-    func showDownloads() {
-        let row = element("nav.downloads")
+    func showDownloads() { showTab("nav.downloads", "Downloads") }
+
+    /// Shows Downloads or Explore (`id`, named `label`) from the chrome: its tab or sidebar row; beside Live TV, iPhone's
+    /// profile menu entry and iPad's sidebar (opened from the floating tab bar), whose bar leaves it out.
+    func showTab(_ id: String, _ label: String) {
+        let row = element(id)
         #if os(iOS)
         if !(row.exists && row.isHittable) {
             if UIDevice.current.userInterfaceIdiom == .phone {
-                require("nav.profile", "the profile's tab").tap()
-                let entry = app.buttons.matching(NSPredicate(format: "label == 'Downloads' AND identifier == ''")).firstMatch
-                if !entry.exists(within: 5) { return fail("the profile menu has no Downloads") }
-                return entry.tap()
+                return pickProfileEntry(label)
             }
             let sidebar = app.buttons["ToggleSideBar"]
             if sidebar.exists(within: 5) { sidebar.tap() }
         }
-        require("nav.downloads", timeout: 10, "Downloads in the chrome").tap()
+        require(id, timeout: 10, "\(label) in the chrome").tap()
         #else
-        require("nav.downloads", timeout: 30, "Downloads in the sidebar").click()
+        require(id, timeout: 30, "\(label) in the sidebar").click()
         #endif
     }
     #endif
@@ -760,6 +827,11 @@ class PlezyUITestCase: XCTestCase {
     /// language the app runs in).
     func pickSettings(_ label: String = "Settings") {
         guard UIDevice.current.userInterfaceIdiom == .phone else { return revealTab("nav.settings").tap() }
+        pickProfileEntry(label)
+    }
+
+    /// Picks iPhone's profile tab's menu's entry `label`.
+    private func pickProfileEntry(_ label: String) {
         require("nav.profile", "the profile's tab").tap()
         let entry = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier == ''", label)).firstMatch
         if !entry.exists(within: 5) { return fail("the profile menu has no entry '\(label)'") }
@@ -1035,6 +1107,71 @@ class PlezyUITestCase: XCTestCase {
         }
     }
 
+    /// A text's words: a Mac's text reads as its value, elsewhere as its label.
+    func text(_ element: XCUIElement) -> String {
+        element.label.isEmpty ? (element.value as? String ?? "") : element.label
+    }
+
+    #if !os(tvOS)
+    /// Opens Downloads' Sync rules: Downloads from the chrome unless it shows, then its Sync rules button, pressed again
+    /// while the screen still settles and drops it.
+    func openSyncRules() {
+        if !element("downloads.screen").exists(within: 10) { showDownloads() }
+        require("downloads.screen", timeout: 60, "the Downloads screen")
+        let button = require("downloads.syncRules", timeout: 20, "Downloads' Sync rules")
+        let screen = element("syncRules.screen")
+        for _ in 0..<3 where !screen.exists {
+            sleep(1)
+            press(button)
+            _ = screen.exists(within: 5)
+        }
+        if !screen.exists { fail("Sync rules doesn't open from Downloads") }
+    }
+    #endif
+
+    // MARK: - The player's probes
+
+    /// A probe's reading: its value, else (the Mac reports no plain element's value) its label.
+    func reading(_ probe: XCUIElement) -> String {
+        guard let found = try? probe.snapshot() else { return "absent" }
+        if let value = found.value as? String, !value.isEmpty { return value }
+        return found.label
+    }
+
+    /// The player's state probe (`player.state`: `firstFrame=…; performance=…; zoom=…; sleep=…; extend=…; osd=…`).
+    var stateReading: String { reading(element("player.state")) }
+
+    /// The state probe's field `key`.
+    func state(_ key: String) -> String {
+        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
+    }
+
+    /// The player's position in seconds (`player.livePosition`: `position=12.3`).
+    func livePosition() -> Double {
+        Double(reading(element("player.livePosition")).dropFirst("position=".count)) ?? -1
+    }
+
+    #if os(macOS)
+    /// The player's controls brought up by the pointer moving over the video (a hover where it already rests is no move).
+    func hoverControls() {
+        let video = element("player.video")
+        for _ in 0..<3 where state("controls") == "false" || !element("player.playPause").exists {
+            video.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).hover()
+            video.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
+            _ = waitUntil(3) { state("controls") == "true" && element("player.playPause").exists }
+        }
+    }
+
+    /// The pointer's place at `point` of the screen, in the app's window.
+    func pointer(at point: CGPoint) -> XCUICoordinate {
+        let window = app.windows.firstMatch
+        return window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: point.x - window.frame.minX, dy: point.y - window.frame.minY))
+    }
+    #endif
+
+    // MARK: - Presses and focus
+
     /// Clicks `element` on macOS, taps it on iOS.
     func press(_ element: XCUIElement) {
         #if os(macOS)
@@ -1045,6 +1182,36 @@ class PlezyUITestCase: XCTestCase {
     }
 
     #if os(tvOS)
+    /// The element that has focus.
+    var focusedElement: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+    }
+
+    var focusedId: String { (try? focusedElement.snapshot())?.identifier ?? "nothing" }
+
+    /// Presses the remote's `button`, then waits for the focus engine to settle (the focused frame read the same twice).
+    func pressAndSettle(_ button: XCUIRemote.Button) {
+        XCUIRemote.shared.press(button)
+        var last: CGRect??
+        _ = waitUntil(3) {
+            let frame = (try? focusedElement.snapshot())?.frame
+            defer { last = .some(frame) }
+            return last == .some(frame)
+        }
+    }
+
+    /// Presses `button` until the focused element matches `found`, at most `limit` times.
+    func moveFocus(with button: XCUIRemote.Button, limit: Int, _ what: String, found: (XCUIElement) -> Bool) {
+        for _ in 0..<limit {
+            if focusedElement.exists, found(focusedElement) { return }
+            XCUIRemote.shared.press(button)
+            // Paces the presses so the focus engine doesn't coalesce them.
+            usleep(600_000)
+        }
+        if focusedElement.exists, found(focusedElement) { return }
+        fail("\(what): focus is on \(focusedId)")
+    }
+
     /// Moves focus with the remote until `id` has it: down first, then up; false when it never does.
     @discardableResult
     func focus(_ id: String, presses: Int = 60) -> Bool {
@@ -1088,13 +1255,33 @@ class PlezyUITestCase: XCTestCase {
         app.collectionViews["Sidebar"].cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
     }
 
+    /// Walks focus onto `target`: each press the way it lies from the focused element (down while it isn't drawn yet),
+    /// across that way where the last press moved nothing, and out of the sidebar first. `what` names it in a failure.
+    func walkFocus(to target: XCUIElement, _ what: String? = nil) {
+        let steps = LibrarySteps(test: self)
+        let place = { (try? self.focusedElement.snapshot())?.frame ?? .zero }
+        var stuck: Set<XCUIRemote.Button> = []
+        for _ in 0..<40 {
+            if steps.hasFocus(target) { return }
+            let from = place()
+            let to = (try? target.snapshot())?.frame ?? CGRect(x: from.midX, y: .greatestFiniteMagnitude, width: 0, height: 0)
+            let along: XCUIRemote.Button = to.midX > from.midX ? .right : .left
+            let across: XCUIRemote.Button = to.midY > from.midY ? .down : .up
+            let sameLine = to.minY < from.maxY - 1 && to.maxY > from.minY + 1
+            let ways = sidebarFocused ? [.right] : sameLine ? [along, across] : [across, along]
+            let way = ways.first { !stuck.contains($0) } ?? ways[0]
+            XCUIRemote.shared.press(way)
+            if waitUntil(1, { steps.hasFocus(target) || place() != from }) { stuck = [] } else { stuck.insert(way) }
+        }
+        fail("focus never reached \(what ?? target.identifier): it is on \(focusedId)")
+    }
+
     /// Opens the sidebar with Menu from a destination's page: again while it stays shut, as a press while the page still
     /// comes up goes nowhere.
     func openSidebar() {
-        let anyFocus = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
         for _ in 0..<3 where !sidebarFocused {
             // A press before the page holds focus goes nowhere.
-            _ = anyFocus.waitForExistence(timeout: 10)
+            _ = focusedElement.waitForExistence(timeout: 10)
             XCUIRemote.shared.press(.menu)
             _ = waitUntil(4) { self.sidebarFocused }
         }

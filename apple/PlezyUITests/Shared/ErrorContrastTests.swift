@@ -22,9 +22,7 @@ final class ErrorContrastTests: PlezyUITestCase {
         type("wrong password", into: "addserver.password")
         require("addserver.signin", "Sign in").tap()
         let error = require("addserver.error", timeout: 60, "the failed sign-in's error")
-        // The section's appearance ends first.
-        Thread.sleep(forTimeInterval: 1)
-        shot("sign-in error \(theme)")
+        shot("sign-in error \(theme)", settled: true)
         guard let ratio = contrast(in: error.frame, "sign-in error \(theme)") else { return }
         XCTAssertGreaterThanOrEqual(ratio, 4.5, "the sign-in error in the \(theme) theme reads \(ratio):1")
     }

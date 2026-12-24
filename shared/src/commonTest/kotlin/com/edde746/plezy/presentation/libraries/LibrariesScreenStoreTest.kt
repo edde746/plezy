@@ -2018,6 +2018,104 @@ class LibraryBrowseStoreTest {
         assertEquals(MediaKind.TRACK, h.backend.queries.last().kind)
     }
 
+    /** A settings import that leaves this library's choices as they are keeps the grid, its letter and its pages. */
+    @Test
+    fun choicesReadAgainUnchangedKeepTheGridAsItIs() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.pageItems = (1..100).map { mediaItem("m$it") }
+        h.prefs.setSort(movies.globalKey, "DateCreated", descending = true)
+        val store = browse(h)
+        store.selectLetter("M")
+        settle()
+        val shown = store.state.value
+        val asked = h.backend.queries.size
+
+        // An empty file, the same choices again, another library's.
+        store.readChoicesAgain()
+        settle()
+        h.prefs.setSort(movies.globalKey, "DateCreated", descending = true)
+        store.readChoicesAgain()
+        settle()
+        h.prefs.setSort(shows.globalKey, "SortName")
+        store.readChoicesAgain()
+        settle()
+
+        assertEquals("M", store.state.value.filterLetter)
+        assertEquals(shown, store.state.value)
+        assertEquals(asked, h.backend.queries.size)
+    }
+
+    /** Each choice changed on its own loads the grid by it, the shared filters of a library without its own too. */
+    @Test
+    fun eachStoredChoiceThatChangedLoadsTheGridByIt() = runTest {
+        val h = Harness(this, listOf(shows)).start()
+        val store = browse(h, shows)
+        suspend fun queriesAfter(change: suspend () -> Unit): Int {
+            val before = h.backend.queries.size
+            change()
+            store.readChoicesAgain()
+            settle()
+            return h.backend.queries.size - before
+        }
+        val year = listOf(LibraryFilter("year", listOf("2001")))
+
+        assertEquals(1, queriesAfter { h.prefs.setFilters(year) }, "the shared filters")
+        assertEquals(year, store.state.value.selectedFilters)
+        assertEquals(1, queriesAfter { h.prefs.setSort(shows.globalKey, "DateCreated") }, "the sort")
+        assertEquals(1, queriesAfter { h.prefs.setSort(shows.globalKey, "DateCreated", descending = true) }, "its direction")
+        assertTrue(store.state.value.sortDescending)
+        assertEquals(1, queriesAfter { h.prefs.setGrouping(shows.globalKey, "episodes") }, "the grouping")
+        assertEquals(BrowseGrouping.EPISODES, store.state.value.grouping)
+    }
+
+    /** A sort picked while the grid still loads by imported choices keeps the imported filters. */
+    @Test
+    fun aSortPickedDuringTheLoadByImportedChoicesKeepsTheOthers() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val store = browse(h)
+        val year = listOf(LibraryFilter("year", listOf("2001")))
+        val gate = CompletableDeferred<Unit>()
+        h.backend.sortGates[MediaKind.MOVIE.id] = gate
+        h.prefs.setFilters(year, movies.globalKey)
+        store.readChoicesAgain()
+        settle()
+        store.applySort(h.backend.sorts[1], descending = true)
+        settle()
+        gate.complete(Unit)
+        settle()
+
+        val state = store.state.value
+        assertEquals(Triple(year, "DateCreated", true), Triple(state.selectedFilters, state.sort?.key, state.sortDescending))
+        assertEquals("DateCreated" to year, h.backend.queries.last().let { it.sort?.field to it.filters })
+    }
+
+    /** The sorts of a grouping picked before an import arrive after it: the imported choices stay. */
+    @Test
+    fun sortsOfAnEarlierGroupingArrivingAfterAnImportChangeNothing() = runTest {
+        val music = lib("music", MediaKind.ARTIST)
+        val h = Harness(this, listOf(music)).start()
+        val trackSorts = listOf(MediaSort("TrackOnly", "Track"))
+        h.backend.sortsByType[MediaKind.ALBUM.id] = listOf(MediaSort("AlbumOnly", "Album"))
+        h.backend.sortsByType[MediaKind.TRACK.id] = trackSorts
+        val store = browse(h, music)
+        val albums = CompletableDeferred<Unit>()
+        h.backend.sortGates[MediaKind.ALBUM.id] = albums
+        store.setGrouping(BrowseGrouping.ALBUMS)
+        settle()
+
+        h.prefs.setGrouping(music.globalKey, "tracks")
+        h.prefs.setSort(music.globalKey, "TrackOnly", descending = true)
+        store.readChoicesAgain()
+        settle()
+        albums.complete(Unit)
+        settle()
+
+        val state = store.state.value
+        assertEquals(Triple(BrowseGrouping.TRACKS, "TrackOnly", trackSorts), Triple(state.grouping, state.sort?.key, state.sorts))
+        assertEquals(MediaKind.TRACK, h.backend.queries.last().kind)
+        assertEquals("TrackOnly", h.backend.queries.last().sort?.field)
+    }
+
     @Test
     fun pickingTheCurrentSortAgainCommitsNothing() = runTest {
         val h = Harness(this, listOf(movies)).start()

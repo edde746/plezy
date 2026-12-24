@@ -20,18 +20,11 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlayerStates
 import com.edde746.plezy.servers.DeletionNotifier
-import com.edde746.plezy.servers.FakeOfflineWatchDownloads
 import com.edde746.plezy.servers.FakeWatchClients
-import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
-import com.edde746.plezy.servers.OfflineWatchProvider
-import com.edde746.plezy.servers.OfflineWatchSyncService
-import com.edde746.plezy.servers.RecordingTrackers
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchStateStore
-import com.edde746.plezy.servers.WatchedThresholdSource
-import com.edde746.plezy.model.SpecialsOrdering
 import kotlinx.coroutines.CompletableDeferred
 import com.edde746.plezy.app.WatchlistSource
 import com.edde746.plezy.catalog.CatalogSourceId
@@ -76,6 +69,7 @@ import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.watchActions
 import kotlin.time.Duration.Companion.minutes
 
 class MediaDetailStoreTest {
@@ -144,22 +138,9 @@ class MediaDetailStoreTest {
         val clients = FakeWatchClients().apply { if (watchClientBound) register(backend) }
         // An offline detail's session is offline too: its watch marks queue for the server.
         val offlineMode = ToggleOfflineMode(offline)
-        val sync = OfflineWatchSyncService(
-            InMemoryOfflineWatchQueue(), FakeOfflineWatchDownloads(), clients, notifier, RecordingTrackers(),
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: com.edde746.plezy.backend.MediaBackend) = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = offlineMode,
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
-        val offlineWatch = OfflineWatchProvider(sync, FakeOfflineWatchDownloads(), notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         val deps = DetailDeps(
             client = { otherClient ?: if (it == serverId) backend else null },
-            watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, RecordingTrackers(), backgroundScope).also { actions = it },
+            watchActions = watchActions(notifier, clients, offlineMode).also { actions = it },
             watchState = WatchStateStore(notifier, backgroundScope),
             watchEvents = notifier.events,
             deletions = deletions.events,

@@ -101,6 +101,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private let fullRate = FullRateLink()
     /// The focused card's menu for a controller's X (`GamepadInput.cellMenu`).
     private let cellMenu = ItemMenuOpener()
+    /// The card whose own menu (`CardCollection.menu`) was opened last.
+    private var menuCard: MediaCardUi?
     /// How far past the cells UIKit prepares their page is asked for: most of a Jellyfin or Emby page (72 items; a
     /// Plex page is 200), so the next page is on its way before a fling reaches its first blank cards.
     private static let pageAhead = 60
@@ -514,10 +516,10 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         guard let props, !props.list, indexPaths.count == 1, let path = indexPaths.first,
               let artwork = artworkFrame(at: path), artwork.contains(point), let card = props.card(path.item) else { return nil }
         if let menu = props.menu {
-            let entries = menu(card)
-            guard !entries.isEmpty else { return nil }
-            return UIContextMenuConfiguration(identifier: path as NSIndexPath, previewProvider: nil) { _ in
-                UIMenu(children: entries.menuElements(probe: "card.\(card.id).menu"))
+            guard !menu(card).isEmpty else { return nil }
+            menuCard = card
+            return UIContextMenuConfiguration(identifier: path as NSIndexPath, previewProvider: nil) { [weak self] _ in
+                self?.ownMenu()
             }
         }
         guard let model = environment?.mediaMenu else { return nil }
@@ -538,6 +540,23 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             row.accessibilityIdentifier = "menu.title"
             return UIMenu(children: [row] + entries.menuElements(probe: "menu"))
         }
+    }
+
+    /// `menuCard`'s own menu, made again in place when what its entries read changes while it is open.
+    private func ownMenu() -> UIMenu {
+        guard let card = menuCard, let menu = props?.menu else { return UIMenu() }
+        let id = card.id
+        return withObservationTracking {
+            UIMenu(children: menu(card).menuElements(probe: "card.\(id).menu"))
+        } onChange: { [weak self] in
+            // Called as they are about to change: read once they have.
+            Task { @MainActor [weak self] in self?.updateOwnMenu(id) }
+        }
+    }
+
+    private func updateOwnMenu(_ id: String) {
+        guard menuCard?.id == id else { return }
+        view?.contextMenuInteraction?.updateVisibleMenu { [weak self] shown in self?.ownMenu() ?? shown }
     }
 
     func collectionView(

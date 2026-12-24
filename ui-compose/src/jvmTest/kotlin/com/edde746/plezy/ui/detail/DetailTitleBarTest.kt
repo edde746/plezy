@@ -15,13 +15,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
@@ -62,11 +61,7 @@ class DetailTitleBarTest {
 
     private fun ComposeUiTest.detail(fixture: DetailFixture) {
         setContent {
-            val owner = remember {
-                object : NavigationEventDispatcherOwner {
-                    override val navigationEventDispatcher = NavigationEventDispatcher()
-                }
-            }
+            val owner = remember { backOwner() }
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
                 LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.HANDHELD, supporterUnlocked = false),

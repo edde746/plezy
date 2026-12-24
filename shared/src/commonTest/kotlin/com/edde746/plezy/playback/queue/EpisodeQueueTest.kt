@@ -15,6 +15,7 @@ import com.edde746.plezy.plex.PlexClientEnvironment
 import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.servers.FakeOnlineServers
 import com.edde746.plezy.servers.OnlineServers
 import com.edde746.plezy.servers.PlaybackStateStore
 import com.edde746.plezy.servers.QueueNavigationStatus
@@ -32,7 +33,7 @@ import kotlinx.coroutines.test.runTest
 class EpisodeQueueTest {
     private val playback = PlaybackStateStore()
 
-    private fun queue(vararg clients: MediaBackend) = EpisodeQueue(playback, FakeServers(*clients))
+    private fun queue(vararg clients: MediaBackend) = EpisodeQueue(playback, FakeOnlineServers(*clients))
 
     // Adjacency (the online path).
 

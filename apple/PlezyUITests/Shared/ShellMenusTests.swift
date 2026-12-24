@@ -5,12 +5,9 @@ import XCTest
 /// expired banner (`--dev-revoke-token`), Server Tasks (`--dev-server-tasks`, the Mac and Apple TV), an item menu's
 /// Show link, and a playlist's menus on Apple TV.
 final class ShellMenusTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 }, "PLEZY_DEV_SERVER names a server")
-    }
 
     private func launchHome(_ extra: [String] = [], settings: [String] = []) throws {
-        launchDev(settings: settings, arguments: ["--dev-server", try server()] + extra)
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer] + extra)
         require("home.screen", timeout: 60, "after the launch")
     }
 
@@ -47,15 +44,12 @@ final class ShellMenusTests: PlezyUITestCase {
         }
         #endif
         require("nav.profile", timeout: 30, "the sidebar's profile")
-        // Lets the sidebar finish showing before the shot.
-        sleep(2)
-        shot("home")
+        shot("home", settled: true)
         press(button)
         #if os(macOS)
         // The open menu shows to the eye but not to the accessibility tree: shot from the screen, its Log out picked by
         // typing its title, as AppKit's menus take.
-        sleep(1)
-        shot("profile menu", of: XCUIScreen.main)
+        shot("profile menu", of: XCUIScreen.main, settled: true)
         app.typeText("Log out")
         app.typeKey(.return, modifierFlags: [])
         #else
@@ -78,7 +72,7 @@ final class ShellMenusTests: PlezyUITestCase {
 
     #if !os(macOS)
     private func profilesFromSettings() throws {
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "settings"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "settings"])
         require("settings.screen", timeout: 60, "Settings")
         // Once the launch's sign-in has ended (Settings offers Manage Libraries once the server's libraries are in).
         // Until then Settings changes under the press: the profile the sign-in makes active makes the shell anew, and
@@ -108,7 +102,7 @@ final class ShellMenusTests: PlezyUITestCase {
         shot("session expired banner")
         let signIn = require("app.authBanner.signIn", "Sign in again")
         #if os(tvOS)
-        focus(signIn)
+        walkFocus(to: signIn)
         XCUIRemote.shared.press(.select)
         #else
         press(signIn)
@@ -128,7 +122,7 @@ final class ShellMenusTests: PlezyUITestCase {
         try launchHome(["--dev-server-tasks"])
         let button = require("home.serverTasks", timeout: 30, "the Server Tasks button")
         #if os(tvOS)
-        focus(button)
+        walkFocus(to: button)
         XCUIRemote.shared.press(.select)
         #else
         // Home's rows and its Live TV chip arrive after the chip shows, moving it down and right: a click meanwhile
@@ -164,7 +158,7 @@ final class ShellMenusTests: PlezyUITestCase {
         let cancel = cancels.firstMatch
         let id = cancel.identifier
         #if os(tvOS)
-        focus(cancel)
+        walkFocus(to: cancel)
         XCUIRemote.shared.press(.select)
         #else
         cancel.click()
@@ -185,16 +179,13 @@ final class ShellMenusTests: PlezyUITestCase {
         #endif
         let panelFrame = panel.frame
         #if os(tvOS)
-        focus(credits)
+        walkFocus(to: credits)
         XCUIRemote.shared.press(.select)
         #else
         credits.click()
         #endif
-        // The refusal takes 2 s: busy shows well before it (the Mac reports the spinner in the button's place).
-        let busy = expectation(
-            for: NSPredicate(format: "value == %@ OR elementType == %d", "Loading…", XCUIElement.ElementType.activityIndicator.rawValue),
-            evaluatedWith: credits
-        )
+        // The refusal takes 2 s: busy shows well before it.
+        let busy = expectation(for: NSPredicate(format: "value == %@", "Loading…"), evaluatedWith: credits)
         XCTAssertEqual(XCTWaiter().wait(for: [busy], timeout: 1.5), .completed, "the pressed ✕ shows busy at once")
         shot("cancelling")
         XCTAssertTrue(element("home.serverTasks.message").exists(within: 10), "the refused cancel says so")
@@ -213,19 +204,15 @@ final class ShellMenusTests: PlezyUITestCase {
     func testHomeProfileChipMenuListsSettingsFirst() throws {
         try launchHome()
         let chip = require("home.userMenu", timeout: 30, "Home's profile chip")
-        focus(chip)
-        // Lets the focus animation finish before the shot.
-        sleep(1)
-        shot("home profile chip")
+        walkFocus(to: chip)
+        shot("home profile chip", settled: true)
         XCUIRemote.shared.press(.select)
         let settings = require("home.userMenu.settings", timeout: 10, "the menu's Settings")
         let manage = require("home.userMenu.manage", "the menu's Manage profiles")
         let logout = require("home.userMenu.logout", "the menu's Log out")
         XCTAssertLessThan(settings.frame.minY, manage.frame.minY, "Settings lists above Manage profiles")
         XCTAssertLessThan(manage.frame.minY, logout.frame.minY, "Log out lists last")
-        // Lets the menu finish opening before the shot.
-        sleep(1)
-        shot("home profile menu")
+        shot("home profile menu", settled: true)
         XCUIRemote.shared.press(.menu)
     }
     #endif
@@ -255,7 +242,7 @@ final class ShellMenusTests: PlezyUITestCase {
 
     #if os(tvOS)
     func testPlaylistMenusOfferNoDownloads() throws {
-        let server = try server()
+        let server = Self.testServer
         let kind = String(server.prefix { $0 != "=" })
         launchDev(arguments: ["--dev-server", server, "--dev-playlist", "\(kind):Binge"])
         require("playlist", timeout: 60, "the playlist's screen")
@@ -270,9 +257,7 @@ final class ShellMenusTests: PlezyUITestCase {
             _ = waitUntil(0.5) { row.hasFocus }
         }
         XCTAssertTrue(row.hasFocus, "the first row takes focus")
-        // Lets the focus animation finish before the shot.
-        sleep(2)
-        shot("playlist")
+        shot("playlist", settled: true)
         XCUIRemote.shared.press(.select, forDuration: 1.2)
         require("menu.fileinfo", "the row's item menu")
         let downloads = app.descendants(matching: .any).matching(NSPredicate(format: "identifier CONTAINS[c] 'download' OR label CONTAINS[c] 'download'"))
@@ -286,38 +271,13 @@ final class ShellMenusTests: PlezyUITestCase {
 
     override func press(_ element: XCUIElement) {
         #if os(tvOS)
-        focus(element)
+        walkFocus(to: element)
         XCUIRemote.shared.press(.select)
         #else
         super.press(element)
         #endif
     }
 
-    #if os(tvOS)
-    /// Moves focus onto `target`, each press towards it from the focused control (never along the tab bar, which would
-    /// change the tab).
-    private func focus(_ target: XCUIElement) {
-        for _ in 0..<16 where !holdsFocus(target) {
-            let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-            guard let here = try? focused.snapshot(), let there = try? target.snapshot() else { break }
-            let rowsOverlap = there.frame.minY < here.frame.maxY && here.frame.minY < there.frame.maxY
-            let across = there.frame.midX - here.frame.midX, down = there.frame.midY - here.frame.midY
-            XCUIRemote.shared.press(rowsOverlap ? (across > 0 ? .right : .left) : (down > 0 ? .down : .up))
-            _ = waitUntil(0.5) { holdsFocus(target) }
-        }
-        XCTAssertTrue(holdsFocus(target), "\(target.identifier) takes focus")
-    }
-
-    /// Whether `target` has focus: itself, or the focused control around it (a list row).
-    private func holdsFocus(_ target: XCUIElement) -> Bool {
-        guard let there = try? target.snapshot() else { return false }
-        if there.hasFocus { return true }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        guard let here = try? focused.snapshot(), !here.frame.isEmpty else { return false }
-        // The focused control around it (a list row around the row's label), not a whole page.
-        return here.frame.insetBy(dx: -4, dy: -4).contains(there.frame) && here.frame.height < app.frame.height / 2
-    }
-    #endif
 
     /// A Home card wholly on screen (on Apple TV the first one focus reaches).
     private func anyCard() throws -> XCUIElement {
@@ -370,13 +330,7 @@ final class ShellMenusTests: PlezyUITestCase {
         #if os(macOS)
         target.click()
         #elseif os(tvOS)
-        for direction in [XCUIRemote.Button.down, .up, .right, .left] {
-            for _ in 0..<16 where !holdsFocus(target) {
-                XCUIRemote.shared.press(direction)
-                _ = waitUntil(0.3) { holdsFocus(target) }
-            }
-        }
-        XCTAssertTrue(holdsFocus(target), "\(target.identifier) takes focus")
+        walkFocus(to: target)
         XCUIRemote.shared.press(.select)
         #else
         target.tap()

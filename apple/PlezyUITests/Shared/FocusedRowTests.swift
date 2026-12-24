@@ -61,9 +61,7 @@ final class FocusedRowTests: PlezyUITestCase {
         requireReadableFocused(require("music.header.artist", timeout: 90, "the album's artist link"), "the album's artist link")
         // At rest, focus moved down to the actions: the link's words where they were focused.
         XCUIRemote.shared.press(.down)
-        // Lets focus's lift animation finish before the shot.
-        Thread.sleep(forTimeInterval: 1.5)
-        shot("the album's artist link at rest")
+        shot("the album's artist link at rest", settled: true)
     }
 
     /// The letter focus enters the index on, none of them current while no letter narrows the grid.
@@ -80,6 +78,21 @@ final class FocusedRowTests: PlezyUITestCase {
             .matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH 'libraries.alpha.'")).firstMatch
         shot("alphabet letter focused")
         requireReadable(letter, "the focused letter \(letter.label)")
+    }
+
+    /// The library's header buttons in the light theme: one with focus and one without.
+    func testLibraryHeaderReadsInTheLightTheme() throws {
+        guard let server = Self.value("PLEZY_DEV_SERVER") else { throw XCTSkip("needs PLEZY_DEV_SERVER") }
+        launchDev(settings: ["theme_mode=light"], arguments: ["--dev-server", server, "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        let sort = require("libraries.sort", timeout: 30, "Sort")
+        steps.tvFocusHeader(sort)
+        // Lets the focused platter finish animating before the shot and the colour check.
+        Thread.sleep(forTimeInterval: 1)
+        shot("light header")
+        requireReadable(sort, "Sort, focused")
+        requireReadable(require("libraries.filters", "Filters"), "Filters, without focus")
     }
 
     /// A library's alphabet index shows focused, applied and both apart: focus coming onto the index applies nothing,
@@ -135,9 +148,7 @@ final class FocusedRowTests: PlezyUITestCase {
     /// Focuses `row` and checks its title stays readable there (`requireReadable`).
     private func requireReadableFocused(_ row: XCUIElement, _ what: String) {
         focus(row, what)
-        // Lets the focused platter finish animating before the shot and the colour check.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(what) focused")
+        shot("\(what) focused", settled: true)
         requireReadable(row, what)
     }
 }

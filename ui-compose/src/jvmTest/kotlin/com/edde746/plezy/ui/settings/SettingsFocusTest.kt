@@ -28,7 +28,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.settings.LogEntryUi
@@ -44,6 +43,7 @@ import com.edde746.plezy.presentation.settings.SettingsPageStore
 import com.edde746.plezy.presentation.settings.SettingsPageUiState
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import dev.edde746.focus.LocalOverlayOpeners
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.PlezyButton
 import com.edde746.plezy.ui.components.SystemBackHandler
@@ -140,11 +140,7 @@ class SettingsFocusTest {
      * Logs pushed over it, which the system's back leaves as the navigation's does.
      */
     private fun ComposeUiTest.hub() = setContent {
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = dispatcher
-            }
-        }
+        val owner = remember { backOwner(dispatcher) }
         CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, LocalLayoutProbe provides probe) {
             PlezyTheme {
                 Box(Modifier.size(1280.dp, 720.dp)) {

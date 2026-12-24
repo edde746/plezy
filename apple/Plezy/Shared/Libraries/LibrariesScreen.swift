@@ -142,9 +142,9 @@ struct LibrariesScreen: View {
             viewMenuFocused = true
         }
         #if os(iOS)
-        .appSheet(isPresented: $filtering) {
+        .filterEditor(isPresented: $filtering, owner: model.store.browse(), edits: { model.store.browse().map { FilterEdits(browse: $0) } }) { edits in
             if let browse = model.store.browse() {
-                LibraryFiltersSheet(browse: browse) { filtering = false }
+                LibraryFiltersSheet(browse: browse, edits: edits) { filtering = false }
             }
         }
         #endif
@@ -744,8 +744,8 @@ private struct BrowseFilterControls: View {
             #else
             FilterButton(chip: choices.filtersChip, symbol: BrowseChoices.filtersSymbol, rank: HeaderRank.filters, id: "libraries.filters") { filtering = true }
             #if os(macOS)
-            .popover(isPresented: $filtering, arrowEdge: .bottom) {
-                LibraryFiltersSheet(browse: browse) { filtering = false }
+            .filterEditor(isPresented: $filtering, owner: browse, edits: { FilterEdits(browse: browse) }) { edits in
+                LibraryFiltersSheet(browse: browse, edits: edits) { filtering = false }
             }
             #endif
             #endif

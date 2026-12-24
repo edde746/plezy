@@ -16,8 +16,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
@@ -28,6 +26,7 @@ import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.detail.DetailFixture
 import com.edde746.plezy.ui.music.MusicPlaylistFocusTest.Companion.PLAYLIST
@@ -53,11 +52,7 @@ class MusicPlaylistDragTest {
     @Test
     fun aShortTrackDraggedOntoTheTallTrackBelowDropsOnePlaceLowerAndIsSaved() = runComposeUiTest {
         setContent {
-            val owner = remember {
-                object : NavigationEventDispatcherOwner {
-                    override val navigationEventDispatcher = NavigationEventDispatcher()
-                }
-            }
+            val owner = remember { backOwner() }
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),

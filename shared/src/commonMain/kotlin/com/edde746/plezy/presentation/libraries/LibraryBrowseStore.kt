@@ -304,6 +304,31 @@ class LibraryBrowseStore(
         }
     }
 
+    /**
+     * The stored choices may have changed under the screen (a settings import): where they differ from what the grid
+     * shows, they show and it loads by them, in place of a load or a grouping change still running.
+     */
+    fun readChoicesAgain() {
+        scope.launch {
+            val key = library.globalKey
+            val filters = prefs.filters(key)
+            val savedSort = prefs.sort(key)
+            val grouping = normalizeBrowseGrouping(library, prefs.grouping(key), canGroupByFolders)
+            val shown = mutableState.value
+            val sort = savedSort?.let { saved -> shown.sorts.firstOrNull { it.key == saved.field } }
+            val stored = shown.copy(
+                grouping = grouping,
+                selectedFilters = filters,
+                sort = sort,
+                sortDescending = sort != null && savedSort.direction == LibrarySortDirection.DESCENDING,
+            )
+            if (stored == shown && shown.optionsLoaded && groupingJob?.isActive != true) return@launch
+            groupingJob?.cancel()
+            mutableState.value = stored
+            reload()
+        }
+    }
+
     /** The items again from the top, with the current grouping, filters, sort and prefix. */
     private suspend fun loadItems(load: Int, epoch: Int) {
         mutableState.value = mutableState.value.copy(load = LoadState.LOADING, error = null, total = 0, cards = emptyMap())

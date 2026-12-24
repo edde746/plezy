@@ -86,6 +86,7 @@ import androidx.compose.runtime.setValue
 import com.edde746.plezy.presentation.metadata.UnmatchConfirm
 import com.edde746.plezy.ui.components.ConfirmDialog
 import com.edde746.plezy.ui.components.LocalAppVisible
+import com.edde746.plezy.ui.components.LocalBackPress
 import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LocalOpenRoute
 import com.edde746.plezy.ui.components.OverlayHostBox
@@ -372,6 +373,16 @@ private fun ChromeContent(app: AppSession) {
     // Search keeps Search highlighted.
     val highlighted = shell.selected
     val profile = app.userMenu.state.collectAsState().value.active
+    // On a TV, whose boxes take a second or two over it, Back while the player opens is its own, not the screen's still
+    // in view: nothing opens.
+    val backPress = LocalBackPress.current
+    if (tv) {
+        val shown by rememberUpdatedState(screen)
+        DisposableEffect(backPress, app) {
+            backPress.first = { app.cancelOpening() || navigator.current == Route.Player && shown != Route.Player && navigator.pop(Route.Player) }
+            onDispose { backPress.first = { false } }
+        }
+    }
     Box(Modifier.fillMaxSize().trackMenuAnchor(menuAnchor).then(backKeys).desktopShortcuts(app)) {
         // The navigation container hands Back on only at a stack's root.
         SystemBackHandler(enabled = backStack.size == 1) {
@@ -421,7 +432,7 @@ private fun ChromeContent(app: AppSession) {
                 NavDisplay(
                     backStack = layout.screens,
                     modifier = Modifier.fillMaxSize(),
-                    onBack = { navigator.back() },
+                    onBack = { if (!backPress.first()) navigator.back() },
                     entryDecorators = listOf(screenStates),
                     transitionSpec = {
                         when {

@@ -14,7 +14,6 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaActions
@@ -29,25 +28,18 @@ import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.FakeLibraryPreferences
-import com.edde746.plezy.servers.FakeOfflineWatchDownloads
 import com.edde746.plezy.servers.FakeOnlineServers
 import com.edde746.plezy.servers.FakeWatchClients
 import com.edde746.plezy.servers.HiddenLibrariesStore
-import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
 import com.edde746.plezy.servers.LibraryContentNotifier
 import com.edde746.plezy.servers.LibraryRefreshNotifier
-import com.edde746.plezy.servers.OfflineWatchProvider
-import com.edde746.plezy.servers.OfflineWatchSyncService
-import com.edde746.plezy.servers.RecordingTrackers
 import com.edde746.plezy.servers.RemovalNotifier
-import com.edde746.plezy.servers.ToggleOfflineMode
-import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchPatchId
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchStateStore
-import com.edde746.plezy.servers.WatchedThresholdSource
+import com.edde746.plezy.servers.watchActions
 import com.edde746.plezy.settings.ContinueWatchingAction
 import com.edde746.plezy.settings.EpisodeAction
 import com.edde746.plezy.strings.T
@@ -70,7 +62,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -1580,22 +1571,6 @@ class HomeStoreTest {
         scope: CoroutineScope = f.scope,
     ): HomeStore {
         val navigator = PlezyNavigator(Route.Home)
-        val offlineMode = ToggleOfflineMode()
-        val notifier = f.watchStates
-        val trackers = RecordingTrackers()
-        val sync = OfflineWatchSyncService(
-            InMemoryOfflineWatchQueue(), FakeOfflineWatchDownloads(), clients, notifier, trackers,
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: com.edde746.plezy.backend.MediaBackend): Boolean = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = offlineMode,
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
-        val offlineWatch = OfflineWatchProvider(sync, FakeOfflineWatchDownloads(), notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         val menu = MediaMenu(
             navigator = navigator,
             client = clients::client,
@@ -1606,7 +1581,7 @@ class HomeStoreTest {
             isOffline = { false },
             fresh = { it },
             watchStateChanges = emptyFlow(),
-            watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope),
+            watchActions = watchActions(f.watchStates, clients),
             deletions = DeletionNotifier(),
             libraryRefresh = LibraryRefreshNotifier(),
             removals = f.removals,

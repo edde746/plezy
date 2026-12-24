@@ -1,7 +1,6 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.livetv.FakeLiveTv
 import com.edde746.plezy.livetv.LiveTimelineState
@@ -12,8 +11,9 @@ import com.edde746.plezy.livetv.liveTvChannelItem
 import com.edde746.plezy.livetv.playback.FakeLivePlaybackSession
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.music.FakeCarSource
 import com.edde746.plezy.playback.session.PlayRequest
-import com.edde746.plezy.presentation.livetv.LiveTvServers
+import com.edde746.plezy.presentation.livetv.FakeLiveTvServers
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.settings.AppSettings
 import dev.edde746.mpv.engine.DynamicRange
@@ -45,10 +45,7 @@ class AppSessionLiveTest {
             }
         }
         val entry = LiveTvServerEntry(ServerId("srv-1"), "dvr-1")
-        val servers = object : LiveTvServers {
-            override val entries = listOf(entry)
-            override fun client(serverId: ServerId): MediaBackend = backend
-        }
+        val servers = FakeLiveTvServers(listOf(entry), listOf(backend))
         val channel = LiveTvChannel(key = "ch-1", serverId = "srv-1", liveDvrKey = "dvr-1")
         app.play(
             PlayRequest.Live(
@@ -102,6 +99,29 @@ class AppSessionLiveTest {
         runCurrent()
         assertFalse(engine.state.paused, "back: it was about to play")
         app.close()
+    }
+
+    /** The app comes to the front while the channel is still tuning. */
+    @Test
+    fun aChannelOpenedBeforeTheAppIsInFrontPlaysOnceItIsButNotInACarThatNeverAnswered() = runTest {
+        for (car in listOf(null, FakeCarSource().apply { neverAnswer = true })) {
+            val tune = CompletableDeferred<Unit>()
+            val platform = FakeAppPlatform(formFactor = FormFactor.HANDHELD, car = car)
+            val graph = testGraph()
+            val app = AppSession(graph, platform)
+            play(app, tune)
+            advanceTimeBy(3.seconds)
+            runCurrent()
+            graph.setForeground(true)
+            runCurrent()
+            tune.complete(Unit)
+            runCurrent()
+            val engine = platform.playbacks.single().scripted
+            engine.open(0.0)
+            runCurrent()
+            assertEquals(car != null, engine.state.paused, "car: ${car != null}, ${engine.pauses}")
+            app.close()
+        }
     }
 
     @Test

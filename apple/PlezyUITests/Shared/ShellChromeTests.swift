@@ -9,15 +9,9 @@ import XCTest
 /// screen over its root) while another shows, without its toolbar; on Apple TV the remote's Menu over a screen pushed
 /// on Home (which hides the tab bar) pops that screen, and leaves the app only at Home's root.
 final class ShellChromeTests: PlezyUITestCase {
-    private func server() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
 
     private func launch(_ destination: String = "home", settings: [String] = [], extra: [String] = []) throws {
-        launchDev(settings: settings, arguments: ["--dev-server", try server(), "--dev-open", destination] + extra)
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-open", destination] + extra)
     }
 
     #if !os(tvOS)
@@ -47,7 +41,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #if os(iOS)
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         if pad {
-            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
             // The sidebar beside the screens, as on the Mac.
             turn(to: .landscapeLeft)
         } else {
@@ -100,8 +94,7 @@ final class ShellChromeTests: PlezyUITestCase {
         let library = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'nav.library.'")).firstMatch
         XCTAssertTrue(library.exists(within: 30), "the sidebar's libraries")
         resizeWindow(by: -440)
-        sleep(1)
-        shot("short window sidebar")
+        shot("short window sidebar", settled: true)
         let profile = require("nav.profile", "the sidebar's profile")
         let list = app.outlines.containing(.any, identifier: "nav.home").firstMatch
         XCTAssertTrue(list.exists, "the sidebar's list")
@@ -162,7 +155,7 @@ final class ShellChromeTests: PlezyUITestCase {
     func testDestinationsComeBackOnTheirPages() throws {
         #if os(iOS)
         if UIDevice.current.userInterfaceIdiom == .pad {
-            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+            launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
             // The sidebar beside the screens, as on the Mac: in portrait it overlays Home, and a tap on a card only
             // closes it.
             turn(to: .landscapeLeft)
@@ -249,9 +242,7 @@ final class ShellChromeTests: PlezyUITestCase {
         let online = downloadsFrames()
         shot("downloads online")
         goOffline()
-        // Lets the chrome settle before the frames are read.
-        sleep(1)
-        shot("downloads offline")
+        shot("downloads offline", settled: true)
         requireSameFrames(online, "offline")
         let sidebar = openProfileMenu()
         #if os(macOS)
@@ -267,8 +258,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #endif
         closeProfileSidebar(sidebar)
         goOnline()
-        sleep(1)
-        shot("downloads online again")
+        shot("downloads online again", settled: true)
         requireSameFrames(online, "back online")
     }
 
@@ -297,20 +287,16 @@ final class ShellChromeTests: PlezyUITestCase {
         XCTAssertFalse(element("nav.settings").exists, "no Settings row in the sidebar")
         let profile = require("nav.profile", "the sidebar's profile")
         XCTAssertFalse(profile.isSelected, "the profile isn't selected on Home")
-        // Lets the sidebar's avatar load before the shot.
-        sleep(2)
-        shot("home")
+        shot("home", settled: true)
         profile.click()
         // The open menu shows to the eye but not to the accessibility tree: shot from the screen.
-        sleep(1)
-        shot("profile menu", of: XCUIScreen.main)
+        shot("profile menu", of: XCUIScreen.main, settled: true)
         app.typeText("Settings")
         app.typeKey(.return, modifierFlags: [])
         require("settings.screen", timeout: 20, "Settings from the profile's menu")
         _ = waitUntil(5) { self.element("nav.profile").isSelected }
         XCTAssertTrue(element("nav.profile").isSelected, "the profile is selected while Settings shows")
-        sleep(1)
-        shot("settings")
+        shot("settings", settled: true)
         hit(require("settings.row.general", timeout: 20, "Settings' General row"))
         require("settings.page.general", "General")
         XCTAssertTrue(element("nav.profile").isSelected, "the profile is selected on a page of Settings")
@@ -369,7 +355,7 @@ final class ShellChromeTests: PlezyUITestCase {
 
     /// The running profile's name: the local profile a dev session names after its account, `PLEZY_DEV_SERVER`'s user.
     private var profileUser: String {
-        let spec = (try? server()) ?? ""
+        let spec = Self.testServer
         return spec.split(separator: "=", maxSplits: 1).last?.split(separator: ":").first.map(String.init) ?? ""
     }
 
@@ -399,9 +385,7 @@ final class ShellChromeTests: PlezyUITestCase {
         XCTAssertFalse(element("nav.downloads").exists, "no Downloads tab with Explore: the profile's menu holds it")
         XCTAssertFalse(element("nav.settings").exists, "no Settings tab: the profile's menu holds it")
         requireSearchPastProfile("with Explore")
-        // The avatar's picture loads before the shot; nothing signals it.
-        sleep(3)
-        shot("home with explore")
+        shot("home with explore", settled: true)
 
         for (label, screen) in [("Downloads", "downloads.screen"), ("Explore", "explore.screen"), ("Settings", "settings.screen")] {
             hit(element("nav.profile"))
@@ -462,9 +446,7 @@ final class ShellChromeTests: PlezyUITestCase {
             let tab = require("nav.profile", timeout: 20, "the profile's tab in the \(theme) theme")
             XCTAssertEqual(name(of: tab), profileMenuName, "the profile's tab reads as the profile menu in the \(theme) theme")
             XCTAssertFalse(tab.isSelected, "the profile's tab isn't selected on Home in the \(theme) theme")
-            // The avatar's picture loads before the shot; nothing signals it.
-            sleep(3)
-            shot("home \(theme)")
+            shot("home \(theme)", settled: true)
             hit(tab)
             let settings = menuEntry("Settings")
             menuEntry("Manage profiles")
@@ -476,9 +458,7 @@ final class ShellChromeTests: PlezyUITestCase {
             require("settings.screen", "Settings from the profile menu in the \(theme) theme")
             _ = waitUntil(5) { self.element("nav.profile").isSelected }
             XCTAssertTrue(element("nav.profile").isSelected, "the profile's tab is selected on Settings in the \(theme) theme")
-            // Lets the tab's selection settle before the shot.
-            sleep(1)
-            shot("settings \(theme)")
+            shot("settings \(theme)", settled: true)
             app.terminate()
         }
     }
@@ -491,9 +471,9 @@ final class ShellChromeTests: PlezyUITestCase {
     func testAnArtistOverHomeHighlightsItsMusicLibrary() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open-music", "artist=Plezy Test Artist"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open-music", "artist=Plezy Test Artist"])
         #else
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open-music", "artist=Plezy Test Artist"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "artist=Plezy Test Artist"])
         #endif
         require("music.artist", timeout: 90, "the artist")
         require("nav.library.Music", timeout: 30, "the sidebar's Music row")
@@ -501,9 +481,7 @@ final class ShellChromeTests: PlezyUITestCase {
         if !waitUntil(10, { selected("nav.library.Music") }) { fail("the artist over Home leaves Music's row unhighlighted") }
         XCTAssertFalse(selected("nav.home"), "Home's row isn't highlighted over the artist")
         requireTabs("over the artist")
-        // Lets the highlight's animation finish before the shot.
-        sleep(2)
-        shot("artist over home highlights music")
+        shot("artist over home highlights music", settled: true)
         pick("nav.home")
         require("home.screen", "Home's root once Home is picked")
         let music = element("nav.library.Music")
@@ -516,11 +494,11 @@ final class ShellChromeTests: PlezyUITestCase {
     func testAMovieOpenedFromHomeHighlightsItsLibrary() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
         // In portrait the sidebar overlays Home, and a tap on a card only closes it.
         turn(to: .landscapeLeft)
         #else
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "home"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
         #endif
         require("home.screen", timeout: 90, "Home")
         require("nav.library.Movies", timeout: 30, "the sidebar's Movies row")
@@ -528,9 +506,7 @@ final class ShellChromeTests: PlezyUITestCase {
         if !waitUntil(10, { selected("nav.library.Movies") }) { fail("the movie over Home leaves Movies' row unhighlighted") }
         XCTAssertFalse(selected("nav.home"), "Home's row isn't highlighted over the movie")
         requireTabs("over the movie")
-        // Lets the highlight's animation finish before the shot.
-        sleep(2)
-        shot("movie over home highlights movies")
+        shot("movie over home highlights movies", settled: true)
     }
 
     /// Downloads shown, the sidebar shown (iPad, the Mac): its own row is highlighted, no library's, not even the one
@@ -538,10 +514,10 @@ final class ShellChromeTests: PlezyUITestCase {
     func testDownloadsHighlightNoLibrary() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "downloads"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "downloads"])
         turn(to: .landscapeLeft)
         #else
-        launchDev(arguments: ["--dev-server", try server(), "--dev-open", "downloads"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "downloads"])
         #endif
         require("downloads.screen", timeout: 90, "the Downloads screen")
         require("nav.library.Movies", timeout: 30, "the sidebar's Movies row")
@@ -559,7 +535,7 @@ final class ShellChromeTests: PlezyUITestCase {
     func testALibraryPickedOverATitleLeftOpenInAnotherShowsItsGrid() throws {
         #if os(iOS)
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "the iPhone's tab bar has no library rows")
-        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", try server(), "--dev-open", "home"])
+        launchDev(settings: ["always_keep_sidebar_open=true"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
         turn(to: .landscapeLeft)
         #else
         try launch()
@@ -622,7 +598,7 @@ final class ShellChromeTests: PlezyUITestCase {
         #if os(tvOS)
         // The focus starts on the rows under it, and takes the form's row around the button.
         let rowFocused = {
-            let focused = self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+            let focused = self.focusedElement
             guard let here = try? focused.snapshot(), let target = try? row.snapshot() else { return false }
             return here.frame.insetBy(dx: -4, dy: -4).contains(target.frame)
         }
@@ -638,9 +614,7 @@ final class ShellChromeTests: PlezyUITestCase {
         shot("settings profile menu offline")
         #elseif os(macOS)
         row.click()
-        // Lets the menu open.
-        sleep(1)
-        shotOfMenu("settings profile menu offline")
+        shotOfMenu("settings profile menu offline", settled: true)
         #else
         row.tap()
         require("offline.reconnect", timeout: 10, "the row's Reconnect")

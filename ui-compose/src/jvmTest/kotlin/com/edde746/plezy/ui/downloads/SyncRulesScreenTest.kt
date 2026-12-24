@@ -3,16 +3,23 @@ package com.edde746.plezy.ui.downloads
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -22,9 +29,10 @@ import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.downloads.SyncRuleIcon
 import com.edde746.plezy.presentation.downloads.SyncRuleRow
 import com.edde746.plezy.presentation.downloads.SyncRulesUiState
+import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
-import dev.edde746.focus.arrowKeyFocus
 import com.edde746.plezy.ui.theme.PlezyTheme
+import dev.edde746.focus.arrowKeyFocus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -91,6 +99,31 @@ class SyncRulesScreenTest {
         onNodeWithText(state.retryLabel).performClick()
         onNodeWithText(state.discardLabel).performClick()
         runOnIdle { assertEquals(listOf("retry", "discard"), unsyncedActions) }
+    }
+
+    /** On TV focus starts on the first rule, and goes back to the switch it was on as a player that covered the screen closes. */
+    @Test
+    fun onTvFocusStartsOnTheFirstRuleAndComesBackAfterThePlayer() = runComposeUiTest {
+        var player by mutableStateOf(false)
+        setContent {
+            TvFrame(onView = { !player }) {
+                val saved = rememberSaveableStateHolder()
+                if (!player) saved.SaveableStateProvider("rules") { SyncRulesContent(SyncRulesUiState(listOf(showRule, listRule)), {}, { _, _ -> }, {}, {}, {}, {}, {}) }
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Maestro Show").assertIsFocused()
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        waitForIdle()
+        onNode(isToggleable() and isFocused()).assertIsOff()
+
+        player = true
+        waitForIdle()
+        onNodeWithText("Binge").assertDoesNotExist()
+        player = false
+        waitForIdle()
+        onNode(isToggleable() and isFocused()).assertIsOff()
     }
 
     private fun ComposeUiTest.screen(state: SyncRulesUiState) = setContent {

@@ -1,5 +1,6 @@
 package com.edde746.plezy.servers
 
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -7,15 +8,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlin.time.Clock
-import kotlin.time.Instant
 import kotlinx.coroutines.test.runTest
 
 class LocalPlaybackHistoryTest {
-    private var nowMs = 1_000_000L
-    private val clock = object : Clock {
-        override fun now(): Instant = Instant.fromEpochMilliseconds(nowMs)
-    }
+    private val clock = TestClock(1_000_000)
 
     private val store = object : LocalPlaybackHistoryStore {
         var saved: Map<String, Long> = emptyMap()
@@ -51,7 +47,7 @@ class LocalPlaybackHistoryTest {
     fun repeatWritesForTheSameItemWithinTheRewriteWindowAreSkipped() = runTest {
         history.recordPlayback(movie)
         val first = history.snapshot()["srv-1:movie-1"]
-        nowMs += 30_000
+        clock.now += 30_000
         history.recordPlayback(movie)
 
         assertEquals(first, history.snapshot()["srv-1:movie-1"])

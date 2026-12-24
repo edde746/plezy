@@ -28,9 +28,7 @@ final class DetailTopBarTests: PlezyUITestCase {
             if column, barTitle.exists { fail("the bar names the page beside the vertical bar") }
             if UIDevice.current.userInterfaceIdiom == .phone {
                 XCUIDevice.shared.orientation = .landscapeLeft
-                // The turn's layout settles before the shot; nothing on this side signals it.
-                sleep(3)
-                shot("\(theme) scrolled landscape")
+                shot("\(theme) scrolled landscape", settled: true)
                 XCUIDevice.shared.orientation = .portrait
                 sleep(2)
             }

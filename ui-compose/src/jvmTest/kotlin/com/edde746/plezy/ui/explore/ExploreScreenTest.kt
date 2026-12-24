@@ -23,10 +23,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,7 +45,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.catalog.CatalogItem
 import com.edde746.plezy.catalog.CatalogItemIds
@@ -64,6 +67,7 @@ import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.NAVIGATION
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.catalog.CatalogCardActions
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.PlezyButton
@@ -78,6 +82,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * Explore over states built here: the source switcher as the filter row's first chip, the inline search in place of
@@ -248,6 +253,20 @@ class ExploreScreenTest {
         onAllNodes(isFocused()).assertCountEquals(0)
     }
 
+    /** The open menu's watchlist entry takes no press until its membership is known, then changes in place. */
+    @Test
+    fun theOpenMenusWatchlistEntryKeepsItsSizeAsItsMembershipLoads() = runComposeUiTest {
+        val details = menuEntries.value
+        menuEntries.value = details + CatalogMenuEntry(T.explore.rows.watchlist, CatalogMenuAction.Watchlist(add = true), enabled = false)
+        explore(FormFactor.DESKTOP) { uiState(body = ExploreBody.Rows(listOf(shelf("Alpha")))) }
+        onNodeWithContentDescription("Alpha").performSemanticsAction(SemanticsActions.OnLongClick)
+        val size = onNode(hasText(T.explore.rows.watchlist) and hasClickAction()).assertIsNotEnabled().fetchSemanticsNode().size
+
+        menuEntries.value = details + CatalogMenuEntry(T.explore.removeFromWatchlist, CatalogMenuAction.Watchlist(add = false))
+        waitForIdle()
+        assertEquals(size, onNode(hasText(T.explore.removeFromWatchlist) and hasClickAction()).assertIsEnabled().fetchSemanticsNode().size)
+    }
+
     /** A refresh that takes a card while its menu is open: the closed menu gives focus to the card in its place. */
     @Test
     fun aMenuClosingOverACardARefreshTookGivesFocusToTheCardInItsPlace() = runComposeUiTest {
@@ -306,11 +325,7 @@ class ExploreScreenTest {
         focus = LocalFocusManager.current
         val inputModes = LocalInputModeManager.current
         if (touch) SideEffect { inputModes.requestInputMode(InputMode.Touch) }
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = dispatcher
-            }
-        }
+        val owner = remember { backOwner(dispatcher) }
         CompositionLocalProvider(
             LocalNavigationEventDispatcherOwner provides owner,
             LocalAppearance provides Appearance.of(AppearanceSettings(), FormFactor.HANDHELD, supporterUnlocked = false),
@@ -370,11 +385,7 @@ class ExploreScreenTest {
     )
 
     private fun ComposeUiTest.explore(formFactor: FormFactor, frame: Modifier = Modifier, state: () -> ExploreUiState) = setContent {
-        val owner = remember {
-            object : NavigationEventDispatcherOwner {
-                override val navigationEventDispatcher = dispatcher
-            }
-        }
+        val owner = remember { backOwner(dispatcher) }
         val size = if (formFactor == FormFactor.TV) DpSize(960.dp, 540.dp) else DpSize(411.dp, 900.dp)
         CompositionLocalProvider(
             LocalNavigationEventDispatcherOwner provides owner,
@@ -400,9 +411,11 @@ class ExploreScreenTest {
         openViewAll = { calls += "viewAll:${it.hub.id}" },
     )
 
+    private val menuEntries = MutableStateFlow(listOf(CatalogMenuEntry("View details", CatalogMenuAction.ViewDetails)))
+
     private fun actions() = CatalogCardActions(
         open = { calls += "open:${it.title}" },
-        menuEntries = { listOf(CatalogMenuEntry("View details", CatalogMenuAction.ViewDetails)) },
+        menuEntries = { menuEntries },
         runMenu = { _, _ -> null },
     )
 

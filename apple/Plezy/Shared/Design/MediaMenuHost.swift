@@ -748,7 +748,7 @@ extension ItemMenuEntry {
         let action = action
         return ItemMenuEntry(
             label: label, systemImage: systemImage, id: id, destructive: destructive, selected: selected,
-            submenu: submenu.map { $0.wrapped(wrap) }, dividerBefore: dividerBefore
+            submenu: submenu.map { $0.wrapped(wrap) }, dividerBefore: dividerBefore, enabled: enabled
         ) { wrap(action) }
     }
 

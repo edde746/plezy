@@ -103,6 +103,7 @@ private struct WhatsOnCard: View {
                 lines(title, caption)
             }
             .frame(width: width, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressDimButtonStyle())
         .focusRing(radius: Radius.medium)

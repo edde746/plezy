@@ -192,6 +192,7 @@ private struct ProfileTile: View {
             }
             .frame(width: dimens.avatar + 24)
             .padding(12)
+            .contentShape(Rectangle())
         }
         .buttonStyle(TileButtonStyle())
         .disabled(!enabled)
@@ -263,6 +264,8 @@ private struct AddProfileTile: View {
             }
             .frame(width: dimens.avatar + 24)
             .padding(12)
+            // macOS 26 takes no click on glass itself, only on the plus and the title.
+            .contentShape(Rectangle())
         }
         .buttonStyle(TileButtonStyle())
         .disabled(!enabled)

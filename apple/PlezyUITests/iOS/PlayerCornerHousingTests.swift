@@ -3,19 +3,18 @@ import XCTest
 /// A sensor housing in a corner of the screen that the safe area gives as a whole edge (the iPhone Duo's cover in
 /// landscape: its camera, an 82 pt safe area across the edge its corner is on), read from the player's probe
 /// `player.screenCorners`: the bar along that edge stays along it and keeps clear of the housing at its side. The video
-/// is `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…), else Apple's public HLS sample. Skipped where the screen has no such
-/// housing.
+/// is `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…), else the test Jellyfin's `testVideo`. Skipped where the screen has no
+/// such housing.
 final class PlayerCornerHousingTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     func testBarsKeepClearOfACornerHousingAlongTheirEdge() throws {
         launchDev(arguments: ["--url", mediaUrl])
         let engine = require("player.engine", timeout: 60, "the player's engine probe")
-        if !waitUntil(60, { Self.reading(engine).contains("ao=") && !Self.reading(engine).contains("ao=none") }) {
-            return fail("the video never started: \(Self.reading(engine))")
+        if !waitUntil(60, { reading(engine).contains("ao=") && !reading(engine).contains("ao=none") }) {
+            return fail("the video never started: \(reading(engine))")
         }
         // Paused, the controls stay up.
         let playPause = element("player.playPause")
@@ -25,10 +24,10 @@ final class PlayerCornerHousingTests: PlezyUITestCase {
         }
         playPause.tap()
         let probe = require("player.screenCorners", "the player's screen corners probe")
-        guard let housings = housings(Self.reading(probe)) else {
-            return fail("no safe area and corners in the probe: \(Self.reading(probe))")
+        guard let housings = housings(reading(probe)) else {
+            return fail("no safe area and corners in the probe: \(reading(probe))")
         }
-        try XCTSkipIf(housings.isEmpty, "no sensor housing in a corner: \(Self.reading(probe))")
+        try XCTSkipIf(housings.isEmpty, "no sensor housing in a corner: \(reading(probe))")
         let top = require("player.bar.top", "the top bar")
         let bottom = require("player.bar.bottom", "the bottom bar")
         shot("controls beside the housing")
@@ -64,9 +63,5 @@ final class PlayerCornerHousingTests: PlezyUITestCase {
             found.append((CGRect(x: x, y: y, width: width, height: height), onTop))
         }
         return found
-    }
-
-    private static func reading(_ probe: XCUIElement) -> String {
-        probe.label.isEmpty ? (probe.value as? String ?? "") : probe.label
     }
 }

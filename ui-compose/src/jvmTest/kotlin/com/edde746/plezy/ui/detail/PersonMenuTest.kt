@@ -12,7 +12,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.model.BackendKind
@@ -27,6 +26,7 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.detail.PersonStore
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.card
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -68,7 +68,7 @@ class PersonMenuTest {
         )
         val dispatcher = NavigationEventDispatcher()
         setContent {
-            val owner = remember { object : NavigationEventDispatcherOwner { override val navigationEventDispatcher = dispatcher } }
+            val owner = remember { backOwner(dispatcher) }
             CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
                 PlezyTheme {
                     AdaptiveLayout(formFactor) {

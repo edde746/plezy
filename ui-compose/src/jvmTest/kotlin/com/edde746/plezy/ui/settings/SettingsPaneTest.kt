@@ -3,10 +3,8 @@ package com.edde746.plezy.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -26,28 +24,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.dp
-import com.edde746.plezy.app.AppBootstrap
 import com.edde746.plezy.app.AppSession
-import com.edde746.plezy.app.BuildFlavor
-import com.edde746.plezy.app.SystemInputs
-import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.TestDesktop
-import com.edde746.plezy.ui.TestMain
+import com.edde746.plezy.ui.PlacedProbes
+import com.edde746.plezy.ui.appSession
 import com.edde746.plezy.ui.onboarding.OnboardingRoute
-import com.edde746.plezy.ui.app.PlezyFrame
-import com.edde746.plezy.ui.probe.LayoutProbe
-import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import java.nio.file.Files
-import java.util.Collections
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,14 +47,6 @@ import kotlin.time.TimeSource
  */
 @OptIn(ExperimentalTestApi::class)
 class SettingsPaneTest {
-    private val main = TestMain.dispatcher
-
-    @BeforeTest
-    fun setUp() {
-        TestMain.install()
-        SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
-    }
-
     @Test
     fun aSectionOpenedFromTheListHasNoBackButtonAndItsOwnPagesHave() = settings { app, placed ->
         open(app, Route.SettingsPage(SettingsPageId.APPEARANCE))
@@ -127,12 +104,12 @@ class SettingsPaneTest {
     }
 
     private fun ComposeUiTest.open(app: AppSession, route: Route) {
-        runBlocking(main) { app.navigator.navigate(route) }
+        runOnUiThread { app.navigator.navigate(route) }
         waitForIdle()
     }
 
     /** Appearance, Video Playback, then General, each picked in the hub's list beside the one open ([switchTo]). */
-    private fun ComposeUiTest.switchSections(placed: Set<String>) {
+    private fun ComposeUiTest.switchSections(placed: PlacedProbes) {
         // The hub alone shows General beside its list.
         switchTo(T.settings.appearance, from = GeneralRow, to = AppearanceRow, placed)
         switchTo(T.settings.videoPlayback, from = AppearanceRow, to = PlaybackRow, placed)
@@ -144,7 +121,7 @@ class SettingsPaneTest {
      * [to]; its store loads at its own pace): none shows a back button, and the pane shows the page that was open there
      * (its row [from]) or the one picked in every one, never neither (a page still loading).
      */
-    private fun ComposeUiTest.switchTo(title: String, from: String, to: String, placed: Set<String>) {
+    private fun ComposeUiTest.switchTo(title: String, from: String, to: String, placed: PlacedProbes) {
         waitUntil(timeoutMillis = 10_000) { from in placed }
         mainClock.autoAdvance = false
         onAllNodes(hasText(title) and hasClickAction()).onLast().performClick()
@@ -164,24 +141,11 @@ class SettingsPaneTest {
      * The app on Settings in a 1280 by 720 window drawn by [host], the names its harness probes have placed now in
      * `placed`.
      */
-    private fun settings(host: @Composable (AppSession) -> Unit = { Top(it) }, test: ComposeUiTest.(AppSession, Set<String>) -> Unit) = runComposeUiTest {
-        AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
-            val platform = TestDesktop(Files.createTempDirectory("settings").toString())
-            val app = runBlocking(main) { AppSession(boot.graph, platform, TopLevelDestination.SETTINGS) }
-            val placed: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
-            val probe = LayoutProbe { name, bounds -> if (bounds == null) placed.remove(name) else placed.add(name) }
-            setContent {
-                CompositionLocalProvider(LocalLayoutProbe provides probe) {
-                    PlezyFrame(boot.graph, platform, appearance = null, Modifier.size(1280.dp, 720.dp)) { host(app) }
-                }
-            }
-            try {
-                // The pane, and the hub's list with its rows (they wait for the accounts).
-                waitUntil(timeoutMillis = 20_000) { "settings.pane" in placed && "settings.row.general" in placed }
-                test(app, placed)
-            } finally {
-                runBlocking(main) { app.close() }
-            }
+    private fun settings(host: @Composable (AppSession) -> Unit = { Top(it) }, test: ComposeUiTest.(AppSession, PlacedProbes) -> Unit) = runComposeUiTest {
+        appSession(TopLevelDestination.SETTINGS, content = host) { app, placed ->
+            // The pane, and the hub's list with its rows (they wait for the accounts).
+            waitUntil(timeoutMillis = 20_000) { "settings.pane" in placed && "settings.row.general" in placed }
+            test(app, placed)
         }
     }
 

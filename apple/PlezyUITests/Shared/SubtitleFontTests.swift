@@ -177,8 +177,7 @@ final class SubtitleFontTests: PlezyUITestCase {
         // The open panel (another process's window, which may not show in the app's tree), its Go to Folder field, the
         // path, then Open.
         _ = waitUntil(5) { self.app.sheets.firstMatch.exists || self.app.dialogs.firstMatch.exists }
-        Thread.sleep(forTimeInterval: 1)
-        shot("open dialog")
+        shot("open dialog", settled: true)
         app.typeKey("g", modifierFlags: [.command, .shift])
         Thread.sleep(forTimeInterval: 1)
         app.typeText(path)
@@ -196,8 +195,7 @@ final class SubtitleFontTests: PlezyUITestCase {
         press(remove)
         let button = app.buttons[confirm ? "Delete" : "Cancel"].firstMatch
         guard button.exists(within: 10) else { return fail("no \(confirm ? "Delete" : "Cancel") in the question") }
-        Thread.sleep(forTimeInterval: 1)
-        shot("delete \(family) asked")
+        shot("delete \(family) asked", settled: true)
         press(button)
         Thread.sleep(forTimeInterval: 1)
     }
@@ -235,8 +233,7 @@ final class SubtitleFontTests: PlezyUITestCase {
     private func pickInDocumentPicker(_ name: String) {
         let browse = app.buttons["Browse"].firstMatch
         guard browse.exists(within: 15) else { return fail("no document picker after Add Font File…") }
-        Thread.sleep(forTimeInterval: 1)
-        shot("document picker")
+        shot("document picker", settled: true)
         browse.tap()
         let location = app.cells.containing(.staticText, identifier: "On My iPhone").firstMatch
         if location.exists(within: 5) { location.tap() } else { app.staticTexts["On My iPhone"].firstMatch.tap() }
@@ -276,7 +273,7 @@ final class SubtitleFontTests: PlezyUITestCase {
         let end = (windows.map(\.0.upperBound).max() ?? 0) + 1
         let deadline = Date().addingTimeInterval(end + 30)
         while Date() < deadline, !pending.isEmpty {
-            let at = position()
+            let at = livePosition()
             if at > end { break }
             if !changed, let change, at > change.at {
                 changeDevSetting(change.spec)
@@ -375,21 +372,4 @@ final class SubtitleFontTests: PlezyUITestCase {
     #endif
 
     // MARK: The player's readings
-
-    private func reading(_ probe: XCUIElement) -> String {
-        guard let found = try? probe.snapshot() else { return "absent" }
-        if let value = found.value as? String, !value.isEmpty { return value }
-        return found.label
-    }
-
-    private var stateReading: String { reading(element("player.state")) }
-
-    private func state(_ key: String) -> String {
-        stateReading.components(separatedBy: "; ").first { $0.hasPrefix("\(key)=") }.map { String($0.dropFirst(key.count + 1)) } ?? ""
-    }
-
-    /// The position in seconds (`player.livePosition`: `position=12.3`).
-    private func position() -> Double {
-        Double(reading(element("player.livePosition")).dropFirst("position=".count)) ?? -1
-    }
 }

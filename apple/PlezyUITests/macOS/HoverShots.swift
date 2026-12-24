@@ -12,9 +12,7 @@ final class HoverShots: PlezyUITestCase {
         require("libraries.grid", timeout: 30, "the Movies grid")
         let card = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch
         if !card.exists(within: 30) { fail("the grid's cards") }
-        // Lets the cards' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("movies at rest")
+        shot("movies at rest", settled: true)
         hovered("a card", card)
         hovered("shuffle library", require("libraries.shuffle", "Shuffle library"))
         hovered("a sidebar row", require("nav.library.Shows", "Shows in the sidebar"))
@@ -37,15 +35,13 @@ final class HoverShots: PlezyUITestCase {
         launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "Home")
         app.menuBars.menuBarItems["View"].click()
-        sleep(1)
-        shotOfMenu("view menu")
+        shotOfMenu("view menu", settled: true)
         app.typeKey(.escape, modifierFlags: [])
     }
 
     /// Shoots the window with the pointer resting on `element`.
     private func hovered(_ name: String, _ element: XCUIElement) {
         element.hover()
-        sleep(1)
-        shot("\(name) under the pointer", of: app.windows.firstMatch)
+        shot("\(name) under the pointer", of: app.windows.firstMatch, settled: true)
     }
 }

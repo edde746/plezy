@@ -26,9 +26,9 @@ import com.edde746.plezy.playback.source.FakePlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
 import com.edde746.plezy.playback.source.cachedMetadata
 import com.edde746.plezy.playback.tracks.TrackType
+import com.edde746.plezy.servers.FakeOnlineServers
 import com.edde746.plezy.servers.LocalPlaybackHistory
 import com.edde746.plezy.servers.LocalPlaybackHistoryStore
-import com.edde746.plezy.servers.OnlineServers
 import com.edde746.plezy.servers.PlaybackStateStore
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.trackers.TrackedPlayback
@@ -41,9 +41,7 @@ import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -187,13 +185,6 @@ private class MemoryHistory : LocalPlaybackHistoryStore {
     }
 }
 
-private class Online(private val backend: MediaBackend) : OnlineServers {
-    override val visibleOnlineClients: Map<ServerId, MediaBackend> get() = mapOf(backend.serverId to backend)
-    override val onlineClients: Map<ServerId, MediaBackend> get() = visibleOnlineClients
-    override fun client(serverId: ServerId): MediaBackend? = backend.takeIf { it.serverId == serverId }
-    override val changes: Flow<Unit> = emptyFlow()
-}
-
 /**
  * One [PlaybackSession] over [backend] and a [ScriptedEngine], with what it reports to. [subtitleServer] answers the
  * sidecar subtitles' fetches (recorded in [subtitleRequests]) on the test's clock, which the session saves under
@@ -259,7 +250,7 @@ internal class SessionRig(
         servers = servers,
         serverStatus = serverStatus,
         resolver = PlaybackSourceResolver(servers, downloads, cachedMetadata(InMemoryApiCacheStore())),
-        queue = EpisodeQueue(playbackState, Online(queueServer)),
+        queue = EpisodeQueue(playbackState, FakeOnlineServers(queueServer)),
         playbackState = playbackState,
         settings = settings,
         notifier = WatchStateNotifier(),

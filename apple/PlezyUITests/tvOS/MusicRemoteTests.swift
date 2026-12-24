@@ -54,7 +54,7 @@ final class MusicRemoteTests: PlezyUITestCase {
             guard let row else { return fail("no Now Playing row in the sidebar") }
             let rows: Set = ["Home", "Settings", "Now Playing", "Search"]
             let inPage = {
-                let focused = self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+                let focused = self.focusedElement
                 guard let here = try? focused.snapshot() else { return false }
                 return !(here.frame.minX < 400 && rows.contains(here.label))
             }

@@ -1,9 +1,6 @@
 package com.edde746.plezy.ui.settings
 
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
@@ -19,30 +16,15 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.unit.dp
-import com.edde746.plezy.app.AppBootstrap
 import com.edde746.plezy.app.AppSession
-import com.edde746.plezy.app.BuildFlavor
-import com.edde746.plezy.app.SystemInputs
-import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.strings.T
-import com.edde746.plezy.ui.TestDesktop
-import com.edde746.plezy.ui.TestMain
 import com.edde746.plezy.ui.app.AppContent
-import com.edde746.plezy.ui.app.PlezyFrame
-import com.edde746.plezy.ui.app.PlezyPlatform
+import com.edde746.plezy.ui.appSession
 import com.edde746.plezy.ui.focus.LocalKeyboardWaitsForSelect
-import com.edde746.plezy.ui.probe.LayoutProbe
-import com.edde746.plezy.ui.probe.LocalLayoutProbe
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.swing.Swing
-import java.nio.file.Files
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -54,12 +36,6 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalTestApi::class)
 class MpvConfigFocusTest {
-    @BeforeTest
-    fun setUp() {
-        TestMain.install()
-        SystemInputs.report(listOf("en"), region = null, captions = false, audioDescriptions = false)
-    }
-
     @Test
     fun openedWithTheRemoteFocusIsOnTheFirstLineAndOneRightFromTheColumnComesBack() = runComposeUiTest {
         session { app, focused ->
@@ -99,38 +75,13 @@ class MpvConfigFocusTest {
      * An app session on Settings laid out as a TV in a 1280 by 720 window, its fields' keyboards waiting for Select as an
      * Android TV's do, then [test] with the probe that has focus now.
      */
-    private fun ComposeUiTest.session(test: ComposeUiTest.(AppSession, focused: () -> String?) -> Unit) {
-        TestMain.install(Dispatchers.Swing)
-        AppBootstrap.local(DatabaseFactory.inMemory(), BuildFlavor.SIDELOADED, "test").use { boot ->
-            val desktop = TestDesktop(Files.createTempDirectory("mpv").toString())
-            val platform = object : PlezyPlatform by desktop {
-                override val formFactor = FormFactor.TV
-            }
-            val app = runOnUiThread { AppSession(boot.graph, platform, TopLevelDestination.SETTINGS) }
-            var current: String? = null
-            val placed = ConcurrentHashMap<String, Rect>()
-            val probe = object : LayoutProbe {
-                override fun place(name: String, bounds: Rect?) {
-                    if (bounds == null) placed.remove(name) else placed[name] = bounds
-                }
-
-                override fun focus(name: String, focused: Boolean) {
-                    if (focused) current = name else if (current == name) current = null
-                }
-            }
-            setContent {
-                CompositionLocalProvider(LocalLayoutProbe provides probe, LocalKeyboardWaitsForSelect provides true) {
-                    PlezyFrame(boot.graph, platform, appearance = null, Modifier.size(1280.dp, 720.dp)) { AppContent(app) }
-                }
-            }
-            try {
-                waitUntil(timeoutMillis = 20_000) { placed.keys.any { it.startsWith("settings.row.") } }
-                test(app) { current }
-            } finally {
-                runOnUiThread { app.close() }
-                TestMain.install()
-            }
-        }
+    private fun ComposeUiTest.session(test: ComposeUiTest.(AppSession, focused: () -> String?) -> Unit) = appSession(
+        TopLevelDestination.SETTINGS,
+        formFactor = FormFactor.TV,
+        content = { CompositionLocalProvider(LocalKeyboardWaitsForSelect provides true) { AppContent(it) } },
+    ) { app, placed ->
+        waitUntil(timeoutMillis = 20_000) { placed.keys.any { it.startsWith("settings.row.") } }
+        test(app) { placed.focused }
     }
 
     private companion object {

@@ -220,7 +220,7 @@ final class SidebarTests: PlezyUITestCase {
     /// A control of the library's row, on the collapsed label's line, has focus: a menu's focus is the system's element
     /// inside it, without identity, so by where it lies (past the label, above the titles).
     private var rowControlFocused: Bool {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let focused = focusedElement
         guard let snapshot = try? focused.snapshot() else { return false }
         return snapshot.frame.minY < 120 && snapshot.frame.minX > 300
     }

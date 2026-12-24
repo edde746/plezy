@@ -393,7 +393,7 @@ struct PlayerIconButton: View {
                 .font(.system(size: iconSize * symbolScale, weight: .semibold))
                 .opacity(busy ? 0 : enabled ? 1 : 0.45)
                 .overlay {
-                    if busy { ProgressView().controlSize(.large) }
+                    if busy { ProgressView().controlSize(.large).accessibilityHidden(true) }
                 }
                 // The scale the UIKit menu buttons beside it draw at (`NativeMenuButton`).
                 .imageScale(.medium)

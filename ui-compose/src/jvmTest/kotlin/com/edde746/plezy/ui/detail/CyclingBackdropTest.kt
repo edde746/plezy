@@ -20,8 +20,6 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import coil3.SingletonImageLoader
 import com.edde746.plezy.backend.MediaBackend
@@ -47,6 +45,7 @@ import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
 import com.edde746.plezy.ui.app.LaunchFocusTest.TestPlatform
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.colourAt
 import com.edde746.plezy.ui.colourImages
 import com.edde746.plezy.ui.components.CyclingBackdrop
@@ -182,11 +181,7 @@ class CyclingBackdropTest {
         colourImages(requested)
         val fixture = DetailFixture(DetailFixture.item("movie", MediaKind.MOVIE, "Arrival") { copy(backdropPaths = backdrops, thumbPath = poster) }, tv = false)
         setContent {
-            val owner = remember {
-                object : NavigationEventDispatcherOwner {
-                    override val navigationEventDispatcher = NavigationEventDispatcher()
-                }
-            }
+            val owner = remember { backOwner() }
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides owner,
                 LocalPlezyPlatform provides TestPlatform(FormFactor.HANDHELD),

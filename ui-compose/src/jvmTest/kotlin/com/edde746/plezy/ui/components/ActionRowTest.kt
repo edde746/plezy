@@ -25,8 +25,6 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.catalog.CatalogItem
@@ -65,6 +63,7 @@ import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.catalog.CatalogDetailContent
 import com.edde746.plezy.ui.catalog.CatalogDetailIntents
 import com.edde746.plezy.ui.detail.CollectionPage
@@ -78,7 +77,6 @@ import com.edde746.plezy.ui.music.MusicPlaylistScreen
 import com.edde746.plezy.ui.playlists.PlaylistPage
 import com.edde746.plezy.ui.probe.LayoutProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
-import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -253,11 +251,7 @@ class ActionRowTest {
         runComposeUiTest {
             setContent {
                 density = LocalDensity.current.density
-                val owner = remember {
-                    object : NavigationEventDispatcherOwner {
-                        override val navigationEventDispatcher = NavigationEventDispatcher()
-                    }
-                }
+                val owner = remember { backOwner() }
                 CompositionLocalProvider(
                     LocalDensity provides Density(LocalDensity.current.density, scale),
                     LocalNavigationEventDispatcherOwner provides owner,

@@ -7,21 +7,16 @@ import XCTest
 /// window's buttons.
 final class ShellFullScreenTests: PlezyUITestCase {
     func testSidebarNamesAndFullScreenTitleBar() throws {
-        let server = try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
+        let server = Self.testServer
         launchDev(arguments: ["--dev-server", server])
         require("home.screen", timeout: 60, "Home")
         let shows = require("nav.library.Shows", timeout: 30, "the sidebar's Shows")
-        sleep(2)
-        shot("window home")
+        shot("window home", settled: true)
 
         let window = app.windows.firstMatch.frame
         pointer(at: CGPoint(x: window.minX + 62, y: window.minY + 16)).click()
         if !waitUntil(10, { self.fullScreen }) { return fail("the green button at Home left the window as it was") }
-        sleep(2)
-        shot("full screen home", of: XCUIScreen.main)
+        shot("full screen home", of: XCUIScreen.main, settled: true)
         let resting = require("nav.home", "the sidebar's Home").frame.minY
 
         shows.click()
@@ -77,12 +72,6 @@ final class ShellFullScreenTests: PlezyUITestCase {
     private var menuBarHeight: CGFloat {
         guard let screen = NSScreen.main else { return 0 }
         return screen.frame.maxY - screen.visibleFrame.maxY
-    }
-
-    private func pointer(at point: CGPoint) -> XCUICoordinate {
-        let window = app.windows.firstMatch
-        return window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: point.x - window.frame.minX, dy: point.y - window.frame.minY))
     }
 
     /// The window fills its screen, as it does in full screen.

@@ -82,7 +82,7 @@ class PlayerLifecycleTest {
 
         /** The device sleeps for [duration]: the wall clock goes on, and no delay runs. */
         fun sleep(duration: Duration) {
-            player.clock.nowMillis += duration.inWholeMilliseconds
+            player.clock.now += duration.inWholeMilliseconds
         }
 
         fun perform(command: MediaCommand) {

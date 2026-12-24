@@ -87,9 +87,7 @@ final class LargeTextTests: PlezyUITestCase {
         let title = require("detail.title", timeout: 60, "\(Self.movie)'s detail")
         let tracks = element("detail.tracks")
         _ = tracks.exists(within: 30)
-        // The artwork comes over the network.
-        Thread.sleep(forTimeInterval: 3)
-        shot("\(name) detail")
+        shot("\(name) detail", settled: true)
         return (screenFrame, title.frame, tracks.exists ? tracks.frame : nil)
     }
 
@@ -142,9 +140,7 @@ final class LargeTextTests: PlezyUITestCase {
         result.tap()
         require("detail.title", timeout: 30, "\(Self.movie)'s detail")
         let tracks = require("detail.tracks", timeout: 30, "\(Self.movie)'s tracks line")
-        // The artwork comes over the network.
-        Thread.sleep(forTimeInterval: 3)
-        shot("\(name) detail")
+        shot("\(name) detail", settled: true)
         return (row, tracks.frame.height)
     }
 }

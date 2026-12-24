@@ -180,6 +180,7 @@ internal class PlaybackController(
     /** A play waiting for the device settings it opens with. */
     private var opening: Job? = null
     private var openingIdentity: Any? = null
+    private var openingRequest: PlayRequest? = null
     private var closed = false
 
     /** The one video at a time, and the last reports of each that ended. */
@@ -333,6 +334,7 @@ internal class PlaybackController(
         }
         opening?.cancel()
         openingIdentity = identity
+        openingRequest = request
         opening = scope.launch {
             val settings = graph.data.deviceSettings.settings()
             val playbackScope = scope.childScope()
@@ -352,6 +354,7 @@ internal class PlaybackController(
                 graph.playbackCoordinator.claimVideo()
                 opening = null
                 openingIdentity = null
+                openingRequest = null
                 // A stop (leaving, a profile switch) while it waited cancelled this launch: it opens nothing.
                 if (closed) return@launch playbackScope.cancel()
                 ensureActive()
@@ -363,17 +366,33 @@ internal class PlaybackController(
                 if (opening === coroutineContext[Job]) {
                     opening = null
                     openingIdentity = null
+                    openingRequest = null
                 }
             }
         }
     }
 
-    /** Cancels [play] of [request] with [access] while it still waits to open: it then opens nothing. */
-    fun cancelOpening(request: PlayRequest, access: MediaBackend?) {
-        if (playIdentity(request, access) != openingIdentity) return
+    /** Cancels [play] of [request] while it still waits to open: it then opens nothing. Another play of the same stays. */
+    fun cancelOpening(request: PlayRequest) {
+        if (request === openingRequest) dropOpening()
+    }
+
+    /**
+     * Cancels a play still opening with no player up yet, which then opens nothing; false when there is none. The route
+     * of a player it replaced goes with it.
+     */
+    fun cancelOpening(): Boolean {
+        if (openingRequest == null || mutableActive.value != null) return false
+        dropOpening()
+        navigator.pop(Route.Player)
+        return true
+    }
+
+    private fun dropOpening() {
         opening?.cancel()
         opening = null
         openingIdentity = null
+        openingRequest = null
     }
 
     /**
@@ -657,9 +676,7 @@ internal class PlaybackController(
      * keeps the one the viewer swiped to.
      */
     fun stop() {
-        opening?.cancel()
-        opening = null
-        openingIdentity = null
+        dropOpening()
         stopPlayback(replaced = false)
     }
 

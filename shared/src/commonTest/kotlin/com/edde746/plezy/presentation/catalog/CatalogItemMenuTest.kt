@@ -15,6 +15,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
@@ -37,6 +39,7 @@ class CatalogItemMenuTest {
         var membership: Boolean? = null
         private val changed = mutableMapOf<Int?, Boolean>()
         var loads = 0
+        var loading: CompletableDeferred<Unit>? = null
         val changes = mutableListOf<String>()
         var gate: CompletableDeferred<Unit>? = null
         var fails = false
@@ -45,6 +48,7 @@ class CatalogItemMenuTest {
 
         override suspend fun ensureWatchlistLoaded() {
             loads++
+            loading?.await()
         }
 
         override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? = changed[ids.tmdb] ?: membership
@@ -94,17 +98,28 @@ class CatalogItemMenuTest {
     fun tearDown() = MainSwitch.reset()
 
     @Test
-    fun anUnknownMembershipOffersAddAtOnceAndLoadsTheWatchlistInTheBackground() = runTest(scheduler) {
-        val menu = menu()
+    fun theOpenMenuOffersNoChangeUntilTheMembershipIsKnown() = runTest(scheduler) {
         val item = source.item("Matrix")
-        assertEquals(CatalogMenuEntry(T.explore.addToWatchlist, CatalogMenuAction.Watchlist(add = true)), menu.entries(item).last())
+        val loading = CompletableDeferred<Unit>()
+        source.loading = loading
+        val shown = mutableListOf<CatalogMenuEntry>()
+        backgroundScope.launch { menu().openEntries(item).collect { shown += it.last() } }
         runCurrent()
-        assertEquals(1, source.loads)
+        assertEquals(listOf(T.explore.rows.watchlist to false), shown.map { it.label to it.enabled })
 
         source.membership = true
-        assertEquals(CatalogMenuEntry(T.explore.removeFromWatchlist, CatalogMenuAction.Watchlist(add = false)), menu.entries(item).last())
+        loading.complete(Unit)
         runCurrent()
+        assertEquals(CatalogMenuEntry(T.explore.removeFromWatchlist, CatalogMenuAction.Watchlist(add = false)), shown.last())
+
+        assertEquals(shown.last(), menu().openEntries(item).toList().single().last())
         assertEquals(1, source.loads, "a known membership loads nothing")
+    }
+
+    @Test
+    fun aMembershipThatFailedToLoadOffersAdd() = runTest(scheduler) {
+        val entries = menu().openEntries(source.item("Matrix")).toList()
+        assertEquals(CatalogMenuEntry(T.explore.addToWatchlist, CatalogMenuAction.Watchlist(add = true)), entries.last().last())
     }
 
     @Test
@@ -168,7 +183,7 @@ class CatalogItemMenuTest {
         source.membership = false
         source.main = main
 
-        val entries = withContext(Dispatchers.Default) { menu.entries(item) }
+        val entries = withContext(Dispatchers.Default) { menu.entries(item, loaded = true) }
         assertEquals(CatalogMenuAction.Watchlist(add = true), entries.last().action)
         assertEquals(setOf(true), host.browserReadsOnMain.toSet(), "the entries are read on the main thread")
 
@@ -207,7 +222,7 @@ class CatalogItemMenuTest {
                 CatalogMenuEntry(T.explore.detail.openOn("TMDB"), CatalogMenuAction.Link("http://themoviedb.org/movie/1")),
                 CatalogMenuEntry(T.explore.addToWatchlist, CatalogMenuAction.Watchlist(add = true)),
             ),
-            menu().entries(item),
+            menu().entries(item, loaded = true),
         )
     }
 
@@ -220,10 +235,10 @@ class CatalogItemMenuTest {
             links = listOf(CatalogLink("IMDb", "https://imdb.com/title/tt1")),
         )
 
-        val noApp = CatalogItemMenu(state, candidates, BrowserHost(hasBrowser = false, youTube = false), backgroundScope).entries(item)
+        val noApp = CatalogItemMenu(state, candidates, BrowserHost(hasBrowser = false, youTube = false), backgroundScope).entries(item, loaded = true)
         assertEquals(listOf(CatalogMenuAction.ViewDetails, CatalogMenuAction.Watchlist(add = false)), noApp.map { it.action })
 
-        val withApp = CatalogItemMenu(state, candidates, BrowserHost(hasBrowser = false, youTube = true), backgroundScope).entries(item)
+        val withApp = CatalogItemMenu(state, candidates, BrowserHost(hasBrowser = false, youTube = true), backgroundScope).entries(item, loaded = true)
         assertEquals(
             listOf(CatalogMenuAction.ViewDetails, CatalogMenuAction.Trailer("youtube://www.youtube.com/watch?v=dQw4w9WgXcQ"), CatalogMenuAction.Watchlist(add = false)),
             withApp.map { it.action },

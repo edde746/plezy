@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.player
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.model.FormFactor
@@ -34,11 +35,11 @@ class OpeningPlayerTest {
         val store = PlayerStore(
             rig.session.engine, rig.session, FakeHost(), FakePreferences(PlayerChoices(), PictureChoices()),
             PlayerConfig.defaults(InputProfile.TOUCH, doubleClickIntervalMillis = 300), scope.backgroundScope, scope.testScheduler.timeSource,
-            null, false, FakeClock(0), null, false,
+            null, false, TestClock(0), null, false,
         )
         private val lifecycle = PlayerLifecycle(
             store, rig.session, null, null, BackgroundPolicy.of(FormFactor.HANDHELD, appleTv = false, automotive = false), { false }, {},
-            foreground, scope.backgroundScope, FakeClock(0),
+            foreground, scope.backgroundScope, TestClock(0),
         )
         val paused get() = rig.engine.state.paused
 

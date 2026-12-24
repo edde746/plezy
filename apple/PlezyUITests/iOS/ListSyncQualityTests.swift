@@ -34,9 +34,7 @@ final class ListSyncQualityTests: PlezyUITestCase {
         steps.showLibraryTab("playlists")
         let card = steps.card(prefix: name)
         if !card.exists(within: 30) { return fail("Movies' Playlists tab lists no \(name)") }
-        // The artwork comes over the network; nothing signals it.
-        sleep(2)
-        shot("playlists")
+        shot("playlists", settled: true)
 
         card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 1.0)
         let download = require("menu.download_playlist", timeout: 10, "the playlist's Download")

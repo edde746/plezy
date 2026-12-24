@@ -58,9 +58,7 @@ final class DownloadsTests: PlezyUITestCase {
         press(grouping)
         let groupingOption = option("downloads.grouping")
         if !groupingOption.exists(within: 5) { fail("the grouping menu's options") }
-        // Lets the menu's opening animation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads movies grouping")
+        shot("downloads movies grouping", settled: true)
         dismissMenu()
         if !groupingOption.waitForNonExistence(timeout: 5) { fail("the grouping menu stays open") }
 
@@ -103,9 +101,7 @@ final class DownloadsTests: PlezyUITestCase {
             let search = require("nav.search", timeout: 10, "the sidebar's Search row")
             let ordered = waitUntil(10) { home.frame.minY < row.frame.minY && row.frame.minY < search.frame.minY }
             if !ordered { fail("Downloads' row isn't between Home's and Search's: \(home.frame), \(row.frame), \(search.frame)") }
-            // Lets the sidebar's highlight settle before the shot.
-            Thread.sleep(forTimeInterval: 1)
-            shot("downloads sidebar")
+            shot("downloads sidebar", settled: true)
         }
         show("Movies")
         require("downloads.empty", "Movies' empty state")
@@ -133,9 +129,7 @@ final class DownloadsTests: PlezyUITestCase {
         opened()
         XCTAssertFalse(element("nav.home").exists, "no Home offline")
         XCTAssertFalse(element("nav.libraries").exists, "no Libraries offline")
-        // Lets the offline chrome settle before the shot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads offline start")
+        shot("downloads offline start", settled: true)
     }
 
     /// Settings → Downloads: on the Mac the location row opens its dialog (Select folder, Cancel); iPhone and iPad keep
@@ -198,20 +192,15 @@ final class DownloadsTests: PlezyUITestCase {
 
         show("TV Shows")
         require("downloads.items", "the TV Shows tab's titles")
-        // The titles' artwork comes over the network before the screenshot; nothing signals it.
-        Thread.sleep(forTimeInterval: 2)
-        shot("downloads tv shows")
+        shot("downloads tv shows", settled: true)
 
         // The Episodes grouping: each episode on its own still, as the library's episode lists show it.
         pickGrouping("Episodes")
-        Thread.sleep(forTimeInterval: 2)
-        shot("downloads episodes")
+        shot("downloads episodes", settled: true)
 
         show("Movies")
         require("downloads.items", "the Movies tab's titles")
-        // The titles' artwork comes over the network before the screenshot; nothing signals it.
-        Thread.sleep(forTimeInterval: 2)
-        shot("downloads movies")
+        shot("downloads movies", settled: true)
 
         // Unwatched set to No (watched movies only): stepped Any → Yes → No, on the Mac picked from its menu; Clear all
         // shows while a filter is on. Mac: the popover stages the edit until it closes; Escape on the Library page steps
@@ -227,13 +216,10 @@ final class DownloadsTests: PlezyUITestCase {
         if !waitUntil(5, { (unwatched.value as? String) == "No" }) { fail("the Unwatched menu didn't pick No") }
         #else
         press(unwatched)
-        // Let the stepped filter and the sheet settle before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads movies filters edited")
+        shot("downloads movies filters edited", settled: true)
         press(require("downloads.filters.library", "the filters' Library"))
         require("downloads.filters.all", "the Library page's All")
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads movies filters library page")
+        shot("downloads movies filters library page", settled: true)
         app.navigationBars.buttons.firstMatch.tap()
         // Cancel drops the edits; the tab behind the sheet hasn't changed.
         press(require("downloads.filters.cancel", "the filters' Cancel"))
@@ -244,14 +230,11 @@ final class DownloadsTests: PlezyUITestCase {
         press(unwatched)
         #endif
         let clearAll = require("downloads.filters.clearAll", "the filters' Clear all")
-        // Lets the stepped filter and the sheet settle before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads movies filters")
+        shot("downloads movies filters", settled: true)
         #if os(macOS)
         press(require("downloads.filters.library", "the filters' Library"))
         require("downloads.filters.all", "the Library page's All")
-        Thread.sleep(forTimeInterval: 1)
-        shot("downloads movies filters library page")
+        shot("downloads movies filters library page", settled: true)
         app.typeKey(.escape, modifierFlags: [])
         if !unwatched.exists(within: 5) { fail("Escape on the Library page didn't step back to the fields") }
         if !sheet.exists { fail("Escape on the Library page closed the popover") }
@@ -268,20 +251,26 @@ final class DownloadsTests: PlezyUITestCase {
         #else
         if !clearAll.waitForNonExistence(timeout: 5) { fail("Clear all stays after clearing the filters") }
         #endif
+        #if os(macOS)
+        // A click outside the popover closes it too.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.8)).click()
+        #else
         closeSheet()
+        #endif
         if !sheet.waitForNonExistence(timeout: 5) { fail("the filters sheet stays after closing") }
+        if !waitUntil(5, { !element("downloads.filters").label.contains("1") }) { fail("Clear all didn't apply") }
+        #if os(macOS)
+        checkTabSwitchUnderFilters()
+        #endif
 
         goOffline()
         reconnectFromProfileMenu()
         shot("downloads offline")
         show("TV Shows")
         require("downloads.items", "the TV Shows tab's episodes offline")
-        Thread.sleep(forTimeInterval: 2)
-        shot("downloads episodes offline")
+        shot("downloads episodes offline", settled: true)
         goOnline()
-        // The page reloads over the network before the screenshot; nothing signals it.
-        Thread.sleep(forTimeInterval: 2)
-        shot("downloads online again")
+        shot("downloads online again", settled: true)
     }
 
     /// A downloaded album in the Music tab, its header over its tracks: the header opens the album's screen.
@@ -299,13 +288,10 @@ final class DownloadsTests: PlezyUITestCase {
         show("Music")
         let header = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'downloads.album.'")).firstMatch
         if !header.exists(within: 10) { fail("the Music tab lists no \(album)") }
-        // The album's artwork loads before the screenshot; nothing signals it.
-        Thread.sleep(forTimeInterval: 2)
-        shot("downloads music")
+        shot("downloads music", settled: true)
         press(header)
         require("music.album", timeout: 30, "\(album)'s screen")
-        Thread.sleep(forTimeInterval: 2)
-        shot("downloads album opened")
+        shot("downloads album opened", settled: true)
     }
 
     /// A downloaded movie's detail opened offline shows its downloaded poster, the server out of reach: the band above
@@ -459,6 +445,36 @@ final class DownloadsTests: PlezyUITestCase {
         // The menu's closing animation: a press during it lands on the menu; nothing generic signals its end.
         Thread.sleep(forTimeInterval: 1)
     }
+
+    #if os(macOS)
+    /// A controller's shoulder button changes the tab under the open popover, to another content tab and to Manage,
+    /// which has no filters: the popover closes, and its edits are on the tab it opened on alone.
+    private func checkTabSwitchUnderFilters() {
+        for (tab, next) in [("Movies", "TV Shows"), ("TV Shows", "Manage")] {
+            show(tab)
+            press(require("downloads.filters", "\(tab)' Filters capsule"))
+            press(require("downloads.filters.unwatched", "the filters' Unwatched"))
+            let no = app.menuItems["No"]
+            if !no.exists(within: 5) { fail("the Unwatched menu has no No") }
+            no.click()
+            if !waitUntil(5, { element("downloads.filters.unwatched").value as? String == "No" }) { fail("the Unwatched menu didn't pick No") }
+            gamepad("press=leftShoulder")
+            if !waitUntil(5, { element("downloads.tab").label.contains(next) }) { fail("the shoulder button didn't show \(next)") }
+            let sheet = element("downloads.filtersSheet")
+            if !sheet.waitForNonExistence(timeout: 5) { fail("\(tab)' filters stay over \(next)") }
+            let filters = element("downloads.filters")
+            if filters.exists && filters.label.contains("1") { fail("\(tab)' filters applied to \(next)") }
+            gamepad("press=rightShoulder")
+            if !waitUntil(5, { filters.exists && filters.label.contains("1") }) { fail("\(tab)' filters are lost with the tab") }
+            if sheet.exists { fail("\(tab)' filters opened again") }
+            press(filters)
+            press(require("downloads.filters.clearAll", "the filters' Clear all"))
+            closeSheet()
+            if !waitUntil(5, { !filters.label.contains("1") }) { fail("Clear all didn't apply on \(tab)") }
+        }
+        gamepad("disconnect")
+    }
+    #endif
 
     /// Closes the open filters, applying them: Apply on iPhone and iPad, Escape on the Mac.
     private func closeSheet() {

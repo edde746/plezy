@@ -452,7 +452,7 @@ private struct CollapsedLabelButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .foregroundStyle(focused ? Color.black : Color.white)
+                .foregroundStyle(focused ? Color.black : Palette.onBackground)
                 .scaleEffect(configuration.isPressed ? 1 : focused ? 1.1 : 1, anchor: UnitPoint(x: 0.5, y: CollapsedTabLabel.height / 2 / (CollapsedTabLabel.height + reach)))
                 .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 12, y: 8)
                 .animation(.easeOut(duration: 0.15), value: focused)
@@ -816,7 +816,8 @@ extension ActionButton where Icon == Image {
 /// (bordered) circle, as round menus are (`roundGlassControl`), so a row of round buttons and menus (Detail's actions)
 /// shares one look. In an action row (`ActionRow`) the circle is as tall as the row's pills, its symbol in the row's
 /// square (`roundGlassLabel`) so the row's circles are one size whatever each symbol's shape. `busy`: its work is
-/// under way, a spinner in the symbol's place (the button keeps its size and stays pressable).
+/// under way, a spinner in the symbol's place (the button keeps its size and stays pressable), which says nothing of its
+/// own: on the Mac its element would take the button's place, without the button's value.
 struct IconButton: View {
     let systemImage: String
     let label: String
@@ -830,7 +831,7 @@ struct IconButton: View {
             Image(systemName: systemImage)
                 .font(.body.weight(.semibold))
                 .opacity(busy ? 0 : 1)
-                .overlay { if busy { ProgressView().controlSize(.small) } }
+                .overlay { if busy { ProgressView().controlSize(.small).accessibilityHidden(true) } }
                 .roundGlassLabel()
         }
         .roundGlassControl()
