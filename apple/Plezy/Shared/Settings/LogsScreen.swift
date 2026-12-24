@@ -139,8 +139,8 @@ private struct LogEntryRow: View {
     /// Errors red, warnings amber, the rest muted.
     private var levelColor: Color {
         switch entry.level.uppercased() {
-        case "ERROR", "FATAL", "E": Palette.error
-        case "WARNING", "WARN", "W": SettingsColors.warning
+        case "ERROR": Palette.error
+        case "WARN": SettingsColors.warning
         default: Palette.onSurfaceVariant
         }
     }

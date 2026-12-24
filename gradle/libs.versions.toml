@@ -17,7 +17,7 @@ jetbrains-lifecycle = "2.11.0"
 androidx-test-runner = "1.7.0"
 # The shared libraries (https://github.com/edde746/kmp-kit: desktop-platform, trackers, compose-focus and the strings
 # generator; https://github.com/edde746/mpv-build: mpv's engines and the libmpv artifacts plugin).
-edde746-kit = "0.5.0"
+edde746-kit = "0.5.1"
 edde746-mpv = "0.2.1"
 edde746-mpvArtifacts = "0.1.0"
 # The desktop app's window (https://github.com/edde746/compose-dcomp): Compose in a Win32 DirectComposition or Wayland
@@ -64,8 +64,6 @@ jmdns = "3.6.5"
 # -- android shell --
 # Custom Tabs for browser sign-in on Android phones and tablets.
 androidx-browser = "1.10.0"
-# Native Google sign-in on phones and tablets: Credential Manager with Sign in with Google, and Play services' check
-# that the device has them.
 # Offline downloads: the foreground dataSync worker the shared engine's transfers run in (DownloadWorker).
 androidx-work = "2.12.0"
 # Baseline Profiles: android/baselineprofile/ generates the app's profile (Macrobenchmark's BaselineProfileRule over

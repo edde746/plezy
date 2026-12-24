@@ -106,7 +106,7 @@ internal class FakeAppPlatform(
     }
 
     override fun deviceFeatures() =
-        DeviceFeatures(hardwareDecoding = true, hdr = false, matchFrameRate = false, audioPassthrough = false)
+        DeviceFeatures(hdr = false, audioPassthrough = false)
 
     /** The tests' app bundles no resources. */
     override fun bundledTexts(folder: String): List<BundledText> = emptyList()
@@ -148,10 +148,17 @@ internal class FakePlatformPlayback(
 
     override val hardwareDecoder = HardwareDecoder.WINDOWS
 
+    /** Where the OS's media controls send what is asked of them; null while hidden. */
+    var systemControls: MediaCommandHandler? = null
+        private set
+
     override val mediaControls = object : MediaControlsHost {
-        override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) = Unit
+        override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) {
+            systemControls = commands
+        }
 
         override fun hide() {
+            systemControls = null
             log += "$number: controls hidden"
         }
     }

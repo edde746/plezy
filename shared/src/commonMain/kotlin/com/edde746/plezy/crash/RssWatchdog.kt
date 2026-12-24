@@ -19,21 +19,15 @@ data class RssPolicy(val threshold: Long, val period: Duration, val backgroundTh
 
         /**
          * Android: 45 % of the device's RAM ([totalRamBytes]) within 512 MiB..1.5 GiB, or 1 GiB when it is unknown;
-         * every 15 s on low-end hardware ([lowEndAndroid]: decodes there swell the process within seconds), 30 s
-         * otherwise. In the background, the low-memory killer's first candidate: 35 % of the RAM, or 768 MiB.
+         * every 15 s on low-end hardware (`ArtworkDevice.lowEndHardware`: decodes there swell the process within
+         * seconds), 30 s otherwise. In the background, the low-memory killer's first candidate: 35 % of the RAM, or
+         * 768 MiB.
          */
         fun android(totalRamBytes: Long?, lowEnd: Boolean): RssPolicy = RssPolicy(
             threshold = totalRamBytes?.let { (it * 0.45).roundToLong().coerceIn(512 * MIB, 1536 * MIB) } ?: (1024 * MIB),
             period = if (lowEnd) 15.seconds else 30.seconds,
             backgroundThreshold = totalRamBytes?.let { (it * 0.35).roundToLong() } ?: (768 * MIB),
         )
-
-        /**
-         * Low-end Android hardware: a 32-bit process, a device that calls itself low-RAM, or at most 2252 MiB of RAM (a
-         * nominal 2 GB device reports a little over 2 GiB after the carve-outs).
-         */
-        fun lowEndAndroid(is64Bit: Boolean, lowRamDevice: Boolean, totalRamBytes: Long?): Boolean =
-            !is64Bit || lowRamDevice || (totalRamBytes != null && totalRamBytes <= 2252 * MIB)
     }
 }
 

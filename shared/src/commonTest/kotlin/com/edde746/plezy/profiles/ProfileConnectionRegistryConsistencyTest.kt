@@ -1,15 +1,16 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.data.withConnections
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,19 +22,29 @@ class ProfileConnectionRegistryConsistencyTest {
     private val secrets = ControllableSecretStore()
     private val registry = ProfileConnectionRegistry(data, secrets)
 
-    @AfterTest
-    fun close() = data.close()
+    private var scheduledData: LocalData? = null
 
-    /** Real time for a change started on another coroutine to get as far as it can. */
-    private suspend fun letOthersRun() = withContext(Dispatchers.Default) { delay(100) }
+    @AfterTest
+    fun close() {
+        data.close()
+        scheduledData?.close()
+    }
+
+    /** A registry on the test's scheduler, where [runCurrent] takes a change started on another coroutine as far as it can go. */
+    private fun TestScope.scheduledRegistry(): ProfileConnectionRegistry {
+        val data = testData(dispatcher = StandardTestDispatcher(testScheduler)).withConnections("c1")
+        scheduledData = data
+        return ProfileConnectionRegistry(data, secrets)
+    }
 
     @Test
     fun concurrentUpsertsEndWithTheLaterOnesRowAndToken() = runTest {
+        val registry = scheduledRegistry()
         val held = secrets.holdNextPut()
         val first = launch { registry.upsert(ProfileConnection("p1", "c1", "token-a", "user-a")) }
         held.await()
         val second = launch { registry.upsert(ProfileConnection("p1", "c1", "token-b", "user-b")) }
-        letOthersRun()
+        runCurrent()
         secrets.release()
         joinAll(first, second)
         val stored = registry.get("p1", "c1")!!
@@ -42,12 +53,13 @@ class ProfileConnectionRegistryConsistencyTest {
 
     @Test
     fun anInvalidationAfterARecordingIsNotOvertakenByIt() = runTest {
+        val registry = scheduledRegistry()
         registry.upsert(ProfileConnection("p1", "c1", null, "user"))
         val held = secrets.holdNextPut()
         val record = launch { registry.recordToken("p1", "c1", "fresh") }
         held.await()
         val invalidate = launch { registry.invalidateToken("p1", "c1") }
-        letOthersRun()
+        runCurrent()
         secrets.release()
         joinAll(record, invalidate)
         val stored = registry.get("p1", "c1")!!

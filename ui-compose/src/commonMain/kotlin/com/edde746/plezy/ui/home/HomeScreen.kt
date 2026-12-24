@@ -47,12 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -70,12 +65,14 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.request.transformations
 import coil3.size.pxOrElse
 import coil3.transform.Transformation
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.presentation.browse.BackdropRotation
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.LoadState
 import com.edde746.plezy.presentation.browse.MediaCardUi
@@ -85,6 +82,7 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.CyclingBackdrop
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
@@ -140,7 +138,7 @@ import com.edde746.plezy.ui.components.TouchPullToRefresh
 
 /**
  * Home over [app]'s store ([HomeContent]), with Home's shortcuts ([HomeShortcuts]), the copy picker of a merged
- * Continue Watching card and the user menu's dialogs. Ctrl+R refreshes Home wherever focus is in it.
+ * Continue Watching card and the user menu's dialogs.
  */
 @Composable
 fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
@@ -158,13 +156,7 @@ fun HomeScreen(app: AppSession, modifier: Modifier = Modifier) {
             openLibrary = store::openLibrary,
         )
     }
-    Box(
-        modifier.fillMaxSize().onPreviewKeyEvent { event ->
-            val refresh = event.type == KeyEventType.KeyDown && event.isCtrlPressed && event.key == Key.R
-            if (refresh) actions.refresh()
-            refresh
-        },
-    ) {
+    Box(modifier.fillMaxSize()) {
         HomeContent(state, actions, refreshing = refreshing) { memory, below, shortcutsModifier ->
             HomeShortcuts(app, state.libraries, state.shortcutsShown, actions, memory, below, shortcutsModifier)
         }
@@ -316,7 +308,7 @@ internal fun HomeContent(
         }
         // The screens' scroll edge behind the status bar, on a phone, where Home reaches up under it.
         if (statusBarOverlap > 0.dp) ScrollEdgeScrim({ list.canScrollBackward }, statusBarOverlap)
-        state.message?.let { TimedToast(it, "home.message", actions.messageShown, Modifier.align(Alignment.BottomCenter)) }
+        state.message?.let { TimedToast(it, "home.message", actions.messageShown, Modifier.align(Alignment.BottomCenter), isError = true) }
     }
     // In touch mode (a phone, or after a tap or a click) the cards take no focus, as Android focuses nothing while the
     // user touches the screen; the key that ends the touch brings focus to the first card.
@@ -432,6 +424,8 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     val context = LocalPlatformContext.current
     val display = LocalArtworkDisplay.current
     val density = LocalDensity.current.density
+    // The backdrop changes at once ([CyclingBackdrop]): the loader's own fade would show the new picture faint over the page.
+    val instant = BackdropRotation.fadeMillis(display.reduced, art.size > 1 && LocalPlezyPlatform.current.reducedMotion) == 0
     var area by remember { mutableStateOf(IntSize.Zero) }
     Box(
         Modifier
@@ -445,11 +439,12 @@ internal fun Backdrop(card: () -> MediaCardUi?) {
     ) {
         if (area != IntSize.Zero) {
             CyclingBackdrop(shown?.id, art, Modifier.fillMaxSize(), fill = Color.Transparent) { artwork, layer, onResult ->
-                val request = remember(artwork, area, background, rtl) {
+                val request = remember(artwork, area, background, rtl, instant) {
                     ImageRequest.Builder(context)
                         .data(SizedArtwork(artwork, display, density))
                         .size(area.width / BACKDROP_SCALE, area.height / BACKDROP_SCALE)
                         .transformations(BackdropArtwork(background, rtl))
+                        .apply { if (instant) crossfade(false) }
                         .build()
                 }
                 AsyncImage(

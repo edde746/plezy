@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -64,7 +66,7 @@ import kotlin.test.assertTrue
  * Watching that lands first, stays on the navigation a key took it to, waits while a root route covers Home, moves
  * between the shortcuts and the first hub (through a failed server's Retry when it shows), reaches View All as the
  * row's last card, comes back to the card whose menu
- * closes after an action, follows its card as Continue Watching refreshes under it, and the backdrop follows the card
+ * closes after an action, or to the one in its place once a refresh took it, follows its card as Continue Watching refreshes under it, and the backdrop follows the card
  * focus rests on, in its latest copy, turning through its backgrounds, giving way to the first shelf's first card once
  * that item is gone.
  */
@@ -255,6 +257,36 @@ class HomeFocusTest {
         onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
     }
 
+    /**
+     * A refresh that takes a card off its shelf while its menu is open (after one that kept it, and before one that takes
+     * the card after it too): the closed menu gives focus to the card now in its place, the last one at the shelf's
+     * end, where it stays as Home refreshes again.
+     */
+    @Test
+    fun aMenuClosingOverACardARefreshTookGivesFocusToTheCardInItsPlace() = runComposeUiTest {
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Resume")
+        recent = hub("recent", "Recently Added", "Alpha", "Bravo", "Charlie", "Delta", "Echo")
+        home()
+        repeat(2) { key(Key.DirectionDown) }
+        key(Key.DirectionRight)
+        onNode(card("Bravo"), useUnmergedTree = true).assertIsFocused()
+
+        refreshUnderTheMenuOf(
+            "Bravo",
+            listOf("Alpha", "Bravo", "Charlie", "Delta", "Echo", "New"),
+            listOf("Alpha", "Charlie", "Delta", "Echo"),
+            listOf("Alpha", "Delta", "Echo"),
+        )
+        onNode(card("Delta")).assertIsFocused()
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Next", "Resume")
+        waitForIdle()
+        onNode(card("Delta")).assertIsFocused()
+
+        key(Key.DirectionRight)
+        refreshUnderTheMenuOf("Echo", listOf("Alpha", "Delta"))
+        onNode(card("Delta")).assertIsFocused()
+    }
+
     /** The refresh landing as the menu closes: focus goes to the card in the gone one's place, never by Home's first card. */
     @Test
     fun aRefreshTakingACardAsItsMenuClosesNeverPutsFocusOnTheFirstCard() = runComposeUiTest {
@@ -273,6 +305,30 @@ class HomeFocusTest {
             onNode(card("Resume"), useUnmergedTree = true).assertIsNotFocused()
         }
         onNode(card("Charlie"), useUnmergedTree = true).assertIsFocused()
+    }
+
+    /** A refresh that takes a card's whole shelf while its menu is open: focus goes to the next shelf, else the one before. */
+    @Test
+    fun aMenuClosingOverAShelfARefreshTookGivesFocusToTheNearestShelf() = runComposeUiTest {
+        continueWatching = hub(CONTINUE_WATCHING, "Continue Watching", "Resume")
+        extraHubs = listOf(hub("h2", "Popular", "Delta"), hub("h3", "More", "Echo"))
+        home()
+        repeat(3) { key(Key.DirectionDown) }
+        onNode(card("Delta")).assertIsFocused()
+
+        menuFor = "Delta"
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+        extraHubs = extraHubs.drop(1)
+        waitForIdle()
+        menuFor = null
+        onNode(card("Echo")).assertIsFocused()
+
+        menuFor = "Echo"
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+        extraHubs = emptyList()
+        waitForIdle()
+        menuFor = null
+        onNode(card("Alpha")).assertIsFocused()
     }
 
     /**
@@ -466,6 +522,18 @@ class HomeFocusTest {
         onNode(card("Resume")).assertIsFocused()
         val restoredTop = onNodeWithText("Continue Watching").getBoundsInRoot().top
         assertTrue(restoredTop >= initialTop - 1.dp, "expected heading restored to >= ${initialTop - 1.dp}, was $restoredTop")
+    }
+
+    /** The focused card [title]'s long press opens its menu, [recent] takes each of [shelves] in turn, and the menu closes. */
+    private fun ComposeUiTest.refreshUnderTheMenuOf(title: String, vararg shelves: List<String>) {
+        onNode(card(title), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnLongClick)
+        onNodeWithText(MARK_WATCHED).assertIsFocused()
+        for (titles in shelves) {
+            recent = hub("recent", "Recently Added", *titles.toTypedArray())
+            waitForIdle()
+        }
+        menuFor = null
+        waitForIdle()
     }
 
     private fun ComposeUiTest.assertBackdrop(title: String) =

@@ -19,9 +19,8 @@ internal class JellyfinMetadataEdit(
     private val core: JellyfinCore,
     private val invalidateItem: suspend (String) -> Unit,
 ) {
-    /** The whole DTO (no `Fields`); null offline or on 404. */
+    /** The whole DTO (no `Fields`); null on 404. */
     suspend fun fetchEditableMetadataItem(itemId: String): JsonObject? {
-        if (core.offlineMode) return null
         val response = core.get(core.paths.item(itemId))
         if (response.status == 404) return null
         return response.throwIfError().obj
@@ -39,7 +38,6 @@ internal class JellyfinMetadataEdit(
      * aggregate `/Items/Filters`, Emby the per-facet route. Best-effort: suggestions never block editing.
      */
     suspend fun fetchTagFacetValues(facet: String): List<String> {
-        if (core.offlineMode) return emptyList()
         return try {
             if (!core.dialect.supportsAggregateItemFilters) {
                 val response = core.get("/$facet", listOf("UserId" to core.userId, "Recursive" to "true")).throwIfError()

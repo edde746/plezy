@@ -96,7 +96,6 @@ class PlexLiveTvPlaybackSessionTest {
         assertEquals(1_700_000_000L, session.program.beginsAt)
         assertEquals(1_700_000_100.0, session.captureBuffer?.startedAt)
         assertEquals(120.0, session.captureBuffer?.seekEndSeconds)
-        assertTrue(session.canTimeShift)
         assertEquals(LiveTvBackgroundPolicy.RETAIN_SESSION, session.backgroundPolicy)
         // Tune only: no transcode decision until the caller asks for a URL (a watch-from-start prompt sits between).
         assertEquals(listOf("/livetv/dvrs/dvr-1/channels/ch-1/tune"), requests.map { it.url.encodedPath })
@@ -331,7 +330,6 @@ class PlexLiveTvPlaybackSessionTest {
 
         tune = tuneResponse.replace(""""TranscodeSession":[{"timeStamp":"1700000100","minOffsetAvailable":"0","maxOffsetAvailable":"120"}]""", """"size":1""")
         val withoutBuffer = liveTv.tune()
-        assertFalse(withoutBuffer.canTimeShift)
         assertNull(withoutBuffer.streamUrlAt(offsetSeconds = 30))
     }
 

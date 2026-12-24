@@ -84,6 +84,45 @@ class CatalogWatchlistMachineryTest {
     }
 
     @Test
+    fun aLoadWhoseCallerLeftGoesOnForTheOthersWaitingOnIt() = runTest {
+        val source = FakeWatchlistSource(listOf(snapshotPage()))
+        val gate = CompletableDeferred<Unit>()
+        source.snapshotGate = gate
+        val left = launch { source.ensureWatchlistLoaded() }
+        runCurrent()
+        val added = CatalogItemIds(tmdb = 1396)
+        val add = launch { source.addToWatchlist(MediaKind.SHOW, added) }
+        runCurrent()
+
+        left.cancel()
+        runCurrent()
+        assertTrue(source.mutations.isEmpty(), "the add waits for the snapshot")
+        gate.complete(Unit)
+        add.join()
+
+        assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, added))
+        assertEquals(true, source.isOnWatchlist(MediaKind.MOVIE, matrix))
+    }
+
+    @Test
+    fun aSnapshotReadWhileAChangeWithoutOneWasOnItsWayIsReadAgain() = runTest {
+        val source = FakeWatchlistSource(listOf(snapshotPage()))
+        source.snapshotFailures = 1
+        val gate = CompletableDeferred<Unit>()
+        source.mutationGate = gate
+        val added = CatalogItemIds(tmdb = 1396)
+        val add = launch { source.addToWatchlist(MediaKind.SHOW, added) }
+        runCurrent()
+        source.ensureWatchlistLoaded()
+        source.pages = listOf(WatchlistKeyPage(groups = listOf(listOf("show/tmdb:1396")), hasMore = false))
+        gate.complete(Unit)
+        add.join()
+        source.ensureWatchlistLoaded()
+
+        assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, added))
+    }
+
+    @Test
     fun snapshotLoadFailureIsSwallowedMembershipStaysUnknownAndTheNextCallRetries() = runTest {
         val source = FakeWatchlistSource(listOf(snapshotPage()))
         source.snapshotFailures = 1
@@ -119,14 +158,33 @@ class CatalogWatchlistMachineryTest {
 
     @Test
     fun aSuccessfulMutationNotifiesOnceTheServiceHasItEvenWithoutASnapshot() = runTest {
-        // No snapshot loaded, so there is no optimistic flip to announce; the Watchlist row must still hear of it.
+        // The snapshot can't load, so there is no optimistic flip to announce; the Watchlist row must still hear of it.
         val source = FakeWatchlistSource(listOf(snapshotPage()))
+        source.snapshotFailures = 1
         val changes = recordChanges(source) { source.mutations.isNotEmpty() }
 
         source.addToWatchlist(MediaKind.SHOW, CatalogItemIds(tmdb = 1396))
 
         assertEquals(listOf(true), changes)
         assertNull(source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(tmdb = 1396)))
+    }
+
+    @Test
+    fun aChangeMadeWhileTheSnapshotLoadsIsKnownOnceBothAreDone() = runTest {
+        val source = FakeWatchlistSource(listOf(snapshotPage()))
+        val gate = CompletableDeferred<Unit>()
+        source.snapshotGate = gate
+        launch { source.ensureWatchlistLoaded() }
+        runCurrent()
+
+        // The pages being read are from before the change.
+        launch { source.addToWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 1396)) }
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, source.mutations.size)
+        assertEquals(true, source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 1396)))
     }
 
     @Test

@@ -2,16 +2,14 @@ package com.edde746.plezy.presentation.livetv.recordings
 
 import com.edde746.plezy.app.testData
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.livetv.FakeLiveTv
 import com.edde746.plezy.livetv.MediaGrabOperation
 import com.edde746.plezy.livetv.MediaSubscription
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.livetv.FakeLiveTvServers
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
-import com.edde746.plezy.presentation.livetv.LiveTvServers
-import com.edde746.plezy.presentation.livetv.liveTvDuration
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -36,13 +34,8 @@ class RecordingsStoreTest {
         val entry = LiveTvServerEntry(ServerId(id), "dvr-$id")
     }
 
-    private fun servers(vararg servers: Server) = object : LiveTvServers {
-        override val entries = servers.map { it.entry }
-        override fun client(serverId: ServerId): MediaBackend? = servers.firstOrNull { it.entry.serverId == serverId }?.client
-    }
-
     private fun TestScope.store(vararg servers: Server) = RecordingsStore(
-        servers = servers(*servers),
+        servers = FakeLiveTvServers(servers.map { it.entry }, servers.map { it.client }),
         serverSettings = testData().serverSettings,
         use24HourClock = true,
         appForeground = MutableStateFlow(true),
@@ -126,6 +119,25 @@ class RecordingsStoreTest {
     }
 
     @Test
+    fun theSelectedTabReloadsAtOnceWhenTheScreenShowsAgain() = runTest {
+        val server = Server("server-a")
+        var rules = emptyList<MediaSubscription>()
+        server.liveTv.scheduled = { emptyList() }
+        server.liveTv.rules = { _, _ -> rules }
+        val store = store(server)
+        store.refresh.setSelected(true)
+        runCurrent()
+        assertIs<RecordingsBody.Empty>(store.state.value.body)
+
+        // Another screen over it adds a rule.
+        store.refresh.setShown(false)
+        rules = listOf(MediaSubscription(key = "rule-1", title = "Weather Loop"))
+        store.refresh.setShown(true)
+        runCurrent()
+        assertEquals(listOf("Weather Loop"), lists(store).rules.map { it.title })
+    }
+
+    @Test
     fun whenEveryServerFailsTheTabSaysWhy() = runTest {
         val admin = Server("server-a")
         admin.liveTv.scheduled = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "forbidden", statusCode = 403) }
@@ -164,7 +176,7 @@ class RecordingsStoreTest {
         assertEquals(listOf("now", "late"), body.grabs.map { it.title })
         assertEquals(listOf(true, false), body.grabs.map { it.recording })
         assertEquals(listOf(T.liveTv.recordingInProgress, T.common.error), body.grabs.map { it.pill })
-        assertEquals("${T.liveTv.today} · 23:10 · ${liveTvDuration(60)} · KABC", body.grabs[0].subtitle)
+        assertEquals("${T.liveTv.today} · 23:10 · 1 h · KABC", body.grabs[0].subtitle)
         assertEquals(listOf("Bravo", "Zulu", "Alpha"), body.rules.map { it.title })
         assertEquals("${T.liveTv.recordSeries} · New airings · ${T.liveTv.recordingsCount(1)}", body.rules[0].subtitle)
         assertEquals(T.liveTv.recordEpisode, body.rules[2].subtitle)

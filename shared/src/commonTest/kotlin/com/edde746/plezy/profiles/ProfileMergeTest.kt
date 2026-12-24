@@ -111,14 +111,26 @@ class ProfileMergeTest {
     }
 
     @Test
-    fun theProfilesOwnTokenWinsAndTheOwnersIsAFallback() {
+    fun `a Home user acts with its own token or none and never the one of the owner`() {
         val account = plexAccount("plex-1")
-        val home = PlexHomeProfile.virtualPlexHome("plex-1", homeUser("aaaaaaaaaaaaaaaa"))
-        val identity = ActivePlexIdentity(account, "aaaaaaaaaaaaaaaa")
-        val withToken = listOf(ProfileConnection(home.id, "plex-1", "switched", "aaaaaaaaaaaaaaaa"))
-        assertEquals("switched", resolveActivePlexToken(identity, home, withToken, false)?.token)
-        assertNull(resolveActivePlexToken(identity, home, emptyList(), false))
-        assertEquals("owner-plex-1", resolveActivePlexToken(identity, home, emptyList(), true)?.token)
-        assertEquals("owner-plex-1", resolveActivePlexToken(ActivePlexIdentity(account, null), local("local-1"), emptyList(), false)?.token)
+        val user = "aaaaaaaaaaaaaaaa"
+        val home = PlexHomeProfile.virtualPlexHome("plex-1", homeUser(user))
+        val asUser = ActivePlexIdentity(account, user)
+        assertEquals("switched", resolveActivePlexToken(asUser, home, listOf(ProfileConnection(home.id, "plex-1", "switched", user)))?.token)
+        assertNull(resolveActivePlexToken(asUser, home, emptyList()))
+        // A local profile that borrowed the Home user, its token refused since.
+        assertNull(resolveActivePlexToken(asUser, local("local-1"), listOf(ProfileConnection("local-1", "plex-1", null, user))))
+        assertEquals("owner-plex-1", resolveActivePlexToken(ActivePlexIdentity(account, null), local("local-1"), emptyList())?.token)
+    }
+
+    @Test
+    fun `the owner of the account acts with its token before the profile holds one of its own`() {
+        val owner = "aaaaaaaaaaaaaaaa"
+        val account = plexAccount("plex.$owner")
+        for ((user, token) in listOf(owner to "owner-plex.$owner", "bbbbbbbbbbbbbbbb" to null)) {
+            val profile = PlexHomeProfile.virtualPlexHome(account.id, homeUser(user))
+            val identity = resolveActivePlexIdentity(profile, emptyList(), listOf(account))!!
+            assertEquals(token, resolveActivePlexToken(identity, profile, emptyList())?.token)
+        }
     }
 }

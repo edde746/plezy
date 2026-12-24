@@ -70,6 +70,7 @@ import com.edde746.plezy.presentation.settings.SettingsEvent
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.presentation.settings.SettingsPageStore
 import com.edde746.plezy.presentation.settings.SettingsEmptyState
+import com.edde746.plezy.presentation.theme.Hsv
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
@@ -368,6 +369,7 @@ internal fun SettingsPageFrame(
                 "settings.toast",
                 onShown = { if (toasts.current === message) toasts.current = null },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing),
+                isError = message.error,
             )
         }
     }
@@ -699,7 +701,7 @@ internal fun SettingRowItem(
         }, shape, focus.layoutProbe(probe), selected, beside)
         is SettingChecklistRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue)
         is SettingTextRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.subtitle, onOpen = onOpen, value = row.trailingValue, monospace = row.monospace)
-        is SettingColorRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.hex, onOpen = onOpen, trailing = { ColorDot(parseHex(row.hex), 28) })
+        is SettingColorRow -> OverlayRow(row, shape, focus.layoutProbe(probe), subtitle = row.hex, onOpen = onOpen, trailing = { ColorDot(Hsv.ofHex(row.hex).color(), 28) })
         is SettingOptionRow -> OptionItem(row, { store.activate(row.id) }, { store.remove(row.id) }, shape, focus.layoutProbe(probe), probe)
         is SettingSlotRow -> slot(row, shape, focus.layoutProbe(probe))
     }

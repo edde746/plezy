@@ -64,8 +64,11 @@ data class MenuEntry(
     val group: Int = 0,
 )
 
-/** An open menu: [title] names exactly what its [entries] act on (the episode, not its show). */
-data class ItemMenu(val title: String, val entries: List<MenuEntry>) {
+/**
+ * An open menu: [title] names exactly what its [entries] act on (the episode, not its show). [opening] counts the menus
+ * opened: a menu that changes while it is open keeps its number.
+ */
+data class ItemMenu(val title: String, val entries: List<MenuEntry>, val opening: Int = 0) {
     /** [entries] in their groups, in order, which the UIs set apart with a divider between each two: none is empty. */
     val groups: List<List<MenuEntry>> = buildList {
         var start = 0

@@ -30,7 +30,7 @@ internal actual fun localizedDate(year: Int, month: Int, day: Int, length: DateL
 }
 
 actual fun localToday(): com.edde746.plezy.model.CalendarDate {
-    val calendar = NSCalendar.currentCalendar
+    val calendar = checkNotNull(NSCalendar(calendarIdentifier = platform.Foundation.NSCalendarIdentifierGregorian))
     val parts = calendar.components(
         platform.Foundation.NSCalendarUnitYear or platform.Foundation.NSCalendarUnitMonth or platform.Foundation.NSCalendarUnitDay,
         fromDate = platform.Foundation.NSDate(),

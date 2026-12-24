@@ -132,25 +132,6 @@ class PlexClientHttpContractTest {
     }
 
     @Test
-    fun `offline lookups use the profile scoped cache without HTTP`() = forEachLookup { onDeck ->
-        val id = "item-$onDeck-offline"
-        seedItem(id)
-        var requests = 0
-        val client = testPlexClient({
-            requests++
-            jsonResponse("""{"mustNotReachNetwork":true}""", 500)
-        }, store)
-        client.isOfflineMode = true
-
-        val result = lookup(client, id, onDeck)
-
-        assertEquals("Cached item", result.item?.title)
-        assertNull(result.onDeckEpisode)
-        assertEquals(0, requests)
-        client.close()
-    }
-
-    @Test
     fun `the item request asks for chapters markers streams and guids plus on deck when wanted but leaves the files unchecked`() = runTest {
         val queries = mutableListOf<Map<String, String>>()
         val client = testPlexClient({ request ->
@@ -269,7 +250,7 @@ class PlexClientHttpContractTest {
             prioritizedEndpoints = listOf("https://plex.example.com", "https://plex-fallback.example.com"),
         )
 
-        assertEquals(TEST_SERVER_ID, client.getMachineIdentifier())
+        assertEquals(200, client.getWithFailover("/").statusCode)
         assertEquals(
             listOf("application:plex.example.com", "probe:plex.example.com", "probe:plex-fallback.example.com", "application:plex-fallback.example.com"),
             events,
@@ -296,7 +277,7 @@ class PlexClientHttpContractTest {
             baseUrl = "https://plex.example.com",
             prioritizedEndpoints = listOf("https://plex.example.com", "https://plex-fallback.example.com"),
         )
-        val onFallback = launch { client.getMachineIdentifier() }
+        val onFallback = launch { client.getWithFailover("/") }
         runCurrent()
         assertEquals("plex-fallback.example.com", asked.last())
 
@@ -304,7 +285,7 @@ class PlexClientHttpContractTest {
         primaryUp = true
 
         assertEquals("https://plex.example.com", client.config.baseUrl)
-        assertEquals(TEST_SERVER_ID, client.getMachineIdentifier())
+        assertEquals(200, client.getWithFailover("/").statusCode)
         assertEquals("plex.example.com", asked.last())
         client.close()
     }
@@ -323,12 +304,14 @@ class PlexClientHttpContractTest {
         val queued = "https://plex.example.com/library/parts/7/1700000000/file.mkv?download=1"
         assertEquals("$queued&X-Plex-Token=$TEST_TOKEN", client.authorizeDownloadUrl(queued))
 
-        client.getMachineIdentifier()
+        client.getWithFailover("/")
 
         assertEquals(
             "https://plex-fallback.example.com/library/parts/7/1700000000/file.mkv?download=1&X-Plex-Token=$TEST_TOKEN",
             client.authorizeDownloadUrl(queued),
         )
+        val elsewhere = "https://plex.example.net/library/parts/7/1700000000/file.mkv?download=1"
+        assertEquals(elsewhere, client.authorizeDownloadUrl(elsewhere))
         client.close()
     }
 
@@ -356,7 +339,7 @@ class PlexClientHttpContractTest {
             events = clientEvents,
         )
 
-        assertEquals(TEST_SERVER_ID, client.getMachineIdentifier())
+        assertEquals(200, client.getWithFailover("/").statusCode)
         assertEquals(
             listOf(
                 "application:plex.example.com",
@@ -393,7 +376,7 @@ class PlexClientHttpContractTest {
             events = clientEvents,
         )
 
-        assertNull(client.getMachineIdentifier())
+        assertFailsWith<MediaServerHttpException> { client.getWithFailover("/") }
         assertEquals(listOf("application:plex.example.com", "probe:plex.example.com", "probe:unreachable.example.com"), events)
         assertEquals(1, clientEvents.exhausted)
         assertEquals("https://plex.example.com", client.config.baseUrl)
@@ -405,7 +388,7 @@ class PlexClientHttpContractTest {
         val clientEvents = RecordingPlexClientEvents()
         val client = testPlexClient({ jsonResponse("""{"errors":[{"code":1001,"message":"User could not be authenticated"}]}""", status = 401) }, store, events = clientEvents)
 
-        assertNull(client.getMachineIdentifier())
+        assertFailsWith<MediaServerHttpException> { client.getWithFailover("/") }
         assertEquals(1, clientEvents.refused)
         assertEquals(0, clientEvents.exhausted)
         client.close()

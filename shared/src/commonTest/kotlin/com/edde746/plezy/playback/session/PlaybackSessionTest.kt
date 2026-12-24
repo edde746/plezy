@@ -34,6 +34,7 @@ import com.edde746.plezy.model.SubtitlePlaybackMode
 import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.queue.maestroEpisodes
 import com.edde746.plezy.playback.queue.maestroServer
+import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.playback.source.FakeDownloads
 import com.edde746.plezy.playback.tracks.TrackType
 import com.edde746.plezy.plex.PlexClientEnvironment
@@ -41,10 +42,12 @@ import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.settings.ScopedPlayerPrefs
 import com.edde746.plezy.settings.json.MediaVersionPreferences
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.EngineError
+import dev.edde746.mpv.engine.Chapter
 import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.TrackKind
@@ -504,6 +507,178 @@ class PlaybackSessionTest {
             idle()
             assertEquals("https://srv/m1/part0", engine.loads.last().url)
             assertEquals(600.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekIntoAnotherPartWhileASwitchResolvesKeepsTheSwitchAndPlays() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            runCurrent()
+            session.engine.seek(4200.0, exact = false)
+            gate.complete(Unit)
+            idle()
+            assertEquals(4200.seconds, backend.initializations.last().startPosition)
+            assertEquals(TranscodeQualityPreset.P720_2MBPS, backend.initializations.last().qualityPreset)
+            assertEquals("https://srv/m1/part1", engine.loads.last().url)
+            assertEquals(1200.0, engine.loads.last().startSeconds)
+            assertEquals(false, engine.pauses.last(), "playing before, playing after")
+        }
+    }
+
+    @Test
+    fun aSeekInsideThePartWhileTheDisplaySwitchesIsWhereItsOneLoadOpens() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            at(60.0)
+            val settled = CompletableDeferred<Unit>()
+            session.beforeOpen = { settled.await() }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.engine.seek(120.0, exact = true)
+            settled.complete(Unit)
+            idle()
+            assertEquals(2, engine.loads.size, "the switch loads once")
+            assertEquals(120.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekIntoAnotherPartWhileTheDisplaySwitchesLoadsOnlyThatPart() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            at(60.0)
+            val settled = CompletableDeferred<Unit>()
+            session.beforeOpen = { settled.await() }
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.engine.seek(4200.0, exact = true)
+            settled.complete(Unit)
+            idle()
+            assertEquals(listOf("https://srv/m1/part0", "https://srv/m1/part1"), engine.loads.map { it.url })
+            assertEquals(1200.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekWhileAVersionInPartsResolvesOpensThePartHoldingIt() = runTest {
+        with(rig()) {
+            stackParts()
+            val stacked = backend.initialize
+            backend.initialize = { if (it.selectedMediaIndex == 1) stacked(it) else SessionBackend.streamOf(it) }
+            play(movie(durationMs = 5_400_000))
+            open(5400.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectVersion(1)
+            runCurrent()
+            session.engine.seek(600.0, exact = true)
+            session.engine.seek(4200.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals(listOf("https://srv/m1/v1080", "https://srv/m1/part1"), engine.loads.map { it.url })
+            assertEquals(1200.0, engine.loads.last().startSeconds)
+            open(2400.0)
+
+            val back = CompletableDeferred<Unit>()
+            backend.initializationGate = back
+            session.selectVersion(0)
+            runCurrent()
+            session.engine.seek(30.0, exact = true)
+            back.complete(Unit)
+            idle()
+            assertEquals("https://srv/m1/v1080", engine.loads.last().url)
+            assertEquals(30.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekInsideThePartKeepsTheAudioPickedWhileItResolves() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000)) { it.copy(qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+            open(3000.0)
+            at(60.0)
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectSourceTrack(TrackKind.AUDIO, 2)
+            runCurrent()
+            session.engine.seek(120.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals(2, backend.initializations.last().selectedAudioStreamId)
+            assertEquals(120.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
+    fun aSeekIntoAnotherPartWhileTheNextEpisodeResolvesLeavesTheNextEpisodeComing() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            stackParts()
+            val stacked = backend.initialize
+            backend.initialize = { if (it.metadata.id == "e1") stacked(it) else SessionBackend.streamOf(it) }
+            val first = episode("e1", 1, durationMs = 5_400_000)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(3000.0)
+            at(60.0)
+            idle()
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.playNextEpisode()
+            runCurrent()
+            session.engine.seek(4200.0, exact = true)
+            gate.complete(Unit)
+            idle()
+            assertEquals("https://srv/e2/v1080", engine.loads.last().url)
+        }
+    }
+
+    @Test
+    fun theCreditsOfAPartBeforeTheLastDontFinishTheItem() = runTest {
+        with(rig()) {
+            stackParts()
+            backend.extrasFail = true
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            engine.report { it.copy(chapters = listOf(Chapter("Story", 0.0), Chapter("Credits", 2900.0))) }
+            at(2910.0)
+            idle()
+            assertFalse(session.finishesIfClosed())
+            session.close()
+            idle()
+            assertEquals(2_910_000L, backend.reports.last { it.kind == ReportKind.STOPPED }.positionMs)
+        }
+    }
+
+    @Test
+    fun theLastPartsCreditsFinishTheItemWhereTheyStartInIt() = runTest {
+        with(rig()) {
+            stackParts()
+            backend.extrasFail = true
+            play(movie(durationMs = 5_400_000, viewOffsetMs = 3_100_000))
+            open(2400.0)
+            engine.report { it.copy(chapters = listOf(Chapter("Story", 0.0), Chapter("Credits", 1500.0))) }
+            at(1490.0)
+            idle()
+            assertFalse(session.finishesIfClosed())
+            at(1510.0)
+            idle()
+            assertTrue(session.finishesIfClosed())
+            session.close()
+            idle()
+            assertEquals(5_400_000L, backend.reports.last { it.kind == ReportKind.STOPPED }.positionMs)
         }
     }
 
@@ -1054,13 +1229,13 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun closingHandsTheLastStoppedReportToTheVideoRegistry() = runTest {
+    fun aStopWaitsForTheLastStoppedReportOfAClosedPlayer() = runTest {
         with(rig()) {
             play(movie())
             open(600.0)
             backend.reports.clear()
             session.close()
-            val stop = async(start = CoroutineStart.UNDISPATCHED) { videoSessions.shutdownVideo() }
+            val stop = async(start = CoroutineStart.UNDISPATCHED) { videoSessions.awaitRetirements() }
             assertFalse(stop.isCompleted, "a stop waits for the stopped report")
             idle()
             assertTrue(stop.isCompleted)
@@ -1231,6 +1406,17 @@ class PlaybackSessionTest {
             session.close()
             idle()
             assertTrue(preview.disposed)
+        }
+    }
+
+    @Test
+    fun aPlayerWithoutScrubPreviewsNeverAsksForThem() = runTest {
+        with(SessionRig(this, scrubPreviews = false)) {
+            backend.scrubPreviews = { FakeScrubPreview() }
+            play(movie())
+            open(600.0)
+            idle()
+            assertEquals(0, backend.scrubPreviewRequests)
         }
     }
 
@@ -1709,6 +1895,20 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun everyReportCarriesTheStreamsPlaySession() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            backend.initialize = { SessionBackend.streamOf(it).copy(playSessionId = "ps-1") }
+            play(movie(backend = BackendKind.JELLYFIN))
+            open(600.0)
+            elapse(10.seconds)
+            session.close()
+            idle()
+            assertEquals(listOf(ReportKind.STARTED, ReportKind.PROGRESS, ReportKind.STOPPED), backend.reports.map { it.kind }.distinct())
+            assertEquals(setOf<String?>("ps-1"), backend.reports.map { it.playSessionId }.toSet())
+        }
+    }
+
+    @Test
     fun reportsCarryTheTrackSelectionsOnlyWhileTheyAreRemembered() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             backend.initialize = { options -> SessionBackend.streamOf(options).let { r -> r.copy(mediaInfo = r.mediaInfo?.copy(mediaSourceId = "src1")) } }
@@ -1748,6 +1948,25 @@ class PlaybackSessionTest {
             open(1200.0)
             idle()
             assertEquals(TrackKind.AUDIO to 2L, engine.selections.last { it.first == TrackKind.AUDIO }, "the account's German")
+        }
+    }
+
+    @Test
+    fun subtitlesHiddenByTheShortcutAreNotReportedOff() {
+        for (hidden in listOf(true, false)) runTest {
+            with(rig(BackendKind.JELLYFIN)) {
+                engine.fileTracks = EPISODE_1_TRACKS
+                play(movie(backend = BackendKind.JELLYFIN))
+                open(600.0)
+                idle()
+                session.onSubtitlesHidden(true)
+                if (!hidden) session.onSubtitlesHidden(false)
+                session.engine.selectTrack(TrackKind.SUBTITLE, null)
+                idle()
+                session.close()
+                idle()
+                assertEquals(if (hidden) null else -1, backend.reports.last { it.kind == ReportKind.STOPPED }.subtitleStreamIndex, "hidden $hidden")
+            }
         }
     }
 
@@ -1794,6 +2013,28 @@ class PlaybackSessionTest {
             open(600.0)
             idle()
             assertEquals(1.0, engine.state.speed, "the room sets the speed")
+        }
+    }
+
+    @Test
+    fun aSpeedChangedBeforeALateSubtitleArrivesStays() = runTest {
+        val extracted = CompletableDeferred<Unit>()
+        with(extractionRig(extracted)) {
+            try {
+                settings.set(AppSettings.playbackSpeedScope, PlayerSettingScope.OFF)
+                play(movie(backend = BackendKind.JELLYFIN)) { it.copy(qualityPreset = TranscodeQualityPreset.P1080_20MBPS) }
+                open(600.0)
+                idle()
+                session.engine.setSpeed(2.0)
+                session.onSpeedChanged(2.0)
+                elapse(60.seconds)
+                extracted.complete(Unit)
+                idle()
+                assertEquals(1, engine.addedSubtitles.size)
+                assertEquals(2.0, engine.state.speed)
+            } finally {
+                removeSubtitleDirectory()
+            }
         }
     }
 
@@ -1992,7 +2233,6 @@ class PlaybackSessionTest {
                 }
             },
             environment = PlexClientEnvironment(specialsOrdering = { SpecialsOrdering.AIR_DATE }),
-            machineIdentifier = "machine-1",
         )
     }
 

@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "在剧集卡片上显示季和集编号",
     "showSeasonPostersOnTabs": "在选项卡上显示季海报",
     "showSeasonPostersOnTabsDescription": "在每季标签上方显示该季海报",
-    "tvFullCardLayout": "完整电视卡片",
-    "tvFullCardLayoutDescription": "使用仅显示图片的电视卡片，并在图片上叠加演员姓名",
     "visualEffects": "视觉效果",
     "visualEffectsAuto": "自动",
     "visualEffectsAutoDescription": "在性能较低的设备上自动减少效果",
@@ -1432,6 +1430,7 @@
     "addedToWatchlist": "已加入待看列表",
     "removedFromWatchlist": "已从待看列表中移除",
     "watchlistUpdateFailed": "无法更新想看列表",
+    "alreadyOnList": "已在你的列表中",
     "watchlistNoMatch": "无法将此项目与待看列表匹配",
     "watchlistLookupFailed": "无法检查你的想看列表。请检查网络连接后重试。",
     "notInLibrary": "不在你的媒体库中",
@@ -1623,8 +1622,6 @@
     "live": "直播",
     "premiereBadge": "新",
     "endedBadge": "已结束",
-    "durationHours": "${n}小时",
-    "durationMinutes": "${n}分",
     "reloadGuide": "重新加载节目指南",
     "searchGuide": "搜索节目指南",
     "searchHint": "搜索频道和节目",
@@ -2538,8 +2535,7 @@
     "live": {
       "badge": "直播",
       "atEdge": "直播",
-      "behind": "直播 · 落后 ${time}",
-      "goToLive": "回到直播"
+      "behind": "直播 · 落后 ${time}"
     },
     "nextEpisode": "下一集",
     "previousEpisode": "上一集",
@@ -2567,14 +2563,11 @@
     "volume": {
       "title": "音量",
       "level": "${percent}%",
-      "muted": "已静音",
-      "mute": "静音",
-      "unmute": "取消静音"
+      "muted": "已静音"
     },
     "menu": {
       "audio": "音频",
       "subtitles": "字幕",
-      "moreSubtitles": "更多字幕",
       "reset": "重置",
       "subtitleDelayEarlier": "字幕延迟：提前",
       "subtitleDelayLater": "字幕延迟：推迟",
@@ -2592,7 +2585,6 @@
       "second": "第二字幕",
       "showAsSecond": "显示为第二字幕",
       "removeSecond": "移除第二字幕",
-      "otherLanguage": "其他",
       "mono": "单声道",
       "stereo": "立体声",
       "channels": {
@@ -2793,18 +2785,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "返回",
-    "retry": "重试",
-    "close": "关闭",
     "dismiss": "忽略",
     "qrFailed": "此链接无法显示为二维码。",
     "player": {
       "close": "关闭播放器",
-      "fullscreen": "全屏",
-      "exitFullscreen": "退出全屏",
       "rewind": "倒回",
-      "fastForward": "快进",
-      "pictureInPicture": "画中画"
+      "fastForward": "快进"
     },
     "menu": {
       "playback": "播放",

@@ -10,20 +10,8 @@ import XCTest
 /// the Mac underlines a link under the pointer); a library's and Search's list rows (the metadata line, Search's
 /// source line); the hub headers' "N results" over the fake Seerr's Explore shelves and a catalog detail's stats.
 final class CardsBrowseTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac runs reach the test servers through loopback tunnels: the local network needs a prompt answered.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://\(host):28096" : value
-    }
-
     private func launch(_ destination: String, settings: [String] = [], extra: [String] = []) {
-        launchDev(settings: settings, arguments: ["--dev-server", Self.server, "--dev-open", destination] + extra)
+        launchDev(settings: settings, arguments: ["--dev-server", Self.testServer, "--dev-open", destination] + extra)
     }
 
     // MARK: - Cards
@@ -35,13 +23,10 @@ final class CardsBrowseTests: PlezyUITestCase {
         restoreContinueWatching()
         launch("home")
         var card = episodeCard()
-        // Lets the cards' artwork load before the shot; nothing signals it.
-        sleep(3)
-        shot("home cards")
+        shot("home cards", settled: true)
         #if os(macOS)
         point(at: card, line: .title).hover()
-        sleep(1)
-        shot("title link under the pointer", of: card)
+        shot("title link under the pointer", of: card, settled: true)
         #endif
         press(point(at: card, line: .caption))
         requireShowAtSeason1("the caption's S1")
@@ -75,14 +60,10 @@ final class CardsBrowseTests: PlezyUITestCase {
         type("Maestro")
         let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
         if !result.exists(within: 30) { fail("typing Maestro lists no result") }
-        // Lets the results' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("search list rows")
+        shot("search list rows", settled: true)
         #if !os(tvOS)
         scrollDown()
-        // Lets the scroll settle and the artwork load before the shot.
-        sleep(2)
-        shot("search list rows further")
+        shot("search list rows further", settled: true)
         #endif
     }
 
@@ -97,9 +78,7 @@ final class CardsBrowseTests: PlezyUITestCase {
         if !app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.'")).firstMatch.exists(within: 30) {
             fail("the list's rows")
         }
-        // Lets the rows' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("library list rows")
+        shot("library list rows", settled: true)
     }
 
     // MARK: - Hub headers
@@ -107,15 +86,15 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// Explore over the fake Seerr: the shelves' headers count their results (not on Apple TV's rail), and a catalog
     /// detail's stats line shows its rating and votes but not the availability that Request shows in its place.
     func testExploreHeadersAndCatalogStats() {
-        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@http://\(Self.host):28099"])
+        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
-        // Lets the shelves' artwork load before the shot; nothing signals it.
-        sleep(4)
-        shot("explore headers")
+        shot("explore headers", settled: true)
         #if !os(tvOS)
-        // The count's text is its label on iPhone and iPad, its value on the Mac.
-        let counted = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS ' results' OR value CONTAINS ' results'")).firstMatch
+        // The count's text is its label on iPhone and iPad, its value on the Mac, whose tree takes minutes to give every
+        // element's value: asked of the counts alone.
+        let counted = app.staticTexts.matching(identifier: "hub.totalResults")
+            .matching(NSPredicate(format: "label CONTAINS ' results' OR value CONTAINS ' results'")).firstMatch
         if !counted.exists(within: 10) { fail("a shelf's header counts its results") }
         let movie = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Maestro Movie'")).firstMatch
@@ -131,9 +110,7 @@ final class CardsBrowseTests: PlezyUITestCase {
         let statsText = "\(stats.label) \(stats.value as? String ?? "")"
         XCTAssertTrue(statsText.contains("votes"), "the stats line shows the votes: \(statsText)")
         XCTAssertFalse(statsText.contains("Available"), "the stats line repeats Request's Available: \(statsText)")
-        // Lets the detail's artwork load before the shot; nothing signals it.
-        sleep(2)
-        shot("catalog detail stat chip")
+        shot("catalog detail stat chip", settled: true)
         #endif
     }
 
@@ -142,7 +119,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// while the second match pass (the full details' wider lookup) refreshes the list, opens the library's detail on
     /// Select, and has focus again once Menu comes back from it.
     func testTvLibraryCopiesTakeAndKeepFocus() {
-        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@http://\(Self.host):28099"])
+        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
         require("hub.explore:seerr:popularMovies", timeout: 60, "the Popular Movies shelf")
         // The focus engine drops presses made before the screen settles its focus.
         sleep(3)
@@ -150,8 +127,12 @@ final class CardsBrowseTests: PlezyUITestCase {
         moveFocus(with: .right, limit: 20, "Right reaches Maestro Movie") { $0.label == "Maestro Movie" }
         XCUIRemote.shared.press(.select)
         require("catalogDetail.screen", timeout: 20, "Maestro Movie's detail")
-        require("catalogDetail.library", timeout: 30, "Maestro Movie's library section")
-        moveFocus(with: .down, limit: 20, "Down reaches a library copy") { $0.identifier.hasPrefix("catalogDetail.copy.") }
+        // The section shows from the start, saying that it checks; its copies come in after.
+        let copies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'catalogDetail.copy.'"))
+        if !copies.firstMatch.exists(within: 30) { fail("Maestro Movie's library section lists no copy") }
+        // No action takes a press (Available), so the page's focus starts on the first copy.
+        let first = copies.firstMatch.identifier
+        if !waitUntil(10, { focusedElement.identifier == first }) { fail("focus starts on \(focusedElement.identifier), not the first copy") }
         let copy = focusedElement.identifier
         shot("library copy focused")
         // The match passes merge into the list while it shows: focus stays on the same copy.
@@ -166,22 +147,6 @@ final class CardsBrowseTests: PlezyUITestCase {
         _ = waitUntil(10) { focusedElement.identifier == copy }
         XCTAssertEqual(focusedElement.identifier, copy, "focus comes back to the copy that opened the detail")
         shot("library copy after back")
-    }
-
-    private var focusedElement: XCUIElement {
-        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-    }
-
-    /// Presses `button` until the focused element matches `found`, at most `limit` times.
-    private func moveFocus(with button: XCUIRemote.Button, limit: Int, _ what: String, found: (XCUIElement) -> Bool) {
-        for _ in 0..<limit {
-            if focusedElement.exists, found(focusedElement) { return }
-            XCUIRemote.shared.press(button)
-            // Paces the presses so the focus engine doesn't coalesce them.
-            usleep(600_000)
-        }
-        if focusedElement.exists, found(focusedElement) { return }
-        fail("\(what): focus is on \(focusedElement.exists ? focusedElement.identifier : "nothing")")
     }
     #endif
 
@@ -253,7 +218,7 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// Puts the test server's two Continue Watching items back as its seed leaves them (Maestro Episode 2 at 70 s,
     /// Resume Movie at 90 s, in progress): other runs play or mark them watched, and the episode card needs both.
     private func restoreContinueWatching() {
-        let base = "http://\(Self.host):28096"
+        let base = Self.testJellyfin
         let client = "MediaBrowser Client=\"Plezy UI tests\", Device=\"ui-tests\", DeviceId=\"plezy-ui-tests\", Version=\"1\""
         guard let auth = jellyfin("POST", "\(base)/Users/AuthenticateByName", client: client, token: nil,
                                   body: ["Username": "maestro", "Pw": "maestro"]),

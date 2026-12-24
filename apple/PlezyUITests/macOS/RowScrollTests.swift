@@ -13,19 +13,14 @@ import XCTest
 ///   own.
 final class RowScrollTests: PlezyUITestCase {
     func testRowsKeepTheirCardsWithScrollBarsAlwaysShown() throws {
-        let server = try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
+        let server = Self.testServer
         launchDev(arguments: ["--dev-server", server, "-AppleShowScrollBars", "Always"])
         require("home.screen", timeout: 60, "Home")
         let hubs = app.descendants(matching: .any).matching(NSPredicate(
             format: "identifier BEGINSWITH 'hub.' AND NOT (identifier ENDSWITH '.viewAll') AND NOT (identifier ENDSWITH '.totalResults')"
         ))
         if !hubs.firstMatch.exists(within: 60) { fail("Home shows no row") }
-        // Home's rows settle as the rest of its content comes.
-        sleep(5)
-        shot("home with scroll bars always shown")
+        shot("home with scroll bars always shown", settled: true)
         let window = app.windows.firstMatch.frame
         let isCard = NSPredicate(format: "identifier BEGINSWITH 'card.'")
         let rows = hubs.allElementsBoundByIndex.filter { window.contains(CGPoint(x: $0.frame.midX, y: $0.frame.minY + 1)) }
@@ -136,10 +131,7 @@ final class RowScrollTests: PlezyUITestCase {
     /// Home's row with the most cards but Continue Watching (whose cards play), and its first card, the page scrolled
     /// until the card is wholly in the window. The row must reach past the window.
     private func homeRow() throws -> (XCUIElement, XCUIElement) {
-        let server = try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
+        let server = Self.testServer
         launchDev(arguments: ["--dev-server", server])
         require("home.screen", timeout: 60, "Home")
         let hubs = app.descendants(matching: .any).matching(NSPredicate(

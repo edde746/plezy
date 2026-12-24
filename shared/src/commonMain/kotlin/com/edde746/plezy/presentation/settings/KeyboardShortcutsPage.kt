@@ -98,8 +98,8 @@ class KeyboardShortcutsPage internal constructor(
 
     /** The recorder dialog for [actionId], from its shortcut now. */
     fun recorder(actionId: String): ShortcutRecorder {
-        require(ShortcutAction.fromId(actionId) != null) { "No shortcut action $actionId" }
-        return ShortcutRecorder(actionId, hotkeys[actionId], mac, this)
+        val action = ShortcutAction.fromId(actionId) ?: throw IllegalArgumentException("No shortcut action $actionId")
+        return ShortcutRecorder(action, hotkeys[actionId], mac, this)
     }
 
     fun resetAll() {

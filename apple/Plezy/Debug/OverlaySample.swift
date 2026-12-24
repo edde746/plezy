@@ -18,7 +18,7 @@ struct OverlaySample: ViewModifier {
         if let kind = Self.kind {
             content
                 .appSheet(isPresented: $sheet, id: "sample.sheet", size: .panel) {
-                    SheetPage(title: "Audio", close: SheetAction(title: T.shared.nav.close, id: "sample.sheet.close") { sheet = false }) {
+                    SheetPage(title: "Audio", close: SheetAction(title: T.shared.common.close, id: "sample.sheet.close") { sheet = false }) {
                         List {
                             ForEach(Array(Self.tracks.enumerated()), id: \.offset) { index, track in
                                 Button(track) { sheet = false }

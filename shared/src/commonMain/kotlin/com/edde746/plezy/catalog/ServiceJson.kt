@@ -8,13 +8,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
-import kotlinx.serialization.json.put
 
 /*
  * Lenient readers for tracker answers: services disagree on whether an id is a number or
@@ -52,14 +49,6 @@ internal val JsonElement?.flexibleBool: Boolean
         return p.booleanOrNull ?: (p.content == "1" || p.content.equals("true", ignoreCase = true))
     }
 
-internal fun JsonObjectBuilder.putIfNotNull(key: String, value: String?) {
-    if (value != null) put(key, value)
-}
-
-internal fun JsonObjectBuilder.putIfNotNull(key: String, value: Number?) {
-    if (value != null) put(key, value)
-}
-
 /**
  * The body of a tracker's answer to [service]'s catalog call as JSON.
  *
@@ -77,3 +66,12 @@ internal fun ApiResponse.bodyObject(service: TrackerService): JsonObject =
 
 /** The fields of an answer's body; none when it isn't a JSON object. */
 internal val ApiResponse.fields: JsonObject get() = json as? JsonObject ?: JsonObject(emptyMap())
+
+/**
+ * Fails a watchlist add whose answer says [service] doesn't know the title: a `not_found` group listing it (Trakt,
+ * Simkl) or counting it (MDBList).
+ */
+internal fun ApiResponse.requireFound(service: TrackerService) {
+    val missing = fields["not_found"].obj?.values.orEmpty().any { !it.arr.isNullOrEmpty() || (it.flexibleLong ?: 0) > 0 }
+    if (missing) throw TrackerException.Unsupported(service, "watchlist add of a title ${service.id} doesn't know")
+}

@@ -14,11 +14,14 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.model.ArtistDiscographyGroup
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.DiscographyGroupKind
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPlaylist
+import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.music.MusicPlayback
 import com.edde746.plezy.music.MusicState
 import com.edde746.plezy.presentation.downloads.DownloadButtonIcon
@@ -112,15 +115,20 @@ class MusicPlaylistFocusTest {
         val TRACKS = (1..3).map { MediaItem(id = "t$it", backend = BackendKind.JELLYFIN, kind = MediaKind.TRACK, title = "Track $it", serverId = SERVER, index = it) }
 
         /**
-         * The music screens over a server holding one editable audio playlist of [tracks]; it accepts every move,
-         * telling [moved] the track and its new index.
+         * The music screens over a server holding one editable audio playlist of [tracks], every item it is asked for
+         * being an album of them, of an artist with [albums]; it accepts every move, telling [moved] the track and its
+         * new index.
          */
-        fun musicScreens(tracks: List<MediaItem> = TRACKS, moved: (MediaItem, Int) -> Unit = { _, _ -> }): MusicScreens {
+        fun musicScreens(tracks: List<MediaItem> = TRACKS, albums: List<MediaItem> = emptyList(), moved: (MediaItem, Int) -> Unit = { _, _ -> }): MusicScreens {
             val server = proxy<MediaBackend> { name, args ->
                 when (name) {
                     "fetchPlaylistMetadata" -> MediaPlaylist(id = PLAYLIST, backend = BackendKind.JELLYFIN, title = "Plezy Mix", playlistType = "audio")
                     "fetchPlaylistPage" -> LibraryPage(tracks, totalCount = tracks.size)
                     "movePlaylistItem" -> true.also { moved(args!![1] as MediaItem, args[2] as Int) }
+                    "fetchItem" -> MediaItem(id = args!![0] as String, backend = BackendKind.JELLYFIN, kind = MediaKind.ALBUM, title = "Album", serverId = SERVER)
+                    "fetchAlbumTracks" -> tracks
+                    "fetchArtistDiscography" -> listOf(ArtistDiscographyGroup(DiscographyGroupKind.ALBUMS, albums))
+                    "getCapabilities" -> ServerCapabilities()
                     "getServerId" -> SERVER
                     "getBackend" -> BackendKind.JELLYFIN
                     else -> null

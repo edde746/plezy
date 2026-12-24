@@ -105,7 +105,7 @@ SET profile_id = ?, server_id = ?, rating_key = ?, target_type = ?, episode_coun
 WHERE global_key = ?;
 
 updateOptions:
-UPDATE sync_rules SET episode_count = ?, download_filter = ?, enabled = ?, include_specials = ?, media_index = ? WHERE id = ?;
+UPDATE sync_rules SET episode_count = ?, download_filter = ?, enabled = ? WHERE id = ?;
 
 setEnabled:
 UPDATE sync_rules SET enabled = ? WHERE global_key = ?;
@@ -140,9 +140,14 @@ INSERT OR REPLACE INTO sync_rule_downloads(sync_rule_id, profile_id, download_gl
 selectLinkedKeys:
 SELECT download_global_key FROM sync_rule_downloads WHERE sync_rule_id = ? ORDER BY download_global_key;
 
--- One row per rule linking each key: a key listed once is linked to one rule only.
-selectLinksForKeys:
-SELECT download_global_key FROM sync_rule_downloads WHERE profile_id = ? AND download_global_key IN ?;
+-- The keys linked to the rule and to no other rule of the profile.
+selectExclusiveKeys:
+SELECT download_global_key FROM sync_rule_downloads AS link
+WHERE link.sync_rule_id = :ruleId AND NOT EXISTS (
+    SELECT 1 FROM sync_rule_downloads AS other
+    WHERE other.profile_id = :profileId AND other.download_global_key = link.download_global_key AND other.sync_rule_id != :ruleId
+)
+ORDER BY download_global_key;
 
 -- The profile's queued, downloading, paused or completed downloads on the server whose parent is the item.
 selectOwnedKeysUnderParent:

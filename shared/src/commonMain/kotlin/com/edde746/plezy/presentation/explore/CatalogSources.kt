@@ -73,8 +73,8 @@ data class CatalogSourcesState(
  *
  * @param trackerBindings the active profile's connected tracker accounts.
  * @param seerrClient the active profile's Seerr client; null while Seerr is not connected.
- * @param plexSession the active profile's Plex Discover session (its Home user's token, else the account token, with
- *   the account's client identifier); null or unusable when the profile has no Plex identity.
+ * @param plexSession the active profile's Plex Discover session (its Home user's own token, or the account's for
+ *   a profile on the account itself or as its owner, with the client identifier); null or unusable when the profile has neither.
  * @param isTv whether this is a TV build: its Plex source asks for hub artwork variants for the spotlight.
  * @param trackerSource builds a tracker's source around its account's binding.
  * @param plexSource builds the Plex source; the second argument is `includeImageVariants`.
@@ -137,7 +137,7 @@ class CatalogSources internal constructor(
 
     /**
      * The watchlist sources each library item can go on, resolved once per session from the connected sources and
-     * forgotten on every rebind. Catalog-card menus mutate through it too, so they share its in-flight guard.
+     * forgotten on every rebind.
      */
     val watchlistCandidates = LibraryWatchlistCandidates { mutableState.value.connected }
 

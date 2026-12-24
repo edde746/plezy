@@ -26,6 +26,10 @@ import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.music.MusicPlayContext
+import com.edde746.plezy.music.MusicPlayContextKind
+import com.edde746.plezy.music.MusicPlaybackStatus
+import com.edde746.plezy.music.track
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.browse.MenuMessage
 import com.edde746.plezy.presentation.browse.UNWATCH
@@ -37,6 +41,8 @@ import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
+import com.edde746.plezy.profiles.profileUserScope
+import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.seerr.session
 import com.edde746.plezy.servers.MultiServerManager
@@ -47,6 +53,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -64,6 +71,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 class AppServersTest {
     private val server = JellyfinTestServer(
@@ -129,6 +137,47 @@ class AppServersTest {
         app.graph.setWindowVisible(true)
         runCurrent()
         assertTrue(viewFetches() > before, "a window hidden for 10 minutes reloads")
+        app.close()
+    }
+
+    @Test
+    fun anOfflineServerIsLeftAloneInTheBackgroundAndAskedAtOnceOnTheReturn() = runTest {
+        val app = appWithJellyfin(frontAfterStart = true)
+        server.handler = { FakeResponse(500) }
+        app.servers.manager.checkServerHealth()
+        assertFalse(app.servers.manager.isServerOnline(ServerId("machine-1")))
+        fun probes() = server.requests.count { it.path == "/Users/user-1" || it.path == "/Users/Me" }
+
+        app.graph.setForeground(false)
+        advanceTimeBy(1.minutes)
+        val before = probes()
+        advanceTimeBy(30.minutes)
+        assertEquals(before, probes())
+
+        app.graph.setForeground(true)
+        runCurrent()
+        assertTrue(probes() > before)
+        app.close()
+    }
+
+    @Test
+    fun aTrackParkedOnAFailureDoesNotKeepItsServerCheckedInTheBackgroundButAPlaybackDoes() = runTest {
+        val app = appWithJellyfin(frontAfterStart = true)
+        server.handler = { FakeResponse(500) }
+        app.servers.manager.checkServerHealth()
+        app.music.playFromList(listOf(track("t1", serverId = "machine-1")), null, MusicPlayContext("Album", MusicPlayContextKind.ALBUM), false)
+        app.music.state.first { it.status == MusicPlaybackStatus.ERROR }
+        fun probes() = server.requests.count { it.path == "/Users/user-1" || it.path == "/Users/Me" }
+
+        app.graph.setForeground(false)
+        advanceTimeBy(1.minutes)
+        val parked = probes()
+        advanceTimeBy(30.minutes)
+        assertEquals(parked, probes())
+
+        app.play(PlayRequest.Item(ServerId("machine-1"), "movie-1"))
+        advanceTimeBy(1.minutes)
+        assertTrue(probes() > parked)
         app.close()
     }
 
@@ -426,8 +475,10 @@ class AppServersTest {
             NothingDownloaded,
             isOffline = { false },
             plexCatalog = { plex },
-            stopPlayback = {},
+            beforeSwitch = {},
             screensFor = {},
+            entered = { true },
+            enteredChanges = emptyFlow<Unit>(),
             launch = { link, resolver -> resolved.complete(resolver.resolve(link as DeepLink.Play)) },
             externalPlayerReturn = {},
         )
@@ -564,6 +615,29 @@ class AppServersTest {
 
         val stop = assertNotNull(server.requests.lastOrNull { it.path == "/Sessions/Playing/Stopped" }, "${server.requests.map { it.path }}")
         assertTrue("\"PositionTicks\":6000000000" in stop.body, stop.body)
+        app.close()
+    }
+
+    /** Importing a settings file: the open Browse tab takes the library choices it brought. */
+    @Test
+    fun anImportedLibrarySortShowsInTheOpenBrowseTab() = runTest {
+        val app = appWithJellyfin()
+        val prefs = app.graph.data.libraryPrefs
+        val movies = app.servers.libraries.libraries.single().globalKey
+        prefs.setSort(movies, "addedAt", descending = true)
+        val file = app.graph.data.settingsBackup.export(profileUserScope("profile-1"), "1.0", "linux", Instant.fromEpochMilliseconds(0))
+        prefs.setSort(movies, "productionYear")
+        app.navigator.select(TopLevelDestination.LIBRARIES)
+        val libraries = assertNotNull(app.libraries())
+        libraries.state.first { it.selected != null }
+        val browse = assertNotNull(libraries.browse())
+        browse.state.first { it.sort?.key == "productionYear" }
+        runCurrent()
+
+        app.settings.page(SettingsPageId.HUB).imported(file)
+        advanceTimeBy(1.minutes)
+
+        assertEquals("addedAt" to true, browse.state.value.sort?.key to browse.state.value.sortDescending)
         app.close()
     }
 

@@ -34,16 +34,11 @@ class EarlierReleasePrefs(
 
     operator fun get(key: String): EarlierReleasePrefValue? = values[key]
 
-    /** The value at [key] if it is a bool; null if it is absent or another type. Likewise for the other getters. */
+    /** The value at [key] if it is a bool; null if it is absent or another type. */
     fun bool(key: String): Boolean? = (values[key] as? EarlierReleasePrefValue.BoolValue)?.value
 
-    fun long(key: String): Long? = (values[key] as? EarlierReleasePrefValue.LongValue)?.value
-
-    fun double(key: String): Double? = (values[key] as? EarlierReleasePrefValue.DoubleValue)?.value
-
+    /** [bool] for a string. */
     fun string(key: String): String? = (values[key] as? EarlierReleasePrefValue.StringValue)?.value
-
-    fun stringList(key: String): List<String>? = (values[key] as? EarlierReleasePrefValue.StringListValue)?.value
 
     /** The string at `flutter.<key>` in [legacyStore]; null if it is absent or another type. */
     fun legacyString(key: String): String? = (legacyStore[key] as? EarlierReleasePrefValue.StringValue)?.value

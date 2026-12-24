@@ -76,12 +76,25 @@ class AccountPreferencesPageTest {
     }
 
     @Test
-    fun aLocalProfilesRowWithoutATokenUsesTheOwnersAndTheAccountsActiveUser() {
-        val account = parent.copy(activeProfile = PlexHomeUser(id = 1, uuid = "owner-user", title = "Owner"))
-        val row = ProfileConnection(profileId = local.id, connectionId = parent.id, userIdentifier = "owner-user")
-        val resolved = resolveAccountPreferenceAccounts(local, listOf(row), listOf(account)).accounts.single()
-        assertEquals("owner-token", resolved.plexToken)
-        assertEquals(AccountRef.plex("parent", "owner-user"), resolved.target.ref)
+    fun `a local profile that borrowed a Home user edits nothing without the token of that user`() {
+        val account = parent.copy(id = "plex.owner-user", activeProfile = PlexHomeUser(id = 1, uuid = "owner-user", title = "Owner"))
+        for (token in listOf(null, "")) {
+            val row = ProfileConnection(local.id, account.id, token, "home-user", isDefault = true)
+            val resolution = resolveAccountPreferenceAccounts(local, listOf(row), listOf(account))
+            assertEquals(emptyList(), resolution.accounts.map { it.plexToken })
+            assertNull(resolution.playbackRef)
+        }
+    }
+
+    @Test
+    fun `a local profile on the account itself or as its owner uses the token of the account`() {
+        val account = parent.copy(id = "plex.owner-user", activeProfile = PlexHomeUser(id = 1, uuid = "owner-user", title = "Owner"))
+        for (user in listOf("", "owner-user")) {
+            val row = ProfileConnection(local.id, account.id, userIdentifier = user)
+            val resolved = resolveAccountPreferenceAccounts(local, listOf(row), listOf(account)).accounts.single()
+            assertEquals("owner-token", resolved.plexToken)
+            assertEquals(AccountRef.plex(account.id, "owner-user"), resolved.target.ref)
+        }
     }
 
     @Test

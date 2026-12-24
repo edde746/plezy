@@ -29,7 +29,7 @@ class CatalogLabelsTest {
         assertNull(CatalogAvailability.UNAVAILABLE.label(is4k = false))
 
         for (state in listOf(CatalogRequestState.PENDING, CatalogRequestState.APPROVED, CatalogRequestState.PROCESSING)) {
-            assertEquals("4K requested", state.label(is4k = true), state.id)
+            assertEquals("4K requested", state.label(is4k = true), state.name)
         }
         assertEquals("Declined", CatalogRequestState.DECLINED.label(is4k = true))
         assertEquals("Pending approval", CatalogRequestState.PENDING.label(is4k = false))

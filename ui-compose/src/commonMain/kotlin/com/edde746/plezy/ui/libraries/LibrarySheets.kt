@@ -59,7 +59,6 @@ import com.edde746.plezy.model.LibraryFilterOperator
 import com.edde746.plezy.model.MediaFilter
 import com.edde746.plezy.model.MediaFilterValue
 import com.edde746.plezy.presentation.libraries.BrowseUiState
-import com.edde746.plezy.presentation.libraries.LibrariesScreenStore
 import com.edde746.plezy.presentation.libraries.LibrariesUiState
 import com.edde746.plezy.presentation.libraries.LibraryBrowseStore
 import com.edde746.plezy.presentation.libraries.LibraryListEntry
@@ -111,19 +110,6 @@ import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
-
-/** One of Browse's options as a sheet: the filters on TV and on phones (from Sort & Filter). */
-sealed interface LibrarySheet {
-    data object Filters : LibrarySheet
-}
-
-@Composable
-internal fun LibrarySheets(sheet: LibrarySheet, store: LibrariesScreenStore, onDismiss: () -> Unit) {
-    val browse = store.browse() ?: return onDismiss()
-    when (sheet) {
-        LibrarySheet.Filters -> BrowseOptionsSheet(browse, onDismiss = onDismiss)
-    }
-}
 
 /**
  * The library chip, first in the filter row: the selected library's name with its kind's icon where [icon]. It opens the
@@ -186,7 +172,7 @@ internal fun LibraryPicker(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BrowseOptionsSheet(browse: LibraryBrowseStore, onDismiss: () -> Unit) {
+internal fun BrowseOptionsSheet(browse: LibraryBrowseStore, onDismiss: () -> Unit) {
     val state by browse.state.collectAsState()
     var staged by remember { mutableStateOf(state.selectedFilters) }
     var field by remember { mutableStateOf<MediaFilter?>(null) }

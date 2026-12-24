@@ -54,7 +54,7 @@ internal class TestDesktop(directory: String, folderPicker: FolderPicker = NoFol
 
     override fun setClipboardText(text: String, sensitive: Boolean) = Unit
 
-    override fun deviceFeatures() = DeviceFeatures(hardwareDecoding = false, hdr = false, matchFrameRate = false, audioPassthrough = false)
+    override fun deviceFeatures() = DeviceFeatures(hdr = false, audioPassthrough = false)
 
     override fun bundledTexts(folder: String): List<BundledText> = emptyList()
 
@@ -92,7 +92,7 @@ internal class TestDesktop(directory: String, folderPicker: FolderPicker = NoFol
     }
 }
 
-private object NoFolderPicker : FolderPicker {
+internal object NoFolderPicker : FolderPicker {
     override val available = false
 
     override suspend fun pick(title: String): PickedFolder? = null

@@ -94,7 +94,7 @@ internal class TestReport(private val context: Context) {
                 "sdk" to Build.VERSION.SDK_INT,
                 "soc" to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else null,
                 "television" to isTelevision(context),
-                "deviceFeatures" to mapOf("hdr" to features.hdr, "matchFrameRate" to features.matchFrameRate, "audioPassthrough" to features.audioPassthrough),
+                "deviceFeatures" to mapOf("hdr" to features.hdr, "audioPassthrough" to features.audioPassthrough),
                 "passthroughCodecs" to DeviceOutput.passthroughCodecs(context),
                 "display" to mapOf("w" to display.widthPixels, "h" to display.heightPixels, "density" to display.density),
             ),

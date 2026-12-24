@@ -89,6 +89,8 @@ import com.edde746.plezy.ui.components.SheetOption
 import com.edde746.plezy.ui.components.TextFieldDialog
 import com.edde746.plezy.ui.components.TimedToast
 import dev.edde746.focus.OnTextChange
+import com.edde746.plezy.ui.focus.FocusedControl
+import com.edde746.plezy.ui.focus.focusedControl
 import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -99,29 +101,42 @@ import com.edde746.plezy.ui.trackers.WatchlistSheet
 import kotlin.math.roundToInt
 
 /**
- * Where a pointer last pressed in the window, which a desktop item menu and the download choices open at: the pressed
+ * Where the user last acted in the window, which a desktop item menu and the download choices open at: the pressed
  * control's [bounds] when it [anchorsMenus] (a button: the menu opens at it, as a dropdown at its control), else the
- * press's point (a right click's); kept by [trackMenuAnchor] on the app's root, given to the app as [LocalMenuAnchor].
+ * press's point (a right click's); after a key, the bounds of the control with focus. Kept by [trackMenuAnchor] on the
+ * app's root, given to the app as [LocalMenuAnchor].
  */
 class MenuAnchor {
     var bounds by mutableStateOf(Rect.Zero)
 
     /** The element [trackMenuAnchor] keeps it on, whose coordinates [bounds] are in. */
     internal var root: LayoutCoordinates? = null
+
+    /** The control with focus in that element. */
+    internal val focused = FocusedControl()
 }
 
 /** The app's [MenuAnchor]. */
 val LocalMenuAnchor = staticCompositionLocalOf<MenuAnchor?> { null }
 
-/** Keeps [anchor] at each pointer press in this element, without taking the press from anything in it. */
-fun Modifier.trackMenuAnchor(anchor: MenuAnchor): Modifier = onGloballyPositioned { anchor.root = it }.pointerInput(anchor) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type == PointerEventType.Press) event.changes.firstOrNull()?.let { anchor.bounds = Rect(it.position, Size.Zero) }
+/**
+ * Keeps [anchor] at each pointer press in this element, and at the control with focus as a key goes down, without taking
+ * either from anything in it.
+ */
+fun Modifier.trackMenuAnchor(anchor: MenuAnchor): Modifier = onGloballyPositioned { anchor.root = it }
+    .onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown) anchor.focused.rect()?.let { anchor.bounds = it }
+        false
+    }
+    .focusedControl(anchor.focused)
+    .pointerInput(anchor) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press) event.changes.firstOrNull()?.let { anchor.bounds = Rect(it.position, Size.Zero) }
+            }
         }
     }
-}
 
 /** A press on this control anchors the menu it opens ([MenuAnchor]) at its bounds rather than at the press's point. */
 @Composable
@@ -147,16 +162,19 @@ private class Placed {
     var coordinates: LayoutCoordinates? = null
 }
 
-/** Lays this element out over [anchor]'s bounds, so a menu in it opens there. */
-fun Modifier.atMenuAnchor(anchor: MenuAnchor): Modifier = layout { measurable, _ ->
+/**
+ * Lays this element out over [anchor]'s bounds, so a menu in it opens there. It takes its parent's whole width: the
+ * bounds count from the left, and a right-to-left parent would start a narrower element at its right.
+ */
+fun Modifier.atMenuAnchor(anchor: MenuAnchor): Modifier = layout { measurable, constraints ->
     val bounds = anchor.bounds
     val placeable = measurable.measure(Constraints.fixed(bounds.width.roundToInt(), bounds.height.roundToInt()))
-    layout(placeable.width, placeable.height) { placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
+    layout(constraints.maxWidth, placeable.height) { placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt()) }
 }
 
 /**
- * Items' and playlists' menus ([MediaMenu]) over every screen: the menu itself ([SectionedItemMenu]: a dropdown at the
- * pointer's last press on phones, tablets and desktop, a bottom sheet on TV; a divider between its groups; an entry's
+ * Items' and playlists' menus ([MediaMenu]) over every screen: the menu itself ([SectionedItemMenu]: a dropdown at
+ * the [MenuAnchor] on phones, tablets and desktop, a bottom sheet on TV; a divider between its groups; an entry's
  * submenu, Add to… or Play Version, as its page), then its action's question or sheet ([MenuPrompt]: one the action
  * fetches for opens at once, loading) and its message (a toast). Harness names: the menu `menu.<entry id>` (a submenu's
  * `menu.<entry id>.<child id>`), `menu.confirm.<ok|cancel|loading>`, `menu.options.loading`, `menu.option.<i>`,

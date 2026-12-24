@@ -6,19 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.DirectNavigationEventInput
 import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.input.WatchCommand
 import com.edde746.plezy.model.FormFactor
@@ -49,6 +45,9 @@ import com.edde746.plezy.presentation.watch.WatchScreenContent
 import com.edde746.plezy.presentation.watch.WatchToggleUi
 import com.edde746.plezy.presentation.watch.WatchTogetherUiState
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.app.LaunchFocusTest.TestPlatform
+import com.edde746.plezy.ui.app.LocalPlezyPlatform
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.SystemBackHandler
 import dev.edde746.focus.arrowKeyFocus
@@ -280,13 +279,12 @@ internal class RecordingActions : WatchScreenActions {
     }
 }
 
-/** A clipboard of the test's own. */
-@Suppress("DEPRECATION")
-internal class TestClipboard(var text: String? = null) : ClipboardManager {
-    override fun getText(): AnnotatedString? = text?.let(::AnnotatedString)
+/** A platform whose clipboard is the test's own: [text], the last text copied. */
+internal class TestClipboard : TestPlatform(FormFactor.HANDHELD) {
+    var text: String? = null
 
-    override fun setText(annotatedString: AnnotatedString) {
-        text = annotatedString.text
+    override fun setClipboardText(text: String, sensitive: Boolean) {
+        this.text = text
     }
 }
 
@@ -304,7 +302,6 @@ internal class SystemBack {
  * header's back button "header back".
  */
 @OptIn(ExperimentalTestApi::class)
-@Suppress("DEPRECATION")
 internal fun ComposeUiTest.watchScreen(
     formFactor: FormFactor,
     actions: RecordingActions,
@@ -322,19 +319,14 @@ internal fun ComposeUiTest.watchScreen(
 }
 
 /** The app's frame for a watch view: theme, layout, overlay host, the window's back and the app's own back handler. */
-@Suppress("DEPRECATION")
 @Composable
 internal fun WatchFrame(formFactor: FormFactor, back: SystemBack, probe: LayoutProbe?, clipboard: TestClipboard, content: @Composable () -> Unit) {
-    val owner = remember {
-        object : NavigationEventDispatcherOwner {
-            override val navigationEventDispatcher = back.dispatcher
-        }
-    }
+    val owner = remember { backOwner(back.dispatcher) }
     val size = if (formFactor == FormFactor.HANDHELD) DpSize(411.dp, 900.dp) else DpSize(960.dp, 540.dp)
     CompositionLocalProvider(
         LocalNavigationEventDispatcherOwner provides owner,
         LocalLayoutProbe provides probe,
-        LocalClipboardManager provides clipboard,
+        LocalPlezyPlatform provides clipboard,
     ) {
         PlezyTheme {
             Box(Modifier.size(size)) {

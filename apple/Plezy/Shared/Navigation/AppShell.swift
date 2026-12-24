@@ -263,6 +263,10 @@ struct AppShell: View {
                 .verticalBarDisabled()
             }
             .onChange(of: playerShown, initial: true) { _, shown in
+                #if os(iOS)
+                // Here, not in the player's screen, which a playback replacing another makes anew.
+                PlayerOrientation.playerShown(shown)
+                #endif
                 coverWait?.cancel()
                 if shown, Self.sheetUp {
                     coverWait = Task { await showCoverAfterSheets() }
@@ -934,8 +938,8 @@ private struct ShellNotices: ViewModifier {
                 app.notice = nil
                 app.session.noticeShown()
             }
-            .toast(app.linkMessage, id: "app.linkMessage", in: toasts) {
-                if let shown = app.linkMessage { app.session.links.dismissMessage(shown: shown) }
+            .toast(app.linkMessage.state, id: "app.linkMessage", in: toasts) {
+                if let shown = app.linkMessage.state { app.session.links.dismissMessage(shown: shown) }
             }
     }
 }

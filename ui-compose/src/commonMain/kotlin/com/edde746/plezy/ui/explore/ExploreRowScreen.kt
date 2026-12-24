@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.app.AppSession
 import com.edde746.plezy.presentation.explore.ExploreRowBody
-import com.edde746.plezy.presentation.explore.toCatalogCard
 import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
@@ -73,8 +72,8 @@ fun ExploreRowScreen(app: AppSession, route: Route.ExploreRow, modifier: Modifie
                     is ExploreRowBody.Items -> if (body.loading) {
                         LoadingState()
                     } else {
-                        val now = remember(body) { Clock.System.now() }
-                        val cards = remember(body, posterPx) { body.items.mapNotNull { it.toCatalogCard(now, posterPx, 0) } }
+                        val now = remember(state) { Clock.System.now() }
+                        val cards = rememberCatalogCards(body.items, now, posterPx)
                         val dimens = LocalPlezyDimens.current
                         MediaGrid(
                             cards.size,

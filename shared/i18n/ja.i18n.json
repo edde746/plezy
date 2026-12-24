@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "エピソードカードにシーズン番号とエピソード番号を表示します",
     "showSeasonPostersOnTabs": "タブにシーズンポスターを表示",
     "showSeasonPostersOnTabsDescription": "各シーズンのポスターをタブの上に表示します",
-    "tvFullCardLayout": "フルTVカード",
-    "tvFullCardLayoutDescription": "TVカードを画像のみで表示し、出演者名を重ねて表示します",
     "visualEffects": "視覚効果",
     "visualEffectsAuto": "自動",
     "visualEffectsAutoDescription": "低性能なデバイスでは効果を自動的に減らします",
@@ -1432,6 +1430,7 @@
     "addedToWatchlist": "ウォッチリストに追加しました",
     "removedFromWatchlist": "ウォッチリストから削除しました",
     "watchlistUpdateFailed": "ウォッチリストを更新できませんでした",
+    "alreadyOnList": "すでにリストに入っています",
     "watchlistNoMatch": "このアイテムに一致するウォッチリスト項目が見つかりませんでした",
     "watchlistLookupFailed": "ウォッチリストを確認できませんでした。接続を確認して、もう一度お試しください。",
     "notInLibrary": "ライブラリにありません",
@@ -1623,8 +1622,6 @@
     "live": "ライブ",
     "premiereBadge": "新",
     "endedBadge": "終了",
-    "durationHours": "${n}時間",
-    "durationMinutes": "${n}分",
     "reloadGuide": "番組表を再読み込み",
     "searchGuide": "番組表を検索",
     "searchHint": "チャンネル・番組を検索",
@@ -2538,8 +2535,7 @@
     "live": {
       "badge": "ライブ",
       "atEdge": "ライブ",
-      "behind": "ライブ · ${time}遅れ",
-      "goToLive": "ライブに戻る"
+      "behind": "ライブ · ${time}遅れ"
     },
     "nextEpisode": "次のエピソード",
     "previousEpisode": "前のエピソード",
@@ -2567,14 +2563,11 @@
     "volume": {
       "title": "音量",
       "level": "${percent}%",
-      "muted": "ミュート中",
-      "mute": "ミュート",
-      "unmute": "ミュート解除"
+      "muted": "ミュート中"
     },
     "menu": {
       "audio": "音声",
       "subtitles": "字幕",
-      "moreSubtitles": "その他の字幕",
       "reset": "リセット",
       "subtitleDelayEarlier": "字幕の遅延：早める",
       "subtitleDelayLater": "字幕の遅延：遅らせる",
@@ -2592,7 +2585,6 @@
       "second": "2つ目の字幕",
       "showAsSecond": "2つ目の字幕として表示",
       "removeSecond": "2つ目の字幕を解除",
-      "otherLanguage": "その他",
       "mono": "モノラル",
       "stereo": "ステレオ",
       "channels": {
@@ -2793,18 +2785,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "戻る",
-    "retry": "再試行",
-    "close": "閉じる",
     "dismiss": "閉じる",
     "qrFailed": "このリンクはQRコードとして表示できません。",
     "player": {
       "close": "プレーヤーを閉じる",
-      "fullscreen": "フルスクリーン",
-      "exitFullscreen": "フルスクリーンを終了",
       "rewind": "巻き戻し",
-      "fastForward": "早送り",
-      "pictureInPicture": "ピクチャ・イン・ピクチャ"
+      "fastForward": "早送り"
     },
     "menu": {
       "playback": "再生",

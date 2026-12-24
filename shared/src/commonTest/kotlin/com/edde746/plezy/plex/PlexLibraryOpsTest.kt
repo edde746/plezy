@@ -26,8 +26,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PlexLibraryOpsTest {
-    private val machineRoot = """{"MediaContainer":{"machineIdentifier":"machine-1"}}"""
-
     private fun item(id: String, playlistItemId: String? = null) =
         MediaItem(id = id, backend = BackendKind.PLEX, kind = MediaKind.MOVIE, playlistItemId = playlistItemId)
 
@@ -59,7 +57,6 @@ class PlexLibraryOpsTest {
     fun collectionCreationSendsTheWireFormat() = runTest {
         var captured: HttpRequestData? = null
         val client = testPlexClient({ request ->
-            if (request.url.encodedPath == "/") return@testPlexClient jsonResponse(machineRoot)
             captured = request
             jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":" 9 "}]}}""")
         })
@@ -73,7 +70,7 @@ class PlexLibraryOpsTest {
         assertEquals("Faves", request.url.parameters["title"])
         assertEquals("0", request.url.parameters["smart"])
         assertEquals("4", request.url.parameters["sectionId"])
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/metadata/1,2", request.url.parameters["uri"])
+        assertEquals("server://$TEST_SERVER_ID/com.plexapp.plugins.library/library/metadata/1,2", request.url.parameters["uri"])
     }
 
     @Test
@@ -141,15 +138,6 @@ class PlexLibraryOpsTest {
         assertTrue(client.addToCollection("c", emptyList()))
         assertFalse(client.removeFromPlaylist("p", item("item")))
         assertEquals(0, requests)
-    }
-
-    @Test
-    fun buildFolderUriFallsBackToTheServerRootAndThrowsWhenUnknown() = runTest {
-        val client = testPlexClient({ jsonResponse(machineRoot) })
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/sections/1/all", client.buildFolderUri("/library/sections/1/all"))
-
-        val unknown = testPlexClient({ jsonResponse("""{"MediaContainer":{}}""") })
-        assertFailsWith<IllegalStateException> { unknown.buildMetadataUri("1") }
     }
 
     @Test
@@ -238,7 +226,6 @@ class PlexLibraryOpsTest {
     ) = testPlexClient(
         { request ->
             when (request.url.encodedPath) {
-                "/" -> jsonResponse(machineRoot)
                 "/playQueues" -> {
                     posts += request.url.parameters.names().associateWith { request.url.parameters[it] }
                     jsonResponse(queue)
@@ -258,7 +245,7 @@ class PlexLibraryOpsTest {
 
         assertEquals(42, queue?.id)
         val post = posts.single()
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/metadata/ep-12", post["uri"])
+        assertEquals("server://$TEST_SERVER_ID/com.plexapp.plugins.library/library/metadata/ep-12", post["uri"])
         assertEquals("1", post["continuous"])
         assertEquals("video", post["type"])
         assertNull(post["key"])
@@ -271,13 +258,13 @@ class PlexLibraryOpsTest {
         val client = showClient(posts, { ordering }, selecting("ep-1"))
 
         client.createShowPlayQueue("show-1", startingEpisodeKey = "ep-12")
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", posts.last()["uri"])
+        assertEquals("server://$TEST_SERVER_ID/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", posts.last()["uri"])
         assertEquals("0", posts.last()["continuous"])
         assertEquals("/library/metadata/ep-12", posts.last()["key"])
 
         ordering = SpecialsOrdering.RESPECT_SERVER
         client.createShowPlayQueue("show-1", shuffle = 1)
-        assertEquals("server://machine-1/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", posts.last()["uri"])
+        assertEquals("server://$TEST_SERVER_ID/com.plexapp.plugins.library/library/metadata/show-1/allLeaves", posts.last()["uri"])
         assertEquals("1", posts.last()["shuffle"])
     }
 

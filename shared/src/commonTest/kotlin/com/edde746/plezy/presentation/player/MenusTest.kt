@@ -5,7 +5,6 @@ import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.KeyModifiers
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
-import com.edde746.plezy.playback.session.ExternalSubtitle
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.Chapter
 import dev.edde746.mpv.engine.Track
@@ -198,45 +197,6 @@ class MenusTest {
         press(InputKey.A)
         assertEquals(listOf(2L, 3L, 1L), engine.selections.map { it.second })
         assertEquals(listOf(true, false, false), state.audioTracks.map { it.selected })
-    }
-
-    @Test
-    fun moreSubtitlesGoByLanguageAndOneChosenIsAddedAndClosesTheMenu() = playerTest {
-        playing()
-        engineState { it.copy(tracks = tracks) }
-        sessionInfo {
-            it.copy(
-                moreSubtitles = listOf(
-                    ExternalSubtitle("https://subs.example/ja.srt", "ja", "OpenSubtitles"),
-                    ExternalSubtitle("https://subs.example/text.srt", null, "Português"),
-                    ExternalSubtitle("https://subs.example/en2.srt", "en", "OpenSubtitles 2"),
-                    ExternalSubtitle("https://subs.example/en3.srt", "en", "OpenSubtitles 3"),
-                    ExternalSubtitle("https://subs.example/de.srt", "de", "OpenSubtitles"),
-                ),
-            )
-        }
-        // The languages the menu has first, then the others by name; no language code last.
-        assertEquals(
-            listOf(Triple("en", "English", "2"), Triple("de", "German", "1"), Triple("ja", "Japanese", "1"), Triple("", "Other", "1")),
-            state.moreSubtitles.map { Triple(it.key, it.label, it.count) },
-        )
-        assertEquals("5", state.moreSubtitlesCount)
-
-        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLES))
-        dispatch(PlayerCommand.OpenMenu(PlayerMenu.MORE_SUBTITLES))
-        dispatch(PlayerCommand.OpenSubtitleLanguage("en"))
-        assertEquals(PlayerMenu.SUBTITLE_LANGUAGE, state.menu)
-        assertEquals(listOf("OpenSubtitles 2", "OpenSubtitles 3"), state.subtitleLanguage?.subtitles?.map { it.label })
-        dispatch(PlayerCommand.Back)
-        assertEquals(PlayerMenu.MORE_SUBTITLES, state.menu)
-        dispatch(PlayerCommand.Back)
-        assertEquals(PlayerMenu.SUBTITLES, state.menu)
-
-        dispatch(PlayerCommand.OpenMenu(PlayerMenu.MORE_SUBTITLES))
-        dispatch(PlayerCommand.OpenSubtitleLanguage(""))
-        dispatch(state.subtitleLanguage!!.subtitles.single().command)
-        assertEquals(listOf("https://subs.example/text.srt"), session.addedSubtitles)
-        assertNull(state.menu)
     }
 
     @Test

@@ -30,7 +30,6 @@ import com.edde746.plezy.model.MediaPart
 import com.edde746.plezy.model.MediaPlaylist
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.playback.queue.PlayQueueLaunch
 import com.edde746.plezy.playback.queue.PlayQueueResult
 import com.edde746.plezy.playback.session.PlayRequest
@@ -51,22 +50,16 @@ import com.edde746.plezy.profiles.PlexHomeProfile
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
-import com.edde746.plezy.servers.FakeOfflineWatchDownloads
 import com.edde746.plezy.servers.FakeWatchClients
-import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
 import com.edde746.plezy.servers.LibraryRefreshNotifier
 import com.edde746.plezy.servers.LibraryRefreshType
-import com.edde746.plezy.servers.OfflineWatchProvider
-import com.edde746.plezy.servers.OfflineWatchSyncService
-import com.edde746.plezy.servers.RecordingTrackers
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.ToggleOfflineMode
-import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchStateStore
-import com.edde746.plezy.servers.WatchedThresholdSource
+import com.edde746.plezy.servers.watchActions
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -1995,20 +1988,6 @@ class MediaMenuTest {
         currentQuality: (suspend () -> TranscodeQualityPreset)? = null,
     ): MediaMenu {
         val notifier = WatchStateNotifier()
-        val trackers = RecordingTrackers()
-        val sync = OfflineWatchSyncService(
-            InMemoryOfflineWatchQueue(), FakeOfflineWatchDownloads(), clients, notifier, trackers,
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: com.edde746.plezy.backend.MediaBackend): Boolean = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = offlineMode,
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
-        val offlineWatch = OfflineWatchProvider(sync, FakeOfflineWatchDownloads(), notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         val watchState = WatchStateStore(notifier, backgroundScope)
         scope = this
         return MediaMenu(
@@ -2021,7 +2000,7 @@ class MediaMenuTest {
             hasMultipleProfiles = { multipleProfiles },
             fresh = watchState::apply,
             watchStateChanges = watchState.changes,
-            watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope),
+            watchActions = watchActions(notifier, clients, offlineMode),
             deletions = deletions,
             libraryRefresh = refresh,
             removals = removals,

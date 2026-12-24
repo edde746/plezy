@@ -37,13 +37,7 @@ struct PersonScreen: View {
                 onOpen: { card in if let route = model.store.routeFor(cardId: card.id) { app.navigator.navigate(route: route) } },
                 onMenu: { card in
                     if let item = model.store.item(cardId: card.id) {
-                        app.session.mediaActions.menu.open(
-                            item: item,
-                            place: MenuPlace(continueWatching: false, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil),
-                            extras: [],
-                            playTrailer: nil,
-                            onRow: []
-                        )
+                        app.session.mediaActions.menu.open(item: item, place: .anywhere)
                     }
                 },
                 onReach: { model.store.ensureLoaded(index: Int32($0)) },
@@ -118,7 +112,6 @@ struct PersonPageView: View {
                     }
                     PagedGrid(
                         grid: grid(tv), shape: .poster, cells: cells, emptyMessage: T.shared.discover.noContentAvailable,
-                        caption: !(tv && appearance.tvFullCardLayout),
                         onOpen: onOpen,
                         onMenu: onMenu,
                         onReach: onReach,

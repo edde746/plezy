@@ -57,6 +57,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -88,6 +89,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
@@ -277,7 +279,9 @@ private class IgnoreHeldSelectNode :
  * text (an addon's or a person's), which takes its direction from its first letter ([contentDirection]). [leading] (a
  * profile's avatar) takes the icon's place everywhere; [trailing] follows the label (a lock). An entry with [children]
  * is a submenu: picking it shows them in its place, under a row back to the menu it is in (on TV the sheet's title and
- * Back); [onClick] is not called. A [keepsOpen] entry (a switch's) leaves the menu open when picked.
+ * Back); [onClick] is not called. A [keepsOpen] entry (a switch's) leaves the menu open when picked. Not
+ * [enabled], it takes no press. [widthOf]: the labels it can change to while the menu is open; its row holds the size
+ * of the largest.
  */
 @Immutable
 class ItemMenuEntry(
@@ -292,6 +296,8 @@ class ItemMenuEntry(
     val trailing: (@Composable () -> Unit)? = null,
     val children: List<ItemMenuEntry> = emptyList(),
     val keepsOpen: Boolean = false,
+    val enabled: Boolean = true,
+    val widthOf: List<String> = emptyList(),
     val onClick: () -> Unit = {},
 )
 
@@ -420,6 +426,7 @@ fun SectionedItemMenu(
                             detail = entry.detail,
                             contentDetail = entry.contentLabel,
                             leading = entry.leading,
+                            enabled = entry.enabled,
                             badge = entry.submenuMark() ?: entry.trailing,
                         )
                         index++
@@ -464,6 +471,8 @@ fun SectionedItemMenu(
                     detail = entry.detail,
                     contentDetail = entry.contentLabel,
                     leading = entry.leading,
+                    enabled = entry.enabled,
+                    widthOf = entry.widthOf,
                     trailing = entry.submenuMark() ?: entry.trailing,
                 )
                 index++
@@ -784,7 +793,8 @@ private class InSafeArea(
  * wraps rather than losing its end), its [detail] line under it, its [icon] (or [leading]) before it, a check when [selected]
  * (else [trailing] after it);
  * [destructive] in the error colour. A screen reader hears an action, and "selected" on the one in effect; a [choice]
- * (one of a [ChoiceMenu]'s) as a radio button, selected or not. [contentLabel], [contentDetail]: whether [label],
+ * (one of a [ChoiceMenu]'s) as a radio button, selected or not. Not [enabled], it draws at 38 % and takes no press;
+ * [widthOf] as [ItemMenuEntry]'s. [contentLabel], [contentDetail]: whether [label],
  * [detail] is content text (an addon's or a person's), which takes its direction from its first letter
  * ([contentDirection]). Material's touch-sized row (48 dp) on phones and tablets; on the desktop a pointer's row
  * ([DesktopMenuRow] high, its icons 20 dp), with Material's hover, focus and press layers.
@@ -802,9 +812,12 @@ fun PlezyMenuItem(
     contentLabel: Boolean = false,
     contentDetail: Boolean = false,
     leading: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    widthOf: List<String> = emptyList(),
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val text = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface
+    val color = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface
+    val text = if (enabled) color else color.copy(alpha = 0.38f)
     // Over the item's own role: semantics outside the click handling are applied last.
     val item = modifier.semantics {
         if (choice) role = Role.RadioButton
@@ -813,7 +826,7 @@ fun PlezyMenuItem(
     if (LocalWindowLayout.current.formFactor == FormFactor.DESKTOP) {
         Row(
             item
-                .clickable(onClick = onClick)
+                .clickable(enabled = enabled, onClick = onClick)
                 .fillMaxWidth()
                 .sizeIn(minWidth = 112.dp, maxWidth = 280.dp, minHeight = DesktopMenuRow)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -822,27 +835,34 @@ fun PlezyMenuItem(
         ) {
             CompositionLocalProvider(LocalContentColor provides text, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
                 if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(DesktopMenuIcon))
-                Column(Modifier.weight(1f)) { MenuItemText(label, detail, contentLabel, contentDetail) }
+                Column(Modifier.weight(1f)) { MenuItemText(label, detail, contentLabel, contentDetail, widthOf) }
                 if (selected) Icon(PlezyIcons.Check, contentDescription = null, Modifier.size(DesktopMenuIcon)) else trailing?.invoke()
             }
         }
         return
     }
     DropdownMenuItem(
-        text = { Column { MenuItemText(label, detail, contentLabel, contentDetail) } },
+        text = { Column { MenuItemText(label, detail, contentLabel, contentDetail, widthOf) } },
         onClick = onClick,
+        enabled = enabled,
         leadingIcon = leading ?: icon?.let { { Icon(it, contentDescription = null) } },
         trailingIcon = if (selected) ({ Icon(PlezyIcons.Check, contentDescription = null) }) else trailing,
         modifier = item,
-        colors = MenuDefaults.itemColors(textColor = text, leadingIconColor = text, trailingIconColor = text),
+        colors = MenuDefaults.itemColors(
+            textColor = text, leadingIconColor = text, trailingIconColor = text,
+            disabledTextColor = text, disabledLeadingIconColor = text, disabledTrailingIconColor = text,
+        ),
     )
 }
 
-/** A [PlezyMenuItem]'s label and its detail line under it. */
+/** A [PlezyMenuItem]'s label, in the room of the largest of [widthOf], and its detail line under it. */
 @Composable
-private fun MenuItemText(label: String, detail: String?, contentLabel: Boolean, contentDetail: Boolean) {
+private fun MenuItemText(label: String, detail: String?, contentLabel: Boolean, contentDetail: Boolean, widthOf: List<String>) {
     val labelStyle = LocalTextStyle.current
-    Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Box(contentAlignment = Alignment.CenterStart) {
+        Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        widthOf.forEach { Text(it, Modifier.alpha(0f).clearAndSetSemantics {}, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    }
     if (detail != null) {
         val detailStyle = MaterialTheme.typography.bodySmall
         Text(
@@ -873,10 +893,11 @@ internal fun sheetOptionMinHeight(automotive: Boolean, controlHeight: Dp): Dp =
  * which alone shows focus: a row doesn't grow), [icon] (or [leading]) before [label] with its [detail] line, then [badge], and a check
  * when [selected]; [destructive] in the error colour while not focused. A screen reader hears a [choice] as a radio
  * button, selected or not; an action (an item's menu on TV) as a button, "selected" on the one in effect.
- * [onLongClick] is the row's second action ([PlezySurface]'s, named [onLongClickLabel]). [contentLabel],
- * [contentDetail]: whether [label], [detail] is content text (an addon's or a person's), which takes its direction
- * from its first letter ([contentDirection]). On the desktop the row is a pointer's ([DesktopMenuRow] high), as in its
- * dropdowns.
+ * Not [enabled], it draws at 38 %. The [current] one of a list (the chapter playing, which its [leading] marks) is
+ * bold and selected, without the check. [onLongClick] is the row's second action ([PlezySurface]'s, named
+ * [onLongClickLabel]). [contentLabel], [contentDetail]: whether [label], [detail] is content text (an addon's or a
+ * person's), which takes its direction from its first letter ([contentDirection]). On the desktop the row is a
+ * pointer's ([DesktopMenuRow] high), as in its dropdowns.
  */
 @Composable
 fun SheetOption(
@@ -890,12 +911,16 @@ fun SheetOption(
     choice: Boolean = true,
     contentLabel: Boolean = false,
     contentDetail: Boolean = false,
+    enabled: Boolean = true,
+    current: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
     badge: (@Composable () -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val desktop = LocalWindowLayout.current.formFactor == FormFactor.DESKTOP
+    val content = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface
+    val inEffect = selected || current
     PlezySurface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth().heightIn(
@@ -903,8 +928,9 @@ fun SheetOption(
         ),
         shape = MaterialTheme.shapes.medium,
         color = Color.Transparent,
-        contentColor = if (destructive) PlezyColors.Error else MaterialTheme.colorScheme.onSurface,
-        selected = if (choice || selected) selected else null,
+        contentColor = if (enabled) content else content.copy(alpha = 0.38f),
+        enabled = enabled,
+        selected = if (choice || inEffect) inEffect else null,
         role = if (choice) Role.RadioButton else Role.Button,
         onLongClick = onLongClick,
         onLongClickLabel = onLongClickLabel,
@@ -918,7 +944,7 @@ fun SheetOption(
         ) {
             if (leading != null) leading() else if (icon != null) Icon(icon, contentDescription = null, Modifier.size(24.dp))
             Column(Modifier.weight(1f)) {
-                val labelStyle = MaterialTheme.typography.bodyLarge
+                val labelStyle = MaterialTheme.typography.bodyLarge.let { if (current) it.copy(fontWeight = FontWeight.SemiBold) else it }
                 Text(label, style = if (contentLabel) labelStyle.contentDirection() else labelStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (detail != null) {
                     val detailStyle = MaterialTheme.typography.bodySmall
@@ -940,16 +966,15 @@ fun SheetOption(
 /**
  * One option of a [ChoiceMenu]: its [label], a [detail] line (a catalog's addon), and whether it is [selected];
  * [leading] goes before the label (a catalog source's logo), else its [icon]. [heading]: the heading of the group it
- * starts, after a divider (a sort's fields under Sort By, after its directions; empty: the divider alone). [contentLabel], [contentDetail]:
- * whether [label], [detail] is content text (an addon's or a person's), which takes its direction from its first
- * letter ([contentDirection]). [probe]: its harness name, in place of the menu's `<probe>.option.<i>`.
+ * starts, after a divider (a sort's fields under Sort By, after its directions; empty: the divider alone).
+ * [contentDetail]: whether [detail] is content text (an addon's or a person's), which takes its direction from its
+ * first letter ([contentDirection]). [probe]: its harness name, in place of the menu's `<probe>.option.<i>`.
  */
 @Immutable
 class MenuChoice(
     val label: String,
     val selected: Boolean,
     val detail: String? = null,
-    val contentLabel: Boolean = false,
     val contentDetail: Boolean = false,
     val leading: (@Composable () -> Unit)? = null,
     val icon: ImageVector? = null,
@@ -964,9 +989,7 @@ class MenuChoice(
  * through; a focused option already on screen and clear of the fades doesn't scroll it ([StayInViewSpec]), and it opens
  * at its top, scrolled to the selected option only when that is off screen. Fades over its top and bottom while it holds
  * more there ([scrollEdgeFades]), which a focused option is kept clear of. Picking an option calls [onPick] and closes
- * it, unless [closeOnPick] is false (a multi-select filter's options are toggled). Harness names: `[probe].option.<i>`,
- * or the option's own ([MenuChoice.probe]). [contentTitle]: whether [title] is content text (an addon's or a person's),
- * which takes its direction from its first letter ([contentDirection]).
+ * it. Harness names: `[probe].option.<i>`, or the option's own ([MenuChoice.probe]).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -977,21 +1000,19 @@ fun ChoiceMenu(
     choices: List<MenuChoice>,
     onPick: (Int) -> Unit,
     probe: String,
-    closeOnPick: Boolean = true,
-    contentTitle: Boolean = false,
 ) {
     var mounted by remember { mutableStateOf(expanded) }
     if (expanded) mounted = true
     if (!mounted) return
     val pick = { index: Int ->
         onPick(index)
-        if (closeOnPick) onDismiss()
+        onDismiss()
     }
     val lastGroup = choices.indexOfLast { it.heading != null }.coerceAtLeast(0)
     val selectedIndex = (lastGroup until choices.size).firstOrNull { choices[it].selected } ?: choices.indexOfFirst { it.selected }.coerceAtLeast(0)
     if (!menusAnchored()) {
         val initial = remember { FocusRequester() }
-        PlezySheet(onDismiss = onDismiss, title = title, visible = expanded, initialFocus = initial, probe = "$probe.sheet", contentTitle = contentTitle) {
+        PlezySheet(onDismiss = onDismiss, title = title, visible = expanded, initialFocus = initial, probe = "$probe.sheet") {
             val list = rememberLazyListState()
             // The first layout shows the list from its top: the sheet focuses the selected option if it is on screen,
             // else this scrolls to it and focuses it.
@@ -1025,7 +1046,6 @@ fun ChoiceMenu(
                                 selected = choice.selected,
                                 detail = choice.detail,
                                 icon = choice.icon,
-                                contentLabel = choice.contentLabel,
                                 contentDetail = choice.contentDetail,
                                 leading = choice.leading,
                                 modifier = Modifier
@@ -1039,7 +1059,7 @@ fun ChoiceMenu(
         }
         return
     }
-    // A pick that closes the dropdown closes it first and acts once its popup has gone, as an item menu's does
+    // A pick closes the dropdown first and acts once its popup has gone, as an item menu's does
     // ([SectionedItemMenu]).
     val picked = remember { PendingPick() }
     PlezyDropdownMenu(expanded = expanded && !picked.closing, onDismiss = onDismiss) {
@@ -1052,12 +1072,11 @@ fun ChoiceMenu(
             }
             PlezyMenuItem(
                 choice.label,
-                onClick = { if (closeOnPick) picked.close { pick(index) } else onPick(index) },
+                onClick = { picked.close { pick(index) } },
                 selected = choice.selected,
                 choice = true,
                 detail = choice.detail,
                 icon = choice.icon,
-                contentLabel = choice.contentLabel,
                 contentDetail = choice.contentDetail,
                 leading = choice.leading,
                 modifier = Modifier

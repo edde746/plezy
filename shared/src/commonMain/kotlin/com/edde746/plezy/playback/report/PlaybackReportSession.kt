@@ -117,8 +117,9 @@ class PlaybackReportSession(
             true
         }
         State.STARTING -> {
-            // A same-state heartbeat during the start needs no report of its own; a change of state does.
-            if (startSnapshot?.state != snapshot.state) {
+            // A same-state heartbeat during the start needs no report of its own; a change of state does, and so does the
+            // change back from one still waiting.
+            if (startSnapshot?.state != snapshot.state || pendingProgress != null) {
                 setPendingProgress(snapshot).await()
             } else {
                 pump?.await()
@@ -238,6 +239,7 @@ class PlaybackReportSession(
             itemId = itemId,
             position = snapshot.position,
             duration = snapshot.duration,
+            isPaused = snapshot.state == PlaybackReportState.PAUSED,
             playSessionId = playSessionId,
             playMethod = playMethod,
             liveStreamId = liveStreamId,

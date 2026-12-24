@@ -12,16 +12,6 @@ import UIKit
 /// under the bar (the Mac's toolbar), the page and Back holding still as it does and the title showing once, whole and
 /// readable on the bar: the window's toolbar shows none.
 final class DetailHeaderControlsTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     /// A row button and the menu entries it stands for.
     private static let rowEntries: [(button: String, entries: [String])] = [
         ("detail.versions", ["menu.play_version"]),
@@ -45,9 +35,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
             if shown.isEmpty { fail("\(title)'s row shows no button besides Play") }
             tap(require("detail.more", "\(title)'s ⋯"))
             requireMenu("\(title)'s menu")
-            // Lets the menu's opening animation finish before the screenshot.
-            Thread.sleep(forTimeInterval: 1)
-            shot("\(title) more menu")
+            shot("\(title) more menu", settled: true)
             for (button, entries) in shown {
                 for entry in entries where element(entry).exists {
                     fail("\(title)'s ⋯ offers \(entry), which the row shows as \(button)")
@@ -60,12 +48,10 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
     }
 
     func testAlbumMenusAreTheSystemsAndSayPlayed() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-music", "album=Sine Album"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "album=Sine Album"])
         require("music.album", timeout: 60, "the album screen")
         require("music.track.1", timeout: 30, "the album's tracks")
-        // The album's artwork comes over the network before the screenshot; nothing signals it.
-        Thread.sleep(forTimeInterval: 2)
-        shot("album")
+        shot("album", settled: true)
         tap(require("music.album.more", "the album's ⋯"))
         requireMenu("the album's ⋯ opens the system's menu, headed by the album")
         for entry in ["menu.music_play", "menu.music_instant_mix", "menu.download", "menu.delete_download"] where element(entry).exists {
@@ -120,9 +106,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         if !back.exists { return fail("the page has no Back") }
         let title = require("detail.title", "the title")
         let facts = require("detail.facts", "the facts")
-        // The backdrop loaded and settled.
-        Thread.sleep(forTimeInterval: 3)
-        shot("bar and title over bright backdrop")
+        shot("bar and title over bright backdrop", settled: true)
         for (button, name) in [(back, "Back"), (cast, "cast button")] {
             let frame = button.frame
             guard let ratio = contrast(in: frame.insetBy(dx: frame.width * 0.2, dy: frame.height * 0.2), name) else { return }
@@ -165,7 +149,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
 
     /// Opens a music screen (`--dev-open-music <what>`) and waits for its header and rows.
     private func openMusic(_ what: String, screen: String) {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-music", what])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", what])
         require(screen, timeout: 60, "the \(what) screen")
         require("music.header.title", timeout: 30, "\(what)'s title")
         require("music.track.1", timeout: 30, "\(what)'s tracks")
@@ -309,7 +293,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
     /// for seconds), as an account of the test's own: it turns at once, before the server has the mark, and the
     /// server gets it.
     func testWatchedButtonTurnsBeforeTheServerAnswers() throws {
-        let records = try WatchRecords.ownAccount(on: Self.server)
+        let records = try WatchRecords.ownAccount(on: Self.testServer)
         addTeardownBlock { try records.removeAccount() }
         openDetail("Maestro Movie", server: records.server)
         let button = require("detail.watched", timeout: 30, "Maestro Movie's watched button")
@@ -325,7 +309,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
     }
 
     /// Starts on Search as `server`, types `title`, opens its result and waits for its detail.
-    private func openDetail(_ title: String, settings: [String] = [], server: String = DetailHeaderControlsTests.server) {
+    private func openDetail(_ title: String, settings: [String] = [], server: String = DetailHeaderControlsTests.testServer) {
         launchDev(settings: settings, arguments: ["--dev-server", server, "--dev-open", "search"])
         require("search.screen", timeout: 90, "the Search screen")
         let field = requireSearchField("the search field")

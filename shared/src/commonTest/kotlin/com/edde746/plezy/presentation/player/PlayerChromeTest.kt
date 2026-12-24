@@ -128,9 +128,9 @@ class PlayerChromeTest {
         chrome.setPlaying(true)
         chrome.hold(ChromeHold.PROMPT_INTERACTION)
         chrome.release(ChromeHold.PROMPT_INTERACTION, restartAutoHide = false)
-        assertFalse(chrome.isHeld(ChromeHold.PROMPT_INTERACTION))
         pump(1.seconds)
         assertTrue(chrome.visible)
+        assertTrue(chrome.hide(), "nothing holds them any more")
     }
 
     @Test
@@ -173,7 +173,7 @@ class PlayerChromeTest {
         chrome.pointerExit()
         chrome.pointerEnter()
         chrome.pointerUp(2)
-        assertTrue(chrome.isHeld(ChromeHold.POINTER_PRESS), "another pointer is still down")
+        assertFalse(chrome.hide(), "another pointer is still down")
         chrome.pointerUp(3)
         assertTrue(chrome.visible, "it came back before lifting")
     }

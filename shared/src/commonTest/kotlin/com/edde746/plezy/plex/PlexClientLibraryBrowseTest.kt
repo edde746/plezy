@@ -832,31 +832,6 @@ class PlexExternalIdsFetchTest {
     }
 
     @Test
-    fun offlineOnlyCachedRowsAnswerAndNothingIsKeptForWhenTheServerIsBack() = runTest {
-        val store = MemoryApiCacheStore()
-        val reads = mutableListOf<String>()
-        val client = testPlexClient({ r ->
-            reads += r.path
-            jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"9","Guid":[{"id":"tmdb://9"}]}]}}""")
-        }, store, scope = backgroundScope)
-        store.put(
-            testProfileScope.value,
-            "/library/metadata/8",
-            Json.parseToJsonElement("""{"MediaContainer":{"Metadata":[{"ratingKey":"8","guid":"com.plexapp.agents.themoviedb://8"}]}}""").jsonObject,
-        )
-        store.now = { 60.minutes.inWholeMilliseconds }
-        client.isOfflineMode = true
-
-        assertEquals(mapOf("8" to ExternalIds(tmdb = 8), "9" to ExternalIds()), client.fetchExternalIds(listOf("8", "9")))
-        assertFalse(client.fetchExternalIds("9").hasAny)
-        assertTrue(reads.isEmpty(), "offline asks the server nothing")
-
-        client.isOfflineMode = false
-        assertEquals(9, client.fetchExternalIds("9").tmdb)
-        assertEquals(listOf("/library/metadata/9"), reads)
-    }
-
-    @Test
     fun aClosedClientNoLongerAnswersIdsItReadBefore() = runTest {
         val client = testPlexClient({ jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"7","Guid":[{"id":"tmdb://7"}]}]}}""") }, scope = backgroundScope)
         assertEquals(7, client.fetchExternalIds("7").tmdb)

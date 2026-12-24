@@ -71,7 +71,7 @@ class CardLabelTest {
                             }
                         }
                         Box(Modifier.width(WIDTH).background(Color.Black).testTag(DRAWN)) {
-                            CardLabel(listOf(LabelLine(title, titleStyle, color, titleLines), LabelLine(caption, captionStyle, PlezyColors.TextMuted, 1, link?.prefix)), shown = true)
+                            CardLabel(listOf(LabelLine(title, titleStyle, color, titleLines), LabelLine(caption, captionStyle, PlezyColors.TextMuted, 1, link?.prefix)))
                         }
                     }
                 }

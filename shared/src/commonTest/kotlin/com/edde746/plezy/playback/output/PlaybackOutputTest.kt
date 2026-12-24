@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,6 +43,10 @@ class PlaybackOutputTest {
         var exitSettle: CompletableDeferred<Unit>? = null
         var displayReads = 0
         var settle: CompletableDeferred<Unit>? = null
+
+        /** The applies cancelled while they waited for [settle]. */
+        var abandoned = 0
+        override var settleSeconds = 0
         var switchesFirst = false
         /** What the engine answers the next plans' HDR output: taken unless a test refuses it. */
         var hdrTaken = true
@@ -63,7 +68,12 @@ class PlaybackOutputTest {
 
         override suspend fun apply(plan: OutputPlan): Boolean {
             plans += plan
-            settle?.await()
+            try {
+                settle?.await()
+            } catch (e: CancellationException) {
+                abandoned++
+                throw e
+            }
             return hdrTaken
         }
 
@@ -289,6 +299,28 @@ class PlaybackOutputTest {
     }
 
     @Test
+    fun theFirstFrameIsHeldForTheHostsSettleTime() = outputTest { scope ->
+        host.settleSeconds = 5
+        firstFrame(1, 23.976)
+        scope.advanceTimeBy(4_900)
+        assertTrue(output.negotiating.value)
+        scope.advanceTimeBy(200)
+        assertFalse(output.negotiating.value)
+    }
+
+    @Test
+    fun aNewerPlanDoesNotWaitOutTheHostsSettleTime() = outputTest { scope ->
+        host.settleSeconds = 10
+        firstFrame(1, 23.976)
+        scope.runCurrent()
+        val plans = host.plans.size
+        load(2)
+        firstFrame(2, 50.0)
+        scope.runCurrent()
+        assertEquals(plans + 1, host.plans.size)
+    }
+
+    @Test
     fun aNewerItemAbandonsThePendingNegotiationWithoutReleasingItsOwn() = outputTest { scope ->
         val first = CompletableDeferred<Unit>()
         host.settle = first
@@ -341,6 +373,22 @@ class PlaybackOutputTest {
         settings.update { it.copy(hdr = false) }
         scope.runCurrent()
         assertFalse(host.plans.last().hdrOutput)
+    }
+
+    /** The viewer turns the volume as the display switches: it is saved, and the switch goes on. */
+    @Test
+    fun aSettingThatChangesNothingInThePlanLeavesARunningSwitchAlone() = outputTest { scope ->
+        val settle = CompletableDeferred<Unit>()
+        host.settle = settle
+        firstFrame(1, 23.976)
+        scope.runCurrent()
+        settings.update { it.copy(volume = 40.0) }
+        scope.runCurrent()
+        assertTrue(output.negotiating.value, "the switch was abandoned")
+        assertEquals(0, host.abandoned)
+        settle.complete(Unit)
+        scope.runCurrent()
+        assertFalse(output.negotiating.value)
     }
 
     @Test

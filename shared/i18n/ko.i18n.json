@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "에피소드 카드에 시즌 및 에피소드 번호 표시",
     "showSeasonPostersOnTabs": "탭에 시즌 포스터 표시",
     "showSeasonPostersOnTabsDescription": "각 시즌 포스터를 탭 위에 표시",
-    "tvFullCardLayout": "전체 TV 카드",
-    "tvFullCardLayoutDescription": "TV 카드에 이미지만 표시하고 배우 이름을 오버레이로 표시",
     "visualEffects": "시각 효과",
     "visualEffectsAuto": "자동",
     "visualEffectsAutoDescription": "저전력 기기에서 효과를 자동으로 줄입니다",
@@ -1432,6 +1430,7 @@
     "addedToWatchlist": "관심 목록에 추가했습니다",
     "removedFromWatchlist": "관심 목록에서 삭제했습니다",
     "watchlistUpdateFailed": "관심 목록을 업데이트하지 못했습니다",
+    "alreadyOnList": "이미 목록에 있습니다",
     "watchlistNoMatch": "이 항목을 관심 목록과 연결할 수 없습니다",
     "watchlistLookupFailed": "관심 목록을 확인할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
     "notInLibrary": "라이브러리에 없음",
@@ -1623,8 +1622,6 @@
     "live": "실시간",
     "premiereBadge": "NEW",
     "endedBadge": "종료",
-    "durationHours": "${n}시간",
-    "durationMinutes": "${n}분",
     "reloadGuide": "편성표 새로고침",
     "searchGuide": "편성표 검색",
     "searchHint": "채널 및 프로그램 검색",
@@ -2538,8 +2535,7 @@
     "live": {
       "badge": "실시간",
       "atEdge": "실시간",
-      "behind": "실시간 · ${time} 늦음",
-      "goToLive": "실시간으로 이동"
+      "behind": "실시간 · ${time} 늦음"
     },
     "nextEpisode": "다음 에피소드",
     "previousEpisode": "이전 에피소드",
@@ -2567,14 +2563,11 @@
     "volume": {
       "title": "볼륨",
       "level": "${percent}%",
-      "muted": "음소거됨",
-      "mute": "음소거",
-      "unmute": "음소거 해제"
+      "muted": "음소거됨"
     },
     "menu": {
       "audio": "오디오",
       "subtitles": "자막",
-      "moreSubtitles": "더 많은 자막",
       "reset": "재설정",
       "subtitleDelayEarlier": "자막 싱크: 빠르게",
       "subtitleDelayLater": "자막 싱크: 느리게",
@@ -2592,7 +2585,6 @@
       "second": "두 번째 자막",
       "showAsSecond": "두 번째 자막으로 표시",
       "removeSecond": "두 번째 자막 제거",
-      "otherLanguage": "기타",
       "mono": "모노",
       "stereo": "스테레오",
       "channels": {
@@ -2793,18 +2785,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "뒤로",
-    "retry": "다시 시도",
-    "close": "닫기",
     "dismiss": "닫기",
     "qrFailed": "이 링크는 QR 코드로 표시할 수 없습니다.",
     "player": {
       "close": "플레이어 닫기",
-      "fullscreen": "전체 화면",
-      "exitFullscreen": "전체 화면 종료",
       "rewind": "되감기",
-      "fastForward": "빨리 감기",
-      "pictureInPicture": "PIP 모드"
+      "fastForward": "빨리 감기"
     },
     "menu": {
       "playback": "재생",

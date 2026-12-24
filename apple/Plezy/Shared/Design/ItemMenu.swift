@@ -20,6 +20,8 @@ struct ItemMenuEntry {
     /// The entries of the submenu the entry opens (its `action` then goes unused); empty for an entry that acts itself.
     var submenu: [ItemMenuEntry] = []
     var dividerBefore = false
+    /// Whether it takes a pick; it reads dimmed else.
+    var enabled = true
     let action: () -> Void
 }
 
@@ -41,7 +43,7 @@ extension View {
     /// down, Remove), on every platform. Entries that act themselves: a submenu's entries aren't reached from here.
     func accessibilityActions(_ entries: [ItemMenuEntry]) -> some View {
         accessibilityActions {
-            ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+            ForEach(Array(entries.filter(\.enabled).enumerated()), id: \.offset) { _, entry in
                 Button(entry.label, action: entry.action)
             }
         }
@@ -86,22 +88,9 @@ private struct ItemMenuTrigger: ViewModifier {
             #else
             content
                 .contextMenu { ItemMenuEntries(entries: entries, probe: probe) }
-                .entriesDialog(nil, isPresented: open, entries: closing(entries), probe: probe) { open = false }
+                .entriesDialog(nil, isPresented: open, entries: entries.map { $0.wrapped { action in open = false; action() } }, probe: probe) { open = false }
                 .itemMenuOpener { open = true }
             #endif
-        }
-    }
-
-    /// `entries` whose picks close the dialog first.
-    private func closing(_ entries: [ItemMenuEntry]) -> [ItemMenuEntry] {
-        entries.map { entry in
-            ItemMenuEntry(
-                label: entry.label, systemImage: entry.systemImage, id: entry.id, destructive: entry.destructive,
-                selected: entry.selected, submenu: closing(entry.submenu), dividerBefore: entry.dividerBefore
-            ) {
-                open = false
-                entry.action()
-            }
         }
     }
 }
@@ -181,6 +170,7 @@ struct ItemMenuEntries: View {
                 Button(role: entry.destructive ? .destructive : nil, action: entry.action) {
                     EntryLabel(entry: entry)
                 }
+                .disabled(!entry.enabled)
                 .accessibilityIdentifier(id)
             } else {
                 Menu {
@@ -209,6 +199,7 @@ extension [ItemMenuEntry] {
             if entry.submenu.isEmpty {
                 let action = UIAction(title: entry.label, image: image, attributes: entry.destructive ? .destructive : []) { _ in entry.action() }
                 if let selected = entry.selected { action.state = selected ? .on : .off }
+                if !entry.enabled { action.attributes.insert(.disabled) }
                 element = action
             } else {
                 element = UIMenu(title: entry.label, image: image, children: entry.submenu.menuElements(probe: id))
@@ -242,6 +233,7 @@ private struct DialogRow {
     let id: String
     let destructive: Bool
     let selected: Bool
+    let enabled: Bool
     let action: () -> Void
 
     static func rows(_ entries: [ItemMenuEntry], probe: String, prefix: String? = nil) -> [DialogRow] {
@@ -249,7 +241,7 @@ private struct DialogRow {
             let id = entry.id ?? "\(probe).\(index)"
             let label = prefix.map { "\($0) · \(entry.label)" } ?? entry.label
             if entry.submenu.isEmpty {
-                return [DialogRow(label: label, id: id, destructive: entry.destructive, selected: entry.selected == true, action: entry.action)]
+                return [DialogRow(label: label, id: id, destructive: entry.destructive, selected: entry.selected == true, enabled: entry.enabled, action: entry.action)]
             }
             return rows(entry.submenu, probe: id, prefix: label)
         }
@@ -280,9 +272,10 @@ private struct EntriesDialog: ViewModifier {
     #endif
 
     /// What the dialog shows while it is presented: a pick that brings up other entries (a menu's options, a version's
-    /// qualities) shows them anew, as the system has closed the dialog it was picked in.
+    /// qualities) shows them anew, as the system has closed the dialog it was picked in. So does another `identity`: the
+    /// same menu opened again before a view drew it closed.
     private var key: String? {
-        isPresented ? ([probe, title ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
+        isPresented ? ([probe, title ?? "", identity.map { "\($0)" } ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
     }
 
     func body(content: Content) -> some View {
@@ -343,6 +336,7 @@ private struct EntriesDialog: ViewModifier {
                 picked = presented
                 row.action()
             }
+            .disabled(!row.enabled)
             .accessibilityIdentifier(row.id)
             .accessibilityAddTraits(row.selected ? .isSelected : [])
         }
@@ -415,6 +409,7 @@ private enum PointerMenu {
             item.image = entry.systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
             item.identifier = NSUserInterfaceItemIdentifier(id)
             item.state = entry.selected == true ? .on : .off
+            item.isEnabled = entry.enabled
             if !entry.submenu.isEmpty {
                 let submenu = NSMenu()
                 add(entry.submenu, probe: id, to: submenu, pick: pick)

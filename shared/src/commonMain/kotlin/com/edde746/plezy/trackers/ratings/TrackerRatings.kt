@@ -5,15 +5,13 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
+import com.edde746.plezy.servers.KeyedLoads
 import com.edde746.plezy.trackers.TrackerIdResolverFactory
 import dev.edde746.trackers.TrackerException
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.ratings.RatingTitle
 import dev.edde746.trackers.ratings.TrackerRatingsSource
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.drop
@@ -50,12 +48,12 @@ class TrackerRatings internal constructor(
 
     private class Entry(val ratings: List<MediaRatingSource>, val at: ComparableTimeMark)
 
-    /** Guards [cache] and [loads]; never held across a request. */
+    /** Guards [cache]; never held across a request. */
     private val lock = Mutex()
 
     /** Least recently used first. */
     private val cache = LinkedHashMap<Key, Entry>()
-    private val loads = mutableMapOf<Key, CompletableDeferred<List<MediaRatingSource>>>()
+    private val loads = KeyedLoads<Key, List<MediaRatingSource>>(memoize = false)
 
     /**
      * The trackers' scores for a library [item] of [backend]: movies and shows only (the trackers score whole titles).
@@ -144,42 +142,18 @@ class TrackerRatings internal constructor(
 
     private suspend fun cached(source: TrackerRatingsSource, title: RatingTitle): List<MediaRatingSource> {
         val key = Key(source.service, title)
-        while (true) {
-            var running: CompletableDeferred<List<MediaRatingSource>>? = null
-            val own = CompletableDeferred<List<MediaRatingSource>>()
+        return loads.run(key) {
             lock.withLock {
-                cache.remove(key)?.let { entry ->
-                    if (entry.at.elapsedNow() < TTL) {
-                        cache[key] = entry
-                        return entry.ratings
-                    }
-                }
-                running = loads[key]
-                if (running == null) loads[key] = own
-            }
-            val shared = running
-            if (shared != null) {
-                try {
-                    return shared.await()
-                } catch (e: CancellationException) {
-                    // The load this ask joined was cancelled with its caller: ask again, unless this one was cancelled too.
-                    currentCoroutineContext().ensureActive()
-                    continue
+                cache.remove(key)?.takeIf { it.at.elapsedNow() < TTL }?.let { entry ->
+                    cache[key] = entry
+                    return@run entry.ratings
                 }
             }
-            try {
-                val ratings = source.ratings(title).mapNotNull { it.toMediaRating() }
+            source.ratings(title).mapNotNull { it.toMediaRating() }.also { ratings ->
                 lock.withLock {
-                    loads.remove(key)
                     cache[key] = Entry(ratings, timeSource.markNow())
                     while (cache.size > CAPACITY) cache.remove(cache.keys.first())
                 }
-                own.complete(ratings)
-                return ratings
-            } catch (e: Throwable) {
-                lock.withLock { loads.remove(key) }
-                if (e is CancellationException) own.cancel(e) else own.completeExceptionally(e)
-                throw e
             }
         }
     }

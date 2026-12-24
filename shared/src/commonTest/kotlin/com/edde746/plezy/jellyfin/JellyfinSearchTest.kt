@@ -182,7 +182,7 @@ class JellyfinSearchTest {
 
         search(core, Views(core, defaultViews)).searchItems("the")
 
-        assertTrue(server.requests.all { it.query["EnableTotalRecordCount"] == "false" })
+        assertEquals(setOf<String?>("false"), server.requests.map { it.query["EnableTotalRecordCount"] }.toSet())
     }
 
     @Test

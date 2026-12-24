@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Visa säsongs- och avsnittsnummer på avsnittskort",
     "showSeasonPostersOnTabs": "Visa säsongsaffischer på flikar",
     "showSeasonPostersOnTabsDescription": "Visa affischen för varje säsong ovanför dess flik",
-    "tvFullCardLayout": "Heltäckande TV-kort",
-    "tvFullCardLayoutDescription": "Använd TV-kort med enbart bild och skådespelarnamn ovanpå",
     "visualEffects": "Visuella effekter",
     "visualEffectsAuto": "Automatiskt",
     "visualEffectsAutoDescription": "Minska effekterna automatiskt på enheter med begränsad prestanda",
@@ -1447,6 +1445,7 @@
     "addedToWatchlist": "Tillagd i bevakningslistan",
     "removedFromWatchlist": "Borttagen från bevakningslistan",
     "watchlistUpdateFailed": "Det gick inte att uppdatera bevakningslistan",
+    "alreadyOnList": "Finns redan i din lista",
     "watchlistNoMatch": "Det gick inte att matcha det här objektet mot en bevakningslista",
     "watchlistLookupFailed": "Det gick inte att kontrollera dina bevakningslistor. Kontrollera anslutningen och försök igen.",
     "notInLibrary": "Finns inte i ditt bibliotek",
@@ -1646,8 +1645,6 @@
     "live": "LIVE",
     "premiereBadge": "NY",
     "endedBadge": "AVSLUTAD",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Ladda om programguide",
     "searchGuide": "Sök i programguiden",
     "searchHint": "Sök kanaler och program",
@@ -2577,8 +2574,7 @@
     "live": {
       "badge": "LIVE",
       "atEdge": "Live",
-      "behind": "Live · ${time} efter",
-      "goToLive": "Gå till live"
+      "behind": "Live · ${time} efter"
     },
     "nextEpisode": "Nästa avsnitt",
     "previousEpisode": "Föregående avsnitt",
@@ -2606,14 +2602,11 @@
     "volume": {
       "title": "Volym",
       "level": "${percent} %",
-      "muted": "Ljud av",
-      "mute": "Stäng av ljud",
-      "unmute": "Slå på ljud"
+      "muted": "Ljud av"
     },
     "menu": {
       "audio": "Ljud",
       "subtitles": "Undertexter",
-      "moreSubtitles": "Fler undertexter",
       "reset": "Återställ",
       "subtitleDelayEarlier": "Undertextfördröjning: tidigare",
       "subtitleDelayLater": "Undertextfördröjning: senare",
@@ -2631,7 +2624,6 @@
       "second": "Andra undertext",
       "showAsSecond": "Visa som andra undertext",
       "removeSecond": "Ta bort andra undertext",
-      "otherLanguage": "Övriga",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2836,18 +2828,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Tillbaka",
-    "retry": "Försök igen",
-    "close": "Stäng",
     "dismiss": "Stäng",
     "qrFailed": "Den här länken kan inte visas som en QR-kod.",
     "player": {
       "close": "Stäng spelaren",
-      "fullscreen": "Helskärm",
-      "exitFullscreen": "Avsluta helskärm",
       "rewind": "Spola tillbaka",
-      "fastForward": "Spola framåt",
-      "pictureInPicture": "Bild-i-bild"
+      "fastForward": "Spola framåt"
     },
     "menu": {
       "playback": "Uppspelning",

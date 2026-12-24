@@ -24,7 +24,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -35,8 +34,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 
 class JellyfinClientTest {
     private val data = testData()
@@ -65,8 +62,8 @@ class JellyfinClientTest {
     // Both auth headers on every request, Content-Type exactly application/json.
     @Test fun everyRequestCarriesBothAuthHeaders() = runTest {
         val server = JellyfinTestServer { publicInfo() }
-        client(server).getMachineIdentifier()
-        val headers = server.single("/System/Info/Public").headers
+        client(server).checkHealth()
+        val headers = server.requests.single().headers
         assertEquals("MediaBrowser Client=\"Plezy%20Linux\", Device=\"Test%20Box\", DeviceId=\"dev-1\", Version=\"1.2.3\", Token=\"tok-abc\"", headers["Authorization"])
         assertEquals("tok-abc", headers["X-Emby-Token"])
         assertEquals("application/json", headers["Accept"])
@@ -92,13 +89,6 @@ class JellyfinClientTest {
         assertTrue(emby.capabilities.continueWatchingRemoval)
     }
 
-    // Machine identifier.
-    @Test fun machineIdentifierFallsBackToTheStoredId() = runTest {
-        assertEquals("srv-live", client(JellyfinTestServer { publicInfo("srv-live") }).getMachineIdentifier())
-        assertEquals("machine-1", client(JellyfinTestServer { FakeResponse(500) }).getMachineIdentifier())
-        assertEquals("machine-1", client(JellyfinTestServer { throw IOException("down") }).getMachineIdentifier())
-    }
-
     @Test fun theTokenAndEveryUrlAreRedactedBeforeTheFirstRequest() = runTest {
         val line = "token tok-redact-1 at https://primary.jf-redact.example/Items and https://lan.jf-redact.example:8096/Items"
         val secrets = listOf("tok-redact-1", "primary.jf-redact.example", "lan.jf-redact.example")
@@ -112,7 +102,7 @@ class JellyfinClientTest {
         LogRedaction.clear()
         try {
             assertTrue(secrets.all { it in LogRedaction.redactLiterals(line) }, "nothing is redacted before the client exists")
-            client(server, connection).getMachineIdentifier()
+            client(server, connection).checkHealth()
         } finally {
             LogRedaction.clear()
         }
@@ -285,26 +275,6 @@ class JellyfinClientTest {
 
     // External ids.
 
-    @Test fun offlineOnlyCachedRowsAnswerExternalIdsAndNothingIsKeptForWhenTheServerIsBack() = runTest {
-        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[{"Id":"item-2","ProviderIds":{"Tmdb":"2"}}]}""") }
-        val jellyfin = client(server)
-        server.store.put(
-            jellyfin.cacheServerId,
-            "/Users/user-1/Items/item-1",
-            Json.parseToJsonElement("""{"Id":"item-1","Type":"Movie","ProviderIds":{"Tmdb":"1"}}""").jsonObject,
-        )
-        server.store.now = { 60.minutes.inWholeMilliseconds }
-        jellyfin.isOfflineMode = true
-
-        assertEquals(mapOf("item-1" to ExternalIds(tmdb = 1), "item-2" to ExternalIds()), jellyfin.fetchExternalIds(listOf("item-1", "item-2")))
-        assertFalse(jellyfin.fetchExternalIds("item-2").hasAny)
-        assertTrue(server.requests.isEmpty(), "offline asks the server nothing")
-
-        jellyfin.isOfflineMode = false
-        assertEquals(2, jellyfin.fetchExternalIds("item-2").tmdb)
-        assertEquals(listOf("/Items"), server.requests.map { it.path })
-    }
-
     @Test fun closingTheClientFailsItsExternalIdAsksWithoutCancellingTheirCallers() = runTest {
         val server = JellyfinTestServer { awaitCancellation() }
         val jellyfin = client(server)
@@ -333,7 +303,7 @@ class JellyfinConnectorTest {
         cache = JellyfinApiCache(server.store, JellyfinCacheResolver(server.store, { emptyList() }, { emptyList() })),
         scope = scope,
         favorites = data.liveTvFavorites,
-        persist = {},
+        persist = { _, _ -> true },
     )
 
     private class Events : MediaBrowserClientEvents {
@@ -367,7 +337,7 @@ class JellyfinConnectorTest {
         assertFalse(c.canReuse(base, base.copy(baseUrls = base.baseUrls + "https://third.example.com")))
     }
 
-    @Test fun racesStoredUrlsAndPersistsThePromotion() = runTest {
+    @Test fun racesStoredUrlsAndRunsOnTheOneThatAnswered() = runTest {
         val server = JellyfinTestServer { req ->
             if (req.url.host == "jf.local") throw IOException("lan unreachable")
             FakeResponse(body = """{"Id":"machine-1","ServerName":"Home 2","Version":"10.10.7"}""")
@@ -377,7 +347,7 @@ class JellyfinConnectorTest {
         assertEquals("https://jf.example.com", client.connection.baseUrl)
         assertEquals(listOf("https://jf.example.com", "http://jf.local:8096"), client.connection.baseUrls)
         assertEquals("Home 2", client.connection.serverName)
-        assertEquals(listOf<MediaBrowserConnection>(client.connection), events.updates)
+        assertTrue(events.updates.isEmpty(), "the manager stores a reconciled connection once the client is its own")
     }
 
     @Test fun aStoredUrlThatCannotBeReachedIsNotWaitedForOnceAnotherAnswered() = runTest {
@@ -410,26 +380,50 @@ class JellyfinConnectorTest {
         assertTrue("https://offline.example.com" in client.connection.baseUrls)
     }
 
-    @Test fun aFailedPersistKeepsTheReconciledClient() = runTest {
+    @Test fun aServerDownAtTheStartIsFoundOnAnyStoredUrlOnceItAnswers() = runTest {
+        var awayFromHome = false
         val server = JellyfinTestServer { req ->
-            if (req.url.host == "jf.local") FakeResponse(body = """{"Id":"srv-other","ServerName":"Other"}""")
-            else FakeResponse(body = """{"Id":"machine-1","ServerName":"Home"}""")
+            if (!awayFromHome || req.url.host == "jf.local") throw IOException("unreachable")
+            FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
         }
-        val failing = object : MediaBrowserClientEvents {
-            override fun onAllEndpointsExhausted() = Unit
-            override fun onRequestRefused() = Unit
-            override suspend fun onConnectionUpdated(updated: MediaBrowserConnection) = throw IllegalStateException("disk full")
-        }
-        val client = connector(server, this).createClient(base, failing)
-        assertEquals(listOf("https://jf.example.com"), client.connection.baseUrls)
-    }
-
-    @Test fun aFailedRaceRunsOnTheStoredActiveUrlAndKeepsTheAlternatesStored() = runTest {
-        val server = JellyfinTestServer { throw IOException("everything down") }
         val events = Events()
         val client = connector(server, this).createClient(base, events)
-        assertEquals("http://jf.local:8096", client.connection.baseUrl)
-        assertEquals(listOf("http://jf.local:8096"), client.connection.baseUrls)
-        assertTrue(events.updates.isEmpty())
+        assertEquals(base, client.connection)
+        assertEquals(HealthStatus.OFFLINE, client.checkHealth())
+
+        awayFromHome = true
+
+        assertEquals(HealthStatus.ONLINE, client.checkHealth())
+        assertEquals("https://jf.example.com", client.connection.baseUrl)
+        assertEquals(client.connection, events.updates.last())
+    }
+
+    @Test fun aDownloadQueuedOnAUrlTheClientHasLeftGoesToTheCurrentOne() = runTest {
+        var home = true
+        val server = JellyfinTestServer { req ->
+            if ((req.url.host == "jf.local") != home) throw IOException("unreachable")
+            FakeResponse(body = """{"Id":"machine-1","ServerName":"Home","Version":"10.10.7"}""")
+        }
+        val client = connector(server, this).createClient(base, Events())
+        val queued = "http://jf.local:8096/Items/7/Download?mediaSourceId=9"
+        assertTrue(client.authorizeDownloadUrl(queued).startsWith(queued))
+
+        home = false
+        client.checkHealth()
+
+        assertEquals("https://jf.example.com", client.connection.baseUrl)
+        assertTrue(client.authorizeDownloadUrl(queued).startsWith("https://jf.example.com/Items/7/Download?mediaSourceId=9&"))
+    }
+
+    @Test fun aDownloadOnAnAddressTheServerDoesNotHaveGetsNoToken() = runTest {
+        val server = JellyfinTestServer { req ->
+            FakeResponse(body = """{"Id":"${if (req.url.host == "jf.local") "srv-other" else "machine-1"}","ServerName":"Home"}""")
+        }
+        val client = connector(server, this).createClient(base, Events())
+        assertEquals(listOf("https://jf.example.com"), client.connection.baseUrls, "the other address answered as another server")
+
+        for (url in listOf("http://jf.local:8096/Items/7/Download?mediaSourceId=9", "https://cdn.example.net/Items/7/Download?mediaSourceId=9")) {
+            assertEquals(url, client.authorizeDownloadUrl(url))
+        }
     }
 }

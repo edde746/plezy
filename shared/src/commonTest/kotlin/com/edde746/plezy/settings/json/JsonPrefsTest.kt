@@ -1,6 +1,8 @@
 package com.edde746.plezy.settings.json
 
 import com.edde746.plezy.model.MediaVersionPreference
+import com.edde746.plezy.profiles.profileUserScope
+import com.edde746.plezy.settings.ProfileSettings
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -101,6 +103,19 @@ class RecentTagsTest {
     fun suggestionsPutRecentsFirstOnceEachWithoutAppliedTags() {
         val merged = RecentTags.mergeSuggestions(listOf("kids"), listOf("Kids", "horror", "documentary"), listOf("documentary"))
         assertEquals(listOf("kids", "horror"), merged)
+    }
+
+    @Test
+    fun `a Plex Home profile keeps its tags with its other settings`() = runTest {
+        val data = testData()
+        try {
+            val profile = "plex-home-plex.account-aaaaaaaaaaaaaaaa"
+            RecentTags(data.profileSettings).addRecentTags(listOf("kids"), profile, "srv-1", "label")
+            assertEquals(setOf("srv-1"), data.profileSettings.value(profileUserScope(profile), ProfileSettings.metadataRecentTags)?.keys)
+            assertEquals(listOf("kids"), RecentTags(data.profileSettings).recentTags(profile, "srv-1", "label"))
+        } finally {
+            data.close()
+        }
     }
 
     @Test

@@ -20,18 +20,11 @@ import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlayerStates
 import com.edde746.plezy.servers.DeletionNotifier
-import com.edde746.plezy.servers.FakeOfflineWatchDownloads
 import com.edde746.plezy.servers.FakeWatchClients
-import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
-import com.edde746.plezy.servers.OfflineWatchProvider
-import com.edde746.plezy.servers.OfflineWatchSyncService
-import com.edde746.plezy.servers.RecordingTrackers
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.WatchStateStore
-import com.edde746.plezy.servers.WatchedThresholdSource
-import com.edde746.plezy.model.SpecialsOrdering
 import kotlinx.coroutines.CompletableDeferred
 import com.edde746.plezy.app.WatchlistSource
 import com.edde746.plezy.catalog.CatalogSourceId
@@ -72,6 +65,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.servers.DeletionEvent
+import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.RemovalNotifier
+import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.watchActions
 import kotlin.time.Duration.Companion.minutes
 
 class MediaDetailStoreTest {
@@ -101,6 +99,7 @@ class MediaDetailStoreTest {
     private var offlineSource: OfflineDetailSource? = null
     private val notifier = WatchStateNotifier()
     private val deletions = DeletionNotifier()
+    private val removals = RemovalNotifier()
 
     /** The watch actions of the last store made, as the item menus mark items. */
     private lateinit var actions: WatchActions
@@ -139,25 +138,13 @@ class MediaDetailStoreTest {
         val clients = FakeWatchClients().apply { if (watchClientBound) register(backend) }
         // An offline detail's session is offline too: its watch marks queue for the server.
         val offlineMode = ToggleOfflineMode(offline)
-        val sync = OfflineWatchSyncService(
-            InMemoryOfflineWatchQueue(), FakeOfflineWatchDownloads(), clients, notifier, RecordingTrackers(),
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: com.edde746.plezy.backend.MediaBackend) = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = offlineMode,
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
-        val offlineWatch = OfflineWatchProvider(sync, FakeOfflineWatchDownloads(), notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         val deps = DetailDeps(
             client = { otherClient ?: if (it == serverId) backend else null },
-            watchActions = WatchActions(clients, offlineMode, offlineWatch, notifier, RecordingTrackers(), backgroundScope).also { actions = it },
+            watchActions = watchActions(notifier, clients, offlineMode).also { actions = it },
             watchState = WatchStateStore(notifier, backgroundScope),
             watchEvents = notifier.events,
             deletions = deletions.events,
+            removals = removals.events,
             play = { plays += it },
             cardOptions = { options },
             tv = tv,
@@ -469,7 +456,7 @@ class MediaDetailStoreTest {
         runCurrent()
         assertEquals(SectionLoad.ERROR, store.state.value.load)
         assertEquals(T.messages.detailLoadFailed(error = T.errors.reasonNotConnected), store.state.value.loadError)
-        assertFalse(store.state.value.canRetry)
+        assertTrue(store.state.value.canRetry)
     }
 
     @Test
@@ -532,7 +519,15 @@ class MediaDetailStoreTest {
 
     @Test
     fun `an item that cant load has no loaded item`() = runTest {
-        val store = store("m", extra = { DetailDeps({ null }, it.watchActions, it.watchState, it.watchEvents, it.deletions, it.play, it.cardOptions, false) })
+        offlineSource = object : OfflineDetailSource {
+            override suspend fun metadata(serverId: ServerId, itemId: String) = null
+            override fun seasons(show: MediaItem) = emptyList<MediaItem>()
+            override fun episodes(show: MediaItem) = emptyList<MediaItem>()
+            override suspend fun onDeck(show: MediaItem) = null
+            override fun artwork(serverId: ServerId, path: String?) = null
+            override suspend fun downloadedVersion(item: MediaItem) = null
+        }
+        val store = store("m", offline = true)
         runCurrent()
 
         assertNull(store.loadedItem())
@@ -1307,6 +1302,206 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `a related title being deleted leaves its row and comes back when refused`() = runTest {
+        val other = item("other", MediaKind.MOVIE)
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        backend.relatedOf = { listOf(MediaHub("similar", "More Like This", "mixed", listOf(other, item("kept", MediaKind.MOVIE)))) }
+        val store = store("m")
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(other, RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertEquals(listOf("kept"), store.state.value.related.single().items.map { it.title })
+        gate.complete(false)
+        runCurrent()
+        assertEquals(listOf("other", "kept"), store.state.value.related.single().items.map { it.title })
+    }
+
+    @Test
+    fun `a related title shows the watch state marked anywhere`() = runTest {
+        val other = item("other", MediaKind.MOVIE)
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
+        backend.relatedOf = { listOf(MediaHub("similar", "More Like This", "mixed", listOf(other))) }
+        val store = store("m")
+        runCurrent()
+        notifier.notifyWatched(other)
+        runCurrent()
+        assertEquals(true, store.state.value.related.single().items.single().watched)
+    }
+
+    /** The ids of the episode rows shown. */
+    private fun rows(store: MediaDetailStore) = store.state.value.episodes!!.rows.map { it.id }
+
+    @Test
+    fun `an episode being deleted leaves its row on the shows page and comes back when refused`() = runTest {
+        scriptShow()
+        val store = store("show")
+        runCurrent()
+        val shown = rows(store)
+        val episode = store.episodeItem(shown.first())!!
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(episode, RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(shown.drop(1), rows(store))
+        gate.complete(false)
+        runCurrent()
+        assertEquals(shown, rows(store))
+    }
+
+    @Test
+    fun `an episode or season the server deleted leaves the shows page open without it`() = runTest {
+        scriptShow()
+        val store = store("show")
+        runCurrent()
+        val shown = rows(store)
+        val push = { gone: MediaItem -> deletions.notify(DeletionEvent(gone.id, serverId, gone.parentChain, gone.kind, origin = DeletionOrigin.SERVER_PUSH)) }
+        push(store.episodeItem(shown.first())!!)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(shown.drop(1), rows(store))
+
+        backend.children = { listOf(s2) }
+        push(s1)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(listOf("s2e1", "s2e2", "s2e3"), rows(store))
+    }
+
+    @Test
+    fun `a show being deleted leaves an episodes page and comes back when refused`() = runTest {
+        val episode = item("e", MediaKind.EPISODE) { copy(parentId = "s1", grandparentId = "show") }
+        backend.detail = { _, _ -> ItemWithOnDeck(episode, null) }
+        val store = store("e")
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(item("show", MediaKind.SHOW), RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        gate.complete(false)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        deletions.notifyDeletedItem(item("show", MediaKind.SHOW))
+        runCurrent()
+        assertTrue(store.state.value.gone)
+    }
+
+    @Test
+    fun `deleting downloads keeps an offline show to the ones left without asking the server`() = runTest {
+        var downloaded = episodes(s1, 2) + episodes(s2, 2)
+        offlineSource = object : OfflineDetailSource {
+            override suspend fun metadata(serverId: ServerId, itemId: String) = show
+            override fun seasons(show: MediaItem) = listOf(s1, s2).filter { season -> downloaded.any { it.parentId == season.id } }
+            override fun episodes(show: MediaItem) = downloaded
+            override suspend fun onDeck(show: MediaItem) = downloaded.firstOrNull()
+            override fun artwork(serverId: ServerId, path: String?) = null
+            override suspend fun downloadedVersion(item: MediaItem) = null
+        }
+        val store = store("show", offline = true)
+        runCurrent()
+        fun delete(id: String) {
+            val episode = store.episodeItem(id)!!
+            downloaded = downloaded.filterNot { it.id == id }
+            deletions.notifyDeletedItem(episode, isDownloadOnly = true)
+            runCurrent()
+        }
+        delete("s1e1")
+        assertEquals(listOf("s1e2"), rows(store))
+        assertEquals(2, store.state.value.seasons.size)
+        delete("s1e2")
+        assertEquals(listOf("s2e1", "s2e2"), rows(store))
+        assertFalse(store.state.value.gone)
+        assertTrue(backend.calls.none { it.startsWith("fetch") })
+    }
+
+    @Test
+    fun `a season opened while the server is away can be retried once it is back`() = runTest {
+        scriptShow()
+        var connected = true
+        val store = store("show", extra = {
+            DetailDeps({ backend.takeIf { connected } }, it.watchActions, it.watchState, it.watchEvents, it.deletions, it.play, it.cardOptions, false)
+        })
+        runCurrent()
+        connected = false
+        store.selectSeason(1)
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.episodes!!.load)
+        connected = true
+        store.retryEpisodes()
+        runCurrent()
+        assertEquals(listOf("s2e1", "s2e2", "s2e3"), rows(store))
+    }
+
+    @Test
+    fun `deleting a season before the open one keeps the open one`() = runTest {
+        scriptShow()
+        val s3 = item("s3", MediaKind.SEASON) { copy(index = 3, parentId = "show") }
+        backend.children = { listOf(s1, s2, s3) }
+        val store = store("show", seasonId = "s2")
+        runCurrent()
+        backend.children = { listOf(s2, s3) }
+        deletions.notifyDeletedItem(s1)
+        runCurrent()
+        assertEquals("s2", store.state.value.seasons[store.state.value.selectedSeason].id)
+        assertEquals(listOf("s2e1", "s2e2", "s2e3"), rows(store))
+    }
+
+    @Test
+    fun `a title another app deleted leaves the related rows and the shows counts are read again`() = runTest {
+        scriptShow()
+        backend.relatedOf = { listOf(MediaHub("more", "More", "movie", listOf(item("r1", MediaKind.MOVIE), item("r2", MediaKind.MOVIE)))) }
+        val store = store("show")
+        runCurrent()
+        // What a server's push says: an id, no kind and no parents.
+        val push = { id: String -> deletions.notify(DeletionEvent(id, serverId, emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH)) }
+        push("r1")
+        runCurrent()
+        assertEquals(listOf("r2"), store.state.value.related.single().items.map { it.title })
+        val before = store.state.value.hero
+        val detail = backend.detail
+        backend.detail = { id, ready -> detail(id, ready).let { it.copy(item = it.item!!.copy(title = "Read again")) } }
+        push(rows(store).first())
+        runCurrent()
+        assertTrue(before != store.state.value.hero, "the show's own details are read again")
+    }
+
+    @Test
+    fun `deleting the last episode or the only season leaves the empty list`() = runTest {
+        scriptShow()
+        backend.children = { listOf(s1) }
+        val store = store("show")
+        runCurrent()
+        for (id in rows(store)) {
+            deletions.notifyDeletedItem(store.episodeItem(id)!!)
+            runCurrent()
+        }
+        assertFalse(store.state.value.gone)
+        assertEquals(SectionLoad.EMPTY, store.state.value.episodes!!.load)
+
+        backend.children = { emptyList() }
+        deletions.notifyDeletedItem(s1)
+        runCurrent()
+        assertFalse(store.state.value.gone)
+        assertEquals(SectionLoad.EMPTY, store.state.value.episodes!!.load)
+    }
+
+    @Test
+    fun `a refused deletion of the only season brings its episodes back`() = runTest {
+        scriptShow()
+        backend.children = { listOf(s1) }
+        val store = store("show")
+        runCurrent()
+        val gate = CompletableDeferred<Boolean>()
+        backgroundScope.launch { removals.remove(s1, RemovedFrom.Server) { gate.await() } }
+        runCurrent()
+        assertEquals(SectionLoad.EMPTY, store.state.value.episodes!!.load)
+        gate.complete(false)
+        runCurrent()
+        assertEquals(listOf("s1e1", "s1e2", "s1e3"), rows(store))
+        assertEquals(SectionLoad.CONTENT, store.state.value.episodes!!.load)
+    }
+
+    @Test
     fun `a title deleted while its page is covered leaves when the page shows again`() = runTest {
         backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE), null) }
         val store = store("m")
@@ -1342,6 +1537,42 @@ class MediaDetailStoreTest {
         assertEquals(listOf(0, 200, 400), requests)
         assertEquals(450, store.state.value.episodes!!.rows.size)
         assertEquals(DetailInitialFocus(episodeId = "s1e420"), store.state.value.initialFocus)
+    }
+
+    @Test
+    fun `a deep linked episode is paged to past a reload under way`() = runTest {
+        val requests = mutableListOf<Int>()
+        scriptPagedShow(650, requests)
+        val pages = backend.childrenPage
+        val third = CompletableDeferred<Unit>()
+        val again = CompletableDeferred<Unit>()
+        backend.childrenPage = { id, start, size ->
+            val held = if (start == 400) third else if (start == 0 && 400 in requests) again else null
+            pages(id, start, size).also { held?.await() }
+        }
+        val store = store("show", seasonId = "s1", episodeId = "s1e620")
+        runCurrent()
+        // A deletion reads the loaded rows again while the next page is on its way.
+        deletions.notify(DeletionEvent("s1e1", serverId, emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        runCurrent()
+        third.complete(Unit)
+        again.complete(Unit)
+        runCurrent()
+        assertEquals("s1e620", store.state.value.initialFocus?.episodeId)
+    }
+
+    @Test
+    fun `a related title and a trailer another app deleted are in neither the View all nor Trailer`() = runTest {
+        scriptShow()
+        backend.extrasOf = { listOf(item("trailer", MediaKind.CLIP) { copy(backend = BackendKind.PLEX, subtype = "trailer") }) }
+        backend.relatedOf = { listOf(MediaHub("more", "More", "movie", listOf(item("r1", MediaKind.MOVIE), item("r2", MediaKind.MOVIE)), serverId = "jf")) }
+        val store = store("show")
+        runCurrent()
+        assertTrue(store.state.value.actions.trailer)
+        for (id in listOf("r1", "trailer")) deletions.notify(DeletionEvent(id, serverId, emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        runCurrent()
+        assertFalse(store.state.value.actions.trailer)
+        assertEquals(listOf("r2"), store.relatedHub(store.state.value.related.single().id)?.items?.map { it.id })
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.edde746.plezy.catalog.simkl
 
+import com.edde746.plezy.catalog.AlreadyOnListException
 import com.edde746.plezy.catalog.CatalogAirStatus
 import com.edde746.plezy.catalog.CatalogAudience
 import com.edde746.plezy.catalog.CatalogAudiencePeriod
@@ -21,6 +22,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
+import com.edde746.plezy.catalog.weekdayFor
 import com.edde746.plezy.catalog.youTubeTrailerUrl
 import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
@@ -28,6 +30,9 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
 import com.edde746.plezy.catalog.body
 import com.edde746.plezy.catalog.objects
+import com.edde746.plezy.catalog.requireFound
+import com.edde746.plezy.catalog.string
+import com.edde746.plezy.servers.KeyedLoads
 import dev.edde746.trackers.ApiBody
 import dev.edde746.trackers.SimklApiClient
 import io.ktor.http.encodeURLParameter
@@ -35,13 +40,13 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonArray
@@ -70,10 +75,10 @@ class SimklCatalogSource internal constructor(
 
     private val lock = Mutex()
     private val rowCache = HashMap<CatalogRowId, CachedRow>()
-    private val rowLoads = HashMap<CatalogRowId, CompletableDeferred<List<CatalogItem>>>()
+    private val rowLoads = KeyedLoads<CatalogRowId, List<CatalogItem>>(memoize = false)
     private val animeIds = HashSet<Int>()
     private var allItemsCache: SimklAllItems? = null
-    private var allItemsLoad: CompletableDeferred<SimklAllItems>? = null
+    private val allItemsLoads = KeyedLoads<Unit, SimklAllItems>(memoize = false)
     private var allItemsGeneration = 0L
 
     override val id: CatalogSourceId get() = CatalogSourceId.SIMKL
@@ -107,33 +112,20 @@ class SimklCatalogSource internal constructor(
 
     /** The cached row, loaded (once for concurrent callers) when missing or, with [checkTtl], expired. */
     private suspend fun rowItems(row: CatalogRowId, checkTtl: Boolean): List<CatalogItem> {
-        var owner = false
-        var generation = 0L
-        val load = lock.withLock {
+        lock.withLock {
             val cached = rowCache[row]
             val expired = cached != null && checkTtl && cached.loadedAt.elapsedNow() >= ROW_CACHE_TTL
             if (cached != null && !expired) return cached.items
             if (row == CatalogRowId.WATCHLIST && expired) invalidateWatchlistCache()
-            generation = allItemsGeneration
-            rowLoads[row] ?: CompletableDeferred<List<CatalogItem>>().also {
-                rowLoads[row] = it
-                owner = true
-            }
         }
-        if (!owner) return load.await()
-        try {
+        return rowLoads.run(row) {
+            val generation = lock.withLock { allItemsGeneration }
             val items = fetchUnpaginatedRow(row)
             lock.withLock {
                 // A watchlist download that a mutation outdated serves its callers but is not kept.
                 if (row != CatalogRowId.WATCHLIST || generation == allItemsGeneration) rowCache[row] = CachedRow(items, timeSource.markNow())
-                if (rowLoads[row] === load) rowLoads.remove(row)
             }
-            load.complete(items)
-            return items
-        } catch (e: Throwable) {
-            lock.withLock { if (rowLoads[row] === load) rowLoads.remove(row) }
-            load.completeExceptionally(e)
-            throw e
+            items
         }
     }
 
@@ -182,29 +174,12 @@ class SimklCatalogSource internal constructor(
 
     /** Plan to Watch, downloaded once for the watchlist row and the membership snapshot alike. */
     private suspend fun watchlistItems(): SimklAllItems {
-        var owner = false
-        var generation = 0L
-        val load = lock.withLock {
-            allItemsCache?.let { return it }
-            generation = allItemsGeneration
-            allItemsLoad ?: CompletableDeferred<SimklAllItems>().also {
-                allItemsLoad = it
-                owner = true
-            }
-        }
-        if (!owner) return load.await()
-        try {
-            val items = SimklAllItems.parse(api.get("/sync/all-items/all/plantowatch", "extended=full").body(api.service))
-            lock.withLock {
-                if (generation == allItemsGeneration) allItemsCache = items
-                if (allItemsLoad === load) allItemsLoad = null
-            }
-            load.complete(items)
-            return items
-        } catch (e: Throwable) {
-            lock.withLock { if (allItemsLoad === load) allItemsLoad = null }
-            load.completeExceptionally(e)
-            throw e
+        lock.withLock { allItemsCache }?.let { return it }
+        return allItemsLoads.run(Unit) {
+            val generation = lock.withLock { allItemsGeneration }
+            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH", "extended=full").body(api.service))
+            lock.withLock { if (generation == allItemsGeneration) allItemsCache = items }
+            items
         }
     }
 
@@ -280,7 +255,10 @@ class SimklCatalogSource internal constructor(
         val bucket = if (kind == MediaKind.SHOW) "shows" else "movies"
         val mutationIds = SimklIds.from(ids).toJson()
         if (add) {
-            api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket) { put("to", "plantowatch"); put("ids", mutationIds) }))
+            // Adding would move a title already on another list (watching, completed) to Plan to Watch.
+            listStatus(kind, mutationIds)?.let { if (it != PLAN_TO_WATCH) throw AlreadyOnListException(it) }
+            api.post("/sync/add-to-list", ApiBody.json(mutationBody(bucket) { put("to", PLAN_TO_WATCH); put("ids", mutationIds) }))
+                .requireFound(api.service)
         } else {
             // Simkl has no remove-from-list call: a bare-ids history removal drops the title from the library, watch
             // history included, which for a Plan to Watch entry is the documented removal. A title that has moved on
@@ -297,6 +275,19 @@ class SimklCatalogSource internal constructor(
         lock.withLock { invalidateWatchlistCache() }
     }
 
+    /**
+     * The list the user has the title on (`plantowatch`, `watching`, ...), null when it is on none.
+     *
+     * @throws IllegalStateException when the answer doesn't say.
+     */
+    private suspend fun listStatus(kind: MediaKind, ids: JsonObject): String? {
+        val lookup = buildJsonArray { add(buildJsonObject { put("type", if (kind == MediaKind.SHOW) "show" else "movie"); put("ids", ids) }) }
+        val title = api.post("/sync/watched", ApiBody.json(lookup)).json.objects.firstOrNull()
+        title?.get("list").string?.let { return it }
+        check(title != null && (title["list"] is JsonNull || title["result"].string == "not_found")) { "Simkl: no list status in its answer" }
+        return null
+    }
+
     private fun mutationBody(bucket: String, entry: JsonObjectBuilder.() -> Unit): JsonObject =
         buildJsonObject { put(bucket, buildJsonArray { add(buildJsonObject(entry)) }) }
 
@@ -304,7 +295,7 @@ class SimklCatalogSource internal constructor(
     private fun invalidateWatchlistCache() {
         allItemsGeneration++
         allItemsCache = null
-        allItemsLoad = null
+        allItemsLoads.remove(Unit)
         rowCache.remove(CatalogRowId.WATCHLIST)
         rowLoads.remove(CatalogRowId.WATCHLIST)
     }
@@ -494,6 +485,9 @@ class SimklCatalogSource internal constructor(
 
         private const val SITE = "https://simkl.com"
 
+        /** Simkl's Plan to Watch list. */
+        private const val PLAN_TO_WATCH = "plantowatch"
+
         fun airStatusFor(status: String?, kind: MediaKind): CatalogAirStatus? = when (status?.lowercase()) {
             "airing", "ongoing" -> CatalogAirStatus.AIRING
             "ended" -> if (kind == MediaKind.MOVIE) null else CatalogAirStatus.ENDED
@@ -611,21 +605,10 @@ class SimklCatalogSource internal constructor(
 
         private fun broadcastFor(airs: SimklAirs?): CatalogBroadcast? {
             if (airs == null) return null
-            val weekday = weekdayFor(airs.day)
+            val weekday = weekdayFor(airs.day?.trim())
             val time = broadcastTime(airs.time)
             if (weekday == null && time == null) return null
             return CatalogBroadcast(weekday = weekday, time = time, timezone = airs.timezone?.trim()?.takeIf(String::isNotEmpty))
-        }
-
-        private fun weekdayFor(raw: String?): Int? = when (raw?.trim()?.lowercase()) {
-            "monday" -> 1
-            "tuesday" -> 2
-            "wednesday" -> 3
-            "thursday" -> 4
-            "friday" -> 5
-            "saturday" -> 6
-            "sunday" -> 7
-            else -> null
         }
 
         private val BROADCAST_TIME = Regex("""^(\d{1,2}):(\d{2})\s*([AP]M)?$""", RegexOption.IGNORE_CASE)

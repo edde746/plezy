@@ -31,8 +31,8 @@ import kotlin.time.Duration.Companion.seconds
 /** A plex.tv sign-in PIN: [id] to poll, [code] for the auth URL. */
 data class PlexPin(val id: Int, val code: String)
 
-/** plex.tv listed servers but none of them parsed; [invalidServers] are the rejected entries, for diagnosis. */
-class PlexServerParsingException(message: String, val invalidServers: List<JsonObject>) : Exception(message)
+/** plex.tv listed servers but none of them parsed. */
+class PlexServerParsingException(message: String) : Exception(message)
 
 /**
  * plex.tv's account API (v2): PIN sign-in, token checks, the account's servers and Home users, Home user switches and
@@ -159,7 +159,6 @@ class PlexAuthService(
         throwIfHttpError(response)
         val resources = response.data as? JsonArray ?: throw IllegalStateException("Plex resources response is not a list")
         val servers = mutableListOf<PlexServer>()
-        val invalid = mutableListOf<JsonObject>()
         val devices = resources.filterIsInstance<JsonObject>()
         val listed = devices.filter { it["provides"].stringOrNull() == "server" }
         if (listed.isEmpty() && devices.isNotEmpty()) {
@@ -170,11 +169,10 @@ class PlexAuthService(
                 servers += PlexServer.fromJson(resource)
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, e) { "Skipping a malformed Plex server" }
-                invalid += resource
             }
         }
-        if (servers.isEmpty() && invalid.isNotEmpty()) {
-            throw PlexServerParsingException("No valid servers found. All ${invalid.size} server(s) have malformed data.", invalid)
+        if (servers.isEmpty() && listed.isNotEmpty()) {
+            throw PlexServerParsingException("No valid servers found. All ${listed.size} server(s) have malformed data.")
         }
         return servers
     }

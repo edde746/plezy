@@ -1,6 +1,7 @@
 package com.edde746.plezy.seerr
 
 import com.edde746.plezy.backend.net.MockServer
+import com.edde746.plezy.data.TestClock
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
@@ -12,8 +13,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
-import kotlin.time.Clock
-import kotlin.time.Instant
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.serialization.json.Json
@@ -73,11 +72,7 @@ internal fun MockRequestHandleScope.login(cookie: String = "fresh-cookie", body:
 
 internal fun cookieHeader(value: String) = "${SeerrConstants.SESSION_COOKIE_NAME}=$value"
 
-internal object FixedClock : Clock {
-    override fun now(): Instant = Instant.fromEpochSeconds(1_700_000_000)
-}
-
-internal fun authService(server: MockServer) = SeerrAuthService(server.http, FixedClock)
+internal fun authService(server: MockServer) = SeerrAuthService(server.http, TestClock())
 
 /** A client of [stored] whose requests (its own and its re-auths') go to [server], on the test's scheduler. */
 internal fun TestScope.seerrClient(

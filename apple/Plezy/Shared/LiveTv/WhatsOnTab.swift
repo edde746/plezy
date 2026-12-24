@@ -4,10 +4,10 @@ import PlezyKit
 /// The What's On tab (`WhatsOnUiState`): a spinner before the first rows, the empty text, else the servers' rows of
 /// airings under their titles (the live TV symbol), each a poster card (an episode as its series' poster) with its title
 /// and caption, sized as the grid's (the TV rail's on a TV). A card tunes an airing on now, opens a show's schedule or
-/// the details (`WhatsOnStore.tap`); a long press opens the details.
+/// the details (`WhatsOnStore.tap`); a long press, on the Mac the context menu's View details, opens the details.
 ///
 /// Accessibility identifiers: `livetv.whatsOn`, `livetv.whatsOn.loading`, `livetv.whatsOn.empty`,
-/// `livetv.whatsOn.card.<row>.<index>`.
+/// `livetv.whatsOn.card.<row>.<index>`, `livetv.whatsOn.details` (the Mac's context menu's entry).
 struct WhatsOnTab: View {
     let app: AppModel
     let state: WhatsOnUiState
@@ -57,7 +57,8 @@ struct WhatsOnTab: View {
 /// An airing's card: its poster (an episode's series poster), its title (the show's for an episode) and caption (the
 /// episode's title, else the year). On Apple TV the poster alone is the button, in the card style that lifts the poster
 /// (its placeholder with it) with focus, the lines under it; elsewhere the whole card, dimmed while pressed with the
-/// keyboard's ring. A long press (Select held) runs `onLongPress`.
+/// keyboard's ring. A long press (Select held), on the Mac the context menu's View details, runs
+/// `onLongPress`.
 private struct WhatsOnCard: View {
     let app: AppModel
     let item: MediaItem
@@ -102,10 +103,18 @@ private struct WhatsOnCard: View {
                 lines(title, caption)
             }
             .frame(width: width, alignment: .leading)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressDimButtonStyle())
         .focusRing(radius: Radius.medium)
+        #if os(macOS)
+        .itemMenu(
+            entries: [ItemMenuEntry(label: T.shared.mediaMenu.viewDetails, systemImage: "info.circle", id: "livetv.whatsOn.details", action: onLongPress)],
+            probe: "livetv.whatsOn.menu"
+        )
+        #else
         .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in onLongPress() })
+        #endif
         .accessibilityLabel(title)
         .accessibilityValue(caption ?? "")
         .accessibilityIdentifier(id)

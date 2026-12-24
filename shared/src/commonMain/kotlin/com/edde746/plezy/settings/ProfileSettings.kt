@@ -134,12 +134,9 @@ class ProfileSettingsRepository internal constructor(private val db: Db) {
 internal fun Tx.rehomePlexHomeScopes() {
     val rows = q.deviceSettingQueries.selectAllProfileSettings().executeAsList()
     for (row in rows) {
-        if (!row.profile_scope.startsWith(PLEX_HOME_PREFIX)) continue
         val scope = profileUserScope(row.profile_scope)
         if (scope == row.profile_scope) continue
         q.deviceSettingQueries.upsertProfileSetting(Profile_setting(scope, row.setting_key, row.value_json))
         q.deviceSettingQueries.deleteProfileSetting(row.profile_scope, row.setting_key)
     }
 }
-
-private const val PLEX_HOME_PREFIX = "plex-home-"

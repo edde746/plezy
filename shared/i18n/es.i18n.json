@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Mostrar temporada y episodio en tarjetas de episodio",
     "showSeasonPostersOnTabs": "Mostrar pósters de temporada en las pestañas",
     "showSeasonPostersOnTabsDescription": "Mostrar el póster de cada temporada sobre su pestaña",
-    "tvFullCardLayout": "Tarjetas TV completas",
-    "tvFullCardLayoutDescription": "Usar tarjetas TV solo con imagen y nombres de actores superpuestos",
     "visualEffects": "Efectos visuales",
     "visualEffectsAuto": "Automático",
     "visualEffectsAutoDescription": "Reduce automáticamente los efectos en dispositivos de bajo consumo",
@@ -1460,6 +1458,7 @@
     "addedToWatchlist": "Añadido a la lista de seguimiento",
     "removedFromWatchlist": "Eliminado de la lista de seguimiento",
     "watchlistUpdateFailed": "No se pudo actualizar la lista de seguimiento",
+    "alreadyOnList": "Ya está en tu lista",
     "watchlistNoMatch": "No se pudo asociar este elemento con una lista de seguimiento",
     "watchlistLookupFailed": "No se pudieron comprobar tus listas de seguimiento. Revisa tu conexión e inténtalo de nuevo.",
     "notInLibrary": "No está en tu biblioteca",
@@ -1677,8 +1676,6 @@
     "live": "EN VIVO",
     "premiereBadge": "NUEVO",
     "endedBadge": "TERMINADO",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}m",
     "reloadGuide": "Recargar guía",
     "searchGuide": "Buscar en la guía",
     "searchHint": "Buscar canales y programas",
@@ -2623,8 +2620,7 @@
     "live": {
       "badge": "EN DIRECTO",
       "atEdge": "En vivo",
-      "behind": "En directo · ${time} de retraso",
-      "goToLive": "Ir al directo"
+      "behind": "En directo · ${time} de retraso"
     },
     "nextEpisode": "Siguiente episodio",
     "previousEpisode": "Episodio anterior",
@@ -2652,14 +2648,11 @@
     "volume": {
       "title": "Volumen",
       "level": "${percent} %",
-      "muted": "Silenciado",
-      "mute": "Silenciar",
-      "unmute": "Activar sonido"
+      "muted": "Silenciado"
     },
     "menu": {
       "audio": "Audio",
       "subtitles": "Subtítulos",
-      "moreSubtitles": "Más subtítulos",
       "reset": "Restablecer",
       "subtitleDelayEarlier": "Retraso de subtítulos: antes",
       "subtitleDelayLater": "Retraso de subtítulos: después",
@@ -2677,7 +2670,6 @@
       "second": "Segundos subtítulos",
       "showAsSecond": "Mostrar como segundos subtítulos",
       "removeSecond": "Quitar los segundos subtítulos",
-      "otherLanguage": "Otros",
       "mono": "Mono",
       "stereo": "Estéreo",
       "channels": {
@@ -2886,18 +2878,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Atrás",
-    "retry": "Reintentar",
-    "close": "Cerrar",
     "dismiss": "Descartar",
     "qrFailed": "Este enlace no se puede mostrar como código QR.",
     "player": {
       "close": "Cerrar reproductor",
-      "fullscreen": "Pantalla completa",
-      "exitFullscreen": "Salir de pantalla completa",
       "rewind": "Retroceder",
-      "fastForward": "Avanzar",
-      "pictureInPicture": "Imagen en imagen"
+      "fastForward": "Avanzar"
     },
     "menu": {
       "playback": "Reproducción",

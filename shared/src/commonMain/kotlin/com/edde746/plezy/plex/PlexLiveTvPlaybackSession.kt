@@ -15,6 +15,7 @@ import com.edde746.plezy.livetv.LiveTvBackgroundPolicy
 import com.edde746.plezy.livetv.LiveTvPlaybackSession
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaSubtitleTrack
+import com.edde746.plezy.model.firstObject
 import com.edde746.plezy.servers.OperationTimeoutException
 import com.edde746.plezy.servers.timeoutReleasingLate
 import kotlinx.coroutines.CancellationException
@@ -59,10 +60,9 @@ internal class PlexLiveTvPlaybackSession private constructor(
     override val backgroundPolicy: LiveTvBackgroundPolicy get() = LiveTvBackgroundPolicy.RETAIN_SESSION
     override val captureBuffer: CaptureBuffer? get() = tune.captureBuffer
     override val subtitleTracks: List<MediaSubtitleTrack> get() = tune.subtitleTracks
-    override val canTimeShift: Boolean get() = captureBuffer != null
 
     override suspend fun streamUrlAt(offsetSeconds: Long?, subtitleTrack: MediaSubtitleTrack?): String? = client.onRequests {
-        if (offsetSeconds != null && !canTimeShift) return@onRequests null
+        if (offsetSeconds != null && captureBuffer == null) return@onRequests null
         if (subtitleTrack != null && !confirmBurnSelection(subtitleTrack)) return@onRequests null
         val path = client.liveStreamPath(liveStreamParams(offsetSeconds, burnSubtitle = subtitleTrack != null)) ?: return@onRequests null
         client.absoluteUrl(path)

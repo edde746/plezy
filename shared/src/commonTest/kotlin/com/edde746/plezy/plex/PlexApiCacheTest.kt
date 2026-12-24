@@ -1,6 +1,7 @@
 package com.edde746.plezy.plex
 
 import com.edde746.plezy.backend.ApiCacheRow
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.PlexProfileScopeId
 import com.edde746.plezy.servers.PlexTransferScopeId
@@ -17,16 +18,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Clock
-import kotlin.time.Instant
 
 class PlexApiCacheTest {
     private val store = MemoryApiCacheStore()
-    private val cache = PlexApiCache(store, clock = FixedClock)
-
-    private object FixedClock : Clock {
-        override fun now(): Instant = Instant.fromEpochSeconds(1_800_000_000)
-    }
+    private val cache = PlexApiCache(store, clock = TestClock(1_800_000_000_000))
 
     private fun container(
         ratingKey: String = "42",
@@ -75,8 +70,7 @@ class PlexApiCacheTest {
         cache.pinForOffline("srv", "1")
         cache.pinForOffline("srv", "missing")
 
-        assertTrue(store.isPinned("srv", "/library/metadata/1"))
-        assertFalse(store.isPinned("srv", "/library/metadata/missing"))
+        assertEquals(listOf("srv:/library/metadata/1"), store.pinnedRows().map { it.key })
         assertNull(store.get("srv", "/library/metadata/missing"))
     }
 
@@ -280,7 +274,7 @@ class PlexApiCacheTest {
         assertFalse(cache.copyPinnedMetadata(profile, transfer, "missing"))
 
         val copied = firstRow(transfer, "/library/metadata/1")
-        assertTrue(store.isPinned(transfer, "/library/metadata/1"))
+        assertTrue(store.pinnedRows().any { it.key == "$transfer:/library/metadata/1" })
         assertEquals(setOf("ratingKey", "type", "title", "OnDeck", "Media"), copied.keys)
         assertEquals(setOf("ratingKey"), copied["OnDeck"]!!.jsonObject["Metadata"]!!.jsonObject.keys)
 

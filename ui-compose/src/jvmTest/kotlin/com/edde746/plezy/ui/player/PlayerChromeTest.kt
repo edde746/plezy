@@ -189,7 +189,7 @@ class PlayerChromeTest {
         val seen = mutableSetOf<String>()
         var status by mutableStateOf(PlaybackStatus.OPENING)
         player(FormFactor.TV, probe = probe) {
-            testPlayerState().copy(status = status, controlsVisible = false, chromeHiddenAtStart = true).also { seen += probe.bounds.keys }
+            testPlayerState().copy(status = status, controlsVisible = false).also { seen += probe.bounds.keys }
         }
         waitForIdle()
         seen += probe.bounds.keys

@@ -1,8 +1,8 @@
 package com.edde746.plezy.livetv
 
-import com.edde746.plezy.model.firstFlexibleMap
-import com.edde746.plezy.model.flexibleBool
-import com.edde746.plezy.model.flexibleBoolNullable
+import com.edde746.plezy.model.firstObject
+import com.edde746.plezy.model.flexBool
+import com.edde746.plezy.model.flexBoolOrNull
 import com.edde746.plezy.model.flexibleDouble
 import com.edde746.plezy.model.flexibleInt
 import com.edde746.plezy.model.parseFlexibleJsonList
@@ -23,16 +23,11 @@ data class MediaGrabOperation(
     val id: String,
     val mediaIndex: Int? = null,
     val key: String? = null,
-    val grabberIdentifier: String? = null,
-    val grabberProtocol: String? = null,
     val percent: Double? = null,
-    val currentSize: Int? = null,
     /** `scheduled`, `grabbing`, `recording`, `error`, `complete`… */
     val status: String? = null,
     val provider: String? = null,
-    val rolling: Boolean? = null,
     val error: String? = null,
-    val linkedKey: String? = null,
     val metadata: JsonObject? = null,
 ) {
     /** What cancels it: [key] when set, else [id]. */
@@ -43,18 +38,13 @@ data class MediaGrabOperation(
     companion object {
         fun fromJson(json: JsonObject): MediaGrabOperation = MediaGrabOperation(
             id = readStringField(json, "id") ?: "",
-            mediaIndex = flexibleInt(json["mediaIndex"]),
+            mediaIndex = json["mediaIndex"].flexibleInt(),
             key = json.string("key"),
-            grabberIdentifier = json.string("grabberIdentifier"),
-            grabberProtocol = json.string("grabberProtocol"),
-            percent = flexibleDouble(json["percent"]),
-            currentSize = flexibleInt(json["currentSize"]),
+            percent = json["percent"].flexibleDouble(),
             status = json.string("status"),
             provider = json.string("provider"),
-            rolling = flexibleBoolNullable(json["rolling"]),
             error = json.string("error"),
-            linkedKey = json.string("linkedKey"),
-            metadata = firstFlexibleMap(json["Metadata"] ?: json["Video"]),
+            metadata = (json["Metadata"] ?: json["Video"]).firstObject(),
         )
     }
 }
@@ -78,9 +68,6 @@ data class MediaSubscription(
     val selected: Boolean? = null,
     /** The template's query parameters, already URL-encoded; MediaBrowser stashes its timer defaults JSON here. */
     val parameters: String? = null,
-    val createdAt: Int? = null,
-    val storageTotal: Int? = null,
-    val durationTotal: Int? = null,
     val airingsType: String? = null,
     val librarySectionTitle: String? = null,
     val locationPath: String? = null,
@@ -110,22 +97,19 @@ data class MediaSubscription(
         /** A rule row: a non-string text field (`title`, `provider`, `parameters`, …) rejects it. */
         fun fromJson(json: JsonObject): MediaSubscription = MediaSubscription(
             key = readStringField(json, "key") ?: readStringField(json, "id") ?: "",
-            type = flexibleInt(json["type"]),
+            type = json["type"].flexibleInt(),
             provider = json.strictString("provider"),
-            targetLibrarySectionId = flexibleInt(json["targetLibrarySectionID"]),
-            targetSectionLocationId = flexibleInt(json["targetSectionLocationID"]),
+            targetLibrarySectionId = json["targetLibrarySectionID"].flexibleInt(),
+            targetSectionLocationId = json["targetSectionLocationID"].flexibleInt(),
             title = json.strictString("title"),
-            selected = flexibleBoolNullable(json["selected"]),
+            selected = json["selected"].flexBoolOrNull(),
             parameters = json.strictString("parameters"),
-            createdAt = flexibleInt(json["createdAt"]),
-            storageTotal = flexibleInt(json["storageTotal"]),
-            durationTotal = flexibleInt(json["durationTotal"]),
             airingsType = json.strictString("airingsType"),
             librarySectionTitle = json.strictString("librarySectionTitle"),
             locationPath = json.strictString("locationPath"),
-            video = firstFlexibleMap(json["Video"]),
-            directory = firstFlexibleMap(json["Directory"]),
-            playlist = firstFlexibleMap(json["Playlist"]),
+            video = json["Video"].firstObject(),
+            directory = json["Directory"].firstObject(),
+            playlist = json["Playlist"].firstObject(),
             settings = parseFlexibleJsonList(json["Setting"], SubscriptionSetting::fromJson),
             grabOperations = parseFlexibleJsonList(json["MediaGrabOperation"], MediaGrabOperation::fromJson),
         )
@@ -201,8 +185,8 @@ data class SubscriptionSetting(
             type = json.string("type"),
             defaultValue = scalar(json["default"]),
             value = scalar(json["value"]),
-            hidden = flexibleBool(json["hidden"]),
-            advanced = flexibleBool(json["advanced"]),
+            hidden = json["hidden"].flexBool(),
+            advanced = json["advanced"].flexBool(),
             group = json.string("group"),
             enumValues = json.string("enumValues"),
         )

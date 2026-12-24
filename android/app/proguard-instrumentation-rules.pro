@@ -9,10 +9,12 @@
 -keep class kotlin.text.Charsets { *; }
 -keep class kotlin.LazyKt** { *; }
 # The app's API the tests call (src/androidTest), not what native code reaches: that is what they check.
--keep class com.edde746.plezy.mpv.MpvPlayerEngine { public <init>(...); public long load(...); public void release(); }
+-keep class com.edde746.plezy.PlezyMpvEngine { public <init>(...); public long load(...); public void release(); }
+-keep interface dev.edde746.mpv.engine.android.MpvEngineEvents { *; }
 -keep class com.edde746.plezy.data.settings.DeviceSettings { public static ** Companion; }
 -keep class com.edde746.plezy.data.settings.DeviceSettings$Companion { public ** getDEFAULT(); }
--keep class com.edde746.plezy.playback.LoadRequest { <init>(...); }
--keep class com.edde746.plezy.playback.PlaybackOptions { public static ** Companion; }
--keep class com.edde746.plezy.playback.PlaybackOptions$Companion { public ** of(...); }
--keep class com.edde746.plezy.playback.HardwareDecoder { public static ** ANDROID; }
+-keep class dev.edde746.mpv.engine.LoadRequest { <init>(...); }
+-keep class dev.edde746.mpv.engine.PlaybackOptions { public static ** Companion; }
+-keep class dev.edde746.mpv.engine.PlaybackOptions$Companion
+-keep class com.edde746.plezy.playback.PlaybackOptionsKt { public static ** of(...); }
+-keep class dev.edde746.mpv.engine.HardwareDecoder { public static ** ANDROID; }

@@ -38,9 +38,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.edde746.plezy.format.formatTimecode
 import com.edde746.plezy.image.Artwork
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaFilter
@@ -233,21 +231,6 @@ fun DownloadsContentView(
         val key = tabFocusKey(tab)
         if (memory.focus(key)) memory.focus(key)
     }
-    // The bar control that opened the options gets focus back once they close (after the screen's own restore, which
-    // would put it on the selected tab).
-    var opener by remember { mutableStateOf<String?>(null) }
-    var refocus by remember { mutableStateOf<String?>(null) }
-    val inputMode = LocalInputModeManager.current
-    LaunchedEffect(refocus) {
-        val key = refocus ?: return@LaunchedEffect
-        repeat(3) { withFrameNanos { } }
-        if (inputMode.inputMode == InputMode.Keyboard) memory.focus(key)
-        refocus = null
-    }
-    val open = { page: OptionsPage ->
-        opener = memory.focusedKey
-        optionsPage = page
-    }
     Box(modifier.fillMaxSize()) {
         HeaderScaffold(
             filters = { padding, measuring ->
@@ -255,7 +238,7 @@ fun DownloadsContentView(
                     if (tabState != null) {
                         val tabOptions = optionsOf(tabState.tab)
                         val choices = OptionsChoices(tabOptions?.sortOptions.orEmpty(), tabOptions?.filterDefinitions.orEmpty(), state.libraryFilterValues)
-                        OptionChips(tabState.tab, tabState.options, sorts, choices, memory, measuring, actions) { open(OptionsPage.FILTERS) }
+                        OptionChips(tabState.tab, tabState.options, sorts, choices, memory, measuring, actions) { optionsPage = OptionsPage.FILTERS }
                     }
                 }
             },
@@ -272,7 +255,7 @@ fun DownloadsContentView(
                         PlezyChip(
                             "",
                             selected = tabState.options.hasActiveFilters,
-                            onClick = { open(OptionsPage.ROOT) },
+                            onClick = { optionsPage = OptionsPage.ROOT },
                             leadingIcon = PlezyIcons.Tune,
                             dropdown = true,
                             modifier = Modifier.semantics { contentDescription = state.optionsLabel }.barControl(memory, "options"),
@@ -306,10 +289,7 @@ fun DownloadsContentView(
             OptionsChoices(tabOptions?.sortOptions.orEmpty(), tabOptions?.filterDefinitions.orEmpty(), state.libraryFilterValues),
             start,
             actions,
-        ) {
-            optionsPage = null
-            refocus = opener
-        }
+        ) { optionsPage = null }
     }
 }
 
@@ -422,7 +402,7 @@ private fun FiltersMenu(tab: DownloadsTab, options: DownloadsOptionsState, choic
     Column(Modifier.width(380.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (library != null) {
-                PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, { libraryPage = false }, Modifier.layoutProbe("downloads.filters.back"), style = IconButtonStyle.PLAIN)
+                PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, { libraryPage = false }, Modifier.layoutProbe("downloads.filters.back"), style = IconButtonStyle.PLAIN)
             } else {
                 androidx.compose.material3.Icon(PlezyIcons.FilterAlt, contentDescription = null, Modifier.padding(horizontal = 12.dp).size(20.dp))
             }
@@ -486,7 +466,7 @@ private fun OptionsSheet(
         header = if (pageHeader) {
             {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PlezyIconButton(PlezyIcons.ArrowBack, T.nav.back, { back?.let { page = it } }, style = IconButtonStyle.PLAIN)
+                    PlezyIconButton(PlezyIcons.ArrowBack, T.common.back, { back?.let { page = it } }, style = IconButtonStyle.PLAIN)
                     Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -811,14 +791,9 @@ private fun TrackRow(track: MediaItem, onClick: () -> Unit, showAlbum: Boolean =
                 val detail = if (showAlbum) listOfNotNull(track.trackArtistTitle, track.albumTitle).joinToString(" · ") else track.trackArtistTitle
                 detail?.takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = lines) }
             }
-            track.durationMs?.let { Text(formatDuration(it), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
+            track.durationMs?.let { Text(formatTimecode(it / 1000.0), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
         }
     }
-}
-
-private fun formatDuration(ms: Long): String {
-    val seconds = ms / 1000
-    return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 }
 
 @Composable

@@ -1,6 +1,7 @@
 package com.edde746.plezy.ui.libraries
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertTextEquals
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -42,6 +44,8 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.NAVIGATION
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.card
+import com.edde746.plezy.ui.components.ItemMenu
+import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezyIconButton
 import dev.edde746.focus.rememberFocusMemory
@@ -70,6 +74,10 @@ class LibrariesFocusTest {
     // letters (none: no bar).
     private var letter by mutableStateOf<String?>(null)
     private var barLetters by mutableStateOf(emptyList<String>())
+
+    // Recommended's one hub, and the card whose menu is open.
+    private var hubCards by mutableStateOf(CARDS.take(8))
+    private var menuFor by mutableStateOf<String?>(null)
 
     /** A tab that has loaded also starts on its chip: Left reaches the library chip, Down the first item, one move each. */
     @Test
@@ -191,6 +199,22 @@ class LibrariesFocusTest {
         onNodeWithText("View All").assertIsFocused()
     }
 
+    /** A reload of Recommended that takes a card while its menu is open: the closed menu gives focus to the one in its place. */
+    @Test
+    fun aMenuClosingOverARecommendedCardAReloadTookGivesFocusToTheCardInItsPlace() = runComposeUiTest {
+        tab = LibraryTab.RECOMMENDED
+        libraries()
+        key(Key.DirectionDown)
+        repeat(2) { key(Key.DirectionRight) }
+        onNode(card("Charlie"), useUnmergedTree = true).assertIsFocused().performSemanticsAction(SemanticsActions.OnLongClick)
+        onNodeWithText("Mark as Watched").assertIsFocused()
+        hubCards = hubCards.filter { it.title != "Charlie" }
+        waitForIdle()
+        menuFor = null
+        waitForIdle()
+        onNode(card("Delta"), useUnmergedTree = true).assertIsFocused()
+    }
+
     /**
      * Where the chips fit: Right from the last tab goes to the actions, Left from the library chip to the navigation,
      * Down from a chip to the tab's first item.
@@ -302,8 +326,8 @@ class LibrariesFocusTest {
             ) {
                 if (!covered) saved.SaveableStateProvider(tab) {
                     if (loaded && tab == LibraryTab.RECOMMENDED) {
-                        val hub = HubUi("recent", "Recently Added", CARDS.take(8), CardShape.POSTER, more = true)
-                        HubShelves(listOf(hub), LocalAppearance.current, focus, onOpen = {}, onMenu = {}, onViewAll = { covered = true })
+                        val hub = HubUi("recent", "Recently Added", hubCards, CardShape.POSTER, more = true)
+                        HubShelves(listOf(hub), LocalAppearance.current, focus, onOpen = {}, onMenu = { menuFor = it.title }, onViewAll = { covered = true })
                         SideEffect { focus.report(tab, "${hub.id}/${CARDS.first().id}") }
                     } else if (loaded) {
                         PagedItemsGrid(
@@ -326,6 +350,7 @@ class LibrariesFocusTest {
                 }
             }
             focus.Restore(state, ready = !covered)
+            ItemMenu(menuFor != null, { menuFor = null }, listOf(ItemMenuEntry("Mark as Watched")), probe = "menu", title = menuFor)
         }
     }
 

@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Zobrazí na kartách epizod číslo sezóny a epizody",
     "showSeasonPostersOnTabs": "Zobrazit plakáty sezón na záložkách",
     "showSeasonPostersOnTabsDescription": "Zobrazí plakát každé sezóny nad její záložkou",
-    "tvFullCardLayout": "Plné karty pro TV",
-    "tvFullCardLayoutDescription": "Použije karty pro TV pouze s obrázkem a překrytými jmény herců",
     "visualEffects": "Vizuální efekty",
     "visualEffectsAuto": "Automaticky",
     "visualEffectsAutoDescription": "Na zařízeních s nízkým výkonem automaticky omezí efekty",
@@ -1456,6 +1454,7 @@
     "addedToWatchlist": "Přidáno do seznamu k zhlédnutí",
     "removedFromWatchlist": "Odebráno ze seznamu k zhlédnutí",
     "watchlistUpdateFailed": "Seznam k zhlédnutí se nepodařilo aktualizovat",
+    "alreadyOnList": "Už je na vašem seznamu",
     "watchlistNoMatch": "Tuto položku se nepodařilo přiřadit k seznamu k zhlédnutí",
     "watchlistLookupFailed": "Seznamy k zhlédnutí se nepodařilo zkontrolovat. Zkontrolujte připojení a zkuste to znovu.",
     "notInLibrary": "Není ve vaší knihovně",
@@ -1659,8 +1658,6 @@
     "live": "ŽIVĚ",
     "premiereBadge": "NOVÉ",
     "endedBadge": "UKONČENO",
-    "durationHours": "${n}h",
-    "durationMinutes": "${n}min",
     "reloadGuide": "Znovu načíst program",
     "searchGuide": "Hledat v programu",
     "searchHint": "Hledat kanály a pořady",
@@ -2600,8 +2597,7 @@
     "live": {
       "badge": "ŽIVĚ",
       "atEdge": "Živě",
-      "behind": "Živě · zpoždění ${time}",
-      "goToLive": "Přejít na živé vysílání"
+      "behind": "Živě · zpoždění ${time}"
     },
     "nextEpisode": "Další epizoda",
     "previousEpisode": "Předchozí epizoda",
@@ -2629,14 +2625,11 @@
     "volume": {
       "title": "Hlasitost",
       "level": "${percent} %",
-      "muted": "Ztlumeno",
-      "mute": "Ztlumit",
-      "unmute": "Zrušit ztlumení"
+      "muted": "Ztlumeno"
     },
     "menu": {
       "audio": "Zvuk",
       "subtitles": "Titulky",
-      "moreSubtitles": "Další titulky",
       "reset": "Obnovit výchozí",
       "subtitleDelayEarlier": "Zpoždění titulků: dříve",
       "subtitleDelayLater": "Zpoždění titulků: později",
@@ -2654,7 +2647,6 @@
       "second": "Druhé titulky",
       "showAsSecond": "Zobrazit jako druhé titulky",
       "removeSecond": "Odebrat druhé titulky",
-      "otherLanguage": "Jiné",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2867,18 +2859,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Zpět",
-    "retry": "Zkusit znovu",
-    "close": "Zavřít",
     "dismiss": "Zavřít",
     "qrFailed": "Tento odkaz nelze zobrazit jako QR kód.",
     "player": {
       "close": "Zavřít přehrávač",
-      "fullscreen": "Celá obrazovka",
-      "exitFullscreen": "Ukončit celou obrazovku",
       "rewind": "Přetočit zpět",
-      "fastForward": "Přetočit vpřed",
-      "pictureInPicture": "Obraz v obraze"
+      "fastForward": "Přetočit vpřed"
     },
     "menu": {
       "playback": "Přehrávání",

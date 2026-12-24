@@ -36,8 +36,7 @@ struct MediaDetailScreen: View {
                     if tv {
                         DetailTvPage(
                             state: state, hero: hero, store: model.store, menu: app.session.mediaActions.menu,
-                            appearance: app.appearance.state, navigate: navigate,
-                            menuShown: app.menu.open != nil || app.menu.prompt != nil
+                            navigate: navigate, menuShown: app.menu.open != nil || app.menu.prompt != nil
                         )
                     } else {
                         #if !os(tvOS)
@@ -50,13 +49,7 @@ struct MediaDetailScreen: View {
                 }
             }
             .toast(message, id: "detail.message") { message = nil }
-            // While a play queue loads: its title, a spinner and Cancel.
-            .progressSheet(
-                state.launching, isPresented: state.launching != nil, id: "launching.dialog",
-                cancel: SheetAction(title: T.shared.common.cancel, id: "launching.cancel", action: model.store.cancelLaunch)
-            ) {
-                ProgressView().largeSpinner()
-            }
+            .launchingSheet(state.launching, onCancel: model.store.cancelLaunch)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("detail.screen")
             .task { await model.state.observe() }
@@ -130,7 +123,7 @@ private struct DetailPage: View {
                         DetailNarrowLayout(parts: parts, width: size.width, height: size.height, insets: geometry.safeAreaInsets, sidebar: sidebar)
                     }
                 }
-                .task(id: state.initialFocus) { await applyInitialFocus(reader) }
+                .task(id: state.actionsReady ? state.initialFocus : nil) { applyInitialFocus(reader) }
             }
         }
         .navigationTitle(hero.title)
@@ -138,9 +131,10 @@ private struct DetailPage: View {
         .castInTopBar(id: "detail.castTo")
     }
 
-    /// Scrolls a deep link's episode row (else the season chips) to the middle of the page and focuses it, once.
-    private func applyInitialFocus(_ reader: ScrollViewProxy) async {
-        guard let target = state.initialFocus, !initialApplied else { return }
+    /// Scrolls a deep link's episode row (else the season chips) to the middle of the page and focuses it, once, as the
+    /// page shows them (`actionsReady`).
+    private func applyInitialFocus(_ reader: ScrollViewProxy) {
+        guard state.actionsReady, let target = state.initialFocus, !initialApplied else { return }
         initialApplied = true
         let key: String
         let anchor: String
@@ -153,11 +147,7 @@ private struct DetailPage: View {
         } else {
             return
         }
-        // The rows lay out a turn after the state that names them: scroll then, and again once the page has settled.
-        for delay in [300, 400, 500] {
-            try? await Task.sleep(for: .milliseconds(delay))
-            reader.scrollTo(anchor, anchor: .center)
-        }
+        reader.scrollTo(anchor, anchor: .center)
         focus = key
     }
 }
@@ -225,23 +215,7 @@ private struct DetailParts {
     /// requests), so where they land moves nothing already on the page.
     func supplements() -> some View {
         VStack(alignment: .leading, spacing: 24) {
-            if !state.extras.isEmpty {
-                DetailExtrasRow(extras: state.extras, store: store, menu: menu)
-            }
-            ForEach(state.related, id: \.id) { hub in
-                HubShelf(
-                    hub: hub,
-                    onOpen: { card in if let route = store.relatedRoute(cardId: card.id) { navigate(route) } },
-                    onMenu: { card in
-                        if let item = store.relatedItem(cardId: card.id) {
-                            menu.open(item: item, place: store.menuPlace, extras: [], playTrailer: nil, onRow: [])
-                        }
-                    },
-                    onViewAll: { if let route = store.relatedHubRoute(hubId: hub.id) { navigate(route) } }
-                )
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("detail.related")
-            }
+            DetailSupplements(state: state, store: store, menu: menu, navigate: navigate)
         }
     }
 

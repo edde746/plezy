@@ -2,12 +2,11 @@ import UIKit
 import XCTest
 
 /// Where the playing video shows, read from the player's probe `player.surface` (`here`, `here external`, `elsewhere`)
-/// with the engine's `player.engine`. `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else Apple's public HLS
-/// sample.
+/// with the engine's `player.engine`. `PLEZY_MEDIA_URL` (TEST_ENV MEDIA_URL=…) is the video; else the test Jellyfin's
+/// `testVideo`.
 final class VideoPlacementTests: PlezyUITestCase {
     private var mediaUrl: String {
-        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"]
-            ?? "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8"
+        ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
     }
 
     /// iPad: a second window of the app (`plezy://dev-new-window`) shows the app, while the video and its engine stay
@@ -216,9 +215,5 @@ final class VideoPlacementTests: PlezyUITestCase {
         let value = reading(element("player.engine"))
         guard let field = value.split(separator: " ").first(where: { $0.hasPrefix("position=") }) else { return -1 }
         return Double(field.dropFirst("position=".count)) ?? -1
-    }
-
-    private func reading(_ probe: XCUIElement) -> String {
-        probe.label.isEmpty ? (probe.value as? String ?? "") : probe.label
     }
 }

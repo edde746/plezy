@@ -43,8 +43,8 @@ internal class HomeScreenSync(
                 continueWatching,
                 settings.observe(listOf(AppSettings.requireProfileSelectionOnOpen, AppSettings.hideSpoilers, AppSettings.episodePosterMode)),
             ) { active, all, cw, values ->
-                val askOnOpen = values[0] as Boolean && all.size > 1
-                Publication(active?.id, active != null && (!active.isPinProtected || !askOnOpen), cw, values[1] as Boolean, values[2] as EpisodePosterMode)
+                val askOnOpen = values[AppSettings.requireProfileSelectionOnOpen] && all.size > 1
+                Publication(active?.id, active != null && (!active.isPinProtected || !askOnOpen), cw, values[AppSettings.hideSpoilers], values[AppSettings.episodePosterMode])
             }.distinctUntilChanged().collect { p ->
                 shelf.sessionProfile?.let { if (it != p.profileId) shelf.endProfileSession(it) }
                 p.profileId?.let { shelf.beginProfileSession(it, p.mayPublish) }

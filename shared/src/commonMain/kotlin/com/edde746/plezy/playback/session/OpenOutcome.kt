@@ -11,40 +11,28 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * How one attempt's open ends, the one thing every startup waiter derives from: [fileLoaded] and [firstFrame], each
- * true on its signal and false (never an exception) once the open failed, was [abort]ed or ran out of [deadline].
+ * How one attempt's open ends, the one thing every startup waiter derives from: [firstFrame], true on its signal
+ * and false (never an exception) once the open failed, was [abort]ed or ran out of [deadline].
  *
  * Signals count only from [onFileStarted] (the load of this attempt's file): what comes before is the previous file's.
- * A first frame settles everything true; a failure ([onFailed]) settles what is pending false and leaves what already
- * came. The deadline counts from the file's start and starts again on each start, the file loaded and every bit of read
- * progress ([onProgress]), so a slow load that keeps moving survives and one that stalls fails: [abort] with "no load
- * progress for Ns", then [onDeadline], after every waiter has settled.
+ * A first frame settles it true, a failure ([onFailed]) false. The deadline counts from the file's start and starts
+ * again on each start, the file loaded and every bit of read progress ([onProgress]), so a slow load that keeps moving
+ * survives and one that stalls fails: [abort] with "no load progress for Ns", then [onDeadline], after the waiters have
+ * settled.
  */
 class OpenOutcome(
     private val scope: CoroutineScope,
     private val deadline: Duration? = DEADLINE,
     private val onDeadline: () -> Unit = {},
 ) {
-    private val loaded = CompletableDeferred<Boolean>()
     private val frame = CompletableDeferred<Boolean>()
     private var started = false
     private var timer: Job? = null
 
-    val fileLoaded: Deferred<Boolean> get() = loaded
     val firstFrame: Deferred<Boolean> get() = frame
 
     /** The first frame came, or the open failed or was aborted. */
     val settled: Boolean get() = frame.isCompleted
-
-    /** The file failed to load. */
-    var failed: Boolean = false
-        private set
-
-    /** Why it was aborted; null unless it was. */
-    var abortReason: String? = null
-        private set
-
-    val aborted: Boolean get() = abortReason != null
 
     fun onFileStarted() {
         if (settled) return
@@ -52,37 +40,26 @@ class OpenOutcome(
         restartDeadline()
     }
 
-    fun onFileLoaded() {
-        if (!started || settled) return
-        loaded.complete(true)
-        restartDeadline()
-    }
-
+    /** The file loaded, or its load moved on. */
     fun onProgress() {
         if (started && !settled) restartDeadline()
     }
 
     fun onFirstFrame() {
         if (!started) return
-        loaded.complete(true)
-        frame.complete(true)
-        release()
+        settle(true)
     }
 
     fun onFailed() {
         if (!started || settled) return
-        failed = true
-        settlePending()
-        release()
+        settle(false)
     }
 
-    /** Settles what is pending false; once settled, nothing changes it. The first reason stays. */
+    /** Settles the open false; once settled, nothing changes it. */
     fun abort(reason: String) {
         if (settled) return
-        abortReason = reason
         Log.d(TAG) { "the open was aborted: $reason" }
-        settlePending()
-        release()
+        settle(false)
     }
 
     private fun restartDeadline() {
@@ -96,12 +73,8 @@ class OpenOutcome(
         }
     }
 
-    private fun settlePending() {
-        loaded.complete(false)
-        frame.complete(false)
-    }
-
-    private fun release() {
+    private fun settle(rendered: Boolean) {
+        frame.complete(rendered)
         timer?.cancel()
         timer = null
     }

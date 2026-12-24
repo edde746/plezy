@@ -128,13 +128,7 @@ struct LibrariesScreen: View {
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // While a play queue loads: its title, a spinner and Cancel.
-        .progressSheet(
-            state.launching, isPresented: state.launching != nil, id: "launching.dialog",
-            cancel: SheetAction(title: T.shared.common.cancel, id: "launching.cancel", action: model.store.cancelLaunch)
-        ) {
-            ProgressView().largeSpinner()
-        }
+        .launchingSheet(state.launching, onCancel: model.store.cancelLaunch)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("libraries.screen")
         // Only while Libraries is the top screen, not under one pushed over it (the Mac's Manage libraries).
@@ -148,9 +142,9 @@ struct LibrariesScreen: View {
             viewMenuFocused = true
         }
         #if os(iOS)
-        .appSheet(isPresented: $filtering) {
+        .filterEditor(isPresented: $filtering, owner: model.store.browse(), edits: { model.store.browse().map { FilterEdits(browse: $0) } }) { edits in
             if let browse = model.store.browse() {
-                LibraryFiltersSheet(browse: browse) { filtering = false }
+                LibraryFiltersSheet(browse: browse, edits: edits) { filtering = false }
             }
         }
         #endif
@@ -750,8 +744,8 @@ private struct BrowseFilterControls: View {
             #else
             FilterButton(chip: choices.filtersChip, symbol: BrowseChoices.filtersSymbol, rank: HeaderRank.filters, id: "libraries.filters") { filtering = true }
             #if os(macOS)
-            .popover(isPresented: $filtering, arrowEdge: .bottom) {
-                LibraryFiltersSheet(browse: browse) { filtering = false }
+            .filterEditor(isPresented: $filtering, owner: browse, edits: { FilterEdits(browse: browse) }) { edits in
+                LibraryFiltersSheet(browse: browse, edits: edits) { filtering = false }
             }
             #endif
             #endif
@@ -914,7 +908,7 @@ private struct RecommendedTab: View {
                     LazyVStack(alignment: .leading, spacing: dimens.sectionSpacing) {
                         ForEach(hubs, id: \.id) { hub in
                             HubShelf(
-                                hub: hub, caption: !(app.appearance.state.tv && app.appearance.state.tvFullCardLayout), focus: $cardFocus,
+                                hub: hub, focus: $cardFocus,
                                 onOpen: { store.open(cardId: $0.id) }, onMenu: { store.menu(cardId: $0.id) },
                                 onViewAll: { store.openHub(hubId: hub.id) }
                             )

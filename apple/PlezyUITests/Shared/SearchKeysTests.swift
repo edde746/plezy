@@ -7,28 +7,16 @@ import XCTest
 final class SearchKeysTests: PlezyUITestCase {
     private static let query = "Maestro Show"
 
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     #if os(macOS)
     func testFieldBackAndDown() throws {
         try requireKeyboardNavigation()
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let field = require("search.field", "the search field")
         type(Self.query, into: field)
         let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
         if !result.exists(within: 30) { fail("typing \(Self.query) lists nothing") }
-        Thread.sleep(forTimeInterval: 2)
-        shot("search results")
+        shot("search results", settled: true)
 
         focusField()
 
@@ -38,9 +26,25 @@ final class SearchKeysTests: PlezyUITestCase {
         shot("search back cleared")
     }
 
+    /// A key typed and deleted at the end of a burst: the search is for the text the field shows.
+    func testABurstSearchesForWhatTheFieldShows() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
+        require("search.screen", timeout: 90, "the Search screen")
+        let field = require("search.field", "the search field")
+        for _ in 0..<5 {
+            type(Self.query + "qqq" + String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3), into: field)
+            XCTAssertEqual(text(of: field), Self.query, "the field keeps every key")
+            let result = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label CONTAINS %@", Self.query)).firstMatch
+            if !result.exists(within: 10) { return fail("the field shows \(text(of: field)), whose show the results don't") }
+            press(back)
+            _ = waitUntil(5) { self.text(of: field).isEmpty }
+        }
+    }
+
     func testReturnSubmitsThenOpensTheResult() throws {
         try requireKeyboardNavigation()
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         let field = require("search.field", "the search field")
         field.click()

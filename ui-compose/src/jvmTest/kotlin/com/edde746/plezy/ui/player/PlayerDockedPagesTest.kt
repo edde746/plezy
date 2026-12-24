@@ -76,7 +76,7 @@ class PlayerDockedPagesTest {
         player(FormFactor.DESKTOP, size = desktop, platform = platform, onCommand = { commands += it }) { pages.copy(menu = PlayerMenu.FILE_INFO) }
         onNodeWithContentDescription(T.common.close).performClick()
         press(Key.Escape)
-        onNodeWithContentDescription(T.nav.back).performClick()
+        onNodeWithContentDescription(T.common.back).performClick()
         runOnIdle { assertEquals(listOf(PlayerCommand.CloseMenu, PlayerCommand.Back, PlayerCommand.Back), commands) }
     }
 

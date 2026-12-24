@@ -18,6 +18,9 @@ import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.connectCast
 import com.edde746.plezy.cast.ServerLimits
 import com.edde746.plezy.cast.CastDiscovery
+import com.edde746.plezy.livetv.inChannelOrder
+import com.edde746.plezy.livetv.liveTvEntryChannels
+import com.edde746.plezy.livetv.liveTvServerEntries
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
 import dev.edde746.mpv.engine.TrackKind
@@ -55,7 +58,6 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.player.PlaybackMode
 import com.edde746.plezy.presentation.player.PlaybackStatus
-import com.edde746.plezy.presentation.player.PlayerStore
 import com.edde746.plezy.presentation.player.PlayerUiState
 import com.edde746.plezy.presentation.player.TimelineState
 import com.edde746.plezy.servers.LiveTvServerEntry
@@ -305,13 +307,13 @@ internal class AppCast(
                             strictMediaSelection = item.strict,
                             startPosition = item.startMs?.milliseconds,
                         )
-                        playbacks.play(request, server)
+                        playbacks.play(request, server, bySender = true)
                         followVideo(request, server, senderName)
                     }
                     is CastItem.Live -> {
                         setMusicServer(null)
                         val request = liveRequest(item, server)
-                        playbacks.play(request)
+                        playbacks.play(request, bySender = true)
                         followVideo(request, null, senderName)
                     }
                     is CastItem.Music -> playMusic(item, server, senderName)
@@ -322,18 +324,18 @@ internal class AppCast(
         }
 
         private suspend fun liveRequest(item: CastItem.Live, server: MediaBackend): PlayRequest.Live {
-            val entry = LiveTvServerEntry(server.serverId, item.dvrKey, item.lineup)
-            val liveServers = object : LiveTvServers {
-                override val entries: List<LiveTvServerEntry> = listOf(entry)
-
-                override fun client(serverId: ServerId): MediaBackend? = server.takeIf { it.serverId == serverId }
-            }
-            val channels = try {
-                server.liveTv.fetchChannels(item.lineup).map { it.copy(serverId = server.serverId.value, liveDvrKey = item.dvrKey) }
+            val (entry, channels) = try {
+                val entry = checkNotNull(liveTvServerEntries(server).firstOrNull { it.dvrKey == item.dvrKey }) { "No DVR ${item.dvrKey}" }
+                entry to liveTvEntryChannels(server, entry).inChannelOrder()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "Couldn't list the channels", e)
+            }
+            val liveServers = object : LiveTvServers {
+                override val entries: List<LiveTvServerEntry> = listOf(entry)
+
+                override fun client(serverId: ServerId): MediaBackend? = server.takeIf { it.serverId == serverId }
             }
             val channel = channels.firstOrNull { it.key == item.channelKey }
                 ?: throw CastLoadException(CastFailure.PLAYBACK_FAILED, "No channel ${item.channelKey}")
@@ -376,7 +378,11 @@ internal class AppCast(
         }
 
         private fun videoState(active: ActivePlayback, ui: PlayerUiState, timeline: TimelineState, senderName: String): CastState {
-            val item = (active.session as? PlaybackSession)?.opened?.value?.item ?: (active.request as? PlayRequest.Live)?.launch?.item
+            val item = when (val session = active.session) {
+                is PlaybackSession -> session.opened.value?.item
+                is LivePlayerSession -> session.playing.item
+                else -> null
+            }
             val sourceAudio = ui.sourceAudioTracks.isNotEmpty()
             val sourceSubtitles = ui.sourceSubtitleTracks.isNotEmpty()
             return CastState(
@@ -384,16 +390,16 @@ internal class AppCast(
                 title = ui.title,
                 subtitle = ui.subtitle,
                 serverId = item?.serverId,
-                thumb = item?.thumbPath?.takeUnless { it.startsWith("http") },
+                thumb = item?.castThumb,
                 paused = ui.paused,
                 buffering = ui.status.isLoading,
                 positionMs = (timeline.positionSeconds * 1000).toLong(),
                 durationMs = (timeline.durationSeconds * 1000).toLong(),
                 canSeek = ui.canSeek,
-                audio = (if (sourceAudio) ui.sourceAudioTracks else ui.audioTracks).map { track ->
+                audio = ui.shownAudioTracks.map { track ->
                     CastOption("${if (sourceAudio) SOURCE else TRACK}${track.id}", track.label, track.detail, track.selected)
                 },
-                subtitles = (if (sourceSubtitles) ui.sourceSubtitleTracks else ui.subtitleTracks).map { track ->
+                subtitles = ui.shownSubtitleTracks.map { track ->
                     CastOption("${if (sourceSubtitles) SOURCE else TRACK}${track.id ?: OFF}", track.label, track.detail, track.selected)
                 },
                 qualities = ui.versions?.qualities.orEmpty().mapIndexed { index, choice -> CastOption("$index", choice.label, choice.detail, choice.selected) },
@@ -445,7 +451,7 @@ internal class AppCast(
                     title = track.title.orEmpty(),
                     subtitle = track.grandparentTitle,
                     serverId = track.serverId,
-                    thumb = track.thumbPath?.takeUnless { it.startsWith("http") },
+                    thumb = track.castThumb,
                     paused = !state.isPlaying,
                     buffering = state.status == MusicPlaybackStatus.LOADING,
                     positionMs = position.inWholeMilliseconds,
@@ -472,12 +478,12 @@ internal class AppCast(
 
         override fun control(command: CastCommand) {
             val active = video?.takeIf { playbacks.active.value === it }
-            if (active != null) return videoControl(active.store, command)
+            if (active != null) return videoControl(active, command)
             if (musicRevision != null) scope.launch { musicControl(command) }
         }
 
-        private fun videoControl(store: PlayerStore, command: CastCommand) {
-            val ui = store.state.value
+        private fun videoControl(active: ActivePlayback, command: CastCommand) {
+            val ui = active.store.state.value
             val dispatched = when (command) {
                 CastCommand.TogglePause -> PlayerCommand.TogglePause
                 is CastCommand.SeekTo -> PlayerCommand.SeekTo(command.ms / 1000.0)
@@ -497,7 +503,8 @@ internal class AppCast(
                 is CastCommand.Volume -> PlayerCommand.SetVolume(command.percent.toDouble())
             }
             if (dispatched == null) return Log.w(TAG) { "No player command for $command" }
-            store.dispatch(dispatched)
+            active.lifecycle.onAsked(dispatched)
+            active.store.dispatch(dispatched)
         }
 
         private suspend fun musicControl(command: CastCommand) {
@@ -590,3 +597,14 @@ internal class AppCast(
         val ARTWORK = PixelSize(240, 360)
     }
 }
+
+/**
+ * The poster's path on its server, which a sender asks through its own access: a Jellyfin or Emby image address loses the
+ * server's, as this device reaches it. Null for an image elsewhere.
+ */
+private val MediaItem.castThumb: String?
+    get() {
+        val path = thumbPath ?: return null
+        if (!path.startsWith("http")) return path
+        return if (backend.usesMediaBrowserApi) path.indexOf("/Items/").takeIf { it >= 0 }?.let(path::substring) else null
+    }

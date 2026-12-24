@@ -356,6 +356,19 @@ class DownloadStorageServiceTest {
     }
 
     @Test
+    fun aFileOfTheAppsMovedContainerIsWhereTheContainerIsNow() = runTest {
+        val container = { id: String -> root.path("Application", id, "Documents") }
+        root.base = container("2F0E9D0B-7C1A-4B7E-9A55-0C3D1E2F4A5B")
+        val storage = initialized()
+        val file = join(storage.getDownloadsDirectory(), "srv", "1", "video.mkv")
+        writeFile(file)
+
+        assertEquals(file, storage.writtenPath(join(container("11111111-2222-3333-4444-555555555555"), "downloads", "srv", "1", "video.mkv")))
+        val card = join(root.path("Application", "card", "Documents"), "downloads", "srv", "1", "video.mkv")
+        assertEquals(card, storage.writtenPath(card))
+    }
+
+    @Test
     fun fallsBackToTheFirstCandidateWhenNothingExistsOnDisk() = runTest {
         val storage = initialized()
         val stored = "downloads/missing/never.mkv"
@@ -423,12 +436,6 @@ class DownloadStorageServiceTest {
     }
 
     @Test
-    fun seasonComponentsUseTheSeasonIndexForItsNumber() {
-        val season = MediaItem(id = "season-3", backend = BackendKind.PLEX, kind = MediaKind.SEASON, title = "Season 3", grandparentTitle = "Show A", year = 2019, index = 3)
-        assertEquals(listOf("TV Shows", "Show A (2019)", "Season 03"), storage().getSeasonSafPathComponents(season))
-    }
-
-    @Test
     fun anExplicitShowYearOverridesTheEpisodeYearForTheShowFolder() {
         val episode = episode("Year Mismatch", 2010, season = 2, number = 1, title = "Title")
         assertEquals(listOf("TV Shows", "Year Mismatch (2008)", "Season 02"), storage().getEpisodeSafPathComponents(episode, showYear = 2008))
@@ -456,11 +463,9 @@ class DownloadStorageServiceTest {
         val episode = episode("Show", 2005, season = 3, number = 18, title = "Sozin Comet ".repeat(40))
 
         val video = storage.getEpisodeVideoPath(episode, "mkv")
-        val subtitles = storage.getEpisodeSubtitlesDirectory(episode)
 
         assertTrue(LocalPath.basename(video).encodeToByteArray().size <= 255)
         assertTrue(LocalPath.basename(video).endsWith(" ${tag(episode)}.mkv"))
-        assertTrue(isDirectory(subtitles))
     }
 
     @Test
@@ -479,8 +484,7 @@ class DownloadStorageServiceTest {
             val video = storage.getVideoFilePath(ServerId(id), id, "mkv")
             assertTrue(LocalPath.isWithin(downloads, video), video)
             assertEquals(2, LocalPath.relative(LocalPath.dirname(video), downloads).split(SystemPathSeparator).size, video)
-            assertTrue(LocalPath.isWithin(downloads, storage.getSubtitlePath(ServerId(id), id, 3, "srt")))
-            assertTrue(LocalPath.isWithin(downloads, storage.getPartSubtitlesDirectory(ServerId(id), id, 1)))
+            assertTrue(LocalPath.isWithin(downloads, storage.documentSubtitlesDirectory(ServerId(id), id, 1)))
             assertTrue(storage.safTarget(clip(id), "mp4", serverId = id).components.none { it.isEmpty() || it == ".." || '/' in it || '\\' in it })
         }
     }
@@ -601,11 +605,10 @@ class DownloadStorageServiceTest {
     }
 
     @Test
-    fun otherKindsKeepVideoAndSubtitlesUnderServerAndItem() = runTest {
+    fun otherKindsKeepTheirVideoUnderServerAndItem() = runTest {
         val storage = initialized()
         val item = join(storage.getDownloadsDirectory(), "srv", "7")
         assertEquals(join(item, "video.mkv"), storage.getVideoFilePath(ServerId("srv"), "7", "mkv"))
-        assertEquals(join(item, "subtitles", "3.srt"), storage.getSubtitlePath(ServerId("srv"), "7", 3, "srt"))
     }
 
     @Test
@@ -618,23 +621,16 @@ class DownloadStorageServiceTest {
         assertTrue(isDirectory(directory))
         assertEquals(directory, LocalPath.dirname(video))
         assertEquals("Big Movie (2020) ${tag(movie)}.mkv", LocalPath.basename(video))
-        assertEquals(storage.sidecarSubtitlesDirectoryPath(video), storage.getMovieSubtitlesDirectory(movie), "playback derives it from the video")
     }
 
     @Test
-    fun episodeVideoAndThumbnailShareTheSeasonDirectory() = runTest {
+    fun anEpisodesVideoIsNamedInItsSeasonDirectory() = runTest {
         val storage = initialized()
         val episode = episode("Demo Show", 2015, season = 2, number = 4, title = "Pilot")
 
         val video = storage.getEpisodeVideoPath(episode, "mkv")
-        val thumb = storage.getEpisodeThumbnailPath(episode)
-        assertEquals(LocalPath.dirname(video), LocalPath.dirname(thumb))
+        assertEquals(storage.getSeasonDirectory(episode), LocalPath.dirname(video))
         assertEquals("S02E04 - Pilot ${tag(episode)}.mkv", LocalPath.basename(video))
-        assertEquals("S02E04 - Pilot ${tag(episode)}.jpg", LocalPath.basename(thumb))
-
-        val subtitles = storage.getEpisodeSubtitlesDirectory(episode)
-        assertTrue(isDirectory(subtitles))
-        assertEquals(storage.sidecarSubtitlesDirectoryPath(video), subtitles)
     }
 
     // Stacked files
@@ -660,26 +656,13 @@ class DownloadStorageServiceTest {
     }
 
     @Test
-    fun recognizesOnlyLaterFilesOfTheSameFirstFile() {
-        val storage = storage()
-        val first = "Movie (2020) [abcd1234]"
-
-        assertTrue(storage.isPartFileBaseName(first, "$first - part2"))
-        assertTrue(storage.isPartFileBaseName(first, "$first - part12"))
-        assertFalse(storage.isPartFileBaseName(first, first))
-        assertFalse(storage.isPartFileBaseName(first, "$first - part1"), "part 1 is the first file itself")
-        assertFalse(storage.isPartFileBaseName(first, "$first - part02"))
-        assertFalse(storage.isPartFileBaseName(first, "$first - partX"))
-        assertFalse(storage.isPartFileBaseName(first, "Movie (2020) [ffff0000] - part2"))
-    }
-
-    @Test
-    fun safSidecarsOfALaterFileGetTheirOwnAppManagedFolderCreatedOnDemand() = runTest {
+    fun aDocumentsSubtitlesStayInTheAppsStorageWhereverDownloadsGo() = runTest {
         val storage = initialized()
-        val directory = storage.getPartSubtitlesDirectory(ServerId("srv-1"), "42", 1)
+        val item = join(storage.appDownloadsDirectory, "srv-1", "42", "subtitles")
 
-        assertEquals(join(storage.getSubtitlesDirectory(ServerId("srv-1"), "42"), "part2"), directory)
-        assertFalse(exists(directory))
+        assertEquals(item, storage.documentSubtitlesDirectory(ServerId("srv-1"), "42"))
+        assertEquals(join(item, "part2"), storage.documentSubtitlesDirectory(ServerId("srv-1"), "42", 1))
+        assertFalse(exists(item))
     }
 
     @Test

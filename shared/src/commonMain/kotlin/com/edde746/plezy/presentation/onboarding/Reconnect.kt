@@ -19,10 +19,10 @@ import kotlinx.coroutines.launch
 data class ReconnectUiState(val reconnecting: Boolean = false, val message: String? = null)
 
 /**
- * Reconnect, offered while the app is offline: starts the profiles' bind, checks every server's health (so a stale
- * "online" goes offline before the offline list is taken), reconnects the offline ones with a fresh endpoint race, and
- * binds the active profile again when it reaches no server though one could ([shouldRebindAfterReconnect]). No server
- * after all: "No network connection" when the device has none, else "Unable to connect to media server". One at a time.
+ * Reconnect, offered while the app is offline: checks every server's health (so a stale "online" goes offline before
+ * the offline list is taken), reconnects the offline ones with a fresh endpoint race, and binds the active profile again
+ * when it reaches no server though one could ([shouldRebindAfterReconnect]). No server after all: "No network
+ * connection" when the device has none, else "Unable to connect to media server". One at a time.
  */
 class ReconnectStore(
     private val profiles: ProfileServices,
@@ -42,7 +42,6 @@ class ReconnectStore(
         scope.launch {
             var connected = false
             try {
-                profiles.start()
                 manager.checkServerHealth()
                 manager.reconnectOfflineServers(forceRediscovery = true)
                 val retry = shouldRebindAfterReconnect(

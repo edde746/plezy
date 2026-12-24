@@ -41,7 +41,6 @@ import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -226,10 +225,9 @@ class DownloadsController internal constructor(
 
     private val isOffline: Boolean get() = offlineSource?.isOffline?.value ?: false
 
-    suspend fun setDownloadLocation(path: String, pathType: String, checkCurrent: (() -> Unit)? = null) =
-        manager.setDownloadLocation(path, pathType, checkCurrent)
+    suspend fun setDownloadLocation(path: String, pathType: String) = manager.setDownloadLocation(path, pathType)
 
-    suspend fun resetDownloadLocation(checkCurrent: (() -> Unit)? = null) = manager.resetDownloadLocation(checkCurrent)
+    suspend fun resetDownloadLocation() = manager.resetDownloadLocation()
 
     /** Switches the visible ownership and rules to [profileId]; physical downloads stay as they are. */
     fun setActiveProfileId(profileId: String?) {
@@ -315,21 +313,6 @@ class DownloadsController internal constructor(
     /** Releases every download [profileId] owns; rows no other valid profile owns are deleted with their files. */
     override suspend fun deleteDownloadsForProfile(profileId: String) = releaseDownloadsForProfileWhere(profileId) { true }
 
-    /** Keeps the files through a full logout: ownership is detached and the next profile adopts the rows. */
-    suspend fun detachDownloadsForLogout() {
-        activeProfileId = null
-        metadataStore.setActiveProfileId(null)
-        profileGeneration++
-        initialized.await()
-        profileScopedReload?.join()
-        manager.preparePlexMetadataForLogoutTransfer()
-        library.clearAllDownloadOwners()
-        ownedDownloadKeys.clear()
-        syncRulesMap.clear()
-        collections.clear()
-        notifyChanged()
-    }
-
     /** Releases [profileId]'s downloads from [serverIds] (a removed connection); shared rows stay for their owners. */
     override suspend fun releaseDownloadsForProfileServers(profileId: String, serverIds: Set<String>) {
         if (serverIds.isEmpty()) return
@@ -374,7 +357,8 @@ class DownloadsController internal constructor(
         loadSyncRules()
     }
 
-    private suspend fun loadPersistedDownloads() {
+    /** Loads every download and its metadata from the database and cache. */
+    internal suspend fun loadPersistedDownloads() {
         try {
             manager.awaitRecovery()
             downloadsMap.clear()
@@ -388,7 +372,7 @@ class DownloadsController internal constructor(
             val rows = manager.getAllDownloads()
             val pinned = manager.getAllPinnedMetadata(activeProfileId)
             for (row in rows) {
-                downloadsMap[row.global_key] = row.toProgress()
+                downloadsMap[row.global_key] = manager.progressOf(row)
                 artworkPaths[row.global_key] = row.thumb_path
                 downloadLibraries[row.global_key] = LibraryStamp(row.library_id, row.library_title)
                 if (owns(row.global_key)) hydrateDownloadMetadata(row.global_key, pinned)
@@ -404,16 +388,6 @@ class DownloadsController internal constructor(
             Log.e(TAG, e) { "Failed to load persisted downloads" }
         }
     }
-
-    private fun Downloaded_media.toProgress() = DownloadProgress(
-        globalKey = global_key,
-        status = DownloadedMediaStatus.of(status) ?: DownloadedMediaStatus.FAILED,
-        progress = progress.toInt(),
-        downloadedBytes = downloaded_bytes,
-        totalBytes = total_bytes ?: 0,
-        errorMessage = error_message,
-        downloadedAt = downloaded_at,
-    )
 
     private suspend fun applyOfflineWatchOverlay(expectedProfileGeneration: Int? = null) {
         metadataStore.hydrateOfflineWatchOverlay(
@@ -558,9 +532,6 @@ class DownloadsController internal constructor(
             Log.w(TAG, e) { "Failed to load download ownership" }
         }
     }
-
-    /** Reloads every download and its metadata from the database and cache. */
-    suspend fun refresh() = loadPersistedDownloads()
 
     /**
      * Reloads the profile's downloaded metadata and its rules' targets from the cache (after a watch-state sync),
@@ -946,30 +917,18 @@ class DownloadsController internal constructor(
 
     /**
      * A container's progress over the leaves the profile queued under it (5 of a 50-episode show reach 100% at 5/5):
-     * completed when all are, partial when some are and none is moving, else downloading, queued, failed. The percent
-     * averages the leaves (completed = 100) and stays below 100 until every leaf completes.
+     * its status is [determineDownloadAggregateStatus]'s. The percent averages the leaves (completed = 100) and stays
+     * below 100 until every leaf completes.
      */
     private fun aggregateProgress(serverId: ServerId, id: String, leaves: List<DownloadProgress>, music: Boolean): DownloadProgress? {
         val total = leaves.size
         if (total == 0) return null
-        val counts = leaves.groupingBy { it.status }.eachCount()
-        val completedCount = counts[DownloadedMediaStatus.COMPLETED] ?: 0
-        val downloading = counts[DownloadedMediaStatus.DOWNLOADING] ?: 0
-        val queued = counts[DownloadedMediaStatus.QUEUED] ?: 0
-        val failed = counts[DownloadedMediaStatus.FAILED] ?: 0
-        val status = when {
-            completedCount == total -> DownloadedMediaStatus.COMPLETED
-            completedCount > 0 && downloading == 0 && queued == 0 -> DownloadedMediaStatus.PARTIAL
-            downloading > 0 -> DownloadedMediaStatus.DOWNLOADING
-            queued > 0 -> DownloadedMediaStatus.QUEUED
-            failed > 0 -> DownloadedMediaStatus.FAILED
-            else -> return null
-        }
+        val completedCount = leaves.count { it.status == DownloadedMediaStatus.COMPLETED }
         val summed = leaves.sumOf { if (it.status == DownloadedMediaStatus.COMPLETED) 100 else it.progress }
         val raw = (summed.toDouble() / total).roundToInt()
         return DownloadProgress(
             globalKey = buildGlobalKey(serverId, id),
-            status = status,
+            status = determineDownloadAggregateStatus(leaves.map { it.status }),
             progress = if (completedCount == total) 100 else raw.coerceAtMost(99),
             currentFile = "$completedCount/$total ${if (music) "tracks" else "episodes"}",
         )
@@ -991,11 +950,16 @@ class DownloadsController internal constructor(
         }
     }
 
-    fun isDownloaded(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.COMPLETED
-
-    fun isDownloading(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.DOWNLOADING
-
-    fun isQueued(globalKey: String) = getProgress(globalKey)?.status == DownloadedMediaStatus.QUEUED
+    /**
+     * The owned downloads at one of [statuses] that [globalKey] stands for: itself, or those under a show, season,
+     * album or artist.
+     */
+    fun leafKeys(globalKey: String, vararg statuses: DownloadedMediaStatus): List<String> {
+        if (globalKey in downloadsMap) return listOf(globalKey).filter { owns(it) && downloadsMap[it]?.status in statuses }
+        val (serverId, id) = parseGlobalKey(globalKey) ?: return emptyList()
+        return leafDownloads(serverId, grandparentId = id).ifEmpty { leafDownloads(serverId, parentId = id) }
+            .filter { it.status in statuses }.map { it.globalKey }
+    }
 
     /** Whether [globalKey] is being expanded into its downloads right now. */
     fun isQueueing(globalKey: String) = globalKey in queueing
@@ -1024,7 +988,8 @@ class DownloadsController internal constructor(
 
     // region queueing
 
-    private suspend fun ensureNotCellularBlocked() {
+    /** Throws [CellularDownloadBlockedException] when Wi-Fi-only blocks a download now. */
+    suspend fun ensureNotCellularBlocked() {
         if (manager.shouldBlockDownloadOnCellularWith(connectivity())) throw CellularDownloadBlockedException()
     }
 
@@ -1393,23 +1358,32 @@ class DownloadsController internal constructor(
     suspend fun resumeDownload(globalKey: String, client: MediaBackend) =
         whenOwnedIn(globalKey, setOf(DownloadedMediaStatus.PAUSED)) { manager.resumeDownload(globalKey, client) }
 
-    /** Retries a failed download; a repeat call while the retry is in flight does nothing. */
-    suspend fun retryDownload(globalKey: String, client: MediaBackend) {
-        if (!retryingKeys.add(globalKey)) return
+    /**
+     * Retries a failed or cancelled download, or one waiting for its server; whether it did. A repeat call while the
+     * retry is in flight does nothing.
+     */
+    suspend fun retryDownload(globalKey: String, client: MediaBackend): Boolean {
+        if (!owns(globalKey) || !retryingKeys.add(globalKey)) return false
         try {
-            whenOwnedIn(globalKey, setOf(DownloadedMediaStatus.FAILED)) { retryOnManager(globalKey, client) }
+            val download = downloadsMap[globalKey] ?: return false
+            if (!download.waitingForServer && download.status != DownloadedMediaStatus.FAILED && download.status != DownloadedMediaStatus.CANCELLED) return false
+            retryOnManager(globalKey, client)
+            return true
         } finally {
             retryingKeys -= globalKey
         }
     }
 
+    /** How many downloads [retryDownloads] retried, and how many it couldn't because their server has no client. */
+    data class RetryResult(val retried: Int, val unreachable: Int)
+
     /**
-     * Retries the failed downloads among [globalKeys] one at a time, in order. A key whose server [clientFor] cannot
-     * resolve stays failed; one key's error does not stop the rest; a profile switch does. Returns how many stayed
-     * failed because their server has no client.
+     * Retries [globalKeys] ([retryDownload]) one at a time, in order. A key whose server [clientFor] cannot resolve
+     * stays as it is; one key's error does not stop the rest; a profile switch does.
      */
-    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?): Int {
+    suspend fun retryDownloads(globalKeys: Iterable<String>, clientFor: (String) -> MediaBackend?): RetryResult {
         val generation = profileGeneration
+        var retried = 0
         var unreachable = 0
         for (globalKey in globalKeys.toList()) {
             if (disposed || generation != profileGeneration) break
@@ -1419,14 +1393,14 @@ class DownloadsController internal constructor(
                 continue
             }
             try {
-                retryDownload(globalKey, client)
+                if (retryDownload(globalKey, client)) retried++
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Failed to retry download $globalKey" }
             }
         }
-        return unreachable
+        return RetryResult(retried, unreachable)
     }
 
     /** Cancels a download: another owner's copy only loses this profile's ownership, the last owner's is removed. */
@@ -1735,17 +1709,13 @@ class DownloadsController internal constructor(
         episodeCount: Int? = null,
         downloadFilter: SyncRuleFilter? = null,
         enabled: Boolean? = null,
-        includeSpecials: Boolean? = null,
-        mediaIndex: Int? = null,
-        checkCurrent: (() -> Unit)? = null,
     ): SyncRule {
         val profileId = requireActiveProfileId()
         val generation = profileGeneration
         val expected = syncRulesMap[globalKey]
         check(expected != null && expected.profileId == profileId) { "Sync rule is not owned by this profile" }
-        validateSyncRuleOptions(expected, episodeCount, downloadFilter, includeSpecials, mediaIndex)
+        validateSyncRuleOptions(expected, episodeCount, downloadFilter)
         fun guard(requireIdle: Boolean = true) {
-            checkCurrent?.invoke()
             check(!disposed && activeProfileId == profileId && profileGeneration == generation) { "Download profile changed" }
             if (requireIdle && (syncRuleCleanupInProgress || syncRuleExecutor.isExecuting || globalKey in removingSyncRuleKeys)) {
                 throw SyncRuleCleanupBusyException()
@@ -1753,7 +1723,7 @@ class DownloadsController internal constructor(
             check(syncRulesMap[globalKey]?.id == expected.id) { "Sync rule no longer exists" }
         }
         guard()
-        val updated = syncRuleRepository.updateOptions(expected, episodeCount, downloadFilter, enabled, includeSpecials, mediaIndex)
+        val updated = syncRuleRepository.updateOptions(expected, episodeCount, downloadFilter, enabled)
         guard(requireIdle = false)
         syncRulesMap[globalKey] = updated
         notifyChanged()
@@ -1885,7 +1855,7 @@ class DownloadsController internal constructor(
 
     // region triggers
 
-    private var autoDeleteRun: CompletableDeferred<Unit>? = null
+    private var autoDeleteRunning = false
     private val pendingSyncKeys = LinkedHashSet<String>()
     private var watchDebounce: Job? = null
     private var lastHadWifi: Boolean? = null
@@ -1925,11 +1895,11 @@ class DownloadsController internal constructor(
      * cooldown). Passes run one at a time; target keys arriving meanwhile run after the current pass.
      */
     suspend fun autoDeleteAndSync(targetKeys: List<String>? = null, force: Boolean = false) {
-        autoDeleteRun?.let {
+        if (autoDeleteRunning) {
             if (targetKeys != null) pendingSyncKeys += targetKeys
             return
         }
-        val run = CompletableDeferred<Unit>().also { autoDeleteRun = it }
+        autoDeleteRunning = true
         try {
             refreshMetadataFromCache()
             if (autoRemoveWatchedDownloads()) {
@@ -1952,8 +1922,7 @@ class DownloadsController internal constructor(
                 if (synced.isNotEmpty()) _syncedNewEpisodes.tryEmit(syncedMessage(synced))
             }
         } finally {
-            autoDeleteRun = null
-            run.complete(Unit)
+            autoDeleteRunning = false
             if (pendingSyncKeys.isNotEmpty() && !disposed) {
                 val keys = pendingSyncKeys.toList()
                 pendingSyncKeys.clear()
@@ -1977,21 +1946,13 @@ class DownloadsController internal constructor(
         private val SKIP_EXISTING_STATUSES = setOf(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.DOWNLOADING, DownloadedMediaStatus.QUEUED)
 
         /** Checks the options each rule kind uses: list rules take a filter, episode rules a count; both a version. */
-        fun validateSyncRuleOptions(
-            rule: SyncRule,
-            episodeCount: Int? = null,
-            downloadFilter: SyncRuleFilter? = null,
-            includeSpecials: Boolean? = null,
-            mediaIndex: Int? = null,
-        ) {
+        fun validateSyncRuleOptions(rule: SyncRule, episodeCount: Int? = null, downloadFilter: SyncRuleFilter? = null) {
             val isList = rule.target == SyncRuleTarget.COLLECTION || rule.target == SyncRuleTarget.PLAYLIST
             if (episodeCount != null) {
                 if (isList) throw UnsupportedOperationException("List rules do not use episode counts")
                 require(episodeCount >= 0) { "Episode count must be nonnegative" }
             }
             if (downloadFilter != null && !isList) throw UnsupportedOperationException("Episode rules always select unwatched episodes")
-            if (includeSpecials != null && rule.target != SyncRuleTarget.SHOW) throw UnsupportedOperationException("Only show rules use includeSpecials")
-            if (mediaIndex != null) require(mediaIndex >= 0) { "Version index must be nonnegative" }
         }
     }
 }

@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Qism kartochkalarida mavsum va qism raqamini koʻrsatish",
     "showSeasonPostersOnTabs": "Varaqlarda mavsum posterlarini koʻrsatish",
     "showSeasonPostersOnTabsDescription": "Har bir mavsum posterini oʻz boʻlimida koʻrsatish",
-    "tvFullCardLayout": "Toʻliq TV kartochkalari",
-    "tvFullCardLayoutDescription": "Aktyor ismlari ustiga yozilgan, faqat rasmdan iborat TV kartochkalaridan foydalanish",
     "visualEffects": "Vizual effektlar",
     "visualEffectsAuto": "Avtomatik",
     "visualEffectsAutoDescription": "Kuchsiz qurilmalarda effektlarni avtomatik kamaytirish",
@@ -1447,6 +1445,7 @@
     "addedToWatchlist": "Tomosha roʻyxatiga qoʻshildi",
     "removedFromWatchlist": "Tomosha roʻyxatidan olib tashlandi",
     "watchlistUpdateFailed": "Tomosha roʻyxatini yangilab boʻlmadi",
+    "alreadyOnList": "Roʻyxatingizda allaqachon bor",
     "watchlistNoMatch": "Bu elementni tomosha roʻyxatiga moslab boʻlmadi",
     "watchlistLookupFailed": "Tomosha roʻyxatlaringizni tekshirib boʻlmadi. Ulanishni tekshirib, qaytadan urinib koʻring.",
     "notInLibrary": "Kutubxonangizda yoʻq",
@@ -1646,8 +1645,6 @@
     "live": "JONLI EFIR",
     "premiereBadge": "YANGI",
     "endedBadge": "TUGADI",
-    "durationHours": "${n} soat",
-    "durationMinutes": "${n} daq",
     "reloadGuide": "Jadvalni yangilash",
     "searchGuide": "Dasturlar jadvalidan qidirish",
     "searchHint": "Kanal va dasturlarni qidirish",
@@ -2577,8 +2574,7 @@
     "live": {
       "badge": "JONLI EFIR",
       "atEdge": "Jonli efir",
-      "behind": "Jonli efir · ${time} orqada",
-      "goToLive": "Jonli efirga oʻtish"
+      "behind": "Jonli efir · ${time} orqada"
     },
     "nextEpisode": "Keyingi qism",
     "previousEpisode": "Oldingi qism",
@@ -2606,14 +2602,11 @@
     "volume": {
       "title": "Ovoz",
       "level": "${percent}%",
-      "muted": "Ovoz oʻchirilgan",
-      "mute": "Ovozni oʻchirish",
-      "unmute": "Ovozni yoqish"
+      "muted": "Ovoz oʻchirilgan"
     },
     "menu": {
       "audio": "Audio",
       "subtitles": "Subtitrlar",
-      "moreSubtitles": "Yana subtitrlar",
       "reset": "Qayta oʻrnatish",
       "subtitleDelayEarlier": "Subtitr kechikishi: ertaroq",
       "subtitleDelayLater": "Subtitr kechikishi: kechroq",
@@ -2631,7 +2624,6 @@
       "second": "Ikkinchi subtitr",
       "showAsSecond": "Ikkinchi subtitr sifatida koʻrsatish",
       "removeSecond": "Ikkinchi subtitrni olib tashlash",
-      "otherLanguage": "Boshqa",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2836,18 +2828,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Orqaga",
-    "retry": "Qaytadan urinish",
-    "close": "Yopish",
     "dismiss": "Yopib yuborish",
     "qrFailed": "Bu havolani QR kod sifatida koʻrsatib boʻlmaydi.",
     "player": {
       "close": "Pleyerni yopish",
-      "fullscreen": "Toʻliq ekran",
-      "exitFullscreen": "Toʻliq ekrandan chiqish",
       "rewind": "Orqaga oʻtkazish",
-      "fastForward": "Oldinga oʻtkazish",
-      "pictureInPicture": "Rasm ichida rasm"
+      "fastForward": "Oldinga oʻtkazish"
     },
     "menu": {
       "playback": "Ijro",

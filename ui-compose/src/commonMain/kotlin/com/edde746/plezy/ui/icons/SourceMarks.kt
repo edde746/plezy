@@ -15,11 +15,12 @@ import androidx.compose.ui.unit.dp
 import com.edde746.plezy.catalog.CatalogSourceId
 
 /**
- * A catalog source's brand mark ([size] square), drawn in [tint] (the ambient content colour): the switcher's and the
- * source rows' logos. AniList keeps its brand-blue L beside the tinted A.
+ * A catalog source's brand mark ([size] square), drawn in the ambient content colour: the switcher's and the source rows'
+ * logos. AniList keeps its brand-blue L beside the tinted A.
  */
 @Composable
-fun CatalogSourceLogo(id: CatalogSourceId, modifier: Modifier = Modifier, size: Dp = 20.dp, tint: Color = LocalContentColor.current) {
+fun CatalogSourceLogo(id: CatalogSourceId, modifier: Modifier = Modifier, size: Dp = 20.dp) {
+    val tint = LocalContentColor.current
     val vector = remember(id, tint) { markVector(MARKS.getValue(id), tint) }
     Image(vector, contentDescription = null, modifier.size(size))
 }

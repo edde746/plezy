@@ -19,8 +19,8 @@ final class CastE2EReceiverTests: CastE2ETestCase {
             arguments: (server.isEmpty ? [] : ["--dev-server", server]) + ["--dev-open", "settings"]
         )
         let code = require("cast.prompt.code", timeout: wait, "a sender's pairing question")
-        let text = Self.text(code)
-        write(text, to: "receiver-code.txt")
+        let shown = text(code)
+        write(shown, to: "receiver-code.txt")
         shot("receiver prompt")
         activate("cast.prompt.allow", "Allow")
         if !waitUntil(10, { !self.element("cast.prompt.allow").exists }) { fail("Allow leaves the question up") }
@@ -36,7 +36,7 @@ final class CastE2EReceiverTests: CastE2ETestCase {
         }
         if !found { fail("no player says Casting from after Allow") }
         let line = video.exists ? video : music
-        XCTAssertTrue(Self.text(line).hasPrefix("Casting from"), "the line reads \(Self.text(line))")
+        XCTAssertTrue(text(line).hasPrefix("Casting from"), "the line reads \(text(line))")
         shot("casting from")
 
         let deadline = Date().addingTimeInterval(hold)
@@ -165,14 +165,14 @@ final class CastE2ESenderTests: CastE2ETestCase {
         let code = element("cast.pairing.code")
         // A receiver that remembers this sender connects without asking.
         if code.exists(within: 15) {
-            let text = Self.text(code)
-            write(text, to: "sender-code.txt")
+            let shown = text(code)
+            write(shown, to: "sender-code.txt")
             shot("pairing")
             var receiver: String?
             if !waitUntil(60, { receiver = read("receiver-code.txt"); return receiver != nil }) {
                 return fail("the receiver's code never came to receiver-code.txt within 60 s")
             }
-            XCTAssertEqual(text, receiver, "both devices show the same code")
+            XCTAssertEqual(shown, receiver, "both devices show the same code")
         }
         if !waitUntil(120, { !self.element("cast.picker.thisDevice").exists && !code.exists }) {
             fail("the picker stays up: \(target) didn't allow this device")
@@ -195,7 +195,7 @@ final class CastE2ESenderTests: CastE2ETestCase {
 }
 #endif
 
-/// What both sides share: the folder the codes go through and reading an element's text.
+/// What both sides share: the folder the codes go through.
 class CastE2ETestCase: CastTestCase {
     /// `PLEZY_CAST_SHARE`, else the run's exchange folder.
     private static var share: URL? {
@@ -206,11 +206,6 @@ class CastE2ETestCase: CastTestCase {
 
     static func seconds(_ name: String) -> TimeInterval? {
         ProcessInfo.processInfo.environment[name].flatMap(TimeInterval.init)
-    }
-
-    /// A Mac's text reads as its value, elsewhere as its label.
-    static func text(_ element: XCUIElement) -> String {
-        element.label.isEmpty ? (element.value as? String ?? "") : element.label
     }
 
     func write(_ text: String, to name: String) {

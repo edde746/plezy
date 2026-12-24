@@ -42,6 +42,8 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.components.PlezyButton
+import com.edde746.plezy.ui.menu.MediaMenuHost
+import com.edde746.plezy.ui.menu.MenuAnchor
 import com.edde746.plezy.ui.probe.FocusedProbe
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -367,6 +369,45 @@ class DetailTvFocusTest {
         val settled = onNode(hasText("Season 1") and hasClickAction()).getBoundsInRoot().top
         assertEquals(settled, first, "the season chips came in at $first and moved to $settled")
         assertTrue(settled >= TitleBand && settled <= TitleBand * 2, "the season chips rest at $settled, not under the title's line ($TitleBand)")
+        onNode(episode("1. Episode 1")).assertIsFocused()
+    }
+
+    /** An episode deleted through its menu leaves focus on the one taking its place, and the last one leaves it on Play. */
+    @Test
+    fun deletingEpisodesKeepsFocusInTheirPlaceAndThenOnPlay() = runComposeUiTest {
+        val fixture = DetailFixture.show(tv = true)
+        val anchor = MenuAnchor()
+        setContent {
+            CompositionLocalProvider(LocalLayoutProbe provides probe) {
+                TvFrame {
+                    val state by fixture.store.state.collectAsState()
+                    DetailContent(state, fixture.intents)
+                    MediaMenuHost(fixture.menu, anchor)
+                }
+            }
+        }
+        waitForIdle()
+        onNode(episode("1. Episode 1")).assertIsFocused()
+        for (next in listOf("2. Episode 2", "3. Episode 3", null)) {
+            onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.F10) } }
+            waitForIdle()
+            runOnIdle { fixture.menu.select(checkNotNull(fixture.menu.menu.value).entries.single { it.label == T.mediaMenu.deleteEpisodeFromServer }.id) }
+            waitForIdle()
+            runOnIdle { fixture.menu.confirm(true) }
+            waitForIdle()
+            if (next != null) onNode(episode(next)).assertIsFocused() else assertEquals("detail.play", probe.focused)
+        }
+    }
+
+    /** An episode another app deleted while it has focus: focus goes to the one beside it. */
+    @Test
+    fun anEpisodeTheServerDeletedLeavesFocusOnTheOneBesideIt() = runComposeUiTest {
+        val fixture = DetailFixture.show(tv = true)
+        detail(fixture)
+        press(Key.DirectionRight)
+        onNode(episode("2. Episode 2")).assertIsFocused()
+        runOnIdle { fixture.deletions.notifyDeletedItem(checkNotNull(fixture.store.episodeItem("s1e2"))) }
+        waitForIdle()
         onNode(episode("1. Episode 1")).assertIsFocused()
     }
 

@@ -119,17 +119,9 @@ struct HomeUserMenu: View {
 
     var body: some View {
         let state = app.userMenu.state
-        let store = app.session.userMenu
         let name = state.active?.name ?? T.shared.profiles.sectionTitle
         Menu {
-            ForEach(state.leadingActions, id: \.self) { action(store, $0) }
-            ForEach(Array(state.profiles.enumerated()), id: \.offset) { index, profile in
-                Button { store.switchTo(id: profile.id) } label: {
-                    Label(profile.name, systemImage: profile.locked ? "lock.fill" : "person.crop.circle")
-                }
-                .accessibilityIdentifier("home.userMenu.\(index)")
-            }
-            ForEach(state.trailingActions, id: \.self) { action(store, $0) }
+            ProfileMenuEntries(state: state, store: app.session.userMenu, probe: "home.userMenu")
         } label: {
             ShortcutChipLabel(title: name, systemImage: "person.crop.circle")
         }
@@ -138,14 +130,6 @@ struct HomeUserMenu: View {
         .disabled(state.switching)
         .accessibilityLabel(name)
         .accessibilityIdentifier("home.userMenu")
-    }
-
-    private func action(_ store: UserMenuStore, _ action: UserMenuAction) -> some View {
-        let (probe, symbol) = ProfileHeader.entry(action)
-        return Button(role: action == .logout ? .destructive : nil) { store.act(action: action) } label: {
-            Label(action.label, systemImage: symbol)
-        }
-        .accessibilityIdentifier("home.userMenu.\(probe)")
     }
 }
 
@@ -250,11 +234,12 @@ private struct ServerTasksPanel: View {
             #if os(tvOS)
             ScrollView(.vertical) { content(unit) }
             #else
-            ViewThatFits(in: .vertical) {
-                content(unit)
-                ScrollView(.vertical) { content(unit) }
-            }
-            .frame(maxHeight: 360 * unit)
+            // As tall as the tasks whatever the popover proposes: macOS 26 kept the height it opened with, Loading…'s,
+            // when the content could do with less.
+            ScrollView(.vertical) { content(unit) }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: 360 * unit)
+                .fixedSize(horizontal: false, vertical: true)
             #endif
         }
         #if os(tvOS)
@@ -359,7 +344,7 @@ private struct TaskRow: View {
                     Group {
                         if cancelling {
                             // Gray: seen on the plain circle and on Apple TV's white focused one alike.
-                            ProgressView().controlSize(.small).tint(.gray)
+                            ProgressView().controlSize(.small).tint(.gray).accessibilityHidden(true)
                         } else {
                             Image(systemName: "xmark")
                                 .font(.system(size: 12 * unit, weight: .semibold))

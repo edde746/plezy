@@ -22,6 +22,9 @@ final class VideoSurface: NSView {
     /// Picture in picture with this surface's layer.
     private(set) lazy var pictureInPicture = PictureInPicture(surface: self)
 
+    /// The view went into a window, or left it.
+    var onWindowChanged: (() -> Void)?
+
     /// The shared policy's latest plan for this playback.
     private var plan: OutputPlan?
     /// The format of the video, since the engine presented it.
@@ -54,6 +57,7 @@ final class VideoSurface: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        onWindowChanged?()
         #if DEBUG
         if window == nil, sampleBufferLayer.superlayer === layer {
             VideoTeardownLog.shared.displayLayerLeft(hidden: sampleBufferLayer.isHidden)

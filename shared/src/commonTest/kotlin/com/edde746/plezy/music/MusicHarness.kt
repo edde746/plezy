@@ -1,12 +1,13 @@
 package com.edde746.plezy.music
 
-import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.report.OfflineProgressQueue
+import com.edde746.plezy.playback.report.ReportKind
+import com.edde746.plezy.playback.report.ReportingBackend
 import com.edde746.plezy.playback.source.PlaybackReportingMode
 import com.edde746.plezy.presentation.player.DiscordActivity
 import com.edde746.plezy.presentation.player.DiscordPresenceHost
@@ -24,45 +25,16 @@ import kotlin.time.Duration
 
 fun urlFor(track: MediaItem) = "fake://${track.id}"
 
-data class RecordedReport(val state: String, val itemId: String, val position: Duration, val duration: Duration?)
-
 /** A server that records the playback reports and marks; [instantMixGate] holds the mix fetch. */
-class RecordingBackend(serverId: String = "srv") : FakeMediaBackend(serverId) {
-    val reports = mutableListOf<RecordedReport>()
-    val markedWatched = mutableListOf<String>()
+internal class MusicBackend(serverId: String = "srv") : ReportingBackend(serverId) {
     var instantMixGate: CompletableDeferred<List<MediaItem>>? = null
 
-    fun reportsFor(state: String) = reports.filter { it.state == state }
-
-    override suspend fun reportPlaybackStarted(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, playMethod: String?,
-        liveStreamId: String?, mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
-    ) {
-        reports += RecordedReport("started", itemId, position, duration)
-    }
-
-    override suspend fun reportPlaybackProgress(
-        itemId: String, position: Duration, duration: Duration, isPaused: Boolean, playSessionId: String?, playMethod: String?,
-        liveStreamId: String?, mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?,
-    ) {
-        reports += RecordedReport(if (isPaused) "paused" else "progress", itemId, position, duration)
-    }
-
-    override suspend fun reportPlaybackStopped(
-        itemId: String, position: Duration, duration: Duration?, playSessionId: String?, liveStreamId: String?,
-        mediaSourceId: String?, audioStreamIndex: Int?, subtitleStreamIndex: Int?, report: com.edde746.plezy.backend.PlaybackReportMetadata,
-    ) {
-        reports += RecordedReport("stopped", itemId, position, duration)
-    }
-
-    override suspend fun markWatched(item: MediaItem) {
-        markedWatched += item.id
-    }
+    fun reportsOf(kind: ReportKind) = reports.filter { it.kind == kind }
 
     override suspend fun fetchInstantMix(itemId: String, limit: Int): List<MediaItem> = instantMixGate?.await() ?: emptyList()
 }
 
-class FakeMusicSourceResolver(private val backend: RecordingBackend?) : MusicSourceResolver {
+internal class FakeMusicSourceResolver(private val backend: MusicBackend?) : MusicSourceResolver {
     val failingIds = mutableSetOf<String>()
     val resolveCounts = mutableMapOf<String, Int>()
 
@@ -190,7 +162,7 @@ object LowestRandom : Random() {
 fun TestScope.musicData(): LocalData = LocalData(inMemoryDatabase(), { 1_790_000_000_000L }, StandardTestDispatcher(testScheduler))
 
 /** A music session over fakes, in [test]'s background scope. */
-class MusicHarness(
+internal class MusicHarness(
     private val test: TestScope,
     val data: LocalData = test.musicData(),
     sessionStore: MusicSessionStore? = null,
@@ -204,7 +176,10 @@ class MusicHarness(
     resolver: FakeMusicSourceResolver? = null,
     val coordinator: PlaybackCoordinator = PlaybackCoordinator(),
 ) {
-    val backend = RecordingBackend()
+    val backend = MusicBackend()
+
+    /** Whether the tracks' server has a client: none until it connects. */
+    var connected = true
     val resolver = resolver ?: FakeMusicSourceResolver(backend)
     val controls = FakeControlsHost()
     val system = FakeMusicSystem(car)
@@ -222,7 +197,7 @@ class MusicHarness(
         scope = test.backgroundScope,
         audioPlayerFactory = { FakeAudioPlayer().also { it.failingSetNextUris += failingSetNextUris; players += it } },
         resolver = this.resolver,
-        clients = { if (it == ServerId("srv")) backend else null },
+        clients = { if (connected && it == ServerId("srv")) backend else null },
         settings = data.deviceSettings,
         coordinator = coordinator,
         foreground = foreground,

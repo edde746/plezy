@@ -124,15 +124,10 @@ final class LanguageSwitchTests: PlezyUITestCase {
     /// English picked on a British device keeps the British formats: an episode's air date reads 2 Feb 2026, not
     /// Feb 2, 2026.
     func testEnglishPickedOnABritishDeviceKeepsBritishDates() {
-        #if os(macOS)
-        let host = "127.0.0.1"
-        #else
-        let host = "192.168.0.15"
-        #endif
         launchDev(
             settings: ["app_locale=en"],
             languages: ["en-GB"],
-            arguments: ["--dev-server", "jellyfin=maestro:maestro@http://\(host):28096", "--dev-open-item", "Maestro_Show/Season_1/Maestro_Episode_2"]
+            arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Maestro_Show/Season_1/Maestro_Episode_2"]
         )
         require("detail.play", timeout: 60, "Maestro Episode 2's detail")
         let date = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Feb", "Feb")).firstMatch

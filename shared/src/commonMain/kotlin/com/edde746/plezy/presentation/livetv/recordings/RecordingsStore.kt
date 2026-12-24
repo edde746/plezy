@@ -12,7 +12,7 @@ import com.edde746.plezy.presentation.livetv.LiveTvRefreshGate
 import com.edde746.plezy.presentation.livetv.LiveTvRefreshResumeReason
 import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.format.clockTime
-import com.edde746.plezy.presentation.livetv.liveTvDuration
+import com.edde746.plezy.presentation.livetv.liveTvLength
 import com.edde746.plezy.presentation.livetv.liveTvRelativeDay
 import com.edde746.plezy.presentation.livetv.localUtcOffsetSeconds
 import com.edde746.plezy.presentation.livetv.forEachLiveTvServer
@@ -79,7 +79,7 @@ enum class RuleAction { EDIT, DELETE }
  *
  * Loads run one at a time: one asked for during a load runs once after it ([reload] coalesces). A load commits only
  * the servers that answered; when none did, a 403 from any says the DVR needs an admin, else the load failed. The tab
- * refreshes every 30 s while [refresh] is open and reloads at once when the tab is selected again.
+ * refreshes every 30 s while [refresh] is open and reloads at once when the tab is selected or the screen shown again.
  *
  * Tapping a recording asks to cancel it; tapping a rule offers Edit (the Edit rule sheet) and Delete (after a
  * confirmation). A cancel or delete marks its row busy until it fails or the lists it reloads have landed.
@@ -128,7 +128,7 @@ class RecordingsStore(
         interval = REFRESH_INTERVAL,
         appForeground = appForeground,
         onTick = { reload() },
-        onResumed = { if (it == LiveTvRefreshResumeReason.TAB_SELECTED) reload() },
+        onResumed = { if (it != LiveTvRefreshResumeReason.APP_FOREGROUND) reload() },
     )
 
     init {
@@ -295,7 +295,7 @@ class RecordingsStore(
             listOfNotNull(
                 liveTvRelativeDay(begins, now().epochSeconds, utcOffset),
                 clockTime(begins, use24HourClock, utcOffset),
-                program.endsAt?.let { liveTvDuration(((it - begins) / 60).toInt()) }?.takeIf { it.isNotEmpty() },
+                program.endsAt?.let { liveTvLength(((it - begins) / 60).toInt()) },
             ).joinToString(" · ")
         }
         return GrabRow(

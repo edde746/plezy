@@ -579,7 +579,7 @@ struct WatchPageSheet: View {
     let onClose: () -> Void
 
     var body: some View {
-        let close = SheetAction(title: T.shared.nav.close, id: "watch.sheet.close", action: onClose)
+        let close = SheetAction(title: T.shared.common.close, id: "watch.sheet.close", action: onClose)
         SheetPage(id: "watch.sheet", title: room.title(of: page), close: close) {
             Form {
                 WatchPageForm(page: page, room: room, actions: actions, onClose: onClose)

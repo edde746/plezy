@@ -27,11 +27,11 @@ import kotlinx.coroutines.launch
  * Plays one URL with no server behind it: the app's `--url` launch, which the harness's device runs use. The title is
  * the URL's file name; it plays from its start with this device's decoding and cache options ([playbackOptions], read
  * as the file loads) and subtitle style; nothing is reported or remembered. An engine error is the failure, and
- * [retry] loads the URL again at the last position. Starts playing as it is made, unless [playbackAllowed] says video
- * may not play now (a car's driving restrictions): then it opens paused.
+ * [retry] loads the URL again at the last position. Starts playing as it is made; it opens paused after a pause
+ * asked for meanwhile, or while [playbackAllowed] says video may not play (a car's driving restrictions).
  */
 class UrlPlaybackSession(
-    private val engine: PlayerEngine,
+    private val output: PlayerEngine,
     private val url: String,
     private val playbackOptions: suspend () -> PlaybackOptions,
     subtitleStyle: Flow<SubtitleStyle>,
@@ -50,8 +50,16 @@ class UrlPlaybackSession(
     private var position = 0.0
     private var closed = false
 
+    /** The engine as the player commands it: a pause or play while the file opens is how it opens. */
+    val engine: PlayerEngine = object : PlayerEngine by output {
+        override fun setPaused(paused: Boolean) {
+            mutableInfo.value = mutableInfo.value.copy(opensPaused = paused)
+            output.setPaused(paused)
+        }
+    }
+
     init {
-        engine.setListener(object : PlayerEngineListener {
+        output.setListener(object : PlayerEngineListener {
             override fun onState(state: EngineState) {
                 states.trySend(state)
             }
@@ -62,17 +70,18 @@ class UrlPlaybackSession(
                 follow(state)
             }
         }
-        scope.launch { subtitleStyle.distinctUntilChanged().collect(engine::setSubtitleStyle) }
+        scope.launch { subtitleStyle.distinctUntilChanged().collect(output::setSubtitleStyle) }
         load(0.0)
     }
 
     private fun load(startAt: Double) {
+        mutableInfo.value = mutableInfo.value.copy(opensPaused = false)
         scope.launch {
             val options = playbackOptions()
             if (closed) return@launch
             mutableInfo.value = mutableInfo.value.copy(failure = null)
-            loadId = engine.load(LoadRequest(url = url, options = options, title = mutableInfo.value.title, startSeconds = startAt))
-            engine.setPaused(!playbackAllowed())
+            loadId = output.load(LoadRequest(url = url, options = options, title = mutableInfo.value.title, startSeconds = startAt))
+            output.setPaused(mutableInfo.value.opensPaused || !playbackAllowed())
         }
     }
 
@@ -98,14 +107,14 @@ class UrlPlaybackSession(
     override fun close() {
         if (closed) return
         closed = true
-        engine.setListener(null)
+        output.setListener(null)
         states.close()
         scope.cancel()
-        engine.release()
+        output.release()
     }
 
     /** Nothing comes before a URL's video: previous restarts it. */
-    override fun playPreviousEpisode() = engine.seek(0.0, exact = false)
+    override fun playPreviousEpisode() = output.seek(0.0, exact = false)
 
     override fun simulateHttpError(status: Int) {
         if (closed || mutableInfo.value.failure != null) return

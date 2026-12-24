@@ -52,10 +52,10 @@ import kotlin.time.TimeSource
  * - **Failures:** a failed run is retried [DownloadTask.retries] times (`WAITING_TO_RETRY`, 2 s, 4 s, 8 s… apart),
  *   resuming; a 404 is `NOT_FOUND`; a volume too full fails at once with a storage-full message and its partial file
  *   deleted. A task whose server gave no answer through its retries while the network allows it (a name that doesn't
- *   resolve, a refused connection, a timeout: the server is away, or the system holds back a background app's network)
- *   doesn't fail: it waits, keeping its bytes and not counting as under way, until the network changes or
- *   [retryUnreachable] (the app back in the foreground, Android's worker run again after WorkManager's backoff), then
- *   resumes with its retries renewed. A task that fails keeps its partial file: [enqueue]d again under its id, it
+ *   resolve, a refused connection, a timeout: the server is away, or the system holds back a background app's network),
+ *   or whose server [credentials] can't sign for yet, doesn't fail: it waits, keeping its bytes and not counting as
+ *   under way, until the network changes or [retryUnreachable] (a server connected, the app back in the foreground,
+ *   Android's worker run again after WorkManager's backoff), then resumes with its retries renewed. A task that fails keeps its partial file: [enqueue]d again under its id, it
  *   continues from it; [deleteRecord] deletes it. A run the network or the platform stopped (Android's worker ending,
  *   the system stopping it) goes back to the queue, keeping its bytes when the task allows pausing: never `CANCELED`.
  *   `CANCELED` is reported for every cancel, the app's or the notification's.
@@ -90,7 +90,7 @@ class TaskDownloader internal constructor(
     private val runs = mutableMapOf<String, Run>()
     private val retryWaits = mutableMapOf<String, Job>()
 
-    /** Enqueued tasks whose server gave no answer through their retries: they wait for [onNetwork] or [retryUnreachable]. */
+    /** Enqueued tasks whose server gave no answer through their retries, or has no credentials yet: they wait for [onNetwork] or [retryUnreachable]. */
     private val unreachable = mutableSetOf<String>()
 
     private val persistedAt = mutableMapOf<String, TimeMark>()
@@ -302,10 +302,10 @@ class TaskDownloader internal constructor(
         runs.isEmpty() && tasks.values.any { it.status == TaskStatus.ENQUEUED && (it.task.taskId in unreachable || !networkAllows(it.task)) }
 
     /**
-     * The tasks waiting for their server try again now: the app came back to the foreground (its servers are probed
-     * again meanwhile), or Android's worker runs again after WorkManager's backoff.
+     * The tasks waiting for their server try again now: a server connected, the app came back to the foreground (its
+     * servers are probed again meanwhile), or Android's worker runs again after WorkManager's backoff.
      */
-    suspend fun retryUnreachable() = withContext(main) {
+    override suspend fun retryUnreachable() = withContext(main) {
         if (unreachable.isEmpty()) return@withContext
         Log.i(TAG) { "retrying ${unreachable.size} task(s) waiting for their server" }
         unreachable.clear()
@@ -477,7 +477,7 @@ class TaskDownloader internal constructor(
                     TransferResult.Completed(offset, stored.validator)
                 } else {
                     val signed = credentials.authorize(task)
-                        ?: return Outcome.Failed(TaskException.Connection("the server's credentials aren't available"), retryable = true)
+                        ?: return Outcome.Failed(TaskException.Connection("the server's credentials aren't available"), retryable = false, unanswered = true)
                     val request = TransferRequest(
                         id = id,
                         url = signed.url,
@@ -601,7 +601,7 @@ class TaskDownloader internal constructor(
             return
         }
         if (outcome.unanswered) {
-            // Away, not gone: it waits for another network, the app's return or Android's next worker run.
+            // Away, not gone: it waits for its server, another network, the app's return or Android's next worker run.
             Log.i(TAG) { "task $id: its server gave no answer (${outcome.exception.description}); waiting for it" }
             unreachable += id
             report(update(stored.copy(status = TaskStatus.ENQUEUED, retriesRemaining = stored.task.retries, exception = null)))
@@ -655,7 +655,14 @@ class TaskDownloader internal constructor(
     }
 
     private fun report(stored: StoredTask) {
-        callbacks?.onStatus(TaskStatusUpdate(stored.task, stored.status, stored.exception.takeIf { stored.status == TaskStatus.FAILED || stored.status == TaskStatus.NOT_FOUND }))
+        callbacks?.onStatus(
+            TaskStatusUpdate(
+                stored.task,
+                stored.status,
+                stored.exception.takeIf { stored.status == TaskStatus.FAILED || stored.status == TaskStatus.NOT_FOUND },
+                waitingForServer = stored.status == TaskStatus.ENQUEUED && stored.task.taskId in unreachable,
+            ),
+        )
         notify(stored)
     }
 
@@ -782,7 +789,7 @@ class TaskDownloader internal constructor(
     private sealed interface Outcome {
         data class Complete(val bytes: Long) : Outcome
 
-        /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network]). */
+        /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network]), or wasn't asked for want of credentials. */
         data class Failed(val exception: TaskException, val retryable: Boolean, val unanswered: Boolean = false) : Outcome
 
         data object NotFound : Outcome

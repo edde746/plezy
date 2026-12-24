@@ -128,7 +128,6 @@ import com.edde746.plezy.presentation.player.PictureInPictureHost
 import com.edde746.plezy.presentation.player.PictureInPictureRules
 import com.edde746.plezy.presentation.player.PictureInPictureVideo
 import com.edde746.plezy.presentation.player.PlaybackMode
-import com.edde746.plezy.presentation.player.PlaybackStatus
 import com.edde746.plezy.presentation.player.PlayerConfig
 import com.edde746.plezy.presentation.player.PlayerOption
 import com.edde746.plezy.presentation.player.PlayerOptionId
@@ -429,10 +428,6 @@ private fun LiveBadge() {
         Text(T.player.live.badge, Modifier.padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium)
     }
 }
-
-/** Whether the bottom controls show yet: not before the video's first frame (the session resolving, the file opening). */
-internal val PlayerUiState.hasFirstFrame: Boolean
-    get() = status != PlaybackStatus.RESOLVING && status != PlaybackStatus.OPENING
 
 /** Whether there is anything for the chapters and queue page ([PlayerMenu.CONTENT_STRIP]): chapters or a queue. */
 internal val PlayerUiState.hasStripContent: Boolean get() = chapters.isNotEmpty() || queue.isNotEmpty()
@@ -1036,7 +1031,7 @@ private fun TimeLabel(text: String, style: TextStyle, color: Color, probe: Strin
 
 /**
  * A live window's go-to-live button ([onGoToLive]): `● LIVE`, a red dot ([PlezyColors.Live]) then the live text
- * ([TimelineState.liveLabel]) in the timeline's time style, read as "Go to live" and [TimelineState.positionLabel], as
+ * ([TimelineState.liveLabel]) in the timeline's time style, read as "Go to Live" and [TimelineState.positionLabel], as
  * [timeline] has them now; a pill focused and pressed as every control is. Behind the live edge the dot is the text's
  * colour muted and the label has the time behind (`● LIVE · −0:40`). Harness name `player.live`.
  */

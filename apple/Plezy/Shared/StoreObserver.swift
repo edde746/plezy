@@ -1,5 +1,4 @@
 import Observation
-import PlezyKit
 
 /// A shared store's `StateFlow` as SwiftUI state. SKIE exports the flow as an `AsyncSequence` (`SkieSwiftStateFlow`);
 /// this one generic wrapper mirrors it into an `@Observable` property, so no screen needs glue of its own. A view reads
@@ -23,41 +22,35 @@ import PlezyKit
 final class StoreObserver<State> {
     /// The flow's latest value.
     var state: State {
-        // Read either way: a view that read the flow's own value still updates once `observe()` mirrors it.
-        let mirrored = mirrored
-        return observers == 0 ? current() : mirrored
+        // Either way: a view that read the flow's own value still updates once `observe()` mirrors it.
+        access(keyPath: \.mirrored)
+        return observers == 0 ? currentRead() : mirrored
     }
 
     /// The flow's value itself, which may be ahead of `state`'s mirror: for a view of this value alone, drawn first by
     /// another flow's change before this one's reached `observe()`. It still updates as `observe()` mirrors the flow.
     var now: State {
-        _ = mirrored
-        return current()
+        access(keyPath: \.mirrored)
+        return currentRead()
     }
 
     /// The flow's value as `observe()` last mirrored it.
-    private var mirrored: State
+    @ObservationIgnored private var mirrored: State
+    /// A view read a value of the flow's that `mirrored` didn't hold.
+    @ObservationIgnored private var readAhead = false
     @ObservationIgnored private var observers = 0
     /// The flow's value now.
     @ObservationIgnored private let current: @MainActor () -> State
     /// Collects the flow, handing each value over, until the calling task is cancelled.
     @ObservationIgnored private let collect: @MainActor (_ each: @MainActor (State) -> Void) async -> Void
 
-    init(_ flow: SkieSwiftStateFlow<State>) {
-        current = { flow.value }
-        collect = { each in
-            for await value in flow { each(value) }
-        }
-        mirrored = flow.value
-    }
-
-    /// A flow of a nullable value (SKIE's `SkieSwiftOptionalStateFlow`: a sheet's store while it is up, a focus request).
-    init<Value>(_ flow: SkieSwiftOptionalStateFlow<Value>) where State == Value? {
-        current = { flow.value }
-        collect = { each in
-            for await value in flow { each(value) }
-        }
-        mirrored = flow.value
+    /// - Parameters:
+    ///   - current: the flow's value now.
+    ///   - collect: hands each of the flow's values over, until the calling task is cancelled.
+    init(current: @escaping @MainActor () -> State, collect: @escaping @MainActor (_ each: @MainActor (State) -> Void) async -> Void) {
+        self.current = current
+        self.collect = collect
+        mirrored = current()
     }
 
     /// Mirrors the flow into `state` until the calling task is cancelled. A StateFlow's collector starts with the
@@ -69,31 +62,21 @@ final class StoreObserver<State> {
         await collect { self.mirror($0) }
     }
 
-    /// Sets `mirrored` unless `value` is the object it holds: `State` has no equality to skip on, so writing the same
-    /// object again would update every view that reads `state` for nothing.
+    private func currentRead() -> State {
+        let value = current()
+        if value as AnyObject !== mirrored as AnyObject { readAhead = true }
+        return value
+    }
+
+    /// Sets `mirrored` unless `value` is the object it holds and no view has read another since: `State` has no equality
+    /// to skip on, so writing the same object again would update every view that reads `state` for nothing. The value
+    /// goes in before the views are told: a property `@Observable` tracks tells them first, and a view SwiftUI draws
+    /// there and then (iOS 27.0, as the keyboard goes away) has read the old value and isn't told again: the page a
+    /// tapped search result opened never showed.
     private func mirror(_ value: State) {
-        if value as AnyObject !== mirrored as AnyObject { mirrored = value }
-    }
-}
-
-/// A screen's store (`AppSession.home`, `musicAlbum`, `signIn`, …) with its state mirrored for the views. Made once per
-/// appearance of the route: the session keeps the store while the route is on a stack, and hands none (so no model)
-/// while it has none for the route. `@Observable` so a screen can hand it down through the environment.
-@MainActor
-@Observable
-final class StoreModel<Store, State> {
-    let store: Store
-    let state: StoreObserver<State>
-
-    init?(_ store: Store?, state: (Store) -> SkieSwiftStateFlow<State>) {
-        guard let store else { return nil }
-        self.store = store
-        self.state = StoreObserver(state(store))
-    }
-
-    init?<Value>(_ store: Store?, state: (Store) -> SkieSwiftOptionalStateFlow<Value>) where State == Value? {
-        guard let store else { return nil }
-        self.store = store
-        self.state = StoreObserver(state(store))
+        guard readAhead || value as AnyObject !== mirrored as AnyObject else { return }
+        readAhead = false
+        mirrored = value
+        withMutation(keyPath: \.mirrored) {}
     }
 }

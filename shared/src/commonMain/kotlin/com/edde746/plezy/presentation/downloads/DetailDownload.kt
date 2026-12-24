@@ -5,7 +5,9 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.downloads.CellularDownloadBlockedException
 import com.edde746.plezy.downloads.DownloadFeedback
+import com.edde746.plezy.downloads.DownloadResult
 import com.edde746.plezy.downloads.DownloadsController
+import com.edde746.plezy.downloads.QueuedUnit
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaVersion
@@ -107,8 +109,9 @@ fun downloadButtonSpec(controller: DownloadsController, item: MediaItem): Downlo
 
 /**
  * What a press of the detail download button does, per [downloadButtonSpec]'s state:
- * - paused: resumes ("Download resumed");
- * - failed: the pre-flight, the version picker, then the download again;
+ * - paused: resumes ("Download resumed"); a show, season, album or artist offers to resume its paused downloads or Delete;
+ * - failed: the pre-flight, then the version picker and the download again; a show, season, album or artist tries its
+ *   failed downloads again, nothing else of it;
  * - cancelled: asks to delete it or retry;
  * - partial: a sync rule's actions, else queues only the missing episodes (an album's or artist's missing tracks);
  * - downloaded: a sync rule's actions; a show or season offers more episodes or Delete; else asks to delete it;
@@ -132,7 +135,19 @@ class DetailDownload(
 
         return when (status) {
             DownloadedMediaStatus.PAUSED -> {
-                controller.resumeDownload(globalKey, client)
+                if (item.isContainer) {
+                    val (index, _) = dialogs.pickOption(
+                        DownloadDialog.Options(
+                            T.downloads.manage,
+                            listOf(
+                                DownloadDialogOption(T.downloads.resumeDownload, DownloadDialogIcon.DOWNLOAD),
+                                DownloadDialogOption(T.downloads.deleteDownload, DownloadDialogIcon.DELETE),
+                            ),
+                        ),
+                    ) ?: return null
+                    if (index == 1) return confirmAndDelete(item)
+                }
+                controller.leafKeys(globalKey, DownloadedMediaStatus.PAUSED).forEach { controller.resumeDownload(it, client) }
                 DownloadFeedback(T.downloads.downloadResumed, isError = false)
             }
             DownloadedMediaStatus.FAILED -> retry(item, client, fallbackVersions)
@@ -180,11 +195,29 @@ class DetailDownload(
         }
     }
 
+    /** A show, season, album or artist: several downloads behind one button. */
+    private val MediaItem.isContainer: Boolean get() = !(isMovie || isEpisode || isTrack)
+
+    /** Why no download may start now (Wi-Fi only on a cellular network); null when one may. */
+    private suspend fun cellularBlock(): DownloadFeedback? = try {
+        controller.ensureNotCellularBlocked()
+        null
+    } catch (_: CellularDownloadBlockedException) {
+        DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true)
+    }
+
     private suspend fun retry(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
         // A failure is the likeliest moment for a background restriction to be the cause: check before trying again.
         if (!warning.confirmBeforeDownload()) return null
+        if (item.isContainer) {
+            cellularBlock()?.let { return it }
+            val keys = controller.leafKeys(item.globalKey, DownloadedMediaStatus.FAILED, DownloadedMediaStatus.CANCELLED)
+            val retried = controller.retryDownloads(keys) { client }.retried
+            return DownloadFeedback(DownloadResult(retried, unit = QueuedUnit.of(item.kind)).toSnackBarMessage(), isError = false).takeIf { retried > 0 }
+        }
         return controller.whileQueueing(item.globalKey) {
             val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
+            cellularBlock()?.let { return@whileQueueing it }
             try {
                 controller.deleteDownload(item.globalKey)
             } catch (e: CancellationException) {

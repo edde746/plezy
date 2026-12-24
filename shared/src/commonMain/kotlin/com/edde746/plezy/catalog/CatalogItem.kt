@@ -1,21 +1,13 @@
 package com.edde746.plezy.catalog
 
 import com.edde746.plezy.model.BackendKind
-import com.edde746.plezy.model.CATALOG_ITEM_RAW_KEY
 import com.edde746.plezy.model.ExternalSeasonRef
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
-import com.edde746.plezy.model.asStringOrNull
-import com.edde746.plezy.model.catalogItemJson
-import com.edde746.plezy.model.fromJson
-import com.edde746.plezy.model.toJson
 import kotlin.time.Instant
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
-/** External catalog providers that can back the Explore tab. [id] is the persisted and JSON name. */
+/** External catalog providers that can back the Explore tab. [id] is the persisted name. */
 enum class CatalogSourceId(override val id: String, val displayName: String) : CatalogWireEnum {
     PLEX("plex", "Plex"),
     TRAKT("trakt", "Trakt"),
@@ -33,11 +25,11 @@ enum class CatalogSourceId(override val id: String, val displayName: String) : C
 }
 
 /** Airing/production status normalized across providers; null when unknown or uninteresting (released movies). */
-enum class CatalogAirStatus(override val id: String) : CatalogWireEnum {
-    AIRING("airing"),
-    ENDED("ended"),
-    CANCELED("canceled"),
-    UPCOMING("upcoming"),
+enum class CatalogAirStatus {
+    AIRING,
+    ENDED,
+    CANCELED,
+    UPCOMING,
 }
 
 /**
@@ -221,8 +213,8 @@ data class CatalogItem(
 
     /**
      * A rendering-only [MediaItem] so catalog items flow through the shelf/grid/card stack: id
-     * `catalog:<source>:<entryIdentityKey>` (seasons of one series stay apart), no server, and this item's JSON under
-     * [CATALOG_ITEM_RAW_KEY]. Never persist it or hand it to server-backed paths; [backend] is an arbitrary tag. Poster
+     * `catalog:<source>:<entryIdentityKey>` (seasons of one series stay apart), no server, and this item as its
+     * [MediaItem.catalogItem]. Never persist it or hand it to server-backed paths; [backend] is an arbitrary tag. Poster
      * and backdrop are absolute URLs.
      */
     fun toMediaItem(): MediaItem = MediaItem(
@@ -239,165 +231,12 @@ data class CatalogItem(
         genres = genres,
         thumbPath = posterUrl,
         artPath = backdropUrl,
-        raw = buildJsonObject { put(CATALOG_ITEM_RAW_KEY, toJson()) },
+        catalogItem = this,
     )
-
-    fun toJson(): JsonObject = buildJsonObject {
-        put("source", source.id)
-        put("kind", kind.id)
-        put("title", title)
-        if (altTitles.isNotEmpty()) putStrings("altTitles", altTitles)
-        season?.let { s ->
-            put(
-                "season",
-                buildJsonObject {
-                    putOpt("tvdb", s.tvdb)
-                    putOpt("tmdb", s.tmdb)
-                },
-            )
-        }
-        putOpt("year", year)
-        putOpt("overview", overview)
-        putOpt("runtimeMinutes", runtimeMinutes)
-        putOpt("rating", rating)
-        putOpt("votes", votes)
-        putStrings("genres", genres)
-        putOpt("certification", certification)
-        putOpt("trailerUrl", trailerUrl)
-        putOpt("airStatus", airStatus)
-        putOpt("episodeCount", episodeCount)
-        putOpt("network", network)
-        put("ids", ids.toJson())
-        putOpt("posterUrl", posterUrl)
-        putOpt("backdropUrl", backdropUrl)
-        putOpt("posterVariants", posterVariants?.let(::variantsJson))
-        putOpt("backdropVariants", backdropVariants?.let(::variantsJson))
-        putOpt("logoUrl", logoUrl)
-        putOpt("bannerUrl", bannerUrl)
-        putOpt("accentColor", accentColor)
-        putObjects("ratings", ratings) { it.toJson() }
-        putObjects("ranks", ranks) { it.toJson() }
-        putOpt("audience", audience?.toJson())
-        putOpt("broadcast", broadcast?.toJson())
-        putOpt("nextEpisode", nextEpisode?.toJson())
-        putOpt("serverState", serverState?.toJson())
-        putOpt("releaseDate", releaseDate)
-        putOpt("physicalReleaseDate", physicalReleaseDate)
-        putOpt("endDate", endDate)
-        putOpt("addedAt", addedAt)
-        putOpt("userRating", userRating)
-        putOpt("originalTitle", originalTitle)
-        putOpt("tagline", tagline)
-        putOpt("broadcastSeason", broadcastSeason?.toJson())
-        putOpt("format", format)
-        putOpt("sourceMaterial", sourceMaterial)
-        putStrings("studios", studios)
-        putStrings("countries", countries)
-        putStrings("languages", languages)
-        putObjects("credits", credits) { it.toJson() }
-        putObjects("tags", tags) { it.toJson() }
-        putObjects("links", links) { it.toJson() }
-        putOpt("unairedEpisodeCount", unairedEpisodeCount)
-        putObjects("recommenders", recommenders) { it.toJson() }
-        putOpt("contentAdvisory", contentAdvisory)
-        putOpt("budget", budget)
-        putOpt("revenue", revenue)
-        putOpt("isAdult", isAdult)
-        putOpt("recommendationCount", recommendationCount)
-        putOpt("recommendationPercent", recommendationPercent)
-        putOpt("background", background)
-        putObjects("cast", cast) { it.toJson() }
-    }
-
-    companion object {
-        /**
-         * Reads [toJson]'s output. An unknown `source` throws: these objects are same-session JSON, so it is a bug, and
-         * defaulting it would bind watchlist, cast and related calls to the wrong provider.
-         */
-        fun fromJson(json: JsonObject): CatalogItem {
-            val sourceId = json.catalogString("source")
-            return CatalogItem(
-                source = catalogEnumOf<CatalogSourceId>(sourceId)
-                    ?: throw IllegalArgumentException("Unknown catalog source: $sourceId"),
-                kind = MediaKind.fromString(json.catalogString("kind")),
-                title = json.catalogString("title") ?: "",
-                ids = CatalogItemIds.fromJson(json.catalogObject("ids") ?: JsonObject(emptyMap())),
-                altTitles = json.catalogStrings("altTitles") ?: emptyList(),
-                season = json.catalogObject("season")?.let { ExternalSeasonRef(tvdb = it.catalogInt("tvdb"), tmdb = it.catalogInt("tmdb")) },
-                year = json.catalogInt("year"),
-                overview = json.catalogString("overview"),
-                runtimeMinutes = json.catalogInt("runtimeMinutes"),
-                rating = json.catalogDouble("rating"),
-                votes = json.catalogInt("votes"),
-                genres = json.catalogStrings("genres"),
-                certification = json.catalogString("certification"),
-                trailerUrl = json.catalogString("trailerUrl"),
-                airStatus = json.catalogEnum<CatalogAirStatus>("airStatus"),
-                episodeCount = json.catalogInt("episodeCount"),
-                network = json.catalogString("network"),
-                posterUrl = json.catalogString("posterUrl"),
-                backdropUrl = json.catalogString("backdropUrl"),
-                posterVariants = json.catalogObject("posterVariants")?.let(::decodeVariants),
-                backdropVariants = json.catalogObject("backdropVariants")?.let(::decodeVariants),
-                logoUrl = json.catalogString("logoUrl"),
-                bannerUrl = json.catalogString("bannerUrl"),
-                accentColor = json.catalogString("accentColor"),
-                ratings = decodeCatalogList(json["ratings"]) { MediaRatingSource.fromJson(it) },
-                ranks = decodeCatalogList(json["ranks"], CatalogRank::fromJson),
-                audience = json.catalogObject("audience")?.let(CatalogAudience::fromJson),
-                broadcast = json.catalogObject("broadcast")?.let(CatalogBroadcast::fromJson),
-                nextEpisode = json.catalogObject("nextEpisode")?.let(CatalogNextEpisode::fromJson),
-                serverState = json.catalogObject("serverState")?.let(CatalogServerState::fromJson),
-                releaseDate = json.catalogInstant("releaseDate"),
-                physicalReleaseDate = json.catalogInstant("physicalReleaseDate"),
-                endDate = json.catalogInstant("endDate"),
-                addedAt = json.catalogInstant("addedAt"),
-                userRating = json.catalogDouble("userRating"),
-                originalTitle = json.catalogString("originalTitle"),
-                tagline = json.catalogString("tagline"),
-                broadcastSeason = json.catalogObject("broadcastSeason")?.let(CatalogSeasonInfo::fromJson),
-                format = json.catalogEnum<CatalogFormat>("format"),
-                sourceMaterial = json.catalogEnum<CatalogSourceMaterial>("sourceMaterial"),
-                studios = json.catalogStrings("studios"),
-                countries = json.catalogStrings("countries"),
-                languages = json.catalogStrings("languages"),
-                credits = decodeCatalogList(json["credits"], CatalogCredit::fromJson),
-                tags = decodeCatalogList(json["tags"], CatalogTag::fromJson),
-                links = decodeCatalogList(json["links"], CatalogLink::fromJson),
-                unairedEpisodeCount = json.catalogInt("unairedEpisodeCount"),
-                recommenders = decodeCatalogList(json["recommenders"], CatalogRecommender::fromJson),
-                contentAdvisory = json.catalogString("contentAdvisory"),
-                budget = json.catalogLong("budget"),
-                revenue = json.catalogLong("revenue"),
-                isAdult = json.catalogBool("isAdult"),
-                recommendationCount = json.catalogInt("recommendationCount"),
-                recommendationPercent = json.catalogDouble("recommendationPercent"),
-                background = json.catalogString("background"),
-                cast = decodeCatalogList(json["cast"], CatalogCastMember::fromJson),
-            )
-        }
-    }
 }
-
-/** The catalog item a stand-in from [CatalogItem.toMediaItem] carries; null for any other item. */
-val MediaItem.catalogItem: CatalogItem? get() = catalogItemJson?.let(CatalogItem::fromJson)
 
 /** These items as [CatalogItem.toMediaItem]s, an entry a provider lists twice (or two pages overlap on) shown once. */
 fun List<CatalogItem>.toMediaItems(): List<MediaItem> = distinctBy { it.source to it.entryIdentityKey }.map { it.toMediaItem() }
-
-private fun variantsJson(variants: Map<Int, String>): JsonObject = buildJsonObject {
-    for ((width, url) in variants) put(width.toString(), url)
-}
-
-private fun decodeVariants(json: JsonObject): Map<Int, String>? {
-    val out = LinkedHashMap<Int, String>()
-    for ((key, value) in json) {
-        val width = key.toIntOrNull() ?: continue
-        val url = value.asStringOrNull ?: continue
-        out[width] = url
-    }
-    return out.ifEmpty { null }
-}
 
 /**
  * The narrowest variant at least [targetPx] wide. When none is wide enough the default asset wins (the provider's

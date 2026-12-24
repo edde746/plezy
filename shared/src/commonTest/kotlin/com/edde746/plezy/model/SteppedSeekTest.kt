@@ -122,11 +122,9 @@ class SteppedSeekTest {
     fun aSeekFromElsewhereRetiresThePinSoTheNextStepRebases() = runTest {
         var position = 20.seconds
         val seeks = mutableListOf<Duration>()
-        var abandonments = 0
         val playerJumps = jumps()
         val accumulator = DebouncedSeekAccumulator(
-            backgroundScope, { position }, { 10.minutes }, { seeks += it },
-            onBurstAbandoned = { abandonments++ }, playheadJumps = playerJumps,
+            backgroundScope, { position }, { 10.minutes }, { seeks += it }, playheadJumps = playerJumps,
         )
 
         accumulator.seekBy(10.seconds)
@@ -135,14 +133,12 @@ class SteppedSeekTest {
         // The accumulator's own commit, echoed back by the player.
         position = 30.seconds
         emit(playerJumps, 30.seconds)
-        assertEquals(30.seconds, accumulator.pendingPosition)
-        assertEquals(0, abandonments, "its own seek is not a foreign one")
+        assertEquals(30.seconds, accumulator.pendingPosition, "its own seek is not a foreign one")
 
         // The viewer drops the playhead elsewhere on the timeline.
         position = 5.minutes
         emit(playerJumps, 5.minutes)
         assertNull(accumulator.pendingPosition)
-        assertEquals(1, abandonments)
 
         accumulator.seekBy(10.seconds)
         accumulator.flush()
@@ -168,29 +164,25 @@ class SteppedSeekTest {
     }
 
     @Test
-    fun onBurstAbandonedStaysOutOfTheOrdinaryStepAndSettlePaths() = runTest {
+    fun everyStepRepaintsAndThePinGoesAsPlaybackReachesIt() = runTest {
         var position = 20.seconds
-        var abandonments = 0
         var changes = 0
         val playerJumps = jumps()
         val accumulator = DebouncedSeekAccumulator(
             backgroundScope, { position }, { 10.minutes }, {},
-            onChanged = { changes++ }, onBurstAbandoned = { abandonments++ }, playheadJumps = playerJumps,
+            onChanged = { changes++ }, playheadJumps = playerJumps,
         )
 
-        // Repeated presses move the target: previews repaint, but no press is a foreign seek.
+        // Repeated presses move the target: previews repaint.
         accumulator.seekBy(10.seconds)
         accumulator.seekBy(10.seconds)
         accumulator.seekBy(10.seconds)
         assertEquals(3, changes)
-        assertEquals(0, abandonments)
 
-        // Nor is the natural settle once playback reaches the target.
         accumulator.flush()
         position = 50.seconds
         elapse(2.seconds)
         assertNull(accumulator.pendingPosition)
-        assertEquals(0, abandonments)
         accumulator.dispose()
     }
 
@@ -209,12 +201,10 @@ class SteppedSeekTest {
     @Test
     fun aJumpWithNoReportedDestinationIsAlwaysForeign() = runTest {
         val seeks = mutableListOf<Duration>()
-        var abandonments = 0
         val playerJumps = jumps()
         var position = 20.seconds
         val accumulator = DebouncedSeekAccumulator(
-            backgroundScope, { position }, { 10.minutes }, { seeks += it },
-            onBurstAbandoned = { abandonments++ }, playheadJumps = playerJumps,
+            backgroundScope, { position }, { 10.minutes }, { seeks += it }, playheadJumps = playerJumps,
         )
 
         accumulator.seekBy(10.seconds)
@@ -226,7 +216,6 @@ class SteppedSeekTest {
         emit(playerJumps, null)
 
         assertNull(accumulator.pendingPosition)
-        assertEquals(1, abandonments)
 
         accumulator.seekBy(10.seconds)
         accumulator.flush()

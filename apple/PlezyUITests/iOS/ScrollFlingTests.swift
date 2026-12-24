@@ -5,21 +5,14 @@ import XCTest
 /// The app's frames (`-scrollTraceFile`, the Debug build's scroll trace: the main scroll view's offset and state each
 /// frame) tell how each fling went.
 final class ScrollFlingTests: PlezyUITestCase {
-    private nonisolated static let host = "192.168.0.15"
-
-    private var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://\(Self.host):28096" : value
-    }
-
-    private let seerrUrl = "\(ProcessInfo.processInfo.environment["PLEZY_SEERR_URL"] ?? "http://\(ScrollFlingTests.host):28099")/run/\(UUID().uuidString)"
+    private let seerrUrl = "\(testSeerr)/run/\(UUID().uuidString)"
 
     private let trace = (
         (ProcessInfo.processInfo.environment["PLEZY_EXCHANGE"].flatMap { $0.isEmpty ? nil : $0 } ?? NSTemporaryDirectory()) as NSString
     ).appendingPathComponent("scroll-\(UUID().uuidString).trace")
 
     func testSearchFlingWithTheKeyboardUp() throws {
-        launchDev(arguments: ["--dev-open", "search", "--dev-server", server, "-scrollTraceFile", trace])
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer, "-scrollTraceFile", trace])
         let field = requireSearchField("Search's field")
         let hasFocus = { field.value(forKey: "hasKeyboardFocus") as? Bool == true }
         for _ in 0..<3 where !hasFocus() {

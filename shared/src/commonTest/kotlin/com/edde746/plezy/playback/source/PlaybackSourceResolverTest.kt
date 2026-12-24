@@ -235,7 +235,6 @@ class PlaybackSourceResolverTest {
     private fun startupChoice() = QualityChoice.atStartup(
         requested = null,
         offlineLibraryMode = false,
-        live = false,
         serverSupportsTranscoding = true,
         onCellularOnly = false,
         cellularDefault = null,

@@ -1,10 +1,10 @@
 package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.FakeMediaBackend
-import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.QUEUED
 import com.edde746.plezy.data.downloads.SyncRuleFilter
 import com.edde746.plezy.data.downloads.SyncRuleTarget
@@ -15,16 +15,12 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
-import com.edde746.plezy.servers.FakeWatchClients
-import com.edde746.plezy.servers.InMemoryOfflineWatchQueue
 import com.edde746.plezy.servers.OfflineWatchProvider
-import com.edde746.plezy.servers.OfflineWatchSyncService
-import com.edde746.plezy.servers.RecordingTrackers
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
-import com.edde746.plezy.servers.WatchedThresholdSource
+import com.edde746.plezy.servers.offlineWatchSync
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
@@ -39,7 +35,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 
 class DownloadsControllerTest {
     private var harness: ControllerHarness? = null
@@ -63,6 +58,73 @@ class DownloadsControllerTest {
 
     private fun DownloadsController.changeCount() = changes.value
 
+    /** A download 40 % done whose server went away: its task `t1` waits for the server. A requeued one stays queued. */
+    private suspend fun waitingHarness(): Pair<ControllerHarness, FakeNativeDownloader> {
+        val downloader = FakeNativeDownloader()
+        val dms = DmsHarness.create()
+        val h = ControllerHarness(dms, downloader, managerOf = { dms.manager(downloader = downloader, queueProcessorOverride = {}) }).also { harness = it }
+        h.controller.ensureInitialized()
+        h.seed(mapOf("srv:m" to progress("srv:m", DOWNLOADING, percent = 40, bytes = 400, total = 1000)), mapOf("srv:m" to movie("m")))
+        h.dms.library.updateBgTaskId("srv:m", "t1")
+        val task = downloadTask("t1", "srv:m")
+        downloader.holds(task, status = TaskStatus.ENQUEUED)
+        h.dms.report(downloader, TaskStatusUpdate(task, TaskStatus.ENQUEUED, waitingForServer = true))
+        return h to downloader
+    }
+
+    @Test
+    fun aPartDoneDownloadWhoseServerIsAwayReadsQueuedAndRetriesOnRequest() = runTest {
+        val (h, downloader) = waitingHarness()
+        suspend fun reads(status: DownloadedMediaStatus, waiting: Boolean) = until {
+            h.controller.downloads["srv:m"]?.let { it.status == status && it.waitingForServer == waiting && it.progress == 40 } == true
+        }
+        reads(QUEUED, waiting = true)
+        h.controller.loadPersistedDownloads()
+        reads(QUEUED, waiting = true)
+
+        h.controller.retryDownload("srv:m", FakeMediaBackend("srv"))
+
+        assertTrue("retryUnreachable" in downloader.calls)
+        assertEquals(emptyList(), downloader.cancelledIds, "what arrived stays")
+        h.dms.report(downloader, TaskProgressUpdate(downloadTask("t1", "srv:m"), 0.4, 1000, 100, 400))
+        reads(DOWNLOADING, waiting = false)
+    }
+
+    @Test
+    fun aDownloadWaitingForItsServerPausesAndCancels() = runTest {
+        val (h, downloader) = waitingHarness()
+        until { h.controller.downloads["srv:m"]?.waitingForServer == true }
+        downloader.pauseHandler = { true }
+
+        h.controller.pauseDownload("srv:m")
+
+        until { h.controller.downloads["srv:m"]?.status == PAUSED }
+        assertFalse(h.controller.downloads.getValue("srv:m").waitingForServer)
+        assertEquals("t1", h.dms.library.getBgTaskId("srv:m"), "resuming continues its task")
+
+        h.controller.cancelDownload("srv:m")
+        assertTrue(h.controller.downloads.isEmpty())
+        assertTrue("t1" in downloader.cancelledIds)
+    }
+
+    @Test
+    fun aDownloadWaitingForItsServerFailsWhenTheDeviceFillsUpAndStartsOverOnRetry() = runTest {
+        val (h, downloader) = waitingHarness()
+        until { h.controller.downloads["srv:m"]?.waitingForServer == true }
+        h.dms.data.insertDownload("srv", "other", status = DOWNLOADING)
+        h.dms.library.updateBgTaskId("srv:other", "t2")
+
+        h.dms.report(downloader, TaskStatusUpdate(downloadTask("t2", "srv:other"), TaskStatus.FAILED, TaskException.FileSystem(StorageFloor.REFUSAL)))
+        h.controller.loadPersistedDownloads()
+
+        val failed = h.controller.downloads.getValue("srv:m")
+        assertEquals(DownloadedMediaStatus.FAILED, failed.status)
+        assertFalse(failed.waitingForServer)
+        h.controller.retryDownload("srv:m", FakeMediaBackend("srv"))
+        assertEquals(QUEUED.code, h.dms.library.getDownloadedMedia("srv:m")?.status)
+        assertFalse("retryUnreachable" in downloader.calls)
+    }
+
     // Initial state
 
     @Test
@@ -75,27 +137,9 @@ class DownloadsControllerTest {
         assertTrue(c.downloadedMovies.isEmpty())
         assertNull(c.getMetadata("srv:none"))
         assertNull(c.getProgress("srv:none"))
-        assertFalse(c.isDownloaded("srv:none"))
-        assertFalse(c.isDownloading("srv:none"))
-        assertFalse(c.isQueued("srv:none"))
         assertFalse(c.isQueueing("srv:none"))
         assertFalse(c.hasSyncRule("srv:none"))
         assertNull(c.getSyncRule("srv:none"))
-    }
-
-    @Test
-    fun logoutDetachesOwnershipWithoutDeletingPhysicalDownloads() = runTest {
-        val h = harness()
-        h.dms.data.insertDownload("srv", "preserved", status = COMPLETED)
-        h.dms.library.addDownloadOwner("test-profile", "srv:preserved")
-        h.load()
-        assertTrue("srv:preserved" in h.controller.downloads)
-
-        h.controller.detachDownloadsForLogout()
-
-        assertNotNull(h.dms.library.getDownloadedMedia("srv:preserved"))
-        assertTrue(h.dms.library.getValidDownloadOwnersForKey("srv:preserved").isEmpty())
-        assertTrue(h.controller.downloads.isEmpty())
     }
 
     @Test
@@ -256,10 +300,9 @@ class DownloadsControllerTest {
         val season = c.createSyncRule(srv, "s", SyncRuleTarget.SEASON, 0)
         kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(list, episodeCount = 3) }
         kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(season, downloadFilter = SyncRuleFilter.ALL) }
-        kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(season, includeSpecials = false) }
         kotlin.test.assertFails { DownloadsController.validateSyncRuleOptions(season, episodeCount = -1) }
-        DownloadsController.validateSyncRuleOptions(list, downloadFilter = SyncRuleFilter.ALL, mediaIndex = 1)
-        DownloadsController.validateSyncRuleOptions(season, episodeCount = 0, mediaIndex = 2)
+        DownloadsController.validateSyncRuleOptions(list, downloadFilter = SyncRuleFilter.ALL)
+        DownloadsController.validateSyncRuleOptions(season, episodeCount = 0)
     }
 
     // Ownership and queueing
@@ -500,6 +543,11 @@ class DownloadsControllerTest {
 
         c.onProgressUpdate(progress("srv:e2", DownloadedMediaStatus.FAILED))
         assertEquals(DownloadedMediaStatus.PARTIAL, c.getProgress("srv:show")?.status)
+
+        c.onProgressUpdate(progress("srv:e2", DownloadedMediaStatus.PAUSED))
+        assertEquals(DownloadedMediaStatus.PAUSED, c.getProgress("srv:show")?.status)
+        c.onProgressUpdate(progress("srv:e1", DownloadedMediaStatus.PAUSED))
+        assertEquals(DownloadedMediaStatus.PAUSED, c.getProgress("srv:show")?.status)
     }
 
     @Test
@@ -667,9 +715,9 @@ class DownloadsControllerTest {
         val h = harness()
         h.seed(downloads = listOf("srv:a", "srv:b", "up:c").associateWith { progress(it, DownloadedMediaStatus.FAILED) })
 
-        val unreachable = h.controller.retryDownloads(listOf("srv:a", "srv:b", "up:c")) { key -> FakeMediaBackend("up").takeIf { key.startsWith("up:") } }
+        val result = h.controller.retryDownloads(listOf("srv:a", "srv:b", "up:c")) { key -> FakeMediaBackend("up").takeIf { key.startsWith("up:") } }
 
-        assertEquals(2, unreachable)
+        assertEquals(2, result.unreachable)
     }
 
     // Collections
@@ -794,22 +842,7 @@ class DownloadsControllerTest {
         val messages = FlowRecorder(h.controller.autoRemovedMessages, backgroundScope)
         val items = DownloadOfflineWatchItems(h.dms.library) { h.controller }
         val notifier = WatchStateNotifier()
-        val sync = OfflineWatchSyncService(
-            queue = InMemoryOfflineWatchQueue(),
-            downloads = items,
-            clients = FakeWatchClients(),
-            notifier = notifier,
-            trackers = RecordingTrackers(),
-            thresholds = object : WatchedThresholdSource {
-                override fun reportsServerThreshold(client: MediaBackend): Boolean = false
-                override fun cachedPercent(serverId: ServerId): Int? = null
-            },
-            offlineMode = ToggleOfflineMode(offline = true),
-            scope = backgroundScope,
-            minSyncInterval = Duration.ZERO,
-            forceSyncOnResume = false,
-            timeSource = testScheduler.timeSource,
-        )
+        val sync = offlineWatchSync(notifier, offlineMode = ToggleOfflineMode(offline = true), downloads = items)
         val provider = OfflineWatchProvider(sync, items, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { true })
 
         provider.markAsWatched(srv, "e1")

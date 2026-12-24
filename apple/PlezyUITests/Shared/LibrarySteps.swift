@@ -17,14 +17,6 @@ struct LibrarySteps {
 
     private func fail(_ message: String) { test.fail(message) }
 
-    /// The server `PLEZY_DEV_SERVER` names (`--dev-server`'s `<kind>=<user>:<password>@<url>`).
-    func libraryServer() throws -> String {
-        try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
-    }
-
     /// Picks the library `title`: the library menu (iPhone, iPad) or the sidebar (the Mac, Apple TV).
     func pickLibrary(_ title: String) {
         #if os(macOS)
@@ -50,6 +42,11 @@ struct LibrarySteps {
 
     /// The controls a phone's row has as entries of its Sort & Filter menu (`libraries.options`).
     static let inOptionsMenu: Set = ["libraries.sort", "libraries.grouping", "libraries.filters"]
+
+    func openFilters() {
+        pressInHeader("libraries.filters", "the Filters capsule")
+        XCTAssertTrue(prefixed("libraries.filter.").exists(within: 10), "the filter editor")
+    }
 
     static let tabLabels = [
         "recommended": "Recommended", "browse": "Browse", "collections": "Collections", "playlists": "Playlists", "genres": "Genres",
@@ -359,7 +356,7 @@ struct LibrarySteps {
             // Lets focus leave the sidebar before the next press.
             usleep(600_000)
         }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let focused = test.focusedElement
         for _ in 0..<12 {
             if hasFocus(target) { return }
             guard let at = try? focused.snapshot().frame, target.exists else { break }
@@ -383,7 +380,7 @@ struct LibrarySteps {
 
     /// The focused element, without identity of its own, lies inside `element`: the system's button in a menu.
     func inside(_ element: XCUIElement) -> Bool {
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        let focused = test.focusedElement
         guard let focused = try? focused.snapshot(), focused.identifier.isEmpty, element.exists else { return false }
         return element.frame.contains(CGPoint(x: focused.frame.midX, y: focused.frame.midY))
     }

@@ -33,8 +33,8 @@ import kotlinx.coroutines.launch
 val LocalAppVisible = compositionLocalOf { true }
 
 /**
- * An item's backgrounds ([backdrops]) filling the bounds, the next every 10 s while [rotate] ([BackdropRotation.rotates]:
- * and the screen is on view ([LocalScreenFocus]), the app in sight, not on the reduced effects tier nor under reduced
+ * An item's backgrounds ([backdrops]) filling the bounds, the next every 10 s ([BackdropRotation.rotates]:
+ * while the screen is on view ([LocalScreenFocus]), the app in sight, not on the reduced effects tier nor under reduced
  * motion), each fading in over the last (280 ms; at once on the reduced tier or under reduced motion) once it has
  * loaded: the last stays until then, and one that fails is skipped, the turn moving on at once. Without any, or once
  * every one has failed, [fallback] in their place; with no fallback either, the last fades out. A new [key] (the item)
@@ -46,7 +46,6 @@ fun CyclingBackdrop(
     key: Any?,
     backdrops: List<Artwork>,
     modifier: Modifier = Modifier,
-    rotate: Boolean = true,
     fallback: Artwork? = null,
     fill: Color = PlezyColors.Surface,
     image: @Composable (artwork: Artwork, modifier: Modifier, onResult: (Artwork, Boolean) -> Unit) -> Unit = { artwork, layer, onResult ->
@@ -55,11 +54,11 @@ fun CyclingBackdrop(
 ) {
     val reducedTier = LocalArtworkDisplay.current.reduced
     // Only a backdrop that can rotate reads the motion setting; a single one stays still anyway.
-    val reducedMotion = rotate && backdrops.size > 1 && LocalPlezyPlatform.current.reducedMotion
+    val reducedMotion = backdrops.size > 1 && LocalPlezyPlatform.current.reducedMotion
     val screen = LocalScreenFocus.current
     val onView by remember(screen) { derivedStateOf { screen?.onView?.invoke() != false } }
     var rotation by remember(key, backdrops) { mutableStateOf(BackdropRotation(backdrops.size)) }
-    if (BackdropRotation.rotates(rotation, rotate && onView, LocalAppVisible.current, reducedTier, reducedMotion)) {
+    if (BackdropRotation.rotates(rotation, onView, LocalAppVisible.current, reducedTier, reducedMotion)) {
         // Restarted by every turn and failure; leaving the front stops it, coming back starts the interval over.
         LaunchedEffect(rotation) {
             delay(BackdropRotation.ROTATION_MILLIS)
@@ -72,11 +71,12 @@ fun CyclingBackdrop(
     // when nothing comes in.
     var settled by remember { mutableStateOf<Artwork?>(null) }
     val fade = BackdropRotation.fadeMillis(reducedTier, reducedMotion)
-    val scope = rememberCoroutineScope()
     Box(modifier.background(fill)) {
         for (layer in listOfNotNull(settled, incoming.takeIf { it != settled })) {
             key(layer) {
                 val alpha = remember { Animatable(if (layer == settled) 1f else 0f) }
+                // The layer's own: one replaced while it fades in never settles.
+                val scope = rememberCoroutineScope()
                 // Nothing coming in: it fades out (and leaves); coming in again before it has, it fades back.
                 val goal = when (incoming) {
                     null -> 0f

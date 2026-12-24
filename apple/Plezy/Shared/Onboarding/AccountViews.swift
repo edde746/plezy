@@ -201,17 +201,16 @@ struct AccountOptionRow<Leading: View>: View {
 
 /// A text field over a store's text (`value`, changed through `send`): the field edits text of its own, so typing never
 /// waits for the store's state to come back (it comes a moment later, and a field bound to it straight dropped the
-/// keys typed meanwhile). Each value the store echoes back is one the field sent and is let go; any other is the
-/// store's own change (the URLs a probe settled on, a form cleared), which the field then shows. The field's binding
-/// sends each edit as it is made, so a Return's `onSubmit` acts on all that was typed (an `onChange` could run after it).
+/// keys typed meanwhile). `value` is the store's text now (`StoreObserver.now`), and the stores take an edit at once: a
+/// value unlike the field's is the store's own change (the URLs a probe settled on, a form cleared), which the field
+/// then shows. The field's binding sends each edit as it is made, so a Return's `onSubmit` acts on all that was typed
+/// (an `onChange` could run after it).
 struct StoreText<Content: View>: View {
     let value: String
     let send: (String) -> Void
     @ViewBuilder let content: (Binding<String>) -> Content
 
     @State private var text: String
-    /// What the field sent that the store hasn't echoed yet, oldest first.
-    @State private var pending: [String] = []
 
     init(value: String, send: @escaping (String) -> Void, @ViewBuilder content: @escaping (Binding<String>) -> Content) {
         self.value = value
@@ -222,18 +221,12 @@ struct StoreText<Content: View>: View {
 
     var body: some View {
         content(Binding(get: { text }, set: { new in
+            guard new != text else { return }
             text = new
-            guard new != (pending.last ?? value) else { return }
-            pending.append(new)
             send(new)
         }))
             .onChange(of: value) { _, new in
-                if let index = pending.firstIndex(of: new) {
-                    pending.removeFirst(index + 1)
-                } else {
-                    pending = []
-                    text = new
-                }
+                if new != text { text = new }
             }
     }
 }

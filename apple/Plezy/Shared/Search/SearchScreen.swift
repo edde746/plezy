@@ -116,7 +116,7 @@ struct SearchScreen: View {
             .screenHeader(row: {
                 HStack(spacing: HeaderMetrics.spacing) {
                     SearchField(
-                        text: state.query, hint: T.shared.search.hint, id: Self.fieldKey, clearId: "search.clear",
+                        text: model.state.now.query, hint: T.shared.search.hint, id: Self.fieldKey, clearId: "search.clear",
                         onChange: { model.store.setQuery(value: $0) },
                         onSubmit: model.store.submit, searching: state.searching, focus: $focus, onDown: { fieldDown(model) }
                     )

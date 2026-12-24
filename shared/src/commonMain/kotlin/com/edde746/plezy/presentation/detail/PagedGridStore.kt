@@ -20,12 +20,16 @@ import com.edde746.plezy.model.formatContentRating
 import com.edde746.plezy.playback.queue.PlayQueueLaunch
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.RemovedItems
 import com.edde746.plezy.presentation.browse.toCardUi
+import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.search.itemRoute
+import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -68,38 +72,53 @@ data class PersonUiState(
 
 class PersonStore(
     private val route: Route.Person,
-    private val client: MediaBackend?,
+    /** The server as connected now, null while it isn't. */
+    private val client: () -> MediaBackend?,
     private val cardOptions: () -> CardOptions,
     private val today: () -> CalendarDate,
     parentScope: CoroutineScope,
+    /** The watch state the app knows over the server's: the cards show it. */
+    private val watchState: WatchStateStore? = null,
+    /** The removals the user makes: a title being deleted leaves the grid at once. */
+    removals: Flow<RemovalEvent> = emptyFlow(),
+    /** Titles whose metadata was edited: a loaded one is fetched again. */
+    edited: Flow<EditedItem> = emptyFlow(),
+    /** The titles deleted, here or by another app. */
+    deletions: Flow<DeletionEvent> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
-    private var details = MediaPersonDetails.EMPTY
-    private var detailsSettled = client == null
+    /** Null until they load, and after that failed. */
+    private var details: MediaPersonDetails? = null
+    private var detailsSettled = false
+    private val removed = RemovedItems()
     private val pages = AppendPager(MediaItem::globalKey, { start ->
-        val c = client ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
+        val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchPersonMediaPage(route.personId, start, AppendPager.PAGE_SIZE)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
-    }, ::render)
+    }, ::render, removed::contains)
     private val mutableState = MutableStateFlow(state())
     val state: StateFlow<PersonUiState> = mutableState.asStateFlow()
 
     init {
         scope.launch { pages.loadFirst() }
-        if (client != null) {
-            scope.launch {
-                details = try {
-                    client.fetchPersonDetails(route.personId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("Person", e) { "details of ${route.personId} failed" }
-                    MediaPersonDetails.EMPTY
-                }
-                detailsSettled = true
-                render()
-            }
+        scope.launch { loadDetails() }
+        watchState?.let { known -> scope.launch { pages.followMarks(known, ::render) } }
+        scope.launch { removals.collect { pages.onRemoval(removed, it) } }
+        scope.launch { deletions.collect { if (pages.onDeletion(removed, it)) scope.launch { pages.refresh() } } }
+        scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
+    }
+
+    private suspend fun loadDetails() {
+        details = try {
+            client()?.fetchPersonDetails(route.personId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Person", e) { "details of ${route.personId} failed" }
+            null
         }
+        detailsSettled = true
+        render()
     }
 
     /** A skeleton at [index] shows: its page loads, unless the last one failed (Retry asks again). */
@@ -107,16 +126,17 @@ class PersonStore(
         if (index >= pages.items.size && pages.moreError == null) scope.launch { pages.loadMore() }
     }
 
-    /** The grid's Retry: the failed page again. */
+    /** The grid's Retry: the failed page again, and the person's details where they are missing. */
     fun retry() {
         scope.launch { pages.retry() }
+        if (details == null) scope.launch { loadDetails() }
     }
 
     /** Where the card [cardId] goes. */
     fun routeFor(cardId: String): Route? = pages.items.firstOrNull { it.globalKey == cardId }?.let { itemRoute(it, route.serverId) }
 
     /** The loaded item of card [cardId], for its menu. */
-    fun item(cardId: String): MediaItem? = pages.items.firstOrNull { it.globalKey == cardId }
+    fun item(cardId: String): MediaItem? = pages.items.firstOrNull { it.globalKey == cardId }?.let { watchState?.apply(it) ?: it }
 
     fun close() = scope.cancel()
 
@@ -125,7 +145,9 @@ class PersonStore(
     }
 
     private fun state(): PersonUiState {
+        val client = client()
         val options = cardOptions()
+        val details = details ?: MediaPersonDetails.EMPTY
         return PersonUiState(
             name = route.name,
             image = Artwork.of(client, route.thumbPath, ImageKind.AVATAR),
@@ -133,7 +155,7 @@ class PersonStore(
             facts = personFacts(details, today()),
             biography = details.biography?.takeIf { it.isNotBlank() },
             titleCount = if (pages.load == SectionLoad.CONTENT || pages.load == SectionLoad.EMPTY) T.discover.titleCount(pages.total, formatCount(pages.total, T.locale)) else null,
-            grid = PagedGridUi(pages.load, pages.error, pages.items.map { it.toCardUi(client, options) }, pages.total, pages.moreError),
+            grid = PagedGridUi(pages.load, pages.error, (watchState?.applyAll(pages.items) ?: pages.items).map { it.toCardUi(client, options) }, pages.total, pages.moreError),
             settled = detailsSettled && pages.settled,
         )
     }
@@ -214,7 +236,8 @@ interface OfflineCollectionSource {
 
 class CollectionStore(
     private val route: Route.CollectionDetail,
-    private val client: MediaBackend?,
+    /** The server as connected now, null while it isn't. */
+    private val client: () -> MediaBackend?,
     private val cardOptions: () -> CardOptions,
     /** Plays the collection, shuffled or in order, through the play-queue launcher. */
     private val launchQueue: (collection: MediaItem, shuffle: Boolean) -> PlayQueueLaunch,
@@ -225,6 +248,12 @@ class CollectionStore(
     private val offline: OfflineCollectionSource? = null,
     /** The removals the user makes: an item being removed from this collection, or deleted, leaves the grid at once. */
     removals: Flow<RemovalEvent> = emptyFlow(),
+    /** The watch state the app knows over the server's: the cards show it. */
+    private val watchState: WatchStateStore? = null,
+    /** Items whose metadata was edited: a loaded one is fetched again. */
+    edited: Flow<EditedItem> = emptyFlow(),
+    /** The items deleted, here or by another app. */
+    deletions: Flow<DeletionEvent> = emptyFlow(),
 ) {
     private val offlineSource = offline?.takeIf { route.offline }
     private var confirmingDelete = false
@@ -233,53 +262,52 @@ class CollectionStore(
     private val scope = parentScope.childScope()
     private var collection: MediaItem? = null
     private var launching: PlayQueueLaunch? = null
-
-    /** The removals under way whose items left the grid ([onRemoval]). */
-    private val removing = mutableSetOf<RemovalEvent>()
+    private val removed = RemovedItems { event, item ->
+        when (event.from) {
+            RemovedFrom.Server -> event.isOrHolds(item)
+            RemovedFrom.Collection(route.collectionId) -> item.globalKey == event.globalKey
+            else -> false
+        }
+    }
 
     private val pages = AppendPager(MediaItem::globalKey, { start ->
         offlineSource?.let { source ->
             val all = collection?.let(source::items).orEmpty().map { it.copy(serverId = it.serverId ?: route.serverId.value) }
             return@AppendPager LibraryPage(all.drop(start).take(AppendPager.PAGE_SIZE), all.size, start)
         }
-        val c = client ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
+        val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchCollectionPage(route.collectionId, start, AppendPager.PAGE_SIZE, collection?.libraryId, collection?.libraryTitle)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
-    }, ::render)
+    }, ::render, removed::contains)
     private val mutableState = MutableStateFlow(state())
     val state: StateFlow<CollectionUiState> = mutableState.asStateFlow()
 
     init {
         scope.launch {
-            collection = try {
-                if (offlineSource != null) offlineSource.metadata(route.serverId, route.collectionId) else client?.fetchItem(route.collectionId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("Collection", e) { "collection ${route.collectionId} failed" }
-                null
-            }
-            render()
+            loadCollection()
             reload()
-            (offlineSource?.changes ?: collectionsChanged).collect { reload(inPlace = true) }
+            (offlineSource?.changes ?: collectionsChanged).collect {
+                removed.settle(RemovedFrom.Collection(route.collectionId))
+                scope.launch { pages.refresh() }
+            }
         }
-        scope.launch { removals.collect(::onRemoval) }
+        if (offlineSource == null) {
+            watchState?.let { known -> scope.launch { pages.followMarks(known, ::render) } }
+            scope.launch { removals.collect { pages.onRemoval(removed, it) } }
+            scope.launch { deletions.collect { if (pages.onDeletion(removed, it)) scope.launch { pages.refresh() } } }
+            scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
+        }
     }
 
-    /** A removal under way takes its item out at once, as its success will; a refused one has the grid loaded again. */
-    private fun onRemoval(event: RemovalEvent) {
-        if (offlineSource != null || event.serverId != route.serverId) return
-        if (event.refused) {
-            if (removing.remove(event.copy(refused = false))) reload(inPlace = true)
-            return
+    private suspend fun loadCollection() {
+        collection = try {
+            if (offlineSource != null) offlineSource.metadata(route.serverId, route.collectionId) else client()?.fetchItem(route.collectionId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Collection", e) { "collection ${route.collectionId} failed" }
+            null
         }
-        if (event.from != RemovedFrom.Server && event.from != RemovedFrom.Collection(route.collectionId)) return
-        val kept = pages.items.filterNot { it.id == event.itemId }
-        if (kept.size == pages.items.size) return
-        removing += event
-        pages.total -= pages.items.size - kept.size
-        pages.items = kept
-        if (kept.isEmpty()) pages.load = SectionLoad.EMPTY
         render()
     }
 
@@ -288,9 +316,12 @@ class CollectionStore(
         if (index >= pages.items.size && pages.moreError == null) scope.launch { pages.loadMore() }
     }
 
-    /** The grid's Retry: the failed page again. */
+    /** The grid's Retry: the failed page again, and the collection itself where it is missing. */
     fun retry() {
-        scope.launch { pages.retry() }
+        scope.launch {
+            if (collection == null) loadCollection()
+            pages.retry()
+        }
     }
 
     /** The [CollectionUiState.message] has shown. */
@@ -299,9 +330,9 @@ class CollectionStore(
         render()
     }
 
-    /** Loads the first page again; [inPlace] (the list changed under the grid): what shows stays until it lands. */
-    private fun reload(inPlace: Boolean = false) {
-        scope.launch { pages.loadFirst(inPlace) }
+    /** Loads the first page again. */
+    private fun reload() {
+        scope.launch { pages.loadFirst() }
     }
 
     fun routeFor(cardId: String): Route? = pages.items.firstOrNull { it.globalKey == cardId }?.let { item ->
@@ -311,7 +342,7 @@ class CollectionStore(
     }
 
     /** The loaded item of card [cardId], for its menu; none in a downloads folder. */
-    fun item(cardId: String): MediaItem? = if (offlineSource != null) null else pages.items.firstOrNull { it.globalKey == cardId }
+    fun item(cardId: String): MediaItem? = if (offlineSource != null) null else pages.items.firstOrNull { it.globalKey == cardId }?.let { watchState?.apply(it) ?: it }
 
     /** A downloads folder's Mark as watched or unwatched: every downloaded title, unwatched once all are watched. */
     fun toggleWatched() {
@@ -391,9 +422,10 @@ class CollectionStore(
     }
 
     private fun state(): CollectionUiState {
+        val client = client()
         val c = collection
         val options = cardOptions()
-        val items = pages.items
+        val items = if (offlineSource == null) watchState?.applyAll(pages.items) ?: pages.items else pages.items
         val count = if (pages.load == SectionLoad.LOADING) c?.childCount ?: c?.leafCount else pages.total
         val years = items.mapNotNull { it.year }
         val span = if (pages.complete && years.isNotEmpty()) {
@@ -419,9 +451,9 @@ class CollectionStore(
             square = square,
             metaLine = meta,
             summary = c?.summary?.takeIf { it.isNotBlank() },
-            canPlay = offlineSource == null && items.isNotEmpty(),
+            canPlay = offlineSource == null && c != null && items.isNotEmpty(),
             launching = launching?.title,
-            grid = PagedGridUi(pages.load, pages.error, items.map { card(it, options) }, pages.total, pages.moreError),
+            grid = PagedGridUi(pages.load, pages.error, items.map { card(it, client, options) }, pages.total, pages.moreError),
             offline = offlineSource?.let { OfflineCollectionUi(allWatched(), confirmingDelete) },
             settled = pages.settled,
             message = message,
@@ -430,7 +462,7 @@ class CollectionStore(
     }
 
     /** [item]'s card; in a downloads folder with its downloaded artwork. */
-    private fun card(item: MediaItem, options: CardOptions): MediaCardUi {
+    private fun card(item: MediaItem, client: MediaBackend?, options: CardOptions): MediaCardUi {
         val source = offlineSource ?: return item.toCardUi(client, options)
         val card = item.toCardUi(null, options)
         val server = ServerId.tryParse(item.serverId) ?: route.serverId

@@ -1,8 +1,8 @@
 package com.edde746.plezy.presentation.seerr
 
 import com.edde746.plezy.backend.net.MockServer
+import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.secrets.MemorySecretStore
-import com.edde746.plezy.seerr.FixedClock
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.seerr.SeerrAuthMethod
 import com.edde746.plezy.seerr.SeerrMediaServerType
@@ -46,7 +46,7 @@ class SeerrConnectStoreTest {
             scope = scope.backgroundScope,
             plexToken = { plexToken },
             language = { "en" },
-            clock = FixedClock,
+            clock = TestClock(),
             dispatcher = StandardTestDispatcher(scope.testScheduler),
         )
         val store = SeerrConnectStore(accounts, scope.backgroundScope)
@@ -283,7 +283,7 @@ class SeerrSettingsStoreTest {
     fun showsTheAccountAndClosesOnceADisconnectIsConfirmed() = runTest {
         val server = MockServer(this) { request -> if (request.path == "/api/v1/auth/logout") json("{}") else throw IOException("offline") }
         val secrets = MemorySecretStore()
-        val accounts = SeerrAccounts(server.http, secrets, backgroundScope, { null }, { "en" }, FixedClock, StandardTestDispatcher(testScheduler))
+        val accounts = SeerrAccounts(server.http, secrets, backgroundScope, { null }, { "en" }, TestClock(), StandardTestDispatcher(testScheduler))
         accounts.onActiveProfileChanged("profile-1")
         accounts.adoptSession(session().copy(instanceLabel = ""))
         val store = SeerrSettingsStore(accounts, backgroundScope)

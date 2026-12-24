@@ -215,9 +215,9 @@ final class CastSenderTests: CastTestCase {
     /// Back to the tab bar (Menu until a tab has focus: one more would leave the app), then along it to the Casting tab,
     /// whose page holds the controls.
     private func openCastingTab() {
-        for _ in 0..<4 where !(focused.exists && focused.identifier.hasPrefix("nav.")) {
+        for _ in 0..<4 where !(focusedElement.exists && focusedElement.identifier.hasPrefix("nav.")) {
             press(.menu)
-            _ = waitUntil(1.5) { self.focused.exists && self.focused.identifier.hasPrefix("nav.") }
+            _ = waitUntil(1.5) { self.focusedElement.exists && self.focusedElement.identifier.hasPrefix("nav.") }
         }
         for _ in 0..<10 where !focusIs("nav.casting") {
             press(.right)
@@ -245,7 +245,7 @@ final class CastReceiverTests: CastTestCase {
     }
 
     func testPromptOverThePlayerAndCastingFrom() {
-        launchDev(settings: ["cast.demo=sender"], arguments: ["--dev-server", Self.server, "--dev-play", Self.play])
+        launchDev(settings: ["cast.demo=sender"], arguments: ["--dev-server", Self.testServer, "--dev-play", Self.play])
         require("player.video", timeout: 90, "the player")
         requirePrompt()
         shot("receiver prompt over the player")
@@ -313,16 +313,6 @@ class CastTestCase: PlezyUITestCase {
     /// Which way the remote moves focus towards a control (`activate`); unused off Apple TV.
     enum Move { case right, left, down }
 
-    static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        guard value.isEmpty else { return value }
-        #if os(macOS)
-        return "jellyfin=maestro:maestro@http://127.0.0.1:28096"
-        #else
-        return "jellyfin=maestro:maestro@http://192.168.0.15:28096"
-        #endif
-    }
-
     /// Maestro Episode 2, whose watch state goes back as it was when the class ends (`launchDev`).
     static var play: String {
         let value = ProcessInfo.processInfo.environment["PLEZY_DEV_PLAY"] ?? ""
@@ -332,7 +322,7 @@ class CastTestCase: PlezyUITestCase {
     /// Starts on Search with `settings`, types Maestro Movie and opens its detail.
     func openMovie(settings: [String]) {
         let title = "Maestro Movie"
-        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", Self.server])
+        launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type(title)
         let result = app.descendants(matching: .any)
@@ -340,8 +330,8 @@ class CastTestCase: PlezyUITestCase {
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         _ = waitUntil(5) { result.isHittable }
         #if os(tvOS)
-        for _ in 0..<8 where focused.label != title { press(.down) }
-        if focused.label != title { fail("Down reaches no \(title)") }
+        for _ in 0..<8 where focusedElement.label != title { press(.down) }
+        if focusedElement.label != title { fail("Down reaches no \(title)") }
         press(.select)
         #elseif os(macOS)
         result.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
@@ -443,22 +433,18 @@ class CastTestCase: PlezyUITestCase {
         Thread.sleep(forTimeInterval: 0.6)
     }
 
-    var focused: XCUIElement {
-        app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
-    }
-
     func focusIs(_ id: String) -> Bool {
-        guard focused.exists else { return false }
-        if focused.identifier == id { return true }
+        guard focusedElement.exists else { return false }
+        if focusedElement.identifier == id { return true }
         let element = app.descendants(matching: .any).matching(identifier: id).firstMatch
-        guard focused.identifier.isEmpty, element.exists else { return false }
+        guard focusedElement.identifier.isEmpty, element.exists else { return false }
         // A focused list row reports its cell, a little larger than the row's button, or the button inside it.
-        return element.frame.insetBy(dx: -4, dy: -4).contains(focused.frame) || focused.frame.insetBy(dx: -24, dy: -24).contains(element.frame)
+        return element.frame.insetBy(dx: -4, dy: -4).contains(focusedElement.frame) || focusedElement.frame.insetBy(dx: -24, dy: -24).contains(element.frame)
     }
 
     func requireFocus(_ id: String, timeout: TimeInterval = 20, _ what: String) {
         if waitUntil(timeout, every: 0.5, { self.focusIs(id) }) { return }
-        fail("\(what): focus is on \(focused.exists ? focused.identifier : "nothing"), not \(id)")
+        fail("\(what): focus is on \(focusedId), not \(id)")
     }
     #endif
 }

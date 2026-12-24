@@ -6,7 +6,6 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaServerUserProfile
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.queue.EpisodeQueue
-import com.edde746.plezy.playback.queue.SleepTimer
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.source.PlaybackServers
 import com.edde746.plezy.playback.source.PlaybackSourceResolver
@@ -24,7 +23,7 @@ import kotlin.time.Clock
 
 /**
  * What every [PlaybackSession] of one app session shares: the servers and how a play resolves on them, the queue, the
- * reports' destinations, the trackers, the one-video-at-a-time registry and the sleep timer. Built once per signed-in
+ * reports' destinations, the trackers, the sessions that ended ([VideoSessions]). Built once per signed-in
  * app session; each playback takes it with its own engine.
  *
  * @param serverStatus each server's online state as it changes ([com.edde746.plezy.servers.MultiServerManager.statusUpdates]):
@@ -42,6 +41,7 @@ import kotlin.time.Clock
  *   opens paused while it says no.
  * @param downloadedEpisodes the completed downloads of a show (its global key) the active profile owns, any order: the
  *   offline library's next and previous episodes.
+ * @param scrubPreviews whether the player draws the seek bar's thumbnails, which are loaded only then.
  * @param requests where a play's start reads the database and asks the server for its item and source
  *   ([PlaybackSession.prepare]): the app's is off the main thread, so the start never waits behind the frames that
  *   present the player. In place by default.
@@ -59,7 +59,6 @@ class PlaybackEnvironment(
     val trackers: TrackedPlayback?,
     val trackerMarks: TrackerWatchMarks?,
     val videoSessions: VideoSessions,
-    val sleepTimer: SleepTimer?,
     val reportScope: CoroutineScope,
     val sidecars: SidecarFetcher,
     val clock: Clock = Clock.System,
@@ -69,5 +68,6 @@ class PlaybackEnvironment(
     val meteredNetwork: () -> Boolean = { false },
     val playbackAllowed: () -> Boolean = { true },
     val downloadedEpisodes: suspend (showGlobalKey: String) -> List<MediaItem> = { emptyList() },
+    val scrubPreviews: Boolean = true,
     val requests: CoroutineContext = EmptyCoroutineContext,
 )

@@ -10,18 +10,9 @@ import XCTest
 /// (their `/run/<id>`), which other test runs sharing the fakes (other platforms, other checkouts) can't reset or write
 /// to.
 final class TrackersTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac's test runs reach the test servers through tunnels on its loopback: an app started there unattended gets
-    // no local network access.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-    private let fakeTrackers = "http://\(TrackersTests.host):28100/run/\(UUID().uuidString)"
-    private static let testServer = "jellyfin=maestro:maestro@http://\(host):28096"
+    private let fakeTrackers = "\(testTrackers)/run/\(UUID().uuidString)"
     private static let fakeUser = "plezy-tester"
-    private nonisolated static let fakeSeerr = "http://\(host):28099"
-    private let seerrAccount = "maestro@plezy.test:maestro@\(TrackersTests.fakeSeerr)/run/\(UUID().uuidString)"
+    private let seerrAccount = "maestro@plezy.test:maestro@\(testSeerr)/run/\(UUID().uuidString)"
 
     /// Settings → Services' Seerr row with the profile signed in to the fake Seerr: its settings (who, how, where), then
     /// Disconnect (asked first) leaves the row not connected, and the row opens the connect form's address step; on
@@ -35,15 +26,15 @@ final class TrackersTests: PlezyUITestCase {
         _ = waitUntil(10) { element("settings.seerr").label.contains("Maestro") }
         select("settings.seerr", "Seerr's row")
         require("seerrSettings.screen", "a connected Seerr's row opens its settings")
-        settledShot("seerr settings")
+        shot("seerr settings", settled: true)
         select("seerrSettings.disconnect", "Seerr's settings offer Disconnect")
         require("seerrSettings.confirm", timeout: 5, "Disconnect asks first")
-        settledShot("seerr disconnect asked")
+        shot("seerr disconnect asked", settled: true)
         press(answer: "seerrSettings.confirm")
         require("services.screen", timeout: 10, "the settings close once Seerr is disconnected")
         select("settings.seerr", "Seerr's row")
         require("seerrConnect.url", "the connect form asks for the address")
-        settledShot("seerr connect")
+        shot("seerr connect", settled: true)
         #if !os(tvOS)
         let field = element("seerrConnect.url")
         press(field)
@@ -52,19 +43,19 @@ final class TrackersTests: PlezyUITestCase {
             // The iPad simulator ends the app when typeText switches it to the hardware keyboard while the software one
             // shows: the software keyboard's keys instead.
             if !app.keyboards.firstMatch.exists(within: 10) { fail("the address field opens no keyboard") }
-            tapKeys(Self.fakeSeerr)
+            tapKeys(Self.testSeerr)
             press(require("seerrConnect.continue", "the address step's Continue"))
         } else {
             // Keys typed while the keyboard still slides in are lost ("h:/92.168…").
             if !app.keyboards.firstMatch.exists(within: 10) { fail("the address field opens no keyboard") }
             Thread.sleep(forTimeInterval: 1)
-            field.typeText(Self.fakeSeerr + "\n")
+            field.typeText(Self.testSeerr + "\n")
         }
         #else
-        field.typeText(Self.fakeSeerr + "\n")
+        field.typeText(Self.testSeerr + "\n")
         #endif
         require("seerrConnect.change", timeout: 30, "the instance answers with its sign-in step")
-        settledShot("seerr sign in")
+        shot("seerr sign in", settled: true)
         #endif
     }
 
@@ -80,7 +71,7 @@ final class TrackersTests: PlezyUITestCase {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "typeText on the iPad simulator ends the app")
         #endif
         let run = UUID().uuidString
-        let address = "\(Self.fakeSeerr)/run/\(run)"
+        let address = "\(Self.testSeerr)/run/\(run)"
         launchDev(arguments: ["--dev-open", "settings", "--dev-server", Self.testServer])
         require("settings.screen", timeout: 60, "Settings")
         openServices()
@@ -112,14 +103,14 @@ final class TrackersTests: PlezyUITestCase {
         require("settings.screen", timeout: 60, "Settings")
         openServices()
         select("settings.seerr", "Services lists Seerr")
-        typeAtOnce("\(Self.fakeSeerr)/run/\(UUID().uuidString)\n", into: require("seerrConnect.url", "the connect form asks for the address"))
+        typeAtOnce("\(Self.testSeerr)/run/\(UUID().uuidString)\n", into: require("seerrConnect.url", "the connect form asks for the address"))
         require("seerrConnect.change", timeout: 30, "the instance answers with its sign-in step")
         press(require("seerrConnect.method.local", "the instance offers its local sign-in"))
         let identifier = require("seerrConnect.identifier", "the local sign-in's email")
         typeAtOnce("someone@plezy.test", into: identifier)
         press(require("seerrConnect.method.jellyfin", "the local form offers Jellyfin's"))
         _ = waitUntil(5) { !((identifier.value as? String) ?? "").contains("someone") }
-        settledShot("seerr jellyfin form after local")
+        shot("seerr jellyfin form after local", settled: true)
         let shown = (identifier.value as? String) ?? ""
         XCTAssertFalse(shown.contains("someone"), "Jellyfin's username field still shows the local email: \(shown)")
         typeAtOnce("maestro\n", into: identifier)
@@ -187,11 +178,11 @@ final class TrackersTests: PlezyUITestCase {
     func testSeerrRequestSheet() {
         openUnrequestedUtopia()
         require("catalogDetail.screen", "Unrequested Utopia's detail")
-        reach(require("catalogDetail.request", timeout: 20, "the Request action"), "the Request action")
+        reach(require("catalogDetail.request", timeout: 20, "the Request action"))
         require("seerrRequest.sheet", timeout: 30, "the request sheet")
         require("seerrRequest.submit", timeout: 30, "the sheet's Request")
-        settledShot("seerr request")
-        reach(require("seerrRequest.cancel", "the sheet's Cancel"), "the sheet's Cancel")
+        shot("seerr request", settled: true)
+        reach(require("seerrRequest.cancel", "the sheet's Cancel"))
         requireGone("seerrRequest.sheet", timeout: 10, "Cancel closes the request sheet")
     }
 
@@ -223,29 +214,13 @@ final class TrackersTests: PlezyUITestCase {
             _ = waitUntil(1) { card.frame.maxX <= width && card.frame.minX >= 0 }
         }
         #endif
-        reach(card, "Unrequested Utopia's card")
+        reach(card)
     }
 
-    /// Presses `target`: a tap or a click; on Apple TV focus walked to it (each press the way it lies from the focused
-    /// element, out of the tab bar first), then Select.
-    private func reach(_ target: XCUIElement, _ what: String) {
+    /// Presses `target`: a tap or a click; on Apple TV focus walked to it, then Select.
+    private func reach(_ target: XCUIElement) {
         #if os(tvOS)
-        for _ in 0..<30 where !holdsFocus(target) {
-            let focusedNow = focused
-            let to = target.frame, from = focusedNow.exists ? focusedNow.frame : .zero
-            let direction: XCUIRemote.Button = if focusedNow.exists, focusedNow.identifier.hasPrefix("nav.") {
-                .down
-            } else if to.minY >= from.maxY - 1 {
-                .down
-            } else if to.maxY <= from.minY + 1 {
-                .up
-            } else {
-                to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(0.5) { holdsFocus(target) }
-        }
-        if !holdsFocus(target) { fail("\(what): focus never reached it; it is on \(focusedId ?? "nothing")") }
+        walkFocus(to: target)
         XCUIRemote.shared.press(.select)
         #else
         press(target)
@@ -268,7 +243,7 @@ final class TrackersTests: PlezyUITestCase {
         // The row's own frame, not its hittability: the right-click catcher over it hides its activation point.
         result.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         #else
-        reach(result, "Subtitled Movie's result")
+        reach(result)
         #endif
         require("detail.screen", timeout: 30, "Subtitled Movie's detail")
         _ = waitUntil(20) { element("detail.more").isHittable }
@@ -282,21 +257,21 @@ final class TrackersTests: PlezyUITestCase {
             XCUIRemote.shared.press(.right)
             _ = waitUntil(1) { holdsFocus(more) }
         }
-        if !holdsFocus(more) { fail("Right along the row never reaches the detail's ⋯; focus is on \(focusedId ?? "nothing")") }
+        if !holdsFocus(more) { fail("Right along the row never reaches the detail's ⋯; focus is on \(focusedId)") }
         XCUIRemote.shared.press(.select)
         #else
-        reach(more, "the detail's ⋯")
+        reach(more)
         #endif
         let rate = require("menu.rate", timeout: 10, "the menu's Rate")
         #if os(tvOS)
-        reach(rate, "the menu's Rate")
+        reach(rate)
         #else
         tapSettled(rate)
         #endif
         require("ratingSheet", timeout: 15, "the rating sheet")
         require("ratingSheet.row.trakt", timeout: 15, "the sheet's Trakt row")
         require("ratingSheet.row.simkl", "the sheet's Simkl row")
-        settledShot("rating sheet")
+        shot("rating sheet", settled: true)
         dismissSheet(element("ratingSheet"), close: "ratingSheet.close")
         requireGone("ratingSheet", timeout: 10, "the sheet closes")
 
@@ -304,14 +279,14 @@ final class TrackersTests: PlezyUITestCase {
         #if !os(tvOS)
         XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 15), "the watchlists load and the button can be pressed")
         #endif
-        reach(button, "the detail's watchlist button")
+        reach(button)
         let simkl = require("detail.watchlist.option.1", timeout: 15, "the watchlist's second source")
         requireLabel(simkl, containing: "Simkl", "Simkl is the second source")
-        settledShot("watchlist sheet")
-        reach(simkl, "the watchlist's Simkl")
+        shot("watchlist sheet", settled: true)
+        reach(simkl)
         #if os(tvOS)
         requireGone("detail.watchlist.option.1", timeout: 10, "the menu closes")
-        if !waitUntil(5, { holdsFocus(button) }) { fail("focus doesn't come back to the watchlist button: it is on \(focusedId ?? "nothing")") }
+        if !waitUntil(5, { holdsFocus(button) }) { fail("focus doesn't come back to the watchlist button: it is on \(focusedId)") }
         #else
         requireGone("detail.watchlist.option.sheet", timeout: 10, "the sheet closes")
         #endif
@@ -338,7 +313,7 @@ final class TrackersTests: PlezyUITestCase {
         #endif
         require("detail.screen", timeout: 30, "Yume Anime's detail")
         _ = waitUntil(20) { element("detail.more").isHittable }
-        settledShot("anime detail")
+        shot("anime detail", settled: true)
         press(require("detail.more", timeout: 20, "the detail's ⋯"))
         press(require("menu.rate", timeout: 10, "the menu's Rate"))
         require("ratingSheet", timeout: 15, "the rating sheet")
@@ -348,7 +323,7 @@ final class TrackersTests: PlezyUITestCase {
         if !waitUntil(30, { stars(mal).hasPrefix("4") && stars(anilist).hasPrefix("3.5") }) {
             fail("the anime lists' rows read no scores: \(mal.label) \(stars(mal)), \(anilist.label) \(stars(anilist))")
         }
-        settledShot("anime rating sheet")
+        shot("anime rating sheet", settled: true)
     }
     #endif
 
@@ -401,7 +376,7 @@ final class TrackersTests: PlezyUITestCase {
         require("services.dialog.code", "connecting Trakt shows its device code")
         backToApp()
         require("services.dialog.code", timeout: 10, "the code sheet is still up back in the app")
-        settledShot("trakt code")
+        shot("trakt code", settled: true)
         select("services.dialog.cancel", "the code sheet offers Cancel")
         requireGone("services.dialog", timeout: 10, "Cancel closes the code sheet")
         requireLabel(trakt, containing: "Not connected", "a cancelled sign-in leaves Trakt not connected")
@@ -418,14 +393,14 @@ final class TrackersTests: PlezyUITestCase {
         shotIfShown("services.dialog", "trakt code")
         requireGone("services.dialog", timeout: 90, "the fake approves the code and the sheet closes")
         requireLabel(trakt, containing: "Connected as @\(Self.fakeUser)", "Trakt's row says it is connected")
-        settledShot("trakt connected")
+        shot("trakt connected", settled: true)
 
         select("services.row.trakt", "Trakt's row")
         require("trackerSettings.screen", "a connected Trakt's row opens its settings")
-        settledShot("trakt settings")
+        shot("trakt settings", settled: true)
         select("trackerSettings.disconnect", "Trakt's settings offer Disconnect")
         require("trackerSettings.disconnect.confirm", timeout: 5, "Disconnect asks first")
-        settledShot("disconnect asked")
+        shot("disconnect asked", settled: true)
         confirmDisconnect()
         require("services.screen", timeout: 10, "the settings close once Trakt is disconnected")
         requireLabel(element("services.row.trakt"), containing: "Not connected", "Trakt's row says it is not connected")
@@ -439,7 +414,7 @@ final class TrackersTests: PlezyUITestCase {
         require("services.dialog", "connecting AniList shows the relay's link")
         require("services.dialog.qr", timeout: 5, "the link comes with its QR code")
         require("services.dialog.url", timeout: 5, "the link shows to type")
-        settledShot("anilist link")
+        shot("anilist link", settled: true)
         postToFake("/_config?approveAfter=2")
         #else
         // The link opens in the browser, where the relay may sign in before the test is back in the app.
@@ -448,7 +423,7 @@ final class TrackersTests: PlezyUITestCase {
         #endif
         requireGone("services.dialog", timeout: 90, "the relay signs in and the sheet closes")
         requireLabel(element("services.row.anilist"), containing: "Connected", "AniList's row says it is connected")
-        settledShot("anilist connected")
+        shot("anilist connected", settled: true)
     }
 
     #if os(macOS)
@@ -488,9 +463,7 @@ final class TrackersTests: PlezyUITestCase {
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42)))
-        // The drag's deceleration ends with nothing to wait on before the shot.
-        sleep(1)
-        shot("home scrolled")
+        shot("home scrolled", settled: true)
 
         require("nav.search", "the Search tab").tap()
         require("search.screen", timeout: 30, "the Search screen")
@@ -538,9 +511,7 @@ final class TrackersTests: PlezyUITestCase {
         require("ratingSheet", timeout: 15, "Rate opens the rating sheet")
         let trakt = require("ratingSheet.row.trakt", "the sheet's Trakt row")
         require("ratingSheet.row.simkl", "the sheet's Simkl row")
-        // The sheet's presentation ends with nothing to wait on before the shot.
-        sleep(2)
-        shot("rating sheet")
+        shot("rating sheet", settled: true)
         let unrated = trakt.value as? String ?? ""
         trakt.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
         _ = waitUntil(5) { (trakt.value as? String ?? "") != unrated }
@@ -617,7 +588,7 @@ final class TrackersTests: PlezyUITestCase {
                 _ = waitUntil(0.5) { held() }
             }
         }
-        if !held() { fail("\(id) never takes focus; focus is on \(focusedId ?? "nothing")") }
+        if !held() { fail("\(id) never takes focus; focus is on \(focusedId)") }
         XCUIRemote.shared.press(.select)
         #else
         press(target)
@@ -627,14 +598,10 @@ final class TrackersTests: PlezyUITestCase {
     /// Back to the app where a sign-in opened its link in the browser (touch and the pointer: not on Apple TV).
     private func backToApp() {
         #if !os(tvOS)
+        // The browser comes over the app a moment after the press: brought back before then, the app would lose to it.
+        if !app.wait(for: .runningBackground, timeout: 15) { fail("the link opens no browser over the app") }
         app.activate()
         #endif
-    }
-
-    /// A shot once the screen's transition has ended.
-    private func settledShot(_ name: String) {
-        Thread.sleep(forTimeInterval: 1)
-        shot(name)
     }
 
     /// A shot of `id` while it is still up (a sign-in the fake approved while the test was in the browser has closed).
@@ -655,18 +622,11 @@ final class TrackersTests: PlezyUITestCase {
         require("services.screen", "Services opens")
     }
 
-    /// A tap, a click, or on Apple TV Down (else Up) to the element, then Select.
+    /// A tap, a click, or on Apple TV focus walked to the element, then Select.
     private func select(_ id: String, _ what: String) {
         let target = require(id, what)
         #if os(tvOS)
-        if focusedId?.hasPrefix("nav.") == true { XCUIRemote.shared.press(.right) }
-        for button in [XCUIRemote.Button.down, .up] {
-            for _ in 0..<12 where !holdsFocus(target) {
-                XCUIRemote.shared.press(button)
-                _ = waitUntil(0.4) { holdsFocus(target) }
-            }
-        }
-        if !holdsFocus(target) { fail("\(what): the remote doesn't reach \(id); focus is on \(focusedId ?? "nothing")") }
+        walkFocus(to: target)
         XCUIRemote.shared.press(.select)
         #elseif os(macOS)
         target.click()
@@ -681,19 +641,11 @@ final class TrackersTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    private var focused: XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-    }
-
-    private var focusedId: String? {
-        (try? focused.snapshot())?.identifier
-    }
-
     /// The element or the focused form row around it has focus.
     private func holdsFocus(_ target: XCUIElement) -> Bool {
         guard let snapshot = try? target.snapshot() else { return false }
         if snapshot.hasFocus { return true }
-        guard let here = try? focused.snapshot(), !here.frame.isEmpty else { return false }
+        guard let here = try? focusedElement.snapshot(), !here.frame.isEmpty else { return false }
         return here.frame.insetBy(dx: -4, dy: -4).contains(snapshot.frame)
     }
     #endif

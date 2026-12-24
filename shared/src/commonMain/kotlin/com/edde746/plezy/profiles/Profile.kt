@@ -126,7 +126,8 @@ fun parsePlexHomeProfileId(id: String): PlexHomeProfileIdParts? {
     return PlexHomeProfileIdParts(accountId, match.groupValues[1])
 }
 
-private const val PLEX_HOME_PREFIX = "plex-home-"
+/** What a Plex Home profile's id starts with. */
+internal const val PLEX_HOME_PREFIX = "plex-home-"
 
 private val TRAILING_HOME_USER_UUID =
     Regex("-([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16})$")

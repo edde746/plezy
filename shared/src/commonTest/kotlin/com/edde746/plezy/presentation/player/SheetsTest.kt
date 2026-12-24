@@ -228,16 +228,16 @@ class SheetsTest {
         fun at(millis: Long) = clockTime(millis / 1000, use24HourClock = true)
         playing(position = 100.0, duration = 600.0)
         // 20:00:00 plus 500 s: 20:08:20, shown as 20:08.
-        assertEquals(at(clock.nowMillis + 480_000), timeline.finishClock)
+        assertEquals(at(clock.now + 480_000), timeline.finishClock)
         assertEquals(T.videoControls.endsAt(timeline.finishClock), timeline.endsAt)
         dispatch(PlayerCommand.SetSpeed(2.0))
-        assertEquals(at(clock.nowMillis + 240_000), timeline.finishClock, "250 s at twice the speed: 20:04")
+        assertEquals(at(clock.now + 240_000), timeline.finishClock, "250 s at twice the speed: 20:04")
 
         // Paused, the clock moves on and so does the end.
         engineState { it.copy(paused = true) }
-        clock.nowMillis += 60_000
+        clock.now += 60_000
         advance(60.seconds)
-        assertEquals(at(clock.nowMillis + 240_000), timeline.finishClock)
+        assertEquals(at(clock.now + 240_000), timeline.finishClock)
 
         position(600.0)
         assertEquals("", timeline.endsAt, "nothing remains")
@@ -248,7 +248,7 @@ class SheetsTest {
     @Test
     fun endsAtFollowsThePlatformsTwelveOrTwentyFourHourClock() = playerTest {
         playing(position = 100.0, duration = 600.0)
-        val finish = (clock.nowMillis + 480_000) / 1000
+        val finish = (clock.now + 480_000) / 1000
         assertEquals(clockTime(finish, use24HourClock = true), timeline.finishClock, "24 hours until the UI says otherwise")
         store.setUse24HourClock(false)
         assertEquals(clockTime(finish, use24HourClock = false), timeline.finishClock)

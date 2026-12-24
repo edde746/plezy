@@ -6,12 +6,9 @@ import PlezyKit
 /// `searching`, and Clear once it holds text; a glass capsule as the system's search field is. Its width is the
 /// caller's.
 ///
-/// It keeps its own text while the store's follows (`onChange`), and takes the store's `text` only when the store
-/// changes it (a refresh clears it): the store's echo of a text the field sent, which a burst of keys outruns, never
-/// takes the field back. Return sends the text first (the `onChange` of its last key can run after the submit), then
-/// `onSubmit`. A keyboard's Escape empties it, which keeps focus; empty, Escape goes on to the screen. A keyboard's Down
-/// asks `onDown`, whose false leaves the key to the field. With `focus`, the field has the screen's focus as `id`;
-/// Clear's identifier is `clearId`.
+/// It keeps its own text while the store's follows (`StoreText`). A keyboard's Escape empties it, which keeps focus;
+/// empty, Escape goes on to the screen. A keyboard's Down asks `onDown`, whose false leaves the key to the field. With
+/// `focus`, the field has the screen's focus as `id`; Clear's identifier is `clearId`.
 struct SearchField: View {
     let text: String
     let hint: String
@@ -23,28 +20,21 @@ struct SearchField: View {
     var focus: FocusState<String?>.Binding?
     var onDown: (() -> Bool)?
 
-    @State private var typed = ""
-    /// Texts sent to the store whose echo hasn't come back, oldest first.
-    @State private var sent: [String] = []
-
     var body: some View {
-        capsule(line)
-            .onAppear { typed = text }
-            .onChange(of: typed) { if typed != text { send(typed) } }
-            .onChange(of: text) { take(text) }
+        StoreText(value: text, send: onChange) { typed in capsule(line(typed)) }
     }
 
-    private var line: some View {
+    private func line(_ typed: Binding<String>) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(Palette.onSurfaceVariant)
                 .accessibilityHidden(true)
-            field
+            field(typed)
             if searching {
                 ProgressView().controlSize(.small)
             }
-            if !typed.isEmpty {
-                Button(action: clear) {
+            if !typed.wrappedValue.isEmpty {
+                Button { clear(typed) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Palette.onSurfaceVariant)
                 }
@@ -55,8 +45,8 @@ struct SearchField: View {
         }
     }
 
-    private var field: some View {
-        TextField(hint, text: $typed)
+    private func field(_ typed: Binding<String>) -> some View {
+        TextField(hint, text: typed)
             .textFieldStyle(.plain)
             .cardFocus(focus.map { CardFocus(binding: $0, key: id) })
             .autocorrectionDisabled()
@@ -65,19 +55,16 @@ struct SearchField: View {
             .submitLabel(.search)
             .accessibilitySortPriority(1)
             #endif
-            .onSubmit {
-                if typed != text { send(typed) }
-                onSubmit()
-            }
+            .onSubmit(onSubmit)
             #if os(macOS)
             // The Mac's field editor takes Escape as its cancel before a key press reaches the view.
-            .onExitCommand(perform: typed.isEmpty ? nil : { clear() })
+            .onExitCommand(perform: typed.wrappedValue.isEmpty ? nil : { clear(typed) })
             #endif
             .onKeyPress(keys: [.escape, .downArrow]) { press in
                 switch press.key {
                 case .escape:
-                    guard !typed.isEmpty else { return .ignored }
-                    clear()
+                    guard !typed.wrappedValue.isEmpty else { return .ignored }
+                    clear(typed)
                     return .handled
                 default:
                     return onDown?() == true ? .handled : .ignored
@@ -104,8 +91,8 @@ struct SearchField: View {
     }
 
     /// Empties the field, which keeps focus.
-    private func clear() {
-        typed = ""
+    private func clear(_ typed: Binding<String>) {
+        typed.wrappedValue = ""
         focus?.wrappedValue = id
         #if os(macOS)
         // Escape's cancel ends the field editor's session after this: the field takes focus back on the next pass.
@@ -114,21 +101,6 @@ struct SearchField: View {
             focus?.wrappedValue = id
         }
         #endif
-    }
-
-    /// The store's text: its echo of one the field sent drops that and older ones; any other replaces the field's.
-    private func take(_ value: String) {
-        if let echo = sent.firstIndex(of: value) {
-            sent.removeFirst(echo + 1)
-        } else if value != typed {
-            typed = value
-        }
-    }
-
-    private func send(_ value: String) {
-        guard sent.last != value else { return }
-        sent.append(value)
-        onChange(value)
     }
 }
 #endif

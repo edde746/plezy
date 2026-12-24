@@ -10,14 +10,15 @@ import com.edde746.plezy.model.AccountPreferencesPatch
 import com.edde746.plezy.model.AccountPreferencesSource
 import com.edde746.plezy.model.AccountRef
 import com.edde746.plezy.plex.tv.PlexAccountConnection
+import com.edde746.plezy.plex.tv.ownsPlexAccount
 import com.edde746.plezy.profiles.PlexHomeProfile
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileConnection
 
 /**
  * One account the active profile may edit preferences of: the picker's [target], its [connection], and for
- * Plex the token that reads and writes them: the Home user's own, or the owner's for a local profile signed in as the
- * owner, never the owner's for a managed Home user. Jellyfin and Emby accounts go through their live client.
+ * Plex the token that reads and writes them: the Home user's own, or the owner's for a local profile on the account
+ * itself or as its owner, never the owner's for another Home user. Jellyfin and Emby accounts go through their live client.
  */
 internal class ResolvedAccount(val target: AccountPreferenceTarget, val connection: Connection, val plexToken: String?)
 
@@ -27,7 +28,7 @@ internal class AccountResolution(val accounts: List<ResolvedAccount>, val playba
 /**
  * The accounts whose preferences [profile] may edit: only its own connection [rows] count, among
  * [connections]. A Plex Home profile edits only its parent account with its switched token; a local profile a Plex
- * account with the row's token, else the owner's. The playback account is the Home profile's parent, else the
+ * account with the row's token, else, on the account itself or as its owner, the account's. The playback account is the Home profile's parent, else the
  * profile's default row; no other account is ever promoted to it. Sorted default first, then by label.
  */
 internal fun resolveAccountPreferenceAccounts(profile: Profile?, rows: List<ProfileConnection>, connections: List<Connection>): AccountResolution {
@@ -70,6 +71,8 @@ private fun plexAccount(profile: Profile, home: PlexHomeProfile?, row: ProfileCo
         if (row.userIdentifier != homeUserUuid || !row.hasToken) return null
         token = row.userToken
     } else {
+        // The account's token is its owner's: another Home user without a token of its own edits nothing.
+        if (!row.hasToken && row.userIdentifier.isNotEmpty() && !ownsPlexAccount(connection.id, row.userIdentifier)) return null
         homeUserUuid = if (row.hasToken) row.userIdentifier else connection.activeProfile?.uuid
         token = (if (row.hasToken) row.userToken else connection.accountToken)?.takeIf { it.isNotEmpty() } ?: return null
     }

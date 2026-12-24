@@ -9,6 +9,7 @@ import com.edde746.plezy.cast.CastMessage
 import com.edde746.plezy.cast.CastPeerInfo
 import com.edde746.plezy.cast.CastReceiver
 import com.edde746.plezy.cast.CastService
+import com.edde746.plezy.cast.CastState
 import com.edde746.plezy.cast.ServerAccess
 import com.edde746.plezy.cast.memoryConnection
 import com.edde746.plezy.cast.senderHandshake
@@ -16,10 +17,13 @@ import com.edde746.plezy.jellyfin.FakeResponse
 import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.jellyfin.RecordedRequest
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicPlaybackStatus
+import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
+import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -34,6 +38,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -75,6 +81,47 @@ class AppCastReceiverTest {
 
         val opened = (app.playbacks.active.value?.session as? PlaybackSession)?.opened?.value
         assertEquals("1", opened?.item?.id, "${server.requests.map { it.url }}")
+    }
+
+    @Test
+    fun `the sender shows the logo of the channel zapped to`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val states = mutableListOf<CastState>()
+        backgroundScope.launch { sender.incoming.collect { message -> (message as? CastMessage.State)?.state?.let(states::add) } }
+        val plex = ServerAccess(BackendKind.PLEX, "machine-plex", "Plex", listOf("http://192.168.1.20:32400"), "token-plex")
+        sender.send(CastMessage.Load(plex, CastItem.Live("dvr-1", "ch-1")))
+        runCurrent()
+        val engine = platform.playbacks.single().scripted
+        engine.open(0.0)
+        runCurrent()
+        assertEquals("One" to "/logo/1", states.last().let { it.title to it.thumb })
+
+        backgroundScope.launch { sender.send(CastMessage.Control(CastCommand.Next)) }
+        runCurrent()
+        engine.open(0.0)
+        runCurrent()
+        assertEquals("Two" to "/logo/2", states.last().let { it.title to it.thumb })
+        app.close()
+    }
+
+    @Test
+    fun `a cast from Jellyfin tells the sender the image path of a video and of a channel`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val states = mutableListOf<CastState>()
+        backgroundScope.launch { sender.incoming.collect { message -> (message as? CastMessage.State)?.state?.let(states::add) } }
+        for ((item, thumb) in listOf(
+            CastItem.Video("movie-1") to "/Items/movie-1/Images/Primary?tag=poster",
+            CastItem.Live("jellyfin", "ch-1") to "/Items/ch-1/Images/Primary?tag=logo",
+        )) {
+            sender.send(CastMessage.Load(access("a"), item))
+            runCurrent()
+            platform.playbacks.last().scripted.open(600.0)
+            runCurrent()
+            assertEquals("machine-a" to thumb, states.last().let { it.serverId to it.thumb })
+        }
+        app.close()
     }
 
     @Test
@@ -164,6 +211,19 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `elsewhere the receiver announces itself anew once the network is back`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        AppSession(graph, FakeAppPlatform(castDiscovery = announced))
+        val first = announced.live.first { it.size == 1 }.single()
+
+        graph.setNetwork(NetworkState.OFFLINE)
+        val offline = announced.live.first { it.size == 1 && it.single() !== first }.single()
+        graph.setNetwork(NetworkState.ONLINE)
+        announced.live.first { it.size == 1 && it.single() !== offline }
+    }
+
+    @Test
     fun `elsewhere the receiver keeps its socket and announcement while the app is in the background`() = runTest {
         val announced = Announcements()
         val graph = testGraph(http = server.http)
@@ -207,6 +267,134 @@ class AppCastReceiverTest {
         assertEquals(1, platform.playbacks.size, "the cast never reloaded")
         graph.data.deviceSettings.set(AppSettings.allowCasting, false)
         sender.incoming.collect {}
+    }
+
+    /** A handheld receiver whose linked sender cast [item]; the video plays. */
+    private class Casting(val graph: AppGraph, val app: AppSession, val sender: CastLink, val platform: FakeAppPlatform) {
+        val engine get() = platform.playbacks.last().scripted
+    }
+
+    private suspend fun TestScope.casting(item: String, away: Boolean = false, formFactor: FormFactor = FormFactor.HANDHELD): Casting {
+        val graph = testGraph(http = server.http)
+        graph.setForeground(true)
+        val platform = FakeAppPlatform(formFactor = formFactor)
+        val app = AppSession(graph, platform)
+        val sender = link(app.castReceiver)
+        if (away) graph.setForeground(false)
+        sender.send(CastMessage.Load(access("a"), CastItem.Video(item)))
+        runCurrent()
+        platform.playbacks.single().scripted.open(600.0)
+        runCurrent()
+        return Casting(graph, app, sender, platform)
+    }
+
+    private fun TestScope.control(casting: Casting, command: CastCommand) {
+        backgroundScope.launch { casting.sender.send(CastMessage.Control(command)) }
+        runCurrent()
+    }
+
+    /** Something but a person starts the video (audio focus back). */
+    private fun TestScope.startsByItself(casting: Casting) {
+        casting.engine.report { it.copy(paused = false) }
+        runCurrent()
+    }
+
+    @Test
+    fun `a linked senders Play plays on a phone in the background and what starts by itself doesnt`() = runTest {
+        with(casting("movie-1")) {
+            graph.setForeground(false)
+            runCurrent()
+            assertTrue(engine.state.paused, "leaving pauses it")
+            startsByItself(this)
+            assertTrue(engine.state.paused)
+
+            control(this, CastCommand.TogglePause)
+            assertFalse(engine.state.paused, "the sender's Play")
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused, "the sender's Pause")
+            startsByItself(this)
+            assertTrue(engine.state.paused, "held again")
+
+            graph.setForeground(true)
+            runCurrent()
+            assertTrue(engine.state.paused, "the sender paused it last")
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a linked senders Next plays the next episode on a phone in the background`() = runTest {
+        with(casting("episode-1")) {
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.Next)
+            engine.open(600.0)
+            runCurrent()
+            assertEquals("episode-2", (app.playbacks.active.value?.session as? PlaybackSession)?.opened?.value?.item?.id)
+            assertFalse(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a video cast to a phone in the background plays`() = runTest {
+        with(casting("movie-1", away = true)) {
+            assertFalse(engine.state.paused)
+            graph.setForeground(true)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            graph.setForeground(false)
+            runCurrent()
+            assertTrue(engine.state.paused, "the next leaving pauses it")
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a video cast to a phone in the background plays from its own media controls too`() = runTest {
+        with(casting("movie-1", away = true)) {
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused)
+            val controls = assertNotNull(platform.playbacks.single().systemControls)
+            controls.perform(MediaCommand.SystemResume)
+            runCurrent()
+            assertTrue(engine.state.paused, "nobody asked for that one")
+            controls.perform(MediaCommand.Play)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            controls.perform(MediaCommand.TogglePause)
+            runCurrent()
+            assertTrue(engine.state.paused)
+            controls.perform(MediaCommand.TogglePause)
+            runCurrent()
+            assertFalse(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a linked senders Previous that only goes back to the start leaves the video paused in the background`() = runTest {
+        with(casting("episode-2")) {
+            engine.play(100.0)
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.Previous)
+            assertEquals(0.0, engine.state.positionSeconds)
+            startsByItself(this)
+            assertTrue(engine.state.paused)
+            app.close()
+        }
+    }
+
+    @Test
+    fun `a TV in the background holds a linked senders Play`() = runTest {
+        with(casting("movie-1", formFactor = FormFactor.TV)) {
+            graph.setForeground(false)
+            runCurrent()
+            control(this, CastCommand.TogglePause)
+            assertTrue(engine.state.paused)
+            app.close()
+        }
     }
 
     @Test
@@ -271,22 +459,42 @@ class AppCastReceiverTest {
         return when (request.path) {
             "/Users/Me", "/Users/user-$name" -> FakeResponse(200, """{"Id":"user-$name","Name":"$name","Policy":{"IsAdministrator":false}}""")
             "/Items/movie-1" -> FakeResponse(200, MOVIE)
+            "/LiveTv/Channels" -> FakeResponse(200, """{"Items":[{"Id":"ch-1","Name":"One","ImageTags":{"Primary":"logo"}}],"TotalRecordCount":1}""")
+            "/Items/episode-1" -> FakeResponse(200, episode(1))
+            "/Items/episode-2" -> FakeResponse(200, episode(2))
+            "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
+            "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
             "/", "/identity" -> FakeResponse(200, """{"MediaContainer":{"machineIdentifier":"machine-plex"}}""")
+            "/media/providers" -> FakeResponse(200, PLEX_GUIDE)
+            "/livetv/dvrs" -> FakeResponse(200, """{"MediaContainer":{"Dvr":[{"key":"dvr-1"}]}}""")
+            "/tv.plex.providers.epg.xmltv:1/lineups/dvr/channels" -> FakeResponse(200, PLEX_CHANNELS)
+            "/livetv/dvrs/dvr-1/channels/ch-1/tune", "/livetv/dvrs/dvr-1/channels/ch-2/tune" ->
+                FakeResponse(200, """{"MediaContainer":{"Metadata":[{"ratingKey":"airing","key":"/livetv/sessions/1"}]}}""")
+            "/video/:/transcode/universal/decision" -> FakeResponse(200, "ok")
             "/library/metadata/1" -> FakeResponse(200, PLEX_EPISODE)
-            "/Items/movie-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+            "/Items/movie-1/PlaybackInfo", "/Items/ch-1/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             else -> FakeResponse(404)
         }
     }
+
+    private fun episode(index: Int) =
+        """{"Id":"episode-$index","Type":"Episode","Name":"Episode $index","SeriesId":"show-1","SeriesName":"Show","SeasonId":"season-1",""" +
+            """"ParentIndexNumber":1,"IndexNumber":$index,"RunTimeTicks":6000000000,"MediaSources":$SOURCES}"""
 
     private companion object {
         val PHONE = CastPeerInfo("phone-1", "Phone", "iOS", CastDeviceKind.HANDHELD)
         const val SOURCES = """[{"Id":"src-1","Name":"720p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":720}]},""" +
             """{"Id":"src-2","Name":"360p","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[{"Index":0,"Type":"Video","Height":360}]}]"""
-        const val MOVIE = """{"Id":"movie-1","Type":"Movie","Name":"Two Versions","ProductionYear":2026,"MediaSources":$SOURCES}"""
+        const val MOVIE = """{"Id":"movie-1","Type":"Movie","Name":"Two Versions","ImageTags":{"Primary":"poster"},"ProductionYear":2026,"MediaSources":$SOURCES}"""
 
         const val PLEX_EPISODE = """{"MediaContainer":{"Metadata":[{"ratingKey":"1","type":"episode","title":"Pilot","duration":600000,"Media":[""" +
             """{"id":1,"container":"mkv","videoResolution":"720","Part":[{"id":1,"key":"/library/parts/1/file.mkv","Stream":[{"id":1,"streamType":1}]}]}]}]}}"""
+
+        const val PLEX_GUIDE = """{"MediaContainer":{"MediaProvider":[{"identifier":"tv.plex.providers.epg.xmltv:1","protocols":"livetv",""" +
+            """"Feature":[{"type":"grid","key":"/tv.plex.providers.epg.xmltv:1/grid"}]}]}}"""
+        const val PLEX_CHANNELS = """{"MediaContainer":{"Channel":[{"key":"ch-1","title":"One","number":"1","thumb":"/logo/1"},""" +
+            """{"key":"ch-2","title":"Two","number":"2","thumb":"/logo/2"}]}}"""
 
         /** A track whose playback info the server refuses (404), so its start fails. */
         const val TRACK = """{"Id":"track-1","Type":"Audio","Name":"Unplayable","IsFolder":false}"""

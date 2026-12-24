@@ -138,6 +138,9 @@ class MediaMenu(
     /** The open menu, or null. */
     val menu: StateFlow<ItemMenu?> = mutableMenu.asStateFlow()
 
+    /** The menus opened so far ([ItemMenu.opening]). */
+    private var openings = 0
+
     private val mutableRevision = MutableStateFlow(0)
 
     /** The menu [open] resolves at hand while [peek] runs its request, else null. */
@@ -329,6 +332,7 @@ class MediaMenu(
         if (mutableMenu.value != null) return
         var shown = resolve(target, place, extras, playTrailer, onRow, deletePermission, version = 0)
         var version = 0
+        openings++
         publish(shown)
         // What it opened without shows in it while it is open, in the rows it opened with: an entry that turns out to
         // have nothing to do says so as it runs.
@@ -357,7 +361,7 @@ class MediaMenu(
 
     private fun publish(resolved: Opened) {
         opened = resolved
-        mutableMenu.value = ItemMenu(resolved.target.menuTitle(), resolved.entries.map { it.first })
+        mutableMenu.value = ItemMenu(resolved.target.menuTitle(), resolved.entries.map { it.first }, openings)
     }
 
     /**

@@ -20,7 +20,7 @@ struct RecordOptionsSheet: View {
     }
 
     var body: some View {
-        let state = observer.state
+        let state = observer.now
         let cancel = SheetAction(title: state.cancelLabel, id: "livetv.record.cancel", enabled: !state.saving) { store.cancel() }
         // While it saves, Save keeps its title, a spinner beside it; the store ignores presses.
         let save = SheetAction(title: state.saveLabel, id: "livetv.record.save", busy: state.saving) { store.save() }
@@ -107,7 +107,8 @@ struct RecordOptionsSheet: View {
     }
 }
 
-/// A text setting: its label (and summary) over a field holding the store's text; a number field shows the number pad.
+/// A text setting: its label (and summary) over a field (`StoreText`); a number's field shows the number pad and the
+/// store's own text, which takes digits alone and is the default again once cleared.
 private struct RecordTextField: View {
     let field: RecordSettingRowField
     let id: String
@@ -116,12 +117,20 @@ private struct RecordTextField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             SettingsRowText(title: field.label, subtitle: field.summary)
-            TextField(field.label, text: Binding(get: { field.text }, set: onChange))
-                .labelsHidden()
-                #if os(iOS)
-                .keyboardType(field.numeric ? .numbersAndPunctuation : .default)
-                #endif
-                .accessibilityIdentifier(id)
+            if field.numeric {
+                input(Binding(get: { field.text }, set: onChange))
+                    #if os(iOS)
+                    .keyboardType(.numbersAndPunctuation)
+                    #endif
+            } else {
+                StoreText(value: field.text, send: onChange) { input($0) }
+            }
         }
+    }
+
+    private func input(_ text: Binding<String>) -> some View {
+        TextField(field.label, text: text)
+            .labelsHidden()
+            .accessibilityIdentifier(id)
     }
 }

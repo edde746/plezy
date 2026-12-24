@@ -11,6 +11,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
+import com.edde746.plezy.profiles.get
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ViewMode

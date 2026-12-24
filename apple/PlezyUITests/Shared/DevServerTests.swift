@@ -6,10 +6,7 @@ import XCTest
 /// after it is the sign-in's success.
 final class DevServerTests: PlezyUITestCase {
     func testSignsIntoTheServer() throws {
-        let server = try XCTUnwrap(
-            ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"].flatMap { $0.isEmpty ? nil : $0 },
-            "PLEZY_DEV_SERVER names the server"
-        )
+        let server = Self.testServer
         launchDev(arguments: ["--dev-server", server])
         require("home.screen", timeout: 60, "after the launch")
         // The shell shows once signed in, the bind and the libraries' read after it: give them time, then check the app

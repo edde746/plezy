@@ -12,15 +12,10 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.time.Duration.Companion.seconds
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 class AppSeerrResumeTest {
     /**
@@ -66,14 +61,11 @@ class AppSeerrResumeTest {
         runCurrent()
         val bound = accountReads()
 
-        // The app runs in the background scope, off advanceUntilIdle, and reads the account on its own dispatcher, off the
-        // test scheduler: a resume is run with runCurrent and its request waited for in real time.
-        suspend fun readsAfterResume(): Int {
+        // The app runs in the background scope, off advanceUntilIdle: a resume is run with runCurrent.
+        fun readsAfterResume(): Int {
             graph.setForeground(false)
             runCurrent()
             graph.setForeground(true)
-            runCurrent()
-            withContext(Dispatchers.Default) { withTimeoutOrNull(SETTLE) { while (accountReads() == bound) delay(10) } }
             runCurrent()
             return accountReads()
         }
@@ -89,8 +81,5 @@ class AppSeerrResumeTest {
     private companion object {
         const val PROFILE = "profile-1"
         const val AUTH_ME = "/api/v1/auth/me"
-
-        /** How long a read launched by a return to the front is waited for, in real time. */
-        val SETTLE = 2.seconds
     }
 }

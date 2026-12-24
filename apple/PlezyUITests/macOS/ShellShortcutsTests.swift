@@ -1,17 +1,10 @@
 import XCTest
 
-/// The Mac's app-wide shortcuts in a `--dev` session signed into the development Jellyfin server (`PLEZY_DEV_SERVER`, or
-/// the loopback tunnel to it): ⌘F shows Search with its field
-/// focused, ⌘, shows Settings (and again leaves it as it is), and offline ⌘F does nothing.
+/// The Mac's app-wide shortcuts in a `--dev` session signed into the development Jellyfin server: ⌘F shows Search with
+/// its field focused, ⌘, shows Settings (and again leaves it as it is), and offline ⌘F does nothing.
 final class ShellShortcutsTests: PlezyUITestCase {
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        // The Mac runs reach the test server through a loopback tunnel: the local network needs a prompt answered.
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://127.0.0.1:28096" : value
-    }
-
     func testCommandFShowsSearchWithItsFieldFocused() {
-        launchDev(arguments: ["--dev-open", "home", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "home", "--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "the Home screen")
         app.typeKey("f", modifierFlags: .command)
         require("search.field", "Search after ⌘F")
@@ -21,7 +14,7 @@ final class ShellShortcutsTests: PlezyUITestCase {
     }
 
     func testCommandCommaShowsSettingsOnce() {
-        launchDev(arguments: ["--dev-open", "home", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "home", "--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "the Home screen")
         app.typeKey(",", modifierFlags: .command)
         require("settings.screen", "Settings after ⌘,")
@@ -35,7 +28,7 @@ final class ShellShortcutsTests: PlezyUITestCase {
 
     /// Signed in online first (a fresh session's offline launch has no stored connection to keep), then held offline.
     func testCommandFOfflineDoesNothing() {
-        launchDev(arguments: ["--dev-open", "home", "--dev-server", Self.server])
+        launchDev(arguments: ["--dev-open", "home", "--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "the Home screen")
         // The server's rows: the sign-in and the profile's bind are done (going offline earlier fails the launch).
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch

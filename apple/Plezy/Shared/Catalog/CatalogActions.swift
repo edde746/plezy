@@ -54,7 +54,7 @@ final class AppleCatalogHost: CatalogDetailHost, @unchecked Sendable {
 /// What a catalog card does on every catalog surface (Explore's shelves, its search, a View All grid, More like this):
 /// it opens the title's detail on the shown stack, and its menu is `CatalogItemMenu`'s (View details, Watch trailer,
 /// Open on <site>, Add to or Remove from Watchlist). A card's entries are read ahead (`prepare`) at once, then again
-/// once the watchlists' membership has loaded, the watchlist entry's words filling in in place; an entry's outcome
+/// once the watchlists' membership has loaded, until when the watchlist entry takes no pick; an entry's outcome
 /// shows as `message`.
 @MainActor
 @Observable
@@ -88,7 +88,7 @@ final class CatalogActions {
     func menu(card: MediaCardUi) -> [ItemMenuEntry] {
         guard let item = items[card.id], let entries = entries[card.id] else { return [] }
         return entries.map { entry in
-            ItemMenuEntry(label: entry.label, systemImage: entry.action.systemImage) { self.run(card.id, item, entry.action) }
+            ItemMenuEntry(label: entry.label, systemImage: entry.action.systemImage, enabled: entry.enabled) { self.run(card.id, item, entry.action) }
         }
     }
 
@@ -100,22 +100,25 @@ final class CatalogActions {
         let sources = app.session.catalogSources.value
         var loaded = Set<String>()
         do {
-            try await read(titles)
+            try await read(titles, loaded: false)
             for (_, item) in titles {
                 guard let source = sources.watchlistSourceFor(item: item), loaded.insert(source.id.id).inserted else { continue }
                 try await Self.loadWatchlist(UncheckedBox(source))
             }
-            if !loaded.isEmpty { try await read(titles) }
+            if !loaded.isEmpty { try await read(titles, loaded: true) }
         } catch {
             // Cancelled with the screen: what was read stays.
             return
         }
     }
 
-    private func read(_ titles: [(String, CatalogItem)]) async throws {
+    private func read(_ titles: [(String, CatalogItem)], loaded: Bool) async throws {
+        // In one change: an open menu is made again on each.
+        var read: [String: [CatalogMenuEntry]] = [:]
         for (id, item) in titles {
-            entries[id] = try await Self.entries(UncheckedBox(menu), UncheckedBox(item)).value
+            read[id] = try await Self.entries(UncheckedBox(menu), UncheckedBox(item), loaded: loaded).value
         }
+        entries.merge(read) { $1 }
     }
 
     private func run(_ id: String, _ item: CatalogItem, _ action: CatalogMenuAction) {
@@ -124,10 +127,13 @@ final class CatalogActions {
             return
         }
         let menu = UncheckedBox(menu), call = UncheckedBox((item, action))
+        let changesWatchlist = if case .watchlist = onEnum(of: action) { true } else { false }
         Task {
             do {
                 message = try await Self.run(menu, call)
-                entries[id] = try await Self.entries(menu, UncheckedBox(call.value.0)).value
+                // Its membership has loaded: the entry took the pick.
+                guard changesWatchlist else { return }
+                entries[id] = try await Self.entries(menu, UncheckedBox(call.value.0), loaded: true).value
             } catch {
                 return
             }
@@ -141,9 +147,9 @@ final class CatalogActions {
     }
 
     nonisolated private static func entries(
-        _ menu: UncheckedBox<CatalogItemMenu>, _ item: UncheckedBox<CatalogItem>
+        _ menu: UncheckedBox<CatalogItemMenu>, _ item: UncheckedBox<CatalogItem>, loaded: Bool
     ) async throws -> UncheckedBox<[CatalogMenuEntry]> {
-        UncheckedBox(try await menu.value.entries(item: item.value))
+        UncheckedBox(try await menu.value.entries(item: item.value, loaded: loaded))
     }
 
     nonisolated private static func run(

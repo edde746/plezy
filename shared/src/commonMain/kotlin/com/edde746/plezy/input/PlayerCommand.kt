@@ -10,9 +10,7 @@ import dev.edde746.mpv.engine.VideoFit
  * The player's menus. At most one is open; while it is, the controls stay up. [OPTIONS] is the settings sheet
  * (`PlayerUiState.options`); the pages after it hold one option's choices each, and Back from one returns to
  * [OPTIONS]. [AUDIO] lists the audio tracks, then the audio delay and the audio settings (`PlayerUiState.audioOptions`);
- * Back from an audio setting's page ([AUDIO_OUTPUT], [AUDIO_CHANNELS]) returns to [AUDIO]. [MORE_SUBTITLES] lists the
- * languages of the subtitles found but not added (`PlayerUiState.moreSubtitles`) and [SUBTITLE_LANGUAGE] one
- * language's (`PlayerUiState.subtitleLanguage`); Back goes from one to the other and on to [SUBTITLES].
+ * Back from an audio setting's page ([AUDIO_OUTPUT], [AUDIO_CHANNELS]) returns to [AUDIO].
  * [WATCH_TOGETHER] is the room's session sheet (`PlayerUiState.watch`), opened from the options or the room pill; Back
  * returns to [OPTIONS] when it opened from there, else closes it, and it closes when the room goes.
  *
@@ -30,8 +28,6 @@ enum class PlayerMenu {
     CUSTOM_SPEED,
     SUBTITLE_DELAY,
     AUDIO_DELAY,
-    MORE_SUBTITLES,
-    SUBTITLE_LANGUAGE,
     OPTIONS,
     VIDEO_FIT,
     ZOOM,
@@ -58,13 +54,13 @@ enum class PlayerMenu {
 
     /**
      * The menu this one opens from, whose button stands for it: a delay's track menu ([AUDIO], [SUBTITLES]), [AUDIO]
-     * for an audio setting's page, [SUBTITLES] for the More subtitles pages and the subtitle search, [OPTIONS] for an
-     * option's page and the custom speed; every other menu is its own.
+     * for an audio setting's page, [SUBTITLES] for the subtitle search, [OPTIONS] for an option's page and the
+     * custom speed; every other menu is its own.
      */
     val parent: PlayerMenu
         get() = when {
             this == AUDIO_DELAY || this in AUDIO_PAGES -> AUDIO
-            this == SUBTITLE_DELAY || this == MORE_SUBTITLES || this == SUBTITLE_LANGUAGE || this == SUBTITLE_SEARCH -> SUBTITLES
+            this == SUBTITLE_DELAY || this == SUBTITLE_SEARCH -> SUBTITLES
             isOptionPage || this == CUSTOM_SPEED -> OPTIONS
             else -> this
         }
@@ -72,9 +68,7 @@ enum class PlayerMenu {
     /** The menu Back returns to: the one a page was opened from; null where Back closes the menu. */
     val back: PlayerMenu?
         get() = when {
-            this == SUBTITLE_LANGUAGE -> MORE_SUBTITLES
             this == CUSTOM_SPEED -> SPEED
-            this == MORE_SUBTITLES -> SUBTITLES
             this == SUBTITLE_SEARCH -> SUBTITLES
             this in AUDIO_PAGES -> AUDIO
             isOptionPage -> OPTIONS
@@ -193,14 +187,6 @@ sealed interface PlayerCommand {
     /** Save a screenshot of the video with its subtitles (the screenshot shortcut, desktop). */
     data object Screenshot : PlayerCommand
 
-    /** Open [PlayerMenu.SUBTITLE_LANGUAGE] on the language of `PlayerUiState.moreSubtitles` with [key]. */
-    data class OpenSubtitleLanguage(val key: String) : PlayerCommand
-
-    /** Add the subtitle at [url] from `PlayerUiState.moreSubtitles` and select it. [url] can carry a key. */
-    data class AddSubtitle(val url: String) : PlayerCommand {
-        override fun toString(): String = "AddSubtitle(url=<redacted>)"
-    }
-
     data class SetSpeed(val speed: Double) : PlayerCommand
 
     /** The next faster speed of the speed menu. */
@@ -241,7 +227,7 @@ sealed interface PlayerCommand {
      */
     data object SkipSegment : PlayerCommand
 
-    /** A live playback behind its live edge ([com.edde746.plezy.playback.session.LiveWindow]): back to the edge. */
+    /** A live playback with a rewind window ([com.edde746.plezy.playback.session.LiveWindow]): to its live edge, playing. */
     data object GoToLive : PlayerCommand
 
     /** After an error: try the same video again. */
@@ -499,8 +485,6 @@ private val PlayerCommand.kind: CommandKind
         PlayerCommand.CycleSubtitles,
         PlayerCommand.ToggleSubtitles,
         PlayerCommand.Screenshot,
-        is PlayerCommand.OpenSubtitleLanguage,
-        is PlayerCommand.AddSubtitle,
         PlayerCommand.ReleaseSpeed,
         is PlayerCommand.AdjustSubtitleDelay,
         is PlayerCommand.SetSubtitleDelay,

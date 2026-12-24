@@ -54,7 +54,7 @@ struct ErrorStateView: View {
     let message: String
     var title: String?
     var systemImage: String = "exclamationmark.circle"
-    var retryLabel: String = T.shared.nav.retry
+    var retryLabel: String = T.shared.common.retry
     var retrySystemImage: String? = "arrow.clockwise"
     var onRetry: (() -> Void)?
 

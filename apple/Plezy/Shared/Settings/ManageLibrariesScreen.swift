@@ -7,7 +7,8 @@ import PlezyKit
 /// own, a row dragged by its handle (`TrackDragHandle`, while there are several libraries) onto another takes its place.
 /// Every row's context menu (a long press, a right click, a held Select on Apple TV) has Move up and Move down where the
 /// library can go, then, where the user administers its server, the admin actions, each asked first in an alert. Each
-/// change goes to the store at once.
+/// change goes to the store at once. Without libraries: a spinner while they load, the error with Retry where that
+/// failed, or that there are none.
 ///
 /// Accessibility identifiers: `settings.libraries.row.<i>` (the switch), `.handle` (the Mac's drag handle), the menu's
 /// `.up`, `.down` and `.<action>` (`scan`, `analyze`, `refresh_metadata`, `empty_trash`).
@@ -28,43 +29,54 @@ struct ManageLibrariesScreen: View {
             let libraries = state.libraries
             let multiple = Set(libraries.compactMap(\.serverId)).count > 1
             SettingsPageFrame(title: T.shared.libraries.manageLibraries, id: SettingsPageId.manageLibraries.probe) {
-                Form {
-                    Section {
-                        ForEach(Array(libraries.enumerated()), id: \.element.globalKey) { index, library in
-                            let id = "settings.libraries.row.\(index)"
-                            row(library, id: id, handle: libraries.count > 1) {
-                                SettingsToggleRow(
-                                    title: library.title,
-                                    subtitle: multiple ? library.serverName : nil,
-                                    checked: !state.hiddenKeys.contains(library.globalKey),
-                                    id: id
-                                ) { model.store.setHidden(globalKey: library.globalKey, hide: !$0) }
+                if libraries.isEmpty {
+                    switch state.load {
+                    case .loading:
+                        LoadingStateView()
+                    case .error:
+                        ErrorStateView(message: state.error ?? T.shared.errors.unableToLoad(context: T.shared.libraries.title), onRetry: model.store.refresh)
+                    default:
+                        EmptyStateView(message: T.shared.libraries.noLibrariesFound, systemImage: "play.rectangle.on.rectangle")
+                    }
+                } else {
+                    Form {
+                        Section {
+                            ForEach(Array(libraries.enumerated()), id: \.element.globalKey) { index, library in
+                                let id = "settings.libraries.row.\(index)"
+                                row(library, id: id, handle: libraries.count > 1) {
+                                    SettingsToggleRow(
+                                        title: library.title,
+                                        subtitle: multiple ? library.serverName : nil,
+                                        checked: !state.hiddenKeys.contains(library.globalKey),
+                                        id: id
+                                    ) { model.store.setHidden(globalKey: library.globalKey, hide: !$0) }
+                                }
+                                .contextMenu { menu(model.store, library, index: index, count: libraries.count, id: id) }
+                                #if os(macOS)
+                                // A library dragged by its handle onto this row takes its place.
+                                .dropDestination(for: String.self) { keys, _ in
+                                    guard let key = keys.first, key != library.globalKey,
+                                          libraries.contains(where: { $0.globalKey == key }) else { return false }
+                                    model.store.moveLibrary(globalKey: key, toIndex: Int32(index))
+                                    return true
+                                }
+                                #endif
                             }
-                            .contextMenu { menu(model.store, library, index: index, count: libraries.count, id: id) }
-                            #if os(macOS)
-                            // A library dragged by its handle onto this row takes its place.
-                            .dropDestination(for: String.self) { keys, _ in
-                                guard let key = keys.first, key != library.globalKey,
-                                      libraries.contains(where: { $0.globalKey == key }) else { return false }
-                                model.store.moveLibrary(globalKey: key, toIndex: Int32(index))
-                                return true
+                            #if os(iOS)
+                            .onMove { from, to in
+                                guard let source = from.first else { return }
+                                // `to` counts the list with the row still in place; the store takes the index it ends at.
+                                model.store.moveLibrary(globalKey: libraries[source].globalKey, toIndex: Int32(to > source ? to - 1 : to))
                             }
                             #endif
+                        } footer: {
+                            #if !os(tvOS)
+                            if libraries.count > 1 { Text(T.shared.libraries.dragToReorder) }
+                            #endif
                         }
-                        #if os(iOS)
-                        .onMove { from, to in
-                            guard let source = from.first else { return }
-                            // `to` counts the list with the row still in place; the store takes the index it ends at.
-                            model.store.moveLibrary(globalKey: libraries[source].globalKey, toIndex: Int32(to > source ? to - 1 : to))
-                        }
-                        #endif
-                    } footer: {
-                        #if !os(tvOS)
-                        if libraries.count > 1 { Text(T.shared.libraries.dragToReorder) }
-                        #endif
                     }
+                    .settingsForm()
                 }
-                .settingsForm()
             }
             .confirmation(
                 asking.map { ask in

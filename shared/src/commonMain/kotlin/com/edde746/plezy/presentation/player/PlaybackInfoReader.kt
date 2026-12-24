@@ -127,4 +127,4 @@ class PlaybackInfoReader internal constructor(
 data class PlaybackInfoState(val visible: Boolean)
 
 /** The app's resident memory in bytes; null where the platform doesn't say. */
-internal expect fun residentMemoryBytes(): Long?
+expect fun residentMemoryBytes(): Long?

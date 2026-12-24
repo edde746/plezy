@@ -94,7 +94,6 @@ import com.edde746.plezy.presentation.player.PlayerOption
 import com.edde746.plezy.presentation.player.PlayerOptionId
 import com.edde746.plezy.presentation.player.PlayerUiState
 import com.edde746.plezy.presentation.player.SpeedControl
-import com.edde746.plezy.presentation.player.SubtitleLanguage
 import com.edde746.plezy.presentation.player.TrackItem
 import com.edde746.plezy.presentation.probeName
 import com.edde746.plezy.strings.T
@@ -133,11 +132,10 @@ internal val PanelShape = RoundedCornerShape(20.dp)
  * desktop, headed by one line: the page's back button and title, the Chapters and Queue tabs where the page has both
  * (no title repeating the tab picked), else the menu's title. The selected entry takes focus as it opens, so a remote
  * continues from there; a tap outside or a drag down close it, and so does Back, except on a page, which Back leaves
- * for the menu it opened from (an option's page for the options, a subtitle language for More subtitles, More
- * subtitles and the subtitle search for the subtitles: the store's Back; a back button beside the page's title does
- * the same). A menu that follows in the same sheet (a delay control opened from a track menu, a page, the menu it came
- * from) takes focus on its first button, its selected entry (else its first), or the entry it came back from, as it
- * replaces the one before ([FocusOnChange]).
+ * for the menu it opened from (an option's page for the options, the subtitle search for the subtitles: the store's
+ * Back; a back button beside the page's title does the same). A menu that follows in the same sheet (a delay control
+ * opened from a track menu, a page, the menu it came from) takes focus on its first button, its selected entry (else
+ * its first), or the entry it came back from, as it replaces the one before ([FocusOnChange]).
  * Once the store has closed the menu ([visible] false) the sheet slides away showing it as it was left (the pick
  * checked). Keys nothing in the sheet took go to [onKey] (the player's: Backspace outside the search's text field);
  * every key pressed in it is activity for the controls' timer ([onActivity]), which the content strip hides by.
@@ -290,8 +288,8 @@ private fun panelWidth(state: PlayerUiState): Dp {
 
 /**
  * What the menu showed before, while it stays open: back on the menu a page opened from, focus returns to the entry
- * that opened it (an option, More subtitles, a language). It keeps the title and the subtitle language of the menu that
- * showed last, which a sheet sliding away goes on showing.
+ * that opened it (an option, the subtitle search). It keeps the title of the menu that showed last, which a sheet
+ * sliding away goes on showing.
  */
 internal class PageMemory {
     private var shown: PlayerMenu? = null
@@ -304,17 +302,12 @@ internal class PageMemory {
     var title: String = ""
         private set
 
-    /** The language of [PlayerMenu.SUBTITLE_LANGUAGE]'s page as it showed last. */
-    var language: SubtitleLanguage? = null
-        private set
-
     fun show(menu: PlayerMenu, state: PlayerUiState) {
         if (menu != shown) {
             from = shown
             shown = menu
         }
         title = state.menuTitle(menu)
-        if (menu == PlayerMenu.SUBTITLE_LANGUAGE) language = state.subtitleLanguage
     }
 
     /** The menu closed: the next one opens from none. */
@@ -333,7 +326,7 @@ private fun PageHeader(title: String, style: TextStyle, onCommand: (PlayerComman
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PlayerButton(
             PlezyIcons.ArrowBack,
-            T.nav.back,
+            T.common.back,
             onClick = { onCommand(PlayerCommand.Back) },
             modifier = Modifier.wrapContentHeight(unbounded = true),
             probe = "player.menu.back",
@@ -343,11 +336,10 @@ private fun PageHeader(title: String, style: TextStyle, onCommand: (PlayerComman
 }
 
 /**
- * A track list (the audio's with its delay and the audio settings as its last entries; the subtitles' with More
- * subtitles, the subtitle search and the delay), the speeds, a delay control, the languages of More subtitles, one
- * language's subtitles, the settings, an option's page, the version and quality page, the chapters, the queue, both
- * together ([queueTab]: the queue's tab is the one picked), the subtitle search, the file info or the room's session
- * sheet.
+ * A track list (the audio's with its delay and the audio settings as its last entries; the subtitles' with the
+ * subtitle search and the delay), the speeds, a delay control, the settings, an option's page, the version and quality
+ * page, the chapters, the queue, both together ([queueTab]: the queue's tab is the one picked), the subtitle search,
+ * the file info or the room's session sheet.
  */
 @Composable
 private fun PlayerMenuContent(
@@ -367,11 +359,11 @@ private fun PlayerMenuContent(
             val from = pages.from
             val backFromPage = state.audioOptions.any { it.page != null && it.page == from }
             TrackList(
-                if (source) state.sourceAudioTracks else state.audioTracks,
+                state.shownAudioTracks,
                 select = { track ->
                     if (source) PlayerCommand.SelectSourceTrack(TrackKind.AUDIO, track.id?.toInt()) else PlayerCommand.SelectTrack(TrackKind.AUDIO, track.id)
                 },
-                second = false,
+                secondAction = null,
                 initial,
                 focusSelected = !backFromPage,
                 onCommand,
@@ -384,36 +376,27 @@ private fun PlayerMenuContent(
             }
         }
         PlayerMenu.SUBTITLES -> {
-            // Back from More subtitles or the search, focus returns to its entry.
-            val from = pages.from
-            val backFromPage = from == PlayerMenu.MORE_SUBTITLES || from == PlayerMenu.SUBTITLE_SEARCH
+            // Back from the search, focus returns to its entry.
+            val backFromSearch = pages.from == PlayerMenu.SUBTITLE_SEARCH
             // While the server transcodes, its subtitles (the source's) in place of the stream's; no second subtitle.
             val source = state.sourceSubtitleTracks.isNotEmpty()
             TrackList(
-                if (source) state.sourceSubtitleTracks else state.subtitleTracks,
+                state.shownSubtitleTracks,
                 select = { track ->
                     if (source) PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, track.id?.toInt()) else PlayerCommand.SelectTrack(TrackKind.SUBTITLE, track.id)
                 },
-                second = !source,
+                secondAction = if (source) null else state::secondSubtitleAction,
                 initial,
-                focusSelected = !backFromPage,
+                focusSelected = !backFromSearch,
                 onCommand,
                 modifier,
             ) {
-                if (state.moreSubtitles.isNotEmpty()) {
-                    PageEntry(
-                        PlezyIcons.Subtitles,
-                        T.player.menu.moreSubtitles,
-                        state.moreSubtitlesCount,
-                        Modifier.layoutProbe("player.menu.more").then(if (from == PlayerMenu.MORE_SUBTITLES) Modifier.focusRequester(initial) else Modifier),
-                    ) { onCommand(PlayerCommand.OpenMenu(PlayerMenu.MORE_SUBTITLES)) }
-                }
                 if (state.subtitleSearch != null) {
                     PageEntry(
                         PlezyIcons.Search,
                         T.videoControls.searchSubtitles,
                         value = "",
-                        Modifier.layoutProbe("player.menu.search").then(if (from == PlayerMenu.SUBTITLE_SEARCH) Modifier.focusRequester(initial) else Modifier),
+                        Modifier.layoutProbe("player.menu.search").then(if (backFromSearch) Modifier.focusRequester(initial) else Modifier),
                     ) { onCommand(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH)) }
                 }
                 DelayEntry(state.subtitleDelay, onCommand)
@@ -428,11 +411,6 @@ private fun PlayerMenuContent(
         PlayerMenu.CUSTOM_SPEED -> CustomSpeedControl(state.customSpeed, initial, onCommand)
         PlayerMenu.SUBTITLE_DELAY -> DelayControl(state.subtitleDelay, initial, onCommand)
         PlayerMenu.AUDIO_DELAY -> DelayControl(state.audioDelay, initial, onCommand)
-        PlayerMenu.MORE_SUBTITLES -> {
-            val backFrom = if (pages.from == PlayerMenu.SUBTITLE_LANGUAGE) pages.language?.key else null
-            LanguageList(state.moreSubtitles, backFrom, initial, onCommand, modifier)
-        }
-        PlayerMenu.SUBTITLE_LANGUAGE -> ChoiceList(pages.language?.subtitles.orEmpty(), state.selectedEntry, initial, onCommand, modifier, contentLabels = true)
         PlayerMenu.OPTIONS -> OptionList(state, LocalMovedBarButtons.current.buttons, pages.from, initial, onCommand, modifier)
         PlayerMenu.AUDIO_OUTPUT -> {
             val outputs = state.openOption?.choices.orEmpty()
@@ -639,13 +617,13 @@ private fun OptionRow(option: PlayerOption, onClick: () -> Unit, modifier: Modif
  * too long for the row by itself wraps ([LabelFirst]).
  */
 @Composable
-private fun ValueLine(icon: ImageVector?, label: String, chevron: Boolean, value: @Composable RowScope.() -> Unit) {
+private fun ValueLine(icon: ImageVector, label: String, chevron: Boolean, value: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, Modifier.size(20.dp))
         LabelFirst(
             label = { Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             value = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), content = value) },
@@ -743,32 +721,10 @@ private fun OptionLine(icon: ImageVector, label: String, adjustedProbe: String?,
 }
 
 /**
- * The languages of More subtitles, each with how many subtitles it has, opening its page. Focus starts on the language
- * whose page [backFrom] (its key) was (back from it), else on the first.
- */
-@Composable
-private fun LanguageList(
-    languages: List<SubtitleLanguage>,
-    backFrom: String?,
-    initial: FocusRequester,
-    onCommand: (PlayerCommand) -> Unit,
-    modifier: Modifier,
-) {
-    val focused = languages.indexOfFirst { it.key == backFrom }.coerceAtLeast(0)
-    MenuList(modifier) {
-        languages.forEachIndexed { index, language ->
-            PageEntry(icon = null, language.label, language.count, Modifier.menuItem(index, index == focused, initial)) {
-                onCommand(PlayerCommand.OpenSubtitleLanguage(language.key))
-            }
-        }
-    }
-}
-
-/**
- * An option's page or a subtitle language's: its choices, the selected one checked, each with its detail line; a choice
- * that opens a page (the speeds' Custom) with a chevron. The selected one takes focus as it opens, else the first.
- * [contentLabels]: whether the choices' labels are content text (an external subtitle's title, a device's name), which
- * takes its direction from its first letter ([contentDirection]).
+ * An option's page: its choices, the selected one checked, each with its detail line; a choice that opens a page (the
+ * speeds' Custom) with a chevron. The selected one takes focus as it opens, else the first. [contentLabels]: whether
+ * the choices' labels are content text (a device's name), which takes its direction from its first letter
+ * ([contentDirection]).
  */
 @Composable
 private fun ChoiceList(
@@ -863,19 +819,19 @@ private fun ShaderList(option: PlayerOption?, focused: Int, initial: FocusReques
 }
 
 /**
- * The tracks, then a divider and [footer] (More subtitles, the search, the delay) after them, all in one list that
+ * The tracks, then a divider and [footer] (the search, the delay) after them, all in one list that
  * scrolls when it doesn't fit: nothing pinned under the tracks takes the list's room, and a list cut by the sheet's edge
  * shows its cut row. A pick is [select]'s command. The selected track takes focus and comes to the list's middle as the
  * menu opens (a forced track the player picked by itself too, however far down), unless [focusSelected] is false (an
- * entry of [footer] takes it). A forced track is badged Forced. With [second] (the subtitles) a row's second action (a
- * long press, a held Select, a right-click or the menu key) shows its track as the second subtitle or takes it away
+ * entry of [footer] takes it). With [secondAction] (the subtitles; its name for a row) a row's second action (a long
+ * press, a held Select, a right-click or the menu key) shows its track as the second subtitle or takes it away
  * ([PlayerCommand.ToggleSecondSubtitle]); the second's row has a "2" badge.
  */
 @Composable
 private fun TrackList(
     tracks: List<TrackItem>,
     select: (TrackItem) -> PlayerCommand,
-    second: Boolean,
+    secondAction: ((TrackItem) -> String?)?,
     initial: FocusRequester,
     focusSelected: Boolean,
     onCommand: (PlayerCommand) -> Unit,
@@ -900,29 +856,15 @@ private fun TrackList(
             track.label,
             onClick = { onCommand(select(track)) },
             modifier = rowModifier.menuItem(index, index == selected, initial)
-                .then(if (second) Modifier.menuGestures(toggleSecond) else Modifier),
+                .then(if (secondAction != null) Modifier.menuGestures(toggleSecond) else Modifier),
             selected = track.selected,
             detail = track.detail,
             // A file's track title or our language name ("Track 2" without either, which opens on a letter of
             // the interface's own script in every language we ship).
             contentLabel = true,
-            onLongClick = if (second) toggleSecond else null,
-            onLongClickLabel = when {
-                !second -> null
-                track.second || track.id == null -> T.player.track.removeSecond
-                track.selected -> null
-                else -> T.player.track.showAsSecond
-            },
-            badge = if (track.second || track.forced) {
-                {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (track.forced) Badge(T.player.track.forced)
-                        if (track.second) SecondBadge(Modifier.layoutProbe("player.menu.item.$index.second"))
-                    }
-                }
-            } else {
-                null
-            },
+            onLongClick = if (secondAction != null) toggleSecond else null,
+            onLongClickLabel = secondAction?.invoke(track),
+            badge = if (track.second) ({ SecondBadge(Modifier.layoutProbe("player.menu.item.$index.second")) }) else null,
         )
     }
 }
@@ -964,11 +906,10 @@ internal fun Modifier.menuItem(index: Int, focused: Boolean, initial: FocusReque
     layoutProbe("player.menu.item.$index").then(if (focused) Modifier.focusRequester(initial) else Modifier)
 
 /**
- * An entry that opens a page, its value beside it ([ValueLine]): a track menu's delay and More subtitles, a language of
- * More subtitles (no [icon]).
+ * An entry that opens a page, its value beside it ([ValueLine]): a track menu's delay and subtitle search.
  */
 @Composable
-internal fun PageEntry(icon: ImageVector?, label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun PageEntry(icon: ImageVector, label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
     OptionSurface(onClick, modifier) {
         ValueLine(icon, label, chevron = true) {
             Text(
@@ -1216,8 +1157,12 @@ private fun RepeatButton(
                         delay(RepeatMillis)
                     }
                 }
-                waitForUpOrCancellation(PointerEventPass.Initial)
-                job.cancel()
+                // Also when the button turns off under the press, at the end of the range, which cancels this block.
+                try {
+                    waitForUpOrCancellation(PointerEventPass.Initial)
+                } finally {
+                    job.cancel()
+                }
             }
         },
         probe = probe,

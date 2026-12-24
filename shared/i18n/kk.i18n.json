@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Бөлім карточкаларында маусым мен бөлім нөмірін көрсету",
     "showSeasonPostersOnTabs": "Қойындыларда маусым постерлерін көрсету",
     "showSeasonPostersOnTabsDescription": "Әр маусымның постерін өз бөлімінің үстінде көрсету",
-    "tvFullCardLayout": "Толық TV карточкалары",
-    "tvFullCardLayoutDescription": "Актер аттары үстіне жазылған, тек суреттен тұратын TV карточкаларын пайдалану",
     "visualEffects": "Визуалды эффектілер",
     "visualEffectsAuto": "Автоматты",
     "visualEffectsAutoDescription": "Әлсіз құрылғыларда эффектілерді автоматты түрде азайту",
@@ -1447,6 +1445,7 @@
     "addedToWatchlist": "Көру тізіміне қосылды",
     "removedFromWatchlist": "Көру тізімінен алынды",
     "watchlistUpdateFailed": "Көру тізімін жаңарту мүмкін болмады",
+    "alreadyOnList": "Тізіміңізде бұрыннан бар",
     "watchlistNoMatch": "Бұл элементті көру тізімімен сәйкестендіру мүмкін болмады",
     "watchlistLookupFailed": "Көру тізімдеріңізді тексеру мүмкін болмады. Байланысты тексеріп, қайталап көріңіз.",
     "notInLibrary": "Кітапханаңызда жоқ",
@@ -1646,8 +1645,6 @@
     "live": "ТІКЕЛЕЙ ЭФИР",
     "premiereBadge": "ЖАҢА",
     "endedBadge": "АЯҚТАЛДЫ",
-    "durationHours": "${n} сағ",
-    "durationMinutes": "${n} мин",
     "reloadGuide": "Бағдарламаны жаңарту",
     "searchGuide": "Телебағдарламадан іздеу",
     "searchHint": "Арналар мен бағдарламаларды іздеу",
@@ -2577,8 +2574,7 @@
     "live": {
       "badge": "ТІКЕЛЕЙ ЭФИР",
       "atEdge": "Тікелей эфир",
-      "behind": "Тікелей эфир · ${time} артта",
-      "goToLive": "Тікелей эфирге өту"
+      "behind": "Тікелей эфир · ${time} артта"
     },
     "nextEpisode": "Келесі бөлім",
     "previousEpisode": "Алдыңғы бөлім",
@@ -2606,14 +2602,11 @@
     "volume": {
       "title": "Дыбыс деңгейі",
       "level": "${percent}%",
-      "muted": "Дыбыс өшірілген",
-      "mute": "Дыбысты өшіру",
-      "unmute": "Дыбысты қосу"
+      "muted": "Дыбыс өшірілген"
     },
     "menu": {
       "audio": "Аудио",
       "subtitles": "Субтитрлер",
-      "moreSubtitles": "Қосымша субтитрлер",
       "reset": "Қалпына келтіру",
       "subtitleDelayEarlier": "Субтитр кідірісі: ертерек",
       "subtitleDelayLater": "Субтитр кідірісі: кешірек",
@@ -2631,7 +2624,6 @@
       "second": "Екінші субтитр",
       "showAsSecond": "Екінші субтитр ретінде көрсету",
       "removeSecond": "Екінші субтитрді алу",
-      "otherLanguage": "Басқа",
       "mono": "Моно",
       "stereo": "Стерео",
       "channels": {
@@ -2836,18 +2828,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Артқа",
-    "retry": "Қайталау",
-    "close": "Жабу",
     "dismiss": "Жасыру",
     "qrFailed": "Бұл сілтемені QR код ретінде көрсету мүмкін емес.",
     "player": {
       "close": "Ойнатқышты жабу",
-      "fullscreen": "Толық экран",
-      "exitFullscreen": "Толық экраннан шығу",
       "rewind": "Артқа айналдыру",
-      "fastForward": "Алға айналдыру",
-      "pictureInPicture": "Суреттегі сурет"
+      "fastForward": "Алға айналдыру"
     },
     "menu": {
       "playback": "Ойнату",

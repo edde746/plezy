@@ -94,7 +94,7 @@ class DownloadsControllerProfileSwitchTest {
         assertEquals(setOf(key), h.controller.downloads.keys)
         assertEquals("Profile B cache", h.controller.getMetadata(key)?.title)
         assertEquals("Profile B cache", dms.plexCache.getMetadata(scopeB, itemId)?.title)
-        assertTrue(dms.data.apiCache.isPinned(scopeB, "/library/metadata/$itemId"))
+        assertTrue(dms.data.apiCache.pinnedRows().any { it.key == "$scopeB:/library/metadata/$itemId" })
     }
 
     @Test

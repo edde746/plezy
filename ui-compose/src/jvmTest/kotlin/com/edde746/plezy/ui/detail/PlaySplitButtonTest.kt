@@ -20,13 +20,12 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventDispatcher
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.ui.adaptive.AdaptiveLayout
+import com.edde746.plezy.ui.backOwner
 import com.edde746.plezy.ui.components.OverlayHostBox
 import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.probe.LayoutProbe
@@ -66,11 +65,7 @@ class PlaySplitButtonTest {
         runComposeUiTest {
             setContent {
                 val fixture = remember { DetailFixture.movie(tv = formFactor == FormFactor.TV) }
-                val owner = remember {
-                    object : NavigationEventDispatcherOwner {
-                        override val navigationEventDispatcher = NavigationEventDispatcher()
-                    }
-                }
+                val owner = remember { backOwner() }
                 CompositionLocalProvider(
                     // Twice the pixels per dp, so a corner's shape spans enough rows to tell apart.
                     LocalDensity provides Density(2f),

@@ -5,18 +5,6 @@ import XCTest
 /// and the most compact library density. Each Home row and each grid kept as a screenshot, the widths printed. (The test
 /// server's one library of wide cards, Home Videos, opens on its folders, not a grid.)
 final class RowCardSizeTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac runs reach the test servers through loopback tunnels: the local network needs a prompt answered.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://\(host):28096" : value
-    }
-
     /// The test server's libraries, in Home's order, their Home row's hub id, and the shape of their cards.
     private static let libraries: [(name: String, hub: String, shape: String)] = [
         ("Movies", "library.f137a2dd21bbc1b99aa5c0f6bf02a805.recent", "poster"),
@@ -65,9 +53,7 @@ final class RowCardSizeTests: PlezyUITestCase {
                 return width != nil
             }
             guard let width, let row = rows[library.name] else { return fail("\(library.name)'s grid of \(library.shape) cards") }
-            // Lets the cards' artwork load before the shot; nothing signals it.
-            sleep(2)
-            shot("\(library.name) grid density \(density)")
+            shot("\(library.name) grid density \(density)", settled: true)
             let sizes = "\(row) pt in Home's row (window \(homeWindow) pt), \(width) pt in \(library.name)'s grid (window \(windowWidth) pt)"
             print("density \(density) \(library.shape): \(sizes)")
             XCTAssertEqual(row, width, accuracy: 1, "density \(density): a \(library.shape) card is \(sizes)")
@@ -79,7 +65,7 @@ final class RowCardSizeTests: PlezyUITestCase {
     }
 
     private func launch(_ destination: String, density: Int, settings: [String]) {
-        launchDev(settings: ["library_density=\(density)"] + settings, arguments: ["--dev-server", Self.server, "--dev-open", destination])
+        launchDev(settings: ["library_density=\(density)"] + settings, arguments: ["--dev-server", Self.testServer, "--dev-open", destination])
     }
 
     private func cards(of root: XCUIElement) -> XCUIElementQuery {

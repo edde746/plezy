@@ -2,7 +2,6 @@ package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.BackendCache
 import com.edde746.plezy.backend.MediaBackend
-import com.edde746.plezy.data.db.Downloaded_media
 import com.edde746.plezy.data.downloads.DownloadLibraryRepository
 import com.edde746.plezy.jellyfin.JellyfinCacheResolver
 import com.edde746.plezy.log.Log
@@ -220,10 +219,6 @@ internal class DownloadMetadataScopes(
         }
         cacheFor(client.backend).pinForOffline(client.cacheServerId, metadata.id)
     }
-
-    /** The ids whose metadata a download needs offline: its own, its parent's and its grandparent's. */
-    fun offlineMetadataIds(row: Downloaded_media): Set<String> =
-        listOfNotNull(row.rating_key, row.parent_rating_key, row.grandparent_rating_key).toCollection(LinkedHashSet())
 
     private companion object {
         const val TAG = "DownloadMetadata"

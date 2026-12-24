@@ -254,7 +254,7 @@ class JellyfinHubsTest {
     fun homeRecentUsesThePageableItemsCatalogueWithTheProvidedLimit() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("home.recent", limit = 80)
+        hubs(server).fetchMoreHubItemsPage("home.recent", size = 80)
 
         val query = server.single("/Items").query
         assertEquals("user-1", query["userId"])
@@ -275,7 +275,7 @@ class JellyfinHubsTest {
     fun hubSeeAllRowsRequestDateCreatedSoTheDateAddedSortHasAddedAt() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("home.recent", limit = 10)
+        hubs(server).fetchMoreHubItemsPage("home.recent", size = 10)
 
         assertEquals("Overview,DateCreated,CanDelete", server.requests.single().query["Fields"])
     }
@@ -284,7 +284,7 @@ class JellyfinHubsTest {
     fun homeContinueHitsTheResumeRouteWithUserId() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("home.continue")
+        hubs(server).fetchMoreHubItemsPage("home.continue")
 
         val query = server.single("/UserItems/Resume").query
         assertEquals("user-1", query["userId"])
@@ -302,7 +302,7 @@ class JellyfinHubsTest {
     fun homeNextUpHitsShowsNextUpWithUserId() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("home.nextup", limit = 25)
+        hubs(server).fetchMoreHubItemsPage("home.nextup", size = 25)
 
         val query = server.single("/Shows/NextUp").query
         assertEquals("user-1", query["userId"])
@@ -320,7 +320,7 @@ class JellyfinHubsTest {
     fun libraryRecentPagesItemsWithinItsParent() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("library.lib-99.recent", limit = 30)
+        hubs(server).fetchMoreHubItemsPage("library.lib-99.recent", size = 30)
 
         val query = server.single("/Items").query
         assertEquals("lib-99", query["ParentId"])
@@ -334,7 +334,7 @@ class JellyfinHubsTest {
     fun libraryContinueForwardsParentIdToResumeWithoutTheMediaTypeFilter() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("library.lib-99.continue")
+        hubs(server).fetchMoreHubItemsPage("library.lib-99.continue")
 
         val query = server.single("/UserItems/Resume").query
         assertEquals("lib-99", query["ParentId"])
@@ -349,7 +349,7 @@ class JellyfinHubsTest {
     fun libraryNextUpForwardsParentIdToNextUp() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("library.lib-99.nextup")
+        hubs(server).fetchMoreHubItemsPage("library.lib-99.nextup")
 
         val query = server.single("/Shows/NextUp").query
         assertEquals("lib-99", query["ParentId"])
@@ -362,7 +362,7 @@ class JellyfinHubsTest {
     fun libraryLatestAlbumsHitsLatestWithSlimAlbumFields() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("library.lib-99.latestalbums", limit = 30)
+        hubs(server).fetchMoreHubItemsPage("library.lib-99.latestalbums", size = 30)
 
         val query = server.single("/Items/Latest").query
         assertEquals("lib-99", query["ParentId"])
@@ -389,7 +389,7 @@ class JellyfinHubsTest {
     fun libraryRecentlyPlayedQueriesPlayedAudioWithSlimTrackFields() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("library.lib-99.recentlyplayed")
+        hubs(server).fetchMoreHubItemsPage("library.lib-99.recentlyplayed")
 
         val query = server.single("/Items").query
         assertEquals("lib-99", query["ParentId"])
@@ -405,7 +405,7 @@ class JellyfinHubsTest {
     fun libraryMostPlayedSortsByPlayCount() = runTest {
         val server = testServer()
 
-        hubs(server).fetchMoreHubItems("library.lib-99.mostplayed")
+        hubs(server).fetchMoreHubItemsPage("library.lib-99.mostplayed")
 
         assertEquals("PlayCount", server.single("/Items").query["SortBy"])
     }
@@ -414,7 +414,7 @@ class JellyfinHubsTest {
     fun unknownIdentifierReturnsEmptyWithoutHittingTheNetwork() = runTest {
         val server = testServer()
 
-        assertEquals(emptyList(), hubs(server).fetchMoreHubItems("totally.unknown"))
+        assertEquals(emptyList(), hubs(server).fetchMoreHubItemsPage("totally.unknown").items)
         assertEquals(emptyList(), server.requests)
     }
 
@@ -449,24 +449,12 @@ class JellyfinHubsTest {
     }
 
     @Test
-    fun pagedHubErrorsThrowWhileTheListHelperKeepsAnEmptyFallback() = runTest {
+    fun pagedHubErrorsThrow() = runTest {
         val server = testServer { FakeResponse(500, "server error") }
         val hubs = hubs(server)
 
         assertFailsWith<MediaServerHttpException> { hubs.fetchMoreHubItemsPage("home.continue", start = 0, size = 10) }
         assertFailsWith<MediaServerHttpException> { hubs.fetchMoreHubItemsPage("home.continue", start = 20, size = 10) }
-        assertEquals(emptyList(), hubs.fetchMoreHubItems("home.continue"))
-        assertEquals(3, server.requests.size)
-    }
-
-    @Test
-    fun fetchMoreHubItemsPropagatesACancellationAndSwallowsServerErrors() = runTest {
-        val cancelledServer = testServer { throw cancelled() }
-        val error = assertFailsWith<MediaServerHttpException> { hubs(cancelledServer).fetchMoreHubItems("home.nextup") }
-        assertTrue(error.isCancellation)
-
-        val failingServer = testServer { FakeResponse(500, "Internal error") }
-        assertEquals(emptyList(), hubs(failingServer).fetchMoreHubItems("home.nextup"))
     }
 
     // Continue Watching.
@@ -764,7 +752,7 @@ class JellyfinHubsTest {
 
         hubs.fetchContinueWatching(count = 5)
         hubs.fetchGlobalHubs(limit = 5)
-        hubs.fetchMoreHubItems("home.nextup")
+        hubs.fetchMoreHubItemsPage("home.nextup")
 
         val nextUp = server.requests.filter { it.path == "/Shows/NextUp" }
         assertEquals(3, nextUp.size)
@@ -779,7 +767,7 @@ class JellyfinHubsTest {
         hubs.fetchContinueWatching(count = 5)
         hubs.fetchGlobalHubs(limit = 5)
         hubs.fetchLibraryHubs("lib-1", libraryName = "Shows", limit = 5)
-        hubs.fetchMoreHubItems("home.nextup")
+        hubs.fetchMoreHubItemsPage("home.nextup")
 
         val nextUp = server.requests.filter { it.path == "/Shows/NextUp" }
         assertEquals(4, nextUp.size)
@@ -795,7 +783,7 @@ class JellyfinHubsTest {
 
         hubs.fetchContinueWatching(count = 5)
         hubs.fetchGlobalHubs(limit = 5)
-        hubs.fetchMoreHubItems("home.nextup")
+        hubs.fetchMoreHubItemsPage("home.nextup")
 
         assertTrue(server.requests.isNotEmpty())
         assertTrue(server.requests.none { "EnableRewatching" in it.query })

@@ -71,6 +71,50 @@ class DownloadsOptionsTest {
     }
 
     @Test
+    fun choicesStoredByAnImportShowOnceReadAgain() = runTest {
+        val prefs = prefs()
+        val options = options(DownloadsTab.MOVIES, prefs)
+        options.setSort(options.sortOptions.first { it.key == MEDIA_SORT_KEY_TITLE }, descending = false)
+        options.awaitSaved()
+        prefs.setSort("downloads:movies", MEDIA_SORT_KEY_SIZE, descending = true)
+        prefs.setGrouping("downloads:movies", DownloadsGrouping.LIBRARY.id)
+
+        options.readAgain().join()
+
+        val shown = options.state.value
+        assertEquals(Triple(MEDIA_SORT_KEY_SIZE, true, DownloadsGrouping.LIBRARY), Triple(shown.sort?.key, shown.sortDescending, shown.grouping))
+    }
+
+    @Test
+    fun aChoiceMadeWhileTheStoredOnesAreReadAgainStays() = runTest {
+        val prefs = prefs()
+        val options = options(DownloadsTab.MOVIES, prefs)
+        prefs.setSort("downloads:movies", MEDIA_SORT_KEY_SIZE, descending = true)
+        prefs.setGrouping("downloads:movies", DownloadsGrouping.LIBRARY.id)
+
+        val read = options.readAgain()
+        options.selectGrouping(DownloadsGrouping.COLLECTIONS)
+        read.join()
+
+        val shown = options.state.value
+        assertEquals(Triple(MEDIA_SORT_KEY_SIZE, true, DownloadsGrouping.COLLECTIONS), Triple(shown.sort?.key, shown.sortDescending, shown.grouping))
+        assertEquals(DownloadsGrouping.COLLECTIONS.id, prefs.grouping("downloads:movies"))
+    }
+
+    @Test
+    fun aStoredGroupingTheTabLacksReadsAgainAsItsFirst() = runTest {
+        val prefs = prefs()
+        val options = options(DownloadsTab.MOVIES, prefs)
+        options.selectGrouping(DownloadsGrouping.LIBRARY)
+        options.awaitSaved()
+        prefs.setGrouping("downloads:movies", DownloadsGrouping.EPISODES.id)
+
+        options.readAgain().join()
+
+        assertEquals(DownloadsGrouping.MOVIES, options.state.value.grouping)
+    }
+
+    @Test
     fun sortingByTitleReordersTheMoviesAndPersists() = runTest {
         val prefs = prefs()
         val options = options(DownloadsTab.MOVIES, prefs)

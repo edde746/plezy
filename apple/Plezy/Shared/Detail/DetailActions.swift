@@ -269,13 +269,13 @@ extension MediaDetailStore {
     /// Opens the menu of the episode row `episodeId` (`MediaDetailStore.episodeItem`), offline too.
     func openEpisodeMenu(_ episodeId: String, in menu: MediaMenu) {
         guard let item = episodeItem(episodeId: episodeId) else { return }
-        menu.open(item: item, place: menuPlace, extras: [], playTrailer: nil, onRow: [])
+        menu.open(item: item, place: menuPlace)
     }
 
     /// Opens the menu of the season `seasonId` (`MediaDetailStore.seasonItem`); nothing offline.
     func openSeasonMenu(_ seasonId: String, in menu: MediaMenu) {
         guard let item = seasonItem(seasonId: seasonId) else { return }
-        menu.open(item: item, place: menuPlace, extras: [], playTrailer: nil, onRow: [])
+        menu.open(item: item, place: menuPlace)
     }
 }
 

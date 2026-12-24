@@ -23,6 +23,7 @@ import com.edde746.plezy.playback.PlaybackFailure
 import com.edde746.plezy.playback.session.ScriptedEngine
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.strings.T
+import dev.edde746.mpv.engine.EngineErrorKind
 import dev.edde746.mpv.engine.PlaybackOptions
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.CompletableDeferred
@@ -100,7 +101,7 @@ class LivePlayerSessionTest {
 
         val session by lazy {
             LivePlayerSession(
-                engine = engine,
+                output = engine,
                 launch = LiveTvLaunch(
                     serverId = ServerId("srv-1"),
                     dvrKey = "dvr-1",
@@ -295,6 +296,73 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aPauseWhileAChannelOpensOpensItPausedAndAPlayPlaysIt() = runTest {
+        for (paused in listOf(true, false)) {
+            val rig = Rig(this)
+            val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+            rig.liveTv.start = { _, _, _ -> tune.await() }
+            assertTrue(rig.session.opensPlaying(), "tuning")
+            rig.session.engine.setPaused(true)
+            assertFalse(rig.session.opensPlaying(), "paused meanwhile")
+            if (!paused) rig.session.engine.setPaused(false)
+            tune.complete(rig.fake("ch-1"))
+            runCurrent()
+            assertEquals(paused, rig.engine.pauses.last())
+            assertEquals(!paused, rig.session.opensPlaying(), "loading")
+            rig.engine.open(0.0)
+            runCurrent()
+            assertFalse(rig.session.opensPlaying(), "it shows")
+        }
+    }
+
+    @Test
+    fun aPausedChannelIsRecoveredPausedAndAZapPlays() = runTest {
+        val rig = Rig(this)
+        rig.session
+        rig.engine.open(0.0)
+        rig.session.engine.setPaused(true)
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertEquals(2, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "the recovered stream")
+
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertEquals(3, rig.engine.loads.size)
+        assertEquals(false, rig.engine.pauses.last(), "the channel zapped to")
+    }
+
+    @Test
+    fun aMoveInTheWindowAndASubtitleKeepAPause() = runTest {
+        val rig = Rig(this)
+        val finnish = MediaSubtitleTrack(id = 5, languageCode = "fin", selected = false, forced = false)
+        rig.sessions["ch-1"] = rig.fake("ch-1", CaptureBuffer(NOW - 600.0, 0.0, 600.0), subtitles = listOf(finnish))
+        rig.session
+        rig.engine.open(0.0)
+        runCurrent()
+        rig.session.engine.setPaused(true)
+
+        rig.session.seekLive(120.0)
+        rig.advance(300.milliseconds)
+        assertEquals(2, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "a rewind")
+        rig.engine.open(0.0)
+        runCurrent()
+
+        rig.session.selectSourceTrack(TrackKind.SUBTITLE, 5)
+        runCurrent()
+        assertEquals(3, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "a subtitle")
+        rig.engine.open(0.0)
+        runCurrent()
+
+        rig.session.seekLive(0.0)
+        runCurrent()
+        assertEquals(4, rig.engine.loads.size)
+        assertEquals(true, rig.engine.pauses.last(), "a move to the edge")
+    }
+
+    @Test
     fun aZapNamesTheChannelTunedToFromThePressOn() = runTest {
         val rig = Rig(this)
         rig.session
@@ -473,7 +541,7 @@ class LivePlayerSessionTest {
     }
 
     @Test
-    fun streamErrorsClimbTheLadderAndAPlaybackRestartRefillsIt() = runTest {
+    fun streamErrorsClimbTheLadderAndSteadyPlaybackRefillsIt() = runTest {
         val rig = Rig(this)
         rig.session
         val tuned = rig.sessions.getValue("ch-1")
@@ -482,10 +550,11 @@ class LivePlayerSessionTest {
         runCurrent()
         assertEquals(listOf(false to true), tuned.recoveries)
         rig.engine.open(0.0)
+        rig.engine.play(30.0)
         runCurrent()
         rig.engine.fail("segment 404")
         runCurrent()
-        assertEquals(listOf(false to true, false to true), tuned.recoveries, "the restart refilled the ladder")
+        assertEquals(listOf(false to true, false to true), tuned.recoveries, "half a minute's play refilled the ladder")
 
         rig.engine.fail("segment 404")
         runCurrent()
@@ -495,6 +564,24 @@ class LivePlayerSessionTest {
         assertEquals(3, tuned.recoveries.size)
         assertEquals(listOf<String?>(T.messages.playbackFailedDetail("segment 404")), rig.leftWith, "the ladder is spent: it leaves with the error")
         assertNull(rig.session.info.value.failure)
+    }
+
+    @Test
+    fun aServersLimitAndADeadAudioOutputAreNotRetried() = runTest {
+        for (status in listOf(500, 509)) {
+            val rig = Rig(this)
+            rig.session
+            rig.engine.fail("refused", httpStatus = status)
+            runCurrent()
+            assertIs<PlaybackFailure.ServerLimit>(rig.session.info.value.failure, "HTTP $status")
+            assertEquals(1, rig.engine.loads.size, "HTTP $status")
+        }
+        val rig = Rig(this)
+        rig.session
+        rig.engine.fail("no audio", kind = EngineErrorKind.AUDIO_OUTPUT)
+        runCurrent()
+        assertEquals(1, rig.engine.loads.size)
+        assertEquals(listOf<String?>(T.messages.audioOutputFailed), rig.leftWith)
     }
 
     @Test
@@ -644,6 +731,74 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aReopenThatShowsItsFirstFrameLateStillSetsTheClock() = runTest {
+        val rig = Rig(this)
+        rig.sessions["ch-1"] = rig.fake("ch-1", CaptureBuffer(NOW - 600.0, 0.0, 600.0))
+        rig.session
+        rig.engine.open(0.0)
+        runCurrent()
+        rig.session.seekLive(120.0)
+        rig.advance(30.seconds)
+        rig.engine.open(0.0)
+        rig.engine.play(5.0)
+        runCurrent()
+        val behind = assertNotNull(rig.session.info.value.liveWindow).behind(5.0)
+        assertTrue(behind in 144.0..146.0, "2 min behind, the 30 s it took and the 5 s it played since: $behind")
+    }
+
+    @Test
+    fun aZapAwayFromAStreamThatNeverShowedStillGetsTheNewChannelsWindow() = runTest {
+        val rig = Rig(this)
+        rig.sessions["ch-1"] = rig.fake("ch-1", CaptureBuffer(NOW - 600.0, 0.0, 600.0))
+        rig.session
+        rig.session.playNextEpisode()
+        runCurrent()
+        rig.engine.open(0.0)
+        runCurrent()
+        rig.sessions.getValue("ch-2").timelineAnswer = LiveTimelineUpdate(captureBuffer = CaptureBuffer(NOW - 300.0, 0.0, 300.0))
+        rig.advance(3.seconds)
+        assertEquals(300.0, rig.session.info.value.liveWindow?.windowSeconds)
+    }
+
+    @Test
+    fun aHeartbeatAnsweredAfterAZapDoesntBringTheOldChannelsWindow() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val old = rig.sessions.getValue("ch-1").apply { holdReports = true }
+        rig.advance(3.seconds)
+        rig.session.playNextEpisode()
+        runCurrent()
+        old.completeReport(0, LiveTimelineUpdate(captureBuffer = CaptureBuffer(NOW - 300.0, 0.0, 300.0)))
+        runCurrent()
+        assertEquals(LiveTimelineState.STOPPED, old.states.last())
+        old.completeReport(1, LiveTimelineUpdate(captureBuffer = CaptureBuffer(NOW - 300.0, 0.0, 300.0)))
+        runCurrent()
+        assertEquals("ch-2", rig.session.playing.channel.key)
+        assertNull(rig.session.info.value.liveWindow)
+    }
+
+    @Test
+    fun aRecoveryThatGetsNoStreamReleasesAFreshTuneAndKeepsTheOnePlaying() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val tuned = rig.sessions.getValue("ch-1")
+        val fresh = rig.fake("ch-1-recovered").apply { url = { _, _ -> null } }
+        tuned.recovered = { _, _ -> fresh }
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertNotNull(rig.session.info.value.failure)
+        assertEquals(1, fresh.discarded)
+
+        tuned.recovered = { _, _ -> tuned }
+        tuned.url = { _, _ -> null }
+        rig.session.retry()
+        runCurrent()
+        assertNotNull(rig.session.info.value.failure)
+        assertEquals(0, tuned.discarded)
+        assertFalse(LiveTimelineState.STOPPED in tuned.states)
+    }
+
+    @Test
     fun aHeartbeatsCaptureBufferBringsTheWindow() = runTest {
         val rig = Rig(this)
         rig.session
@@ -684,6 +839,153 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun awayFromATvTheHeartbeatsGoOnInTheBackground() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val tuned = rig.sessions.getValue("ch-1")
+        rig.advance(3.seconds)
+        rig.foreground.value = false
+        rig.advance(17.seconds)
+        assertEquals(3, tuned.states.size, "a Mac's video plays on behind another app, a phone's in picture in picture")
+        rig.foreground.value = true
+        rig.advance(10.seconds)
+        assertEquals(4, tuned.states.size)
+    }
+
+    @Test
+    fun aChannelTunedWhileATvAppIsHiddenIsStoppedOrWaitsForTheReturn() = runTest {
+        for (policy in LiveTvBackgroundPolicy.entries) {
+            val rig = Rig(this, tv = true)
+            val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+            rig.liveTv.start = { _, _, _ -> tune.await() }
+            rig.session
+            rig.foreground.value = false
+            runCurrent()
+            val tuned = rig.fake("ch-1", policy = policy)
+            tune.complete(tuned)
+            rig.advance(30.seconds)
+            val stops = policy == LiveTvBackgroundPolicy.STOP_AND_EXIT
+            assertEquals(if (stops) listOf(LiveTimelineState.STOPPED) else emptyList(), tuned.states, "$policy")
+
+            rig.foreground.value = true
+            rig.advance(3.seconds)
+            assertEquals(if (stops) 1 else 0, rig.left, "$policy")
+            assertEquals(1, tuned.states.size, "$policy")
+        }
+    }
+
+    @Test
+    fun aZapThatEndsWhileATvAppIsHiddenStopsTheNewChannelToo() = runTest {
+        val rig = Rig(this, tv = true)
+        rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        rig.session
+        val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+        rig.liveTv.start = { _, _, _ -> tune.await() }
+        rig.session.playNextEpisode()
+        rig.foreground.value = false
+        runCurrent()
+        val next = rig.fake("ch-2", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        tune.complete(next)
+        rig.advance(30.seconds)
+        assertEquals(listOf(LiveTimelineState.STOPPED), next.states)
+        rig.foreground.value = true
+        runCurrent()
+        assertEquals(1, rig.left)
+    }
+
+    @Test
+    fun aStreamThatEndsIsTunedAgainOncePerFile() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val tuned = rig.sessions.getValue("ch-1")
+        rig.engine.open(0.0)
+        // As mpv once the server's playlist is gone: the file ends, paused, and stays so.
+        rig.engine.report { it.copy(eof = true, paused = true) }
+        rig.engine.report { it.copy(positionSeconds = 1.0) }
+        runCurrent()
+        assertEquals(1, tuned.recoveries.size)
+        assertEquals(2, rig.engine.loads.size)
+        assertEquals(false, rig.engine.pauses.last(), "the new stream plays")
+        assertEquals(0, rig.left)
+    }
+
+    /** Each file shows a picture and ends: the retunes run out, and only a file that plays on for a while starts the count anew. */
+    @Test
+    fun aChannelWhoseFilesKeepEndingIsInterruptedAndPlaysOnFromARetry() = runTest {
+        val rig = Rig(this)
+        rig.session
+        repeat(10) {
+            rig.engine.open(0.0)
+            rig.engine.play(5.0)
+            rig.engine.report { it.copy(eof = true, paused = true) }
+            runCurrent()
+        }
+        assertEquals(3, rig.engine.loads.size)
+        assertNotNull(rig.session.info.value.failure)
+        assertEquals(0, rig.left)
+
+        rig.session.retry()
+        runCurrent()
+        rig.engine.open(100.0)
+        rig.engine.play(130.0)
+        rig.engine.report { it.copy(eof = true, paused = true) }
+        runCurrent()
+        assertNull(rig.session.info.value.failure)
+        assertEquals(5, rig.engine.loads.size, "the retry's file and the one after it")
+    }
+
+    @Test
+    fun aStreamEndingWhileTheTvPlayerLeavesIsNotTunedAgain() = runTest {
+        val rig = Rig(this, tv = true)
+        rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        rig.session
+        rig.engine.open(0.0)
+        rig.foreground.value = false
+        runCurrent()
+        rig.foreground.value = true
+        runCurrent()
+        assertEquals(1, rig.left)
+        // The player goes once the display has its mode back.
+        rig.engine.report { it.copy(eof = true) }
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertTrue(rig.sessions.getValue("ch-1").recoveries.isEmpty())
+        assertEquals(1, rig.engine.loads.size)
+    }
+
+    @Test
+    fun aStreamEndingWhileItsStoppedSessionIsHiddenIsNotTunedAgain() = runTest {
+        val rig = Rig(this, tv = true)
+        rig.sessions["ch-1"] = rig.fake("ch-1", policy = LiveTvBackgroundPolicy.STOP_AND_EXIT)
+        rig.session
+        rig.engine.open(0.0)
+        rig.foreground.value = false
+        runCurrent()
+        rig.engine.report { it.copy(eof = true) }
+        runCurrent()
+        assertTrue(rig.sessions.getValue("ch-1").recoveries.isEmpty())
+    }
+
+    @Test
+    fun aZapAwayFromAnErrorTakesItOffAndRecoversTheNewStreamsOwn() = runTest {
+        val rig = Rig(this)
+        rig.session
+        rig.sessions.getValue("ch-1").recovered = { _, _ -> null }
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertNotNull(rig.session.info.value.failure)
+
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertEquals("Channel 6", rig.session.info.value.title)
+        assertNull(rig.session.info.value.failure)
+
+        rig.engine.fail("connection reset")
+        runCurrent()
+        assertEquals(1, rig.sessions.getValue("ch-2").recoveries.size)
+    }
+
+    @Test
     fun closingReportsTheSessionStoppedAndReleasesTheEngine() = runTest {
         val rig = Rig(this)
         rig.session.close()
@@ -692,6 +994,63 @@ class LivePlayerSessionTest {
         assertTrue(rig.engine.released)
         rig.advance(30.seconds)
         assertEquals(1, rig.sessions.getValue("ch-1").states.size)
+    }
+
+    /** Closed at each step of a zap, or during the first tune: every tuner the server opened is let go once. */
+    @Test
+    fun closingDuringATuneOrAZapReleasesEveryTuner() = runTest {
+        val tuning = Rig(this)
+        val tune = CompletableDeferred<LiveTvPlaybackSession?>()
+        tuning.liveTv.start = { _, _, _ -> tune.await() }
+        tuning.session.close()
+        runCurrent()
+        val late = tuning.fake("ch-1")
+        tune.complete(late)
+        runCurrent()
+        assertEquals(1, late.discarded, "a tune answered after the close")
+        assertTrue(tuning.engine.loads.isEmpty())
+
+        val url = CompletableDeferred<String?>()
+        val resolving = Rig(this)
+        resolving.session
+        resolving.sessions["ch-2"] = resolving.fake("ch-2").apply { this.url = { _, _ -> url.await() } }
+        resolving.session.playNextEpisode()
+        runCurrent()
+        resolving.session.close()
+        runCurrent()
+        assertEquals(1, resolving.sessions.getValue("ch-2").discarded, "the zap's stream still resolves")
+        assertEquals(listOf(LiveTimelineState.STOPPED), resolving.sessions.getValue("ch-1").states)
+
+        val reporting = Rig(this)
+        reporting.session
+        val old = reporting.sessions.getValue("ch-1").apply { holdReports = true }
+        reporting.session.playNextEpisode()
+        runCurrent()
+        reporting.session.close()
+        runCurrent()
+        old.completeReport(0, null)
+        reporting.advance(30.seconds)
+        val new = reporting.sessions.getValue("ch-2")
+        assertEquals(1, new.discarded, "the zap waits for the old channel's last report")
+        assertTrue(new.states.isEmpty())
+        assertEquals(listOf(LiveTimelineState.STOPPED), old.states)
+        assertEquals(2, reporting.engine.loads.size)
+    }
+
+    @Test
+    fun closingDuringARecoveryReleasesTheTunerItBringsBack() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val recovered = CompletableDeferred<LiveTvPlaybackSession?>()
+        rig.sessions.getValue("ch-1").recovered = { _, _ -> recovered.await() }
+        rig.engine.fail("connection reset")
+        runCurrent()
+        rig.session.close()
+        runCurrent()
+        val late = rig.fake("late")
+        recovered.complete(late)
+        runCurrent()
+        assertEquals(1, late.discarded)
     }
 
     private companion object {

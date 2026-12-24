@@ -74,7 +74,7 @@ internal object CastCrypto {
 
     fun authTag(secret: ByteArray, receiverNonce: ByteArray, senderNonce: ByteArray, receiverId: String, senderId: String): String =
         hmac(secret, "plezy-cast-auth|".encodeToByteArray() + receiverNonce + senderNonce + lengthPrefixed(receiverId.encodeToByteArray(), senderId.encodeToByteArray()))
-            .toHex()
+            .toHexString()
 
     fun verifyAuthTag(tag: String, secret: ByteArray, receiverNonce: ByteArray, senderNonce: ByteArray, receiverId: String, senderId: String): Boolean =
         constantTimeEquals(authTag(secret, receiverNonce, senderNonce, receiverId, senderId), tag)
@@ -128,6 +128,4 @@ internal object CastCrypto {
         for (i in a.indices) result = result or (a[i].code xor b[i].code)
         return result == 0
     }
-
-    private fun ByteArray.toHex(): String = joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 }

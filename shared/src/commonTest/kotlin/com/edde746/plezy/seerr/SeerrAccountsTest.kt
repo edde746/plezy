@@ -1,6 +1,8 @@
 package com.edde746.plezy.seerr
 
 import com.edde746.plezy.backend.net.MockServer
+import com.edde746.plezy.data.TestClock
+import com.edde746.plezy.profiles.ControllableSecretStore
 import com.edde746.plezy.profiles.plexHomeProfileId
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
@@ -47,7 +49,7 @@ class SeerrAccountsTest {
         scope = backgroundScope,
         plexToken = { null },
         language = { "en" },
-        clock = FixedClock,
+        clock = TestClock(),
         dispatcher = StandardTestDispatcher(testScheduler),
     )
 
@@ -215,18 +217,19 @@ class SeerrAccountsTest {
 
     @Test
     fun aRecreatedAccountStoreLoadsAfterTheClosedOneFinishesItsSave() = runTest {
-        val secrets = DeferredPutSecretStore()
+        val secrets = ControllableSecretStore()
+        val saving = secrets.holdNextPut()
         val server = MockServer(this) { throw IOException("offline") }
         val old = accounts(server, secrets)
         old.onActiveProfileChanged(PROFILE)
         val save = async { old.adoptSession(stale.copy(cookie = "rotated-cookie", secret = "pass-rotated")) }
-        secrets.started.await()
+        saving.await()
         old.close()
 
         val current = accounts(server, secrets)
         val load = async { current.onActiveProfileChanged(PROFILE) }
         runCurrent()
-        secrets.release.complete(Unit)
+        secrets.release()
         listOf(save, load).awaitAll()
         current.refreshUser()
 
@@ -237,14 +240,15 @@ class SeerrAccountsTest {
 
     @Test
     fun disconnectClearsAfterADeferredAdoptionAndCannotResurrectItsSession() = runTest {
-        val secrets = DeferredPutSecretStore()
+        val secrets = ControllableSecretStore()
+        val saving = secrets.holdNextPut()
         val accounts = accounts(MockServer(this) { throw IOException("offline") }, secrets)
         accounts.onActiveProfileChanged(PROFILE)
         val save = async { accounts.adoptSession(stale.copy(secret = "pass-deferred")) }
-        secrets.started.await()
+        saving.await()
         val clear = async { accounts.disconnect() }
         runCurrent()
-        secrets.release.complete(Unit)
+        secrets.release()
         listOf(save, clear).awaitAll()
 
         assertNull(accounts.session.value)
@@ -253,19 +257,20 @@ class SeerrAccountsTest {
 
     @Test
     fun aRecreatedAccountStoresAdoptionSupersedesItsPendingLoadAndTheClosedOnesSave() = runTest {
-        val secrets = DeferredPutSecretStore()
+        val secrets = ControllableSecretStore()
+        val saving = secrets.holdNextPut()
         val server = MockServer(this) { throw IOException("offline") }
         val old = accounts(server, secrets)
         old.onActiveProfileChanged(PROFILE)
         val oldSave = async { old.adoptSession(stale.copy(cookie = "old-binding-cookie", secret = "pass-old")) }
-        secrets.started.await()
+        saving.await()
         old.close()
 
         val current = accounts(server, secrets)
         val load = async { current.onActiveProfileChanged(PROFILE) }
         val newSave = async { current.adoptSession(stale.copy(cookie = "new-binding-cookie", secret = "pass-new")) }
         runCurrent()
-        secrets.release.complete(Unit)
+        secrets.release()
         listOf(oldSave, load, newSave).awaitAll()
 
         assertEquals("new-binding-cookie", current.session.value?.cookie)
@@ -353,26 +358,6 @@ class SeerrAccountsTest {
 
         store.clear(PROFILE)
         assertFalse("seerr_session.$PROFILE" in secrets.entries)
-    }
-
-    /** A secret store whose first write waits for [release] once it has [started]. */
-    private class DeferredPutSecretStore(private val memory: MemorySecretStore = MemorySecretStore()) : SecretStore {
-        val started = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-
-        override suspend fun get(key: String): ByteArray? = memory.get(key)
-
-        override suspend fun put(key: String, value: ByteArray) {
-            if (!started.isCompleted) {
-                started.complete(Unit)
-                release.await()
-            }
-            memory.put(key, value)
-        }
-
-        override suspend fun delete(key: String) = memory.delete(key)
-
-        override suspend fun deleteAll(prefix: String) = memory.deleteAll(prefix)
     }
 
     private companion object {

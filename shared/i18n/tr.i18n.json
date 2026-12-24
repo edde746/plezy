@@ -236,8 +236,6 @@
     "showEpisodeNumberOnCardsDescription": "Bölüm kartlarında sezon ve bölüm numarasını göster",
     "showSeasonPostersOnTabs": "Sekmelerde Sezon Afişlerini Göster",
     "showSeasonPostersOnTabsDescription": "Her sezonun afişini sekmesinin üzerinde göster",
-    "tvFullCardLayout": "Tam TV Kartları",
-    "tvFullCardLayoutDescription": "Oyuncu isimleri üzerinde katmanlanmış yalnızca görsel içeren TV kartları kullan",
     "visualEffects": "Görsel Efektler",
     "visualEffectsAuto": "Otomatik",
     "visualEffectsAutoDescription": "Düşük güçlü cihazlarda efektleri otomatik olarak azalt",
@@ -1447,6 +1445,7 @@
     "addedToWatchlist": "İzleme listesine eklendi",
     "removedFromWatchlist": "İzleme listesinden kaldırıldı",
     "watchlistUpdateFailed": "İzleme listesi güncellenemedi",
+    "alreadyOnList": "Zaten listenizde",
     "watchlistNoMatch": "Bu öğe bir izleme listesiyle eşleştirilemedi",
     "watchlistLookupFailed": "İzleme listeleriniz kontrol edilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
     "notInLibrary": "Kitaplığınızda yok",
@@ -1646,8 +1645,6 @@
     "live": "CANLI",
     "premiereBadge": "YENİ",
     "endedBadge": "BİTTİ",
-    "durationHours": "${n}s",
-    "durationMinutes": "${n}d",
     "reloadGuide": "Rehberi Yeniden Yükle",
     "searchGuide": "Rehberde Ara",
     "searchHint": "Kanal ve program ara",
@@ -2577,8 +2574,7 @@
     "live": {
       "badge": "CANLI",
       "atEdge": "Canlı",
-      "behind": "Canlı · ${time} geride",
-      "goToLive": "Canlıya git"
+      "behind": "Canlı · ${time} geride"
     },
     "nextEpisode": "Sonraki bölüm",
     "previousEpisode": "Önceki bölüm",
@@ -2606,14 +2602,11 @@
     "volume": {
       "title": "Ses düzeyi",
       "level": "%${percent}",
-      "muted": "Sessiz",
-      "mute": "Sesi kapat",
-      "unmute": "Sesi aç"
+      "muted": "Sessiz"
     },
     "menu": {
       "audio": "Ses",
       "subtitles": "Altyazılar",
-      "moreSubtitles": "Diğer altyazılar",
       "reset": "Sıfırla",
       "subtitleDelayEarlier": "Altyazı gecikmesi: daha erken",
       "subtitleDelayLater": "Altyazı gecikmesi: daha geç",
@@ -2631,7 +2624,6 @@
       "second": "İkinci altyazı",
       "showAsSecond": "İkinci altyazı olarak göster",
       "removeSecond": "İkinci altyazıyı kaldır",
-      "otherLanguage": "Diğer",
       "mono": "Mono",
       "stereo": "Stereo",
       "channels": {
@@ -2836,18 +2828,12 @@
     "episodeTitle": "${episode} · ${title}"
   },
   "nav": {
-    "back": "Geri",
-    "retry": "Tekrar dene",
-    "close": "Kapat",
     "dismiss": "Yoksay",
     "qrFailed": "Bu bağlantı QR kodu olarak gösterilemiyor.",
     "player": {
       "close": "Oynatıcıyı kapat",
-      "fullscreen": "Tam ekran",
-      "exitFullscreen": "Tam ekrandan çık",
       "rewind": "Geri sar",
-      "fastForward": "İleri sar",
-      "pictureInPicture": "Resim içinde resim"
+      "fastForward": "İleri sar"
     },
     "menu": {
       "playback": "Oynatma",

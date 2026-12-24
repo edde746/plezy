@@ -212,7 +212,7 @@ struct QueueSheet: View {
                 .frame(maxHeight: .infinity)
         }
         #else
-        SheetPage(title: T.shared.music.queue, close: SheetAction(title: T.shared.nav.close, id: "music.queue.close", action: onClose)) {
+        SheetPage(title: T.shared.music.queue, close: SheetAction(title: T.shared.common.close, id: "music.queue.close", action: onClose)) {
             QueueList(queue: queue, playing: playing, store: store, focusCurrent: true)
                 .environment(\.editMode, $editMode)
                 .modifier(CountBar(count: queue.count))

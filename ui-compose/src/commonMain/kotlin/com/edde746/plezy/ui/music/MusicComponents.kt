@@ -13,7 +13,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.components.TextSheet
+import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.overlayOpener
+import dev.edde746.focus.rememberFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -34,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -221,37 +220,36 @@ internal val MusicRepeatMode.tooltip: String get() = label
  * header instead: [castInTopBar]), [leading] (the album's or the playlist's download), then Shuffle, Instant Mix while
  * [onInstantMix] (the server offers it) and the screen's own [actions] (a playlist's Edit and Delete Playlist), folded
  * into ⋮ where the width runs out: [more] (the album's item menu, `music.album.more`) where the screen has one, else
- * `music.more`. Play takes the first focus, and again each time [focusKey] changes (a playlist leaving Edit mode).
- * Harness name `music.actions`.
+ * `music.more`. The screen's [memory] keeps Play under [MUSIC_PLAY_KEY]. Harness name `music.actions`.
  */
 @Composable
 fun MusicActions(
+    memory: FocusMemory,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     onInstantMix: (() -> Unit)?,
     more: RowAction? = null,
     actions: List<RowAction> = emptyList(),
-    focusKey: Any? = Unit,
     leading: @Composable () -> Unit = {},
 ) {
-    // The screen's first focus (a remote, a keyboard): Play, once it shows.
-    val playFocus = remember { FocusRequester() }
-    LaunchedEffect(focusKey) { playFocus.requestFocus() }
     val fold = listOfNotNull(
-        RowAction(PlezyIcons.Shuffle, T.common.shuffle, "music.shuffle", onClick = onShuffle),
-        onInstantMix?.let { RowAction(PlezyIcons.AutoFixHigh, T.music.instantMix, "music.instantMix", onClick = it) },
+        RowAction(PlezyIcons.Shuffle, T.common.shuffle, "music.shuffle", Modifier.rememberFocus(memory, "shuffle"), onClick = onShuffle),
+        onInstantMix?.let { RowAction(PlezyIcons.AutoFixHigh, T.music.instantMix, "music.instantMix", Modifier.rememberFocus(memory, "instantMix"), onClick = it) },
     ) + actions
     FoldingActionRow("music.actions", fold, "music.more", more = more) {
-        PlezyButton(T.common.play, onPlay, Modifier.focusRequester(playFocus).layoutProbe("music.play"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow)
+        PlezyButton(T.common.play, onPlay, Modifier.rememberFocus(memory, MUSIC_PLAY_KEY).layoutProbe("music.play"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow)
         if (!castInTopBar) CastButton()
         leading()
     }
 }
 
+/** The focus memory's key of a music page's Play ([MusicActions]), where its focus starts. */
+internal const val MUSIC_PLAY_KEY = "play"
+
 /**
  * The album and artist header: below [MUSIC_HEADER_WIDE_FROM] the artwork ([compactArtwork] square) over centred
  * text and the actions; from it the artwork at 180 beside left-aligned text and the actions. Without artwork it shows
- * [placeholder], an artist's round.
+ * [placeholder], an artist's round. [artistModifier] goes on the artist's link.
  */
 @Composable
 fun MusicDetailHeader(
@@ -261,6 +259,7 @@ fun MusicDetailHeader(
     onArtist: (() -> Unit)?,
     actions: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    artistModifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         val wide = maxWidth.value >= MUSIC_HEADER_WIDE_FROM
@@ -286,7 +285,7 @@ fun MusicDetailHeader(
                         fontWeight = FontWeight.Medium,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = if (onArtist != null) {
-                            Modifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onArtist).padding(horizontal = 6.dp, vertical = 2.dp).layoutProbe("music.header.artist")
+                            artistModifier.clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onArtist).padding(horizontal = 6.dp, vertical = 2.dp).layoutProbe("music.header.artist")
                         } else {
                             Modifier
                         },

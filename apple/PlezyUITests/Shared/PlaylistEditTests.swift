@@ -4,8 +4,7 @@ import UIKit
 #endif
 
 /// Editing a playlist end to end on both of its pages: an audio playlist's music page and a video playlist's page.
-/// Each test signs in as a new account of the test server (`PLEZY_SERVER`, `--dev-server`'s
-/// `<kind>=<user>:<password>@<url>`, an administrator; the default Jellyfin without it) that owns a playlist of four
+/// Each test signs in as a new account of the test server (`testServer`, an administrator) that owns a playlist of four
 /// items made for it, opens it (`--dev-playlist`), enters Edit mode, moves the first row down (iPhone and iPad: the
 /// list's grip dragged; the Mac: the handle dragged onto the third row; Apple TV: the handle selected, Down, the
 /// handle again), removes the first row (the list's minus and Delete; the Mac and Apple TV: its ✕), each change checked
@@ -13,11 +12,6 @@ import UIKit
 /// whatever of its playlists is left go as the test ends, by their Ids.
 final class PlaylistEditTests: PlezyUITestCase {
     private var account: PlaylistTestAccount?
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://192.168.0.15:28096" : value
-    }
 
     nonisolated override func tearDown() {
         MainActor.assumeIsolated {
@@ -41,7 +35,7 @@ final class PlaylistEditTests: PlezyUITestCase {
     #if os(tvOS)
     /// An episode's row names the show and the episode, its handle the entry itself: the episode.
     func testAnEpisodesHandleNamesTheEpisodeNotItsShow() throws {
-        let account = try PlaylistTestAccount.create(on: Self.server)
+        let account = try PlaylistTestAccount.create(on: Self.testServer)
         self.account = account
         let playlist = try account.makeVideoPlaylist("Edit Test Episodes", of: ["Maestro Episode 1", "Maestro Episode 2"], type: "Episode")
         launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", account.spec, "--dev-playlist", "jellyfin:\(playlist)"])
@@ -59,7 +53,7 @@ final class PlaylistEditTests: PlezyUITestCase {
 
     private func edit(audio: Bool, page: String, edit editId: String, row: String, more: String, delete: String) throws {
         executionTimeAllowance = 600
-        let account = try PlaylistTestAccount.create(on: Self.server)
+        let account = try PlaylistTestAccount.create(on: Self.testServer)
         self.account = account
         let kind = audio ? "audio" : "video"
         let playlist = try account.makePlaylist(audio: audio)
@@ -71,9 +65,7 @@ final class PlaylistEditTests: PlezyUITestCase {
         let first = require("\(row).0", timeout: 30, "the first row")
         // Apple TV's video rows run past the screen, and a lazy stack holds no row it doesn't show.
         require("\(row).2", "the third row")
-        // The artwork comes over the network.
-        Thread.sleep(forTimeInterval: 4)
-        shot("\(device) \(kind) at rest")
+        shot("\(device) \(kind) at rest", settled: true)
         #if os(tvOS)
         requireFocus(require(audio ? "music.play" : "playlist.play", "the playlist's Play"), "the page opens with focus on Play")
         #endif
@@ -160,19 +152,12 @@ final class PlaylistEditTests: PlezyUITestCase {
         XCTAssertEqual(element("\(row).0").label, firstLabel, "Back in move mode puts the row back")
         XCTAssertTrue(element("\(row).1.handle").isEnabled, "the other rows' handles take focus again after move mode")
         activate(handle, "the first row's handle")
-        // Lets move mode's animation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(device) \(kind) move mode")
-        // The header's buttons dim as move mode starts: once more when that has settled.
-        Thread.sleep(forTimeInterval: 2)
-        shot("\(device) \(kind) move mode settled")
+        shot("\(device) \(kind) move mode", settled: true)
         XCUIRemote.shared.press(.down)
         // Paces the presses: the focus engine drops presses that come too close together.
         Thread.sleep(forTimeInterval: 0.6)
         XCUIRemote.shared.press(.down)
-        // Lets the move's animation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(device) \(kind) moved")
+        shot("\(device) \(kind) moved", settled: true)
         XCUIRemote.shared.press(.select)
         #endif
         #if os(macOS)
@@ -181,9 +166,7 @@ final class PlaylistEditTests: PlezyUITestCase {
         let moved = [original[1], original[2], original[0], original[3]]
         #endif
         waitForServer("the move reached the server", playlist, account) { $0 == moved }
-        // Lets the rows' animation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(device) \(kind) reordered")
+        shot("\(device) \(kind) reordered", settled: true)
 
         // The first row (the old second) goes.
         #if os(iOS)
@@ -209,9 +192,7 @@ final class PlaylistEditTests: PlezyUITestCase {
         #if !os(tvOS)
         if !element("\(row).3").waitForNonExistence(timeout: 10) { fail("the page still shows four rows") }
         #endif
-        // Lets the removal's animation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(device) \(kind) removed")
+        shot("\(device) \(kind) removed", settled: true)
 
         // Back (Apple TV, Escape on the Mac) or Done leaves Edit mode.
         #if os(tvOS)
@@ -228,9 +209,7 @@ final class PlaylistEditTests: PlezyUITestCase {
         XCTAssertFalse(element("\(row).0.remove").exists, "the ✕ goes with Edit mode")
         XCTAssertTrue(listControls(beside: element("\(row).0")).isEmpty, "the list's edit controls go with Edit mode")
         require(page, "the playlist's page, still open")
-        // Lets Edit mode's closing animation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(device) \(kind) done")
+        shot("\(device) \(kind) done", settled: true)
 
         // Delete Playlist, asked first.
         var inMenu = false
@@ -263,9 +242,7 @@ final class PlaylistEditTests: PlezyUITestCase {
         }
         let ok = element("menu.confirm.ok")
         if !ok.exists(within: 10) { return fail("Delete Playlist didn't ask first") }
-        // Lets the question's presentation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shotOfMenu("\(device) \(kind) delete asks")
+        shotOfMenu("\(device) \(kind) delete asks", settled: true)
         #if os(tvOS)
         // The alert's focus sits on the system's button around each answer, which carries its label, not its identifier.
         let focusedOk = app.buttons.matching(NSPredicate(format: "hasFocus == true AND label == %@", ok.label)).firstMatch
@@ -281,9 +258,7 @@ final class PlaylistEditTests: PlezyUITestCase {
         if !element(page).waitForNonExistence(timeout: 20) { fail("the deleted playlist's page stayed") }
         _ = waitUntil(15, every: 0.5) { !((try? account.playlists().contains(playlist)) ?? true) }
         XCTAssertFalse(try account.playlists().contains(playlist), "the playlist is gone from the server")
-        // Lets the page's closing animation finish before the screenshot.
-        Thread.sleep(forTimeInterval: 1)
-        shot("\(device) \(kind) deleted")
+        shot("\(device) \(kind) deleted", settled: true)
     }
 
     // MARK: - Helpers
@@ -353,7 +328,7 @@ final class PlaylistEditTests: PlezyUITestCase {
     /// Presses `target`: a tap, a click, or on Apple TV focus moved to it and Select.
     private func activate(_ target: XCUIElement, _ what: String) {
         #if os(tvOS)
-        focus(target, what)
+        walkFocus(to: target, what)
         XCUIRemote.shared.press(.select)
         #elseif os(macOS)
         target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
@@ -367,33 +342,6 @@ final class PlaylistEditTests: PlezyUITestCase {
     private func requireFocus(_ target: XCUIElement, _ what: String) {
         _ = waitUntil(3, every: 0.2) { target.hasFocus }
         if !target.hasFocus { fail(what) }
-    }
-
-    /// Moves focus with the remote toward `target` until it has it: each press goes the way the target lies from the
-    /// focused element (out of the tab bar first, then up or down, then sideways).
-    private func focus(_ target: XCUIElement, _ what: String) {
-        guard target.exists(within: 30) else { return fail("No \(what)") }
-        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        func reached() -> Bool {
-            target.hasFocus || target.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists
-        }
-        for _ in 0..<24 {
-            if reached() { return }
-            let to = target.frame, from = focused.exists ? focused.frame : .zero
-            let direction: XCUIRemote.Button
-            if focused.exists, focused.identifier.hasPrefix("nav.") {
-                direction = .down
-            } else if to.minY >= from.maxY - 1 {
-                direction = .down
-            } else if to.maxY <= from.minY + 1 {
-                direction = .up
-            } else {
-                direction = to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(0.5) { reached() }
-        }
-        if !reached() { fail("Focus never reached \(what)") }
     }
     #endif
 }

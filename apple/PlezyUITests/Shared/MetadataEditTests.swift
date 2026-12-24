@@ -25,9 +25,7 @@ final class MetadataEditTests: PlezyUITestCase {
         title.tap()
         #endif
         require("metadata.text.field", timeout: 10, "after the Title row is pressed")
-        // Lets the dialog's presentation finish before the screenshot.
-        sleep(1)
-        shot("title-dialog")
+        shot("title-dialog", settled: true)
         #if os(tvOS)
         XCUIRemote.shared.press(.menu)
         #elseif os(macOS)

@@ -112,7 +112,7 @@ class JellyfinClient(
         cachedItem = { id -> cache.getMetadata(core.cacheServerId, id) },
         warmImage = warmImage,
     )
-    private val externalIds = ExternalIdLookup(scope, browse::cachedExternalIds, { core.offlineMode }) { itemIds ->
+    private val externalIds = ExternalIdLookup(scope, browse::cachedExternalIds) { itemIds ->
         core.onRequests { search.fetchExternalIds(itemIds) }
     }
     private val watchState = JellyfinWatchState(core)
@@ -139,17 +139,14 @@ class JellyfinClient(
     override val liveTv: LiveTvSupport = JellyfinLiveTvSupport(core, playback, watchState::setItemFavorite, favorites::favorites, favorites::replace, scope)
     override val authenticationSessionId: Any = Any()
     override val cacheServerId: String get() = core.cacheServerId
-    override var isOfflineMode: Boolean
-        get() = core.offlineMode
-        set(value) {
-            core.offlineMode = value
-        }
 
     /** The token rides in each URL's query, so players send no headers. */
     override val streamHeaders: Map<String, String> get() = playback.streamHeaders
 
-    override fun authorizeDownloadUrl(url: String): String =
-        JellyfinImageAbsolutizer.setQueryParam(url, core.dialect.tokenQueryParam, core.connection.accessToken)
+    override fun authorizeDownloadUrl(url: String): String {
+        val own = core.transport.onCurrentEndpoint(url) ?: return url
+        return JellyfinImageAbsolutizer.setQueryParam(own, core.dialect.tokenQueryParam, core.connection.accessToken)
+    }
 
     override suspend fun watchedRule(itemId: String): WatchedRule = core.onRequests { watchState.watchedRule(itemId) }
 
@@ -162,11 +159,6 @@ class JellyfinClient(
     override fun close() {
         externalIds.close()
         core.transport.close()
-    }
-
-    override suspend fun closeGracefully(drainTimeout: Duration) {
-        externalIds.close()
-        core.transport.closeGracefully(drainTimeout)
     }
 
     /**
@@ -216,20 +208,8 @@ class JellyfinClient(
         else -> null
     }
 
-    /** `/System/Info/Public`'s `Id`; any failure falls back to the stored machine id. */
-    override suspend fun getMachineIdentifier(): String? = try {
-        core.onRequests {
-            core.get("/System/Info/Public").throwIfError().obj?.str("Id") ?: core.connection.serverMachineId
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, e) { "getMachineIdentifier failed" }
-        core.connection.serverMachineId
-    }
-
     // Libraries and browse.
-    override suspend fun fetchLibraries(): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
+    override suspend fun fetchLibraries(refresh: Boolean): List<MediaLibrary> = core.onRequests { browse.fetchLibraries() }
     override suspend fun fetchLibraryPagedContent(libraryId: String, query: LibraryQuery, libraryKind: MediaKind?): LibraryPage<MediaItem> =
         core.onRequests { browse.fetchLibraryPagedContent(libraryId, query, libraryKind) }
     /** Emby's alphabet bar for [query]: the initials its titles start with ([JellyfinBrowse.fetchNamePrefixes]). */
@@ -299,7 +279,6 @@ class JellyfinClient(
         libraryKind: MediaKind?,
         diagnostics: HubFetchDiagnostics?,
     ): List<MediaHub> = core.onRequests { hubs.fetchLibraryHubs(libraryId, libraryName, limit, includePlaybackHubs, libraryKind, diagnostics) }
-    override suspend fun fetchMoreHubItems(hubId: String, limit: Int?): List<MediaItem> = core.onRequests { hubs.fetchMoreHubItems(hubId, limit) }
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = core.onRequests { hubs.fetchMoreHubItemsPage(hubId, start, size) }
 
     // Search.
@@ -321,13 +300,14 @@ class JellyfinClient(
         itemId: String,
         position: Duration,
         duration: Duration?,
+        isPaused: Boolean,
         playSessionId: String?,
         playMethod: String?,
         liveStreamId: String?,
         mediaSourceId: String?,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
-    ) = core.onRequests { playback.reportPlaybackStarted(itemId, position, duration, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex) }
+    ) = core.onRequests { playback.reportPlaybackStarted(itemId, position, duration, isPaused, playSessionId, playMethod, liveStreamId, mediaSourceId, audioStreamIndex, subtitleStreamIndex) }
     override suspend fun reportPlaybackProgress(
         itemId: String,
         position: Duration,
@@ -366,7 +346,6 @@ class JellyfinClient(
         core.onRequests { playback.fetchPlaybackBundle(itemId, sourceIndex, sourceId, preferredSignature) }
 
     // Music.
-    override suspend fun fetchArtistAlbums(artist: MediaItem): List<MediaItem> = core.onRequests { music.fetchArtistAlbums(artist) }
     override suspend fun fetchArtistDiscography(artist: MediaItem): List<ArtistDiscographyGroup> = core.onRequests { music.fetchArtistDiscography(artist) }
     override suspend fun fetchAlbumTracks(albumId: String): List<MediaItem> = core.onRequests { music.fetchAlbumTracks(albumId) }
     override suspend fun fetchInstantMix(itemId: String, limit: Int): List<MediaItem> = core.onRequests { music.fetchInstantMix(itemId, limit) }

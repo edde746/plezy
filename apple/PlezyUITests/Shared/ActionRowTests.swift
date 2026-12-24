@@ -9,14 +9,7 @@ import XCTest
 /// (the app's own content size, `UIPreferredContentSizeCategoryName` at launch). Each row is kept as a screenshot with
 /// its element tree and its measures (`<screen> heights.txt`).
 final class ActionRowTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac's test runs reach the test servers through tunnels on its loopback.
-    private static let host = "127.0.0.1"
-    #else
-    private static let host = "192.168.0.15"
-    #endif
-    private static let server = "jellyfin=maestro:maestro@http://\(host):28096"
-    private let seerrAccount = "maestro@plezy.test:maestro@http://\(ActionRowTests.host):28099/run/\(UUID().uuidString)"
+    private let seerrAccount = "maestro@plezy.test:maestro@\(testSeerr)/run/\(UUID().uuidString)"
 
     func testMovie() { check("movie", item: "Maestro_Movie", primary: "detail.play") }
     func testShow() { check("show", item: "Maestro_Show", primary: "detail.play") }
@@ -47,12 +40,12 @@ final class ActionRowTests: PlezyUITestCase {
     func testCatalogTitleAtLargeText() { checkCatalog(large: true) }
     func testDownloadedMovieAtLargeText() { checkDownloaded(large: true) }
     func testMusicPlaylistAtLargeTextKeepsEveryAction() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-open-music", "playlist=Plezy Mix"] + textSize(true))
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "playlist=Plezy Mix"] + textSize(true))
         requireEveryAction("music playlist", primary: "music.play", more: "music.playlist.more", actions: ["music.shuffle": "Shuffle", "music.playlist.delete": "Delete Playlist"])
     }
 
     func testVideoPlaylistAtLargeTextKeepsEveryAction() {
-        launchDev(arguments: ["--dev-server", Self.server, "--dev-playlist", "jellyfin:Binge"] + textSize(true))
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-playlist", "jellyfin:Binge"] + textSize(true))
         requireEveryAction("video playlist", primary: "playlist.play", more: "playlist.more", actions: ["playlist.shuffle": "Shuffle", "playlist.delete": "Delete Playlist"])
     }
     #endif
@@ -76,7 +69,7 @@ final class ActionRowTests: PlezyUITestCase {
     }
 
     private func check(_ name: String, item: String? = nil, music: String? = nil, playlist: String? = nil, primary: String = "playlist.play", large: Bool = false) {
-        var arguments = ["--dev-server", Self.server]
+        var arguments = ["--dev-server", Self.testServer]
         if let item { arguments += ["--dev-open-item", item] }
         if let music { arguments += ["--dev-open-music", music] }
         if let playlist { arguments += ["--dev-playlist", "jellyfin:\(playlist)"] }
@@ -86,9 +79,10 @@ final class ActionRowTests: PlezyUITestCase {
 
     /// Explore over the fake Seerr, the requestable movie's card pressed: its detail's row.
     private func checkCatalog(large: Bool) {
-        launchDev(arguments: ["--dev-open", "explore", "--dev-server", Self.server, "--dev-seerr", seerrAccount] + textSize(large))
+        launchDev(arguments: ["--dev-open", "explore", "--dev-server", Self.testServer, "--dev-seerr", seerrAccount] + textSize(large))
         require("explore.screen", timeout: 60, "Explore")
-        let card = app.descendants(matching: .any)
+        // On Popular Movies, whose first cards it is among; Trending holds it too, past a window's edge.
+        let card = element("hub.explore:seerr:popularMovies").descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Unrequested Utopia'")).firstMatch
         if !card.exists(within: 30) { fail("no card Unrequested Utopia") }
         #if os(iOS)
@@ -99,7 +93,7 @@ final class ActionRowTests: PlezyUITestCase {
             _ = waitUntil(2) { card.frame.maxX <= width && card.frame.minX >= 0 }
         }
         #endif
-        reach(card, "Unrequested Utopia's card")
+        reach(card)
         require("catalogDetail.screen", timeout: 30, "Unrequested Utopia's detail")
         let actions = ["catalogDetail.watchlist", "catalogDetail.request", "catalogDetail.trailer"]
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", actions)).firstMatch
@@ -110,7 +104,7 @@ final class ActionRowTests: PlezyUITestCase {
     #if !os(tvOS)
     /// A downloaded movie opened from Downloads' Movies tab: its offline detail's row.
     private func checkDownloaded(large: Bool) {
-        launchDev(arguments: ["--dev-open", "downloads", "--dev-server", Self.server, "--dev-download", "Maestro_Movie"] + textSize(large))
+        launchDev(arguments: ["--dev-open", "downloads", "--dev-server", Self.testServer, "--dev-download", "Maestro_Movie"] + textSize(large))
         require("downloads.screen", timeout: 60, "the Downloads screen")
         #if os(macOS)
         app.activate()
@@ -228,29 +222,10 @@ final class ActionRowTests: PlezyUITestCase {
         #endif
     }
 
-    /// Taps or clicks `element`.
-
-    /// Presses `target`: a tap or a click; on Apple TV focus walked to it (each press the way it lies from the focused
-    /// element, out of the tab bar first), then Select.
-    private func reach(_ target: XCUIElement, _ what: String) {
+    /// Presses `target`: a tap or a click; on Apple TV focus walked to it, then Select.
+    private func reach(_ target: XCUIElement) {
         #if os(tvOS)
-        let focusedNow = { self.app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch }
-        for _ in 0..<30 {
-            let now = focusedNow()
-            if now.exists, now.frame.insetBy(dx: -4, dy: -4).contains(target.frame) { break }
-            let to = target.frame, from = now.exists ? now.frame : .zero
-            let direction: XCUIRemote.Button = if now.exists, now.identifier.hasPrefix("nav.") {
-                .down
-            } else if to.minY >= from.maxY - 1 {
-                .down
-            } else if to.maxY <= from.minY + 1 {
-                .up
-            } else {
-                to.midX > from.midX ? .right : .left
-            }
-            XCUIRemote.shared.press(direction)
-            _ = waitUntil(2) { let moved = focusedNow(); return moved.exists && moved.frame != from }
-        }
+        walkFocus(to: target)
         XCUIRemote.shared.press(.select)
         #elseif os(macOS)
         target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()

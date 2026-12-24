@@ -11,34 +11,20 @@ import XCTest
 /// (`PLEZY_DEV_SERVER`, else the default): posters scrolled up under the top of the window fade into the screen's black
 /// there, in the dark theme.
 final class ScrollEdgeTests: PlezyUITestCase {
-    #if os(macOS)
-    // The Mac runs reach the test servers through loopback tunnels.
-    private nonisolated static let host = "127.0.0.1"
-    #else
-    private nonisolated static let host = "192.168.0.15"
-    #endif
-
-    private static var server: String {
-        let value = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        return value.isEmpty ? "jellyfin=maestro:maestro@http://\(host):28096" : value
-    }
-
     /// A strip across the middle of the window's top, under the status bar's or the band's empty middle.
     private func topStrip(_ window: CGRect) -> CGRect {
         CGRect(x: window.minX + window.width * 0.35, y: window.minY + 2, width: window.width * 0.3, height: 4)
     }
 
     func testLibraryGridFadesUnderTheTop() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.server, "--dev-open", "libraries"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         let steps = LibrarySteps(test: self)
         steps.pickLibrary("Movies")
         steps.showLibraryTab("browse")
         require("libraries.grid", timeout: 30, "the Browse grid")
         if !steps.card(prefix: "Alpha Archive").exists(within: 30) { fail("Movies lists no Alpha Archive") }
-        // Lets the posters' artwork load before the shot; nothing signals it.
-        sleep(3)
-        shot("library grid at rest")
+        shot("library grid at rest", settled: true)
 
         let window = app.windows.firstMatch
         let strip = topStrip(window.frame)
@@ -56,7 +42,7 @@ final class ScrollEdgeTests: PlezyUITestCase {
     /// Home's first library hub, whose grid scrolls far enough to put a poster under the toolbar's middle, which fades
     /// into the black there. The collection's and the actor's pages are shot scrolled alike.
     func testPushedPagesFadeUnderTheToolbar() {
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.server, "--dev-open", "home"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-open", "home"])
         require("home.screen", timeout: 60, "Home")
         let viewAll = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'hub.' AND identifier ENDSWITH '.viewAll'")).firstMatch
@@ -76,7 +62,7 @@ final class ScrollEdgeTests: PlezyUITestCase {
         XCTAssertLessThan(brightness, 0.1, "posters under the toolbar fade into the black there (brightness \(brightness))")
 
         app.terminate()
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.server, "--dev-open", "libraries"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         let steps = LibrarySteps(test: self)
         steps.pickLibrary("Movies")
@@ -91,7 +77,7 @@ final class ScrollEdgeTests: PlezyUITestCase {
         shot("collection scrolled")
 
         app.terminate()
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.server, "--dev-open", "search"])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-server", Self.testServer, "--dev-open", "search"])
         let field = require("search.field", timeout: 90, "the search field")
         field.click()
         field.typeText("Maestro Movie")
