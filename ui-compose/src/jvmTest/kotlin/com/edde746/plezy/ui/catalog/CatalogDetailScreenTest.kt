@@ -72,6 +72,8 @@ import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.test.requestFocus
 
 /** A catalog title's detail over states built here: its action bar, and the D-pad through its sections and library copies. */
 @OptIn(ExperimentalTestApi::class)
@@ -79,6 +81,7 @@ class CatalogDetailScreenTest {
     private val calls = mutableListOf<String>()
     private val dispatcher = NavigationEventDispatcher()
     private val probe = FocusedProbe()
+    private var covered by mutableStateOf(false)
     private var shown by mutableStateOf<CatalogDetailUiState?>(null)
 
     /**
@@ -309,6 +312,43 @@ class CatalogDetailScreenTest {
         onNode(hasContentDescription(T.explore.detail.watchTrailer)).assertIsFocused()
     }
 
+    /**
+     * On TV the page a copy, or a player, covered comes back with focus where it was; a request sent from it then still
+     * hands focus from Request on to the next action.
+     */
+    @Test
+    fun focusComesBackToTheControlThePageWasLeftFrom() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(watchlist = null, library = copies(MOVIES, UHD)))
+        onNode(button(UHD)).requestFocus()
+        leaveAndComeBack()
+        onNode(button(UHD)).assertIsFocused()
+
+        onNodeWithText(T.seerr.request).requestFocus()
+        leaveAndComeBack()
+        onNodeWithText(T.seerr.request).assertIsFocused()
+        runOnIdle { shown = checkNotNull(shown).copy(request = CatalogRequestAction(329865, "Arrival", SeerrBlock.REQUESTED)) }
+        waitForIdle()
+        onNode(hasContentDescription(T.explore.detail.watchTrailer)).assertIsFocused()
+    }
+
+    /** Request sent elsewhere while the page is covered: it comes back with focus on the next action. */
+    @Test
+    fun aRequestGoneWhileThePageWasCoveredHandsFocusOn() = runComposeUiTest {
+        detail(FormFactor.TV, state().copy(watchlist = null))
+        onNodeWithText(T.seerr.request).assertIsFocused()
+        leaveAndComeBack { shown = checkNotNull(shown).copy(request = CatalogRequestAction(329865, "Arrival", SeerrBlock.REQUESTED)) }
+        onNode(hasContentDescription(T.explore.detail.watchTrailer)).assertIsFocused()
+    }
+
+    private fun ComposeUiTest.leaveAndComeBack(meanwhile: () -> Unit = {}) {
+        covered = true
+        waitForIdle()
+        onNodeWithText("Arrival").assertDoesNotExist()
+        meanwhile()
+        covered = false
+        waitForIdle()
+    }
+
     /** On TV a title whose actions take no press opens with focus on its first library copy, once the copies are in. */
     @Test
     fun focusStartsOnTheFirstCopyWhereNoActionTakesAPress() = runComposeUiTest {
@@ -384,7 +424,10 @@ class CatalogDetailScreenTest {
                 PlezyTheme {
                     Box(Modifier.size(size)) {
                         AdaptiveLayout(formFactor, Modifier.arrowKeyFocus()) {
-                            OverlayHostBox { CatalogDetailContent(checkNotNull(shown), intents()) }
+                            OverlayHostBox {
+                                val saved = rememberSaveableStateHolder()
+                                if (!covered) saved.SaveableStateProvider("page") { CatalogDetailContent(checkNotNull(shown), intents()) }
+                            }
                         }
                     }
                 }

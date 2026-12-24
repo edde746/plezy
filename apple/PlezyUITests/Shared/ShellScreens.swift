@@ -218,9 +218,11 @@ final class ShellScreens: PlezyUITestCase {
         let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
         if server.isEmpty { throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)") }
         open("libraries", screen: "libraries.screen", settings: ["theme_mode=dark"])
-        LibrarySteps(test: self).showLibraryTab("browse")
+        let steps = LibrarySteps(test: self)
+        steps.showLibraryTab("browse")
         require("libraries.grid", timeout: 30, "the Browse grid")
-        requireSortReachable()
+        steps.openFilterMenu("libraries.sort")
+        steps.dismissMenu()
         shot("header libraries browse", settled: true)
         require("libraries.library", timeout: 30, "Libraries' library menu")
 
@@ -247,25 +249,6 @@ final class ShellScreens: PlezyUITestCase {
 
         open("home", screen: "home.screen", settings: ["theme_mode=dark"])
         shot("header home")
-    }
-
-    /// Browse's sort: in the header row, else on a phone in the ⋯ menu, which the row gives it to after Shuffle where it
-    /// would leave the library's name fewer than its first twelve characters (Codec Samples, with its symbol, on a
-    /// 402 pt wide iPhone).
-    private func requireSortReachable() {
-        if element("libraries.sort").exists(within: 10) { return }
-        #if os(iOS)
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            let more = require("libraries.more", timeout: 10, "the ⋯ menu")
-            // iOS 27 can report the ⋯ with the whole header's frame; its glyph keeps the ⋯'s own.
-            let glyph = more.images["ellipsis"]
-            (glyph.exists ? glyph : more).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            XCTAssertTrue(element("libraries.sort").exists(within: 10), "Browse's sort in the ⋯ menu, which the row has no room for")
-            LibrarySteps(test: self).dismissMenu()
-            return
-        }
-        #endif
-        XCTFail("Browse's sort: no libraries.sort in the header row")
     }
     #endif
 

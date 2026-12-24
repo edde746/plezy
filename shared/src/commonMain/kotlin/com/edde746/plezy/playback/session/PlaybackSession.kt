@@ -332,7 +332,8 @@ class PlaybackSession(
     private fun start(request: PlayRequest.Item, prepare: suspend () -> Prepared) {
         check(!closed) { "the session is closed" }
         this.request = request
-        pauseAsked = null
+        // Video not allowed as the play begins (a car that forbids it or hasn't answered) stays paused once it is.
+        pauseAsked = if (env.playbackAllowed()) null else true
         transcodeFallbackUsed = false
         workingTarget = null
         mutablePlayingKey.value = request.globalKey

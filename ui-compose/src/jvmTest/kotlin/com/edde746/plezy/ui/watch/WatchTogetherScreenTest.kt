@@ -31,6 +31,9 @@ import com.edde746.plezy.ui.probe.FocusedProbe
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.test.requestFocus
 
 /**
  * The Watch Together screen over states built here: the lobby's focus and recent rooms, the room's controls with a
@@ -90,6 +93,59 @@ class WatchTogetherScreenTest {
             assertEquals(expected, probe.focused, "after $key")
             assertEquals(code, onNodeWithText(TEST_CODE).getBoundsInRoot(), "the code stays put after $key to $expected")
         }
+    }
+
+    /** A player over the room, or the lobby, closes: the control used last, or Leave Room once that one is gone. */
+    @Test
+    fun `on TV focus comes back to the control the screen was left from`() = runComposeUiTest {
+        val probe = FocusedProbe()
+        var state by mutableStateOf(roomState(testRoom(host = true)))
+        var covered by mutableStateOf(false)
+        val leaveAndComeBack = { meanwhile: () -> Unit ->
+            covered = true
+            waitForIdle()
+            onNodeWithText("Watch Together").assertDoesNotExist()
+            meanwhile()
+            covered = false
+            waitForIdle()
+        }
+        setContent {
+            WatchFrame(FormFactor.TV, SystemBack(), probe, TestClipboard()) {
+                val saved = rememberSaveableStateHolder()
+                val toasts = remember { WatchToasts() }
+                if (!covered) saved.SaveableStateProvider("screen") { WatchTogetherScreen(state, actions, toasts, onBack = {}) }
+            }
+        }
+        waitForIdle()
+        press(Key.DirectionDown)
+        press(Key.DirectionDown)
+        assertEquals("watch.lock", probe.focused)
+        leaveAndComeBack {}
+        assertEquals("watch.lock", probe.focused)
+
+        leaveAndComeBack { state = roomState(testRoom(host = false)) }
+        assertEquals("watch.leave", probe.focused)
+
+        leaveAndComeBack { state = lobbyState(testLobby(recent = listOf(testRecentRoom("K7MQ2X", name = "Movie night")))) }
+        assertEquals("watch.create", probe.focused)
+        onNodeWithText("Movie night").requestFocus()
+        leaveAndComeBack {}
+        assertEquals("watch.recent.K7MQ2X", probe.focused)
+
+        // A refused join puts focus in its field, once: the row chosen since has it back.
+        runOnIdle { state = lobbyState(testLobby(recent = listOf(testRecentRoom("K7MQ2X", name = "Movie night"))), testJoin("ABC-234", error = "No such room")) }
+        waitForIdle()
+        onNodeWithText("Movie night").requestFocus()
+        leaveAndComeBack {}
+        assertEquals("watch.recent.K7MQ2X", probe.focused)
+
+        // The same refusal again, after an edit cleared it, is a new one.
+        val refused = state
+        state = lobbyState(testLobby(recent = listOf(testRecentRoom("K7MQ2X", name = "Movie night"))), testJoin("ABC-23"))
+        waitForIdle()
+        state = refused
+        waitForIdle()
+        assertEquals("watch.join.field", probe.focused)
     }
 
     @Test

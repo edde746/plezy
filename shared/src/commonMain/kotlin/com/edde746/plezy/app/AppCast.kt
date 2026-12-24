@@ -308,13 +308,13 @@ internal class AppCast(
                             startPosition = item.startMs?.milliseconds,
                         )
                         playbacks.play(request, server, bySender = true)
-                        followVideo(request, server, senderName)
+                        followVideo(request, senderName)
                     }
                     is CastItem.Live -> {
                         setMusicServer(null)
                         val request = liveRequest(item, server)
                         playbacks.play(request, bySender = true)
-                        followVideo(request, null, senderName)
+                        followVideo(request, senderName)
                     }
                     is CastItem.Music -> playMusic(item, server, senderName)
                 }
@@ -346,12 +346,12 @@ internal class AppCast(
         }
 
         /**
-         * Waits for [request]'s player (played with [access]) to open and start, then follows it until it's no longer the
+         * Waits for [request]'s player to open and start, then follows it until it's no longer the
          * player. A play that doesn't open in time opens nothing: the sender is told it failed.
          */
-        private suspend fun followVideo(request: PlayRequest, access: MediaBackend?, senderName: String) {
+        private suspend fun followVideo(request: PlayRequest, senderName: String) {
             val active = withTimeoutOrNull(OPEN_TIMEOUT) { playbacks.active.first { it?.request === request } } ?: run {
-                playbacks.cancelOpening(request, access)
+                playbacks.cancelOpening(request)
                 throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The player didn't open")
             }
             val started = withTimeoutOrNull(START_TIMEOUT) {

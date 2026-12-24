@@ -272,6 +272,27 @@ class RecordingsStoreTest {
     }
 
     @Test
+    fun rowsKeepTheirIdsAsEarlierOnesGoAndEqualOnesStayApart() = runTest {
+        val server = Server("server-a")
+        var grabs = listOf(grab("Alpha", NOW + 600), grab("Bravo", NOW + 1_200), grab("Bravo", NOW + 1_800))
+        var rules = listOf(MediaSubscription("1", title = "Alpha"), MediaSubscription("2", title = "Bravo"), MediaSubscription("2", title = "Bravo"))
+        server.liveTv.scheduled = { grabs }
+        server.liveTv.rules = { _, _ -> rules }
+        val store = store(server)
+        runCurrent()
+        val before = lists(store)
+        assertEquals(3, before.grabs.map { it.id }.toSet().size)
+        assertEquals(3, before.rules.map { it.id }.toSet().size)
+
+        grabs = grabs.drop(1)
+        rules = rules.drop(1)
+        store.reload()
+        runCurrent()
+        assertEquals(before.grabs.drop(1).map { it.id }, lists(store).grabs.map { it.id })
+        assertEquals(before.rules.drop(1).map { it.id }, lists(store).rules.map { it.id })
+    }
+
+    @Test
     fun aFailedRuleDeleteSaysSoAndFreesItsRow() = runTest {
         val server = Server("server-a")
         server.liveTv.scheduled = { emptyList() }

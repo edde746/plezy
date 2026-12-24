@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,6 +87,9 @@ import com.edde746.plezy.ui.components.contentColumn
 import com.edde746.plezy.ui.components.groupShape
 import com.edde746.plezy.ui.components.qrSize
 import dev.edde746.focus.FocusInto
+import dev.edde746.focus.FocusMemory
+import dev.edde746.focus.RestoreFocus
+import dev.edde746.focus.rememberFocusMemory
 import com.edde746.plezy.ui.focus.StayInViewSpec
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -177,6 +181,8 @@ internal fun WatchTogetherScreen(state: WatchTogetherUiState, actions: WatchScre
     val scroll = rememberScrollState()
     // Each view's first control: Create Room, Cancel, Copy Code (on TV the room's first).
     val first = remember { FocusRequester() }
+    val focus = key(content::class) { rememberFocusMemory() }
+    val opening = remember(focus) { focus.lastFocused == null }
     val joinField = remember { FocusRequester() }
     val opensJoin = content is WatchScreenContent.Lobby && state.join == null
     LaunchedEffect(opensJoin) { if (opensJoin) actions.openJoin() }
@@ -208,22 +214,36 @@ internal fun WatchTogetherScreen(state: WatchTogetherUiState, actions: WatchScre
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     when (content) {
-                        is WatchScreenContent.Lobby -> Lobby(content.lobby, state.join, actions, first, joinField)
+                        is WatchScreenContent.Lobby -> Lobby(content.lobby, state.join, actions, focus, first, joinField)
                         is WatchScreenContent.Connecting -> {
                             ProgressLine(content.label, Modifier.layoutProbe("watch.connecting", reportsFocus = false))
-                            PlezyButton(content.cancel, actions::cancel, Modifier.focusRequester(first).layoutProbe("watch.cancel"), icon = PlezyIcons.Close)
+                            PlezyButton(content.cancel, actions::cancel, Modifier.focusRequester(first).control(focus, CANCEL_PROBE), icon = PlezyIcons.Close)
                         }
-                        is WatchScreenContent.Room -> Room(content.room, actions, toasts, wide, first)
+                        is WatchScreenContent.Room -> Room(content.room, actions, toasts, wide, focus, first)
                     }
                 }
             }
         }
     }
-    FocusInto(first, key = content::class)
-    // A join the relay refused comes back to the lobby: focus to the field that says why, not to Create Room.
-    if (content is WatchScreenContent.Lobby) state.join?.error?.let { FocusInto(joinField, key = it) }
+    FocusInto(first, key = content::class, ready = opening)
+    // Come back to (from a player, say): the control it was left from, else one the view always has.
+    val always = when (content) {
+        is WatchScreenContent.Lobby -> CREATE_PROBE
+        is WatchScreenContent.Connecting -> CANCEL_PROBE
+        is WatchScreenContent.Room -> LEAVE_PROBE
+    }
+    RestoreFocus(focus, ready = !opening, fallback = always)
+    // A join the relay refused comes back to the lobby: focus to the field that says why, not to Create Room. Not for a
+    // refusal the user has already seen before leaving the screen.
+    var seen by remember(focus) { mutableStateOf(state.join?.error.takeUnless { opening }) }
+    LaunchedEffect(state.join?.error) { if (state.join?.error != seen) seen = null }
+    if (content is WatchScreenContent.Lobby) state.join?.error?.let { FocusInto(joinField, key = it, ready = it != seen) }
     toasts.Host()
 }
+
+/** Create Room's and the connecting view's Cancel's harness names, also their keys in the screen's focus memory. */
+private const val CREATE_PROBE = "watch.create"
+private const val CANCEL_PROBE = "watch.cancel"
 
 /**
  * The lobby: what the screen is for and the relays rooms use; the last create's or recent join's failure; Create Room
@@ -233,7 +253,7 @@ internal fun WatchTogetherScreen(state: WatchTogetherUiState, actions: WatchScre
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Lobby(lobby: WatchLobbyUi, join: JoinRoomUi?, actions: WatchScreenActions, first: FocusRequester, joinField: FocusRequester) {
+private fun Lobby(lobby: WatchLobbyUi, join: JoinRoomUi?, actions: WatchScreenActions, focus: FocusMemory, first: FocusRequester, joinField: FocusRequester) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(lobby.description, style = MaterialTheme.typography.bodyLarge, color = PlezyColors.TextMuted)
         Text(lobby.relay, Modifier.layoutProbe("watch.relay", reportsFocus = false), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted)
@@ -242,7 +262,7 @@ private fun Lobby(lobby: WatchLobbyUi, join: JoinRoomUi?, actions: WatchScreenAc
     GroupRow(
         lobby.create,
         onClick = actions::create,
-        modifier = Modifier.focusRequester(first).layoutProbe("watch.create"),
+        modifier = Modifier.focusRequester(first).control(focus, CREATE_PROBE),
         icon = PlezyIcons.Add,
         enabled = !lobby.busy,
         trailing = { if (lobby.creating) LoadingIndicator(Modifier.size(24.dp)) else Chevron() },
@@ -250,7 +270,7 @@ private fun Lobby(lobby: WatchLobbyUi, join: JoinRoomUi?, actions: WatchScreenAc
     join?.let {
         Column {
             GroupHeader(it.fieldLabel)
-            JoinField(it, lobby.busy, actions, joinField)
+            JoinField(it, lobby.busy, actions, focus, joinField)
         }
     }
     if (lobby.recentRooms.isNotEmpty()) {
@@ -258,7 +278,7 @@ private fun Lobby(lobby: WatchLobbyUi, join: JoinRoomUi?, actions: WatchScreenAc
             GroupHeader(lobby.recentTitle)
             RowGroup {
                 lobby.recentRooms.forEachIndexed { index, room ->
-                    RecentRoomRow(room, lobby.recentActions, index, lobby.recentRooms.size, enabled = !lobby.busy, actions)
+                    RecentRoomRow(room, lobby.recentActions, index, lobby.recentRooms.size, enabled = !lobby.busy, actions, focus)
                 }
             }
         }
@@ -283,7 +303,7 @@ private object RoomCodeInput : InputTransformation {
  * `watch.join.error`.
  */
 @Composable
-private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActions, field: FocusRequester) {
+private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActions, focus: FocusMemory, field: FocusRequester) {
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     val keyboard = rememberKeyboardOnSelect()
     val focusManager = LocalFocusManager.current
@@ -358,9 +378,9 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
                     .remoteLeavesField(text, keyboard)
                     .inViewAboveKeyboard()
                     .focusRequester(field)
-                    .layoutProbe("watch.join.field"),
+                    .control(focus, "watch.join.field"),
             )
-            PlezyButton(join.join, actions::submitJoin, Modifier.fillMaxHeight().layoutProbe("watch.join"), style = ButtonStyle.PRIMARY, enabled = enabled)
+            PlezyButton(join.join, actions::submitJoin, Modifier.fillMaxHeight().control(focus, "watch.join"), style = ButtonStyle.PRIMARY, enabled = enabled)
         }
         join.error?.let { InlineError(it, Modifier.padding(horizontal = 16.dp).layoutProbe("watch.join.error", reportsFocus = false)) }
     }
@@ -373,7 +393,7 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RecentRoomRow(room: RecentRoomUi, labels: RecentRoomActionsUi, index: Int, count: Int, enabled: Boolean, actions: WatchScreenActions) {
+private fun RecentRoomRow(room: RecentRoomUi, labels: RecentRoomActionsUi, index: Int, count: Int, enabled: Boolean, actions: WatchScreenActions, focus: FocusMemory) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     val shape = groupShape(index, count)
@@ -386,7 +406,7 @@ private fun RecentRoomRow(room: RecentRoomUi, labels: RecentRoomActionsUi, index
         ) {
             PlezySurface(
                 onClick = { actions.joinRecent(room.code) },
-                modifier = Modifier.weight(1f).heightIn(min = 56.dp).layoutProbe(probe),
+                modifier = Modifier.weight(1f).heightIn(min = 56.dp).control(focus, probe),
                 shape = shape,
                 color = PlezyColors.SurfaceHigh,
                 enabled = enabled,
@@ -401,7 +421,7 @@ private fun RecentRoomRow(room: RecentRoomUi, labels: RecentRoomActionsUi, index
                 }
             }
             if (room.joining) LoadingIndicator(Modifier.size(24.dp))
-            PlezyIconButton(PlezyIcons.MoreVert, labels.menuLabel, { menu = true }, Modifier.layoutProbe("$probe.menu"), style = IconButtonStyle.PLAIN, enabled = enabled)
+            PlezyIconButton(PlezyIcons.MoreVert, labels.menuLabel, { menu = true }, Modifier.control(focus, "$probe.menu"), style = IconButtonStyle.PLAIN, enabled = enabled)
         }
         ItemMenu(
             expanded = menu,
@@ -440,8 +460,8 @@ private fun RecentRoomRow(room: RecentRoomUi, labels: RecentRoomActionsUi, index
 
 /** The room, laid out by [WatchRoomContent]: its controls copy with the clipboard and say so in [toasts]. */
 @Composable
-private fun Room(room: WatchRoomUi, actions: WatchScreenActions, toasts: WatchToasts, wide: Boolean, first: FocusRequester) {
-    WatchRoomContent(room, rememberRoomActions(toasts, actions::execute), wide, qrSize(), firstFocus = first)
+private fun Room(room: WatchRoomUi, actions: WatchScreenActions, toasts: WatchToasts, wide: Boolean, focus: FocusMemory, first: FocusRequester) {
+    WatchRoomContent(room, rememberRoomActions(toasts, actions::execute), wide, qrSize(), focus, firstFocus = first)
 }
 
 /**

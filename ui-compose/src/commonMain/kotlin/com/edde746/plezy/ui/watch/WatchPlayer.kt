@@ -53,6 +53,7 @@ import com.edde746.plezy.ui.player.PanelShape
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import dev.edde746.focus.rememberFocusMemory
 
 /**
  * The session indicator in the player's top bar while this device is in a room: the people icon (sync arrows while
@@ -143,6 +144,7 @@ internal fun WatchSessionSheet(watch: PlayerWatchUi, initial: FocusRequester, on
     val room = watch.room
     val toasts = remember { WatchToasts() }
     val actions = rememberRoomActions(toasts) { onCommand(PlayerCommand.Watch(it)) }
+    val focus = rememberFocusMemory()
     Column(modifier) {
         Text(
             room.title,
@@ -158,8 +160,8 @@ internal fun WatchSessionSheet(watch: PlayerWatchUi, initial: FocusRequester, on
                 .layoutProbe("player.watch.panel", reportsFocus = false),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (room.media.title != null) OffsetControl(room.offset, actions)
-            WatchRoomContent(room, actions, wide = false, qrSize = 160.dp, firstFocus = initial, offset = false)
+            if (room.media.title != null) OffsetControl(room.offset, actions, focus)
+            WatchRoomContent(room, actions, wide = false, qrSize = 160.dp, focus, firstFocus = initial, offset = false)
         }
     }
     toasts.Host()
@@ -185,13 +187,14 @@ internal fun MismatchPrompt(watch: PlayerWatchUi, menuOpen: Boolean, onCommand: 
     if (mismatch == null || showing != key) return
     val toasts = remember { WatchToasts() }
     val actions = rememberRoomActions(toasts) { onCommand(PlayerCommand.Watch(it)) }
+    val focus = rememberFocusMemory()
     val play = remember { FocusRequester() }
     var choosing by remember(key) { mutableStateOf(false) }
     PlezySheet(onDismiss = { showing = null }, title = mismatch.title, initialFocus = play, probe = "watch.mismatch") {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = LocalPlezyDimens.current.focusReach),
         ) {
-            MismatchBlock(mismatch, actions, onChoose = { choosing = true }, showTitle = false, playFocus = play)
+            MismatchBlock(mismatch, actions, focus, onChoose = { choosing = true }, showTitle = false, playFocus = play)
         }
     }
     if (choosing) CopiesSheet(watch.room.media.copies, actions, onClose = { choosing = false })
