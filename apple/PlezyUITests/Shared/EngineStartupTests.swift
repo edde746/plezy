@@ -46,8 +46,7 @@ final class EngineStartupTests: PlezyUITestCase {
     /// a simulator) and on the Mac `ytdl` off.
     func testPlatformOutputOptions() {
         var fields = [
-            "vo-option=avfoundation", "avfoundation-composite-osd-option=no", "hwdec-codecs-option=all",
-            "hwdec-software-fallback-option=yes", "keep-open-option=yes",
+            "vo-option=avfoundation", "hwdec-codecs-option=all", "hwdec-software-fallback-option=yes", "keep-open-option=yes",
         ]
         #if targetEnvironment(simulator)
         fields.append("hwdec-option=no ")

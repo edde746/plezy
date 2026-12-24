@@ -33,35 +33,35 @@
       }
     },
     "apple": {
-      "commit": "a788e5899c3ca14189d3dadbc3377becc0d0b590",
-      "key": "673541d4ad49"
+      "commit": "d64e07dcfbe159ed5a04d88ecb7663c94e622aff",
+      "key": "f9aac14e07e5"
     },
     "linux": {
       "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-linux",
       "assets": {
         "aarch64": {
-          "asset": "libmpv-linux-6c334fd29b09-aarch64.tar.zst",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "992385ead480cc849f7b6fefbbe638a03568a5184ded2a581b4c3413f37daa2c"
+          "asset": "libmpv-linux-b54f0ab3944e-aarch64.tar.zst",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "249bfcc7ce0329baf3b0f786dc1575363d8bcc670e2cb92cce2f5345dfcb9d6c"
         },
         "x86_64": {
-          "asset": "libmpv-linux-6c334fd29b09-x86_64.tar.zst",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "e3fa9911126170f553d70f98aab4dd537d9cc82b4b3c67de59ab72482a1928c6"
+          "asset": "libmpv-linux-b54f0ab3944e-x86_64.tar.zst",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "8bd83b03f2aa811c0448bca1263afd66e2de2b8b7186d0d84258b8cb49dbfcfa"
         }
       },
-      "commit": "731c8d2ba727e5192ff12325e9e8d8505ccc2366",
-      "key": "6c334fd29b09",
+      "commit": "d64e07dcfbe159ed5a04d88ecb7663c94e622aff",
+      "key": "b54f0ab3944e",
       "symbols": {
         "aarch64": {
-          "asset": "libmpv-linux-6c334fd29b09-aarch64-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "e357045d81653d77c125877f99a3ee225c12d78a679c219e16fd1f42e5c9f0d0"
+          "asset": "libmpv-linux-b54f0ab3944e-aarch64-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "237e6f2b00a3c819805da401cde8d9c9c8c97789457dfb4480053c913a21da89"
         },
         "x86_64": {
-          "asset": "libmpv-linux-6c334fd29b09-x86_64-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "3a3745b3b8f394e2c2a15ea7ef4db15f4b557327edea015907c0789e0da4279f"
+          "asset": "libmpv-linux-b54f0ab3944e-x86_64-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "edbd700e03c1cc088664f78bf071146a5286627f09cfad23ccdb378fe17c1441"
         }
       }
     },
@@ -69,28 +69,28 @@
       "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-windows",
       "assets": {
         "aarch64": {
-          "asset": "libmpv-windows-873c45e45159-aarch64.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "6378e15361b4f7200b64337cdc9c4c1378b7cc23a1e1434ba0a8e4617bf2a45b"
+          "asset": "libmpv-windows-b19d26fc813c-aarch64.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "4d8c683ce033b69f69950df7359832957cfd5780b53cb626b04a111ceae13ff5"
         },
         "x86_64": {
-          "asset": "libmpv-windows-873c45e45159-x86_64.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "dd81a85d5252ef8be6c9257d7b7b3ad5c31fa856ffbfbd07fc04042ebe84cc31"
+          "asset": "libmpv-windows-b19d26fc813c-x86_64.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "3e793381622d0bd69d0c2a16a8cb0fbe2709457f89a636ce5590f0b2a9d0fae5"
         }
       },
-      "commit": "731c8d2ba727e5192ff12325e9e8d8505ccc2366",
-      "key": "873c45e45159",
+      "commit": "d64e07dcfbe159ed5a04d88ecb7663c94e622aff",
+      "key": "b19d26fc813c",
       "symbols": {
         "aarch64": {
-          "asset": "libmpv-windows-873c45e45159-aarch64-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "5e66884880a0449dc927a3fabc57a7c7f79a0e7e135b16157f347067d7962512"
+          "asset": "libmpv-windows-b19d26fc813c-aarch64-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "b3c6c115ae6d6a66d36f3622ca249a5fd4ad8be556fdaae69bad5872983a2dbf"
         },
         "x86_64": {
-          "asset": "libmpv-windows-873c45e45159-x86_64-symbols.zip",
-          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-4841a70f1a0d",
-          "checksum": "56b1568c0b81758bdb9f0eb592a36f7a325b2b170c07dc9046aa1e6a79a82611"
+          "asset": "libmpv-windows-b19d26fc813c-x86_64-symbols.zip",
+          "assetBase": "https://github.com/edde746/mpv-build/releases/download/binaries-2dc9bcb5918f",
+          "checksum": "c19d8d06bf99af243703f813dbe874628ca985157829dc7ea3851d840043e828"
         }
       }
     }
