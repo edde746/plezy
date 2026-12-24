@@ -399,7 +399,7 @@ private struct MediaMenuHost: ViewModifier {
             }
             .task { await model.observe() }
             #if os(tvOS)
-            .onChange(of: asking) { _, asking in dialog = asking ? .up : .going }
+            .onChange(of: asking) { _, asking in dialog = asking ? .up : DialogFocus.up ? .going : .left }
             .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { notification in
                 let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
                 let inMenu = FocusRestore.inSystemMenu(context?.nextFocusedItem)

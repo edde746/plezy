@@ -139,6 +139,8 @@ final class MediaMenuTests: PlezyUITestCase {
         XCTAssertTrue(entry.exists(within: 10), "Add to…'s \(kind)")
         activate(entry)
         let create = require("menu.picker.create", timeout: 20, "\(kind)'s Create new")
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", "Select \(kind)", "Select \(kind)")).firstMatch
+        XCTAssertTrue(title.exists(within: 5), "the list is Select \(kind)")
         #if os(tvOS)
         XCTAssertTrue(waitUntil(5) { self.entryHasFocus(create) }, "the list opens with focus on Create new")
         #endif
@@ -579,8 +581,9 @@ final class MediaMenuTests: PlezyUITestCase {
     /// holds, not by frames: a menu scrolling to the focused entry moves its frames between two reads.
     private func entryHasFocus(_ target: XCUIElement) -> Bool {
         if (try? target.snapshot())?.hasFocus == true { return true }
+        let id = target.identifier
         let cell = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        return cell.descendants(matching: .any).matching(identifier: target.identifier).firstMatch.exists
+        return !id.isEmpty && cell.descendants(matching: .any).matching(identifier: id).firstMatch.exists
     }
     #endif
 

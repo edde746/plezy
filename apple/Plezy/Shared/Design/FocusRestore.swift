@@ -150,12 +150,19 @@ enum DialogFocus {
 
     /// The dialog up, neither opening nor closing. Not one with a field, whose keyboard takes focus out of it.
     private static var shown: UIAlertController? {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        var top = windows.first(where: \.isKeyWindow)?.rootViewController
-        while let next = top?.presentedViewController { top = next }
-        guard let dialog = top as? UIAlertController, dialog.textFields?.isEmpty ?? true,
+        guard let dialog = stack.last as? UIAlertController, dialog.textFields?.isEmpty ?? true,
               !dialog.isBeingPresented, !dialog.isBeingDismissed else { return nil }
         return dialog
+    }
+
+    /// A dialog is up, opening, closing or under its field's keyboard.
+    static var up: Bool { stack.contains { $0 is UIAlertController } }
+
+    /// The key window's root and what is presented over it, bottom first.
+    private static var stack: [UIViewController] {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let root = windows.first(where: \.isKeyWindow)?.rootViewController else { return [] }
+        return Array(sequence(first: root, next: \.presentedViewController))
     }
 
     private static func holds(_ dialog: UIAlertController, _ item: any UIFocusItem) -> Bool {
