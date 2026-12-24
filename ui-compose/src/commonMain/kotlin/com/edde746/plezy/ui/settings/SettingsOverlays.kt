@@ -278,11 +278,12 @@ private fun HexField(hex: String, modifier: Modifier, onColor: (Hsv) -> Unit) {
 
 /**
  * Hue (0–360°), saturation and brightness (%), and with [opacity] opacity (%), for [hsv]: one group, a row each with
- * its name and value over Material's slider; each move calls [onChange]. Harness names:
+ * its name and value over Material's slider; each move calls [onChange]. [slider] goes on
+ * each slider, by the name its harness name ends in (its focus memory). Harness names:
  * `settings.hsv.<hue|saturation|brightness|opacity>`.
  */
 @Composable
-internal fun ColorSliders(hsv: Hsv, onChange: (Hsv) -> Unit, opacity: Boolean) {
+internal fun ColorSliders(hsv: Hsv, onChange: (Hsv) -> Unit, opacity: Boolean, slider: (String) -> Modifier = { Modifier }) {
     val rows = buildList {
         add(SliderLine(T.accessibility.hue, "${hsv.hue.toInt()}°", hsv.hue, 0f..360f, "hue") { onChange(hsv.copy(hue = it)) })
         add(SliderLine(T.accessibility.saturation, "${(hsv.saturation * 100).toInt()}%", hsv.saturation, 0f..1f, "saturation") { onChange(hsv.copy(saturation = it)) })
@@ -296,7 +297,7 @@ internal fun ColorSliders(hsv: Hsv, onChange: (Hsv) -> Unit, opacity: Boolean) {
                     Text(line.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Text(line.value, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.MutedContent)
                 }
-                PlezySlider(line.current, line.onChange, line.range, steps = 0, label = line.label, modifier = Modifier.layoutProbe("settings.hsv.${line.probe}"))
+                PlezySlider(line.current, line.onChange, line.range, steps = 0, label = line.label, modifier = slider(line.probe).layoutProbe("settings.hsv.${line.probe}"))
             }
         }
     }
