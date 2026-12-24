@@ -31,11 +31,8 @@ enum FocusRestore {
     /// Apple TV's sidebar holds focus the user put there (a move since launch): a screen's first focus would pull focus
     /// out of it mid-way. At launch, before any move, the system's own first focus there doesn't count.
     static var chromeHasFocus: Bool {
-        userMoves > 0 && focusInChrome
+        userMoves > 0 && inSidebar(focusedItem)
     }
-
-    /// Apple TV's sidebar holds focus, whoever put it there.
-    static var focusInChrome: Bool { inSidebar(focusedItem) }
 
     /// Something holds focus: nothing does for a moment as a cover goes.
     static var hasFocus: Bool { focusedItem != nil }

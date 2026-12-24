@@ -279,7 +279,7 @@ private struct SettingsRowsContent: View {
             if let row { model.lastFocused = row }
         }
         .task(id: state.loading) {
-            guard !state.loading, page != .hub || !FocusRestore.focusInChrome else { return }
+            guard !state.loading else { return }
             let target = model.lastFocused ?? groups.first?.rows.first?.id
             await FocusRestore.restore($focused, to: target, hold: 0.5, replacing: model.lastFocused != nil)
         }
