@@ -18,6 +18,7 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.cast.CastItem
 import com.edde746.plezy.presentation.cast.CastLinkStatus
 import dev.edde746.mpv.engine.AudioPlayer
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -121,6 +122,7 @@ class DevServersTest {
             sender.choose(tv.id)
             val pairing = sender.state.first { it.picker?.pairing != null }.picker!!.pairing!!
             assertTrue(pairing.code.length == 6 && pairing.code.all { it.isDigit() }, pairing.code)
+            sender.confirmPairing()
             sender.state.first { it.status == CastLinkStatus.CONNECTED }
 
             app.play(PlayRequest.Item(ServerId("machine-1"), "item-1", mediaIndex = 1, mediaSourceId = "src-2", strictMediaSelection = true))
@@ -138,6 +140,7 @@ class DevServersTest {
         session(DatabaseFactory.inMemory(), Secrets(), app = { it.devAppSession(launch, Platform) { why -> error(why) }.app }) { app ->
             val prompt = app.castReceiver.state.first { it.prompt != null }.prompt!!
             assertEquals("Demo Phone", prompt.senderName)
+            delay(1.seconds)
             app.castReceiver.approve()
             app.castReceiver.state.first { it.prompt == null }
         }

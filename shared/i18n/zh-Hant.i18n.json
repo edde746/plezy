@@ -1619,7 +1619,6 @@
     "serverUnavailable": "直播電視伺服器無法使用。",
     "serverNotConnected": "直播電視伺服器未連線。",
     "noPrograms": "沒有可用的節目資料",
-    "liveStreamFailed": "即時串流失敗",
     "unknownProgram": "未知節目",
     "unknownHub": "未知",
     "channelNumber": "頻道 ${number}",

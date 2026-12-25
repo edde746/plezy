@@ -15,6 +15,9 @@ interface LiveTvGuideTab {
     /** The rows to show ([displayed], in [groups]) and which of them are favourites (their [LiveTvChannel.scopeKey]). */
     fun setChannels(displayed: List<LiveTvChannel>, groups: List<LiveTvChannelGroup>, favoriteKeys: Set<String>)
 
+    /** Loads the window's airings and the recordings again, what shows staying meanwhile; the airings land when the job completes. */
+    fun reload(): Job
+
     /** Focuses [channel]'s row; a request made while the guide loads waits for the load. */
     fun jumpToChannel(channel: LiveTvChannel)
 

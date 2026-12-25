@@ -91,6 +91,12 @@ internal class WatchTogether(
     private var player: OpenPlayer? = null
     private var attached = false
 
+    /** The player opened a file while the connection was lost: whose it is in the room is settled once it is back. */
+    private var openedUnconnected = false
+
+    /** The file of the room this user's player closed while the connection was lost: a host's stops for everyone then. */
+    private var closedUnconnected: WatchCopy? = null
+
     /** Why the user is away from the player: the room stops waiting for them meanwhile. */
     private val away = mutableSetOf<WatchAway>()
     private val isAway: Boolean get() = away.isNotEmpty()
@@ -175,6 +181,8 @@ internal class WatchTogether(
         val next = newParty(relaysFor(relayBaseUrl.value), client, watchDisplayName(displayName()), resolver)
         party = next
         openedKey = null
+        openedUnconnected = false
+        closedUnconnected = null
         playBlocked = false
         // Relay epochs restart with each room: an old room's failed search says nothing about this one.
         searchFailedEpoch = null
@@ -243,7 +251,7 @@ internal class WatchTogether(
 
     private fun shareOpenPlayer() {
         val open = player ?: return
-        if (open.shareable) scope.launch { shareCopy(open.adapter, open.adapter.positionMs) }
+        if (open.shareable) scope.launch { shareCopy(open.adapter) }
     }
 
     private suspend fun rememberRoom(code: String) {
@@ -419,10 +427,11 @@ internal class WatchTogether(
      * The player opened [adapter]'s file. [shareable] is false for files the room can't get (a download of an offline
      * server). [roomLaunch] is true when the room asked for this file.
      *
-     * A host shares the file with the room. A guest's player follows the room when it opened the room's file or another
+     * A host shares the file with the room, again too when the room plays it already as another's choice; not when the
+     * user is only [returning] to it. A guest's player follows the room when it opened the room's file or another
      * version of it, and else sits out so the room doesn't wait for it.
      */
-    fun playerOpened(adapter: PlezyPlayerAdapter, shareable: Boolean, roomLaunch: Boolean) {
+    fun playerOpened(adapter: PlezyPlayerAdapter, shareable: Boolean, roomLaunch: Boolean, returning: Boolean = false) {
         val previous = player?.adapter
         if (previous != null && previous !== adapter) previous.release()
         player = OpenPlayer(adapter, shareable)
@@ -431,6 +440,7 @@ internal class WatchTogether(
         if (party == null || isAway) return publish()
         val copy = adapter.copy
         if (!isConnected) {
+            openedUnconnected = true
             party.attachPlayer(adapter, copy)
             attached = true
             return publish()
@@ -445,7 +455,8 @@ internal class WatchTogether(
                 party.attachPlayer(adapter, copy)
                 attached = true
                 val choice = partyState.choice
-                if (!(choice?.ref == copy && choice.id.isEmpty())) scope.launch { shareCopy(adapter, adapter.positionMs) }
+                val shared = choice?.ref == copy && (returning || choice.id.isEmpty())
+                if (!shared) scope.launch { shareCopy(adapter) }
             }
             return publish()
         }
@@ -502,11 +513,26 @@ internal class WatchTogether(
         attached = false
         playBlocked = false
         val party = party ?: return Job().apply { complete() }.also { publish() }
-        val choice = partyState.choice
-        if (!continuing && isConnected && isHost && choice?.ref == adapter.copy && choice.id.isEmpty()) guard { party.clearMedia() }
+        if (!continuing) if (isConnected) stopOwnMedia(adapter.copy) else closedUnconnected = adapter.copy
         val released = party.detachPlayer(adapter)
         publish()
         return released
+    }
+
+    /** Host: stops [copy], whose player closed, for everyone when it is what this user shared. */
+    private fun stopOwnMedia(copy: WatchCopy) {
+        val choice = partyState.choice
+        if (isHost && choice?.ref == copy && choice.id.isEmpty()) guard { party?.clearMedia() }
+    }
+
+    /** The connection to the room is back: what the player opened or closed meanwhile reaches the room. */
+    private fun reconnected() {
+        val opened = player.takeIf { openedUnconnected }
+        val closed = closedUnconnected.takeIf { player == null }
+        openedUnconnected = false
+        closedUnconnected = null
+        if (opened != null) playerOpened(opened.adapter, opened.shareable, roomLaunch = false, returning = true)
+        if (closed != null) stopOwnMedia(closed)
     }
 
     /**
@@ -525,7 +551,7 @@ internal class WatchTogether(
                 attached = false
             }
             open != null -> {
-                playerOpened(open.adapter, open.shareable, roomLaunch = false)
+                playerOpened(open.adapter, open.shareable, roomLaunch = false, returning = true)
                 openChoice()
             }
         }
@@ -541,11 +567,11 @@ internal class WatchTogether(
     }
 
     /**
-     * Host: shares the file [adapter] has open with the room, starting at [positionMs]. Waits up to [shareDurationWait]
+     * Host: shares the file [adapter] has open with the room, starting where it is by then. Waits up to [shareDurationWait]
      * for the player's length when the server has none. When the room can't get it, the room's media stops and the host
      * is told.
      */
-    suspend fun shareCopy(adapter: PlezyPlayerAdapter, positionMs: Long = 0): Boolean {
+    suspend fun shareCopy(adapter: PlezyPlayerAdapter): Boolean {
         val party = party
         val copy = adapter.copy
         if (party == null || !isHost || copy.item == null) return false
@@ -562,7 +588,7 @@ internal class WatchTogether(
         if (!current()) return false
         val media = result.media ?: return shareFailed(party, current)
         return try {
-            party.setMedia(media, copy, positionMs.coerceAtLeast(0))
+            party.setMedia(media, copy, adapter.positionMs.coerceAtLeast(0))
             true
         } catch (e: PartyException) {
             Log.w(TAG) { "setMedia refused: ${e.code} ${e.message}" }
@@ -600,6 +626,8 @@ internal class WatchTogether(
         if (hadRoomFile && previous.media != null && next.media == null && next.connection == Connection.CONNECTED && !next.isHost) {
             playerHooks?.exitPlayer?.invoke()
         }
+        publish()
+        if (previous.connection == Connection.RECONNECTING && next.connection == Connection.CONNECTED) reconnected()
         openChoice()
         publish()
     }

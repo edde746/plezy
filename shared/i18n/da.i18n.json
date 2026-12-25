@@ -1642,7 +1642,6 @@
     "serverUnavailable": "Live TV-serveren er ikke tilgængelig.",
     "serverNotConnected": "Live TV-serveren er ikke forbundet.",
     "noPrograms": "Ingen programdata tilgængelige",
-    "liveStreamFailed": "Livestream mislykkedes",
     "unknownProgram": "Ukendt program",
     "unknownHub": "Ukendt",
     "channelNumber": "Kanal ${number}",

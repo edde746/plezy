@@ -411,9 +411,11 @@ class LiveTvStoreTest {
         screen.store.perform(LiveTvAction.REFRESH)
         runCurrent()
         assertEquals(1, reloads)
+        assertEquals(0, screen.tabs.guide.reloads)
         reload.complete(Unit)
         runCurrent()
         assertFalse(busy(LiveTvAction.REFRESH))
+        assertEquals(1, screen.tabs.guide.reloads, "the airings too")
         assertEquals(LiveTvMessage(T.liveTv.guideReloadRequested), screen.state.message)
 
         screen.store.selectTab(LiveTvTab.RECORDINGS)
@@ -585,6 +587,37 @@ class LiveTvStoreTest {
         assertEquals(LiveTvBody.Tabs, screen.state.body)
         assertNull(screen.state.message)
         assertEquals(listOf("channel-server-b"), screen.state.channels.map { it.key })
+    }
+
+    @Test
+    fun aServerThatFailsInARefreshKeepsItsChannels() = runTest {
+        val a = ScreenLiveTv(serverId = "server-a", channelKeys = listOf("a1", "a2"))
+        val b = ScreenLiveTv(serverId = "server-b", channelKeys = listOf("b1"))
+        val screen = screen(a, b, favoritesOnly = false)
+        assertEquals(setOf("a1", "a2", "b1"), screen.state.channels.map { it.key }.toSet())
+
+        a.channelsFailure = IllegalStateException("offline")
+        b.channelKeys = listOf("b1", "b2")
+        screen.store.perform(LiveTvAction.REFRESH)
+        runCurrent()
+
+        assertEquals(setOf("a1", "a2", "b1", "b2"), screen.state.channels.map { it.key }.toSet())
+    }
+
+    @Test
+    fun aSearchWhoseProgramsCouldNotBeLoadedSaysSo() = runTest {
+        val liveTv = ScreenLiveTv()
+        liveTv.liveTv.schedule = { _, _ -> error("offline") }
+        val screen = screen(liveTv, favoritesOnly = false)
+
+        screen.store.openSearch()
+        screen.store.setSearchQuery("no such thing")
+        runCurrent()
+
+        val said = screen.state.search!!.noResults
+        assertTrue(said != null && said != T.liveTv.searchNoResults("no such thing"), "$said")
+        screen.store.setSearchQuery("?")
+        assertEquals(T.liveTv.searchNoResults("?"), screen.state.search!!.noResults)
     }
 
     @Test

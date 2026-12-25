@@ -3,6 +3,8 @@
 package com.edde746.plezy.livetv.playback
 
 import com.edde746.plezy.backend.FakeMediaBackend
+import com.edde746.plezy.backend.MediaServerHttpErrorType
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.input.VideoClickAction
 import com.edde746.plezy.livetv.CaptureBuffer
@@ -163,6 +165,7 @@ class LivePlayerSessionTest {
         }
         rig.session
         fun titles() = rig.session.info.value.let { it.title to it.subtitle }
+        assertTrue("fetchSchedule(ch-1)" in rig.liveTv.calls, "asked for this channel alone")
         assertEquals("Morning News" to "Channel 5", titles())
 
         rig.advance(119.seconds)
@@ -376,17 +379,105 @@ class LivePlayerSessionTest {
         assertEquals("Channel 5", rig.session.info.value.title, "it failed: back to the channel playing")
     }
 
+    /** The server refuses the channel even with the old one's tuner back: the old one is tuned again. */
     @Test
     fun aFailedZapSaysSoAndKeepsTheChannel() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val back = rig.fake("ch-1-again")
+        rig.liveTv.start = { key, _, _ -> if (key == "ch-1") back else null }
+        rig.session.playNextEpisode()
+        runCurrent()
+        val info = rig.session.info.value
+        assertEquals("Could not start the live channel", info.notice?.text)
+        assertEquals("Channel 5", info.title)
+        assertNull(info.failure)
+        assertFalse(info.resolving)
+        assertEquals("https://live.example/ch-1-again", rig.engine.loads.last().url)
+        rig.advance(3.seconds)
+        assertEquals(listOf(LiveTimelineState.PLAYING), back.states, "its heartbeats go on")
+    }
+
+    @Test
+    fun aZapOnAServerWithOneTunerGivesItBackFirst() = runTest {
+        for (refusal in listOf(null, IllegalStateException("no tuner free"))) {
+            val rig = Rig(this)
+            rig.session
+            val old = rig.sessions.getValue("ch-1")
+            val new = rig.fake("ch-2")
+            rig.liveTv.start = { _, _, _ -> if (LiveTimelineState.STOPPED in old.states) new else refusal?.let { throw it } }
+            rig.session.playNextEpisode()
+            runCurrent()
+            val info = rig.session.info.value
+            assertEquals("Channel 6", info.title)
+            assertNull(info.notice)
+            assertFalse(info.resolving)
+            assertEquals(1, rig.engine.stops, "the engine lets go of the old stream too")
+            assertEquals(listOf(LiveTimelineState.STOPPED), old.states)
+            assertEquals("https://live.example/ch-2", rig.engine.loads.last().url)
+            rig.advance(3.seconds)
+            assertEquals(listOf(LiveTimelineState.PLAYING), new.states)
+            rig.session.close()
+        }
+    }
+
+    @Test
+    fun aZapToAChannelWithoutAStreamSaysSo() = runTest {
+        val rig = Rig(this)
+        rig.session
+        rig.sessions["ch-2"] = rig.fake("ch-2").apply { url = { _, _ -> null } }
+        rig.session.playNextEpisode()
+        runCurrent()
+        val info = rig.session.info.value
+        assertEquals("Could not start the live channel", info.notice?.text)
+        assertEquals("Channel 5", info.title)
+        assertFalse(info.resolving)
+    }
+
+    @Test
+    fun aZapThatTheServerDoesntAnswerKeepsTheOldStream() = runTest {
+        val rig = Rig(this)
+        rig.session
+        rig.liveTv.start = { _, _, _ -> throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_TIMEOUT) }
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertEquals("Channel 5", rig.session.info.value.title)
+        assertEquals(0, rig.engine.stops)
+        assertEquals(1, rig.engine.loads.size)
+    }
+
+    @Test
+    fun neitherChannelTuningAfterAZapSaysTheStreamWasInterruptedAndRetryTunesAgain() = runTest {
         val rig = Rig(this)
         rig.session
         rig.liveTv.start = { _, _, _ -> null }
         rig.session.playNextEpisode()
         runCurrent()
-        val info = rig.session.info.value
-        assertEquals("Could not start the live channel", rig.session.info.value.notice?.text)
-        assertEquals("Channel 5", info.title)
-        assertEquals(1, rig.engine.loads.size)
+        assertEquals("The live stream was interrupted. Press play to retry.", assertIs<PlaybackFailure.Server>(rig.session.info.value.failure).message)
+        assertFalse(rig.session.info.value.resolving)
+
+        rig.liveTv.start = { key, _, _ -> rig.fake("$key-again") }
+        rig.session.retry()
+        runCurrent()
+        assertNull(rig.session.info.value.failure)
+        assertEquals("https://live.example/ch-1-again", rig.engine.loads.last().url)
+    }
+
+    @Test
+    fun aFailedZapAwayFromAChannelBeingRecoveredRecoversIt() = runTest {
+        val rig = Rig(this)
+        rig.session
+        val old = rig.sessions.getValue("ch-1").apply { recovered = { _, _ -> CompletableDeferred<LiveTvPlaybackSession?>().await() } }
+        rig.sessions["ch-2"] = rig.fake("ch-2").apply { url = { _, _ -> throw IllegalStateException("decision refused") } }
+        rig.engine.fail("connection reset")
+        runCurrent()
+        old.recovered = { _, _ -> old }
+        rig.session.playNextEpisode()
+        runCurrent()
+        assertEquals(2, old.recoveries.size)
+        assertEquals("https://live.example/ch-1", rig.engine.loads.last().url)
+        assertEquals(2, rig.engine.loads.size)
+        assertNull(rig.session.info.value.failure)
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.edde746.plezy.livetv
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LiveTvServerEntry
+import com.edde746.plezy.servers.MultiServerState
 import com.edde746.plezy.servers.MultiServerStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -49,19 +50,22 @@ data class LiveLink(
 
     /**
      * The launch this link asks for. The Live TV sources are [servers]' (only [serverId]'s when set); with none and the
-     * app online, it waits up to [serverWait] for a server (that one) to connect and checks Live TV again. It loads the
+     * app online, it waits up to [serverWait] for one, or until the profile's servers (that one) all answered without. It loads the
      * channels of every source (a failing source is skipped) and picks [channel] among them ([selectChannel]). Fails
      * with "No Live TV" or "Channel not found".
      */
     suspend fun resolve(servers: MultiServerStore, isOffline: Boolean, serverWait: Duration = SERVER_WAIT): LiveTvLaunchResult {
-        fun sources(): List<LiveTvServerEntry> = servers.state.value.liveTvServers.filter { serverId == null || it.serverId == serverId }
+        fun sources(state: MultiServerState = servers.state.value): List<LiveTvServerEntry> =
+            state.liveTvServers.filter { serverId == null || it.serverId == serverId }
         var found = sources()
         if (found.isEmpty() && !isOffline) {
-            // Live TV is known once a server has connected and been checked: right after a start that may be running.
+            // Right after a start the servers may still be connecting, or be asked whether they have Live TV.
             withTimeoutOrNull(serverWait) {
-                servers.state.first { if (serverId == null) it.hasConnectedServers else it.isServerOnline(serverId) }
+                servers.state.first { state ->
+                    val wanted = state.expectedServerIds.filter { serverId == null || it == serverId }
+                    sources(state).isNotEmpty() || wanted.isNotEmpty() && wanted.all(state::isServerOnline) && state.liveTvChecked
+                }
             }
-            servers.checkLiveTvAvailability()
             found = sources()
         }
         if (found.isEmpty()) {

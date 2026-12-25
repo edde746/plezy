@@ -69,7 +69,7 @@ data class ScheduleRow(
 )
 
 /**
- * The show schedule screen's state: the airings of [showTitle] on [serverId] from an hour ago to 48 hours ahead (the
+ * The show schedule screen's state: the airings of [showTitle] on [serverId] from now to 48 hours ahead (the
  * episodes of the show, or airings titled as it when they have no show), by start. Tapping an airing on now with a
  * known channel tunes it ([play]); any other opens its details. "Record show" shows when the server records and an
  * airing has a guid; it records the first such airing (its template offers the series rule too). The channels the
@@ -193,7 +193,7 @@ class ShowScheduleStore(
         }
         val at = now()
         programs = try {
-            client.liveTv.fetchSchedule(at - 1.hours, at + 48.hours)
+            client.liveTv.fetchSchedule(at, at + 48.hours)
                 .filter { it.grandparentTitle == showTitle || (it.grandparentTitle == null && it.title == showTitle) }
                 .sortedBy { it.beginsAt ?: 0 }
         } catch (e: CancellationException) {

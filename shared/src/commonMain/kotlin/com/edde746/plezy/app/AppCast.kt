@@ -24,6 +24,9 @@ import com.edde746.plezy.livetv.liveTvServerEntries
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
 import dev.edde746.mpv.engine.TrackKind
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flowOf
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -72,11 +75,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -85,6 +85,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -115,6 +116,8 @@ internal class AppCast(
 
     private val playback = Playback()
 
+    private val marks = CastMarks(scope, { servers.manager.client(it) }) { servers.profiles.active.value?.id?.let(graph.trackers.profileWatchMarks::forProfile) }
+
     val sender = CastSender(
         parentScope = scope,
         me = ::me,
@@ -122,6 +125,7 @@ internal class AppCast(
         discovery = platform.castDiscovery,
         connect = { host, port -> connectCast(selector, scope, host, port) },
         source = Source(),
+        foreground = graph.foreground,
     )
 
     /** The senders this device lets cast without asking: Settings lists them. */
@@ -289,16 +293,11 @@ internal class AppCast(
         private var musicRevision: Int? = null
         private var follow: Job? = null
 
-        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String) {
-            follow?.cancel()
-            video = null
-            musicRevision = null
-            mutableState.value = null
+        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?) {
             loading = true
             try {
                 when (item) {
                     is CastItem.Video -> {
-                        setMusicServer(null)
                         val request = PlayRequest.Item(
                             server.serverId,
                             item.itemId,
@@ -308,19 +307,27 @@ internal class AppCast(
                             startPosition = item.startMs?.milliseconds,
                         )
                         playbacks.play(request, server, bySender = true)
-                        followVideo(request, senderName)
+                        followVideo(request, senderName, load)
                     }
                     is CastItem.Live -> {
-                        setMusicServer(null)
                         val request = liveRequest(item, server)
                         playbacks.play(request, bySender = true)
-                        followVideo(request, senderName)
+                        followVideo(request, senderName, load)
                     }
-                    is CastItem.Music -> playMusic(item, server, senderName)
+                    is CastItem.Music -> playMusic(item, server, senderName, load)
                 }
             } finally {
                 loading = false
             }
+        }
+
+        /** Lets go of what the cast before plays: from here on the new one does. */
+        private fun replace() {
+            follow?.cancel()
+            video = null
+            musicRevision = null
+            setMusicServer(null)
+            mutableState.value = null
         }
 
         private suspend fun liveRequest(item: CastItem.Live, server: MediaBackend): PlayRequest.Live {
@@ -349,24 +356,30 @@ internal class AppCast(
          * Waits for [request]'s player to open and start, then follows it until it's no longer the
          * player. A play that doesn't open in time opens nothing: the sender is told it failed.
          */
-        private suspend fun followVideo(request: PlayRequest, senderName: String) {
-            val active = withTimeoutOrNull(OPEN_TIMEOUT) { playbacks.active.first { it?.request === request } } ?: run {
+        private suspend fun followVideo(request: PlayRequest, senderName: String, load: String?) {
+            val active = try {
+                val opened = withTimeoutOrNull(OPEN_TIMEOUT) { playbacks.active.first { it?.request === request } }
+                    ?: throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The player didn't open")
+                replace()
+                val started = withTimeoutOrNull(START_TIMEOUT) {
+                    combine(playbacks.active, opened.store.state) { now, ui -> if (now !== opened) null else ui.status }
+                        .first { it == null || it == PlaybackStatus.PLAYING || it == PlaybackStatus.PAUSED || it == PlaybackStatus.FAILED || it == PlaybackStatus.ENDED }
+                }
+                if (started != PlaybackStatus.PLAYING && started != PlaybackStatus.PAUSED) {
+                    throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The video didn't start: $started")
+                }
+                opened
+            } catch (e: Exception) {
+                // Failed, or a later cast took over: its player goes, opened or not.
                 playbacks.cancelOpening(request)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The player didn't open")
-            }
-            val started = withTimeoutOrNull(START_TIMEOUT) {
-                combine(playbacks.active, active.store.state) { now, ui -> if (now !== active) null else ui.status }
-                    .first { it == null || it == PlaybackStatus.PLAYING || it == PlaybackStatus.PAUSED || it == PlaybackStatus.FAILED || it == PlaybackStatus.ENDED }
-            }
-            if (started != PlaybackStatus.PLAYING && started != PlaybackStatus.PAUSED) {
-                if (playbacks.active.value === active) navigator.pop(Route.Player)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The video didn't start: $started")
+                if (playbacks.active.value?.request === request) navigator.pop(Route.Player)
+                throw e
             }
             video = active
-            mutableState.value = videoState(active, active.store.state.value, active.store.timeline.value, senderName)
+            mutableState.value = videoState(active, active.store.state.value, active.store.timeline.value, senderName, load)
             follow = scope.launch {
                 combine(playbacks.active, active.store.state, active.store.timeline) { now, ui, timeline ->
-                    if (now !== active || ui.status == PlaybackStatus.ENDED) null else videoState(active, ui, timeline, senderName)
+                    if (now !== active || ui.status == PlaybackStatus.ENDED) null else videoState(active, ui, timeline, senderName, load)
                 }.collect { now ->
                     mutableState.value = now
                     if (now == null) {
@@ -377,7 +390,7 @@ internal class AppCast(
             }
         }
 
-        private fun videoState(active: ActivePlayback, ui: PlayerUiState, timeline: TimelineState, senderName: String): CastState {
+        private fun videoState(active: ActivePlayback, ui: PlayerUiState, timeline: TimelineState, senderName: String, load: String?): CastState {
             val item = when (val session = active.session) {
                 is PlaybackSession -> session.opened.value?.item
                 is LivePlayerSession -> session.playing.item
@@ -391,6 +404,7 @@ internal class AppCast(
                 subtitle = ui.subtitle,
                 serverId = item?.serverId,
                 thumb = item?.castThumb,
+                itemId = item?.id,
                 paused = ui.paused,
                 buffering = ui.status.isLoading,
                 positionMs = (timeline.positionSeconds * 1000).toLong(),
@@ -407,14 +421,14 @@ internal class AppCast(
                 hasNext = ui.episodes?.next == true,
                 volume = ui.volume.percent,
                 from = senderName,
+                load = load,
             )
         }
 
-        private suspend fun playMusic(item: CastItem.Music, server: MediaBackend, senderName: String) {
+        private suspend fun playMusic(item: CastItem.Music, server: MediaBackend, senderName: String, load: String?) {
             val fetched = try {
-                coroutineScope {
-                    item.trackIds.chunked(MUSIC_FETCHES).flatMap { chunk -> chunk.map { id -> async { server.fetchItem(id) } }.awaitAll() }
-                }
+                val found = item.trackIds.distinct().chunked(TRACKS_PER_REQUEST).flatMap { server.fetchItems(it) }.associateBy { it.id }
+                item.trackIds.map { found[it] }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -424,23 +438,33 @@ internal class AppCast(
             if (tracks.isEmpty()) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "No track to play")
             // The start's place among the tracks that loaded.
             val start = fetched.getOrNull(item.startIndex)?.let { fetched.subList(0, item.startIndex).count { it != null } }
+            replace()
             setMusicServer(server)
-            music.playFromList(
-                tracks,
-                start,
-                MusicPlayContext(item.title, item.context),
-                item.shuffle,
-                initialPosition = item.startMs?.milliseconds,
-            )
-            val revision = music.queueSessionRevision
-            if (music.state.value.currentTrack == null) {
+            // The queue is this cast's from the call on, until something else plays here.
+            var revision = music.queueSessionRevision
+            fun ours() = music.queueSessionRevision == revision
+            try {
+                coroutineScope {
+                    val starting = async(start = CoroutineStart.UNDISPATCHED) {
+                        music.playFromList(
+                            tracks,
+                            start,
+                            MusicPlayContext(item.title, item.context),
+                            item.shuffle,
+                            initialPosition = item.startMs?.milliseconds,
+                        )
+                    }
+                    revision = music.queueSessionRevision
+                    starting.await()
+                }
+                if (!ours() || music.state.value.currentTrack == null || music.state.value.status == MusicPlaybackStatus.ERROR) {
+                    throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
+                }
+            } catch (e: Exception) {
+                // Failed, or a later cast took over: its queue goes.
+                if (ours()) withContext(NonCancellable) { music.stop() }
                 setMusicServer(null)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
-            }
-            if (music.state.value.status == MusicPlaybackStatus.ERROR) {
-                music.stop()
-                setMusicServer(null)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
+                throw e
             }
             musicRevision = revision
             fun now(state: com.edde746.plezy.music.MusicState, position: kotlin.time.Duration): CastState? {
@@ -461,6 +485,7 @@ internal class AppCast(
                     hasNext = state.canGoNext,
                     volume = state.volume.toInt(),
                     from = senderName,
+                    load = load,
                 )
             }
             mutableState.value = now(music.state.value, music.position.value)
@@ -579,6 +604,10 @@ internal class AppCast(
             }
         }
 
+        override fun castBegins(serverId: String, load: String) = marks.castBegins(ServerId(serverId), load)
+
+        override fun onCast(state: CastState?) = marks.onCast(state)
+
         override fun artworkUrl(serverId: String, thumb: String): String? =
             sizedImageUrl(servers.manager.client(ServerId(serverId)), thumb, ImageKind.POSTER, ARTWORK).ifEmpty { null }
     }
@@ -591,7 +620,7 @@ internal class AppCast(
         const val SOURCE = "source:"
         const val TRACK = "track:"
         const val OFF = "off"
-        const val MUSIC_FETCHES = 8
+        const val TRACKS_PER_REQUEST = 100
         val OPEN_TIMEOUT = 15.seconds
         val START_TIMEOUT = 60.seconds
         val ARTWORK = PixelSize(240, 360)

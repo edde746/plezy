@@ -25,7 +25,7 @@ class CastPairingTest {
             receiverHandshake(receiverEnd, TV, { null }, { _, code -> receiverCode.complete(code); false }, {}, backgroundScope)
         }
         val sender = async {
-            runCatching { senderHandshake(senderEnd, PHONE, TV.id, { null }, true, { _, code -> senderCodes += code }, {}, {}, backgroundScope) }
+            runCatching { senderHandshake(senderEnd, PHONE, TV.id, { null }, true, { _, code -> senderCodes += code }, {}, backgroundScope) }
         }
 
         // The receiver's hello goes on unchanged; the device in the middle pairs with the receiver as the phone.
@@ -78,7 +78,7 @@ class CastPairingTest {
         fromSender.send(text(Handshake.Hello(CAST_PROTOCOL_VERSION - 1, TV, Base64.encode(CastCrypto.nonce()))))
 
         val failure = assertFailsWith<CastHandshakeException> {
-            senderHandshake(senderEnd, PHONE, TV.id, { null }, true, { _, _ -> }, {}, {}, backgroundScope)
+            senderHandshake(senderEnd, PHONE, TV.id, { null }, true, { _, _ -> }, {}, backgroundScope)
         }
         assertEquals(CastHandshakeException.Reason.INCOMPATIBLE, failure.reason)
     }

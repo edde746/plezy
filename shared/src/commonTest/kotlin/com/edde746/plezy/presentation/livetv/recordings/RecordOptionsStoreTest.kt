@@ -112,7 +112,7 @@ class RecordOptionsStoreTest {
         store.setText("PostPaddingSeconds", "180")
         store.setText("PrePaddingSeconds", "")
 
-        assertEquals(listOf("60", "180"), store.state.value.settings.map { (it as RecordSettingRow.Field).text })
+        assertEquals(listOf("", "180"), store.state.value.settings.map { (it as RecordSettingRow.Field).text })
         assertEquals(RecordOutcome.UPDATED, saved(store, h))
         assertEquals(mapOf("rule-1" to mapOf<String, Any?>("PostPaddingSeconds" to 180)), h.updated)
     }

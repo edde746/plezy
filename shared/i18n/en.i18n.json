@@ -8,7 +8,7 @@
       "database": "Opening the database…",
       "migration": "Updating the database…"
     },
-    "localNetworkUsage": "Plezy connects to your media servers on your local network."
+    "localNetworkUsage": "Plezy connects to your media servers and cast devices on your local network."
   },
   "appIcon": {
     "title": "App icon",
@@ -1642,7 +1642,6 @@
     "serverUnavailable": "Live TV server is not available.",
     "serverNotConnected": "Live TV server is not connected.",
     "noPrograms": "No program data available",
-    "liveStreamFailed": "Live stream failed",
     "unknownProgram": "Unknown Program",
     "unknownHub": "Unknown",
     "channelNumber": "Channel ${number}",

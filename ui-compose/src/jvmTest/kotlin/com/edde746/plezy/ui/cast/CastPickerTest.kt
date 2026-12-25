@@ -91,7 +91,7 @@ class CastPickerTest {
     }
 
     @Test
-    fun `pairing shows the code with Cancel focused and Cancel closes the picker`() = runComposeUiTest {
+    fun `pairing shows the code with Cancel focused beside Continue and Cancel closes the picker`() = runComposeUiTest {
         val pairing = CastPairingCode("Living Room TV", "4821", T.cast.pairing.senderTitle(name = "Living Room TV"), T.cast.pairing.senderMessage(name = "Living Room TV"))
         setContent { CastFrame(FormFactor.TV) { CastPicker(picker(devices = listOf(row(livingRoom, connecting = true)), pairing = pairing), sent.intents) } }
         onNodeWithText("Confirm on Living Room TV").assertExists()
@@ -101,6 +101,11 @@ class CastPickerTest {
         onNodeWithText(T.common.cancel).assertIsFocused()
         onRoot().performKeyInput { pressKey(Key.Enter) }
         runOnIdle { assertEquals(listOf("closePicker"), sent.sent) }
+        onRoot().performKeyInput {
+            pressKey(Key.DirectionRight)
+            pressKey(Key.Enter)
+        }
+        runOnIdle { assertEquals(listOf("closePicker", "confirmPairing"), sent.sent) }
     }
 
     @Test

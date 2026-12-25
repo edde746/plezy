@@ -144,18 +144,18 @@ class GuideStoreTest {
 
         h.serverA.complete(2, "Current A")
         runCurrent()
-        assertEquals(2, h.serverB.requests.size)
-        assertEquals(newer.from, h.serverB.requests[1].from)
-        assertEquals(newer.to, h.serverB.requests[1].to)
+        assertEquals(3, h.serverB.requests.size)
+        assertEquals(newer.from, h.serverB.requests[2].from)
+        assertEquals(newer.to, h.serverB.requests[2].to)
 
-        h.serverB.complete(1, "Current B")
+        h.serverB.complete(2, "Current B")
         runCurrent()
         assertEquals(listOf("Current A"), h.titles("A"))
         assertEquals(listOf("Current B"), h.titles("B"))
 
         h.serverA.complete(1, "Obsolete A")
         runCurrent()
-        assertEquals(2, h.serverB.requests.size)
+        assertEquals(3, h.serverB.requests.size)
         assertEquals(listOf("Current A"), h.titles("A"))
         assertEquals(listOf("Current B"), h.titles("B"))
     }

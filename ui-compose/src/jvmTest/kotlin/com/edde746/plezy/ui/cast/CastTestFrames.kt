@@ -62,6 +62,7 @@ internal class SentIntents {
         choose = { sent += "choose $it" },
         chooseThisDevice = { sent += "chooseThisDevice" },
         closePicker = { sent += "closePicker" },
+        confirmPairing = { sent += "confirmPairing" },
         openControls = { sent += "openControls" },
         closeControls = { sent += "closeControls" },
         togglePause = { sent += "togglePause" },

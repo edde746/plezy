@@ -1619,7 +1619,6 @@
     "serverUnavailable": "直播电视服务器不可用。",
     "serverNotConnected": "直播电视服务器未连接。",
     "noPrograms": "没有可用的节目数据",
-    "liveStreamFailed": "直播流失败",
     "unknownProgram": "未知节目",
     "unknownHub": "未知",
     "channelNumber": "频道 ${number}",

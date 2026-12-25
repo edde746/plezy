@@ -531,6 +531,8 @@ class PlexClient internal constructor(
 
     override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = onRequests { fetchItemImpl(id, cached) }
 
+    override suspend fun fetchItems(ids: List<String>): List<MediaItem> = onRequests { fetchItemsImpl(ids) }
+
     override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = onRequests { fetchItemWithOnDeckImpl(id) }
 
     override suspend fun fetchExtras(id: String): List<MediaItem> = onRequests { fetchExtrasImpl(id) }

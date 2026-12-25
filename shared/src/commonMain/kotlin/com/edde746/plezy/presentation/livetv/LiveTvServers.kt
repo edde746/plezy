@@ -9,6 +9,10 @@ import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.LiveTvServerEntry
 import com.edde746.plezy.servers.MultiServerStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /** The Live TV sources the screens load from: one [entries] row per DVR (Plex) or server (Jellyfin, Emby). */
 interface LiveTvServers {
@@ -27,18 +31,15 @@ fun MultiServerStore.liveTvServers(): LiveTvServers = object : LiveTvServers {
 
 /**
  * Runs [body] for each entry with a client, in order. [dedupeByServerId] visits a server once (its first entry); per-DVR
- * loads pass false. [isCurrent] is checked before each entry, so a superseded load stops. A failing [body] goes to
- * [onError] and the next entry runs; without [onError] it propagates.
+ * loads pass false. A failing [body] goes to [onError] and the next entry runs; without [onError] it propagates.
  */
 suspend fun LiveTvServers.forEachLiveTvServer(
     dedupeByServerId: Boolean = true,
-    isCurrent: (() -> Boolean)? = null,
     onError: ((client: MediaBackend, entry: LiveTvServerEntry, error: Exception) -> Unit)? = null,
     body: suspend (client: MediaBackend, entry: LiveTvServerEntry) -> Unit,
 ) {
     val seen = HashSet<ServerId>()
     for (entry in entries) {
-        if (isCurrent?.invoke() == false) return
         if (dedupeByServerId && !seen.add(entry.serverId)) continue
         val client = client(entry.serverId) ?: continue
         try {
@@ -50,6 +51,31 @@ suspend fun LiveTvServers.forEachLiveTvServer(
             onError(client, entry, e)
         }
     }
+}
+
+/**
+ * [load]'s answer for each entry with a client, in the entries' order: they are all asked at once, so a slow server holds
+ * up none of the others. [dedupeByServerId] as [forEachLiveTvServer]'s. A failing [load] goes to [onError] and is left out.
+ */
+suspend fun <T : Any> LiveTvServers.loadFromEachLiveTvServer(
+    dedupeByServerId: Boolean = true,
+    onError: (client: MediaBackend, entry: LiveTvServerEntry, error: Exception) -> Unit,
+    load: suspend (client: MediaBackend, entry: LiveTvServerEntry) -> T,
+): List<T> = coroutineScope {
+    val asked = if (dedupeByServerId) entries.distinctBy { it.serverId } else entries
+    asked.mapNotNull { entry ->
+        val client = client(entry.serverId) ?: return@mapNotNull null
+        async(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                load(client, entry)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError(client, entry, e)
+                null
+            }
+        }
+    }.awaitAll().filterNotNull()
 }
 
 /**

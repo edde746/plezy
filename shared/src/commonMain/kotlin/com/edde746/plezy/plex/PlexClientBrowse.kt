@@ -336,6 +336,15 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
 /** The item, with chapters, markers and streams; a 404 is no item. With [cached] the cache answers after a transient failure. */
 internal suspend fun PlexClient.fetchItemImpl(id: String, cached: Boolean = true): MediaItem? = lookupItem(id, includeOnDeck = false, cached).item
 
+/** Items from one `/library/metadata/{id,id,…}` read; a 404 means none of them is there. */
+internal suspend fun PlexClient.fetchItemsImpl(ids: List<String>): List<MediaItem> = try {
+    val path = "/library/metadata/" + ids.joinToString(",") { plexPathSegment(it) }
+    metadataItems(getWithFailover(path, plexPaginationParams(0, ids.size) + ("includeStreams" to 1), captureRequestContext().headers))
+} catch (e: MediaServerHttpException) {
+    if (e.statusCode != 404) throw e
+    emptyList()
+}
+
 /** [fetchItemImpl] plus the show's on-deck episode, from one request; a cached answer carries no on-deck episode. */
 internal suspend fun PlexClient.fetchItemWithOnDeckImpl(id: String): ItemWithOnDeck = lookupItem(id, includeOnDeck = true)
 

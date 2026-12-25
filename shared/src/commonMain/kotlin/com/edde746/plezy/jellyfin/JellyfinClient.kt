@@ -235,6 +235,7 @@ class JellyfinClient(
 
     // Items.
     override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = core.onRequests { browse.fetchItem(id, cached) }
+    override suspend fun fetchItems(ids: List<String>): List<MediaItem> = core.onRequests { browse.fetchItems(ids) }
     override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck {
         val ready = onItemReady?.calledOn(callerContext())
         return core.onRequests { browse.fetchItemWithOnDeck(id, ready) }

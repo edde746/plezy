@@ -104,6 +104,9 @@ class RecordOptionsStore(
     private val isEdit = mode is RecordOptionsMode.Edit
     private var entry: MediaSubscription = entries.firstOrNull { it.selected == true } ?: entries.first()
     private val dirtyPrefs = LinkedHashMap<String, Any?>()
+
+    /** The numeric fields as typed while that is no number (emptied, a lone minus): the setting keeps its baseline. */
+    private val unfinished = HashMap<String, String>()
     private var libraries: List<MediaLibrary> = emptyList()
     private var savedSections: Map<Int, Int> = emptyMap()
     private var selectedSectionId: Int? = null
@@ -123,6 +126,7 @@ class RecordOptionsStore(
         if (next === entry || saving) return
         entry = next
         dirtyPrefs.clear()
+        unfinished.clear()
         selectedSectionId = null
         publish()
     }
@@ -137,12 +141,14 @@ class RecordOptionsStore(
 
     fun setChoice(id: String, value: String) = setPref(id, value)
 
-    /** A text field's new [text]: a number for numeric settings (empty restores the baseline), else the text itself. */
+    /** A text field's new [text]: a number for numeric settings (empty saves the baseline), else the text itself. */
     fun setText(id: String, text: String) {
         val setting = setting(id) ?: return
         if (setting.type == "int") {
             if (!NUMERIC_INPUT.matches(text)) return
-            setPref(id, text.toIntOrNull())
+            val number = text.toIntOrNull()
+            if (number == null) unfinished[id] = text else unfinished -= id
+            setPref(id, number)
         } else {
             setPref(id, text)
         }
@@ -305,7 +311,7 @@ class RecordOptionsStore(
                     options = options.map { RecordChoiceOption(it.value, it.label, it.value == text) },
                 )
             }
-            else -> RecordSettingRow.Field(setting.id, label, setting.summary, value?.toString().orEmpty(), numeric = setting.type == "int")
+            else -> RecordSettingRow.Field(setting.id, label, setting.summary, unfinished[setting.id] ?: value?.toString().orEmpty(), numeric = setting.type == "int")
         }
     }
 

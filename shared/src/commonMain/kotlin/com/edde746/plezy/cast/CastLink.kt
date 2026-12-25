@@ -20,6 +20,9 @@ internal interface FrameTransport {
     /** Queues [frame]; false once the connection is closing. */
     fun send(frame: Frame): Boolean
 
+    /** Takes frames past the handshake's size from now on: the other end proved who it is. */
+    fun allowLargeFrames() = Unit
+
     /** Closes the connection after the frames already queued. */
     fun close()
 
