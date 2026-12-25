@@ -2527,7 +2527,7 @@
     "quickConnectPollRejected": "Quick Connect polling was rejected by the server",
     "serverTimedOut": "The server did not respond in time",
     "untrustedCertificate": "${url} has a certificate this device doesn't trust. Fix the certificate, or type http:// at the start of the address to connect without encryption.",
-    "onlyUnencrypted": "This server answers only without encryption at ${url}. Continue to use that address.",
+    "onlyUnencrypted": "This server answers only without encryption, at ${url}. Try again to use that address.",
     "responseNotJson": "The server response was not valid JSON",
     "responseMissingIdentity": "The response is missing an ID or server name — is this a ${product} server?",
     "probeFailed": "Could not reach the server: ${error}",
