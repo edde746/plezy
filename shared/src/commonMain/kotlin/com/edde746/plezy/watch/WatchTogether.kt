@@ -251,7 +251,7 @@ internal class WatchTogether(
 
     private fun shareOpenPlayer() {
         val open = player ?: return
-        if (open.shareable) scope.launch { shareCopy(open.adapter, open.adapter.positionMs) }
+        if (open.shareable) scope.launch { shareCopy(open.adapter) }
     }
 
     private suspend fun rememberRoom(code: String) {
@@ -456,7 +456,7 @@ internal class WatchTogether(
                 attached = true
                 val choice = partyState.choice
                 val shared = choice?.ref == copy && (returning || choice.id.isEmpty())
-                if (!shared) scope.launch { shareCopy(adapter, adapter.positionMs) }
+                if (!shared) scope.launch { shareCopy(adapter) }
             }
             return publish()
         }
@@ -567,11 +567,11 @@ internal class WatchTogether(
     }
 
     /**
-     * Host: shares the file [adapter] has open with the room, starting at [positionMs]. Waits up to [shareDurationWait]
+     * Host: shares the file [adapter] has open with the room, starting where it is by then. Waits up to [shareDurationWait]
      * for the player's length when the server has none. When the room can't get it, the room's media stops and the host
      * is told.
      */
-    suspend fun shareCopy(adapter: PlezyPlayerAdapter, positionMs: Long = 0): Boolean {
+    suspend fun shareCopy(adapter: PlezyPlayerAdapter): Boolean {
         val party = party
         val copy = adapter.copy
         if (party == null || !isHost || copy.item == null) return false
@@ -588,7 +588,7 @@ internal class WatchTogether(
         if (!current()) return false
         val media = result.media ?: return shareFailed(party, current)
         return try {
-            party.setMedia(media, copy, positionMs.coerceAtLeast(0))
+            party.setMedia(media, copy, adapter.positionMs.coerceAtLeast(0))
             true
         } catch (e: PartyException) {
             Log.w(TAG) { "setMedia refused: ${e.code} ${e.message}" }
