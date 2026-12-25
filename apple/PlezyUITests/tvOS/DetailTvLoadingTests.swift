@@ -27,6 +27,23 @@ final class DetailTvLoadingTests: PlezyUITestCase {
         XCTAssertTrue(play.hasFocus, "Play lost focus as the episodes came in")
     }
 
+    /// A show whose seasons fail to load says so once, with one Retry, which loads them and their episodes.
+    func testSeasonsThatFailSaySoOnce() throws {
+        let spec = Self.testServer
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        for path in ["/Seasons", "/Episodes"] { proxy.respondNotFound(pathContaining: path) }
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open-item", "Maestro_Show"])
+        let retries = app.descendants(matching: .button).matching(NSPredicate(format: "label == 'Retry'"))
+        XCTAssertTrue(retries.firstMatch.exists(within: 60), "the seasons' Retry")
+        // Gives a second message time to come.
+        sleep(3)
+        shot("seasons failed")
+        XCTAssertEqual(retries.count, 1, "one Retry for the seasons that failed")
+    }
+
     /// The contrast ratio (WCAG's) of a strip just inside the block's empty trailing edge against one just past it, at
     /// the same height (the backdrop darkens downwards), kept as `block fill contrast`: its focus fill, where it has
     /// one.
