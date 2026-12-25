@@ -226,7 +226,7 @@ class ExploreStore internal constructor(
     private fun followWatchlist() {
         watchlistChangesJob?.cancel()
         val source = activeSource ?: return
-        watchlistChangesJob = scope.launch { source.watchlistChanges.collect { onWatchlistChanged() } }
+        watchlistChangesJob = scope.launch { source.watchlistMutations.collect { onWatchlistChanged() } }
     }
 
     /** Starts a load of the rows, or returns the one running. */

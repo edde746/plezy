@@ -69,10 +69,16 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
     private var disposed = false
     private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    private val mutations = MutableSharedFlow<Unit>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
     override val watchlistChanges: Flow<Unit> = changes.asSharedFlow()
 
-    private fun notifyChanged() {
-        if (!disposed) changes.tryEmit(Unit)
+    override val watchlistMutations: Flow<Unit> = mutations.asSharedFlow()
+
+    private fun notifyMutated() {
+        if (disposed) return
+        changes.tryEmit(Unit)
+        mutations.tryEmit(Unit)
     }
 
     override suspend fun ensureWatchlistLoaded() {
@@ -107,7 +113,8 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
         val current = snapshotLock.withLock {
             (unseenChanges == changesBefore).also { if (it) snapshot = Snapshot(++generations, groups) }
         }
-        if (current) notifyChanged() else loadSnapshot()
+        if (!current) return loadSnapshot()
+        if (!disposed) changes.tryEmit(Unit)
     }
 
     /** Drops the snapshot and loads it afresh, for a source that found the service disagreeing with it. */
@@ -155,12 +162,12 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
             snapshot = Snapshot(current.generation, groups)
             generation = current.generation
         }
-        if (generation != null) notifyChanged()
+        if (generation != null) notifyMutated()
 
         try {
             performWatchlistMutation(kind, resolved, add)
         } catch (e: Throwable) {
-            if (generation != null && revert(generation, addedGroup, removedGroups)) notifyChanged()
+            if (generation != null && revert(generation, addedGroup, removedGroups)) notifyMutated()
             throw e
         }
         if (unseen) {
@@ -171,7 +178,7 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
         }
         // The optimistic notify (none without a snapshot, or when the snapshot already agreed) reached listeners
         // before the service had the change; listeners that read the service itself hear it now.
-        notifyChanged()
+        notifyMutated()
     }
 
     /** Undoes an optimistic flip unless a load replaced the snapshot meanwhile; whether anything was undone. */

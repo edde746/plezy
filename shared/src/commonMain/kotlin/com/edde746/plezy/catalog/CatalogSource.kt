@@ -142,6 +142,9 @@ interface CatalogSource {
     /** Emits after any watchlist membership change (snapshot load, optimistic flip, revert, confirmed mutation). */
     val watchlistChanges: Flow<Unit>
 
+    /** Those of [watchlistChanges] that change the list itself: its row is read again. Learning what is on it doesn't. */
+    val watchlistMutations: Flow<Unit> get() = watchlistChanges
+
     fun dispose()
 }
 
