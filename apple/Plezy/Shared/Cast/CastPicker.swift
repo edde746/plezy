@@ -174,7 +174,7 @@ extension View {
 /// out.
 ///
 /// Accessibility identifiers: `cast.picker`, `cast.picker.searching`, `cast.picker.empty`, `cast.picker.thisDevice`,
-/// `cast.picker.device.<i>` (its value "selected" or "connecting" while it is), and the pairing view's.
+/// `cast.picker.device.<i>` (selected, or its value "Connecting…", while it is), and the pairing view's.
 struct CastPicker: View {
     let cast: CastModel
 
@@ -262,7 +262,7 @@ struct CastPicker: View {
                     .accessibilityIdentifier("cast.picker.searching")
                 }
             } footer: {
-                if picker.devices.isEmpty {
+                if picker.devices.isEmpty && !picker.searching {
                     Text(T.shared.cast.picker.empty)
                         .accessibilityIdentifier("cast.picker.empty")
                 }
@@ -315,7 +315,7 @@ private struct CastPickerRow: View {
         .buttonStyle(.plain)
         #endif
         .accessibilityElement(children: .combine)
-        .accessibilityValue(connecting ? "connecting" : selected ? "selected" : "")
+        .accessibilityValue(connecting ? T.shared.cast.picker.connecting : "")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(id)
     }

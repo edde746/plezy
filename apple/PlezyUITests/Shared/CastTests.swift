@@ -18,7 +18,7 @@ final class CastSenderTests: CastTestCase {
         shot("cast button")
         activate("detail.castTo", from: "detail.play", moving: .right, "the cast button")
         require("cast.picker.thisDevice", timeout: 10, "the cast button opens the device picker")
-        XCTAssertEqual(element("cast.picker.thisDevice").value as? String, "selected", "This device carries the check")
+        XCTAssertTrue(element("cast.picker.thisDevice").isSelected, "This device carries the check")
         shot("picker searching")
         let demo = demoRow()
         if !demo.exists(within: 30) { fail("the picker lists no Demo TV within 30 s") }
