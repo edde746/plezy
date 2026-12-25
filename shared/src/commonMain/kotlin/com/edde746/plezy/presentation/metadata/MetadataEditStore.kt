@@ -293,11 +293,15 @@ class MetadataEditStore(
     }
 }
 
-/** An image of [client]'s server at [path], sized; an absolute URL (an image provider's) through its proxy if any. */
+/**
+ * An image of [client]'s server at [path], sized; another host's absolute URL (an image provider's) through its proxy if
+ * any. Jellyfin and Emby name their own images absolute too, and size those.
+ */
 internal fun imageUrl(client: MediaBackend, path: String?, width: Int, height: Int, fit: ArtworkFit = ArtworkFit.COVER): String? {
     if (path.isNullOrEmpty()) return null
     val cover = fit == ArtworkFit.COVER
-    return if (path.startsWith("http://") || path.startsWith("https://")) {
+    val absolute = path.startsWith("http://") || path.startsWith("https://")
+    return if (absolute && !client.backend.usesMediaBrowserApi) {
         client.externalImageUrl(path, width, height, cover)
     } else {
         client.thumbnailUrl(path, width, height, cover)
