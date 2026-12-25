@@ -260,6 +260,12 @@ class PlexClient internal constructor(
         validateCandidate = { validateFailoverCandidate(it) },
     )
 
+    /**
+     * The subtitle last stored per part (under the profile it was stored for) since the part's row was read from the
+     * server: the row's `selected` flags are older. Read and written on [requests].
+     */
+    internal val storedSubtitlePicks = HashMap<Pair<String, Int>, Int>()
+
     // Transcoder capability: null until probed. Concurrent callers share one probe.
     @Volatile
     private var transcoderVideo: Boolean? = null
