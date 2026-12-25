@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -538,26 +537,23 @@ internal fun PersonCard(cast: CastUi, width: Dp, onClick: (() -> Unit)?, modifie
             Modifier
                 .size(width)
                 .focusRing(CircleShape)
-                .clearAndSetSemantics {
-                    contentDescription = listOfNotNull(cast.name, cast.role).joinToString(", ")
-                    role = Role.Button
-                }
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = onClick != null) { onClick?.invoke() },
+                .semantics { contentDescription = listOfNotNull(cast.name, cast.role).joinToString(", ") }
+                .then(if (onClick == null) Modifier else Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)),
         ) {
-            PersonPhoto(cast.image, Modifier.matchParentSize())
+            PersonPhoto(cast.image, Modifier.matchParentSize().clearAndSetSemantics {})
         }
         // Its line height in ems, so the lines stay together as the name shrinks.
         val name = MaterialTheme.typography.titleSmall.let { it.copy(lineHeight = (it.lineHeight.value / it.fontSize.value).em) }
         Text(
             cast.name,
-            Modifier.padding(top = 6.dp),
+            Modifier.padding(top = 6.dp).semantics { hideFromAccessibility() },
             style = name,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             autoSize = LabelAutoSize(name.fontSize, byWord = true),
         )
-        cast.role?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
+        cast.role?.let { Text(it, Modifier.semantics { hideFromAccessibility() }, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }
     }
 }
 
