@@ -1,0 +1,72 @@
+package com.edde746.plezy.app
+
+import com.edde746.plezy.backend.FakeMediaBackend
+import com.edde746.plezy.cast.CastState
+import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.WatchedRule
+import com.edde746.plezy.presentation.cast.CastMediaKind
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** What a cast watched reaches the sender's trackers, which the receiver has no part in. */
+class CastMarksTest {
+    private val marked = mutableListOf<String>()
+
+    /** How often the server counts each episode as watched. */
+    private val views = mutableMapOf("e1" to 0, "e2" to 0)
+
+    private fun TestScope.marks(): CastMarks {
+        val backend = FakeMediaBackend("srv").apply {
+            items = { id -> MediaItem(id, BackendKind.PLEX, MediaKind.EPISODE, title = id, serverId = "srv", viewCount = views[id]) }
+            rule = WatchedRule.Plex()
+        }
+        return CastMarks(backgroundScope, { backend.takeIf { b -> b.serverId == it } }, { item, _, watched -> marked += "${item.id} $watched" })
+    }
+
+    private fun state(id: String, minutes: Int, kind: CastMediaKind = CastMediaKind.VIDEO) = CastState(
+        kind, id, serverId = "srv", itemId = id, paused = false, positionMs = minutes * 60_000L, durationMs = 6_000_000, canSeek = true, from = "Phone",
+    )
+
+    @Test
+    fun `an episode counts once as its position passes what the server calls watched and so does the next`() = runTest {
+        val marks = marks()
+        for (minutes in listOf(1, 50, 95, 96)) {
+            marks.onCast(state("e1", minutes))
+            runCurrent()
+        }
+        marks.onCast(state("e2", 1))
+        runCurrent()
+        assertEquals(listOf("e1 true"), marked)
+        marks.onCast(state("e2", 95))
+        runCurrent()
+        assertEquals(listOf("e1 true", "e2 true"), marked)
+    }
+
+    @Test
+    fun `an episode that ended while the phone slept counts when the server has it watched since`() = runTest {
+        val marks = marks()
+        views["e2"] = 1
+        for (id in listOf("e1", "e2")) {
+            marks.onCast(state(id, 10))
+            runCurrent()
+            if (id == "e1") views["e1"] = 1
+            marks.onCast(null)
+            runCurrent()
+        }
+        assertEquals(listOf("e1 true"), marked, "one watched before and stopped early doesn't")
+    }
+
+    @Test
+    fun `music and channels count for nothing`() = runTest {
+        val marks = marks()
+        marks.onCast(state("e1", 95, CastMediaKind.LIVE))
+        marks.onCast(state("e2", 95, CastMediaKind.MUSIC))
+        runCurrent()
+        assertEquals(emptyList(), marked)
+    }
+}

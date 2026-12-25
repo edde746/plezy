@@ -144,6 +144,23 @@ class CastTest {
     }
 
     @Test
+    fun `the sender follows its own cast until another senders takes its place`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        val laptop = net.sender(LAPTOP)
+        phone.pair(tv)
+        laptop.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+        laptop.sender.cast(SERVER, CastItem.Video("movie-2"))
+        phone.sender.state.first { it.nowPlaying?.title == "movie-2" }
+        assertEquals(listOf("movie-1", null), phone.cast)
+        laptop.sender.state.first { it.nowPlaying?.title == "movie-2" }
+        assertEquals("movie-2", laptop.cast.last())
+    }
+
+    @Test
     fun `the handed over access lives in memory for the cast and goes when it ends`() = runTest {
         val net = Net(this)
         val tv = net.receiver()
@@ -498,6 +515,9 @@ class CastTest {
     private class Phone(net: Net, device: CastPeerInfo, known: suspend () -> Unit) {
         val secrets = MemorySecretStore()
         val foreground = MutableStateFlow(true)
+
+        /** What the sender told of its own cast, its position left out. */
+        val cast = mutableListOf<String?>()
         val sender = CastSender(
             parentScope = net.test.backgroundScope,
             me = {
@@ -513,6 +533,10 @@ class CastTest {
                 override fun current(): Pair<String, CastItem>? = null
 
                 override fun stopLocal() = Unit
+
+                override fun onCast(state: CastState?) {
+                    if (state?.title != cast.lastOrNull()) cast += state?.title
+                }
 
                 override fun artworkUrl(serverId: String, thumb: String): String? = null
             },

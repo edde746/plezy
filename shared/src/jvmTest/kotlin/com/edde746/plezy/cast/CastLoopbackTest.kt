@@ -101,6 +101,8 @@ class CastLoopbackTest {
 
                     override fun stopLocal() = Unit
 
+                    override fun onCast(state: CastState?) = Unit
+
                     override fun artworkUrl(serverId: String, thumb: String): String? = null
                 },
             )

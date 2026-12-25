@@ -115,6 +115,8 @@ internal class AppCast(
 
     private val playback = Playback()
 
+    private val marks = CastMarks(scope, { servers.manager.client(it) }, servers.trackerMarks)
+
     val sender = CastSender(
         parentScope = scope,
         me = ::me,
@@ -392,6 +394,7 @@ internal class AppCast(
                 subtitle = ui.subtitle,
                 serverId = item?.serverId,
                 thumb = item?.castThumb,
+                itemId = item?.id,
                 paused = ui.paused,
                 buffering = ui.status.isLoading,
                 positionMs = (timeline.positionSeconds * 1000).toLong(),
@@ -579,6 +582,8 @@ internal class AppCast(
                 scope.launch { music.stop() }
             }
         }
+
+        override fun onCast(state: CastState?) = marks.onCast(state)
 
         override fun artworkUrl(serverId: String, thumb: String): String? =
             sizedImageUrl(servers.manager.client(ServerId(serverId)), thumb, ImageKind.POSTER, ARTWORK).ifEmpty { null }

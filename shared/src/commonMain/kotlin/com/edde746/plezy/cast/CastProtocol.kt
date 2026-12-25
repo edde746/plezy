@@ -166,8 +166,8 @@ sealed interface CastCommand {
 }
 
 /**
- * What the receiver plays: sent on every change but the position's, and every second. [serverId] and [thumb] let a
- * sender with its own access to the server show the artwork; [from] is the sender that cast it.
+ * What the receiver plays: sent on every change but the position's, and every second. [serverId], [thumb] and [itemId]
+ * (a video's) let a sender with its own access to the server show the artwork and follow what is watched; [from] is the sender that cast it.
  */
 @Serializable
 data class CastState(
@@ -176,6 +176,7 @@ data class CastState(
     val subtitle: String? = null,
     val serverId: String? = null,
     val thumb: String? = null,
+    val itemId: String? = null,
     val paused: Boolean,
     val buffering: Boolean = false,
     val positionMs: Long,

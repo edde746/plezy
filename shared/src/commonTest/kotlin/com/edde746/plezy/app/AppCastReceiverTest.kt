@@ -120,6 +120,7 @@ class AppCastReceiverTest {
             platform.playbacks.last().scripted.open(600.0)
             runCurrent()
             assertEquals("machine-a" to thumb, states.last().let { it.serverId to it.thumb })
+            assertEquals(thumb.split('/')[2], states.last().itemId)
         }
         app.close()
     }

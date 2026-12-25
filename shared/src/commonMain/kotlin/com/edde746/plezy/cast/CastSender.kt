@@ -38,6 +38,9 @@ internal interface CastSource {
     /** Closes this device's player (the video's, or stops the music) once what it played went to a receiver. */
     fun stopLocal()
 
+    /** What this device's cast plays on the receiver now; null as a new one begins and once it is over or out of sight. */
+    fun onCast(state: CastState?)
+
     /** The poster [thumb] of [serverId] through this device's own access; null without it. */
     fun artworkUrl(serverId: String, thumb: String): String?
 }
@@ -101,6 +104,9 @@ class CastSender internal constructor(
 
     /** What was cast while the target's link was down, sent once it is back. */
     private var waiting: CastMessage.Load? = null
+
+    /** The target plays what this device cast. */
+    private var castHere = false
     private var remote: CastState? = null
     private var controlsOpen = false
     private var notice: CastNotice? = null
@@ -253,6 +259,8 @@ class CastSender internal constructor(
         val load = CastMessage.Load(access, item)
         val open = link
         if (open == null) waiting = load else if (!open.send(load)) return false
+        castHere = true
+        source.onCast(null)
         return true
     }
 
@@ -364,6 +372,7 @@ class CastSender internal constructor(
 
     /** Follows the target's link until it ends; whether the receiver was heard on it. */
     private suspend fun follow(open: CastLink, device: CastDevice): Boolean {
+        val me = me().name
         var answered = false
         var heard = timeSource.markNow()
         val watchdog = scope.launch {
@@ -381,9 +390,15 @@ class CastSender internal constructor(
                 heard = timeSource.markNow()
                 answered = true
                 when (message) {
-                    is CastMessage.State -> remote = message.state
+                    is CastMessage.State -> {
+                        remote = message.state
+                        // Another sender's cast took this one's place.
+                        if (castHere && message.state != null && message.state.from != me) endCast()
+                        if (castHere) source.onCast(message.state)
+                    }
                     CastMessage.Ended -> {
                         remote = null
+                        endCast()
                         controlsOpen = false
                         notice = notice(CastNoticeKind.ENDED, device.name)
                     }
@@ -404,6 +419,12 @@ class CastSender internal constructor(
         return answered
     }
 
+    private fun endCast() {
+        if (!castHere) return
+        castHere = false
+        source.onCast(null)
+    }
+
     /** Leaves the target (with [why] to show): its link closes, Play plays here again. */
     private fun drop(why: CastNotice?) {
         connectJob?.cancel()
@@ -416,6 +437,7 @@ class CastSender internal constructor(
         target = null
         status = CastLinkStatus.IDLE
         waiting = null
+        endCast()
         remote = null
         controlsOpen = false
         pairing = null
