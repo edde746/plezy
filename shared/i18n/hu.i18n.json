@@ -738,7 +738,7 @@
       "one": "További ${n} epizód is ugyanabban a fájlban van, és szintén törlésre kerül:",
       "other": "További ${n} epizód is ugyanabban a fájlban van, és szintén törlésre kerül:"
     },
-    "deleteScopeUnverifiedProbeFailed": "A Plezy nem tudta ellenőrizni, mely fájlokat távolítja el ez, ezért a fent nevezett elemnél többet is törölhet. Szakítsa meg és próbálja újra, vagy töröljön mindenképp.",
+    "deleteScopeUnverifiedProbeFailed": "A Plezy nem tudta ellenőrizni, mely fájlokat távolítja el ez, ezért a fent nevezett elemnél többet is törölhet. Szakítsd meg és próbáld újra, vagy törölj mindenképp.",
     "deleteScopeUnverifiedNoFileInfo": "A szerver nem szolgáltatott fájladatokat ehhez az elemhez, ezért a Plezy nem tudja ellenőrizni, mely fájlokat távolít el. A fent nevezett elemnél többet is törölhet.",
     "mediaDeletedSuccessfully": "Médiaelem sikeresen törölve",
     "mediaFailedToDelete": "Nem sikerült a médiaelem törlése",
@@ -910,7 +910,7 @@
     "serverLimitTitle": "A lejátszás nem sikerült",
     "serverLimitBody": "Szerverhiba (HTTP 500). A munkamenetet valószínűleg egy sávszélességi vagy átkódolási korlát utasította el. Kérd meg a tulajdonost a korlát módosítására.",
     "serverLimitTranscode": "Átkódolás kipróbálása",
-    "mediaUnreadableBody": "A szerver megtalálta ezt az elemet, de nem tudta beolvasni a fájlját (HTTP 404). A fájl valószínűleg áthelyezésre vagy törlésre került, vagy a tárhelye offline. Kérje meg a szerver tulajdonosát, hogy ellenőrizze a fájlt, és vizsgálja újra a könyvtárat.",
+    "mediaUnreadableBody": "A szerver megtalálta ezt az elemet, de nem tudta beolvasni a fájlját (HTTP 404). A fájl valószínűleg áthelyezésre vagy törlésre került, vagy a tárhelye offline. Kérd meg a szerver tulajdonosát, hogy ellenőrizze a fájlt, és vizsgálja újra a könyvtárat.",
     "serverBusyBody": "A szerver ismételten megtagadta ennek a fájlnak a streamelését (HTTP 503). Lehet, hogy újraindul, túlterhelt, vagy a fájl tárhelye nem érhető el. Próbáld újra egy kis idő múlva – ha a probléma továbbra is fennáll, kérd meg a szerver tulajdonosát, hogy ellenőrizze a szervert és a fájl tárhelyét.",
     "playbackNotAllowedBody": "A szerver megtagadta ennek az elemnek a streamelését (HTTP 403). Lehet, hogy a fiókodnak nincs engedélye a lejátszására, vagy a szerver csak a helyi hálózatán engedélyezi a lejátszást.",
     "logsUploaded": "Naplók feltöltve",
@@ -1073,7 +1073,7 @@
     },
     "signInAgain": "Bejelentkezés újra",
     "editMediaBrowserTitle": "A(z) ${product} kapcsolat szerkesztése",
-    "editMediaBrowserIntro": "Adjon hozzá vagy távolítson el URL-eket a(z) ${serverName} esetén. A Plezy a legkisebb késleltetésű, elérhető URL-t fogja használni."
+    "editMediaBrowserIntro": "Adj hozzá vagy távolíts el URL-eket a(z) ${serverName} esetén. A Plezy a legkisebb késleltetésű, elérhető URL-t fogja használni."
   },
   "accountPreferences": {
     "sectionTitle": "Fiókbeállítások",
@@ -1597,7 +1597,7 @@
       "physicalRelease": "Lemezes",
       "ended": "Befejeződött",
       "addedOn": "Hozzáadva: ${date}",
-      "yourRating": "Az Ön értékelése",
+      "yourRating": "Saját értékelésed",
       "budget": "Költségvetés",
       "revenue": "Bevétel",
       "contentAdvisory": "Korhatár",
@@ -2072,8 +2072,8 @@
     "syncRuleUpdated": "Szinkronizálási szabály frissítve",
     "syncRuleRemoved": "Szinkronizálási szabály eltávolítva",
     "syncRuleAndDownloadsRemoved": "A szinkronszabály és a kapcsolódó letöltések eltávolítva",
-    "syncRuleCleanupBusy": "A szinkronszabályok éppen frissülnek. Próbálja újra egy pillanat múlva.",
-    "syncRuleCleanupUnavailable": "A kapcsolódó letöltések nem azonosíthatók biztonságosan. Csatlakoztassa újra a szervert, és próbálja újra, vagy távolítsa el a szabályt a letöltések törlése nélkül.",
+    "syncRuleCleanupBusy": "A szinkronszabályok éppen frissülnek. Próbáld újra egy pillanat múlva.",
+    "syncRuleCleanupUnavailable": "A kapcsolódó letöltések nem azonosíthatók biztonságosan. Csatlakoztasd újra a szervert, és próbáld újra, vagy távolítsd el a szabályt a letöltések törlése nélkül.",
     "syncedNewEpisodes": {
       "one": "${n} új epizód szinkronizálva a következőhöz: ${title}",
       "other": "${n} új epizód szinkronizálva a következőhöz: ${title}"
@@ -2508,14 +2508,14 @@
     "addPlexTitle": "Bejelentkezés Plexszel",
     "pinExpired": "A PIN-kód a bejelentkezés előtt lejárt. Próbáld újra.",
     "failedToRegisterAccount": "Nem sikerült a fiók regisztrálása: ${error}",
-    "enterMediaBrowserUrlError": "Adja meg a(z) ${product} szerver URL-jét",
+    "enterMediaBrowserUrlError": "Add meg a(z) ${product} szerver URL-jét",
     "addConnectionTitle": "Kapcsolat hozzáadása",
     "addConnectionTitleScoped": "Hozzáadás a következőhöz: ${name}",
     "signInWithPlexCard": "Bejelentkezés Plexszel",
     "signInWithPlexCardSubtitle": "Eszköz engedélyezése. A megosztott szerverek hozzáadásra kerülnek.",
     "signInWithPlexCardSubtitleScoped": "Plex-fiók engedélyezése. A Plex Home-felhasználókból profilok lesznek.",
     "connectToMediaBrowserCard": "Csatlakozás a(z) ${product} szolgáltatáshoz",
-    "connectToMediaBrowserCardSubtitle": "Adja meg a szerver URL-jét, felhasználónevét és jelszavát.",
+    "connectToMediaBrowserCardSubtitle": "Add meg a szerver URL-jét, a felhasználóneved és a jelszavad.",
     "borrowFromAnotherProfile": "Kapcsolat használata másik profilból",
     "borrowFromAnotherProfileSubtitle": "Egy másik profil kapcsolatának használata. A PIN-kóddal védett profilokhoz PIN-kód szükséges.",
     "invalidCredentials": "Érvénytelen felhasználónév vagy jelszó",

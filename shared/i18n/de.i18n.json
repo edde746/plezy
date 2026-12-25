@@ -8,7 +8,7 @@
       "database": "Datenbank wird geöffnet …",
       "migration": "Datenbank wird aktualisiert …"
     },
-    "localNetworkUsage": "Plezy verbindet sich mit Ihren Medienservern in Ihrem lokalen Netzwerk."
+    "localNetworkUsage": "Plezy verbindet sich mit deinen Medienservern in deinem lokalen Netzwerk."
   },
   "appIcon": {
     "title": "App-Symbol",
@@ -2770,7 +2770,7 @@
       "off": "Aus"
     },
     "stillWatching": {
-      "title": "Schauen Sie noch?",
+      "title": "Schaust du noch?",
       "countdown": {
         "one": "Pausiert in ${n} Sekunde",
         "other": "Pausiert in ${n} Sekunden"
