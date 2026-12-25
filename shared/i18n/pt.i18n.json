@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "Mostrar o pôster de cada temporada acima da aba",
     "visualEffects": "Efeitos visuais",
     "visualEffectsAuto": "Automático",
-    "visualEffectsAutoDescription": "Reduzir os efeitos automaticamente em dispositivos de baixo consumo",
+    "visualEffectsAutoDescription": "Reduzir os efeitos automaticamente em dispositivos menos potentes",
     "visualEffectsFull": "Completos",
     "visualEffectsReduced": "Reduzidos",
     "visualEffectsReducedDescription": "Menos animações e imagens em menor resolução",

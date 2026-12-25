@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "각 시즌 포스터를 탭 위에 표시",
     "visualEffects": "시각 효과",
     "visualEffectsAuto": "자동",
-    "visualEffectsAutoDescription": "저전력 기기에서 효과를 자동으로 줄입니다",
+    "visualEffectsAutoDescription": "성능이 낮은 기기에서 효과를 자동으로 줄입니다",
     "visualEffectsFull": "전체",
     "visualEffectsReduced": "축소",
     "visualEffectsReducedDescription": "애니메이션을 줄이고 아트워크 해상도를 낮춥니다",

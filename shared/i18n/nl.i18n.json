@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "Toon de poster van elk seizoen boven het tabblad",
     "visualEffects": "Visuele effecten",
     "visualEffectsAuto": "Automatisch",
-    "visualEffectsAutoDescription": "Effecten automatisch verminderen op apparaten met laag vermogen",
+    "visualEffectsAutoDescription": "Effecten automatisch verminderen op tragere apparaten",
     "visualEffectsFull": "Volledig",
     "visualEffectsReduced": "Verminderd",
     "visualEffectsReducedDescription": "Minder animaties en illustraties met lagere resolutie",
