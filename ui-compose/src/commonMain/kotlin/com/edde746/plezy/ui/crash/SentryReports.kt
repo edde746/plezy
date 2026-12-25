@@ -235,6 +235,7 @@ class CrashReportScrubber(private val home: String?) {
     fun breadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
         breadcrumb.message = breadcrumb.message?.let(::text)
         if (breadcrumb.type == "http" || breadcrumb.category?.startsWith("http") == true) HTTP_URL_KEYS.forEach(breadcrumb::removeData)
+        if (breadcrumb.category == "device.event") BATTERY_KEYS.forEach(breadcrumb::removeData)
         for ((key, value) in breadcrumb.data.toList()) if (value is String) breadcrumb.setData(key, text(value))
         return breadcrumb
     }
@@ -243,5 +244,8 @@ class CrashReportScrubber(private val home: String?) {
 
     private companion object {
         val HTTP_URL_KEYS = listOf("url", "http.query", "http.fragment")
+
+        /** What the Android SDK's battery breadcrumbs hold. */
+        val BATTERY_KEYS = listOf("level", "charging")
     }
 }

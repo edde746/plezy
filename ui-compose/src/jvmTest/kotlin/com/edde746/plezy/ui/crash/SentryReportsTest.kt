@@ -166,7 +166,20 @@ class SentryReportsTest {
             )
         }
 
-        val device = checkNotNull(CrashReportScrubber(home).event(event).contexts.device)
+        event.breadcrumbs = listOf(
+            Breadcrumb().apply {
+                type = "system"
+                category = "device.event"
+                setData("action", "BATTERY_CHANGED")
+                setData("level", 41)
+                setData("charging", true)
+            },
+        )
+
+        CrashReportScrubber(home).event(event)
+
+        assertEquals(mapOf<String, Any>("action" to "BATTERY_CHANGED"), event.breadcrumbs?.single()?.data?.toMap())
+        val device = checkNotNull(event.contexts.device)
 
         val traits = listOf(
             device.id, device.name, device.locale, device.timezone, device.bootTime, device.batteryLevel, device.batteryTemperature,
