@@ -84,6 +84,20 @@ class CollectionStoreTest {
     }
 
     @Test
+    fun `a collection whose items fail to load gives no count until Retry reads them`() = runTest {
+        failing = true
+        val store = store()
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.grid.load)
+        assertNull(store.state.value.metaLine)
+
+        failing = false
+        store.retry()
+        runCurrent()
+        assertEquals("3 items", store.state.value.metaLine)
+    }
+
+    @Test
     fun `shuffle plays the collection through the queue launcher`() = runTest {
         val store = store()
         runCurrent()

@@ -438,7 +438,11 @@ class CollectionStore(
         val c = collection
         val options = cardOptions()
         val items = if (offlineSource == null) watchState?.applyAll(pages.items) ?: pages.items else pages.items
-        val count = if (pages.load == SectionLoad.LOADING) c?.childCount ?: c?.leafCount else pages.total
+        val count = when (pages.load) {
+            SectionLoad.LOADING -> c?.childCount ?: c?.leafCount
+            SectionLoad.ERROR -> null
+            else -> pages.total
+        }
         val years = items.mapNotNull { it.year }
         val span = if (pages.complete && years.isNotEmpty()) {
             val lo = years.min()
