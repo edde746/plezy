@@ -25,6 +25,7 @@
     "--filesystem=xdg-run/app/com.discordapp.DiscordCanary:create",
     "--filesystem=xdg-run/.flatpak/dev.vencord.Vesktop/xdg-run:create",
     "--talk-name=org.freedesktop.secrets",
+    "--talk-name=org.freedesktop.Notifications",
     "--talk-name=org.freedesktop.ScreenSaver"
   ],
   "build-options": {

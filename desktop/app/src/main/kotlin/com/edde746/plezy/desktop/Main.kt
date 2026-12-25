@@ -53,6 +53,7 @@ import com.edde746.plezy.presentation.player.residentMemoryBytes
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.settings.HdrToneMapping
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.supporter.SupporterPlatform
 import com.edde746.plezy.ui.app.PlezyApp
 import com.edde746.plezy.ui.app.PlezyPlatform
@@ -212,6 +213,8 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
         // No window (no Wayland compositor, no Direct3D 12 device): no app.
         System.err.println("plezy: the window couldn't open: ${e.message}")
         e.printStackTrace()
+        // Started from a menu, stderr is seen by no one. A test launch's report has the failure, and nobody to close a box.
+        if (test == null) systemMessage(T.startup.failedTitle, T.startup.windowFailed)
         exitProcess(1)
     }
     when {
