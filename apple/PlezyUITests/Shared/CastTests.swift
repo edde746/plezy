@@ -324,8 +324,8 @@ class CastTestCase: PlezyUITestCase {
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         _ = waitUntil(5) { result.isHittable }
         #if os(tvOS)
-        for _ in 0..<8 where focusedElement.label != title { press(.down) }
-        if focusedElement.label != title { fail("Down reaches no \(title)") }
+        for _ in 0..<8 where !focusIs(result.identifier) { press(.down) }
+        if !focusIs(result.identifier) { fail("Down reaches no \(title)") }
         press(.select)
         #elseif os(macOS)
         result.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
