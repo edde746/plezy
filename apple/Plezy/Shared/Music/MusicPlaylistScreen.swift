@@ -85,6 +85,9 @@ struct MusicPlaylistScreen: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    // One change at a time. Without `onMove` and `onDelete` the rows' handles and minuses would go and
+                    // come back with every change.
+                    .allowsHitTesting(!editMode.isEditing || state.editable)
                 }
             }
         }
