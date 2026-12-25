@@ -28,7 +28,6 @@ class JellyfinConnector(
     private val persist: suspend (connection: JellyfinConnection, expected: JellyfinConnection) -> Boolean,
     private val codecs: () -> VideoCodecSupport = { VideoCodecSupport() },
     private val specialsOrdering: () -> SpecialsOrdering = { SpecialsOrdering.RESPECT_SERVER },
-    private val warmImage: ((String) -> Unit)? = null,
     private val requests: () -> CoroutineContext = { EmptyCoroutineContext },
     private val mapping: CoroutineContext = EmptyCoroutineContext,
 ) : MediaBrowserConnector {
@@ -77,7 +76,6 @@ class JellyfinConnector(
             favorites = favorites,
             codecs = codecs(),
             specialsOrdering = specialsOrdering,
-            warmImage = warmImage,
             onConnectionUpdated = events::onConnectionUpdated,
             onAllEndpointsExhausted = events::onAllEndpointsExhausted,
             onRequestRefused = events::onRequestRefused,

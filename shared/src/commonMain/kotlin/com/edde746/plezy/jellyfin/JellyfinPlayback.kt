@@ -73,8 +73,6 @@ internal class JellyfinPlayback(
     private val fetchItemFreshCacheFirst: suspend (String) -> MediaItem?,
     /** The cached detail row only, never the network (offline). */
     private val cachedItem: suspend (String) -> MediaItem?,
-    /** Downloads a trickplay sheet into the image cache ahead of the scrub; null leaves prefetching off. */
-    private val warmImage: ((String) -> Unit)? = null,
 ) {
     private val connection get() = core.connection
     private val capabilities get() = ServerCapabilities.forBackend(core.dialect.backend)
@@ -184,7 +182,7 @@ internal class JellyfinPlayback(
             }
         }
         val manifest = mediaSource.trickplayByWidth?.takeIf { it.isNotEmpty() } ?: return null
-        return JellyfinTrickplay.create(manifest, warm = warmImage) { width, sheet -> trickplaySheetUrl(itemId, width, sheet, mediaSource.mediaSourceId) }
+        return JellyfinTrickplay.create(manifest) { width, sheet -> trickplaySheetUrl(itemId, width, sheet, mediaSource.mediaSourceId) }
     }
 
     /**

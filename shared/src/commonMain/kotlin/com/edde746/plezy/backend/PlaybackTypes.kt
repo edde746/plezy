@@ -216,6 +216,11 @@ sealed interface ScrubFrame {
         val sheetRows: Int,
         val tileWidth: Int,
         val tileHeight: Int,
+        /**
+         * The sheet after this one in the direction the scrub came from, for the UI to load into its image cache ahead of
+         * the scrub; null at the video's ends.
+         */
+        val nextSheetUrl: String? = null,
     ) : ScrubFrame {
         override val aspectRatio: Double get() = tileWidth.toDouble() / tileHeight
     }

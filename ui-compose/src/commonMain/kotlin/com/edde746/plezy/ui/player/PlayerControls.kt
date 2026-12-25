@@ -118,6 +118,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import com.edde746.plezy.ui.image.cacheImage
 import com.edde746.plezy.backend.ScrubFrame
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
@@ -1477,6 +1479,8 @@ private fun ScrubFrameImage(frame: ScrubFrame) {
     when (frame) {
         is ScrubFrame.Bytes -> AsyncImage(frame.bytes, contentDescription = null, box, contentScale = ContentScale.Crop)
         is ScrubFrame.SheetTile -> Box(box.clipToBounds()) {
+            val context = LocalPlatformContext.current
+            LaunchedEffect(frame.nextSheetUrl) { frame.nextSheetUrl?.let { cacheImage(context, it) } }
             AsyncImage(
                 frame.sheetUrl,
                 contentDescription = null,

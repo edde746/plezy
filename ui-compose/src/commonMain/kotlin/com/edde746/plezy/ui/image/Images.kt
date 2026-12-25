@@ -23,9 +23,11 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.compose.setSingletonImageLoaderFactory
+import coil3.decode.BlackholeDecoder
 import coil3.map.Mapper
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.request.crossfade
@@ -62,6 +64,13 @@ fun ProvideImageLoader(http: HttpClient, reduced: Boolean, memory: ImageMemoryBu
  */
 fun prefetchImage(context: PlatformContext, artwork: Artwork, display: ArtworkDisplay, density: Float, width: Int, height: Int): Disposable =
     SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(SizedArtwork(artwork, display, density)).size(width, height).build())
+
+/** Loads the image at [url] into Coil's disk cache, undecoded, for an [AsyncImage] of it to come. */
+@OptIn(ExperimentalCoilApi::class)
+fun cacheImage(context: PlatformContext, url: String) {
+    val request = ImageRequest.Builder(context).data(url).memoryCachePolicy(CachePolicy.DISABLED).decoderFactory(BlackholeDecoder.Factory()).build()
+    SingletonImageLoader.get(context).enqueue(request)
+}
 
 /** This platform's decoders, ahead of Coil's own: each image decoded at the size it is drawn, shrunk without aliasing. */
 internal expect fun ComponentRegistry.Builder.addDecoders()
