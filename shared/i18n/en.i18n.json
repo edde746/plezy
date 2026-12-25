@@ -2157,6 +2157,7 @@
       "other": "${completed}/${n} episodes"
     },
     "errorFileNotFound": "File not found (404)",
+    "errorFileGone": "The file is no longer on this device. Retry to download it again.",
     "errorDownloadNotAllowed": "Download not allowed by the server (403)",
     "errorDownloadFailed": "Download failed",
     "errorDownloadFailedWithReason": "Download failed: ${reason}",

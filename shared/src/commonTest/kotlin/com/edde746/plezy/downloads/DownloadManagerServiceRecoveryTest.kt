@@ -175,10 +175,46 @@ class DownloadManagerServiceRecoveryTest {
         assertNull(harness.library.getNextQueueItem())
     }
 
+    /** Writes the file of a [stored] path in the app's own storage. */
+    private fun writeStored(stored: String) = writeFile(harness.storage.toAbsolutePath(stored), "video")
+
+    @Test
+    fun `a finished download whose file is gone from the app storage fails and says so`() = runTest {
+        val manager = managerFor()
+        seedRow(COMPLETED, videoFilePath = "downloads/srv/item-1/video.mkv")
+        // Two files, the second one gone.
+        harness.data.insertDownload("srv", "item-2", status = COMPLETED)
+        harness.library.resetDownloadParts("srv:item-2", 1)
+        harness.library.updateVideoFilePath("srv:item-2", "downloads/Movies/N/N.mkv", stampDownloadedAt = false)
+        harness.library.updateAdditionalPartPath("srv:item-2", 1, "downloads/Movies/N/N - part2.mkv")
+        writeStored("downloads/Movies/N/N.mkv")
+        harness.data.insertDownload("srv", "kept", status = COMPLETED)
+        harness.library.updateVideoFilePath("srv:kept", "downloads/Movies/K/K.mkv", stampDownloadedAt = false)
+        writeStored("downloads/Movies/K/K.mkv")
+        // A folder the user chose may be on a drive that is away, and a document answers only to its provider.
+        harness.data.insertDownload("srv", "drive", status = COMPLETED)
+        harness.library.updateVideoFilePath("srv:drive", "/Volumes/Away/Movies/D/D.mkv", stampDownloadedAt = false)
+        harness.data.insertDownload("srv", "document", status = COMPLETED)
+        harness.library.updateVideoFilePath("srv:document", "content://tree/d.mkv", stampDownloadedAt = false)
+
+        manager.recoverInterruptedDownloads()
+
+        for (gone in listOf("srv:item-1", "srv:item-2")) {
+            val row = harness.library.getDownloadedMedia(gone)!!
+            assertEquals(FAILED.code, row.status, gone)
+            assertTrue(row.error_message.orEmpty().isNotEmpty(), gone)
+            assertEquals(0, row.nextMissingPartIndex, "$gone starts over at a retry")
+        }
+        for (left in listOf("srv:kept", "srv:drive", "srv:document")) {
+            assertEquals(COMPLETED.code, harness.library.getDownloadedMedia(left)!!.status, left)
+        }
+    }
+
     @Test
     fun `cancels a stale task for a finished download without disturbing the row`() = runTest {
         val manager = managerFor(tasks = listOf(relocatedTask()))
         seedRow(COMPLETED, videoFilePath = "downloads/srv/item-1/video.mkv")
+        writeStored("downloads/srv/item-1/video.mkv")
 
         manager.recoverInterruptedDownloads()
 
@@ -236,6 +272,7 @@ class DownloadManagerServiceRecoveryTest {
         seedRow(COMPLETED, videoFilePath = external)
         harness.data.insertDownload("srv", "item-2", status = COMPLETED)
         harness.library.updateVideoFilePath("srv:item-2", relative, stampDownloadedAt = false)
+        writeStored("downloads/Movies/N/N.mkv")
 
         manager.recoverInterruptedDownloads()
 

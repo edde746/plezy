@@ -318,7 +318,8 @@ class DownloadManagerService internal constructor(
     /**
      * Recovers what the last process left: missing queue rows, artwork keys holding a token, downloader records aimed
      * at a storage location the app has left, killed tasks, tasks the rows no longer match, storage grants nothing
-     * holds, stored paths of older releases, and downloads stuck downloading with no task.
+     * holds, stored paths of older releases, finished downloads whose files are gone, and downloads stuck downloading
+     * with no task.
      */
     suspend fun recoverInterruptedDownloads() {
         try {
@@ -366,6 +367,7 @@ class DownloadManagerService internal constructor(
             reconcileNativeDownloadTasks()
             reconcileSafGrantOwnership()
             normalizeStoredPaths()
+            failDownloadsWithoutFiles()
 
             CrashCapture.breadcrumb(Breadcrumb(BREADCRUMBS, "Scanning for orphaned downloads"))
             for (item in database.getAllDownloads()) {
@@ -455,6 +457,22 @@ class DownloadManagerService internal constructor(
         }
         if (fixed > 0) Log.i(TAG) { "Normalized $fixed corrupted download path(s)" }
         settings.set(AppSettings.downloadPathsNormalizedVersion, 2)
+    }
+
+    /**
+     * Finished downloads whose files are gone from the app's own storage fail and say so, ready to start over: a phone
+     * restored from a backup has the rows but never the files, which backups leave out. A folder the user chose is not
+     * looked at (its drive may be away), nor a document.
+     */
+    private suspend fun failDownloadsWithoutFiles() {
+        for (row in database.getAllDownloads()) {
+            if (row.downloadStatus != COMPLETED) continue
+            val own = row.storedPartPaths.filterNot { LocalPath.isAbsolute(it) || storage.isSafUri(it) }
+            if (own.all { files.exists(storage.ensureAbsolutePath(it)) }) continue
+            Log.w(TAG) { "The files of ${row.global_key} are gone" }
+            database.resetDownloadParts(row.global_key, row.additionalPartPathList.orEmpty().size)
+            transitionStatus(row.global_key, FAILED, errorMessage = T.downloads.errorFileGone)
+        }
     }
 
     private suspend fun relocationCheck(): (DownloadTask) -> Boolean {
