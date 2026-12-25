@@ -992,7 +992,7 @@ class MediaMenuTest {
         assertIs<MenuPrompt.Picker>(menu.prompt.value).picker.pick("col-1")
         advanceUntilIdle()
 
-        assertEquals(listOf("lib-movies"), server.collectionQueries)
+        assertEquals(listOf(""), server.collectionQueries, "every collection of the server")
         assertEquals(listOf("col-1" to "m-1"), server.addedToCollection)
         assertEquals(null, menu.message.value?.takeIf { it.isError })
     }
