@@ -1,8 +1,8 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.data.ClientIdentifierCopy
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.log.Log
-import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.settings.AppSettings
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.Uuid
@@ -59,22 +59,26 @@ class ProfileIdentity(localData: LocalData) {
     /**
      * [getOrCreateClientIdentifier] as the app starts, made again on a device whose database came from another one's (a
      * restored backup, a transfer to a new phone): the two would be one device to a server, and Jellyfin ends a user's
-     * session on a device as they sign in there again. [secrets] stays behind in a backup, so it holds a copy of the
-     * identifier: without the copy, and with no sign-in either ([signedIn]), the identifier is another device's.
+     * session on a device as they sign in there again. The [copy] stays behind in a backup, as the sign-ins do: where
+     * it isn't the identifier (none here, or one from before the restore) and the connections all lost their sign-in
+     * ([signInsLost]), the identifier is another device's. A device whose copy matches keeps its identifier whatever
+     * became of its sign-ins; where there is nowhere for a copy (null), nothing is made again.
      */
-    suspend fun settleClientIdentifier(secrets: SecretStore, signedIn: suspend () -> Boolean): String {
+    internal suspend fun settleClientIdentifier(copy: ClientIdentifierCopy?, signInsLost: suspend () -> Boolean): String {
+        if (copy == null) return getOrCreateClientIdentifier()
         try {
-            val copy = secrets.get(CLIENT_IDENTIFIER_COPY)?.decodeToString()
-            if (copy == null && !settings.value(AppSettings.clientIdentifier).isNullOrEmpty() && !signedIn()) {
+            val known = copy.read()
+            val stored = settings.value(AppSettings.clientIdentifier)
+            if (!stored.isNullOrEmpty() && known != stored && signInsLost()) {
                 Log.i(TAG) { "The client identifier came with another device's data: making a new one" }
                 clearClientIdentifier()
             }
             val identifier = getOrCreateClientIdentifier()
-            if (copy != identifier) secrets.put(CLIENT_IDENTIFIER_COPY, identifier.encodeToByteArray())
+            if (known != identifier) copy.write(identifier)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "The client identifier wasn't compared with the secret store's copy" }
+            Log.w(TAG, e) { "The client identifier wasn't compared with this device's copy" }
         }
         return getOrCreateClientIdentifier()
     }
@@ -103,8 +107,5 @@ class ProfileIdentity(localData: LocalData) {
 
     private companion object {
         const val TAG = "ProfileIdentity"
-
-        /** The secret store's copy of the client identifier ([settleClientIdentifier]). */
-        const val CLIENT_IDENTIFIER_COPY = "client_identifier"
     }
 }

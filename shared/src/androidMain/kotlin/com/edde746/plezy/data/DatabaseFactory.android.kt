@@ -9,6 +9,7 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.edde746.plezy.data.recovery.PurgeableDatabase
+import com.edde746.plezy.secrets.SecretStore
 import kotlinx.io.files.Path
 
 /**
@@ -61,6 +62,10 @@ actual class DatabaseFactory private constructor(context: Context, private val n
     internal actual fun purgeable(): PurgeableDatabase? = null
 
     internal actual fun filesDirectory(): String = context.filesDir.path
+
+    /** A file rather than a secret: a Keystore that lost its key would read as another device. */
+    internal actual fun clientIdentifierCopy(secrets: SecretStore): ClientIdentifierCopy? =
+        name?.let { FileClientIdentifierCopy(Path(Path(context.noBackupFilesDir.path), "client_identifier")) }
 
     internal actual fun file(): Path? = name?.let { Path(context.getDatabasePath(it).path) }
 

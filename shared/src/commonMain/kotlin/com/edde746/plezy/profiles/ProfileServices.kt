@@ -306,24 +306,19 @@ class ProfileServices(
 
     /**
      * Stores the Plex account a plex.tv sign-in gave [token] for (its servers listed), folding an earlier row keyed by
-     * its client identifier into it in the same transaction, and fetches its Home users.
+     * this device's client identifier into it in the same transaction, and fetches its Home users.
      */
     suspend fun registerPlexAccountFromToken(token: String): PlexAccountRegistration {
         data.acknowledgeRecoveryRequired()
         val auth = plexAuth()
         val build = buildPlexAccountConnection(token, auth.clientIdentifier, now(), auth::getUserInfo, auth::fetchServers)
         val connection = build.connection
-        // An earlier sign-in that didn't learn the account's uuid keyed it by the device's client identifier then, the
-        // same for every account here: its bindings move to this row and it goes.
-        val legacy = if (build.accountUuid.isEmpty()) {
-            null
-        } else {
-            connections.list().firstNotNullOfOrNull { row ->
-                row.plexAccount()?.takeIf { it.id != connection.id && it.id == "plex.${it.clientIdentifier}" }
-            }
-        }
+        // An earlier sign-in that didn't learn the account's uuid keyed it by this device's client identifier, the same
+        // for every account here: its bindings move to this row and it goes.
+        val legacyId = "plex.${connection.clientIdentifier}"
+        val legacy = if (build.accountUuid.isNotEmpty() && legacyId != connection.id) connections.get(legacyId)?.plexAccount() else null
         val existedBefore = connections.get(connection.id) != null || legacy != null
-        val moved = if (legacy == null) emptyList() else bindings.listForConnection(legacy.id).map { it.copy(connectionId = connection.id) }
+        val moved = if (legacy == null) emptyList() else bindings.listForConnection(legacyId).map { it.copy(connectionId = connection.id) }
         bindings.commit(
             IdentityChange(
                 connections = listOf(connection.stored()),
@@ -332,8 +327,8 @@ class ProfileServices(
             ),
         )
         if (legacy != null) {
-            identity.clearPlexHomeUsers(legacy.id)
-            Log.i(TAG) { "Folded Plex account ${legacy.id} into ${connection.id}" }
+            identity.clearPlexHomeUsers(legacyId)
+            Log.i(TAG) { "Folded Plex account $legacyId into ${connection.id}" }
         }
         val homeUsersFetched = plexHome.refresh(connection)
         return PlexAccountRegistration(connection, homeUsersFetched, existedBefore, build.username, build.email)

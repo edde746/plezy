@@ -5,6 +5,7 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.edde746.plezy.data.recovery.PurgeableDatabase
+import com.edde746.plezy.secrets.SecretStore
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -45,6 +46,8 @@ actual class DatabaseFactory private constructor(private val file: Path?, @Suppr
 
     internal actual fun filesDirectory(): String =
         (file?.toAbsolutePath()?.parent ?: Path.of(System.getProperty("java.io.tmpdir")).resolve("plezy")).toString()
+
+    internal actual fun clientIdentifierCopy(secrets: SecretStore): ClientIdentifierCopy? = null
 
     internal actual fun file(): kotlinx.io.files.Path? = file?.let { kotlinx.io.files.Path(it.toAbsolutePath().toString()) }
 

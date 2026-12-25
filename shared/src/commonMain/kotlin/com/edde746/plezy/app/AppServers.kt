@@ -293,10 +293,9 @@ class AppServers internal constructor(
     private fun start() {
         scope.launch {
             try {
-                clientIdentifier = identity.settleClientIdentifier(graph.secrets) {
-                    connections.list().any { stored ->
-                        !(stored.plexAccount()?.accountToken ?: stored.mediaBrowser()?.accessToken).isNullOrEmpty()
-                    }
+                clientIdentifier = identity.settleClientIdentifier(graph.clientIdentifierCopy) {
+                    val stored = connections.list()
+                    stored.isNotEmpty() && stored.all { (it.plexAccount()?.accountToken ?: it.mediaBrowser()?.accessToken).isNullOrEmpty() }
                 }
                 thresholds.load()
                 offlineMode.initialize()
