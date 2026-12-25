@@ -17,9 +17,9 @@ export const faqs: Faq[] = [
   },
   {
     id: "jellyfin",
-    question: "Does Plezy support Jellyfin?",
+    question: "Does Plezy support Jellyfin and Emby?",
     answer:
-      "Yes! Plezy works with Jellyfin servers alongside Plex. You can sign in with either your Jellyfin username and password or use Quick Connect for a one-tap login from another device. Most of Plezy's features — direct play, HDR, subtitles, offline downloads — work the same way on both.",
+      "Yes! Plezy works with Jellyfin and Emby servers alongside Plex. Sign in with your username and password, or on Jellyfin use Quick Connect for a one-tap login from another device. Most of Plezy's features — direct play, HDR, subtitles, offline downloads — work the same way on all three.",
   },
   {
     id: "free",
@@ -52,7 +52,7 @@ export const faqs: Faq[] = [
   {
     id: "plex-block",
     question: "Will Plex block this app?",
-    answer: "Unlikely. We use the officially documented Plex API with their recommended authentication method.",
+    answer: "Unlikely. We use Plex's documented API and sign-in.",
   },
   {
     id: "screen-readers",

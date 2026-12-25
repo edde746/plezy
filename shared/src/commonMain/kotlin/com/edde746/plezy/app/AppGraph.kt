@@ -1,6 +1,7 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.crash.StartupFailures
+import com.edde746.plezy.data.ClientIdentifierCopy
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.settings.DeviceSetting
@@ -103,6 +104,8 @@ class AppGraph internal constructor(
     internal val development: Boolean = false,
     /** The build as a failed start's record names it (`AppBootstrap.product`'s `buildLabel`): `version+build`. */
     internal val buildLabel: String = appVersion,
+    /** This device's own copy of the client identifier ([DatabaseFactory.clientIdentifierCopy]); null for none. */
+    internal val clientIdentifierCopy: ClientIdentifierCopy? = null,
 ) : AutoCloseable {
     constructor(
         database: DatabaseFactory,

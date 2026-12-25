@@ -150,6 +150,8 @@ internal object ThirdPartyNotices {
         ThirdPartyNotice("Ktor", "Apache-2.0", "https://github.com/ktorio/ktor"),
         ThirdPartyNotice("SQLDelight", "Apache-2.0", "https://github.com/sqldelight/sqldelight"),
         ThirdPartyNotice("cryptography-kotlin", "Apache-2.0", "https://github.com/whyoleg/cryptography-kotlin"),
+        // The collation order in DucetOrder.kt, made from Unicode's DUCET and CLDR's root collation.
+        ThirdPartyNotice("Unicode data", "Unicode-3.0", "https://github.com/unicode-org/cldr"),
         // Watch together.
         ThirdPartyNotice("Open Watch Party", "Apache-2.0", "https://github.com/edde746/openwatchparty"),
         // The player's video shaders, as their GLSL files ship. Anime4K's downscale step is under the Unlicense.
@@ -171,6 +173,8 @@ internal object ThirdPartyNotices {
         ThirdPartyNotice("Material 3 for Compose", "Apache-2.0", "https://github.com/JetBrains/compose-multiplatform-core", composeCore),
         ThirdPartyNotice("Navigation 3", "Apache-2.0", "https://github.com/JetBrains/compose-multiplatform-core", composeCore),
         ThirdPartyNotice("Lifecycle", "Apache-2.0", "https://github.com/JetBrains/compose-multiplatform-core", composeCore),
+        // Material Icons and Material Symbols, as path data (PlezyIcons, SettingSymbols).
+        ThirdPartyNotice("Material Icons", "Apache-2.0", "https://github.com/google/material-design-icons"),
         ThirdPartyNotice("AndroidX", "Apache-2.0", "https://github.com/androidx/androidx"),
         ThirdPartyNotice("Coil", "Apache-2.0", "https://github.com/coil-kt/coil"),
         ThirdPartyNotice("ZXing", "Apache-2.0", "https://github.com/zxing/zxing"),
