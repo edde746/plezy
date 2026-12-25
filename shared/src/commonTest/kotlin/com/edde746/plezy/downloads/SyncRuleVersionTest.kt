@@ -51,6 +51,34 @@ class SyncRuleVersionTest {
     }
 
     @Test
+    fun aListRuleForEverythingLeavesOutWhatAutoRemovalWouldDeleteAgain() = runTest {
+        val watched = movie("a", original).copy(viewCount = 1)
+        val unwatched = movie("b", original)
+        // Auto-removal leaves music alone.
+        val played = testMediaItem("t", MediaKind.TRACK, "srv", title = "Song").copy(viewCount = 3)
+        val client = PlaylistBackend(listOf(watched, unwatched, played))
+        val dms = DmsHarness.create()
+        client.cacheHandle = dms.plexCache
+        val downloader = FakeNativeDownloader()
+        val h = ControllerHarness(dms, downloader, managerOf = { servers ->
+            dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = downloader, queueProcessorOverride = {})
+        }).also { harness = it }
+        h.controller.ensureInitialized()
+        h.servers.register(client)
+        h.controller.createSyncRule(ServerId("srv"), "playlist-1", SyncRuleTarget.PLAYLIST, 0, downloadFilter = SyncRuleFilter.ALL)
+        suspend fun downloaded() = h.dms.library.getAllDownloads().map { it.global_key }.toSet()
+
+        h.autoRemove = true
+        h.controller.executeSyncRules(force = true)
+        assertEquals(setOf(unwatched.globalKey, played.globalKey), downloaded())
+
+        // Nothing removes watched downloads now: the rule keeps the whole list.
+        h.autoRemove = false
+        h.controller.executeSyncRules(force = true)
+        assertEquals(setOf(watched.globalKey, unwatched.globalKey, played.globalKey), downloaded())
+    }
+
+    @Test
     fun aPlexPlaylistRuleDownloadsEachItemsOptimizedVersionWhereverItIsListed() = runTest {
         val first = movie("a", original, optimized)
         val second = movie("b", optimized, original)
