@@ -245,7 +245,7 @@ internal fun itemMenuEntries(
     }
     val keep = buildList {
         if (RowAction.DOWNLOAD !in onRow) addAll(provided[MenuSlot.DOWNLOADS].orEmpty())
-        if (video) {
+        if (video && gates.serverOnline) {
             val targets = if (canManageCollections) {
                 listOf(
                     MenuEntry(ADD_TO_PLAYLIST, T.playlists.playlist, MenuIcon.PLAYLIST),
@@ -265,7 +265,7 @@ internal fun itemMenuEntries(
             add(MenuEntry(PLAY_VERSION, menu.playVersion, MenuIcon.VIDEO_FILE, children = playVersionChoices(item, gates)))
         }
         if (gates.externalPlayers && movieOrEpisode) add(MenuEntry(PLAY_EXTERNAL, T.externalPlayer.playInExternalPlayer, MenuIcon.OPEN_IN_NEW))
-        if (kind.hasFileInfo) add(MenuEntry(FILE_INFO, menu.fileInfo, MenuIcon.INFO))
+        if (kind.hasFileInfo && gates.serverOnline) add(MenuEntry(FILE_INFO, menu.fileInfo, MenuIcon.INFO))
         if (serverItemLink(item) != null) add(MenuEntry(SHOW_LINK, T.deepLinks.showLink, MenuIcon.LINK))
     }
     val delete = if (gates.canDeleteFromServer) listOf(MenuEntry(DELETE_MEDIA, deleteMenuLabel(kind), MenuIcon.DELETE_FOREVER, destructive = true)) else emptyList()

@@ -1282,22 +1282,28 @@ class MediaDetailStoreTest {
     }
 
     @Test
-    fun `shuffle offline says it needs the server`() = runTest {
+    fun `offline only what the downloads can play is offered`() = runTest {
+        val movie = item("movie", MediaKind.MOVIE) { copy(mediaVersions = listOf(MediaVersion("a", videoResolution = "1080"), MediaVersion("b", videoResolution = "4k"))) }
         offlineSource = object : OfflineDetailSource {
-            override suspend fun metadata(serverId: ServerId, itemId: String) = show
+            override suspend fun metadata(serverId: ServerId, itemId: String) = if (itemId == "movie") movie else show
             override fun seasons(show: MediaItem) = emptyList<MediaItem>()
             override fun episodes(show: MediaItem) = emptyList<MediaItem>()
             override suspend fun onDeck(show: MediaItem) = null
             override fun artwork(serverId: ServerId, path: String?) = null
             override suspend fun downloadedVersion(item: MediaItem) = null
         }
-        val store = store("show", offline = true)
+        val shuffles = { deps: DetailDeps ->
+            DetailDeps(
+                deps.client, deps.watchActions, deps.watchState, deps.watchEvents, deps.deletions, deps.play, deps.cardOptions, deps.tv,
+                shuffle = { error("not shuffled in this test") },
+                offline = deps.offline,
+            )
+        }
+        val shows = store("show", offline = true, extra = shuffles)
+        val films = store("movie", offline = true, extra = shuffles)
         runCurrent()
-        store.shuffle()
-        runCurrent()
-        assertEquals(T.mediaMenu.shuffleNotAvailableOffline, store.state.value.message)
-        store.messageShown()
-        assertNull(store.state.value.message)
+        assertFalse(shows.state.value.actions.shuffle)
+        assertEquals(emptyList(), films.state.value.actions.versions)
     }
 
     @Test

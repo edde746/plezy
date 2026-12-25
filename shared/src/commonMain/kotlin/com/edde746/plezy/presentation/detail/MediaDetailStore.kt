@@ -857,11 +857,10 @@ class MediaDetailStore(
         allEpisodes().firstOrNull { it.id == episodeId }?.let { deps.play(request(deps.watchState.apply(it))) }
     }
 
-    /** Plays the show shuffled; offline it says shuffle needs the server. */
+    /** Plays the show shuffled. */
     fun shuffle() {
         val owner = item ?: return
         if (owner.kind != MediaKind.SHOW) return
-        if (offline) return emit(T.mediaMenu.shuffleNotAvailableOffline)
         val launcher = deps.shuffle ?: return
         if (launching != null) return
         follow(launcher(deps.watchState.apply(owner)))
@@ -930,7 +929,7 @@ class MediaDetailStore(
             deps.play(request(direct, fromStart, showPlay))
             return
         }
-        val client = client ?: return
+        val client = client ?: return emit(T.messages.errorLoading(error = T.errors.reasonNotConnected))
         if (owner.kind != MediaKind.SHOW || launching != null) return
         // No episode at hand: the default season's first episode, under the loading dialog while it is fetched.
         follow(
@@ -1338,7 +1337,8 @@ class MediaDetailStore(
         val rows = mutableState.value.episodes?.rows?.takeIf { sameRows } ?: episodes.map { episodeRow(it, options, onDeckId) }
         val tabs = if (shown.kind == MediaKind.SHOW && !flattened) seasons.map { seasonTab(deps.watchState.apply(it), options) } else emptyList()
         val playable = shown.kind == MediaKind.MOVIE || shown.kind == MediaKind.EPISODE
-        val versions = shown.mediaVersions.orEmpty().takeIf { it.size > 1 && playable }.orEmpty()
+        // Offline the downloaded version alone plays, and shuffling is the server's.
+        val versions = shown.mediaVersions.orEmpty().takeIf { it.size > 1 && playable && !offline }.orEmpty()
         if (versions.isNotEmpty()) lookUpSavedVersion(shown)
         val version = savedVersions[shown.globalKey] ?: 0
         val transcodes = playable && !offline && client?.capabilities?.videoTranscoding == true
@@ -1365,7 +1365,7 @@ class MediaDetailStore(
                 qualities = qualities.takeIf { transcodes }.orEmpty().map { it.label },
                 quality = qualities.indexOfFirst { it.selected },
                 trailer = primaryTrailer(shown, removed.shown(extras)) != null,
-                shuffle = hasEpisodes && deps.shuffle != null,
+                shuffle = hasEpisodes && deps.shuffle != null && !offline,
                 watched = shown.isWatched,
                 canMarkWatched = shown.serverId != null,
                 more = !offline,
