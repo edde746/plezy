@@ -288,9 +288,10 @@ internal fun scaledDensity(density: Density, scale: Double): Density =
  * shell ([com.edde746.plezy.presentation.navigation.ShellStore.back]): to the first destination, then "Press back
  * again to exit" for 3 s, then out of the app. A desktop keyboard's Escape at the first destination's root only takes
  * the window out of fullscreen. A profile switch ([AppSession.profileSession]) makes every screen anew. A desktop window
- * has its own shortcuts and the mouse's back button ([desktopShortcuts]). Once the app has drawn its first frame, the
- * start's remaining work runs ([afterFirstFrame]). Casting's overlays lie over all of it ([CastOverlays]), and its
- * sender is the cast buttons' ([LocalCastSender]); a TV casts nowhere (it is what others cast to), so it has none.
+ * has its own shortcuts ([desktopShortcuts]) and the mouse's back button ([MouseBackButton]). Once the app has drawn its
+ * first frame, the start's remaining work runs ([afterFirstFrame]). Casting's overlays lie over all of it
+ * ([CastOverlays]), and its sender is the cast buttons' ([LocalCastSender]); a TV casts nowhere (it is what others cast
+ * to), so it has none.
  */
 @Composable
 internal fun AppContent(app: AppSession) {
@@ -304,6 +305,13 @@ internal fun AppContent(app: AppSession) {
 
 @Composable
 private fun ProfileContent(app: AppSession) {
+    val platform = LocalPlezyPlatform.current
+    // The start's work that waits for the app's first frame, the sign-in's too.
+    LaunchedEffect(app) {
+        withFrameNanos { }
+        afterFirstFrame(app.graph, platform)
+    }
+    MouseBackButton(app)
     val gate = app.navigator.backStack.collectAsState().value.let(::accountGate)
     if (gate) AccountShell(app) else ChromeContent(app)
 }
@@ -352,11 +360,6 @@ private fun ChromeContent(app: AppSession) {
     val compact = LocalWindowLayout.current.navigation == NavigationKind.BAR
     val banner by app.authErrorBanner.collectAsState()
     val still = reducedEffects
-    // The start's work that waits for the app's first frame.
-    LaunchedEffect(app) {
-        withFrameNanos { }
-        afterFirstFrame(app.graph, platform)
-    }
     val menuAnchor = remember { MenuAnchor() }
     // Every screen's saved state, held here, above the navigation display.
     val screenStates = rememberScreenStates(navigator)

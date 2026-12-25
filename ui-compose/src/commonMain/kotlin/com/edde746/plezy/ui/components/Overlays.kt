@@ -156,7 +156,7 @@ internal class OverlayHost {
 
     /**
      * What the mouse's back button does over the app, its dialogs and sheets included ([OverlayHostBox] hears it above
-     * both); null: nothing. The desktop's ([com.edde746.plezy.ui.app.desktopShortcuts]).
+     * both); null: nothing. The desktop's ([com.edde746.plezy.ui.app.MouseBackButton]).
      */
     var mouseBack: (() -> Unit)? = null
 
