@@ -2001,8 +2001,10 @@ class PlaybackSession(
         secondarySubtitlePreference = tracks.secondarySubtitle
     }
 
+    /** Where the video is in the item's time: where its file opens until the first picture, whatever the engine reports. */
     private fun currentItemSeconds(): Double {
         val file = file ?: return 0.0
+        if (!file.rendered) return itemSeconds(file.startAt, file)
         return mutableEngineState.value.positionSeconds.takeIf { it.isFinite() && it >= 0 } ?: itemSeconds(file.startAt, file)
     }
 

@@ -91,6 +91,23 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun `a pick before the last picks file shows a picture opens at the same position`() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(200.0)
+            session.selectVersion(1)
+            idle()
+            assertEquals(200.0, engine.loads.last().startSeconds)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            assertEquals("https://srv/m1/transcode/P720_2MBPS", engine.loads.last().url)
+            assertEquals(200.0, engine.loads.last().startSeconds)
+            assertEquals(200.seconds, backend.initializations.last().startPosition)
+        }
+    }
+
+    @Test
     fun aSwitchThatReplacedAnotherAndFailsGoesBackToTheFileBeforeBoth() = runTest {
         with(rig()) {
             play(movie())
