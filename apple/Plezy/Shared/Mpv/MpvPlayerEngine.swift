@@ -100,6 +100,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     private var startupFailure: String?
     /// Loads and START_FILE events so far: a stats reading that spans one is of the replaced file.
     private var fileStarts: UInt64 = 0
+    /// The next speed is a watch-together room's correction (`onSpeedCorrection`).
+    private var speedCorrection = false
     /// The playback info shows (`setStatsWanted`).
     private var statsWanted = false
     /// Bumped by each change of `statsWanted`: a reading, a reply or a timer of an earlier run finds itself stale.
@@ -405,10 +407,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// the clock meanwhile, and a watch-together room's guest would drift off the room. A seek back to the position
     /// before the write (or to a seek's target still on its way) drops that audio, and playback goes on at the new
     /// speed from there; the seek stays where the picture is, so it shows no buffering (`MpvLifecycle.seekInPlace`).
-    /// The other outputs keep a short buffer and need no seek.
+    /// The other outputs keep a short buffer and need no seek, nor does a room's correction (`onSpeedCorrection`): a seek
+    /// at its start and its end would cost the guest more time than it wins. The clock is then off by the correction's few
+    /// percent of the buffer until it ends, which the room allows, and right after it.
     func setSpeed(speed: Double) {
         queue.async { [self] in
-            let flush = speed != audio.accepted.rate && audioOutputDriver == "avfoundation" && gate == nil && lifecycle.state.loaded
+            let correction = speedCorrection
+            speedCorrection = false
+            let flush = speed != audio.accepted.rate && !correction && audioOutputDriver == "avfoundation" && gate == nil && lifecycle.state.loaded
             reconcileAudio(audio.requestRate(rate: speed))
             guard flush else { return }
             let position = seekTarget ?? lifecycle.state.positionSeconds
@@ -416,6 +422,11 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             seekTarget = position
             command(["seek", String(position), "absolute+exact"])
         }
+    }
+
+    /// The next `setSpeed` is a watch-together room's correction, or the way back from one (`PlatformPlayback`).
+    func onSpeedCorrection() {
+        queue.async { [self] in speedCorrection = true }
     }
 
     func setSubtitleDelay(seconds: Double) {

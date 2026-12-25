@@ -6,6 +6,7 @@ import com.edde746.plezy.profiles.ControllableSecretStore
 import com.edde746.plezy.profiles.plexHomeProfileId
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.trackers.FailingSecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -342,6 +343,20 @@ class SeerrAccountsTest {
         assertNull(accounts.client.value)
         accounts.onActiveProfileChanged("profile-without-seerr")
         assertNull(accounts.session.value)
+    }
+
+    @Test
+    fun aFailedReadOfTheStoredSessionBindsNothingAndKeepsItForTheNextTime() = runTest {
+        val secrets = FailingSecretStore(storedStale()).apply { failReads = true }
+        val accounts = accounts(MockServer(this) { json(user()) }, secrets)
+
+        accounts.onActiveProfileChanged(PROFILE)
+        assertNull(accounts.session.value)
+        assertNull(accounts.client.value)
+
+        secrets.failReads = false
+        accounts.onActiveProfileChanged(PROFILE)
+        assertEquals("stored-cookie", accounts.session.value?.cookie)
     }
 
     @Test

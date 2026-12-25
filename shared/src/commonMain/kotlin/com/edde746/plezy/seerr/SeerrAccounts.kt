@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
  *   re-auth; null when there is none right now.
  * @param language the app's interface language as Seerr's `language` parameter ([SeerrClient]).
  * @param dispatcher where the account and its clients run, one coroutine at a time.
+ * @param onSessionChange called with a stored session's key before it is saved or cleared ([SeerrSessionStore]).
  */
 class SeerrAccounts(
     http: HttpClient,
@@ -47,11 +48,12 @@ class SeerrAccounts(
     private val language: () -> String,
     clock: Clock = Clock.System,
     dispatcher: CoroutineDispatcher,
+    onSessionChange: suspend (key: String) -> Unit = {},
 ) {
     /** Probing and signing in, for the connect flow. */
     val auth = SeerrAuthService(http, clock)
 
-    private val store = SeerrSessionStore(secrets)
+    private val store = SeerrSessionStore(secrets, onSessionChange)
     private val serial = dispatcher.limitedParallelism(1)
     private val userRefresh = KeyedLoads<Unit, Unit>(memoize = false)
 
@@ -87,9 +89,8 @@ class SeerrAccounts(
     }
 
     /**
-     * Binds [profileId]'s stored session (none: null), then re-reads its user in the background.
-     *
-     * @throws Exception the secret store's failure to read the session.
+     * Binds [profileId]'s stored session (none: null), then re-reads its user in the background. A session the secret
+     * store fails to read stays there, unbound until the profile is bound again.
      */
     suspend fun onActiveProfileChanged(profileId: String?) {
         withContext(serial) {
@@ -98,7 +99,14 @@ class SeerrAccounts(
             activeProfileId = profileId
             rebind(profileId, generation, null)
             if (profileId == null) return@withContext
-            val loaded = store.load(profileId)
+            val loaded = try {
+                store.load(profileId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "stored Seerr session not read" }
+                return@withContext
+            }
             rebind(profileId, generation, loaded)
             if (isCurrent(profileId, generation)) {
                 scope.launch(serial, CoroutineStart.UNDISPATCHED) { refreshUser() }

@@ -121,6 +121,7 @@ internal object AnilistDocuments {
     private const val RELATED_MEDIA_FIELDS = """
     id
     idMal
+    type
     title {
       english
       romaji
@@ -193,8 +194,7 @@ query(
   $perPage: Int
   $sort: [MediaSort!]
   $search: String
-  $season: MediaSeason
-  $seasonYear: Int
+  $status: MediaStatus
 ) {
   Page(page: $page, perPage: $perPage) {
     pageInfo {
@@ -205,8 +205,7 @@ query(
       isAdult: false
       sort: $sort
       search: $search
-      season: $season
-      seasonYear: $seasonYear
+      status: $status
     ) {
 $${if (includeRowCast) ROW_MEDIA_FIELDS else CATALOG_MEDIA_FIELDS}
     }
@@ -238,7 +237,10 @@ $${if (idsOnly) "id idMal" else ROW_MEDIA_FIELDS}
 }
 """
 
-    /** One anime with detail fields, recommendations and relations; [includeCharacters] adds its cast. */
+    /**
+     * One anime with detail fields, recommendations and all its relations (AniList refuses paging arguments on those);
+     * [includeCharacters] adds its cast.
+     */
     fun detail(includeCharacters: Boolean): String = $$"""
 query(
   $id: Int!
@@ -257,7 +259,7 @@ $$RELATED_MEDIA_FIELDS
         }
       }
     }
-    relations(page: 1, perPage: $relatedPerPage) {
+    relations {
       edges {
         relationType(version: 2)
         node {

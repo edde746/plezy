@@ -6,8 +6,11 @@ import com.edde746.plezy.model.MediaItem
 /**
  * A watched or unwatched mark the user made by hand (or an offline replay, a download sync, a player app's completion),
  * after the media server recorded it: a movie, an episode, a season or a show of [backend]'s.
+ *
+ * @param episodes the episodes of a season or show the mark is about, when they were read before the server recorded it:
+ *   those not watched yet. `null`: not known, so a season or show marked watched leaves history services alone.
  */
-internal data class WatchedMark(val item: MediaItem, val backend: MediaBackend, val watched: Boolean)
+internal data class WatchedMark(val item: MediaItem, val backend: MediaBackend, val watched: Boolean, val episodes: List<MediaItem>? = null)
 
 /** Where a video is: milliseconds; [durationMillis] is 0 while unknown. */
 data class TrackedPosition(val positionMillis: Long, val durationMillis: Long)

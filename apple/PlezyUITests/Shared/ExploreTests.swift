@@ -9,8 +9,12 @@ import XCTest
 final class ExploreTests: PlezyUITestCase {
     private let seerrUrl = "\(testSeerr)/run/\(UUID().uuidString)"
 
+    /// The instance's account that may not request in 4K: a title stays requestable for one that may, whatever its
+    /// normal quality's state.
+    private var hdAccount: String { "basic@plezy.test:basic@\(seerrUrl)" }
+
     func testRequestFromExplore() throws {
-        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
+        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", hdAccount])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
         require("hub.explore:seerr:trending", "the Trending shelf")
@@ -117,7 +121,7 @@ final class ExploreTests: PlezyUITestCase {
     /// Apple TV: the request sheet closing hands focus back to the detail's Request, cancelled (its Cancel or Menu) or
     /// sent; sent, Request turns into the Requested status, which keeps the focus.
     func testRequestSheetGivesFocusBackToRequest() throws {
-        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "maestro@plezy.test:maestro@\(seerrUrl)"])
+        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", hdAccount])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
         activate(card("Unrequested Utopia"))
@@ -143,14 +147,7 @@ final class ExploreTests: PlezyUITestCase {
         if !waitUntil(5, { steps.hasFocus(request) }) { fail("Request lost the focus as Menu closed the sheet") }
 
         activate(request)
-        let submit = require("seerrRequest.submit", timeout: 30, "the sheet's Request")
-        // Down to the form's Request: `activate` would take Request in 4K, whose label starts with Request, for it.
-        let focusedCell = app.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
-        for _ in 0..<8 where !(submit.hasFocus || focusedCell.label == submit.label) {
-            XCUIRemote.shared.press(.down)
-            _ = waitUntil(0.5) { submit.hasFocus || focusedCell.label == submit.label }
-        }
-        XCUIRemote.shared.press(.select)
+        activate(require("seerrRequest.submit", timeout: 30, "the sheet's Request"))
         if !element("seerrRequest.sheet").waitForNonExistence(timeout: 20) { fail("the request sheet stayed open") }
         let requested = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'catalogDetail.request' AND label CONTAINS 'Requested'")).firstMatch
