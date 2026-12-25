@@ -128,6 +128,10 @@ class LibrariesScreenStore(
     private val libraries: LibrariesStore,
     private val hidden: HiddenLibrariesStore,
     private val prefs: LibraryPrefs,
+    /** The profile whose screen this is: its choices are saved as that profile's (null: the active one's). */
+    private val profileId: String? = null,
+    /** The profile active now: the shared order takes no change of [profileId]'s once another is. */
+    private val activeProfileId: () -> String? = { profileId },
     private val settings: DeviceSettingsRepository,
     private val clientFor: (MediaLibrary) -> MediaBackend?,
     private val libraryEvents: Flow<LibraryChangeEvent>,
@@ -272,7 +276,7 @@ class LibrariesScreenStore(
         )
         activate(carried)
         scope.launch {
-            prefs.setSelectedLibraryKey(globalKey)
+            prefs.setSelectedLibraryKey(globalKey, profileId)
             if (mutableState.value.selected?.globalKey != globalKey) return@launch
             val saved = LibraryTab.of(prefs.tab(globalKey))
             val current = mutableState.value
@@ -293,7 +297,7 @@ class LibrariesScreenStore(
             mutableState.value = state.copy(tab = tab)
             activate(tab)
         }
-        scope.launch { prefs.setTab(library.globalKey, tab.key) }
+        scope.launch { prefs.setTab(library.globalKey, tab.key, profileId) }
     }
 
     private fun activate(tab: LibraryTab) {
@@ -322,7 +326,7 @@ class LibrariesScreenStore(
         )
         val store = when (tab) {
             LibraryTab.RECOMMENDED -> LibraryRecommendedStore(context, scope)
-            LibraryTab.BROWSE -> LibraryBrowseStore(context, scope, prefs, canGroupByFolders(library)).also { browse ->
+            LibraryTab.BROWSE -> LibraryBrowseStore(context, scope, prefs, canGroupByFolders(library), profileId).also { browse ->
                 browseFilters = scope.launch {
                     browse.state.collect { browseState ->
                         val active = browseState.filtersActive
@@ -390,8 +394,8 @@ class LibrariesScreenStore(
             genre?.let { FilterValueNames.remember(server, library.globalKey, MediaFilterField.GENRE, filterValue, it.title) }
         }
         scope.launch {
-            prefs.setFilters(listOf(LibraryFilter(MediaFilterField.GENRE, listOf(filterValue))), library.globalKey)
-            prefs.setGrouping(library.globalKey, defaultBrowseGrouping(library, canGroupByFolders(library)).key)
+            prefs.setFilters(listOf(LibraryFilter(MediaFilterField.GENRE, listOf(filterValue))), library.globalKey, profileId)
+            prefs.setGrouping(library.globalKey, defaultBrowseGrouping(library, canGroupByFolders(library)).key, profileId)
             if (mutableState.value.selected?.globalKey != library.globalKey) return@launch
             tabStores[LibraryTab.BROWSE]?.reload()
             selectTab(LibraryTab.BROWSE)
@@ -404,10 +408,10 @@ class LibrariesScreenStore(
      */
     fun setHidden(globalKey: String, hide: Boolean) {
         scope.launch {
-            if (hide) hidden.hideLibrary(globalKey) else hidden.unhideLibrary(globalKey)
+            val hiddenKeys = hidden.setLibraryHidden(globalKey, hide, profileId)
             val state = mutableState.value
             if (!hide || state.selected?.globalKey != globalKey) return@launch
-            val first = state.libraries.firstOrNull { it.globalKey !in hidden.hiddenLibraryKeys }
+            val first = state.libraries.firstOrNull { it.globalKey !in hiddenKeys }
             if (first != null) return@launch selectLibrary(first.globalKey)
             deselect()
             mutableState.update { it.copy(load = LibrariesLoad.ALL_HIDDEN) }
@@ -423,7 +427,12 @@ class LibrariesScreenStore(
         val from = order.indexOfFirst { it.globalKey == globalKey }
         if (from < 0 || toIndex !in order.indices || toIndex == from) return
         val moved = order.toMutableList().apply { add(toIndex, removeAt(from)) }
-        scope.launch { libraries.updateLibraryOrder(reconcileLibraryOrder(moved, libraries.libraries)) }
+        scope.launch { libraries.updateLibraryOrder(reconcileLibraryOrder(moved, libraries.libraries), profileId, ::checkCurrent) }
+    }
+
+    /** Stops a change of the shared order once another profile than the screen's is active. */
+    private fun checkCurrent() {
+        if (activeProfileId() != profileId) throw CancellationException("another profile is active")
     }
 
     /** The admin actions Manage libraries' ⋮ offers for [library]: none unless the user administers its server. */

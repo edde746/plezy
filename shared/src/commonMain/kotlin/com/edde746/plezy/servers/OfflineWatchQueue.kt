@@ -148,8 +148,8 @@ data class DownloadedWatchItem(val serverId: ServerId, val itemId: String, val k
 
 /** What offline watch state reads from the downloads. */
 interface OfflineWatchDownloads {
-    /** The client scope the download of [globalKey] was made under; null when not downloaded or unscoped. */
-    suspend fun downloadedClientScopeId(globalKey: String): String?
+    /** The client scope [profileId] owns the download of [globalKey] under; null when not downloaded or unscoped. */
+    suspend fun downloadedClientScopeId(profileId: String?, globalKey: String): String?
 
     /** The downloads [profileId] owns, after adopting downloads made before profiles existed into it. */
     suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem>

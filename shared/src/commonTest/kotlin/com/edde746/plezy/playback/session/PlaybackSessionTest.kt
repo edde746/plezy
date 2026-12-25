@@ -2539,7 +2539,7 @@ class PlaybackSessionTest {
                     servers = servers, serverStatus = serverStatus,
                     resolver = PlaybackSourceResolver(servers, downloads, cachedMetadata(InMemoryApiCacheStore())),
                     queue = env.queue, playbackState = playbackState, settings = settings, notifier = env.notifier, offlineQueue = null,
-                    history = env.history, trackers = null, trackerMarks = null, videoSessions = videoSessions, reportScope = env.reportScope,
+                    history = env.history, trackers = null, trackerMarks = { null }, videoSessions = videoSessions, reportScope = env.reportScope,
                     sidecars = env.sidecars, scrubPreviews = false,
                 ),
                 backgroundScope,

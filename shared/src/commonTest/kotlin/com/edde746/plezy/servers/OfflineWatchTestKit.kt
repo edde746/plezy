@@ -49,6 +49,7 @@ internal fun TestScope.offlineWatchSync(
     cachedThresholdPercent: () -> Int? = { null },
     minSyncInterval: Duration = Duration.ZERO,
     forceSyncOnResume: Boolean = false,
+    boundConnections: (suspend (String) -> Set<String>)? = null,
 ) = OfflineWatchSyncService(
     queue, downloads, clients, notifier, trackers,
     thresholds = object : WatchedThresholdSource {
@@ -59,6 +60,8 @@ internal fun TestScope.offlineWatchSync(
     scope = backgroundScope,
     minSyncInterval = minSyncInterval,
     forceSyncOnResume = forceSyncOnResume,
+    // Unless given, every user a profile's rows name is a connection of its.
+    boundConnections = boundConnections ?: { profileId -> queue.pendingActions(profileId).mapNotNullTo(mutableSetOf()) { it.clientScopeId } },
     timeSource = testScheduler.timeSource,
 )
 
@@ -93,7 +96,14 @@ internal class FakeOfflineWatchDownloads : OfflineWatchDownloads {
         owned.getOrPut(profileId) { mutableListOf() } += item
     }
 
-    override suspend fun downloadedClientScopeId(globalKey: String): String? = clientScopes[globalKey]
+    /** The scope a profile owns a download as, where it isn't the download's own ([clientScopes]). */
+    val ownerScopes = mutableMapOf<Pair<String?, String>, String>()
+
+    /** Downloads a profile owns no copy of any more, though their record remains. */
+    val notOwned = mutableSetOf<Pair<String?, String>>()
+
+    override suspend fun downloadedClientScopeId(profileId: String?, globalKey: String): String? =
+        if (profileId to globalKey in notOwned) null else ownerScopes[profileId to globalKey] ?: clientScopes[globalKey]
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = owned[profileId].orEmpty()
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = episodesByShow[showGlobalKey].orEmpty()
     override suspend fun metadata(globalKey: String): MediaItem? = metadataByKey[globalKey]

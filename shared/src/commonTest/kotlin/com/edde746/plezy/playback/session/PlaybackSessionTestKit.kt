@@ -272,7 +272,7 @@ internal class SessionRig(
         },
         history = LocalPlaybackHistory(MemoryHistory()),
         trackers = trackers,
-        trackerMarks = null,
+        trackerMarks = { null },
         videoSessions = videoSessions,
         reportScope = scope.backgroundScope,
         sidecars = SidecarFetcher(subtitleHttp, { subtitleDirectory }, SystemFileSystem, StandardTestDispatcher(scope.testScheduler)),

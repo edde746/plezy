@@ -623,7 +623,7 @@ class PlaybackSession(
             mediaInfo = context.result.mediaInfo,
             rememberTrackSelections = { rememberTrackSelections },
             onScrobbled = backend?.let { b ->
-                val marks = env.trackerMarks ?: return@let null
+                val marks = env.trackerMarks() ?: return@let null
                 suspend { markSameFileSiblingsWatched(env.playbackState.sameFileSiblings(context.item, context.result.mediaInfo?.partId?.toString()), b, env.notifier, marks) }
             },
             onPausedKeepalive = (backend as? PlexClient)?.takeIf { context.result.isTranscoding }?.let { plex -> suspend { plex.pingTranscodeSession(ids.transcode) } },

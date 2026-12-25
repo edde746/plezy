@@ -48,6 +48,7 @@ import com.edde746.plezy.playback.queue.PlayQueueLauncher
 import com.edde746.plezy.playback.report.reportExternalPlayback
 import com.edde746.plezy.playback.players.ExternalLaunchOutcome
 import com.edde746.plezy.playback.players.ExternalPlaybackEnded
+import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.players.ExternalPlayerService
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.playback.session.PlayRequest
@@ -686,6 +687,8 @@ class AppSession(
     fun liveTv(route: Route, use24HourClock: Boolean): LiveTvScreen? {
         if (route != Route.LiveTv) return null
         return navigator.retain(route, {
+            // The favourites' order is the profile's whose screen this is: a save that waits for the servers outlives a switch.
+            val profileScope = profiles.active.value?.id?.let(::profileUserScope)
             LiveTvScreen(
                 servers = liveTvServerStandIns(servers.store.liveTvServers()),
                 serverEntries = servers.store.state.map { it.liveTvServers },
@@ -695,10 +698,10 @@ class AppSession(
                 appForeground = graph.foreground,
                 favoritesOnly = liveTvDefaultFavorites.value,
                 loadFavoriteOrder = {
-                    profiles.active.value?.let { graph.data.profileSettings.value(profileUserScope(it.id), ProfileSettings.liveTvFavoriteOrder) }.orEmpty()
+                    profileScope?.let { graph.data.profileSettings.value(it, ProfileSettings.liveTvFavoriteOrder) }.orEmpty()
                 },
                 saveFavoriteOrder = { order ->
-                    profiles.active.value?.let { graph.data.profileSettings.set(profileUserScope(it.id), ProfileSettings.liveTvFavoriteOrder, order) }
+                    profileScope?.let { graph.data.profileSettings.set(it, ProfileSettings.liveTvFavoriteOrder, order) }
                 },
                 isTv = appearance.value.tv || platform.appleTv,
                 use24HourClock = use24HourClock,
@@ -779,6 +782,8 @@ class AppSession(
             libraries = servers.libraries,
             hidden = servers.hiddenLibraries,
             prefs = graph.data.libraryPrefs,
+            profileId = profiles.active.value?.id,
+            activeProfileId = { profiles.active.value?.id },
             settings = graph.data.deviceSettings,
             clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client)?.let(libraryClient) },
             libraryEvents = servers.libraryContent.events,
@@ -946,16 +951,30 @@ class AppSession(
         // A result reported after a restart or a profile switch waits for its launch's profile, and its server online.
         val online: suspend (String, String?) -> MediaBackend? = { id, profileId ->
             ServerId.tryParse(id)?.let { serverId ->
-                combine(servers.profiles.active, servers.store.state) { profile, state ->
-                    (profileId == null || profile?.id == profileId) && serverId in state.onlineServerIds
+                // Once that profile's own bind settled: until then the server's client may be the last profile's.
+                combine(servers.profiles.active, servers.store.state, servers.profiles.bindState) { profile, state, bind ->
+                    (profileId == null || profile?.id == profileId && !bind.unsettled && bind.profileId == profileId) && serverId in state.onlineServerIds
                 }.first { it }
                 servers.store.client(serverId)
             }
         }
-        // Where each external playback stopped goes to its server (or the offline queue).
+        // Where each external playback stopped goes to its server (or the offline queue), and a watch to the trackers
+        // of the profile it was launched as, though another is active by the time its server took it.
         val record: suspend (ExternalPlaybackEnded) -> Unit = { ended ->
+            val trackers = ended.profileId?.let(graph.trackers.profileWatchMarks::forProfile) ?: servers.trackerMarks
+            // Progress the server can't take is queued as the launch's profile's, though another is active by now (a
+            // switch while the item was fetched again after a restart).
+            val serverId = ServerId.tryParse(ended.item.serverId)
+            val queue = if (ended.profileId == null || serverId == null) {
+                servers.offlineProgress
+            } else {
+                val owner = servers.offlineWatchSync.owner(serverId, ended.profileId, ended.backend)
+                OfflineProgressQueue { server, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold ->
+                    servers.offlineWatchSync.queueProgressUpdate(server, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold, owner)
+                }
+            }
             reportExternalPlayback(
-                ended.result, ended.item, ended.backend, servers.watchStates, servers.trackerMarks, scope, servers.offlineProgress,
+                ended.result, ended.item, ended.backend, servers.watchStates, trackers, scope, queue,
                 ended.mediaSourceId, ended.partTimeline,
             )
         }
@@ -1271,6 +1290,8 @@ class AppSession(
         mediaSourceId: String? = null,
         strictVersion: Boolean = false,
     ): ExternalLaunchOutcome {
+        // The launch is the profile's the user asked as: the download's file and the stream resolve before it starts.
+        val profileId = profiles.active.value?.id
         val serverId = ServerId.tryParse(item.serverId)
         val client = serverId?.let(servers.manager::client)
         if (serverId != null && downloads != null && downloads.controller.getCompletedDownload(buildGlobalKey(serverId, item.id)) != null) {
@@ -1282,12 +1303,12 @@ class AppSession(
             if (download != null) {
                 val video = download.video
                 return players.launch(
-                    item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), download.subtitles.map { it.track }, download.partTimeline,
+                    item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), download.subtitles.map { it.track }, download.partTimeline, profileId,
                 )
             }
         }
         if (client == null) return ExternalLaunchOutcome.NotLaunched(T.messages.errorLoading(error = T.errors.reasonUnreachable))
-        return players.launch(item, client, mediaIndex, mediaSourceId)
+        return players.launch(item, client, mediaIndex, mediaSourceId, profileId = profileId)
     }
 
     private val mutableRatingSheet = MutableStateFlow<OpenRatingSheet?>(null)
@@ -2156,7 +2177,7 @@ internal fun applyInterfaceLanguage(stored: String?) {
 
 /** A device without downloads (Apple TV): offline watch state finds nothing downloaded. */
 internal object NothingDownloaded : OfflineWatchDownloads {
-    override suspend fun downloadedClientScopeId(globalKey: String): String? = null
+    override suspend fun downloadedClientScopeId(profileId: String?, globalKey: String): String? = null
 
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = emptyList()
 

@@ -164,6 +164,7 @@ internal class DetailFixture(
             scope,
             minSyncInterval = Duration.ZERO,
             forceSyncOnResume = false,
+            boundConnections = { error("no queued action replays in these tests") },
         )
         val offlineWatch = OfflineWatchProvider(sync, downloads, notifier, scope, { SpecialsOrdering.SPECIALS_LAST }, { false })
         return WatchActions(clients, offlineMode, offlineWatch, notifier, { _, _, _ -> error("trackers are not part of these tests") }, scope)

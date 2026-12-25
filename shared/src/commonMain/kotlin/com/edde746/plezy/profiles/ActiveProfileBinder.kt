@@ -217,7 +217,9 @@ class ActiveProfileBinder(
                 pendingRebind = false
                 pendingSameIdRebind = false
                 success = runRebindOnce()
-            } while (pendingSameIdRebind || (pendingRebind && provider.active.value?.id != lastBoundProfileId))
+                // A change during the pass gets a pass of its own, also back to the profile bound before: the
+                // superseded pass may have touched its servers already.
+            } while (pendingSameIdRebind || pendingRebind)
         } finally {
             markBindingFinished(success)
             bindingProfileId = null
@@ -234,6 +236,7 @@ class ActiveProfileBinder(
         lastFailureConnectivityOnly = false
         awaitsPick = false
         var attemptedProfileId: String? = null
+        var swept = false
         try {
             val profile = provider.active.value
             if (profile == null) {
@@ -302,6 +305,7 @@ class ActiveProfileBinder(
                 if (belongs && !manager.isRegisteredForOtherProfile(serverId, profile.id, mediaBrowserIds)) continue
                 manager.removeServer(serverId)
             }
+            swept = true
             // One whose connect outlasted its own bind may have come online while the others were still at theirs.
             expected.filterTo(visible) { it !in alreadyOnline && it in manager.registeredServerIds && it !in refused && manager.isServerOnline(it) }
             manager.setServerOrder(expected.toList())
@@ -318,12 +322,16 @@ class ActiveProfileBinder(
         } catch (e: Exception) {
             Log.e(TAG, e) { "Binding the active profile failed" }
             success = false
+            // Stopped before the sweep: the servers may still be another profile's, and would answer as this one's.
+            if (!swept && attemptedProfileId != lastBoundProfileId) clearBoundServers()
         } finally {
             if (success) {
                 lastBoundProfileId = attemptedProfileId
                 lastFailedProfileId = null
             } else {
-                if (lastBoundProfileId == attemptedProfileId) lastBoundProfileId = null
+                // A pass that stopped before its sweep may have connected servers of its own: none are the last bound
+                // profile's alone any more.
+                if (lastBoundProfileId == attemptedProfileId || !swept) lastBoundProfileId = null
                 lastFailedProfileId = attemptedProfileId
             }
             Log.i(TAG) { "Bind of $attemptedProfileId settled: success=$success" }

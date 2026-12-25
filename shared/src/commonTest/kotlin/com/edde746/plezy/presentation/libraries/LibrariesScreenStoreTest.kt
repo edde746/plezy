@@ -13,6 +13,7 @@ import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryChangeEvent
 import com.edde746.plezy.model.LibraryFilter
+import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.model.LibraryFilterResult
 import com.edde746.plezy.model.LibrarySortDirection
 import com.edde746.plezy.model.MediaBrowserDialect
@@ -112,10 +113,15 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     var connected: (MediaLibrary) -> Boolean = { true }
     val notices = mutableListOf<Pair<String, Boolean>>()
 
-    fun screen(playback: LibraryPlayback? = null) = LibrariesScreenStore(
+    /** The profile the app has active, the screen's own while null. */
+    var activeProfile: String? = null
+
+    fun screen(profileId: String? = null, playback: LibraryPlayback? = null) = LibrariesScreenStore(
         libraries = libraries,
         hidden = hidden,
         prefs = prefs,
+        profileId = profileId,
+        activeProfileId = { activeProfile ?: profileId },
         settings = data.deviceSettings,
         clientFor = { if (connected(it)) backend else null },
         libraryEvents = events,
@@ -380,6 +386,36 @@ class LibrariesScreenStoreTest {
         assertEquals(BrowseGrouping.SHOWS, browse.grouping)
         assertEquals(listOf(LibraryFilter("genre", listOf("42"))), h.backend.queries.last().filters)
         assertTrue(screen.state.value.filtersActive)
+    }
+
+    @Test
+    fun aHideOrMoveMadeOnTheLastProfilesScreenChangesNothingOfTheNextOnes() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        val screen = h.screen(profileId = "profile-a")
+        settle()
+        h.activeProfile = "profile-b"
+
+        screen.setHidden(movies.globalKey, hide = true)
+        screen.moveLibrary(shows.globalKey, 0)
+        settle()
+
+        assertEquals(setOf<String>(), h.hidden.hiddenLibraryKeys)
+        assertEquals(listOf(movies.globalKey, shows.globalKey), h.libraries.libraries.map { it.globalKey })
+    }
+
+    @Test
+    fun aHideFromTheLastProfilesScreenAfterTheNextIsStoredIsKeptAsTheLastProfiles() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        h.data.deviceSettings.set(AppSettings.activeAppProfileId, "profile-a")
+        val screen = h.screen(profileId = "profile-a")
+        settle()
+        h.data.deviceSettings.set(AppSettings.activeAppProfileId, "profile-b")
+
+        screen.setHidden(movies.globalKey, hide = true)
+        settle()
+
+        assertEquals(setOf(movies.globalKey), h.prefs.hiddenLibraries("profile-a"))
+        assertEquals(setOf<String>(), h.prefs.hiddenLibraries("profile-b"))
     }
 
     @Test
@@ -1511,6 +1547,27 @@ class LibraryBrowseStoreTest {
         assertEquals(LoadState.EMPTY, store.state.value.load)
         assertNull(store.state.value.error)
         assertEquals("SortName", h.prefs.sort(movies.globalKey)?.field)
+    }
+
+    @Test
+    fun browseChoicesMadeAsAnotherProfileBecomesActiveStayTheScreensProfiles() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val identity = ProfileIdentity(h.data)
+        identity.setActiveProfileId("profile-a")
+        val store = LibraryBrowseStore(h.context(movies), backgroundScope, h.prefs, canGroupByFolders = false, profileId = "profile-a")
+        store.reload()
+        settle()
+        identity.setActiveProfileId("profile-b")
+
+        store.applySort(MediaSort("SortName", "Title"), descending = true)
+        store.applyFilters(listOf(LibraryFilter("genre", listOf("g1"))))
+        settle()
+
+        assertNull(h.prefs.sort(movies.globalKey))
+        assertEquals(emptyList(), h.prefs.filters(movies.globalKey, legacyGlobalFallback = false))
+        identity.setActiveProfileId("profile-a")
+        assertEquals("SortName", h.prefs.sort(movies.globalKey)?.field)
+        assertEquals(listOf("genre"), h.prefs.filters(movies.globalKey, legacyGlobalFallback = false).map { it.field })
     }
 
     @Test
