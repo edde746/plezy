@@ -20,6 +20,7 @@ import dev.edde746.trackers.TrackerMediaKind
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import dev.edde746.trackers.isTransientTrackerFailure
+import dev.edde746.trackers.simkl.SimklProvider
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -61,6 +62,14 @@ class TrackerWriteQueueTest {
         watched,
         null,
     )
+
+    @Test
+    fun aSimklRowQueuedBeforeTheUpgradeKeepsItsKey() {
+        val simkl = SimklProvider(ScriptedService(TestScope()) { json("{}") }.setup(), "client-id", "legacy-client-id")
+            .tracker(FakeCredentials(SIMKL))
+        val anime = context(TrackerMediaKind.EPISODE, anime = AnimeIds(simkl = 42), season = 1, episode = 4)
+        assertEquals("simkl|s1e4|simkl=42", TrackerCoordinator.coalesceKey(simkl, anime))
+    }
 
     private fun claim(progress: Int, entry: Int = 21) = TrackerWriteRequest(
         "mal|series|$entry",
