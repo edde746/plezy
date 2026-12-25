@@ -70,14 +70,14 @@ class ActiveProfileBinderTest {
 
     @Test
     fun aSlowServerIsWaitedForOnceAndConnectsOnce() = profileTest { h ->
-        h.twoServersOneSlow(20.seconds)
+        h.twoServersOneSlow(12.seconds)
         val started = testScheduler.currentTime
 
         assertTrue(h.startAndSettle())
         assertTrue(testScheduler.currentTime - started < 8_000, "settled after ${testScheduler.currentTime - started} ms")
         assertEquals(setOf(srv1), h.manager.visibleServerIds)
 
-        advanceTimeBy(20.seconds)
+        advanceTimeBy(12.seconds)
         runCurrent()
         assertEquals(listOf(srv1, srv2), h.plex.raced, "plex.tv listing the same servers starts no connect anew")
         assertTrue(h.manager.isServerOnline(srv2))
@@ -98,9 +98,24 @@ class ActiveProfileBinderTest {
     }
 
     @Test
+    fun serversThatNeverAnswerHoldTheStartForSecondsOnlyAndAreTriedAgain() = profileTest { h ->
+        h.twoServersOneSlow(Duration.INFINITE)
+        h.plex.answersAfter[srv1] = Duration.INFINITE
+        val started = testScheduler.currentTime
+
+        assertFalse(h.startAndSettle())
+        assertTrue(testScheduler.currentTime - started <= 16_000, "settled after ${testScheduler.currentTime - started} ms")
+
+        h.plex.answersAfter.clear()
+        advanceTimeBy(60.seconds)
+        runCurrent()
+        assertTrue(h.manager.isServerOnline(srv1) && h.manager.isServerOnline(srv2))
+    }
+
+    @Test
     fun aRefusedAccountsLateServerStaysRefused() = profileTest { h ->
         h.activePlexHome(servers = listOf(plexServer("srv-1", "home-user-token"), plexServer("srv-2", "home-user-token")))
-        h.plex.answersAfter[srv2] = 20.seconds
+        h.plex.answersAfter[srv2] = 12.seconds
         h.plexTv = { jsonResponse("""{"errors":[]}""", 401) }
 
         h.startAndSettle()

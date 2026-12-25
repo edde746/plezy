@@ -144,12 +144,14 @@ import kotlinx.coroutines.launch
  */
 internal class OverlayHost {
     /** A dialog or sheet drawn over the app: [open] until it closes, while a sheet still slides away. */
-    class Entry(val open: () -> Boolean, val content: @Composable () -> Unit)
+    class Entry(val open: () -> Boolean, val overPicker: Boolean, val content: @Composable () -> Unit)
 
     val entries = mutableStateListOf<Entry>()
 
     /** The newest dialog or sheet still open, the one on top; null: none covers the app. */
-    val covering: Entry? get() = entries.lastOrNull { it.open() }
+    val covering: Entry? get() = entries.lastOrNull { it.open() && shows(it) }
+
+    fun shows(entry: Entry): Boolean = !pickerCovers || entry.overPicker
 
     /** The [TopOverlay]s, drawn over [entries], newest on top. */
     val tops = mutableStateListOf<@Composable () -> Unit>()
@@ -160,7 +162,10 @@ internal class OverlayHost {
      */
     var mouseBack: (() -> Unit)? = null
 
-    /** The profile picker covers the app: every dialog, sheet and menu not its own closes ([ClosesUnderPicker]). */
+    /**
+     * The profile picker covers the app: the dialogs, sheets and menus that aren't its own are gone until a profile is
+     * picked ([hiddenByPicker]), unanswered, as closing one can be an answer (a cancelled download's deletes it).
+     */
     var pickerCovers by mutableStateOf(false)
 
     /** The shoulder buttons' tab switching: the screens with top tabs register with it ([TabNavigationEffect]). */
@@ -172,13 +177,9 @@ internal val LocalOverlayHost = staticCompositionLocalOf<OverlayHost?> { null }
 /** The profile picker's own UI, and what isn't any profile's (a cast's pairing question): its dialogs stay up over the picker. */
 internal val LocalOverPicker = staticCompositionLocalOf { false }
 
-/** Closes a dialog, sheet or menu ([onDismiss]) as the profile picker covers the app, and one that opens under it at once. */
+/** The profile picker covers the menu composed here, which a window of its own would draw over it ([OverlayHost.pickerCovers]). */
 @Composable
-internal fun ClosesUnderPicker(onDismiss: () -> Unit) {
-    val covered = LocalOverlayHost.current?.pickerCovers == true && !LocalOverPicker.current
-    val dismiss by rememberUpdatedState(onDismiss)
-    LaunchedEffect(covered) { if (covered) dismiss() }
-}
+internal fun hiddenByPicker(): Boolean = LocalOverlayHost.current?.pickerCovers == true && !LocalOverPicker.current
 
 /**
  * [content] with its dialogs and sheets drawn over all of it, newest on top, and the [TopOverlay]s over those. Placed
@@ -200,7 +201,7 @@ internal fun OverlayHostBox(modifier: Modifier = Modifier, content: @Composable 
             overlays = {
                 val covering = host.covering
                 for (entry in host.entries) {
-                    key(entry) {
+                    if (host.shows(entry)) key(entry) {
                         Box(if (entry === covering) Modifier else Modifier.clearAndSetSemantics { }) { entry.content() }
                     }
                 }
@@ -240,9 +241,10 @@ private fun HostedOverlay(open: () -> Boolean = { true }, overlay: @Composable (
     }
     val current = rememberUpdatedState(overlay)
     val colors = rememberUpdatedState(LocalPlezyColors.current)
+    val overPicker = LocalOverPicker.current
     val pass = rememberOverlayPass()
     DisposableEffect(host) {
-        val entry = OverlayHost.Entry(open) { ColorsTheme(colors.value) { current.value(pass.value) } }
+        val entry = OverlayHost.Entry(open, overPicker) { ColorsTheme(colors.value) { current.value(pass.value) } }
         host.entries += entry
         onDispose { host.entries -= entry }
     }
@@ -359,7 +361,6 @@ fun ModalOverlay(
 ) {
     // Opening: the element that has focus now, before anything in the dialog takes it, is where it goes back to.
     val layer = rememberFocusLayerState(modal = true, initialFocus = initialFocus)
-    ClosesUnderPicker(onDismiss)
     HostedOverlay { pass -> FocusLayer(layer) { OverlayCard(title, onDismiss, modifier, maxWidth, dismissOnScrim, padded, pass, content) } }
 }
 
@@ -525,7 +526,6 @@ fun PlezySheet(
     val layer = rememberFocusLayerState(modal = true, open = visible, initialFocus = initialFocus)
     if (!visible && !shown.currentState && shown.isIdle) return
     val press = LocalBackPress.current
-    if (visible) ClosesUnderPicker(onDismiss)
     HostedOverlay(open = { shown.targetState }) { pass ->
         // The layer holds focus itself while none of the sheet's controls can take it (a list loading): the keys reach
         // it there too.

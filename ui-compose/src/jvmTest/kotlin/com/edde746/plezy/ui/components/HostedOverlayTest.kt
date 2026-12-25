@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,30 +46,44 @@ class HostedOverlayTest {
     }
 
     @Test
-    fun thePickerOverTheAppClosesWhatIsOpenAndWhatOpensUnderIt() = runComposeUiTest {
+    fun thePickerOverTheAppHidesWhatIsOpenWithoutAnsweringIt() = runComposeUiTest {
         var host: OverlayHost? = null
-        val open = mutableStateListOf("dialog", "sheet", "menu", "own")
+        val open = mutableStateListOf("Dialog", "Sheet", "Menu", "Own")
+        val dismissed = mutableListOf<String>()
         setContent {
             PlezyTheme {
                 OverlayHostBox(Modifier.fillMaxSize()) {
                     host = LocalOverlayHost.current
-                    if ("dialog" in open) ModalOverlay(title = "Dialog", onDismiss = { open -= "dialog" }) {}
-                    if ("sheet" in open) PlezySheet(onDismiss = { open -= "sheet" }) {}
-                    PlezyDropdownMenu(expanded = "menu" in open, onDismiss = { open -= "menu" }) {}
-                    if ("late" in open) ModalOverlay(title = "Late", onDismiss = { open -= "late" }) {}
+                    if ("Dialog" in open) ModalOverlay(title = null, onDismiss = { dismissed += "Dialog" }) { Drawn("Dialog") }
+                    if ("Sheet" in open) PlezySheet(onDismiss = { dismissed += "Sheet" }) { Drawn("Sheet") }
+                    PlezyDropdownMenu(expanded = "Menu" in open, onDismiss = { dismissed += "Menu" }) { Drawn("Menu") }
+                    if ("Late" in open) ModalOverlay(title = null, onDismiss = { dismissed += "Late" }) { Drawn("Late") }
                     CompositionLocalProvider(LocalOverPicker provides true) {
-                        if ("own" in open) ModalOverlay(title = "Own", onDismiss = { open -= "own" }) {}
+                        if ("Own" in open) ModalOverlay(title = null, onDismiss = { dismissed += "Own" }) { Drawn("Own") }
                     }
                 }
             }
         }
-        runOnIdle { assertEquals(listOf("dialog", "sheet", "menu", "own"), open.toList()) }
+        runOnIdle { assertEquals(open.toSet(), drawn) }
 
-        runOnIdle { host!!.pickerCovers = true }
-        runOnIdle { assertEquals(listOf("own"), open.toList()) }
+        runOnIdle {
+            host!!.pickerCovers = true
+            open += "Late"
+        }
+        runOnIdle { assertEquals(setOf("Own"), drawn) }
 
-        runOnIdle { open += "late" }
-        runOnIdle { assertEquals(listOf("own"), open.toList()) }
+        runOnIdle { host!!.pickerCovers = false }
+        runOnIdle { assertEquals(open.toSet(), drawn) }
+        assertEquals(emptyList(), dismissed)
+    }
+
+    /** The overlays whose content is composed ([Drawn]). */
+    private val drawn = mutableSetOf<String>()
+
+    @Composable
+    private fun Drawn(name: String) = DisposableEffect(name) {
+        drawn += name
+        onDispose { drawn -= name }
     }
 
     private fun ComposeUiTest.assertFollows() {

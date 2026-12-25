@@ -138,4 +138,9 @@ class DownloadDialogs {
 
     /** Dismisses the open dialog without an answer. */
     fun cancel() = answer(null)
+
+    /** Closes the open dialog and ends what asked it, as another profile takes over: a dismissal can be an answer. */
+    fun abandon() {
+        pending?.cancel()
+    }
 }

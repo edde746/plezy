@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The profile picker covers the screens (`BackStackLayout.cover`): what they present is gone until a profile is
+    /// picked, unanswered, as closing it can be an answer (a cancelled download's question deletes it).
+    @Entry var underPicker = false
+}
+
 extension View {
     /// Presents `item`, a store's state (a sheet, a cover, a panel, a popover), with `present` (`.sheet(item:)`,
     /// `.fullScreenCover(item:)`, …). SwiftUI dismisses a presentation itself (a swipe, Close, Escape, the remote's
@@ -39,10 +45,13 @@ private struct DismissalLatch<Base: View, Item: Identifiable, Presented: View>: 
     /// The item SwiftUI dismissed, while `item` still holds it.
     @State private var dismissed: Item.ID?
 
+    @Environment(\.underPicker) private var underPicker
+
     var body: some View {
         present(base, Binding(
-            get: { item.wrappedValue.flatMap { $0.id == dismissed ? nil : $0 } },
+            get: { underPicker ? nil : item.wrappedValue.flatMap { $0.id == dismissed ? nil : $0 } },
             set: { value in
+                if underPicker { return }
                 if value == nil, let shown = item.wrappedValue { dismissed = shown.id }
                 item.wrappedValue = value
             }

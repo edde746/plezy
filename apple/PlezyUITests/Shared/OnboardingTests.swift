@@ -649,8 +649,8 @@ final class OnboardingTests: PlezyUITestCase {
         shot("player paused after the pick")
     }
 
-    /// A sheet and a question open as the app is left are closed under the picker a return asks for, and open again
-    /// once a profile is picked.
+    /// A question and a sheet open as the app is left are gone under the picker a return asks for, and there again,
+    /// unanswered, once the same profile is picked.
     func testProfilePickerClosesWhatWasOpen() {
         let data = launchDevWithTwoProfiles()
         launchDev(arguments: Self.devServer + data + ["--dev-setting", "require_profile_selection_on_open=true", "--dev-open", "settings"])
@@ -660,11 +660,10 @@ final class OnboardingTests: PlezyUITestCase {
         XCTAssertTrue(cancel.exists(within: 10), "Log out asks first")
         returnToThePicker()
         XCTAssertFalse(cancel.exists, "the question is still up over the picker")
-        shot("picker over a closed question")
+        shot("picker over a question")
         activate("picker.tile.0", "the profile")
         requireGone("picker.tile.0", "the picker once the profile is picked")
-        activate("settings.row.logout", "Log out again")
-        XCTAssertTrue(cancel.exists(within: 10), "Log out asks again")
+        XCTAssertTrue(cancel.exists(within: 10), "the question is back")
         #if os(tvOS)
         XCUIRemote.shared.press(.menu)
         #else
@@ -676,11 +675,13 @@ final class OnboardingTests: PlezyUITestCase {
         let field = require("settings.number.field", "the countdown's sheet")
         returnToThePicker()
         XCTAssertFalse(field.exists, "the countdown's sheet is still up over the picker")
-        shot("picker over a closed sheet")
+        shot("picker over a sheet")
         activate("picker.tile.0", "the profile")
         requireGone("picker.tile.0", "the picker once the profile is picked")
-        activate("settings.row.play_next_countdown", "Play Next Countdown again")
+        #if !os(tvOS)
+        // Apple TV's picker takes the shell's place: the screen under it comes back without its sheet.
         require("settings.number.field", "the countdown's sheet again")
+        #endif
     }
 
     /// Leaves the development data with a second profile; the arguments that open it again.

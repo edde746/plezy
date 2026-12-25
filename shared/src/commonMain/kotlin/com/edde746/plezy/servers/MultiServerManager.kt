@@ -469,7 +469,9 @@ class MultiServerManager(
         val job = currentCoroutineContext().job
         fun stands() = connects[serverId]?.job === job && isRegisteredAs(server, clientIdentifier, profileScope)
         try {
-            if (!connectClient(server, clientIdentifier, profileScope, ::stands)) return
+            val connected = withTimeoutOrNull(RECONNECT_TIMEOUT) { connectClient(server, clientIdentifier, profileScope, ::stands) }
+                ?: throw IllegalStateException("${server.name} didn't answer within $RECONNECT_TIMEOUT")
+            if (!connected) return
             stopReChecks(serverId)
             serverStatus[serverId] = true
             refused.remove(serverId)

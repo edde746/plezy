@@ -565,7 +565,7 @@ class AppSession(
                 last = id
                 // One Plex Home user's cached answers never serve the next.
                 graph.data.apiCache.clearVolatile()
-                closeRatingSheet()
+                closePrompts()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
@@ -610,6 +610,17 @@ class AppSession(
             else -> return false
         }
         return true
+    }
+
+    /** Closes what the last profile's screens ask over the app, unanswered: nothing of it runs as the next profile. */
+    private fun closePrompts() {
+        closeRatingSheet()
+        mediaActions.menu.dismiss()
+        mediaActions.menu.closePrompt()
+        metadata.quickTagDone()
+        metadata.dismissUnmatch()
+        userMenu.dismissConfirm()
+        downloads?.dialogs?.abandon()
     }
 
     /** A same-profile rebind settled: cached answers, libraries, downloads' metadata and the content tabs load again. */
@@ -997,6 +1008,8 @@ class AppSession(
      */
     fun play(request: PlayRequest) {
         links.cancel()
+        // Asked for before the profile picker came up: nothing of it starts without the pick.
+        if (playbacks.heldForProfile.value) return
         if (cast.takes(request)) return
         playbacks.play(watch.roomOwned(request))
     }

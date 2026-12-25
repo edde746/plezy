@@ -33,6 +33,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DetailDownloadTest {
@@ -230,6 +231,26 @@ class DetailDownloadTest {
 
         assertEquals(DownloadFeedback(T.mediaMenu.mediaFailedToDelete, isError = true), feedback.await())
         assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
+    }
+
+    @Test
+    fun aCancelledDownloadsQuestionAbandonedToAnotherProfileDeletesNothing() = runTest {
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Movie")
+        val h = ControllerHarness.withUndeletableMovie(movie, DownloadedMediaStatus.CANCELLED).also { harness = it }
+        val c = h.controller
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        val dialogs = DownloadDialogs()
+        val detail = DetailDownload(c, DownloadActions(c, dialogs, warning, settings), dialogs, warning, SmartDeletion(c))
+
+        val feedback = async { detail.press(movie, FakeMediaBackend("srv").apply { items = { movie } }) }
+        dialogs.dialog.first { it is DownloadDialog.Confirm }
+        dialogs.abandon()
+        feedback.join()
+
+        assertTrue(feedback.isCancelled, "the flow ends without an answer")
+        assertNull(dialogs.dialog.value)
+        assertEquals(DownloadedMediaStatus.CANCELLED, c.getProgress("srv:m")?.status)
     }
 
     @Test

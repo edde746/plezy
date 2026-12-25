@@ -177,8 +177,10 @@ struct AppShell: View {
             .fullScreenCover(isPresented: nowPlayingBinding(nowPlaying)) {
                 NowPlayingScreen(app: app)
                     .disabled(!cover.isEmpty)
+                    .environment(\.underPicker, !cover.isEmpty)
                     .overlay { pickerCover(cover) }
                     .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
+                    .environment(\.underPicker, false)
                     #if os(tvOS)
                     .onPlayPauseCommand { AppleAppPlatform.musicNowPlaying.remotePlayPause() }
                     #else
@@ -211,7 +213,10 @@ struct AppShell: View {
             #endif
             // Items' and playlists' menus, their questions and sheets.
             .mediaMenuHost(app.menu, presenting: !covered)
-            .modifier(ShellPrompts(app: app, pinElsewhere: coverInCover))
+            .modifier(ShellPrompts(app: app))
+            // The PIN the picker or a switch asks for stays up over the picker.
+            .environment(\.underPicker, !cover.isEmpty)
+            .modifier(ShellPin(app: app, elsewhere: coverInCover))
             // A sheet route on top of the shown stack (Seerr's request) over its screens; closing it pops it.
             .appSheet(item: layout.sheet.map(RouteKey.init), onDismiss: {
                 if let sheet = layout.sheet { _ = app.navigator.pop(route: sheet) }
@@ -233,7 +238,7 @@ struct AppShell: View {
             // Casting: the receiver's pairing question over everything, the sender's control sheet (from the cast bar)
             // and its notices, while no cover is up over the shell (the player's and Now Playing's show their own).
             .castReceiverPrompt(app.cast)
-            .castControls(app.cast, presenting: !covered && !playerShown)
+            .castControls(app.cast, presenting: !covered && !playerShown && cover.isEmpty)
             .castNotice(app.cast, shown: !covered && !playerShown, in: toasts)
             .environment(\.cast, app.cast)
             // Game controllers' menu key and Back (and on the Mac the window's Escape).
@@ -304,6 +309,7 @@ struct AppShell: View {
     private func playerContent(_ playback: PlayerModel, covered: Bool) -> some View {
         PlayerScreen(playback: playback).id(ObjectIdentifier(playback))
             .disabled(covered)
+            .environment(\.underPicker, covered)
             .castPlayerPicker(app.cast)
             .castNotice(app.cast, shown: true)
             .environment(\.cast, app.cast)
@@ -325,6 +331,7 @@ struct AppShell: View {
                 .onExitCommand(perform: cover.count == 1 ? {} : nil)
                 .onKeyPress(.escape) { cover.count == 1 ? .handled : .ignored }
                 #endif
+                .environment(\.underPicker, false)
         }
     }
     #endif
@@ -340,6 +347,7 @@ struct AppShell: View {
         if let gate {
             // Signing in, the required profile pick: no chrome.
             RouteStack(app: app, stack: gate, toasts: toasts)
+                .environment(\.underPicker, false)
         } else {
             #if os(macOS)
             // The Mac's own sidebar: a `TabView`'s sidebar rows carry no accessibility identifiers there, and the
@@ -895,8 +903,8 @@ struct AppShell: View {
         })
     }
 
-    /// Closes the sheets, alerts and menus that are open as the profile picker covers the app; `coverStays`: but the
-    /// player's or Now Playing's cover, which the picker lies in.
+    /// Closes what is still presented as the profile picker covers the app: the system's menus and popovers, which don't
+    /// follow `underPicker`; `coverStays`: but the player's or Now Playing's cover, which the picker lies in.
     private static func closePresentations(coverStays: Bool) {
         let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
         let base = coverStays ? root?.presentedViewController : root
@@ -943,12 +951,10 @@ enum ShellTab: Hashable {
     case casting
 }
 
-/// The rating sheet an item menu's Rate opened, and the PIN the profiles ask for, over every screen and the sign-in's;
-/// the player's and Now Playing's covers, which the shell can't present over, ask for the PIN themselves
-/// (`pinElsewhere`). Their own view, so a prompt coming or going doesn't rebuild the shell.
+/// The rating sheet an item menu's Rate opened, and an item's metadata questions. Their own view, so a prompt coming or
+/// going doesn't rebuild the shell.
 private struct ShellPrompts: ViewModifier {
     let app: AppModel
-    let pinElsewhere: Bool
 
     func body(content: Content) -> some View {
         content
@@ -956,7 +962,17 @@ private struct ShellPrompts: ViewModifier {
                 app.session.closeRatingSheet()
             }
             .metadataMenuOverlays(app.session.metadata)
-            .pinPrompt(pinElsewhere ? nil : app.pin.state, prompter: app.session.onboarding.pin)
+    }
+}
+
+/// The PIN the profiles ask for, over every screen, the sign-in's and the picker; the player's and Now Playing's covers,
+/// which the shell can't present over, ask for it themselves (`elsewhere`).
+private struct ShellPin: ViewModifier {
+    let app: AppModel
+    let elsewhere: Bool
+
+    func body(content: Content) -> some View {
+        content.pinPrompt(elsewhere ? nil : app.pin.state, prompter: app.session.onboarding.pin)
     }
 }
 
