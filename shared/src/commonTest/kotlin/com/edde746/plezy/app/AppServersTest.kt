@@ -795,6 +795,56 @@ class AppServersTest {
         app.close()
     }
 
+    @Test
+    fun aSecondServerThatAnswersAfterTheBindAddsItsLibraries() = runTest {
+        val answer = CompletableDeferred<Unit>()
+        val views = server.handler
+        server.handler = { request ->
+            if (request.url.host == "jf2.local") {
+                answer.await()
+                if (request.path == "/UserViews") {
+                    FakeResponse(200, """{"Items":[{"Id":"lib-shows","Name":"Shows","CollectionType":"tvshows","Type":"CollectionFolder"}]}""")
+                } else {
+                    views(request)
+                }
+            } else {
+                views(request)
+            }
+        }
+        val second = server.connection().copy(id = "machine-2/user-1", baseUrl = "http://jf2.local:8096", serverMachineId = "machine-2", serverName = "Second")
+        val app = appWithJellyfin(others = listOf(second))
+        assertEquals(listOf("lib-movies"), app.servers.libraries.state.value.libraries.map { it.id })
+
+        // It answers the next health check, with no bind of its own.
+        answer.complete(Unit)
+        app.servers.manager.checkServerHealth()
+
+        val libraries = app.servers.libraries.state.first { it.libraries.size == 2 }
+        assertEquals(setOf("lib-movies", "lib-shows"), libraries.libraries.map { it.id }.toSet())
+        assertEquals(setOf(ServerId("machine-1"), ServerId("machine-2")), app.servers.store.state.value.onlineServerIds.toSet())
+        app.close()
+    }
+
+    @Test
+    fun aServerThatRefusedTheStartListsItsLibrariesOnceAReconnectReachesIt() = runTest {
+        var refusing = true
+        val views = server.handler
+        server.handler = { request ->
+            if (refusing && request.path.startsWith("/Users/")) FakeResponse(401, "") else views(request)
+        }
+        val app = appWithJellyfin()
+        assertEquals(LibrariesLoadState.LOADED, app.servers.libraries.state.value.loadState, "the start settles without a server")
+        assertEquals(emptyList(), app.servers.libraries.state.value.libraries)
+
+        refusing = false
+        app.reconnect.reconnect()
+        app.reconnect.state.first { !it.reconnecting }
+
+        val libraries = app.servers.libraries.state.first { it.libraries.isNotEmpty() }
+        assertEquals(listOf("lib-movies"), libraries.libraries.map { it.id })
+        app.close()
+    }
+
     /** Importing a settings file: the open Browse tab takes the library choices it brought. */
     @Test
     fun anImportedLibrarySortShowsInTheOpenBrowseTab() = runTest {
@@ -828,20 +878,21 @@ class AppServersTest {
         http: HttpClient = server.http,
         frontAfterStart: Boolean = false,
         connection: JellyfinConnection = server.connection(),
+        others: List<JellyfinConnection> = emptyList(),
         platform: FakeAppPlatform = FakeAppPlatform(),
         started: (AppSession) -> Unit = {},
     ): AppSession {
         val data = testData()
         language?.let { data.deviceSettings.set(AppSettings.appLocale, it) }
         val secrets = MemorySecretStore()
-        ConnectionStore(data, secrets).upsert(
-            StoredConnection(connection.id, connection.kind, connection.toConfigJson(), connection.createdAt),
-        )
         data.profiles.upsert(LocalProfile(id = "profile-1", displayName = "Me", createdAt = 0))
-        ProfileConnectionRegistry(data, secrets).upsert(
-            ProfileConnection(profileId = "profile-1", connectionId = connection.id, userIdentifier = "user-1"),
-            makeDefault = true,
-        )
+        for (each in listOf(connection) + others) {
+            ConnectionStore(data, secrets).upsert(StoredConnection(each.id, each.kind, each.toConfigJson(), each.createdAt))
+            ProfileConnectionRegistry(data, secrets).upsert(
+                ProfileConnection(profileId = "profile-1", connectionId = each.id, userIdentifier = "user-1"),
+                makeDefault = each == connection,
+            )
+        }
         ProfileIdentity(data).setActiveProfileId("profile-1")
         val graph = testGraph(data, http = http, secrets = secrets)
         val app = AppSession(graph, platform)
