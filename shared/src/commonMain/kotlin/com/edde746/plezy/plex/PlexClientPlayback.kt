@@ -156,7 +156,7 @@ suspend fun PlexClient.getVideoPlaybackData(
     )
     parse(validatedPlaybackMetadata(data)).also { playback ->
         val partId = playback.mediaInfo?.partId
-        if (fromServer && partId != null) storedSubtitlePicks -= context.cacheServerId to partId
+        if (fromServer && partId != null) storedSubtitlePicks -= partId
     }
 }
 
@@ -506,7 +506,7 @@ suspend fun PlexClient.buildTranscodeStartPath(
  */
 suspend fun PlexClient.selectSubtitleStreamForBurn(partId: Int?, track: MediaSubtitleTrack?): Unit = onRequests {
     val target = burnableSubtitle(track) ?: return@onRequests
-    val stored = partId?.let { storedSubtitlePicks[cacheServerId to it] }
+    val stored = partId?.let { storedSubtitlePicks[it] }
     if (if (stored != null) stored == target.id else target.selected) return@onRequests
     checkNotNull(partId) { "Cannot burn subtitle stream ${target.id}: no part id to select it on" }
     check(selectStreams(partId, subtitleStreamId = target.id)) {
@@ -592,10 +592,9 @@ suspend fun PlexClient.selectStreams(partId: Int, audioStreamId: Int? = null, su
         subtitleStreamId?.let { put("subtitleStreamID", it) }
         put("allParts", 1)
     }
-    val scope = cacheServerId
     val response = http.put("/library/parts/$partId", query)
     throwIfHttpError(response)
-    (response.statusCode == 200).also { stored -> if (stored && subtitleStreamId != null) storedSubtitlePicks[scope to partId] = subtitleStreamId }
+    (response.statusCode == 200).also { stored -> if (stored && subtitleStreamId != null) storedSubtitlePicks[partId] = subtitleStreamId }
 }
 
 /**

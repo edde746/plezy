@@ -18,7 +18,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class MultiServerStoreTest {
@@ -228,7 +227,7 @@ class MultiServerStoreTest {
         assertEquals(listOf(srv1, srv2), store.state.value.liveTvServers.map { it.serverId })
     }
 
-    /** An in-place profile switch: the server answers as another user, whose Live TV isn't known until asked. */
+    /** A sign-in replaced in place: the server answers under it, whose Live TV isn't known until asked. */
     @Test
     fun liveTvIsUncheckedForASessionNotAskedYet() = runTest {
         val (store, client) = storeWithFoundDvr(ManagerHarness(this), LiveTvScript())
@@ -344,7 +343,7 @@ class MultiServerStoreTest {
     }
 
     @Test
-    fun aTransientFailureAfterAnInPlaceProfileSwitchDropsTheDvr() = runTest {
+    fun aTransientFailureAfterANewSessionDropsTheDvr() = runTest {
         val liveTv = LiveTvScript()
         val (store, client) = storeWithFoundDvr(ManagerHarness(this), liveTv)
 
@@ -357,7 +356,7 @@ class MultiServerStoreTest {
     }
 
     @Test
-    fun aProbeAnsweredAcrossAnInPlaceProfileSwitchIsDiscarded() = runTest {
+    fun aProbeAnsweredAcrossANewSessionIsDiscarded() = runTest {
         val liveTv = LiveTvScript()
         val (store, client) = storeWithFoundDvr(ManagerHarness(this), liveTv)
 
@@ -372,7 +371,7 @@ class MultiServerStoreTest {
         assertTrue(store.state.value.liveTvServers.isEmpty())
     }
 
-    // Live TV after an in-place Plex Home switch: the server answers by user, only token-dvr has Live TV.
+    // Live TV after a Plex Home switch: the server answers by user, only token-dvr has Live TV.
 
     private class PlexHomeLiveTv {
         val probedTokens = mutableListOf<String>()
@@ -391,7 +390,7 @@ class MultiServerStoreTest {
     private fun homeServer(token: String) =
         FakePlexServer("srv-1", mapOf(localEndpoint("srv-1") to EndpointNetworkClass.LOCAL), races = listOf(raceOf(localEndpoint("srv-1"))), accessToken = token)
 
-    /** Binds the Plex server as [profileId]: the first bind connects, later ones switch the online client in place. */
+    /** Binds the Plex server as [profileId]: the first bind connects, later ones give the profile its own client. */
     private suspend fun TestScope.bindAs(h: ManagerHarness, profileId: String, token: String) {
         assertEquals(setOf(srv1), h.manager.refreshTokensForProfile(FakePlexAccount("account", listOf(homeServer(token))), profileId))
         runCurrent()
@@ -403,11 +402,9 @@ class MultiServerStoreTest {
         val store = MultiServerStore(h.manager, PlexHomeLiveTv().answer, backgroundScope)
         bindAs(h, "profile-a", "token-dvr")
         assertTrue(store.state.value.hasLiveTv)
-        val client = h.manager.client(srv1)
 
         bindAs(h, "profile-b", "token-no-dvr")
 
-        assertSame(client, h.manager.client(srv1), "switched in place")
         assertFalse(store.state.value.hasLiveTv)
         assertTrue(store.state.value.liveTvServers.isEmpty())
     }

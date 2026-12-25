@@ -74,30 +74,35 @@ suspend fun MultiServerManager.refreshTokensForProfile(account: FakePlexAccount,
 
 class FakePlexClient(
     serverId: String,
-    var scope: PlexProfileScopeId,
+    val scope: PlexProfileScopeId,
     override var baseUrl: String,
     override var token: String = "token",
+    val events: PlexClientEvents,
+    /** Told each client [forProfile] makes. */
+    private val onAnother: (FakePlexClient) -> Unit,
 ) : FakeMediaBackend(serverId, BackendKind.PLEX),
     PlexServerClient {
     var endpoints: List<String> = emptyList()
     var language: String? = null
     var plexTvUser: PlexTvUser? = null
 
-    /** Commits by default: the new token and scope, a new authentication session. */
-    var profileUpdate: suspend (token: String, scope: PlexProfileScopeId) -> Boolean = { newToken, newScope -> commit(newToken, newScope) }
+    /** The probe under another token, before [applyToken] or [forProfile] takes it: confirms the server by default. */
+    var probe: suspend (token: String) -> Unit = {}
 
     override val cacheServerId: String get() = scope.value
 
-    fun commit(newToken: String, newScope: PlexProfileScopeId): Boolean {
-        token = newToken
-        scope = newScope
+    override suspend fun applyToken(token: String): Boolean {
+        calls += "applyToken"
+        probe(token)
+        this.token = token
         authenticationSessionId = Any()
         return true
     }
 
-    override suspend fun applyProfileUpdate(token: String, profileScopeId: PlexProfileScopeId): Boolean {
-        calls += "applyProfileUpdate"
-        return profileUpdate(token, profileScopeId)
+    override suspend fun forProfile(token: String, profileScopeId: PlexProfileScopeId, events: PlexClientEvents): PlexServerClient {
+        calls += "forProfile"
+        probe(token)
+        return FakePlexClient(serverId.value, profileScopeId, baseUrl, token, events, onAnother).also(onAnother)
     }
 
     override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) {
@@ -147,10 +152,12 @@ class FakePlexConnector : PlexConnector {
         calls += PlexCreateCall(server.serverId, endpoint, failoverEndpoints, profileScopeId, events)
         createGate?.await()
         if (server.serverId in failingServerIds) throw IllegalStateException("injected client creation failure")
-        val client = FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken)
+        return FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken, events, ::made).also(::made)
+    }
+
+    private fun made(client: FakePlexClient) {
         configure(client)
-        clients[server.serverId] = client
-        return client
+        clients[client.serverId] = client
     }
 
     override suspend fun refreshServerList(accountId: String) {

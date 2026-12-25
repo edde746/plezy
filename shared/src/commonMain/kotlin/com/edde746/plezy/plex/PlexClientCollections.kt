@@ -69,14 +69,10 @@ internal suspend fun PlexClient.fetchMediaDeletionAllowed(): Boolean? {
 /**
  * Plex carries out the DELETE even with Allow media deletion off, so the switch is read again right before it: the menu
  * that offered Delete, and the confirmation after it, can be stale. A switch that isn't on throws
- * [MediaDeletionRefusedException]; an answer read under another Plex Home user than the one signed in now is a plain
- * failure (false); a failed read throws. No DELETE goes out in any of these.
+ * [MediaDeletionRefusedException]; a failed read throws. No DELETE goes out in either.
  */
 internal suspend fun PlexClient.deleteMediaItemImpl(item: MediaItem): Boolean {
-    val session = authenticationSessionId
-    val allowed = fetchMediaDeletionAllowed()
-    if (session !== authenticationSessionId) return false
-    if (allowed != true) throw MediaDeletionRefusedException()
+    if (fetchMediaDeletionAllowed() != true) throw MediaDeletionRefusedException()
     return mutationSucceeded(http.delete("/library/metadata/${item.id}"))
 }
 

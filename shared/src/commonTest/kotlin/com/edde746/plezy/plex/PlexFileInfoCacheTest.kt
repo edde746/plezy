@@ -123,7 +123,7 @@ class PlexFileInfoCacheTest {
         val info = async { client.getFileInfo(movie) }
         reached.await()
         try {
-            client.applyProfileUpdate("token-b", scopeB)
+            client.forProfile("token-b", scopeB, RecordingPlexClientEvents())
         } finally {
             release.complete(Unit)
         }

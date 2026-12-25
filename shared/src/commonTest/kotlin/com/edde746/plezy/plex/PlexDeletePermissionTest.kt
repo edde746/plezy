@@ -7,8 +7,6 @@ import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
-import com.edde746.plezy.model.ServerId
-import com.edde746.plezy.servers.PlexProfileScopeId
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.awaitCancellation
@@ -18,7 +16,6 @@ import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -107,28 +104,5 @@ class PlexDeletePermissionTest {
         assertFailsWith<MediaServerHttpException> { client.fetchDeletePermission(item) }
 
         assertEquals(listOf("plex.example.com"), requests.map { it.url.host }.distinct())
-    }
-
-    @Test
-    fun anAnswerReadBeforeAPlexHomeSwitchAllowsNoDelete() = runTest {
-        lateinit var client: PlexClient
-        var switched = false
-        client = testPlexClient({ request ->
-            requests += request
-            when {
-                request.url.encodedPath != "/" -> jsonResponse("""{"MediaContainer":{"MediaProvider":[]}}""")
-                request.headers["X-Plex-Token"] == TEST_TOKEN && !switched -> {
-                    // Another Home user signs in while the switch is read.
-                    switched = true
-                    assertTrue(client.applyProfileUpdate("token-b", PlexProfileScopeId.of(ServerId(TEST_SERVER_ID), "profile-b")))
-                    jsonResponse(root("1"))
-                }
-                else -> jsonResponse(root("1"))
-            }
-        })
-
-        assertFalse(client.deleteMediaItem(item))
-        assertTrue(switched)
-        assertEquals(emptyList(), deletes)
     }
 }

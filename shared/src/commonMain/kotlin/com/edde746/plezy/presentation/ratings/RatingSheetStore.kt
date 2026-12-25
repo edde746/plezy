@@ -108,9 +108,6 @@ class RatingSheetStore internal constructor(
     /** The saves under way, in [appScope]. */
     private val saves = SupervisorJob(appScope.coroutineContext[Job])
 
-    /** The server's sign-in the sheet opened under: a client can go over to another profile's. */
-    private val session = backend?.authenticationSessionId
-
     private val mutableState = MutableStateFlow(initialState())
 
     val state: StateFlow<RatingSheetUiState> = mutableState.asStateFlow()
@@ -248,7 +245,6 @@ class RatingSheetStore internal constructor(
 
     private suspend fun saveServer(row: ServerRatingRow) {
         val backend = backend ?: return
-        check(backend.authenticationSessionId === session) { "the server is another profile's now" }
         if (row.favoriteOnly) {
             backend.setFavorite(item, row.favorite)
             onServerFavoriteChanged(row.favorite)

@@ -47,7 +47,8 @@ class PlexClientCallsTest {
         with(HeldCalls(this)) {
             val client = client(::asked)
             callBackend(client)
-            call("applyProfileUpdate") { client.applyProfileUpdate("token-2", testProfileScope) }
+            call("applyToken") { client.applyToken("token-2") }
+            call("forProfile") { client.forProfile("token-2", testProfileScope, RecordingPlexClientEvents()) }
             call("fetchSortOptions") { client.fetchSortOptions("1") }
             call("serverSupportsVideoTranscoding") { client.serverSupportsVideoTranscoding() }
             call("createPlaylistFromUri") { client.createPlaylistFromUri("List", uri = "server://machine-1/x") }

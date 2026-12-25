@@ -57,7 +57,7 @@ private class SheetResolver(var target: suspend (MediaItem) -> RatingTarget?) : 
 private class RatingServer(capabilities: ServerCapabilities) :
     MediaBackend by FakeMediaBackend("s1", serverName = "Living Room", capabilities = capabilities) {
     val writes = mutableListOf<String>()
-    override var authenticationSessionId: Any = Any()
+    override val authenticationSessionId: Any = Any()
     var failure: Exception? = null
 
     /** Holds each rating until it completes. */
@@ -342,19 +342,6 @@ class RatingSheetStoreTest {
         assertEquals(listOf("rate 4.0"), server.writes)
         assertEquals(1, resolver.cleared)
         assertEquals(emptyList(), notices)
-        fixture.close()
-    }
-
-    @Test
-    fun aRatingNeverGoesOutAsTheProfileTheServerWentOverTo() = runTest {
-        val (fixture, store) = sheet(services = emptyList())
-        store.change(RatingRowKey.Server, 4)
-        server.authenticationSessionId = Any()
-        store.release()
-        runCurrent()
-
-        assertEquals(emptyList(), server.writes)
-        assertEquals(listOf(T.errors.failedToRate), notices)
         fixture.close()
     }
 

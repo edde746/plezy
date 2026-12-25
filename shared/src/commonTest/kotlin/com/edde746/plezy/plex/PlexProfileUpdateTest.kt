@@ -3,6 +3,7 @@ package com.edde746.plezy.plex
 import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerUrlException
+import com.edde746.plezy.backend.PlaybackReportMetadata
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -26,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -39,6 +42,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class PlexProfileUpdateTest {
     private val identity = """{"MediaContainer":{"machineIdentifier":"$TEST_SERVER_ID"}}"""
@@ -51,7 +55,7 @@ class PlexProfileUpdateTest {
     private val HttpRequestData.token: String? get() = headers["X-Plex-Token"]
 
     @Test
-    fun `only effective commits rotate identity including scope only changes and returning to A`() = runTest {
+    fun `only another token starts a new session`() = runTest {
         val client = testPlexClient({ request ->
             if (request.url.encodedPath == "/") jsonResponse(identity) else jsonResponse(emptyProviders)
         })
@@ -59,21 +63,61 @@ class PlexProfileUpdateTest {
 
         client.applyLanguage("fr")
         assertSame(initial, client.authenticationSessionId)
-        assertTrue(client.applyProfileUpdate(TEST_TOKEN, testProfileScope))
+        assertTrue(client.applyToken(TEST_TOKEN))
         assertSame(initial, client.authenticationSessionId)
 
-        assertTrue(client.applyProfileUpdate(TEST_TOKEN, scope("profile-b")))
-        val sessionB = client.authenticationSessionId
-        assertNotSame(initial, sessionB)
+        assertTrue(client.applyToken("rotated-token"))
+        val rotated = client.authenticationSessionId
+        assertNotSame(initial, rotated)
 
-        assertTrue(client.applyProfileUpdate("rotated-token", scope("profile-b")))
-        val rotatedB = client.authenticationSessionId
-        assertNotSame(sessionB, rotatedB)
-
-        assertTrue(client.applyProfileUpdate(TEST_TOKEN, testProfileScope))
+        assertTrue(client.applyToken(TEST_TOKEN))
         assertNotSame(initial, client.authenticationSessionId)
-        assertNotSame(rotatedB, client.authenticationSessionId)
+        assertNotSame(rotated, client.authenticationSessionId)
         client.close()
+    }
+
+    @Test
+    fun `a client for another profile leaves the first its account through a late stop and a switch back`() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val timelines = mutableListOf<Pair<String?, String?>>()
+        val client = testPlexClient(
+            { request ->
+                when (request.url.encodedPath) {
+                    "/" -> jsonResponse(identity)
+                    "/:/timeline" -> {
+                        timelines += request.token to request.url.parameters["state"]
+                        if (timelines.size == 1) held.await()
+                        jsonResponse("{}")
+                    }
+                    else -> jsonResponse(providersWithLibrary)
+                }
+            },
+            token = "token-a",
+            prioritizedEndpoints = listOf(TEST_BASE_URL, "https://other.test"),
+            scope = backgroundScope,
+            requests = StandardTestDispatcher(testScheduler),
+        )
+        suspend fun PlexClient.stop() = reportPlaybackStopped("9", 5.seconds, 60.seconds, "session", null, null, null, null, PlaybackReportMetadata())
+        val playing = launch { client.reportPlaybackProgress("9", 5.seconds, 60.seconds, false, "session", null, null, null, null, null) }
+        runCurrent()
+
+        client.applyLanguage("fr")
+        val b = client.forProfile("token-b", scope("b"), RecordingPlexClientEvents()) as PlexClient
+        val stop = launch { client.stop() }
+        val again = b.forProfile("token-a2", testProfileScope, RecordingPlexClientEvents()) as PlexClient
+        held.complete(Unit)
+        joinAll(playing, stop)
+
+        assertEquals(listOf<Pair<String?, String?>>("token-a" to "playing", "token-a" to "stopped"), timelines)
+        assertEquals("token-a" to testProfileScope, client.config.token to client.profileScopeId)
+        assertEquals("token-b" to scope("b"), b.config.token to b.profileScopeId)
+        assertEquals(listOf("1"), b.providers.libraries.map { it.id })
+        assertEquals("fr", b.config.languageCode)
+        assertEquals(client.http.endpoints, b.http.endpoints)
+
+        again.stop()
+        assertEquals("token-a2", timelines.last().first)
+        listOf(client, b, again).forEach(PlexClient::close)
     }
 
     @Test
@@ -88,12 +132,12 @@ class PlexProfileUpdateTest {
         })
         val initial = client.authenticationSessionId
 
-        assertEquals(401, assertFailsWith<MediaServerHttpException> { client.applyProfileUpdate("rejected", scope("b")) }.statusCode)
-        assertSame(initial, client.authenticationSessionId)
-        assertFailsWith<MediaServerUrlException> { client.applyProfileUpdate("wrong-server", scope("b")) }
+        assertEquals(401, assertFailsWith<MediaServerHttpException> { client.applyToken("rejected") }.statusCode)
+        assertFailsWith<MediaServerUrlException> { client.applyToken("wrong-server") }
+        assertEquals(401, assertFailsWith<MediaServerHttpException> { client.forProfile("rejected", scope("b"), RecordingPlexClientEvents()) }.statusCode)
+        assertFailsWith<MediaServerUrlException> { client.forProfile("wrong-server", scope("b"), RecordingPlexClientEvents()) }
         assertSame(initial, client.authenticationSessionId)
         assertEquals(TEST_TOKEN, client.config.token)
-        assertEquals(testProfileScope, client.profileScopeId)
         client.close()
     }
 
@@ -111,10 +155,10 @@ class PlexProfileUpdateTest {
             })
             val initial = client.authenticationSessionId
 
-            val older = async { client.applyProfileUpdate("older-token", scope("older")) }
+            val older = async { client.applyToken("older-token") }
             started.await()
             assertSame(initial, client.authenticationSessionId, "validation is not a commit")
-            assertTrue(client.applyProfileUpdate("winning-token", testProfileScope))
+            assertTrue(client.applyToken("winning-token"))
             val winner = client.authenticationSessionId
             assertNotSame(initial, winner)
             release.complete(Unit)
@@ -122,13 +166,12 @@ class PlexProfileUpdateTest {
             assertFalse(older.await(), blockedPath)
             assertSame(winner, client.authenticationSessionId)
             assertEquals("winning-token", client.config.token)
-            assertEquals(testProfileScope, client.profileScopeId)
             client.close()
         }
     }
 
     @Test
-    fun `a language applied during a profile update is kept with the new token and scope`() = runTest {
+    fun `a language applied while a new token is checked is kept with it`() = runTest {
         val providers = CompletableDeferred<Unit>()
         val seen = mutableListOf<HttpRequestData>()
         val client = testPlexClient(
@@ -140,9 +183,9 @@ class PlexProfileUpdateTest {
             scope = backgroundScope,
             requests = StandardTestDispatcher(testScheduler),
         )
-        val update = async { client.applyProfileUpdate("token-b", scope("b")) }
+        val update = async { client.applyToken("token-b") }
         runCurrent()
-        assertEquals("/media/providers", seen.last().url.encodedPath, "the update waits for the new profile's providers")
+        assertEquals("/media/providers", seen.last().url.encodedPath, "the update waits for the providers under it")
 
         client.applyLanguage("fr")
         providers.complete(Unit)
@@ -150,7 +193,6 @@ class PlexProfileUpdateTest {
 
         assertEquals("token-b", client.config.token)
         assertEquals("fr", client.config.languageCode)
-        assertEquals(scope("b"), client.profileScopeId)
         client.fetchChildren("9")
         assertEquals("token-b" to "fr", seen.last().token to seen.last().headers["X-Plex-Language"], "one request carries both")
         client.close()
@@ -163,7 +205,7 @@ class PlexProfileUpdateTest {
     )
 
     @Test
-    fun `a profile switched during a child walk leaves every page and the stored row with the profile that began it`() = runTest {
+    fun `a token replaced during a child walk leaves every page under the one that began it`() = runTest {
         val firstPage = CompletableDeferred<Unit>()
         val pages = mutableListOf<String?>()
         val store = MemoryApiCacheStore()
@@ -184,7 +226,7 @@ class PlexProfileUpdateTest {
         )
         val children = async { client.fetchChildren("9") }
         runCurrent()
-        assertTrue(client.applyProfileUpdate("token-b", scope("b")))
+        assertTrue(client.applyToken("token-b"))
         firstPage.complete(Unit)
 
         assertEquals(listOf(TEST_TOKEN, TEST_TOKEN), children.await().map { it.title })
@@ -194,7 +236,7 @@ class PlexProfileUpdateTest {
     }
 
     @Test
-    fun `a profile switched while an item request fails over leaves the retry and the stored row with the profile that began it`() = runTest {
+    fun `a token replaced while an item request fails over leaves the retry under the one that began it`() = runTest {
         val primaryDown = CompletableDeferred<Unit>()
         val asked = mutableListOf<Pair<String, String?>>()
         val store = MemoryApiCacheStore()
@@ -222,7 +264,7 @@ class PlexProfileUpdateTest {
         )
         val item = async { client.fetchItem("9") }
         runCurrent()
-        assertTrue(client.applyProfileUpdate("token-b", scope("b")))
+        assertTrue(client.applyToken("token-b"))
         primaryDown.complete(Unit)
 
         assertEquals(TEST_TOKEN, item.await()?.title)
@@ -233,7 +275,7 @@ class PlexProfileUpdateTest {
     }
 
     @Test
-    fun `a profile switched while playback data is read leaves its url with the token it was read under`() = runTest {
+    fun `a token replaced while playback data is read leaves its url with the one it was read under`() = runTest {
         val metadata = CompletableDeferred<Unit>()
         val client = testPlexClient({ request ->
             when (request.url.encodedPath) {
@@ -250,7 +292,7 @@ class PlexProfileUpdateTest {
         })
         val data = async { client.getVideoPlaybackData("9") }
         runCurrent()
-        assertTrue(client.applyProfileUpdate("token-b", scope("b")))
+        assertTrue(client.applyToken("token-b"))
         metadata.complete(Unit)
 
         assertTrue(data.await().videoUrl!!.endsWith("X-Plex-Token=$TEST_TOKEN"))
@@ -258,7 +300,7 @@ class PlexProfileUpdateTest {
     }
 
     @Test
-    fun `unavailable optional providers commit the token and clear the provider state of the old profile`() = runTest {
+    fun `unavailable optional providers commit the token and clear the provider state`() = runTest {
         var providersUp = true
         val client = testPlexClient({ request ->
             when {
@@ -272,7 +314,7 @@ class PlexProfileUpdateTest {
         providersUp = false
         val initial = client.authenticationSessionId
 
-        assertTrue(client.applyProfileUpdate("new-token", scope("b")))
+        assertTrue(client.applyToken("new-token"))
 
         assertNotSame(initial, client.authenticationSessionId)
         assertEquals("new-token", client.config.token)
@@ -288,7 +330,7 @@ class PlexProfileUpdateTest {
             if (request.url.encodedPath == "/") jsonResponse(identity) else jsonResponse(providersWithLibrary)
         })
 
-        assertTrue(client.applyProfileUpdate("candidate", scope("b")))
+        assertTrue(client.applyToken("candidate"))
 
         assertEquals(listOf<Pair<String, String?>>("/" to "candidate", "/media/providers" to "candidate"), seen.take(2))
         assertEquals(listOf("1"), client.providers.libraries.map { it.id })
@@ -314,14 +356,15 @@ class PlexProfileUpdateTest {
         client.fetchServerPrefs()
         assertFalse(client.hasServerPrefs)
 
-        assertTrue(client.applyProfileUpdate("owner", scope("owner")))
+        val owner = client.forProfile("owner", scope("owner"), RecordingPlexClientEvents()) as PlexClient
         runCurrent()
-        assertTrue(client.hasServerPrefs)
+        assertEquals(80, owner.watchedThresholdPercent)
 
-        assertTrue(client.applyProfileUpdate("guest", scope("guest")))
+        val guest = owner.forProfile("guest", scope("guest"), RecordingPlexClientEvents()) as PlexClient
         runCurrent()
+        assertEquals(80, guest.watchedThresholdPercent)
         assertEquals(2, reads)
-        client.close()
+        listOf(client, owner, guest).forEach(PlexClient::close)
     }
 
     @Test

@@ -107,8 +107,8 @@ interface MediaBackend {
     val liveTv: LiveTvSupport
 
     /**
-     * The committed authentication session. Compare by identity: an effective credential or profile change installs a
-     * new object; failed and no-op updates keep it.
+     * The committed authentication session. Compare by identity: an effective credential change installs a new object;
+     * failed and no-op updates keep it.
      */
     val authenticationSessionId: Any
 

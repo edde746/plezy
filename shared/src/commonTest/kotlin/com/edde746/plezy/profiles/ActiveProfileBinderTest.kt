@@ -519,7 +519,7 @@ class ActiveProfileBinderTest {
         h.services.refreshPlexServers("plex.account")
 
         assertEquals(stored, row())
-        assertFalse("applyProfileUpdate" in h.plex.clients.getValue(srv1).calls)
+        assertFalse("applyToken" in h.plex.clients.getValue(srv1).calls)
         assertEquals(listOf(srv1), h.manager.onlineServerIds)
     }
 
@@ -537,7 +537,7 @@ class ActiveProfileBinderTest {
 
         assertEquals(setOf(srv1, shared), h.manager.visibleOnlineClients.keys)
         assertEquals("shared-token", h.plex.clients.getValue(shared).token)
-        assertFalse("applyProfileUpdate" in h.plex.clients.getValue(srv1).calls)
+        assertFalse("applyToken" in h.plex.clients.getValue(srv1).calls)
     }
 
     @Test
