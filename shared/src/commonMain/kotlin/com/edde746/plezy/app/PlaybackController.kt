@@ -62,6 +62,7 @@ import com.edde746.plezy.presentation.player.BackgroundPolicy
 import com.edde746.plezy.presentation.player.PlayerHost
 import com.edde746.plezy.presentation.player.PlayerLifecycle
 import com.edde746.plezy.presentation.player.PlayerStore
+import com.edde746.plezy.presentation.player.SleepSetting
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.AccountPreferencesController
 import com.edde746.plezy.settings.PreferencesAccount
@@ -190,6 +191,9 @@ internal class PlaybackController(
     private var disposing: Job? = null
 
     private var exiting: Job? = null
+
+    /** The sleep timer the playback before left on: the next one starts it again. */
+    private var sleepSetting: SleepSetting? = null
 
     /**
      * What every server item's playback shares. Its last reports finish in the graph's scope: after the player closed,
@@ -467,6 +471,7 @@ internal class PlaybackController(
             session, host, graph.playerPreferences, config, playbackScope,
             shaderFiles = platform.shaderFiles, importsShaders = platform.hasFileDialogs, ambientLighting = ambientLighting,
             fullscreen = platform.isFullscreen, ownsFullscreen = ownsFullscreen && platform.isFullscreen,
+            sleepSetting = sleepSetting,
         )
         val controls = playback.mediaControls?.let { MediaControls(store, session, it, playbackScope) }
         val discord = platform.discordPresence?.let {
@@ -688,6 +693,7 @@ internal class PlaybackController(
         exiting?.cancel()
         exiting = null
         val playback = mutableActive.value ?: return null
+        sleepSetting = playback.store.sleepSetting
         mutableActive.value = null
         mutablePlayingKey.value = null
         MemoryPressure.playback = null

@@ -173,7 +173,7 @@ import kotlin.time.TimeSource
  * on the scope's dispatcher and measure time with the time source, so tests drive them with virtual time. Call
  * everything on the main thread.
  */
-class PlayerStore(
+class PlayerStore internal constructor(
     private val engine: PlayerEngine,
     private val session: PlayerSession,
     private val host: PlayerHost,
@@ -193,6 +193,8 @@ class PlayerStore(
     fullscreen: Boolean = false,
     /** That fullscreen is the player's: the playback this one replaced (the next episode) owned it. */
     ownsFullscreen: Boolean = false,
+    /** The sleep timer the last playback left on ([sleepSetting]): it starts again with this one. */
+    sleepSetting: SleepSetting? = null,
 ) {
     private val scope = parentScope.childScope()
     private val keymap = Keymap.forProfile(config.profile)
@@ -517,7 +519,11 @@ class PlayerStore(
      */
     internal val userPauses: SharedFlow<Unit> = mutableUserPauses.asSharedFlow()
 
+    /** What the sleep timer is set for, null while it is off or once it stopped the playback. */
+    internal val sleepSetting: SleepSetting? get() = sleep.setting
+
     init {
+        sleepSetting?.let { if (it.minutes != null) sleep.set(it.minutes) else sleep.setAtEndOfVideo() }
         scope.launch { session.engineState.collect(::onEngineState) }
         scope.launch { session.info.collect(::onSessionInfo) }
         scope.launch { preferences.choices.collect(::onChoices) }
