@@ -7,6 +7,7 @@ import com.edde746.plezy.playback.players.ExternalPlayerLauncher
 import com.edde746.plezy.playback.players.ExternalPlayerPlatform
 import com.edde746.plezy.playback.players.FakeProbe
 import com.edde746.plezy.presentation.browse.LoadState
+import com.edde746.plezy.presentation.libraries.LibrariesLoad
 import com.edde746.plezy.presentation.browse.PLAY_EXTERNAL
 import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.CatalogSourceId
@@ -46,7 +47,9 @@ import com.edde746.plezy.presentation.settings.SettingsPageId
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.seerr.session
 import com.edde746.plezy.servers.MultiServerManager
+import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.settings.AppSettings
+import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.T
 import io.ktor.client.HttpClient
@@ -401,6 +404,79 @@ class AppServersTest {
         assertTrue(app.navigator.back())
         runCurrent()
         assertEquals(covered + 1, continueWatchingFetches())
+        app.close()
+    }
+
+    /**
+     * A profile without connections, switched to from one whose libraries are on Home, never shows them: not on Home's
+     * chip row while the switch settles, not afterwards, and not on the next launch.
+     */
+    @Test
+    fun aProfileWithoutConnectionsNeverShowsThePreviousProfilesLibraries() = runTest {
+        val app = appWithJellyfin()
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        val home = assertNotNull(app.home(Route.Home))
+        home.state.first { it.libraries.isNotEmpty() }
+        val shown = mutableListOf<List<String>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            app.libraryRow.state.collect { row -> shown += row.libraries.map { it.title } }
+        }
+
+        app.profiles.switchProfile(app.profiles.profiles.value.single { it.id == "profile-2" }) { _, _ -> null }
+        app.awaitScreensFor("profile-2")
+        runCurrent()
+        val after = assertNotNull(app.home(Route.Home)).state.value
+        assertEquals(emptyList(), after.libraries)
+        assertEquals(emptyList(), after.rows)
+        assertTrue(after.shortcutsShown)
+        assertEquals(listOf("Movies"), shown.first(), "the first profile's row")
+        assertEquals(emptyList(), shown.drop(1).flatten(), "rows shown since the switch")
+        val kept = app.graph.data.profileSettings.value(profileUserScope("profile-2"), ProfileSettings.homeLibraryRow)
+        assertTrue(kept.isNullOrEmpty(), "$kept")
+        app.close()
+    }
+
+    /**
+     * A new profile's Continue opens its Add connection in the form's place: Back from there leaves the form behind, so
+     * no second Continue stores the profile again.
+     */
+    @Test
+    fun backFromANewProfilesAddConnectionLeavesTheFormBehind() = runTest {
+        val app = appWithJellyfin()
+        app.navigator.navigate(Route.Settings)
+        app.navigator.navigate(Route.AddProfile)
+        val form = assertNotNull(app.addProfile(Route.AddProfile))
+        form.setName("Kids")
+        form.save()
+        runCurrent()
+        val kids = app.profiles.profiles.value.single { it.displayName == "Kids" }
+        assertEquals(listOf(Route.Settings, Route.AddConnection(kids.id)), app.navigator.backStack.value)
+
+        assertTrue(app.navigator.back())
+        assertEquals(listOf<Route>(Route.Settings), app.navigator.backStack.value)
+        assertEquals(1, app.profiles.profiles.value.count { it.displayName == "Kids" })
+        app.close()
+    }
+
+    /** Libraries of a profile without connections say it has none, after a launch as after a switch to it. */
+    @Test
+    fun theLibrariesOfAProfileWithoutConnectionsSayItHasNone() = runTest {
+        val data = testData()
+        data.profiles.upsert(LocalProfile(id = "profile-1", displayName = "Me", createdAt = 0))
+        data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        ProfileIdentity(data).setActiveProfileId("profile-1")
+        val app = AppSession(testGraph(data), FakeAppPlatform())
+        app.profiles.hydrated.first { it }
+        assertNotNull(app.libraries())
+        runCurrent()
+        assertEquals(LibrariesLoadState.LOADED, app.servers.libraries.loadState)
+        assertEquals(LibrariesLoad.NO_LIBRARIES, assertNotNull(app.libraries()).state.value.load)
+
+        app.profiles.switchProfile(app.profiles.profiles.value.single { it.id == "profile-2" }) { _, _ -> null }
+        app.awaitScreensFor("profile-2")
+        assertNotNull(app.libraries())
+        runCurrent()
+        assertEquals(LibrariesLoad.NO_LIBRARIES, assertNotNull(app.libraries()).state.value.load)
         app.close()
     }
 

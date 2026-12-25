@@ -65,6 +65,10 @@ private class FakeHost(override val tv: Boolean = false, private val opens: Set<
     override fun back() {
         backs++
     }
+    override fun replace(from: Route, route: Route) {
+        left += from
+        opened += route
+    }
     override fun leave(from: Route) {
         left += from
     }

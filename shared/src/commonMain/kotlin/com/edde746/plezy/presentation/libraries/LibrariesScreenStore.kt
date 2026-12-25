@@ -203,8 +203,9 @@ class LibrariesScreenStore(
         val load = when {
             selected != null -> LibrariesLoad.CONTENT
             snapshot.load == LibrariesLoadState.ERROR -> LibrariesLoad.ERROR
-            snapshot.load != LibrariesLoadState.LOADED || !snapshot.hiddenReady -> LibrariesLoad.LOADING
+            snapshot.load != LibrariesLoadState.LOADED -> LibrariesLoad.LOADING
             snapshot.libraries.isEmpty() -> LibrariesLoad.NO_LIBRARIES
+            !snapshot.hiddenReady -> LibrariesLoad.LOADING
             visible.isEmpty() -> LibrariesLoad.ALL_HIDDEN
             else -> LibrariesLoad.LOADING
         }

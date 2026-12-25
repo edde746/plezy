@@ -21,7 +21,9 @@ data class LiveTvOffer(val hasLiveTv: Boolean, val decided: Boolean)
  * bind settled and every connected server asked), else the answer they gave the last time, kept per profile across
  * launches ([load], [save]). So the chrome's destinations are known before its first frame, and Live TV comes or goes
  * only when the servers' answer really changed. A profile with neither is undecided until its servers answer; one whose
- * bind settled with no server connected is decided without Live TV, which shows only with a server.
+ * bind settled with no server connected is decided without Live TV, which shows only with a server. An answer is kept
+ * under the profile the bind was for ([ProfileBindState.profileId]) and counts only for that one: the active profile
+ * changes before its servers do.
  */
 class KnownLiveTv(
     activeProfileId: StateFlow<String?>,
@@ -51,23 +53,24 @@ class KnownLiveTv(
             }
         }
         scope.launch {
-            combine(activeProfileId, servers, bindState) { id, servers, bind -> id?.takeIf { answered(servers, bind) }?.let { it to servers.hasLiveTv } }
+            combine(servers, bindState) { servers, bind -> bind.profileId?.takeIf { answered(servers, bind) }?.let { it to servers.hasLiveTv } }
                 .filterNotNull()
                 .distinctUntilChanged()
                 .collect { (id, hasLiveTv) ->
                     val answer = Remembered(id, hasLiveTv)
                     if (remembered.value == answer) return@collect
-                    remembered.value = answer
+                    if (id == activeProfileId.value) remembered.value = answer
                     save(id, hasLiveTv)
                 }
         }
     }
 
     private fun offer(profileId: String?, servers: MultiServerState, bind: ProfileBindState, remembered: Remembered?): LiveTvOffer {
-        if (answered(servers, bind)) return LiveTvOffer(servers.hasLiveTv, decided = true)
+        val own = bind.profileId == profileId
+        if (own && answered(servers, bind)) return LiveTvOffer(servers.hasLiveTv, decided = true)
         remembered?.takeIf { it.profileId == profileId }?.hasLiveTv?.let { return LiveTvOffer(it, decided = true) }
-        val noServer = !bind.unsettled && !servers.hasConnectedServers
-        return LiveTvOffer(servers.hasLiveTv, decided = profileId == null || noServer)
+        val noServer = own && !bind.unsettled && !servers.hasConnectedServers
+        return LiveTvOffer(own && servers.hasLiveTv, decided = profileId == null || noServer)
     }
 
     /** The profile's bind has settled and every server it connected has said whether it offers Live TV. */

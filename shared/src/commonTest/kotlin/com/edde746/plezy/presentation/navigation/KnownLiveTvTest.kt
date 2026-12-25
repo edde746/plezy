@@ -15,8 +15,8 @@ import kotlin.test.assertEquals
 
 class KnownLiveTvTest {
     private val server = ServerId("server_1")
-    private val binding = ProfileBindState(binding = true)
-    private val bound = ProfileBindState(bound = true)
+    private val binding = ProfileBindState(binding = true, profileId = "kids")
+    private val bound = ProfileBindState(bound = true, profileId = "kids")
     private val connecting = MultiServerState(serverIds = listOf(server))
     private val asking = connecting.copy(onlineServerIds = listOf(server), liveTvChecked = false)
     private val withLiveTv = asking.copy(liveTvServers = listOf(LiveTvServerEntry(server, "dvr")), liveTvChecked = true)
@@ -26,7 +26,7 @@ class KnownLiveTvTest {
         val records = stored.toMutableMap()
         val profile = MutableStateFlow(profile)
         val servers = MutableStateFlow(MultiServerState())
-        val bind = MutableStateFlow(ProfileBindState(binding = true))
+        val bind = MutableStateFlow(ProfileBindState(binding = true, profileId = "kids"))
         val known = KnownLiveTv(
             this.profile,
             servers,
@@ -84,6 +84,19 @@ class KnownLiveTvTest {
         runCurrent()
         assertEquals(LiveTvOffer(hasLiveTv = false, decided = true), known.offer)
         assertEquals(emptyMap(), known.records)
+    }
+
+    @Test
+    fun `the last profiles answer is neither offered nor kept for the next one before its bind starts`() = runTest {
+        val known = Known(this, emptyMap())
+        known.servers.value = withLiveTv
+        known.bind.value = bound
+        runCurrent()
+
+        known.profile.value = "guest"
+        runCurrent()
+        assertEquals(LiveTvOffer(hasLiveTv = false, decided = false), known.offer)
+        assertEquals(mapOf("kids" to true), known.records)
     }
 
     @Test

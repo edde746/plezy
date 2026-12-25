@@ -47,6 +47,7 @@ fun shortcutsSettled(libraries: LibrariesState, servers: MultiServerState, bind:
 /** The active profile's libraries as Home's chip row takes them ([KnownLibraryRow]), from where they stand now. */
 fun librariesAnswer(libraries: LibrariesState, hidden: HiddenLibrariesState, servers: MultiServerState, bind: ProfileBindState): LibrariesAnswer =
     LibrariesAnswer(
+        bind.profileId,
         libraryShortcuts(libraries.libraries, hidden.hiddenLibraryKeys),
         settled = shortcutsSettled(libraries, servers, bind),
         failed = libraries.loadState == LibrariesLoadState.ERROR,
