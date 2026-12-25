@@ -397,15 +397,11 @@ internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
 }
 
 /**
- * The file-info sheet's metadata: the cached row, unless it lacks the stream detail (some part without `Stream`,
- * `exists` or `accessible`), then refetched in full under the same profile (a failed refetch keeps the lean row). Any
- * failure is no info.
+ * The file-info sheet's metadata, read from the server: the cached row can be of a file replaced since. That row
+ * answers when the server doesn't, lean or not. Any other failure is no info.
  */
 internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo? = try {
-    val context = captureRequestContext()
-    var json = PlexCacheParser.extractFirstMetadata(fetchMetadataBodyCacheFirst(item.id, context))
-    if (!hasStreamDetail(json)) json = PlexCacheParser.extractFirstMetadata(fetchMetadataBody(item.id, context)) ?: json
-    parsePlexFileInfoFromJson(json)
+    parsePlexFileInfoFromJson(PlexCacheParser.extractFirstMetadata(fetchMetadataBody(item.id, captureRequestContext())))
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {
