@@ -331,6 +331,47 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `an episode whose stop never reached the server resumes where it was left`() = runTest {
+        // A stream whose stop failed; a download whose stop is still on its way.
+        for (downloaded in listOf(false, true)) with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1).copy(viewOffsetMs = 60_000)
+            val second = episode("e2", 2)
+            backend.episodes = listOf(first, second)
+            if (downloaded) {
+                for (e in listOf(first, second)) downloads.add(FakeDownloads.Copy("srv", e.id, listOf("file:///dl/${e.id}.mkv")))
+                backend.stoppedGate = CompletableDeferred()
+            } else {
+                backend.refuseReports = { if (it == ReportKind.STOPPED) IllegalStateException("gone") else null }
+            }
+            play(first)
+            open(1200.0)
+            at(300.0)
+            idle()
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            session.playPreviousEpisode()
+            idle()
+            assertEquals(if (downloaded) "file:///dl/e1.mkv" else "https://srv/e1/v1080", engine.loads.last().url)
+            assertEquals(300.0, engine.loads.last().startSeconds, "downloaded $downloaded")
+
+            open(1200.0)
+            at(1190.0)
+            idle()
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            session.playPreviousEpisode()
+            idle()
+            assertEquals(0.0, engine.loads.last().startSeconds ?: 0.0, "finished, downloaded $downloaded")
+            backend.stoppedGate?.complete(Unit)
+            idle()
+        }
+    }
+
+    @Test
     fun previousPlaysThePreviousEpisodeAndTheFirstRestarts() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             backend.episodes = listOf(episode("e1", 1), episode("e2", 2))
