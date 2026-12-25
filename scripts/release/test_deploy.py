@@ -287,6 +287,30 @@ class BumpPhaseTest(unittest.TestCase):
         (self.root / "version.xcconfig").write_text(bump_version_text(XCCONFIG, "2.27.0", 162), encoding="utf-8")
         self.assertIn(" M version.xcconfig", "\n".join(deploy.preflight_problems(ctx)))
 
+    def release_beta(self, build: int) -> None:
+        """A pre-release tagged on a branch of its own, on origin alone."""
+        self.git("checkout", "-q", "-b", "beta")
+        (self.root / "version.xcconfig").write_text(bump_version_text(XCCONFIG, "3.0.0", build), encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "beta")
+        self.git("tag", "3.0.0-beta.1")
+        self.git("push", "-q", "origin", "3.0.0-beta.1")
+        self.git("checkout", "-q", "main")
+        self.git("tag", "-d", "3.0.0-beta.1")
+        self.git("branch", "-q", "-D", "beta")
+
+    def test_a_new_release_outranks_a_beta_tagged_on_another_branch(self) -> None:
+        self.release_beta(212)
+        args = SimpleNamespace(version="3.0.0", build_number=None, fresh=False, dry_run=True)
+        with mock.patch.object(deploy, "STATE_PATH", self.root / "build" / "state.json"):
+            self.assertEqual(deploy.initialize_state(args).build_number, 213)
+
+    def test_preflight_refuses_a_build_a_released_beta_already_reached(self) -> None:
+        self.release_beta(161)
+        ctx = self.context(["preflight", "bump"])
+        self.assertIn("build 161 is not above 161", "\n".join(deploy.preflight_problems(ctx)))
+        self.state.build_number = 162
+        self.assertEqual(deploy.preflight_problems(ctx), [])
+
 
 class AndroidBuildTest(unittest.TestCase):
     def test_play_builds_the_store_bundle(self) -> None:
@@ -763,6 +787,9 @@ class InitializeStateTest(unittest.TestCase):
         (deploy.ROOT / "version.xcconfig").write_text(
             "MARKETING_VERSION = 2.14.0\nCURRENT_PROJECT_VERSION = 130\n", encoding="utf-8"
         )
+        released = mock.patch.object(deploy, "highest_released_build", return_value=130)
+        released.start()
+        self.addCleanup(released.stop)
 
     def tearDown(self) -> None:
         deploy.ROOT = self._original_root

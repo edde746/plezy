@@ -647,6 +647,23 @@ def current_version() -> tuple[str, int]:
     return parse_version_text((ROOT / VERSION_FILE).read_text(encoding="utf-8"))
 
 
+def highest_released_build() -> int:
+    """The highest CURRENT_PROJECT_VERSION any tag on origin was released with, 0 without one. A pre-release's tag may
+    lie on a branch of its own, whose numbers this tree's version.xcconfig doesn't know."""
+    run(["git", "fetch", "--quiet", "--tags", "origin"], capture=True, echo=False)
+    tags = git_output(["tag", "--list"]).split()
+    if not tags:
+        return 0
+    # Exit 1: no tag has the file (the releases before it was added).
+    found = run(
+        ["git", "grep", "-h", "^CURRENT_PROJECT_VERSION = ", *tags, "--", VERSION_FILE],
+        capture=True, check=False, echo=False,
+    )
+    if found.returncode > 1:
+        raise DeployError(f"cannot read the released build numbers: {found.stderr.strip()}")
+    return max((int(line.rpartition("=")[2]) for line in found.stdout.splitlines()), default=0)
+
+
 def symbols_env(env: dict[str, str]) -> dict[str, str]:
     """tools/upload_symbols.sh's environment: the crash-report server, its organization and project, its token."""
     return {
@@ -709,6 +726,13 @@ def preflight_problems(ctx: Context) -> list[str]:
             not dirty,
             "tracked files have uncommitted changes; commit or stash before releasing:\n  " + "\n  ".join(dirty),
         )
+        if parse_version_text(head_text(VERSION_FILE)) != (ctx.version, ctx.build_number):
+            released = highest_released_build()
+            check(
+                ctx.build_number > released,
+                f"build {ctx.build_number} is not above {released}, the highest already released: "
+                "an install of that release would never get this one",
+            )
 
     try:
         semver(ctx.version)
@@ -2002,7 +2026,7 @@ def initialize_state(args: argparse.Namespace) -> State:
     if not args.version:
         raise DeployError("--version is required for a new release")
     _, current_build = current_version()
-    build_number = args.build_number or current_build + 1
+    build_number = args.build_number or max(current_build, highest_released_build()) + 1
     state = State(version=args.version, build_number=build_number)
     if not getattr(args, "dry_run", False):
         state.save()
@@ -2106,7 +2130,7 @@ def build_parser() -> argparse.ArgumentParser:
     release.add_argument("--version", help="semver for a new release (e.g. 2.27.0)")
     release.add_argument("--notes", help="path to the raw release notes file")
     release.add_argument("--build-number", type=int,
-                         help=f"use this build number instead of {VERSION_FILE}'s CURRENT_PROJECT_VERSION + 1 "
+                         help=f"use this build number instead of one above {VERSION_FILE}'s and every released tag's "
                               "(for a tree whose version was already bumped)")
     release.add_argument("--only", action="append", metavar="PHASE",
                          help="run only these phases (repeatable, comma-separated)")
