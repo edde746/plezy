@@ -360,6 +360,12 @@ class DownloadActions(
         }
     }
 
+    /** Turns the rule [globalKey] on or off; the feedback when it could not, else null. */
+    suspend fun setSyncRuleEnabled(globalKey: String, enabled: Boolean): DownloadFeedback? = guarded {
+        controller.updateSyncRuleOptions(globalKey, enabled = enabled)
+        null
+    }
+
     /** [DownloadsController.queueMissingEpisodes], a show's Specials as the last download options left them. */
     internal suspend fun queueMissingEpisodes(item: MediaItem, client: MediaBackend, versionConfig: DownloadVersionConfig): Int =
         controller.queueMissingEpisodes(item, client, versionConfig, includeSpecials = settings.value(AppSettings.downloadIncludeSpecials))

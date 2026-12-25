@@ -88,13 +88,14 @@ class SyncRulesStore(
     val state: StateFlow<SyncRulesUiState> = mutableState.asStateFlow()
 
     init {
+        publish()
         scope.launch {
             combine(controller.changes, servers, offline, controller.syncRuleFailures, watchSync.unsyncedCount) { _, _, _, _, _ -> }
                 .collect { publish() }
         }
     }
 
-    fun setEnabled(globalKey: String, enabled: Boolean) = run { controller.updateSyncRuleOptions(globalKey, enabled = enabled); null }
+    fun setEnabled(globalKey: String, enabled: Boolean) = run { actions.setSyncRuleEnabled(globalKey, enabled) }
 
     fun edit(globalKey: String) = run { actions.manageSyncRule(globalKey, titleOf(globalKey)) }
 
