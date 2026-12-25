@@ -9,12 +9,12 @@ import kotlin.time.TimeSource
 
 /**
  * Up next as a [PromptButton]. It comes up from a start point the store gives (the credits, or the countdown's length
- * before the end): counting down the profile's seconds of played time to the next episode with auto-play on, plain
- * without. Any input while it counts, or while the skip button counts down to the next episode in its place
- * ([interrupt]), cancels the auto-play for the rest of the file: the countdown stops, the plain button stays, and from
- * then on it comes up plain. Dismissing it ([dismiss]) cancels the auto-play too: it hides, and at the end it comes
- * back plain, for the viewer to start the next episode or not. Once played ([finish]) it stays quiet until the
- * position is back before the start point: a seek back, or the next file ([reset]).
+ * before the end), plain; with auto-play on it counts the profile's last seconds before the end down to the next
+ * episode, so the credits play out. Any input while it counts, or while the skip button counts down to the next
+ * episode in its place ([interrupt]), cancels the auto-play for the rest of the file: the countdown stops, the plain
+ * button stays, and from then on it comes up plain. Dismissing it ([dismiss]) cancels the auto-play too: it hides, and
+ * at the end it comes back plain, for the viewer to start the next episode or not. Once played ([finish]) it stays
+ * quiet until the position is back before the start point: a seek back, or the next file ([reset]).
  *
  * [onTimer] runs when the show window closes and [onStep] at each wake-up of the countdown's ticker; the store publishes
  * from both.
@@ -58,9 +58,10 @@ internal class UpNextPrompt(scope: CoroutineScope, timeSource: TimeSource, onTim
 
     /**
      * Follows the playback. [start] is where it comes up, null where it shouldn't (no next episode, nothing to start
-     * from); [countdownSeconds] how long it counts down, null for not at all (auto-play of the next episode is off).
+     * from); [countdownSeconds] how long before the end it counts down, null for not at all (auto-play of the next
+     * episode is off).
      * While [held], it waits: the skip button counts down to the next episode instead. Returns true when the next
-     * episode should play at once: the file ended during the countdown, or the countdown is 0.
+     * episode should play at once: the file ended during the countdown, or with a countdown of 0.
      */
     fun follow(position: Double, duration: Double, eof: Boolean, start: Double?, countdownSeconds: Int?, held: Boolean): Boolean {
         if (retrying) return false
@@ -68,8 +69,8 @@ internal class UpNextPrompt(scope: CoroutineScope, timeSource: TimeSource, onTim
             if (shown) arm()
             return false
         }
-        val countdown = countdownSeconds?.takeIf { !cancelled }
-        // Auto-play turned on or off while it shows: it comes up again as it now should.
+        val countdown = countdownSeconds?.takeIf { !cancelled && (eof || position >= duration - it) }
+        // The countdown's start reached, or auto-play turned on or off, while it shows: it comes up again as it now should.
         if (shown && button.counting != (countdown != null)) arm()
         if (!eof && position < start) {
             arm()

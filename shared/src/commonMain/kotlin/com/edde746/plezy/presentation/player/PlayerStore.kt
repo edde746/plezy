@@ -128,8 +128,8 @@ import kotlin.time.TimeSource
  *   leaves the player, and the lock lasts through the next episodes until the player closes.
  * - Up next ([UpNextPrompt]) comes up where the video's credits start (from its chapters, [SkipSegments]) and otherwise
  *   the profile's countdown ([NextEpisode.countdownSeconds]) before the end, as one button with the next episode's code
- *   and name; with the session's [NextEpisode.autoplay] on it counts down played time and then plays the next episode,
- *   and it only offers it otherwise.
+ *   and name; with the session's [NextEpisode.autoplay] on it counts the countdown's last seconds before the end down
+ *   and then plays the next episode, and it only offers it otherwise.
  * - An episode of a series has previous and next episode buttons ([PlayerUiState.episodes]), both always there, each
  *   disabled without an episode that way; in a room only the host changes the episode.
  * - Intros, recaps and credits from the chapters get a skip button ([SkipPrompt]) as the profile has them
