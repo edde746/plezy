@@ -187,10 +187,35 @@ class PlayerAdapterTest {
         dispatch(PlayerCommand.SetSpeed(1.3))
         assertEquals(listOf(1.25, 1.3, 1.25, 1.3), engine.speeds)
         assertEquals(listOf(1, 2), speedCorrections, "the viewer's step to the same rate")
+    }
 
-        // Refused by the room, whose speed the player goes back to.
+    /**
+     * The room plays the viewer's speed back to the player before it has taken it, its own still the old one: taken, its
+     * corrections go around the viewer's speed; refused, the way back is a change of speed.
+     */
+    @Test
+    fun theViewersSpeedPlayedBackBeforeTheRoomTakesItIsNoCorrection() = playerTest {
+        playing()
+        val watch = FakeWatch(canControl = true, canChangeEpisode = false)
+        store.attachWatch(watch)
+        watch.routesControls = true
+        watch.roomRate = 1.0
+
+        dispatch(PlayerCommand.SetSpeed(1.25))
         start { store.watchPlayer.setRate(1.25) }
-        assertEquals(listOf(1, 2), speedCorrections, "back from the viewer's step")
+        assertEquals(1.25, state.customSpeed.speed, "the viewer's speed shows meanwhile")
+        watch.roomRate = 1.25
+        start { store.watchPlayer.setRate(1.3) }
+        start { store.watchPlayer.setRate(1.25) }
+        assertEquals(listOf(1.25, 1.25, 1.3, 1.25), engine.speeds)
+        assertEquals(listOf(2, 3), speedCorrections, "taken: a correction and its end")
+
+        dispatch(PlayerCommand.SetSpeed(2.0))
+        start { store.watchPlayer.setRate(2.0) }
+        start { store.watchPlayer.setRate(1.25) }
+        assertEquals(listOf(2, 3), speedCorrections, "refused: the player goes back to the room's speed")
+        start { store.watchPlayer.setRate(1.2) }
+        assertEquals(listOf(2, 3, 7), speedCorrections, "a correction around it again")
     }
 
     @Test

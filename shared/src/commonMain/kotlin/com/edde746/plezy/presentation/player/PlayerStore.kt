@@ -3317,10 +3317,14 @@ class PlayerStore(
         override suspend fun setRate(rate: Double) {
             if (released) return
             update {
-                // Around the speed the player already had: a correction, or its end.
                 val before = roomSpeed ?: speed.resolve(engineState.speed)
-                roomSpeed = watch?.roomRate
-                if (roomSpeed?.let { abs(it - before) < PlayerText.SPEED_EPSILON } == true) onSpeedCorrection()
+                // The room plays the viewer's own change back here before it has taken it, still naming its old speed:
+                // the player is at that speed already, which stays the one it plays at until the room names another.
+                if (roomSpeed != null || abs(rate - before) >= PlayerText.SPEED_EPSILON) {
+                    roomSpeed = watch?.roomRate
+                    // Around the speed the player already had: a correction, or its end.
+                    if (roomSpeed?.let { abs(it - before) < PlayerText.SPEED_EPSILON } == true) onSpeedCorrection()
+                }
                 engine.setSpeed(rate)
             }
         }
