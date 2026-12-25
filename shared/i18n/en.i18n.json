@@ -727,7 +727,7 @@
     "confirmDeleteTarget": "Permanently delete ${title} from your server?",
     "deleteMultipleWarning": "This includes all episodes and their files.",
     "deleteEpisodeCountWarning": {
-      "one": "This deletes all ${n} episode in it, and its file.",
+      "one": "This deletes the only episode in it, and its file.",
       "other": "This deletes all ${n} episodes in it, and their files."
     },
     "deleteMultiPartWarning": {

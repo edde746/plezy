@@ -727,7 +727,7 @@
     "confirmDeleteTarget": "${title} definitief van je server verwijderen?",
     "deleteMultipleWarning": "Dit omvat alle afleveringen en hun bestanden.",
     "deleteEpisodeCountWarning": {
-      "one": "Hiermee wordt de ${n} aflevering erin verwijderd, inclusief het bestand.",
+      "one": "Hiermee wordt de enige aflevering erin verwijderd, inclusief het bestand.",
       "other": "Hiermee worden alle ${n} afleveringen erin verwijderd, inclusief hun bestanden."
     },
     "deleteMultiPartWarning": {

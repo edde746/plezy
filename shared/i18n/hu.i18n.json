@@ -727,7 +727,7 @@
     "confirmDeleteTarget": "Véglegesen töröljük a(z) ${title} elemet a szerverről?",
     "deleteMultipleWarning": "Ez magában foglalja az összes epizódot és azok fájljait.",
     "deleteEpisodeCountWarning": {
-      "one": "Ez törli az összes (${n}) epizódot benne és a hozzá tartozó fájlt.",
+      "one": "Ez törli az egyetlen epizódot benne és a hozzá tartozó fájlt.",
       "other": "Ez törli az összes (${n}) epizódot benne és a fájljaikat."
     },
     "deleteMultiPartWarning": {

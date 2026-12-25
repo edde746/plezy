@@ -729,7 +729,7 @@
     "confirmDeleteTarget": "Eliminare definitivamente ${title} dal tuo server?",
     "deleteMultipleWarning": "Sono inclusi tutti gli episodi e i relativi file.",
     "deleteEpisodeCountWarning": {
-      "one": "Questo elimina tutti i ${n} episodio in essa contenuto e il relativo file.",
+      "one": "Questo elimina l'unico episodio in essa contenuto e il relativo file.",
       "other": "Questo elimina tutti i ${n} episodi in essa contenuti e i relativi file."
     },
     "deleteMultiPartWarning": {

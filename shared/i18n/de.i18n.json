@@ -727,7 +727,7 @@
     "confirmDeleteTarget": "„${title}“ dauerhaft von deinem Server löschen?",
     "deleteMultipleWarning": "Dies umfasst alle Episoden und deren Dateien.",
     "deleteEpisodeCountWarning": {
-      "one": "Dies löscht alle ${n} Folge darin sowie ihre Datei.",
+      "one": "Dies löscht die einzige Folge darin sowie ihre Datei.",
       "other": "Dies löscht alle ${n} Folgen darin sowie ihre Dateien."
     },
     "deleteMultiPartWarning": {

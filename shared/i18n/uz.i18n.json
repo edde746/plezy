@@ -727,7 +727,7 @@
     "confirmDeleteTarget": "${title} serveringizdan butunlay oʻchirilsinmi?",
     "deleteMultipleWarning": "Bu barcha qismlar va fayllarga taʼsir qiladi.",
     "deleteEpisodeCountWarning": {
-      "one": "Bu undagi barcha ${n} qismni va uning faylini oʻchiradi.",
+      "one": "Bu undagi yagona qismni va uning faylini oʻchiradi.",
       "other": "Bu undagi barcha ${n} qismni va ularning fayllarini oʻchiradi."
     },
     "deleteMultiPartWarning": {
