@@ -16,6 +16,8 @@ internal actual fun openEarlierReleaseSqlite(path: String): EarlierReleaseSqlite
         path,
         null,
         SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+        // The framework's default deletes a database it finds corrupt. Kept, it fails the open or the statement.
+        { },
     ),
 )
 
