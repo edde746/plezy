@@ -472,6 +472,7 @@ internal class PlaybackController(
             shaderFiles = platform.shaderFiles, importsShaders = platform.hasFileDialogs, ambientLighting = ambientLighting,
             fullscreen = platform.isFullscreen, ownsFullscreen = ownsFullscreen && platform.isFullscreen,
             sleepSetting = sleepSetting,
+            onSpeedCorrection = playback::onSpeedCorrection,
         )
         val controls = playback.mediaControls?.let { MediaControls(store, session, it, playbackScope) }
         val discord = platform.discordPresence?.let {

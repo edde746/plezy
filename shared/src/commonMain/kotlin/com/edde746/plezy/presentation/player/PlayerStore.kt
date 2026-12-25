@@ -195,6 +195,8 @@ class PlayerStore internal constructor(
     ownsFullscreen: Boolean = false,
     /** The sleep timer the last playback left on ([sleepSetting]): it starts again with this one. */
     sleepSetting: SleepSetting? = null,
+    /** The next speed the engine gets is a room's correction (`PlatformPlayback.onSpeedCorrection`). */
+    private val onSpeedCorrection: () -> Unit = {},
 ) {
     private val scope = parentScope.childScope()
     private val keymap = Keymap.forProfile(config.profile)
@@ -3363,7 +3365,14 @@ class PlayerStore internal constructor(
         override suspend fun setRate(rate: Double) {
             if (released) return
             update {
-                roomSpeed = watch?.roomRate
+                val before = roomSpeed ?: speed.resolve(engineState.speed)
+                // The room plays the viewer's own change back here before it has taken it, still naming its old speed:
+                // the player is at that speed already, which stays the one it plays at until the room names another.
+                if (roomSpeed != null || abs(rate - before) >= PlayerText.SPEED_EPSILON) {
+                    roomSpeed = watch?.roomRate
+                    // Around the speed the player already had: a correction, or its end.
+                    if (roomSpeed?.let { abs(it - before) < PlayerText.SPEED_EPSILON } == true) onSpeedCorrection()
+                }
                 engine.setSpeed(rate)
             }
         }
