@@ -360,6 +360,24 @@ final class SettingsTourTests: PlezyUITestCase {
     }
     #endif
 
+    /// Audio Channels' values say what each does under its name, as their menu (Apple TV: their list) opens.
+    func testAudioChannelsExplainTheirValues() {
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "settings"])
+        require("settings.screen", timeout: 90, "the settings screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        let id = "settings.row.audio_channel_limit"
+        #if os(tvOS)
+        XCTAssertTrue(focus(id), "Audio Channels focused")
+        XCUIRemote.shared.press(.select)
+        #else
+        press(reveal(id))
+        #endif
+        let explained = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ OR title CONTAINS[c] %@", "Mixes 7.1 down", "Mixes 7.1 down")).firstMatch
+        let shown = explained.exists(within: 10)
+        shotOfMenu("audio channels explained", settled: true)
+        XCTAssertTrue(shown, "no value of Audio Channels says what it does")
+    }
+
     #if !os(macOS)
     /// Video Playback's Buffer Size reads Auto until a size is picked from its values, then shows that size, and on a
     /// device of 2 GB (`--dev-memory`) warns that 1024 MB may be too large; Auto picked again puts it back, without the

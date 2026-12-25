@@ -584,7 +584,15 @@ struct SettingsChoicePicker: View {
             Text(row.valueLabel).tag(Self.unchosen)
         }
         ForEach(row.options, id: \.id) { option in
-            Text(option.label).tag(option.id)
+            if let subtitle = option.subtitle {
+                VStack {
+                    Text(option.label)
+                    Text(subtitle)
+                }
+                .tag(option.id)
+            } else {
+                Text(option.label).tag(option.id)
+            }
         }
     }
     #endif
