@@ -230,8 +230,8 @@ class DeepLinks(
             switch = null
             if (this@DeepLinks.pending === pending) {
                 if (result == ProfileSwitchResult.SWITCHED) {
-                    // A picker that came up meanwhile asks again: there the link picks its profile once more.
-                    pending.awaitsProfile = host.picking
+                    // A return's picker, up by now or still to come, asks again: there the link picks its profile once more.
+                    pending.awaitsProfile = !host.entered
                 } else {
                     this@DeepLinks.pending = null
                     profileSwitchFailure(result, profile)?.let(report)

@@ -272,11 +272,15 @@ class DeepLinksTest {
         links.receive("plezy://play?server=s1&id=1&profile=kids")
         runCurrent()
         host.entered = false
-        host.picking = true
 
+        // It ends while the app is still away; the picker comes up after.
         host.finishSwitch(ProfileSwitchResult.SWITCHED)
         val kidsSession = Session("kids")
         links.attach(kidsSession.session)
+        runCurrent()
+        assertEquals(listOf("kids"), host.switches)
+        host.picking = true
+        links.pump()
         runCurrent()
         assertEquals(listOf("kids", "kids"), host.switches)
         assertTrue(kidsSession.launched.isEmpty())
