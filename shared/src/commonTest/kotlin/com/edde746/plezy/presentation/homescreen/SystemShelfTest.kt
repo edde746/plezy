@@ -227,8 +227,4 @@ class SystemShelfTest {
         serverId = "server-a",
         serverName = "Server",
     )
-
-    private companion object {
-        const val NOW = 1_234_567L
-    }
 }
