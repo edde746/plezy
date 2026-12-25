@@ -134,6 +134,8 @@ private class SocketTransport(val ws: WebSocketWire.WebSocket, override val remo
 
     override fun send(frame: Frame): Boolean = ws.send(frame)
 
+    override fun allowLargeFrames() = ws.allowLargeFrames()
+
     override fun close() = ws.close(CloseReason.Codes.NORMAL.code, "")
 }
 

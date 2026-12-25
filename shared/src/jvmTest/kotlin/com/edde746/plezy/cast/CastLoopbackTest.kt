@@ -9,6 +9,7 @@ import com.edde746.plezy.presentation.cast.CastMediaKind
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.sun.net.httpserver.HttpServer
 import io.ktor.network.selector.SelectorManager
+import io.ktor.websocket.Frame
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -17,6 +18,7 @@ import java.net.ServerSocket
 import java.net.URI
 import java.util.Collections
 import kotlin.test.assertFailsWith
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -128,6 +130,26 @@ class CastLoopbackTest {
             assertEquals("movie-1", playback.state.value?.title)
             receiver.close()
             sender.close()
+        }
+    }
+
+    @Test
+    fun `a connection that sends more than a handshake before it is let in is closed`() = runBlocking(scope.coroutineContext) {
+        withTimeout(30.seconds) {
+            val taken = CompletableDeferred<FrameTransport>()
+            val server = CastServer(selector, scope, ServerLimits(preferredPort = 0))
+            val sender = connectCast(selector, scope, "127.0.0.1", server.open { taken.complete(it) })
+            val receiver = taken.await()
+            sender.send(Frame.Binary(true, ByteArray(1_000_000)))
+            assertTrue(receiver.incoming.receiveCatching().isClosed)
+
+            val next = CompletableDeferred<FrameTransport>()
+            val known = connectCast(selector, scope, "127.0.0.1", server.open { next.complete(it) })
+            val admitted = next.await()
+            admitted.allowLargeFrames()
+            known.send(Frame.Binary(true, ByteArray(1_000_000)))
+            assertEquals(1_000_000, admitted.incoming.receive().data.size)
+            server.close()
         }
     }
 

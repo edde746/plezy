@@ -112,6 +112,7 @@ private fun welcome(
     scope: CoroutineScope,
 ): Admission {
     val link = CastLink(sender, transport, CastCrypto.sessionKey(secret, nonce, senderNonce), CastCrypto.Direction.RECEIVER, scope)
+    transport.allowLargeFrames()
     link.send(CastMessage.Welcome)
     return Admission.Linked(link)
 }
