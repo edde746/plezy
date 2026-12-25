@@ -309,7 +309,7 @@ class BumpPhaseTest(unittest.TestCase):
 
     def test_a_new_release_outranks_a_beta_tagged_on_another_branch(self) -> None:
         self.release_beta(212)
-        args = SimpleNamespace(version="3.0.0", build_number=None, fresh=False, dry_run=True)
+        args = SimpleNamespace(version="3.0.1", build_number=None, fresh=False, dry_run=True)
         with mock.patch.object(deploy, "STATE_PATH", self.root / "build" / "state.json"):
             self.assertEqual(deploy.initialize_state(args).build_number, 213)
         self.assertEqual(self.git("tag", "--list"), "")
