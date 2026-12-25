@@ -47,7 +47,8 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
     suspend fun loadRewatchingInNextUp(): Boolean = try {
         val display = core.get(displayPreferencesPath, displayPreferencesQuery).throwIfError()
         core.rewatchingInNextUp = readRewatchingInNextUp(display.data) ?: false
-        true
+        // Anything else is not the server's answer: a captive portal's page comes with a 200 too.
+        display.data is JsonObject
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

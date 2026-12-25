@@ -293,13 +293,14 @@ class JellyfinClientTest {
             when {
                 request.path != "/DisplayPreferences/usersettings" -> FakeResponse(body = """{"Items":[]}""")
                 reads++ == 0 -> FakeResponse(status = 500)
+                reads == 2 -> FakeResponse(bytes = "<html></html>".encodeToByteArray())
                 else -> FakeResponse(body = """{"CustomPrefs":{"enableRewatchingInNextUp":"true"}}""")
             }
         }
         val client = client(server)
-        repeat(3) { client.fetchContinueWatching(5, emptySet()) }
-        assertEquals(listOf(null, "true", "true"), server.requests.filter { it.path == "/Shows/NextUp" }.map { it.query["EnableRewatching"] })
-        assertEquals(2, reads)
+        repeat(4) { client.fetchContinueWatching(5, emptySet()) }
+        assertEquals(listOf(null, null, "true", "true"), server.requests.filter { it.path == "/Shows/NextUp" }.map { it.query["EnableRewatching"] })
+        assertEquals(3, reads)
     }
 
     // External ids.
