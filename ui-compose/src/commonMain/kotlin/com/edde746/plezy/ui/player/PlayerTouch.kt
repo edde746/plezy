@@ -22,8 +22,8 @@ import com.edde746.plezy.input.TouchPhase
  * and edge swipes apart. Their changes are consumed, in [pass]. Mice and pens pass by untouched ([videoClicks]). A
  * finger, or a mouse's or pen's press, that goes down in [holdArea] (the locked screen's unlock button, in pixels from
  * the element's top-left; null: none) is [onHold] (true) right after the finger's down reached the store, and (false)
- * as it lifts or is cancelled. A gesture the system takes from the player (its pointer input cancelled) lifts its
- * fingers as [TouchPhase.CANCEL].
+ * as it lifts or is cancelled. A gesture the system takes from the player (its pointer input cancelled, or its fingers
+ * lifted with the lift consumed already) lifts its fingers as [TouchPhase.CANCEL].
  */
 internal fun Modifier.playerTouch(
     onInput: (InputEvent) -> Boolean,
@@ -74,7 +74,7 @@ internal fun Modifier.playerTouch(
                         }
                         change.changedToUpIgnoreConsumed() -> {
                             downs.remove(change.id) ?: continue
-                            send(TouchPhase.UP, change)
+                            send(if (change.isConsumed) TouchPhase.CANCEL else TouchPhase.UP, change)
                             release(change.id)
                         }
                         change.pressed && change.position != change.previousPosition -> send(TouchPhase.MOVE, change)
