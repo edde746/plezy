@@ -11,20 +11,23 @@ final class DataResetTests: PlezyUITestCase {
         #if os(macOS)
         throw XCTSkip("the Mac's earlier releases kept their data outside what the runner may write")
         #else
-        launchProduct()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
+        // The first launch installs the app and makes its container; this one opens no database of the product's.
+        launchDev()
         app.terminate()
+        let database = try databasePath()
         #if os(tvOS)
         let earlier = "Library/Caches/Documents/plezy_downloads.db"
+        // A start keeps a recovery copy of the database in the user defaults, which brings back that the import ran.
+        if FileManager.default.fileExists(atPath: database) { throw XCTSkip("the app has run on this simulator before") }
         #else
         let earlier = "Documents/plezy_downloads.db"
         #endif
-        let database = try databasePath()
         for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: database + suffix) }
         let damaged = URL(fileURLWithPath: try containerPath(earlier))
+        XCTAssertFalse(damaged.path.contains("/none/"), "the app has no container yet")
         try FileManager.default.createDirectory(at: damaged.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data(repeating: 0x55, count: 4096).write(to: damaged)
-        defer { try? FileManager.default.removeItem(at: damaged) }
+        addTeardownBlock { try? FileManager.default.removeItem(at: damaged) }
 
         launchProduct()
         let skip = require("startup.skipImport", timeout: 60, "the start over the damaged database")
@@ -35,6 +38,11 @@ final class DataResetTests: PlezyUITestCase {
         shot("failed-import")
         activate(skip)
         let cancel = require("startup.skipImportConfirm.cancel", "the question")
+        #if os(tvOS)
+        // It takes no press while it still animates in.
+        XCTAssertTrue(waitUntil(5) { cancel.hasFocus || self.focusedElement.frame == cancel.frame }, "the question opens on Cancel")
+        Thread.sleep(forTimeInterval: 1)
+        #endif
         shot("skip-question")
         #if os(tvOS)
         XCUIRemote.shared.press(.menu)
