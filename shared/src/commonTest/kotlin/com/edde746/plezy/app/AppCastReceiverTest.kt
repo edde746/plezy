@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -157,6 +158,27 @@ class AppCastReceiverTest {
 
         assertEquals(CastMessage.Failed(CastFailure.PLAYBACK_FAILED), answer)
         assertEquals(MusicPlaybackStatus.IDLE, app.music.state.value.status)
+    }
+
+    @Test
+    fun `a cast that can not start leaves the one before playing and under control`() = runTest {
+        val casting = casting("movie-1")
+        val messages = mutableListOf<CastMessage>()
+        backgroundScope.launch { casting.sender.incoming.collect(messages::add) }
+        for (item in listOf(CastItem.Live("jellyfin", "gone"), CastItem.Music(listOf("gone"), 0, "Mix", MusicPlayContextKind.TRACKS))) {
+            messages.clear()
+            casting.sender.send(CastMessage.Load(access("a"), item))
+            runCurrent()
+            assertEquals(CastMessage.Failed(CastFailure.PLAYBACK_FAILED), messages.single { it is CastMessage.Failed }, "$item")
+            advanceTimeBy(1_001)
+            assertEquals("movie-1", (messages.last() as? CastMessage.State)?.state?.itemId, "$item")
+        }
+        assertNotNull(casting.app.castReceiver.handedOver)
+
+        control(casting, CastCommand.Stop)
+        assertNull(casting.app.playbacks.active.value)
+        assertEquals(1, messages.count { it == CastMessage.Ended })
+        casting.app.close()
     }
 
     @Test
@@ -495,7 +517,7 @@ class AppCastReceiverTest {
             "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
             "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             // In an order of its own.
-            "/Items" -> FakeResponse(200, """{"Items":[${request.query["Ids"].orEmpty().split(',').reversed().joinToString(",") { TRACK.replace("track-1", it) }}]}""")
+            "/Items" -> FakeResponse(200, """{"Items":[${request.query["Ids"].orEmpty().split(',').filter { "gone" !in it }.reversed().joinToString(",") { TRACK.replace("track-1", it) }}]}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
             "/Items/track-2" -> FakeResponse(200, PLAYABLE_TRACK)
             "/Items/track-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-2","MediaSources":[{"Id":"track-2","SupportsDirectPlay":true}]}""")

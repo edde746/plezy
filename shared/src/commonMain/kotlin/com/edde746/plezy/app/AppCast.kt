@@ -290,15 +290,10 @@ internal class AppCast(
         private var follow: Job? = null
 
         override suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?) {
-            follow?.cancel()
-            video = null
-            musicRevision = null
-            mutableState.value = null
             loading = true
             try {
                 when (item) {
                     is CastItem.Video -> {
-                        setMusicServer(null)
                         val request = PlayRequest.Item(
                             server.serverId,
                             item.itemId,
@@ -311,7 +306,6 @@ internal class AppCast(
                         followVideo(request, senderName, load)
                     }
                     is CastItem.Live -> {
-                        setMusicServer(null)
                         val request = liveRequest(item, server)
                         playbacks.play(request, bySender = true)
                         followVideo(request, senderName, load)
@@ -321,6 +315,15 @@ internal class AppCast(
             } finally {
                 loading = false
             }
+        }
+
+        /** Lets go of what the cast before plays: from here on the new one does. */
+        private fun replace() {
+            follow?.cancel()
+            video = null
+            musicRevision = null
+            setMusicServer(null)
+            mutableState.value = null
         }
 
         private suspend fun liveRequest(item: CastItem.Live, server: MediaBackend): PlayRequest.Live {
@@ -350,10 +353,14 @@ internal class AppCast(
          * player. A play that doesn't open in time opens nothing: the sender is told it failed.
          */
         private suspend fun followVideo(request: PlayRequest, senderName: String, load: String?) {
-            val active = withTimeoutOrNull(OPEN_TIMEOUT) { playbacks.active.first { it?.request === request } } ?: run {
-                playbacks.cancelOpening(request)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The player didn't open")
+            var active: ActivePlayback? = null
+            try {
+                active = withTimeoutOrNull(OPEN_TIMEOUT) { playbacks.active.first { it?.request === request } }
+            } finally {
+                if (active == null) playbacks.cancelOpening(request)
             }
+            if (active == null) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The player didn't open")
+            replace()
             val started = withTimeoutOrNull(START_TIMEOUT) {
                 combine(playbacks.active, active.store.state) { now, ui -> if (now !== active) null else ui.status }
                     .first { it == null || it == PlaybackStatus.PLAYING || it == PlaybackStatus.PAUSED || it == PlaybackStatus.FAILED || it == PlaybackStatus.ENDED }
@@ -425,6 +432,7 @@ internal class AppCast(
             if (tracks.isEmpty()) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "No track to play")
             // The start's place among the tracks that loaded.
             val start = fetched.getOrNull(item.startIndex)?.let { fetched.subList(0, item.startIndex).count { it != null } }
+            replace()
             setMusicServer(server)
             music.playFromList(
                 tracks,

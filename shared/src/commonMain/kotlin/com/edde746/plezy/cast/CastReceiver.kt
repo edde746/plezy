@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -284,14 +285,14 @@ class CastReceiver internal constructor(
     }
 
     private fun load(link: CastLink, message: CastMessage.Load) {
-        loadJob?.cancel()
+        val before = loadJob
         loadJob = scope.launch {
+            before?.cancelAndJoin()
             loading = true
             try {
                 val server = access.connect(message.access)
-                // The access the cast before was handed over with goes now: this one replaces it.
-                handedOver = null
                 playback.load(message.item, server, link.peer.name, message.id)
+                // The access the cast before was handed over with goes now: this one replaced it.
                 handedOver = server
             } catch (e: CastLoadException) {
                 Log.w(TAG, e) { "${link.peer.name}'s cast failed: ${e.failure}" }
@@ -299,7 +300,7 @@ class CastReceiver internal constructor(
             } finally {
                 loading = false
             }
-            // The playback may have ended while it opened.
+            // The playback, or the one it was to replace, may have ended meanwhile.
             if (playback.state.value == null && handedOver != null) {
                 handedOver = null
                 broadcast(CastMessage.Ended)
