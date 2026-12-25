@@ -285,9 +285,13 @@ private fun Lobby(lobby: WatchLobbyUi, join: JoinRoomUi?, actions: WatchScreenAc
     }
 }
 
-/** A room code as it is typed: upper case, letters and digits, 6 at most, `K7M-Q2X`, the caret after the same symbols. */
+/**
+ * A room code as it is typed: upper case, letters and digits, 6 at most, `K7M-Q2X`, the caret after the same symbols.
+ * A selection alone (select all, a drag) is no edit and stays.
+ */
 private object RoomCodeInput : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
+        if (changes.changeCount == 0) return
         val typed = WatchPartyRelays.typedRoomCode(asCharSequence().toString(), selection.end)
         if (typed.text != asCharSequence().toString()) replace(0, length, typed.text)
         selection = TextRange(typed.caret)
