@@ -1,4 +1,5 @@
-# actionlint's configuration. xcode-27 is the repository's macOS runner with Xcode 27.2 (ci.yml, build.yml).
+# actionlint's configuration. xcode-27 is GitHub's macOS runner with Xcode 27 (ci.yml, build.yml), a label actionlint
+# doesn't know yet.
 self-hosted-runner:
   labels:
     - xcode-27
