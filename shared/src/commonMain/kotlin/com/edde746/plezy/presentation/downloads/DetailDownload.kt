@@ -171,7 +171,7 @@ class DetailDownload(
                 if (controller.hasSyncRule(ruleKey)) return syncRuleActions(item, ruleKey)
                 // An album or artist queues itself again: the tracks the profile has are skipped, the rest queue.
                 if (!(item.isShow || item.isSeason)) return actions.queueDownloadWithFeedback(item, client)
-                if (!warning.confirmBeforeDownload()) return null
+                if (!dialogs.lookup(warning::confirmBeforeDownload)) return null
                 controller.whileQueueing(globalKey) {
                     val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
                     val count = controller.queueMissingEpisodes(item, client, versionConfig)
@@ -208,7 +208,7 @@ class DetailDownload(
 
     private suspend fun retry(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
         // A failure is the likeliest moment for a background restriction to be the cause: check before trying again.
-        if (!warning.confirmBeforeDownload()) return null
+        if (!dialogs.lookup(warning::confirmBeforeDownload)) return null
         if (item.isContainer) {
             cellularBlock()?.let { return it }
             val keys = controller.leafKeys(item.globalKey, DownloadedMediaStatus.FAILED, DownloadedMediaStatus.CANCELLED)
@@ -249,12 +249,12 @@ class DetailDownload(
         val ruleKey = controller.syncRuleKeyOf(item)
         return when (entry) {
             DownloadMenuEntry.DOWNLOAD -> {
-                if (client == null || !warning.confirmBeforeDownload()) return null
+                if (client == null || !dialogs.lookup(warning::confirmBeforeDownload)) return null
                 actions.queueDownloadWithFeedback(item, client)
             }
             DownloadMenuEntry.DOWNLOAD_COLLECTION, DownloadMenuEntry.DOWNLOAD_PLAYLIST -> {
                 val fetch = listItems ?: return null
-                if (client == null || !warning.confirmBeforeDownload()) return null
+                if (client == null || !dialogs.lookup(warning::confirmBeforeDownload)) return null
                 val target = if (entry == DownloadMenuEntry.DOWNLOAD_PLAYLIST) SyncRuleTarget.PLAYLIST else SyncRuleTarget.COLLECTION
                 actions.fetchAndQueueListDownload(item, target, client, fetch)
             }

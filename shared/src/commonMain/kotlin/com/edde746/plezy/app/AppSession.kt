@@ -621,7 +621,10 @@ class AppSession(
         metadata.quickTagDone()
         metadata.dismissUnmatch()
         userMenu.dismissConfirm()
-        downloads?.dialogs?.abandon()
+        downloads?.let {
+            it.dialogs.abandon()
+            it.warning?.dismiss()
+        }
     }
 
     /** A same-profile rebind settled: cached answers, libraries, downloads' metadata and the content tabs load again. */

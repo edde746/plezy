@@ -147,7 +147,7 @@ class DownloadDialogs {
         pending?.cancel()
     }
 
-    /** What [work] looks up for a question or a download to come; ends its flow when it was [abandon]ed meanwhile. */
+    /** What [work] asks or looks up before a download is queued; ends its flow when it was [abandon]ed meanwhile. */
     suspend fun <T> lookup(work: suspend () -> T): T {
         val before = abandoned
         val found = work()
