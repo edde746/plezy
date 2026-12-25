@@ -80,7 +80,7 @@ final class MediaMenuTests: PlezyUITestCase {
         let upstream = try XCTUnwrap(ServerProxy.upstream(of: Self.testServer))
         let proxy = try XCTUnwrap(ServerProxy(upstream: upstream), "no proxy on the loopback in front of \(Self.testServer)")
         addTeardownBlock { proxy.stop() }
-        proxy.delay(path: "/Playlists", by: 0.2)
+        proxy.delay(path: "/Playlists", by: 0.55)
         proxy.redirect(pathContaining: "/Playlists", to: "/NoSuchPlaylists")
         launchDev(arguments: ["--dev-server", proxy.server(for: Self.testServer), "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")

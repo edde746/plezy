@@ -1306,9 +1306,9 @@ class PlezyUITestCase: XCTestCase {
         let target = rows.matching(identifier: id).firstMatch
         let here = { (try? rows.matching(NSPredicate(format: "hasFocus == true")).firstMatch.snapshot())?.frame }
         for _ in 0..<20 where !focused(id) {
-            // The page took focus from a sidebar just started with (tvOS 27): opened again.
+            // A page still coming up takes focus from the sidebar: opened again.
             if !sidebarFocused { openSidebar() }
-            guard let from = here(), target.exists else { break }
+            guard let from = here(), target.exists else { continue }
             XCUIRemote.shared.press(target.frame.midY > from.midY ? .down : .up)
             _ = waitUntil(2) { here() != from }
         }
