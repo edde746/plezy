@@ -378,9 +378,10 @@ class SkipTest {
         assertEquals(upNext(progress = null), state.prompt)
         position(50.0)
         assertEquals(upNext(progress = 0f, secondsLeft = 10), state.prompt, "the countdown's length before the end, the pointer moved before it or not")
-        advance(9900.milliseconds)
-        assertEquals(0, session.nextEpisodes)
-        advance(100.milliseconds)
+        position(59.0)
+        advance(10.seconds)
+        assertEquals(0, session.nextEpisodes, "the countdown over, the last second still plays")
+        engineState { it.copy(positionSeconds = 60.0, eof = true, paused = true) }
         assertEquals(1, session.nextEpisodes)
     }
 
@@ -474,7 +475,7 @@ class SkipTest {
         assertNull(state.prompt)
         position(50.0)
         assertEquals(upNext(progress = 0f, secondsLeft = 10), state.prompt, "the countdown's length before the end")
-        advance(10.seconds)
+        engineState { it.copy(positionSeconds = 60.0, eof = true, paused = true) }
         assertEquals(1, session.nextEpisodes)
     }
 

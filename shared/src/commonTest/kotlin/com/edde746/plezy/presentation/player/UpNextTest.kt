@@ -43,12 +43,28 @@ class UpNextTest {
         advance(60.seconds)
         assertEquals(0.5f, state.prompt?.progress)
         engineState { it.copy(paused = false) }
-        advance(4900.milliseconds)
-        assertEquals(0, session.nextEpisodes)
-        advance(100.milliseconds)
+        advance(5.seconds)
+        assertEquals(0, session.nextEpisodes, "the video hasn't ended")
+        engineState { it.copy(positionSeconds = 600.0, eof = true) }
         assertEquals(1, session.nextEpisodes)
         assertNull(state.prompt)
         advance(60.seconds)
+        assertEquals(1, session.nextEpisodes)
+    }
+
+    /** At half speed ten seconds of video take twenty: it counts those of the video, and none of them is cut. */
+    @Test
+    fun itCountsTheVideosSecondsAtAnotherSpeed() = playerTest {
+        sessionInfo { it.copy(nextEpisode = next) }
+        engineState { it.copy(speed = 0.5) }
+        playing(position = 590.0, duration = 600.0)
+        advance(10.seconds)
+        assertEquals(upNext(progress = 0.5f, secondsLeft = 5), state.prompt)
+        engineState { it.copy(speed = 1.0) }
+        advance(4.seconds)
+        assertEquals(upNext(progress = 0.9f, secondsLeft = 1), state.prompt)
+        assertEquals(0, session.nextEpisodes)
+        engineState { it.copy(positionSeconds = 600.0, eof = true) }
         assertEquals(1, session.nextEpisodes)
     }
 
@@ -213,18 +229,15 @@ class UpNextTest {
         assertEquals(0f, state.prompt?.progress)
         advance(15.seconds)
         assertEquals(0.5f, state.prompt?.progress)
-        advance(15.seconds)
-        assertEquals(1, session.nextEpisodes)
     }
 
     @Test
     fun startedLateItCountsDownNoLongerThanWhatIsLeft() = playerTest {
         sessionInfo { it.copy(nextEpisode = next) }
         playing(position = 597.0, duration = 600.0)
-        advance(2900.milliseconds)
-        assertEquals(0, session.nextEpisodes)
-        advance(100.milliseconds)
-        assertEquals(1, session.nextEpisodes)
+        assertEquals(3, state.prompt?.secondsLeft)
+        advance(1500.milliseconds)
+        assertEquals(0.5f, state.prompt?.progress)
     }
 
     @Test

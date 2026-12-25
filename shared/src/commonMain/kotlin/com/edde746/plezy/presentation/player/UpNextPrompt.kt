@@ -88,11 +88,17 @@ internal class UpNextPrompt(scope: CoroutineScope, timeSource: TimeSource, onTim
         return counting && eof
     }
 
-    /** Keeps the countdown's ticker running exactly while counting and [playing]. */
-    fun tickWhile(playing: Boolean) = button.tickWhile(playing)
+    /**
+     * Keeps the countdown's ticker running exactly while counting and [playing]: the video's own time at [speed], a
+     * retry's in real time.
+     */
+    fun tickWhile(playing: Boolean, speed: Double) = button.tickWhile(playing, if (retrying) 1.0 else speed)
 
-    /** At a wake-up of the countdown's ticker; true when it ran out and the next episode should play now. */
-    fun step(): Boolean = button.step()
+    /**
+     * At a wake-up of the countdown's ticker; true when a retry's ran out and the next episode should play now. Before
+     * the end only the end itself plays it ([follow]): the countdown never cuts the video short.
+     */
+    fun step(): Boolean = retrying && button.step()
 
     /** The viewer did something on the player: no auto-play of the next episode for the rest of the file. */
     fun interrupt() {

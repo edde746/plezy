@@ -129,7 +129,7 @@ import kotlin.time.TimeSource
  * - Up next ([UpNextPrompt]) comes up where the video's credits start (from its chapters, [SkipSegments]) and otherwise
  *   the profile's countdown ([NextEpisode.countdownSeconds]) before the end, as one button with the next episode's code
  *   and name; with the session's [NextEpisode.autoplay] on it counts the countdown's last seconds before the end down
- *   and then plays the next episode, and it only offers it otherwise.
+ *   and the end plays the next episode, and it only offers it otherwise.
  * - An episode of a series has previous and next episode buttons ([PlayerUiState.episodes]), both always there, each
  *   disabled without an episode that way; in a room only the host changes the episode.
  * - Intros, recaps and credits from the chapters get a skip button ([SkipPrompt]) as the profile has them
@@ -2662,7 +2662,10 @@ class PlayerStore internal constructor(
         if (upNext.follow(displayPosition(), duration, atItemEnd(), start, countdown, held) && !waits) playNextEpisode()
         // A retry's countdown runs at the end, the finished video standing still; in the background, or while video may
         // not play (the profile picker over the player), neither runs.
-        upNext.tickWhile(playing = !scrubber.active && !backgrounded && host.playbackAllowed && (status() == PlaybackStatus.PLAYING || upNext.retrying))
+        upNext.tickWhile(
+            playing = !scrubber.active && !backgrounded && host.playbackAllowed && (status() == PlaybackStatus.PLAYING || upNext.retrying),
+            speed = engineState.speed.takeIf { it > 0 } ?: 1.0,
+        )
     }
 
     /**
