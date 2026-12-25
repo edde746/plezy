@@ -123,6 +123,18 @@ class AppServersTest {
     }
 
     @Test
+    fun aLibraryHiddenRightAfterAColdStartIsHiddenAtOnce() = runTest {
+        val app = appWithJellyfin()
+        app.servers.libraries.state.first { it.hasLoaded }
+        val profileId = checkNotNull(app.servers.profiles.active.value).id
+
+        app.servers.hiddenLibraries.hideLibrary("machine-1:lib-movies", profileId)
+
+        assertEquals(setOf("machine-1:lib-movies"), app.servers.hiddenLibraries.hiddenLibraryKeys)
+        app.close()
+    }
+
+    @Test
     fun aConnectionWithoutItsOwnDeviceIdSpeaksAsThisDevicesClientIdentifier() = runTest {
         val app = appWithJellyfin(connection = server.connection().copy(deviceId = ""))
         val clientIdentifier = app.servers.identity.getOrCreateClientIdentifier()

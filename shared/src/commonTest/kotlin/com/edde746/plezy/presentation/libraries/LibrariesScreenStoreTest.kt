@@ -404,6 +404,21 @@ class LibrariesScreenStoreTest {
     }
 
     @Test
+    fun aHideFromTheLastProfilesScreenAfterTheNextIsStoredIsKeptAsTheLastProfiles() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        h.data.deviceSettings.set(AppSettings.activeAppProfileId, "profile-a")
+        val screen = h.screen(profileId = "profile-a")
+        settle()
+        h.data.deviceSettings.set(AppSettings.activeAppProfileId, "profile-b")
+
+        screen.setHidden(movies.globalKey, hide = true)
+        settle()
+
+        assertEquals(setOf(movies.globalKey), h.prefs.hiddenLibraries("profile-a"))
+        assertEquals(setOf<String>(), h.prefs.hiddenLibraries("profile-b"))
+    }
+
+    @Test
     fun hidingTheSelectedLibrarySelectsTheFirstVisibleAndUnhidingChangesNothing() = runTest {
         val h = Harness(this, listOf(movies, shows)).start()
         val screen = h.screen()

@@ -130,7 +130,7 @@ class LibrariesScreenStore(
     private val prefs: LibraryPrefs,
     /** The profile whose screen this is: its choices are saved as that profile's (null: the active one's). */
     private val profileId: String? = null,
-    /** The profile active now: the shared hidden set and order take no change of [profileId]'s once another is. */
+    /** The profile active now: the shared order takes no change of [profileId]'s once another is. */
     private val activeProfileId: () -> String? = { profileId },
     private val settings: DeviceSettingsRepository,
     private val clientFor: (MediaLibrary) -> MediaBackend?,
@@ -408,10 +408,10 @@ class LibrariesScreenStore(
      */
     fun setHidden(globalKey: String, hide: Boolean) {
         scope.launch {
-            if (hide) hidden.hideLibrary(globalKey, ::checkCurrent) else hidden.unhideLibrary(globalKey, ::checkCurrent)
+            val hiddenKeys = hidden.setLibraryHidden(globalKey, hide, profileId)
             val state = mutableState.value
             if (!hide || state.selected?.globalKey != globalKey) return@launch
-            val first = state.libraries.firstOrNull { it.globalKey !in hidden.hiddenLibraryKeys }
+            val first = state.libraries.firstOrNull { it.globalKey !in hiddenKeys }
             if (first != null) return@launch selectLibrary(first.globalKey)
             deselect()
             mutableState.update { it.copy(load = LibrariesLoad.ALL_HIDDEN) }
@@ -430,7 +430,7 @@ class LibrariesScreenStore(
         scope.launch { libraries.updateLibraryOrder(reconcileLibraryOrder(moved, libraries.libraries), profileId, ::checkCurrent) }
     }
 
-    /** Stops a change of the shared hidden set or order once another profile than the screen's is active. */
+    /** Stops a change of the shared order once another profile than the screen's is active. */
     private fun checkCurrent() {
         if (activeProfileId() != profileId) throw CancellationException("another profile is active")
     }
