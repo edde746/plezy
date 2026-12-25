@@ -170,6 +170,7 @@ internal suspend fun senderHandshake(
                 is Frame.Binary -> {
                     if (!welcomed(answer, key)) fail(CastHandshakeException.Reason.FAILED, "no welcome")
                     if (peer.device != receiver) remember(peer.copy(device = receiver))
+                    transport.allowLargeFrames()
                     return CastLink(receiver, transport, key, CastCrypto.Direction.SENDER, scope, received = 1)
                 }
                 is Frame.Text -> when (decode(answer, limits)) {
@@ -204,6 +205,7 @@ internal suspend fun senderHandshake(
             withTimeoutOrNull(limits.approvalTimeoutMs) { confirmed.await() } ?: fail(CastHandshakeException.Reason.FAILED, "the code wasn't confirmed here")
         }
         remember(RememberedPeer(receiver, Base64.encode(pairing.secret)))
+        transport.allowLargeFrames()
         return CastLink(receiver, transport, sessionKey, CastCrypto.Direction.SENDER, scope, received = 1)
     } catch (e: Throwable) {
         transport.close()
