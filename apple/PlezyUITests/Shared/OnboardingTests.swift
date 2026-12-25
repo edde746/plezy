@@ -72,8 +72,7 @@ final class OnboardingTests: PlezyUITestCase {
         let field = requireSearchField()
         field.tap()
         field.typeText("Maestro Show")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", "Maestro Show")).firstMatch
+        let result = searchResult(titled: "Maestro Show")
         if !result.exists(within: 30) { fail("typing Maestro Show lists no Maestro Show") }
         _ = waitUntil(5) { result.isHittable }
         result.tap()
@@ -122,8 +121,7 @@ final class OnboardingTests: PlezyUITestCase {
         let field = requireSearchField()
         field.tap()
         field.typeText(title)
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        let result = searchResult(titled: title)
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         _ = waitUntil(5) { result.isHittable }
         result.tap()
