@@ -1637,7 +1637,6 @@
     "serverUnavailable": "Тікелей TV сервері қолжетімсіз.",
     "serverNotConnected": "Тікелей TV серверіне қосылмаған.",
     "noPrograms": "Бағдарлама ақпараты жоқ",
-    "liveStreamFailed": "Тікелей ағын қатесі",
     "unknownProgram": "Белгісіз бағдарлама",
     "unknownHub": "Белгісіз",
     "channelNumber": "${number}-арна",

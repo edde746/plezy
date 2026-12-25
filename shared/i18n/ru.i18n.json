@@ -1665,7 +1665,6 @@
     "serverUnavailable": "Сервер прямого эфира недоступен.",
     "serverNotConnected": "Сервер прямого эфира не подключён.",
     "noPrograms": "Нет данных о программах",
-    "liveStreamFailed": "Не удалось запустить прямой эфир",
     "unknownProgram": "Неизвестная программа",
     "unknownHub": "Неизвестно",
     "channelNumber": "Канал ${number}",

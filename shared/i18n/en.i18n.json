@@ -1637,7 +1637,6 @@
     "serverUnavailable": "Live TV server is not available.",
     "serverNotConnected": "Live TV server is not connected.",
     "noPrograms": "No program data available",
-    "liveStreamFailed": "Live stream failed",
     "unknownProgram": "Unknown Program",
     "unknownHub": "Unknown",
     "channelNumber": "Channel ${number}",

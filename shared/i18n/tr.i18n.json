@@ -1637,7 +1637,6 @@
     "serverUnavailable": "Canlı TV sunucusu kullanılabilir değil.",
     "serverNotConnected": "Canlı TV sunucusu bağlı değil.",
     "noPrograms": "Program verisi bulunmuyor",
-    "liveStreamFailed": "Canlı akış başarısız oldu",
     "unknownProgram": "Bilinmeyen Program",
     "unknownHub": "Bilinmiyor",
     "channelNumber": "Kanal ${number}",

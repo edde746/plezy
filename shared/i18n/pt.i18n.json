@@ -1668,7 +1668,6 @@
     "serverUnavailable": "O servidor de TV ao vivo não está disponível.",
     "serverNotConnected": "O servidor de TV ao vivo não está conectado.",
     "noPrograms": "Nenhum dado de programação disponível",
-    "liveStreamFailed": "Falha na transmissão ao vivo",
     "unknownProgram": "Programa desconhecido",
     "unknownHub": "Desconhecido",
     "channelNumber": "Canal ${number}",

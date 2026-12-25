@@ -1637,7 +1637,6 @@
     "serverUnavailable": "Direkte-TV-serveren er ikke tilgjengelig.",
     "serverNotConnected": "Direkte-TV-serveren er ikke tilkoblet.",
     "noPrograms": "Ingen programdata tilgjengelig",
-    "liveStreamFailed": "Direktesending mislyktes",
     "unknownProgram": "Ukjent program",
     "unknownHub": "Ukjent",
     "channelNumber": "Kanal ${number}",

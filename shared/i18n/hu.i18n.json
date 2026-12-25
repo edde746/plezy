@@ -1637,7 +1637,6 @@
     "serverUnavailable": "Az Élő TV szerver nem érhető el.",
     "serverNotConnected": "Az Élő TV szerver nincs csatlakoztatva.",
     "noPrograms": "Nincsenek elérhető műsoradatok",
-    "liveStreamFailed": "Nem sikerült elindítani az élő adást",
     "unknownProgram": "Ismeretlen műsor",
     "unknownHub": "Ismeretlen",
     "channelNumber": "${number}. csatorna",

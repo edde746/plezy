@@ -1637,7 +1637,6 @@
     "serverUnavailable": "Jonli TV serveri mavjud emas.",
     "serverNotConnected": "Jonli TV serveriga ulanmagan.",
     "noPrograms": "Dastur haqida maʼlumot yoʻq",
-    "liveStreamFailed": "Jonli oqim xatoligi",
     "unknownProgram": "Nomaʼlum dastur",
     "unknownHub": "Nomaʼlum",
     "channelNumber": "${number}-kanal",
