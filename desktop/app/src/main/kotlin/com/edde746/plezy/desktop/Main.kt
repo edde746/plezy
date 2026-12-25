@@ -65,6 +65,7 @@ import com.edde746.plezy.ui.app.shownAppearance
 import com.edde746.plezy.ui.crash.SentryReports
 import com.edde746.plezy.ui.image.ImageMemory
 import com.edde746.plezy.ui.player.LocalHiddenPointerIcon
+import com.edde746.plezy.ui.components.LocalDesktopClock24
 import com.edde746.plezy.ui.probe.LocalLayoutProbe
 import com.edde746.plezy.ui.theme.PlezyTheme
 import dev.composedcomp.DirectCompositionCloseReason
@@ -664,6 +665,7 @@ private class DesktopApp(
                 CompositionLocalProvider(
                     // The OS's text size over the desktop's.
                     LocalDensity provides Density(base.density, base.fontScale * accessibility.textScale),
+                    LocalDesktopClock24 provides accessibility.clock24,
                     LocalLayoutProbe provides test?.layoutProbe,
                     LocalHiddenPointerIcon provides Win32PointerIcons.None,
                 ) {
