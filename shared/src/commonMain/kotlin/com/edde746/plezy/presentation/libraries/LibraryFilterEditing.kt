@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.libraries
 
 import com.edde746.plezy.format.localeContains
+import com.edde746.plezy.format.localeFolded
 import com.edde746.plezy.model.FilterEditorKind
 import com.edde746.plezy.model.LibraryFilter
 import com.edde746.plezy.model.LibraryFilterOperator
@@ -46,6 +47,12 @@ fun isFilterExcluded(filters: List<LibraryFilter>, field: String): Boolean = fil
  * those holding it as readers of the interface language search, case and accents aside ("pokemon" finds "Pokémon").
  */
 fun filterValueMatches(title: String, typed: String): Boolean = typed.isEmpty() || localeContains(title, typed, T.locale)
+
+/**
+ * [text] as [filterValueMatches] compares it: a list of tens of thousands of titles is folded once, then each keystroke
+ * looks for the folded typed text in those.
+ */
+fun foldedFilterValue(text: String): String = localeFolded(text, T.locale)
 
 /**
  * [value] added to or removed from [field]'s values, the clause's include/exclude kept ([exclude] for a new clause);
