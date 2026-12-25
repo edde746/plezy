@@ -33,7 +33,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpRect
@@ -55,6 +57,7 @@ import com.edde746.plezy.presentation.catalog.CatalogDetailFact
 import com.edde746.plezy.presentation.catalog.CatalogDetailUiState
 import com.edde746.plezy.presentation.catalog.CatalogLibraryCopy
 import com.edde746.plezy.presentation.catalog.CatalogLibrarySection
+import com.edde746.plezy.presentation.catalog.CatalogRelationEntry
 import com.edde746.plezy.presentation.catalog.CatalogRequestAction
 import com.edde746.plezy.presentation.catalog.CatalogWatchlistAction
 import com.edde746.plezy.presentation.seerr.SeerrBlock
@@ -81,8 +84,27 @@ class CatalogDetailScreenTest {
     private val calls = mutableListOf<String>()
     private val dispatcher = NavigationEventDispatcher()
     private val probe = FocusedProbe()
+    private val menu = CatalogMenuState()
     private var covered by mutableStateOf(false)
     private var shown by mutableStateOf<CatalogDetailUiState?>(null)
+
+    /** The related titles stand side by side as far as the page is wide, its own margins aside. */
+    @Test
+    fun theRelatedTitlesFillThePagesWidth() = runComposeUiTest {
+        val relations = listOf("Sicario", "Dune").map { CatalogRelationEntry("Sequel", it, title(it)) }
+        detail(FormFactor.TV, state().copy(relations = relations))
+        val (first, second) = relations.map { onNode(button(it.text)).fetchSemanticsNode().boundsInRoot }
+        assertEquals(first.top, second.top)
+        assertTrue(second.left > first.right)
+    }
+
+    /** A long press on a card of More like this opens its menu, as on every other catalog card. */
+    @Test
+    fun aLongPressOnAMoreLikeThisCardOpensItsMenu() = runComposeUiTest {
+        detail(FormFactor.HANDHELD, state().copy(related = listOf(title("Sicario"))))
+        onNodeWithContentDescription("Sicario").performSemanticsAction(SemanticsActions.OnLongClick)
+        assertEquals("Sicario", menu.shown?.item?.title)
+    }
 
     /**
      * On TV the D-pad walks down the detail page in its order: from the actions through the overview, each library copy
@@ -426,7 +448,7 @@ class CatalogDetailScreenTest {
                         AdaptiveLayout(formFactor, Modifier.arrowKeyFocus()) {
                             OverlayHostBox {
                                 val saved = rememberSaveableStateHolder()
-                                if (!covered) saved.SaveableStateProvider("page") { CatalogDetailContent(checkNotNull(shown), intents()) }
+                                if (!covered) saved.SaveableStateProvider("page") { CatalogDetailContent(checkNotNull(shown), intents(), menu = menu) }
                             }
                         }
                     }
@@ -440,6 +462,8 @@ class CatalogDetailScreenTest {
         onRoot().performKeyInput { pressKey(key) }
         waitForIdle()
     }
+
+    private fun title(name: String) = CatalogItem(CatalogSourceId.TRAKT, MediaKind.MOVIE, name, CatalogItemIds(tmdb = name.hashCode()))
 
     /** The pressable element showing [text]. */
     private fun button(text: String): SemanticsMatcher = hasText(text) and hasClickAction()
