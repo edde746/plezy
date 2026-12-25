@@ -9,6 +9,9 @@ import com.edde746.plezy.data.settings.settingsJson
 import com.edde746.plezy.importer.EarlierReleaseImport
 import com.edde746.plezy.importer.EarlierReleaseImportMarker
 import com.edde746.plezy.importer.EarlierReleaseOutcome
+import com.edde746.plezy.importer.EarlierReleasePrefs
+import com.edde746.plezy.importer.TVOS_RECOVERY_MANIFEST_KEY
+import com.edde746.plezy.importer.TVOS_RECOVERY_REQUIRED_KEY
 import com.edde746.plezy.log.Log
 import dev.whyoleg.cryptography.algorithms.SHA256
 import kotlinx.serialization.Serializable
@@ -118,7 +121,8 @@ internal class RecoveryImage(
      * - A recovery-required marker restores a valid committed image, else recovery stays required.
      * - An existing database is authoritative: a fresh image is published from it.
      * - A missing database with no image starts fresh, or requires recovery if the app was used here: the image's
-     *   [RecoveryKeys.INSTALL] mark or [PurgeableDatabase.priorInstall] says so.
+     *   [RecoveryKeys.INSTALL] mark says so, or [PurgeableDatabase.priorInstall] where no earlier release's data waits
+     *   for its import.
      * - A missing database with an image restores it if it is valid and committed, else requires recovery.
      *
      * A restore replaces the image's tables' rows exactly as captured (the earlier releases' import marker with them,
@@ -160,7 +164,7 @@ internal class RecoveryImage(
             return DatabaseRecovery.ADOPTED_EXISTING
         }
         if (RecoveryKeys.ALL.none { store.contains(it) }) {
-            if (store.boolean(RecoveryKeys.INSTALL) == true || purgeable.priorInstall()) return markRequired()
+            if (store.boolean(RecoveryKeys.INSTALL) == true || purgeable.priorInstall() && !holdsEarlierRelease()) return markRequired()
             return try {
                 publish(currentRows())
                 DatabaseRecovery.FRESH
@@ -267,6 +271,12 @@ internal class RecoveryImage(
         }
         return false
     }
+
+    /**
+     * Whether the earlier releases left data the import may still bring over: secrets a deleted install of this app left
+     * behind then say nothing about it. An install of this app that had imported it has [RecoveryKeys.INSTALL].
+     */
+    private fun holdsEarlierRelease() = EARLIER_RELEASE_KEYS.any(store::contains)
 
     private fun restore(snapshot: Snapshot): DatabaseRecovery {
         database.transaction { database.replaceCriticalRows(snapshot.identity, snapshot.settings, snapshot.pending) }
@@ -529,3 +539,7 @@ internal fun decodeManifest(raw: String): Manifest {
 
 /** Lowercase hex SHA-256 of [value]'s UTF-8 bytes. */
 internal fun digest(value: String): String = cryptoProvider.get(SHA256).hasher().hashBlocking(value.encodeToByteArray()).toHexString()
+
+/** What the earlier releases left in the user defaults once they were used on this install. */
+private val EARLIER_RELEASE_KEYS =
+    listOf(TVOS_RECOVERY_MANIFEST_KEY, TVOS_RECOVERY_REQUIRED_KEY, EarlierReleasePrefs.VAULT_KEY, "profile_migration_v1_done")

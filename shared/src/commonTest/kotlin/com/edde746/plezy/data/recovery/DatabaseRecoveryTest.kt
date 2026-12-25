@@ -232,6 +232,21 @@ class DatabaseRecoveryTest {
     }
 
     @Test
+    fun secretsLeftInTheKeychainDoNotKeepAnEarlierReleasesDataFromBeingImported() = runTest {
+        device.priorInstall = true
+        for (left in listOf("profile_migration_v1_done" to true, "tvos_db_recovery_manifest_v1" to "{}")) {
+            store.values.clear()
+            store.values += left
+
+            val result = open()
+            assertEquals(DatabaseRecovery.FRESH, result.recovery)
+            assertNull(importOutcome(result), "the import runs")
+            result.addProfile("local-1")
+            closeAndPurge()
+        }
+    }
+
+    @Test
     fun anInstallThatHeldAProfileRequiresRecoveryOnceDatabaseAndImageAreGone() = runTest {
         open().addProfile("local-only")
         assertEquals(true, store.values[RecoveryKeys.INSTALL])
