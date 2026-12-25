@@ -113,10 +113,15 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     var connected: (MediaLibrary) -> Boolean = { true }
     val notices = mutableListOf<Pair<String, Boolean>>()
 
-    fun screen(playback: LibraryPlayback? = null) = LibrariesScreenStore(
+    /** The profile the app has active, the screen's own while null. */
+    var activeProfile: String? = null
+
+    fun screen(profileId: String? = null, playback: LibraryPlayback? = null) = LibrariesScreenStore(
         libraries = libraries,
         hidden = hidden,
         prefs = prefs,
+        profileId = profileId,
+        activeProfileId = { activeProfile ?: profileId },
         settings = data.deviceSettings,
         clientFor = { if (connected(it)) backend else null },
         libraryEvents = events,
@@ -381,6 +386,21 @@ class LibrariesScreenStoreTest {
         assertEquals(BrowseGrouping.SHOWS, browse.grouping)
         assertEquals(listOf(LibraryFilter("genre", listOf("42"))), h.backend.queries.last().filters)
         assertTrue(screen.state.value.filtersActive)
+    }
+
+    @Test
+    fun aHideOrMoveMadeOnTheLastProfilesScreenChangesNothingOfTheNextOnes() = runTest {
+        val h = Harness(this, listOf(movies, shows)).start()
+        val screen = h.screen(profileId = "profile-a")
+        settle()
+        h.activeProfile = "profile-b"
+
+        screen.setHidden(movies.globalKey, hide = true)
+        screen.moveLibrary(shows.globalKey, 0)
+        settle()
+
+        assertEquals(setOf<String>(), h.hidden.hiddenLibraryKeys)
+        assertEquals(listOf(movies.globalKey, shows.globalKey), h.libraries.libraries.map { it.globalKey })
     }
 
     @Test
