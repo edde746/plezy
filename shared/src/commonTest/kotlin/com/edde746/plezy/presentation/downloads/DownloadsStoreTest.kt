@@ -26,9 +26,11 @@ import com.edde746.plezy.presentation.layout.CardShape
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.watchActions
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -36,6 +38,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class DownloadsStoreTest {
@@ -197,6 +200,30 @@ class DownloadsStoreTest {
 
         assertEquals(COMPLETED, h.controller.downloads[movie.globalKey]?.status)
         assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
+    }
+
+    @Test
+    fun aStoreNoScreenShowsBuildsNothingUntilOneReadsIt() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val movie = testMediaItem("m1", MediaKind.MOVIE, "srv", title = "Movie")
+        h.seed(downloads = mapOf(movie.globalKey to DownloadProgress(movie.globalKey, DOWNLOADING)), metadata = mapOf(movie.globalKey to movie))
+        val store = store(h)
+        val state = store.state
+        runCurrent()
+        val first = state.value
+
+        h.controller.onProgressUpdate(DownloadProgress(movie.globalKey, DOWNLOADING, progress = 40))
+        runCurrent()
+        assertSame(first, state.value)
+
+        assertEquals(DOWNLOADING, store.state.value.tree.single().node.effectiveStatus)
+        assertEquals(0.4, store.state.value.tree.single().node.progress)
+        val collected = launch(Dispatchers.Unconfined) { state.collect {} }
+        runCurrent()
+        h.controller.onProgressUpdate(DownloadProgress(movie.globalKey, DOWNLOADING, progress = 60))
+        runCurrent()
+        assertEquals(0.6, state.value.tree.single().node.progress)
+        collected.cancel()
     }
 
     @Test

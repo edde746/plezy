@@ -24,7 +24,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
@@ -103,7 +106,8 @@ data class DownloadsUiState(
  * server ([clientFor], null while it isn't reachable). Episode cards follow the card settings ([cardOptions]: episode
  * poster mode, episode numbers), as the library's do.
  *
- * Its [state] is the downloads' from the start: a screen opened after downloads changed lists them in its first frame.
+ * Its [state] is the downloads' whenever a screen reads it: one opened after downloads changed lists them in its first
+ * frame. While none collects it, the downloads' changes build nothing.
  *
  * Main thread only; [release] when the screen goes.
  */
@@ -131,13 +135,23 @@ class DownloadsStore(
     private var expanded = emptySet<String>()
     private var message: DownloadFeedback? = null
 
+    /** The [DownloadsController.changes] the state was built at. */
+    private var published = 0L
+
     private val mutableState = MutableStateFlow(DownloadsUiState())
-    val state: StateFlow<DownloadsUiState> = mutableState.asStateFlow()
+    private val built = mutableState.asStateFlow()
+    val state: StateFlow<DownloadsUiState>
+        get() {
+            if (controller.changes.value != published) publish()
+            return built
+        }
 
     init {
         publish()
         scope.launch {
-            combine(controller.changes, diagnostics) { _, _ -> }.collect { publish() }
+            mutableState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { collected ->
+                if (collected) combine(controller.changes, diagnostics) { _, _ -> }.collect { publish() }
+            }
         }
         scope.launch {
             merge(*options.values.map { it.state }.toTypedArray()).collect { publish() }
@@ -268,6 +282,7 @@ class DownloadsStore(
 
     /** Builds the selected tab only: a running download's every tick publishes. */
     private fun publish() {
+        published = controller.changes.value
         val downloads = controller.downloads
         val pending = downloads.values.any { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
         val tabOptions = options[selected]
