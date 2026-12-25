@@ -421,10 +421,14 @@ class LibraryBrowseStore(
         return if (rootKinds) query.copy(includeKinds = library.defaultBrowseKinds) else query
     }
 
-    /** The alphabet bar's letters for the current grouping and filters: Jellyfin's fixed ones, else the server's. */
+    /**
+     * The alphabet bar's letters for the current grouping and filters: Jellyfin's fixed ones, else the server's; none,
+     * without asking, while the bar can't show.
+     */
     private suspend fun alphabet(): List<LibraryFirstCharacter> {
         val state = mutableState.value
         return when {
+            !canShowAlphaBar(state) -> emptyList()
             backend == BackendKind.JELLYFIN -> AlphaJump.JELLYFIN_ALPHABET
             library.isShared -> emptyList()
             else -> try {
@@ -457,13 +461,20 @@ class LibraryBrowseStore(
      * the grid doesn't show.
      */
     private fun showsAlphaBar(state: BrowseUiState): Boolean {
-        if (state.grouping in NO_ALPHABET_GROUPINGS) return false
+        if (!canShowAlphaBar(state)) return false
         return if (backend == BackendKind.PLEX) {
-            val sort = state.sort?.getSortKey(state.sortDescending).orEmpty()
-            alphaLoaded >= 6 && state.total >= 80 && (sort.isEmpty() || sort.startsWith("titleSort"))
+            alphaLoaded >= 6 && state.total >= 80
         } else {
             alphaLoaded > 0 && (state.total >= 80 || alphaPrefix != null)
         }
+    }
+
+    /** The grouping and, on Plex, whose letters scroll, the sort allow the alphabet bar. */
+    private fun canShowAlphaBar(state: BrowseUiState): Boolean {
+        if (state.grouping in NO_ALPHABET_GROUPINGS) return false
+        if (backend != BackendKind.PLEX) return true
+        val sort = state.sort?.getSortKey(state.sortDescending).orEmpty()
+        return sort.isEmpty() || sort.startsWith("titleSort")
     }
 
     /**

@@ -1204,6 +1204,7 @@ class LibraryBrowseStoreTest {
         h.prefs.setSort(section.globalKey, "addedAt", descending = true)
         val store = browse(h, section, plex.client)
         assertTrue(store.state.value.alphaLetters.isEmpty(), "date added has no bar")
+        assertTrue(plex.asked.isEmpty(), "nor asks for its letters")
 
         h.prefs.setSort(section.globalKey, "titleSort", descending = true)
         store.reload()
@@ -1229,11 +1230,14 @@ class LibraryBrowseStoreTest {
         val plex = PlexAlphabet()
         val section = lib("2", MediaKind.SHOW, backend = BackendKind.PLEX)
         val store = browse(h, section, plex.client)
-        store.setGrouping(BrowseGrouping.EPISODES)
+        store.setGrouping(BrowseGrouping.SHOWS)
         settle()
-        assertEquals("4", plex.asked.last().url.parameters["type"])
+        assertEquals("2", plex.asked.last().url.parameters["type"])
 
         val asked = plex.asked.size
+        store.setGrouping(BrowseGrouping.EPISODES)
+        settle()
+        assertEquals(asked, plex.asked.size, "episodes have no bar to ask letters for")
         val sharedSection = lib("shared", backend = BackendKind.PLEX, shared = true)
         val sharedStore = browse(h, sharedSection, plex.client)
         assertEquals(asked, plex.asked.size, "shared content asks for no alphabet")
