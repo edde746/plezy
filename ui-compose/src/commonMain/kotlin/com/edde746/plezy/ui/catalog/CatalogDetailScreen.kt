@@ -53,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -136,6 +138,7 @@ import com.edde746.plezy.ui.ratings.RatingLogo
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
 import com.edde746.plezy.ui.theme.PlezyColors
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 /** What the catalog detail screen asks of its store and the app. */
@@ -287,7 +290,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
         Box(Modifier.fillMaxWidth()) {
             if (backdrop != null) NarrowBackdrop(backdrop, Modifier.fillMaxWidth().height(heroHeight + PictureUnderText))
             Column(Modifier.fillMaxWidth().padding(top = titleTop).padding(horizontal = dimens.screenPadding)) {
-                Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight)
+                Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight, scrollToTop = { scroll.animateScrollTo(0) })
             }
         }
         if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
@@ -322,7 +325,7 @@ private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents,
                     .padding(top = (height * 0.3f).coerceAtLeast(BackButtonSpace + statusBarOverlap), bottom = dimens.sectionSpacing * 2),
             ) {
                 Column(Modifier.padding(start = dimens.screenPadding - reach).width(infoWidth + reach * 2).padding(horizontal = reach)) {
-                    Headline(state, intents, memory, firstAction, centred = false, titleHeight = WideTitleHeight)
+                    Headline(state, intents, memory, firstAction, centred = false, titleHeight = WideTitleHeight, scrollToTop = { scroll.animateScrollTo(0) })
                 }
                 if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
             }
@@ -396,12 +399,23 @@ private const val COLUMN_SCRIM = 0.86f
 /**
  * The title, the lines under it and the actions; [centred] on narrow windows. The title fills a box [titleHeight] tall
  * ([TitleArt]); the actions follow ([CatalogActions]), then the stats as badges and the overview, folded until opened.
- * Until the detail has settled the title shows alone.
+ * A move Up onto the actions with the keyboard or a D-pad brings the page back to its top ([scrollToTop]). Until the
+ * detail has settled the title shows alone.
  */
 @Composable
-private fun Headline(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, firstAction: FocusRequester, centred: Boolean, titleHeight: Dp) {
+private fun Headline(
+    state: CatalogDetailUiState,
+    intents: CatalogDetailIntents,
+    memory: FocusMemory,
+    firstAction: FocusRequester,
+    centred: Boolean,
+    titleHeight: Dp,
+    scrollToTop: suspend () -> Unit,
+) {
     val alignment = if (centred) Alignment.CenterHorizontally else Alignment.Start
     val textAlign = if (centred) TextAlign.Center else TextAlign.Start
+    val scope = rememberCoroutineScope()
+    val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = alignment) {
         TitleArt(state, centred, titleHeight)
         if (!state.settled) return@Column
@@ -413,7 +427,9 @@ private fun Headline(state: CatalogDetailUiState, intents: CatalogDetailIntents,
                 state.genres?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, textAlign = textAlign) }
             }
         }
-        if (state.hasActions) CatalogActions(state, intents, memory, firstAction, centred)
+        if (state.hasActions) {
+            CatalogActions(state, intents, memory, firstAction, centred, Modifier.onFocusChanged { if (it.hasFocus && keyboard) scope.launch { scrollToTop() } })
+        }
         if (state.stats.isNotEmpty()) Badges(state.stats, centred, Modifier.layoutProbe("catalogDetail.stats", reportsFocus = false))
         state.overview?.let { FoldedText(state.title, it, OVERVIEW_LINES, "catalogDetail.overview", memory, textAlign) }
     }
@@ -461,7 +477,7 @@ private fun TitleArt(state: CatalogDetailUiState, centred: Boolean, height: Dp) 
  * that takes a press. Harness name `catalogDetail.actions`.
  */
 @Composable
-private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, first: FocusRequester, centred: Boolean) {
+private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, first: FocusRequester, centred: Boolean, modifier: Modifier) {
     class Pill(val action: RowAction, val enabled: Boolean = true, val widthOf: List<String> = emptyList(), val busy: Boolean = false)
     val pills = buildList {
         state.watchlist?.let { add(Pill(RowAction(if (it.onWatchlist == true) PlezyIcons.Bookmark else PlezyIcons.BookmarkBorder, it.label, WATCHLIST_PROBE, onClick = intents.toggleWatchlist), busy = it.busy)) }
@@ -477,7 +493,7 @@ private fun CatalogActions(state: CatalogDetailUiState, intents: CatalogDetailIn
     val labelled = pills.ifEmpty { listOfNotNull(trailer?.let { Pill(it) }) }
     if (labelled.isEmpty()) return
     val fold = if (pills.isEmpty()) emptyList() else listOfNotNull(trailer)
-    FoldingActionRow("catalogDetail.actions", fold, "catalogDetail.more", centred = centred) {
+    FoldingActionRow("catalogDetail.actions", fold, "catalogDetail.more", modifier, centred = centred) {
         labelled.forEachIndexed { index, pill ->
             val action = pill.action
             val style = if (index == 0) ButtonStyle.PRIMARY else ButtonStyle.SECONDARY

@@ -45,6 +45,7 @@ import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.LibraryRefreshNotifier
 import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesFetcher
+import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryContentNotifier
 import com.edde746.plezy.servers.LibraryEventService
@@ -350,6 +351,16 @@ class AppServers internal constructor(
             profiles.activeId.drop(1).collect {
                 libraries.clear()
                 hiddenLibraries.refresh()
+            }
+        }
+        scope.launch {
+            // No server comes online for a profile without one: its library list is loaded now, and settles empty. A bind
+            // that waits for the picker connected nothing yet.
+            profiles.bindState.collect { bind ->
+                val idle = !bind.unsettled && !bind.awaitsPick && libraries.loadState == LibrariesLoadState.INITIAL
+                if (idle && store.snapshot().serverIds.isEmpty()) {
+                    launch { libraries.loadLibraries() }
+                }
             }
         }
         if (!graph.foreground.value) libraryEvents.suspend()

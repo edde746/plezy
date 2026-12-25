@@ -7,6 +7,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.edde746.plezy.ui.TvFrame
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -139,6 +141,59 @@ class ProfilePickerTest {
         onAllNodes(hasText("Manage") and hasClickAction()).assertCountEquals(1)
         onNode(hasText("Manage") and hasClickAction()).performClick()
         assertEquals(listOf("maestro" to ProfileAction.MANAGE), acted)
+    }
+
+    /** Back from the screen Manage or Add profile opened (which took the picker's place) finds focus on that button. */
+    @Test
+    fun backFromManageOrAddProfileFindsFocusOnThatButton() = runComposeUiTest {
+        var form by mutableStateOf(false)
+        setContent {
+            val screens = rememberSaveableStateHolder()
+            TvFrame {
+                if (!form) {
+                    screens.SaveableStateProvider("picker") {
+                        ProfilePickerScreen(
+                            state,
+                            ProfilePickerIntents(
+                                select = {},
+                                act = { _, _ -> form = true },
+                                addProfile = { form = true },
+                                back = {},
+                                messageShown = {},
+                                confirm = {},
+                                dismissConfirm = {},
+                                setConfirmToggle = {},
+                                linkCopied = {},
+                                dismissLink = {},
+                            ),
+                        )
+                    }
+                } else {
+                    screens.SaveableStateProvider("form") {
+                        val first = remember { FocusRequester() }
+                        PlezyButton(SESSION, { form = false }, Modifier.focusRequester(first))
+                        FocusInto(first, key = Unit)
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        onNode(tile(MAESTRO)).assertIsFocused()
+        press(Key.DirectionDown)
+        onNode(hasText(T.profiles.manage) and hasClickAction()).assertIsFocused()
+        press(Key.DirectionCenter)
+        onNode(hasText(SESSION) and hasClickAction()).assertIsFocused()
+        press(Key.DirectionCenter)
+        onNode(hasText(T.profiles.manage) and hasClickAction()).assertIsFocused()
+
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        press(Key.DirectionRight)
+        onNode(tile(T.profiles.addProfile)).assertIsFocused()
+        press(Key.DirectionCenter)
+        onNode(hasText(SESSION) and hasClickAction()).assertIsFocused()
+        press(Key.DirectionCenter)
+        onNode(tile(T.profiles.addProfile)).assertIsFocused()
     }
 
     /** A profile's connections show a line each under its name: a long first one never hides the second. */

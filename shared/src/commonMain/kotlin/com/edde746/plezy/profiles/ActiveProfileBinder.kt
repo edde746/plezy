@@ -45,6 +45,8 @@ data class ProfileBindState(
     val bound: Boolean = false,
     /** The last bind connected nothing: the servers wait for the profile picker. */
     val awaitsPick: Boolean = false,
+    /** The profile the bind is or was for: what the servers answer once it settled is that profile's. */
+    val profileId: String? = null,
 ) {
     /** A bind runs or none has finished yet: the servers may still answer as no profile or the previous one. */
     val unsettled: Boolean get() = binding || !bound
@@ -192,13 +194,15 @@ class ActiveProfileBinder(
     }
 
     private fun markBindingStarted() {
-        if (state.value.binding) return
-        state.value = ProfileBindState(binding = true, bound = state.value.bound)
+        val profileId = provider.active.value?.id
+        if (state.value.binding && state.value.profileId == profileId) return
+        state.value = ProfileBindState(binding = true, bound = state.value.bound, profileId = profileId)
     }
 
     private fun markBindingFinished(success: Boolean) {
         state.value = ProfileBindState(
             binding = false, succeeded = success, connectivityOnlyFailure = !success && lastFailureConnectivityOnly, bound = true, awaitsPick = awaitsPick,
+            profileId = bindingProfileId,
         )
     }
 
@@ -223,6 +227,7 @@ class ActiveProfileBinder(
 
     private suspend fun runRebindOnce(): Boolean {
         bindingProfileId = provider.active.value?.id
+        markBindingStarted()
         val generation = ++bindGeneration
         plexBindTokens.clear()
         var success = false

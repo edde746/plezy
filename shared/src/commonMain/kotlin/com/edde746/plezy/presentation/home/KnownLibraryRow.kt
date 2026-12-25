@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -19,18 +20,26 @@ import kotlinx.coroutines.launch
 data class LibraryRow(val libraries: List<LibraryShortcutUi>, val settled: Boolean)
 
 /**
- * The active profile's libraries as they stand: their shortcuts ([libraryShortcuts]), whether the chip row is whole
- * ([shortcutsSettled]), whether the libraries' first load failed (a whole row of no libraries, never kept), and whether
- * the profile's servers have all connected or failed with none online ([offline]: nothing more will answer).
+ * The libraries of the profile whose servers are bound ([profileId], [com.edde746.plezy.profiles.ProfileBindState.profileId])
+ * as they stand: their shortcuts ([libraryShortcuts]), whether the chip row is whole ([shortcutsSettled]), whether the
+ * libraries' first load failed (a whole row of no libraries, never kept), and whether the profile's servers have all
+ * connected or failed with none online ([offline]: nothing more will answer).
  */
-data class LibrariesAnswer(val libraries: List<LibraryShortcutUi>, val settled: Boolean, val failed: Boolean = false, val offline: Boolean = false)
+data class LibrariesAnswer(
+    val profileId: String?,
+    val libraries: List<LibraryShortcutUi>,
+    val settled: Boolean,
+    val failed: Boolean = false,
+    val offline: Boolean = false,
+)
 
 /**
  * Home's chip row for the active profile ([state]): its servers' answer once it is whole, else the row they answered the
  * last time, kept per profile across launches ([load], [save]). So a launch on a stored session shows the chips, and
  * the loading shelves in their rows' shapes ([homeLoadingShelves]), from Home's first frame, and the row changes only
  * when the libraries really changed. A profile with neither is unsettled until its servers answer, or until none of
- * them is online: its row then shows as it stands, and isn't kept.
+ * them is online: its row then shows as it stands, and isn't kept. An answer is kept under the profile it is for
+ * ([LibrariesAnswer.profileId]) and shows only for that one: the active profile changes before its servers do.
  */
 class KnownLibraryRow(
     private val activeProfileId: StateFlow<String?>,
@@ -59,13 +68,13 @@ class KnownLibraryRow(
             }
         }
         scope.launch {
-            combine(activeProfileId, answer) { id, answer -> id?.takeIf { answer.settled && !answer.failed }?.let { it to answer.libraries } }
+            answer.map { answer -> answer.profileId?.takeIf { answer.settled && !answer.failed }?.let { it to answer.libraries } }
                 .filterNotNull()
                 .distinctUntilChanged()
                 .collect { (id, libraries) ->
                     val kept = Remembered(id, libraries)
                     if (remembered.value == kept) return@collect
-                    remembered.value = kept
+                    if (id == activeProfileId.value) remembered.value = kept
                     save(id, libraries)
                 }
         }
@@ -73,13 +82,16 @@ class KnownLibraryRow(
 
     /** Returns once the active profile's row is known as well as it can be before Home shows: its record read, or answered. */
     suspend fun awaitKnown() {
-        combine(activeProfileId, answer, remembered) { id, answer, remembered -> id == null || answer.settled || remembered?.profileId == id }
-            .first { it }
+        combine(activeProfileId, answer, remembered) { id, answer, remembered ->
+            id == null || answer.settled && answer.profileId == id || remembered?.profileId == id
+        }.first { it }
     }
 
     private fun row(profileId: String?, answer: LibrariesAnswer, remembered: Remembered?): LibraryRow {
-        if (answer.settled) return LibraryRow(answer.libraries, settled = true)
+        val own = answer.profileId == profileId
+        if (own && answer.settled) return LibraryRow(answer.libraries, settled = true)
         remembered?.takeIf { it.profileId == profileId }?.libraries?.let { return LibraryRow(it, settled = true) }
+        if (!own) return LibraryRow(emptyList(), settled = false)
         return LibraryRow(answer.libraries, settled = answer.offline)
     }
 }

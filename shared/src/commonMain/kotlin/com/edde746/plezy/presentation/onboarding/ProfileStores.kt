@@ -444,7 +444,7 @@ class AddProfileStore(
         mutableState.value = mutableState.value.copy(pinSet = false)
     }
 
-    /** Stores the profile, then opens its Add connection. */
+    /** Stores the profile, then opens its Add connection in the form's place: Back from there doesn't return to the form. */
     fun save() {
         val s = mutableState.value
         if (s.busy) return
@@ -464,7 +464,7 @@ class AddProfileStore(
                 return@launch
             }
             mutableState.value = mutableState.value.copy(busy = false)
-            host.open(Route.AddConnection(profile.id))
+            host.replace(Route.AddProfile, Route.AddConnection(profile.id))
         }
     }
 
