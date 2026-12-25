@@ -478,32 +478,17 @@ class OfflineWatchSyncService(
                 val client = onlineClientFor(pullScope) ?: continue
                 for ((seasonId, episodeIds) in seasons) {
                     if (isStale()) return
-                    val count = syncSeasonEpisodes(client, profileId, seasonId, episodeIds, marks) { isStale() }
+                    val count = syncItems(client, profileId, episodeIds, marks, { isStale() }) { client.fetchChildren(seasonId) }
                     if (count >= 0) synced += count
                 }
             }
             for ((pullScope, itemIds) in others) {
                 if (isStale()) return
                 val client = onlineClientFor(pullScope) ?: continue
-                for (itemId in itemIds) {
+                for (chunk in itemIds.chunked(PULL_CHUNK_SIZE)) {
                     if (isStale()) return
-                    if (changedHere(profileId, pullScope.serverId, itemId)) continue
-                    try {
-                        val prior = client.cache.getMetadata(client.cacheServerId, itemId)
-                        val wasWatched = (prior?.viewCount ?: 0) > 0
-                        val metadata = client.fetchItem(itemId)
-                        if (changedHere(profileId, pullScope.serverId, itemId)) continue
-                        if (isStale()) return
-                        if (metadata != null) {
-                            synced++
-                            val isWatched = (metadata.viewCount ?: 0) > 0
-                            if (wasWatched != isWatched) announceServerChange(metadata, client, isWatched, marks)
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.d(TAG, e) { "failed to sync watch state for $itemId" }
-                    }
+                    val count = syncItems(client, profileId, chunk.toSet(), marks, { isStale() }) { client.fetchItems(chunk) }
+                    if (count >= 0) synced += count
                 }
             }
             if (isStale()) return
@@ -518,39 +503,38 @@ class OfflineWatchSyncService(
         }
     }
 
-    /** Syncs the downloaded episodes of one season; how many, or -1 when the season fetch failed. */
-    private suspend fun syncSeasonEpisodes(
+    /** Syncs the downloads [itemIds] with their state in [fetch]'s answer; how many, or -1 when the fetch failed. */
+    private suspend fun syncItems(
         client: MediaBackend,
         profileId: String,
-        seasonId: String,
-        episodeIds: Set<String>,
+        itemIds: Set<String>,
         marks: TrackerWatchMarks,
         isStale: () -> Boolean,
+        fetch: suspend () -> List<MediaItem>,
     ): Int {
         try {
-            val episodes = client.fetchChildren(seasonId)
             var synced = 0
-            for (episode in episodes) {
-                if (episode.id !in episodeIds) continue
+            for (item in fetch()) {
+                if (item.id !in itemIds) continue
                 val cacheServerId = client.cacheServerId
-                val prior = client.cache.getMetadata(cacheServerId, episode.id)
-                if (changedHere(profileId, client.serverId, episode.id, episode.parentId, episode.grandparentId)) continue
+                val prior = client.cache.getMetadata(cacheServerId, item.id)
+                if (changedHere(profileId, client.serverId, item.id, item.parentId, item.grandparentId)) continue
                 if (isStale()) return synced
-                val isWatched = (episode.viewCount ?: 0) > 0
+                val isWatched = (item.viewCount ?: 0) > 0
                 if (prior != null) {
-                    client.cache.applyWatchState(cacheServerId, episode.id, isWatched, episode.viewOffsetMs, episode.lastViewedAt, episode.viewedLeafCount)
-                    if (changedHere(profileId, client.serverId, episode.id, episode.parentId, episode.grandparentId)) continue
+                    client.cache.applyWatchState(cacheServerId, item.id, isWatched, item.viewOffsetMs, item.lastViewedAt, item.viewedLeafCount)
+                    if (changedHere(profileId, client.serverId, item.id, item.parentId, item.grandparentId)) continue
                     if (isStale()) return synced
-                    if ((prior.viewCount ?: 0) > 0 != isWatched) announceServerChange(episode, client, isWatched, marks)
+                    if ((prior.viewCount ?: 0) > 0 != isWatched) announceServerChange(item, client, isWatched, marks)
                 } else {
                     // No cached row: fetchItem writes it, then the watch fields land on it. No prior state, no event.
                     try {
-                        client.fetchItem(episode.id)
-                        client.cache.applyWatchState(cacheServerId, episode.id, isWatched, episode.viewOffsetMs, episode.lastViewedAt, episode.viewedLeafCount)
+                        client.fetchItem(item.id)
+                        client.cache.applyWatchState(cacheServerId, item.id, isWatched, item.viewOffsetMs, item.lastViewedAt, item.viewedLeafCount)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Log.d(TAG, e) { "cache populate failed for ${episode.id}" }
+                        Log.d(TAG, e) { "cache populate failed for ${item.id}" }
                     }
                 }
                 synced++
@@ -559,7 +543,7 @@ class OfflineWatchSyncService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.d(TAG, e) { "failed to sync watch states for season $seasonId" }
+            Log.d(TAG, e) { "failed to sync watch states of ${itemIds.size} items" }
             return -1
         }
     }
@@ -760,6 +744,8 @@ class OfflineWatchSyncService(
 
         val DESKTOP_MIN_SYNC_INTERVAL: Duration = 2.minutes
 
+        /** The downloads a pull asks a server for at once. */
+        private const val PULL_CHUNK_SIZE = 50
         private const val DEFAULT_WATCHED_THRESHOLD_PERCENT = 90
         private const val TAG = "OfflineWatchSync"
     }

@@ -56,6 +56,9 @@ class OfflineWatchSyncServiceTest {
     private fun plexProfileClient(profileId: String) =
         RecordingBackend("plex-machine", BackendKind.PLEX, scopeId = PlexProfileScopeId.of(plex, profileId).value)
 
+    /** The requests a pull made of this server for the state of its films. */
+    private val RecordingBackend.pulls: Int get() = calls.count { it.startsWith("fetchItems:") }
+
     private fun movie(id: String, serverId: String = "srv") = MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, serverId = serverId)
 
     // Initial state.
@@ -851,6 +854,7 @@ class OfflineWatchSyncServiceTest {
         val userA = jellyfinUser("user-a")
         val userB = jellyfinUser("user-b")
         userB.items = { id -> MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, serverId = "jf-machine", viewCount = 1) }
+        (userB.cache as FakeBackendCache).metadata["jf-machine/user-b|item-1"] = movie("item-1", "jf-machine")
         val events = mutableListOf<WatchStateEvent>()
         backgroundScope.launch { notifier.events.collect { events += it } }
         runCurrent()
@@ -863,7 +867,7 @@ class OfflineWatchSyncServiceTest {
         runCurrent()
 
         assertTrue(userA.calls.isEmpty())
-        assertTrue("fetchItem:item-1" in userB.calls)
+        assertEquals(listOf("fetchItems:item-1"), userB.calls)
         assertEquals("jf-machine/user-b", events.single().cacheServerId)
         assertTrue(events.single().serverAcknowledged)
         assertEquals(listOf("item-1" to true), trackers.serverChanges)
@@ -934,7 +938,6 @@ class OfflineWatchSyncServiceTest {
         assertEquals(emptyList(), events, "the server's older state is no change")
         assertEquals(emptyList(), trackers.marks + trackers.serverChanges)
         assertEquals(emptyList(), (client.cache as FakeBackendCache).applied)
-        assertFalse("fetchItem:movie-1" in client.calls, "the fetch would write the server's state over the mark")
         assertEquals(2, data.queuedWatchRows.size)
     }
 
@@ -996,7 +999,7 @@ class OfflineWatchSyncServiceTest {
 
         assertEquals(setOf("movie-1", "ep-1"), events.map { it.itemId }.toSet())
         assertEquals(setOf("movie-1" to false, "ep-1" to false), trackers.serverChanges.toSet())
-        assertEquals(listOf("jf-machine/user-b|ep-1|false"), (client.cache as FakeBackendCache).applied)
+        assertEquals(setOf("jf-machine/user-b|movie-1|false", "jf-machine/user-b|ep-1|false"), (client.cache as FakeBackendCache).applied.toSet())
     }
 
     @Test
@@ -1043,9 +1046,7 @@ class OfflineWatchSyncServiceTest {
         lateinit var svc: OfflineWatchSyncService
         svc = service()
         val userB = jellyfinUser("user-b")
-        val requested = mutableListOf<String>()
         userB.items = { id ->
-            requested += id
             svc.setActiveProfileId("profile-c")
             MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, serverId = "jf-machine", viewCount = 1)
         }
@@ -1059,7 +1060,7 @@ class OfflineWatchSyncServiceTest {
         svc.syncWatchStatesFromServer()
         runCurrent()
 
-        assertEquals(1, requested.size)
+        assertEquals(listOf("fetchItems:item-1,item-2"), userB.calls, "the films are asked for together, once")
         assertTrue(events.isEmpty(), "the previous profile must not announce the new user's watch state")
     }
 
@@ -1067,9 +1068,7 @@ class OfflineWatchSyncServiceTest {
     fun serversConnectingAfterAProfileSwitchSyncTheNewProfile() = runTest {
         val svc = service()
         val userA = jellyfinUser("user-a")
-        var itemRequests = 0
         userA.items = { id ->
-            itemRequests++
             MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, serverId = "jf-machine", viewCount = 0)
         }
         for (profileId in listOf("profile-a", "profile-b")) downloads.own(profileId, DownloadedWatchItem(jf, "item-1", MediaKind.MOVIE, parentId = null))
@@ -1078,21 +1077,19 @@ class OfflineWatchSyncServiceTest {
         svc.setActiveProfileId("profile-a")
         svc.onServersConnected()
         runCurrent()
-        assertEquals(1, itemRequests)
+        assertEquals(1, userA.pulls)
 
         svc.setActiveProfileId("profile-b")
         svc.onServersConnected()
         runCurrent()
-        assertEquals(2, itemRequests)
+        assertEquals(2, userA.pulls)
     }
 
     @Test
     fun thePullIsThrottledByTheMinimumIntervalUnlessForced() = runTest {
         val svc = service(minSyncInterval = OfflineWatchSyncService.DESKTOP_MIN_SYNC_INTERVAL)
         val client = jellyfinUser("user-a")
-        var itemRequests = 0
         client.items = { id ->
-            itemRequests++
             MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, serverId = "jf-machine")
         }
         downloads.own("p1", DownloadedWatchItem(jf, "item-1", MediaKind.MOVIE, parentId = null))
@@ -1103,12 +1100,12 @@ class OfflineWatchSyncServiceTest {
         runCurrent()
         svc.onAppResumed()
         runCurrent()
-        assertEquals(1, itemRequests, "a resume within the interval pushes but skips the pull")
+        assertEquals(1, client.pulls, "a resume within the interval pushes but skips the pull")
 
         testScheduler.advanceTimeBy(3.minutes)
         svc.onAppResumed()
         runCurrent()
-        assertEquals(2, itemRequests)
+        assertEquals(2, client.pulls)
     }
 
     @Test
@@ -1198,13 +1195,10 @@ class OfflineWatchSyncServiceTest {
         val svc = service(minSyncInterval = OfflineWatchSyncService.DESKTOP_MIN_SYNC_INTERVAL)
         val embyClient = embyUser("user-a")
         val jellyfinClient = jellyfinUser("user-a")
-        val requested = mutableListOf<String>()
         embyClient.items = { id ->
-            requested += id
             MediaItem(id = id, backend = BackendKind.EMBY, kind = MediaKind.MOVIE, serverId = "emby-machine")
         }
         jellyfinClient.items = { id ->
-            requested += id
             MediaItem(id = id, backend = BackendKind.JELLYFIN, kind = MediaKind.MOVIE, serverId = "jf-machine")
         }
         downloads.own("profile-a", DownloadedWatchItem(emby, "emby-movie", MediaKind.MOVIE, parentId = null))
@@ -1215,12 +1209,12 @@ class OfflineWatchSyncServiceTest {
 
         svc.onServersConnected()
         runCurrent()
-        assertEquals(listOf("emby-movie"), requested)
+        assertEquals(1, embyClient.pulls)
 
         clients.register(jellyfinClient)
         svc.onServersConnected()
         runCurrent()
-        assertEquals(1, requested.count { it == "jellyfin-movie" })
+        assertEquals(1, jellyfinClient.pulls)
     }
 
     @Test

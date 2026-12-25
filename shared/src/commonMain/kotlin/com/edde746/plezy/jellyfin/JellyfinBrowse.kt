@@ -562,6 +562,11 @@ internal class JellyfinBrowse(
     private fun MediaItem.inLibrary(library: JsonObject?): MediaItem =
         if (library == null) this else copy(libraryId = library.str("Id"), libraryTitle = library.str("Name"))
 
+    suspend fun fetchItems(ids: List<String>): List<MediaItem> {
+        val query = listOf("userId" to core.userId, "Ids" to ids.joinToString(","), "Fields" to core.browseFields) + JellyfinCore.IMAGE_PARAMS
+        return core.mapItems(core.itemsArray(core.get("/Items", query).throwIfError().data))
+    }
+
     // Children and episodes.
 
     suspend fun fetchChildren(parentId: String): List<MediaItem> = fetchChildrenInternal(parentId, null)

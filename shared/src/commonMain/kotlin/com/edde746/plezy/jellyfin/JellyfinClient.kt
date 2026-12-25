@@ -247,6 +247,8 @@ class JellyfinClient(
     override fun thumbnailUrl(path: String?, width: Int?, height: Int?, cover: Boolean): String = playback.thumbnailUrl(path, width, height, cover)
     override fun externalImageUrl(url: String, width: Int?, height: Int?, cover: Boolean): String = playback.externalImageUrl(url, width, height, cover)
 
+    override suspend fun fetchItems(ids: List<String>): List<MediaItem> = core.onRequests { browse.fetchItems(ids) }
+
     // Children and episodes.
     override suspend fun fetchChildren(parentId: String): List<MediaItem> = core.onRequests { browse.fetchChildren(parentId) }
     override suspend fun fetchChildrenPage(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = core.onRequests { browse.fetchChildrenPage(parentId, start, size) }

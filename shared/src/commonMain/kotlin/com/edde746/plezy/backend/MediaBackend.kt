@@ -187,6 +187,9 @@ interface MediaBackend {
      */
     suspend fun fetchItem(id: String): MediaItem?
 
+    /** The items of [ids] the server has, in one request and its order; not cached. Any failure throws. */
+    suspend fun fetchItems(ids: List<String>): List<MediaItem>
+
     /**
      * The item and its on-deck episode. [onItemReady] may paint early: called only strictly before the whole lookup
      * settles, never for a null item.

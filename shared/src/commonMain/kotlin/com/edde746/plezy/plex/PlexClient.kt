@@ -551,6 +551,8 @@ class PlexClient internal constructor(
 
     override fun externalImageUrl(url: String, width: Int?, height: Int?, cover: Boolean): String = externalImageUrlImpl(url, width, height, cover)
 
+    override suspend fun fetchItems(ids: List<String>): List<MediaItem> = onRequests { fetchItemsImpl(ids) }
+
     override suspend fun fetchChildren(parentId: String): List<MediaItem> = onRequests { fetchChildrenImpl(parentId) }
 
     override suspend fun fetchChildrenPage(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> = onRequests { fetchChildrenPageImpl(parentId, start, size) }
