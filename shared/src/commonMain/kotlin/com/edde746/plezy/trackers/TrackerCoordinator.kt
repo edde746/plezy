@@ -331,7 +331,12 @@ class TrackerCoordinator internal constructor(
             val tracker = b.tracker as? RealtimeScrobble ?: return@mapNotNull null
             if (canReport(b, library)) PlaybackTarget(b, tracker) else null
         }
-        val p = Playback(tracked, backend.watchedRule(item.id), targets)
+        val further = if (kind == TrackerMediaKind.EPISODE) {
+            episodesIn(item).drop(1).mapNotNull { tracked(it, resolverFor(backend), kind, includeCurrentEpisode = false, readProgress = false) }
+        } else {
+            emptyList()
+        }
+        val p = Playback(tracked, further, backend.watchedRule(item.id), targets)
         p.move(at)
         playback = p
         if (playing) report(p, ScrobbleState.START)
@@ -344,7 +349,7 @@ class TrackerCoordinator internal constructor(
         if (jumped) report(p, ScrobbleState.SEEK)
         if (!p.crossed && p.reachedThreshold) {
             p.crossed = true
-            dispatch(thresholdTrackers(p), p.item, watched = true)
+            dispatchWatch(thresholdTrackers(p), p)
         }
     }
 
@@ -354,7 +359,7 @@ class TrackerCoordinator internal constructor(
         val watched = p.crossed || p.reachedThreshold
         // Decided once, so the two ways of recording a watch stay exclusive.
         val owners = p.targets.filter { it.sessionStarted }
-        if (!p.crossed && p.reachedThreshold) dispatch(thresholdTrackers(p), p.item, watched = true)
+        if (!p.crossed && p.reachedThreshold) dispatchWatch(thresholdTrackers(p), p)
         // Measured, never inflated: the progress is the service's resume point. A session that started is closed even
         // at 0 %, or the service shows it playing for its runtime.
         report(p, ScrobbleState.STOP)
@@ -377,7 +382,20 @@ class TrackerCoordinator internal constructor(
                     applyWrite(owner.tracker, listOf(p.item), watched = true)
                 }
             }
+            // A report names one episode: the file's others are only known from here.
+            dispatchFurther(listOf(b), p)
         }
+    }
+
+    /** Queues the watch of everything [p]'s file holds on each of [trackers]. */
+    private suspend fun dispatchWatch(trackers: List<BoundTracker>, p: Playback) {
+        dispatch(trackers, p.item, watched = true)
+        dispatchFurther(trackers, p)
+    }
+
+    /** Queues the watch of the episodes after the first of [p]'s file: history only, a series counter has the show's own count. */
+    private suspend fun dispatchFurther(trackers: List<BoundTracker>, p: Playback) {
+        for (episode in p.further) dispatch(trackers.filter { it.tracker is EpisodeHistory }, episode, watched = true)
     }
 
     /** Trackers that don't own the watch of [p]: everyone whose playback start didn't go out. */
@@ -465,12 +483,21 @@ class TrackerCoordinator internal constructor(
         val resolver = resolvers.create(mark.backend) { wantsAnimeIds }
         val started = generation
         when (item.kind) {
-            MediaKind.MOVIE, MediaKind.EPISODE -> single(item, resolver, kindOf(item)!!, mark.watched)
+            MediaKind.MOVIE -> single(item, resolver, TrackerMediaKind.MOVIE, mark.watched)
+            MediaKind.EPISODE -> {
+                val (first, further) = episodesIn(item).let { it.first() to it.drop(1) }
+                single(first, resolver, TrackerMediaKind.EPISODE, mark.watched)
+                val history = bound.filter { it.tracker is EpisodeHistory }
+                for (episode in further) {
+                    val tracked = tracked(episode, resolver, TrackerMediaKind.EPISODE, includeCurrentEpisode = false, readProgress = false) ?: continue
+                    dispatch(history, tracked, mark.watched)
+                }
+            }
             else -> {
                 val episodes = mark.episodes ?: episodes(item, mark.backend, unwatchedOnly = false)
                 if (generation != started) return
                 Log.d(TAG) { "manual ${item.kind.name.lowercase()} ${item.id} expanded to ${episodes.size} episodes" }
-                container(episodes, resolver, mark.watched, started)
+                container(episodes.flatMap(::episodesIn), resolver, mark.watched, started)
             }
         }
     }
@@ -755,6 +782,13 @@ class TrackerCoordinator internal constructor(
         }
     }
 
+    /** [item], or each episode of a file that holds several ([MediaItem.indexEnd]). */
+    private fun episodesIn(item: MediaItem): List<MediaItem> {
+        val first = item.index ?: return listOf(item)
+        val last = item.indexEnd ?: return listOf(item)
+        return if (last <= first) listOf(item) else (first..last).map { item.copy(index = it, indexEnd = null) }
+    }
+
     /**
      * [item] as the trackers get it, or `null` when it has no ids a tracker takes or its lookup failed (logged, never
      * thrown): an episode without its numbers is skipped.
@@ -837,8 +871,11 @@ class TrackerCoordinator internal constructor(
     /** Failed writes of one service the queue couldn't keep, with what [TrackerWriteQueue.enqueue] takes. */
     private class UnsavedWrite(val service: TrackerService, val connectedAt: Long, val writes: List<TrackerWriteRequest>, val watchedAt: Long)
 
-    /** The playback in progress, with the realtime trackers pinned when it began. */
-    private class Playback(val item: TrackedItem, private val rule: WatchedRule, val targets: List<PlaybackTarget>) {
+    /**
+     * The playback in progress, with the realtime trackers pinned when it began. [further]: the episodes its file holds
+     * after [item].
+     */
+    private class Playback(val item: TrackedItem, val further: List<TrackedItem>, private val rule: WatchedRule, val targets: List<PlaybackTarget>) {
         var positionMillis = 0L
             private set
         private var durationMillis = 0L

@@ -447,6 +447,17 @@ class TrackerPlaybackTest {
     }
 
     @Test
+    fun aFileWithTwoEpisodesRecordsTheSecondBesideTheReportedOne() = runTest {
+        val f = fixture(TRAKT)
+        f.observer.onVideoStarted(episodeItem("tt5", 1, 1).copy(indexEnd = 2), f.backend, pct(0), playing = true, live = false)
+        f.drain()
+        f.stop(95)
+        f.drain()
+        assertTrue("watched tt5:1:2" in f.calls(TRAKT), "${f.calls(TRAKT)}")
+        assertTrue("watched tt5:1:1" !in f.calls(TRAKT), "the stop reports the first")
+    }
+
+    @Test
     fun aWatchStillOnItsWayAtShutdownIsKeptForTheNextLaunch() = runTest {
         val f = fixture(TRAKT)
         f.startAtZero()
