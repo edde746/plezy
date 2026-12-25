@@ -1548,6 +1548,17 @@ class PlayerStore internal constructor(
         }
     }
 
+    /** Another item: its own search under the open sheet, and nothing left of the last one's under a closed one. */
+    private fun resetSubtitleSearch() {
+        if (menu == PlayerMenu.SUBTITLE_SEARCH && info.subtitleSearch) return openSubtitleSearch()
+        searchDebounce?.cancel()
+        searchJob?.cancel()
+        searchTitle = null
+        searchHits = emptyList()
+        searchMessage = null
+        searching = false
+    }
+
     /** The search sheet opened: it searches at once, for the video's title, in the language kept or the viewer's own. */
     private fun openSubtitleSearch() {
         searchDebounce?.cancel()
@@ -3046,6 +3057,7 @@ class PlayerStore internal constructor(
         val another = previous != null && new.item != null && new.item.id != previous.id
         if (failed || another) chrome.show()
         info = new
+        if (another) resetSubtitleSearch()
         watchLiveUnasked()
         if (nextFailed) offerNextAgain()
         // The timeline goes while live without a window, its focus with it: Left and Right move focus along the buttons

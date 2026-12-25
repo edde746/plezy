@@ -414,6 +414,8 @@ class PlaybackSession(
         val source = PlaybackSource.of(context, target.quality, target.mediaSourceId)
         val sameItem = previous?.item?.globalKey == context.item.globalKey
         val playing = Playing(target.copy(itemChanged = false), context, source, backend = context.reportingClient ?: target.backend)
+        // The page still lists what it found for the item.
+        if (sameItem) playing.searchResults = previous.searchResults
         current = playing
         request = request?.let { r ->
             r.copy(

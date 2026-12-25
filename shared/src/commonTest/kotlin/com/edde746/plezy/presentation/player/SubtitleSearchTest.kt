@@ -1,7 +1,9 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
 import com.edde746.plezy.strings.T
@@ -136,6 +138,23 @@ class SubtitleSearchTest {
         dispatch(PlayerCommand.DownloadSubtitle("k1"))
         assertNull(state.menu)
         assertEquals(T.videoControls.subtitleDownloaded, state.osd)
+    }
+
+    /** The next episode under the open page searches for itself; with the page closed the old results go. */
+    @Test
+    fun anotherItemLeavesNoResultsOfTheOneBefore() = playerTest {
+        searchable()
+        sessionInfo { it.copy(item = testMediaItem("e1", MediaKind.EPISODE, "srv")) }
+        session.searchHits = listOf(SubtitleSearchHit("a", "One.srt", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        session.searchHits = listOf(SubtitleSearchHit("b", "Two.srt", null))
+        sessionInfo { it.copy(item = testMediaItem("e2", MediaKind.EPISODE, "srv")) }
+        assertEquals(listOf("b"), state.subtitleSearch?.results?.map { it.key })
+
+        dispatch(PlayerCommand.CloseMenu)
+        sessionInfo { it.copy(item = testMediaItem("e3", MediaKind.EPISODE, "srv")) }
+        assertEquals(emptyList(), state.subtitleSearch?.results)
+        assertEquals(2, session.actions.count { it.startsWith("search") }, "nobody looks at it: nothing searches")
     }
 
     @Test
