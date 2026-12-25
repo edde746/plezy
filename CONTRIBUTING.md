@@ -150,8 +150,10 @@ and fails the build on a malformed file, naming the file, line and key.
 1. Create `shared/i18n/<BCP 47 tag>.i18n.json` (`de`, `pt`, `zh-Hant`).
 2. Translate any subset of the English keys, with the same shape and parameters. A key left out or left empty shows in
    English.
-3. Add the language's plural rule to `PluralRule.forTag` (`shared/src/commonMain/kotlin/com/edde746/plezy/strings/`)
-   if it isn't English's.
+3. In a plural, give the forms CLDR has for whole numbers in your language (`one`, `few`, `many`, `other`): the build
+   knows the rules, and a form left out shows as `other`.
+4. Add the language to `AppLocale` (`SettingEnums.kt`), `LANGUAGE_CHOICES` (`SettingsText.kt`), Android's
+   `locales_config.xml` and `CFBundleLocalizations` in `apple/Plezy/Shared/Info.plist`.
 
 ### Guidelines
 

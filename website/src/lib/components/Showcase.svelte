@@ -1,7 +1,7 @@
 <script lang="ts">
-  import desktop from '$lib/assets/screenshots/desktop-home.png?enhanced';
-  import phone from '$lib/assets/screenshots/phone-md.png?enhanced';
-  import tablet from '$lib/assets/screenshots/tablet-library.png?enhanced';
+  import desktop from '$lib/assets/screenshots/desktop-home.png?w=540;1080;1920;2752&enhanced';
+  import phone from '$lib/assets/screenshots/phone-md.png?w=540;1080;1920;2752&enhanced';
+  import tablet from '$lib/assets/screenshots/tablet-library.png?w=540;1080;1920;2752&enhanced';
 </script>
 
 <div class="showcase">
