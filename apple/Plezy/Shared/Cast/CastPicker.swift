@@ -346,8 +346,8 @@ struct CastPairingView: View {
                 .font(.subheadline)
                 .foregroundStyle(Palette.onSurfaceVariant)
                 .multilineTextAlignment(.center)
-                // Apple TV's panel would cut what to check to one line.
-                .fixedSize(horizontal: false, vertical: true)
+                // The row the cast button sits in keeps its text to one line, which would cut what to check.
+                .lineLimit(nil)
             HStack(spacing: 12) {
                 Button(action: onCancel) {
                     Text(T.shared.common.cancel).frame(maxWidth: .infinity)
