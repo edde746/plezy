@@ -101,6 +101,8 @@ class CastLoopbackTest {
 
                     override fun stopLocal() = Unit
 
+                    override fun castBegins(serverId: String) = Unit
+
                     override fun onCast(state: CastState?) = Unit
 
                     override fun artworkUrl(serverId: String, thumb: String): String? = null
@@ -152,8 +154,8 @@ class CastLoopbackTest {
         private val mutableState = MutableStateFlow<CastState?>(null)
         override val state: StateFlow<CastState?> = mutableState.asStateFlow()
 
-        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String) {
-            mutableState.value = CastState(CastMediaKind.VIDEO, (item as CastItem.Video).itemId, paused = false, positionMs = 0, durationMs = 60_000, canSeek = true, from = senderName)
+        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?) {
+            mutableState.value = CastState(CastMediaKind.VIDEO, (item as CastItem.Video).itemId, paused = false, positionMs = 0, durationMs = 60_000, canSeek = true, from = senderName, load = load)
         }
 
         override fun control(command: CastCommand) {

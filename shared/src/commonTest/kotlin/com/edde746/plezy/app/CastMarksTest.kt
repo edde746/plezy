@@ -5,8 +5,10 @@ import com.edde746.plezy.cast.CastState
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.presentation.cast.CastMediaKind
+import com.edde746.plezy.servers.TrackerWatchMarks
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -16,6 +18,7 @@ import kotlin.test.assertEquals
 /** What a cast watched reaches the sender's trackers, which the receiver has no part in. */
 class CastMarksTest {
     private val marked = mutableListOf<String>()
+    private var profile: String? = null
 
     /** How often the server counts each episode as watched. */
     private val views = mutableMapOf("e1" to 0, "e2" to 0)
@@ -25,7 +28,12 @@ class CastMarksTest {
             items = { id -> MediaItem(id, BackendKind.PLEX, MediaKind.EPISODE, title = id, serverId = "srv", viewCount = views[id]) }
             rule = WatchedRule.Plex()
         }
-        return CastMarks(backgroundScope, { backend.takeIf { b -> b.serverId == it } }, { item, _, watched -> marked += "${item.id} $watched" })
+        val marks = CastMarks(backgroundScope, { backend.takeIf { b -> b.serverId == it } }) {
+            val by = profile
+            TrackerWatchMarks { item, _, watched -> marked += listOfNotNull(by, item.id, watched).joinToString(" ") }
+        }
+        marks.castBegins(ServerId("srv"))
+        return marks
     }
 
     private fun state(id: String, minutes: Int, kind: CastMediaKind = CastMediaKind.VIDEO) = CastState(
@@ -59,6 +67,20 @@ class CastMarksTest {
             runCurrent()
         }
         assertEquals(listOf("e1 true"), marked, "one watched before and stopped early doesn't")
+    }
+
+    @Test
+    fun `a profile switch leaves the marks with the profile that cast`() = runTest {
+        profile = "ada"
+        val marks = marks()
+        marks.onCast(state("e1", 10))
+        runCurrent()
+        profile = "bob"
+        marks.onCast(state("e1", 95))
+        runCurrent()
+        marks.onCast(state("e2", 95))
+        runCurrent()
+        assertEquals(listOf("ada e1 true", "ada e2 true"), marked)
     }
 
     @Test

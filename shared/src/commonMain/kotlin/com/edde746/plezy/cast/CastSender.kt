@@ -14,6 +14,7 @@ import com.edde746.plezy.presentation.cast.CastPickerUiState
 import com.edde746.plezy.presentation.cast.CastSenderUiState
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -38,7 +39,10 @@ internal interface CastSource {
     /** Closes this device's player (the video's, or stops the music) once what it played went to a receiver. */
     fun stopLocal()
 
-    /** What this device's cast plays on the receiver now; null as a new one begins and once it is over or out of sight. */
+    /** This device casts something of [serverId]: [onCast] tells of it from now on. */
+    fun castBegins(serverId: String)
+
+    /** What this device's cast plays on the receiver now; null once it is over or out of sight. */
     fun onCast(state: CastState?)
 
     /** The poster [thumb] of [serverId] through this device's own access; null without it. */
@@ -105,8 +109,9 @@ class CastSender internal constructor(
     /** What was cast while the target's link was down, sent once it is back. */
     private var waiting: CastMessage.Load? = null
 
-    /** The target plays what this device cast. */
-    private var castHere = false
+    /** The [CastMessage.Load.id] of what this device cast last, null once that is over, and whether the target plays it yet. */
+    private var cast: String? = null
+    private var castPlays = false
     private var remote: CastState? = null
     private var controlsOpen = false
     private var notice: CastNotice? = null
@@ -256,11 +261,12 @@ class CastSender internal constructor(
     fun cast(serverId: String, item: CastItem): Boolean {
         if (status != CastLinkStatus.CONNECTED) return false
         val access = source.access(serverId) ?: return false
-        val load = CastMessage.Load(access, item)
+        val load = CastMessage.Load(access, item, Uuid.random().toHexString())
         val open = link
         if (open == null) waiting = load else if (!open.send(load)) return false
-        castHere = true
-        source.onCast(null)
+        cast = load.id
+        castPlays = false
+        source.castBegins(serverId)
         return true
     }
 
@@ -372,7 +378,6 @@ class CastSender internal constructor(
 
     /** Follows the target's link until it ends; whether the receiver was heard on it. */
     private suspend fun follow(open: CastLink, device: CastDevice): Boolean {
-        val me = me().name
         var answered = false
         var heard = timeSource.markNow()
         val watchdog = scope.launch {
@@ -392,13 +397,19 @@ class CastSender internal constructor(
                 when (message) {
                     is CastMessage.State -> {
                         remote = message.state
-                        // Another sender's cast took this one's place.
-                        if (castHere && message.state != null && message.state.from != me) endCast()
-                        if (castHere) source.onCast(message.state)
+                        // Until the target gets to this device's cast it still tells of the one before.
+                        val told = message.state
+                        if (told != null && told.load == cast && cast != null) {
+                            castPlays = true
+                            source.onCast(told)
+                        } else if (castPlays) {
+                            // Nothing plays now, or another sender's cast took this one's place.
+                            if (told == null) source.onCast(null) else endCast()
+                        }
                     }
                     CastMessage.Ended -> {
                         remote = null
-                        endCast()
+                        if (castPlays) endCast()
                         controlsOpen = false
                         notice = notice(CastNoticeKind.ENDED, device.name)
                     }
@@ -420,8 +431,9 @@ class CastSender internal constructor(
     }
 
     private fun endCast() {
-        if (!castHere) return
-        castHere = false
+        if (cast == null) return
+        cast = null
+        castPlays = false
         source.onCast(null)
     }
 
