@@ -110,7 +110,7 @@ class DatabaseFaultTest {
 
     @Test
     fun aFullDiskIsNamedForTheUserAndAnyOtherFailureByItsType() {
-        assertEquals(T.downloads.reasonDeviceStorageFull, record(RuntimeException("write failed: No space left on device")).reason)
+        assertEquals(T.downloads.reasonDeviceStorageFull, record(RuntimeException("the import failed", IllegalStateException("No space left on device"))).reason)
         assertEquals("RuntimeException", record(RuntimeException("broken")).reason)
     }
 

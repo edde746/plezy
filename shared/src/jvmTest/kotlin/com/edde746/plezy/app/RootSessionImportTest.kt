@@ -1,10 +1,15 @@
 package com.edde746.plezy.app
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
+import com.edde746.plezy.data.inMemoryDatabase
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.importer.EarlierReleaseImport
 import com.edde746.plezy.importer.EarlierReleaseOutcome
 import com.edde746.plezy.importer.EarlierReleasePrefs
@@ -13,12 +18,14 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.BootRoute
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.trackers.FailingSecretStore
+import kotlin.test.assertFalse
 import kotlinx.coroutines.test.StandardTestDispatcher
 import com.edde746.plezy.importer.EarlierReleaseFixtures
 import com.edde746.plezy.importer.EarlierReleaseLocations
 import com.edde746.plezy.importer.EarlierReleasePreferencesLocation
 import com.edde746.plezy.importer.readEarlierReleaseDatabase
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -83,6 +90,48 @@ class RootSessionImportTest {
         )
         assertEquals(2, data.profiles.list().size)
         next.close()
+    }
+
+    /** Whether a start whose disk is full for the import's first [fullFor] tries brings the data over, and its tries. */
+    private suspend fun TestScope.startOnAFullDisk(fullFor: Int): Pair<RootScreen, Int> {
+        var tries = 0
+        val factory = inMemoryDatabase()
+        val data = LocalData(
+            { schema ->
+                val driver = factory.createDriver(schema)
+                object : SqlDriver by driver {
+                    override fun execute(identifier: Int?, sql: String, parameters: Int, binders: (SqlPreparedStatement.() -> Unit)?): QueryResult<Long> {
+                        // The import's first write of a connection, once per try.
+                        if ("INTO connections" in sql && tries < fullFor + 1 && ++tries <= fullFor) {
+                            throw IllegalStateException("the write failed", RuntimeException("[SQLITE_FULL] database or disk is full"))
+                        }
+                        return driver.execute(identifier, sql, parameters, binders)
+                    }
+                }
+            },
+            { 0 }, StandardTestDispatcher(testScheduler), {}, null,
+        )
+        val partial = Files.createTempDirectory("downloads").resolve("com.bbflight.background_downloader1")
+        Files.writeString(partial, "half an episode")
+        val graph = testGraph(data, earlierRelease = desktopInstall(), downloadTempDirectory = partial.parent.toString())
+        val root = RootSession(graph, FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+        val screen = root.screen.first { it != RootScreen.Starting }
+        assertFalse(Files.exists(partial), "the partial download made room")
+        root.close()
+        return screen to tries
+    }
+
+    @Test
+    fun anImportOnAFullDiskRunsOnceMoreWithoutThePartialDownloads() = runTest {
+        val (imported) = startOnAFullDisk(fullFor = 1)
+        assertIs<RootScreen.Main>(imported)
+
+        // Still full: it stops there and says so, and the data can't be left behind.
+        val (screen, tries) = startOnAFullDisk(fullFor = Int.MAX_VALUE - 1)
+        val failed = assertIs<RootScreen.Failed>(screen)
+        assertEquals(2, tries)
+        assertEquals(T.downloads.reasonDeviceStorageFull, failed.record.reason)
+        assertFalse(failed.canSkipImport)
     }
 
     @Test

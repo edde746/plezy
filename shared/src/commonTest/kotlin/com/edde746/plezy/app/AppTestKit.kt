@@ -228,6 +228,7 @@ internal fun TestScope.testGraph(
     secrets: SecretStore = MemorySecretStore(),
     earlierRelease: EarlierReleaseLocations? = null,
     filesDirectory: String = SystemTemporaryDirectory.toString(),
+    downloadTempDirectory: String? = null,
 ): AppGraph {
     return AppGraph(
         data = data,
@@ -241,6 +242,7 @@ internal fun TestScope.testGraph(
         requestDispatcher = StandardTestDispatcher(testScheduler),
         timeSource = testScheduler.timeSource,
         earlierRelease = earlierRelease,
+        downloadTempDirectory = downloadTempDirectory,
     )
 }
 
