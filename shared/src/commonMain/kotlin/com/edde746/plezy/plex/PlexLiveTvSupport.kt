@@ -110,7 +110,7 @@ internal class PlexLiveTvSupport(
      * Every provider's airings from its grid endpoint (`endsAt>` [from], `beginsAt<` [to]): the `Metadata` rows and
      * those nested in `Hub` rows. A provider that fails contributes nothing.
      */
-    override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> = client.onRequests {
+    override suspend fun fetchSchedule(from: Instant?, to: Instant?, channelKey: String?): List<LiveTvProgram> = client.onRequests {
         val query = buildMap<String, Any?> {
             if (from != null) put("endsAt>", from.epochSeconds)
             if (to != null) put("beginsAt<", to.epochSeconds)

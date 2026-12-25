@@ -92,8 +92,8 @@ internal class JellyfinLiveTvSupport(
      * The window goes out as `minEndDate`/`maxStartDate`, the overlap filter: `minStartDate` would drop the program
      * airing at the window's start. `fields=Overview` because neither dialect sends descriptions unasked.
      */
-    override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> = core.onRequests {
-        val route = JellyfinLiveTvRoutes.programs(core.userId, minEndDate = from?.let(::isoUtc), maxStartDate = to?.let(::isoUtc))
+    override suspend fun fetchSchedule(from: Instant?, to: Instant?, channelKey: String?): List<LiveTvProgram> = core.onRequests {
+        val route = JellyfinLiveTvRoutes.programs(core.userId, listOfNotNull(channelKey), minEndDate = from?.let(::isoUtc), maxStartDate = to?.let(::isoUtc))
         programsFromJson(core.itemsArray(core.get(route.path, route.query).throwIfError().data))
     }
 

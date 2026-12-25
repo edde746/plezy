@@ -24,6 +24,8 @@ internal object JellyfinLiveTvRoutes {
         listOf(
             "userId" to userId,
             "enableImages" to "true",
+            // The server counts every match unless told not to.
+            "enableTotalRecordCount" to "false",
             "fields" to "Overview",
             "sortBy" to "StartDate",
             "sortOrder" to "Ascending",

@@ -29,8 +29,8 @@ interface LiveTvSupport {
 
     suspend fun fetchChannels(lineup: String? = null): List<LiveTvChannel>
 
-    /** The airings overlapping [from]..[to], each stamped with its server. */
-    suspend fun fetchSchedule(from: Instant? = null, to: Instant? = null): List<LiveTvProgram>
+    /** The airings overlapping [from]..[to], each stamped with its server; of [channelKey]'s alone where the server can (not Plex's). */
+    suspend fun fetchSchedule(from: Instant? = null, to: Instant? = null, channelKey: String? = null): List<LiveTvProgram>
 
     /**
      * Tunes [channelKey] (Plex needs the [dvrKey]) and negotiates its stream under [quality]: the only way playback

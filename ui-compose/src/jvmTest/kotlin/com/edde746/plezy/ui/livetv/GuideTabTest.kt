@@ -569,7 +569,7 @@ class GuideTabTest {
                 override val whatsOn: LiveTvWhatsOn? = null
                 override suspend fun isAvailable() = true
                 override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> = emptyList()
-                override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> {
+                override suspend fun fetchSchedule(from: Instant?, to: Instant?, channelKey: String?): List<LiveTvProgram> {
                     schedule?.await()
                     return programs
                 }

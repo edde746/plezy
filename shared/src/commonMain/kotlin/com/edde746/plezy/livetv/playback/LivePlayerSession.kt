@@ -748,7 +748,7 @@ class LivePlayerSession(
     private suspend fun airingOn(channel: LiveTvChannel, now: Long): LiveTvProgram? {
         val server = liveTvServerFor(servers(), channel) ?: return null
         val backend = client(server.serverId) ?: return null
-        return backend.liveTv.fetchSchedule(Instant.fromEpochSeconds(now), Instant.fromEpochSeconds(now + 60))
+        return backend.liveTv.fetchSchedule(Instant.fromEpochSeconds(now), Instant.fromEpochSeconds(now + 60), channel.key)
             .firstOrNull { it.isAiringAt(now) && liveTvProgramMatchesChannel(it, channel) }
     }
 

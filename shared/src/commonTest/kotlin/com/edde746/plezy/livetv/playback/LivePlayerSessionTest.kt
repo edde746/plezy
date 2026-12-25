@@ -165,6 +165,7 @@ class LivePlayerSessionTest {
         }
         rig.session
         fun titles() = rig.session.info.value.let { it.title to it.subtitle }
+        assertTrue("fetchSchedule(ch-1)" in rig.liveTv.calls, "asked for this channel alone")
         assertEquals("Morning News" to "Channel 5", titles())
 
         rig.advance(119.seconds)

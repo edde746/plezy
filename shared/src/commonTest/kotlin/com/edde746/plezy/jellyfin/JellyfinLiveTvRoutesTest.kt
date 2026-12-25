@@ -21,7 +21,7 @@ class JellyfinLiveTvRoutesTest {
 
     @Test
     fun programsCarryOptionalChannelAndWindowFilters() {
-        val base = "/LiveTv/Programs?userId=user-1&enableImages=true&fields=Overview&sortBy=StartDate&sortOrder=Ascending"
+        val base = "/LiveTv/Programs?userId=user-1&enableImages=true&enableTotalRecordCount=false&fields=Overview&sortBy=StartDate&sortOrder=Ascending"
         assertEquals(base, JellyfinLiveTvRoutes.programs("user-1").url())
         assertEquals(
             "$base&channelIds=c1%2Cc2&minEndDate=2026-01-01T00%3A00%3A00.000Z&maxStartDate=2026-01-02T00%3A00%3A00.000Z",

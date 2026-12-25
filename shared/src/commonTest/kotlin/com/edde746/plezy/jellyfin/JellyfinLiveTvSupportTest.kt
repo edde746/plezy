@@ -95,6 +95,13 @@ class JellyfinLiveTvSupportTest {
         assertEquals("Overview", request.query["fields"])
         assertEquals("StartDate", request.query["sortBy"])
         assertFalse("minStartDate" in request.query)
+        assertFalse("channelIds" in request.query)
+    }
+
+    @Test fun oneChannelsScheduleAsksForItAlone() = runTest {
+        val server = JellyfinTestServer { FakeResponse(body = """{"Items":[]}""") }
+        server.liveTv(this).fetchSchedule(Instant.parse("2026-08-20T19:00:00Z"), Instant.parse("2026-08-20T19:01:00Z"), channelKey = "ch-1")
+        assertEquals("ch-1", server.requests.single().query["channelIds"])
     }
 
     // The program id seeds recording; a timer key only while the airing records, the series key only beside it.
