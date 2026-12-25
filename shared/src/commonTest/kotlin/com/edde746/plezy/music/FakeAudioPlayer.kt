@@ -151,6 +151,8 @@ class FakeAudioPlayer(private val openDuration: Duration = TRACK_DURATION) : Aud
         setNextCalls += media
         if (media != null && media.uri in failingSetNextUris) error("setNext failed for ${media.uri}")
         armed = media
+        // As mpv, which holds a file at its end only while its playlist has nothing after it.
+        if (media != null && state.completed) emitTransition(media.uri)
     }
 
     override suspend fun setVolume(percent: Double) {

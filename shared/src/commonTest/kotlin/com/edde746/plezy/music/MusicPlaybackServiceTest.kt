@@ -552,6 +552,42 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun `a track added after the queue played out waits for play`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+        h.pump()
+
+        h.service.addToEnd(listOf(t2))
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+        assertEquals("t1", h.state.currentTrack?.id)
+
+        h.service.play()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(urlFor(t2), h.player.openedUris.last())
+    }
+
+    @Test
+    fun `a last track taken back after it played out reports and goes on to the next one again`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+        h.pump()
+
+        h.service.seek(60.seconds)
+        h.service.addToEnd(listOf(t2))
+        h.service.play()
+        h.pump()
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(listOf("t1", "t1"), h.backend.reportsOf(ReportKind.STARTED).map { it.itemId })
+        assertEquals(60_000, h.backend.reportsOf(ReportKind.STARTED).last().positionMs)
+        assertEquals(urlFor(t2), h.player.armed?.uri)
+    }
+
+    @Test
     fun completedWithAFailedArmFallsBackToOpeningTheNextTrack() = musicTest {
         val h = MusicHarness(this)
         h.resolver.failingIds += "t2"
