@@ -615,6 +615,7 @@ class AppSession(
     /** Closes what the last profile's screens ask over the app, unanswered: nothing of it runs as the next profile. */
     private fun closePrompts() {
         closeRatingSheet()
+        mediaActions.dismiss()
         mediaActions.menu.dismiss()
         mediaActions.menu.closePrompt()
         metadata.quickTagDone()
@@ -1495,6 +1496,7 @@ class AppSession(
         { appearance.value.tv },
         activeProfileId = { servers.profiles.active.value?.id },
         awaitEntry = ::awaitEntry,
+        awaitScreens = { profiles.active.value?.let { awaitScreensFor(it.id) } },
     )
 
     /** The profile menu's Reconnect. */

@@ -211,9 +211,6 @@ struct AppShell: View {
             // Items' and playlists' menus, their questions and sheets.
             .mediaMenuHost(app.menu, presenting: !covered)
             .modifier(ShellPrompts(app: app))
-            // The PIN the picker or a switch asks for stays up over the picker.
-            .environment(\.underPicker, !cover.isEmpty)
-            .modifier(ShellPin(app: app, elsewhere: coverInCover && !cover.isEmpty))
             // A sheet route on top of the shown stack (Seerr's request) over its screens; closing it pops it.
             .appSheet(item: layout.sheet.map(RouteKey.init), onDismiss: {
                 if let sheet = layout.sheet { _ = app.navigator.pop(route: sheet) }
@@ -223,6 +220,9 @@ struct AppShell: View {
             .modifier(ShellNotices(app: app, toasts: toasts))
             .watchNotices(app, relay: toasts)
             .userMenuNotices(app, relay: toasts)
+            // The PIN the picker or a switch asks for stays up over the picker, as the cast prompt below does.
+            .environment(\.underPicker, !cover.isEmpty)
+            .modifier(ShellPin(app: app, elsewhere: coverInCover && !cover.isEmpty))
             .formFactorEnvironment(tv: appearance.tv)
             .environment(\.visualEffects, appearance.visualEffects)
             .environment(\.reducedEffects, reduced)
