@@ -1388,6 +1388,7 @@
   },
   "startup": {
     "failedTitle": "Plezy kunne ikke starte",
+    "windowFailed": "Plezy kunne ikke åpne vinduet sitt. Det krever en Wayland-økt på Linux, eller et skjermkort med Direct3D 12 på Windows.",
     "failedBody": "Noe gikk galt under oppstart. Detaljene nedenfor viser hva som feilet.",
     "phaseLabel": "Trinn",
     "copyDetails": "Kopier detaljer",

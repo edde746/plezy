@@ -1401,6 +1401,7 @@
   },
   "startup": {
     "failedTitle": "O Plezy não conseguiu iniciar",
+    "windowFailed": "O Plezy não conseguiu abrir a sua janela. Precisa de uma sessão Wayland no Linux ou de uma placa gráfica com Direct3D 12 no Windows.",
     "failedBody": "Algo correu mal durante o arranque. Os detalhes abaixo identificam o que falhou.",
     "phaseLabel": "Fase",
     "copyDetails": "Copiar detalhes",

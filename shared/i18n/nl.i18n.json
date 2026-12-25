@@ -1388,6 +1388,7 @@
   },
   "startup": {
     "failedTitle": "Plezy kon niet starten",
+    "windowFailed": "Plezy kon zijn venster niet openen. Het heeft een Wayland-sessie nodig op Linux, of een videokaart met Direct3D 12 op Windows.",
     "failedBody": "Er is iets misgegaan tijdens het opstarten. De onderstaande details laten zien wat er misging.",
     "phaseLabel": "Stap",
     "copyDetails": "Details kopiëren",

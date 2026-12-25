@@ -1374,6 +1374,7 @@
   },
   "startup": {
     "failedTitle": "Plezy를 시작하지 못했습니다",
+    "windowFailed": "Plezy 창을 열지 못했습니다. Linux에서는 Wayland 세션이, Windows에서는 Direct3D 12를 지원하는 그래픽 카드가 필요합니다.",
     "failedBody": "시작 중 문제가 발생했습니다. 아래 세부 정보에서 실패 원인을 확인할 수 있습니다.",
     "phaseLabel": "단계",
     "copyDetails": "세부 정보 복사",

@@ -1410,6 +1410,7 @@
   },
   "startup": {
     "failedTitle": "Nie udało się uruchomić Plezy",
+    "windowFailed": "Plezy nie udało się otworzyć okna. Wymaga sesji Wayland w systemie Linux lub karty graficznej z Direct3D 12 w systemie Windows.",
     "failedBody": "Coś poszło nie tak podczas uruchamiania. Poniższe szczegóły wskazują, co zawiodło.",
     "phaseLabel": "Krok",
     "copyDetails": "Kopiuj szczegóły",

@@ -1374,6 +1374,7 @@
   },
   "startup": {
     "failedTitle": "Plezy 無法啟動",
+    "windowFailed": "Plezy 無法開啟其視窗。在 Linux 上需要 Wayland 工作階段，在 Windows 上則需要支援 Direct3D 12 的顯示卡。",
     "failedBody": "啟動期間發生問題。下方詳細資料可識別失敗的原因。",
     "phaseLabel": "步驟",
     "copyDetails": "複製詳細資料",
