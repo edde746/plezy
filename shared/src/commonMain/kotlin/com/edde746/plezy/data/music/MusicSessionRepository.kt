@@ -2,6 +2,7 @@ package com.edde746.plezy.data.music
 
 import com.edde746.plezy.data.Db
 import com.edde746.plezy.data.db.Music_sessions
+import com.edde746.plezy.data.largestReadableRow
 
 /** A profile's last music session, restored paused on the next launch. */
 data class MusicSession(
@@ -66,9 +67,13 @@ class MusicSessionRepository internal constructor(private val db: Db) {
         db.write { q.musicSessionQueries.deleteAll() }
     }
 
-    /** Replaces each profile's stored queue JSON with what [rewrite] makes of it, where that differs. */
-    suspend fun rewriteQueues(rewrite: (String) -> String) {
+    /**
+     * Replaces each profile's stored queue JSON with what [rewrite] makes of it, where that differs. A session whose queue
+     * is over [maxRowBytes] goes: the platform can't read its row, and reading it would fail every other profile's.
+     */
+    internal suspend fun rewriteQueues(maxRowBytes: Long? = largestReadableRow, rewrite: (String) -> String) {
         db.write {
+            if (maxRowBytes != null) q.musicSessionQueries.deleteQueuesOver(maxRowBytes)
             for (row in q.musicSessionQueries.selectQueues().executeAsList()) {
                 val rewritten = rewrite(row.queue_json)
                 if (rewritten != row.queue_json) q.musicSessionQueries.updateQueue(rewritten, row.profile_id)

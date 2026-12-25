@@ -1,5 +1,7 @@
 package com.edde746.plezy.importer
 
+import com.edde746.plezy.data.largestReadableRow
+import com.edde746.plezy.log.Log
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -30,8 +32,11 @@ class EarlierReleaseDatabaseVersionException(val version: Int) : IllegalStateExc
  * rows still in the write-ahead log are included and the original stays exactly as it was (a reinstalled earlier release
  * keeps working). A file at an older schema (from [EARLIER_RELEASE_OLDEST_SCHEMA_VERSION]) gets the earlier releases' upgrade
  * steps on the copy first; a newer one than [EARLIER_RELEASE_SCHEMA_VERSION] throws [EarlierReleaseDatabaseVersionException].
+ *
+ * A saved music queue or a pinned response over [maxRowBytes] is left out: the platform can't read its row, and the rest
+ * of the user's data must not be lost for it.
  */
-fun readEarlierReleaseDatabase(path: String): EarlierReleaseDatabaseSnapshot {
+internal fun readEarlierReleaseDatabase(path: String, maxRowBytes: Long? = largestReadableRow): EarlierReleaseDatabaseSnapshot {
     require(SystemFileSystem.exists(Path(path))) { "No database at $path" }
     val directory = Path(createPrivateDirectory())
     try {
@@ -52,7 +57,7 @@ fun readEarlierReleaseDatabase(path: String): EarlierReleaseDatabaseSnapshot {
                 version < EARLIER_RELEASE_OLDEST_SCHEMA_VERSION -> throw EarlierReleaseDatabaseVersionException(version)
                 version < EARLIER_RELEASE_SCHEMA_VERSION -> upgradeEarlierReleaseDatabase(db, version)
             }
-            readSnapshot(db, version)
+            readSnapshot(db, version, maxRowBytes)
         }
     } finally {
         SystemFileSystem.list(directory).forEach { SystemFileSystem.delete(it) }
@@ -60,8 +65,18 @@ fun readEarlierReleaseDatabase(path: String): EarlierReleaseDatabaseSnapshot {
     }
 }
 
-private fun readSnapshot(db: EarlierReleaseSqlite, version: Int): EarlierReleaseDatabaseSnapshot {
-    fun rows(table: String, orderBy: String) = db.query("SELECT * FROM \"$table\" ORDER BY $orderBy").map(::SqlRow)
+private fun readSnapshot(db: EarlierReleaseSqlite, version: Int, maxRowBytes: Long?): EarlierReleaseDatabaseSnapshot {
+    fun rows(table: String, orderBy: String, where: String = "1") =
+        db.query("SELECT * FROM \"$table\" WHERE $where ORDER BY $orderBy").map(::SqlRow)
+
+    /** The [rows] whose [column], the one that can grow large, the platform can read. */
+    fun readableRows(table: String, orderBy: String, column: String, where: String = "1"): List<SqlRow> {
+        if (maxRowBytes == null) return rows(table, orderBy, where)
+        val size = "length(CAST(\"$column\" AS BLOB))"
+        val tooLarge = db.query("SELECT count(*) FROM \"$table\" WHERE $where AND $size > $maxRowBytes").single().values.single() as Long
+        if (tooLarge > 0) Log.w(TAG) { "$tooLarge rows of $table are too large to read: they aren't imported" }
+        return rows(table, orderBy, "$where AND $size <= $maxRowBytes")
+    }
     return EarlierReleaseDatabaseSnapshot(
         schemaVersion = version,
         downloadedMedia = rows("downloaded_media", "id").map {
@@ -111,7 +126,7 @@ private fun readSnapshot(db: EarlierReleaseSqlite, version: Int): EarlierRelease
                 downloadArtwork = it.bool("download_artwork"),
             )
         },
-        pinnedApiCache = db.query("SELECT * FROM \"api_cache\" WHERE pinned != 0 ORDER BY cache_key").map(::SqlRow).map {
+        pinnedApiCache = readableRows("api_cache", "cache_key", column = "data", where = "pinned != 0").map {
             EarlierReleaseApiCacheRow(cacheKey = it.string("cache_key"), data = it.string("data"), cachedAt = it.long("cached_at"))
         },
         offlineWatchProgress = rows("offline_watch_progress", "id").map {
@@ -206,7 +221,7 @@ private fun readSnapshot(db: EarlierReleaseSqlite, version: Int): EarlierRelease
                 lastUsedAt = it.longOrNull("last_used_at"),
             )
         },
-        musicSessions = rows("music_sessions", "profile_id").map {
+        musicSessions = readableRows("music_sessions", "profile_id", column = "queue_json").map {
             EarlierReleaseMusicSessionRow(
                 profileId = it.string("profile_id"),
                 queueJson = it.string("queue_json"),
@@ -231,3 +246,5 @@ private class SqlRow(private val values: Map<String, Any?>) {
     fun longOrNull(column: String): Long? = values.getValue(column) as Long?
     fun bool(column: String): Boolean = long(column) != 0L
 }
+
+private const val TAG = "import"

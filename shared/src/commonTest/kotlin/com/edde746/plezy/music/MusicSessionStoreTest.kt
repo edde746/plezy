@@ -1,7 +1,9 @@
 package com.edde746.plezy.music
 
+import com.edde746.plezy.data.MAX_ROW_BYTES
 import com.edde746.plezy.data.music.MusicSession
 import com.edde746.plezy.data.testData
+import com.edde746.plezy.data.utf8Size
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -163,6 +165,31 @@ class MusicSessionStoreTest {
         session.updateProgress(cursor = 1601, position = Duration.ZERO)
         loaded = assertNotNull(store().load())
         assertEquals("i1601", loaded.queue.items[loaded.queue.cursor].id)
+    }
+
+    @Test
+    fun aQueueOfLargeTracksPersistsWhatFitsARowAroundTheCursor() = runTest {
+        // 600 tracks of over 4 KB: fewer than the longest queue kept, but over the largest row.
+        val items = List(600) { track("i$it").copy(summary = "é".repeat(2_000)) }
+        val session = store()
+        session.save(MusicSessionSnapshot(state(items, items.indices.reversed().toList(), cursor = 300, shuffled = true), null, Duration.ZERO))
+
+        assertTrue(assertNotNull(data.musicSessions.load("p1")).queueJson.utf8Size() <= MAX_ROW_BYTES + 2)
+        var loaded = assertNotNull(store().load())
+        assertTrue(loaded.queue.items.size > 300, "${loaded.queue.items.size} tracks kept")
+        assertEquals("i299", loaded.queue.items[loaded.queue.cursor].id)
+        assertTrue(loaded.queue.cursor in 1 until loaded.queue.items.size / 3, "a quarter of the window is before the cursor")
+        assertTrue(MusicQueueController().restoreState(loaded.queue))
+
+        session.updateProgress(cursor = 301, position = 5.seconds)
+        loaded = assertNotNull(store().load())
+        assertEquals("i298", loaded.queue.items[loaded.queue.cursor].id)
+
+        // Past the window's end.
+        session.updateProgress(cursor = 599, position = 1.seconds)
+        loaded = assertNotNull(store().load())
+        assertEquals("i0", loaded.queue.items[loaded.queue.cursor].id)
+        assertEquals(1.seconds, loaded.position)
     }
 
     @Test

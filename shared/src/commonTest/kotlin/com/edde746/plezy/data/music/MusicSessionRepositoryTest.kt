@@ -44,6 +44,17 @@ class MusicSessionRepositoryTest {
     }
 
     @Test
+    fun aQueueTooLargeToReadGoesAndTheOthersAreRewritten() = runTest {
+        sessions.save(session("p1", queueJson = "[${"1".repeat(50)}]"))
+        sessions.save(session("p2", queueJson = "[1]"))
+
+        sessions.rewriteQueues(maxRowBytes = 50) { it.replace('1', '2') }
+
+        assertNull(sessions.load("p1"))
+        assertEquals("[2]", sessions.load("p2")?.queueJson)
+    }
+
+    @Test
     fun progressMovesTheCursorAndPlayheadOfAStoredSessionOnly() = runTest {
         sessions.save(session("p1", queueJson = "[1,2]"))
         sessions.updateProgress("p1", cursor = 1, positionMs = 5000, updatedAt = 9)

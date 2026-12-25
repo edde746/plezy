@@ -1,7 +1,9 @@
 package com.edde746.plezy.music
 
+import com.edde746.plezy.data.MAX_ROW_BYTES
 import com.edde746.plezy.data.music.MusicSession
 import com.edde746.plezy.data.music.MusicSessionRepository
+import com.edde746.plezy.data.utf8Size
 import com.edde746.plezy.jellyfin.JellyfinImageAbsolutizer
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
@@ -36,22 +38,23 @@ class MusicSessionStore(
     private val profileId: String,
     private val clock: Clock = Clock.System,
 ) {
-    // The last saved snapshot (unwindowed) and where its persisted window starts in playback order: an oversized
-    // queue persists a window-relative cursor, so updateProgress maps the live cursor through them.
+    // The last saved snapshot (unwindowed) and the part of its playback order that was persisted, null for all of it: an
+    // oversized queue persists a window-relative cursor, so updateProgress maps the live cursor through them.
     private var lastSaved: MusicSessionSnapshot? = null
-    private var windowStart = 0
+    private var window: IntRange? = null
 
     suspend fun save(snapshot: MusicSessionSnapshot) {
-        val start = windowStartFor(snapshot.queue)
+        val queue = snapshot.queue
+        val items = queue.items.map { it.toJson().toString() }
+        val kept = windowFor(queue, items)
         lastSaved = snapshot
-        windowStart = start
-        val queue = windowed(snapshot.queue, start)
+        window = kept
         repository.save(
             MusicSession(
                 profileId = profileId,
-                queueJson = JsonArray(queue.items.map { it.toJson() }).toString(),
-                orderJson = JsonArray(queue.order.map { JsonPrimitive(it) }).toString(),
-                cursor = queue.cursor,
+                queueJson = (kept?.map { items[queue.order[it]] } ?: items).joinToString(",", "[", "]"),
+                orderJson = (kept?.let { List(it.count()) { index -> index } } ?: queue.order).joinToString(",", "[", "]"),
+                cursor = queue.cursor - (kept?.first ?: 0),
                 shuffled = queue.shuffled,
                 repeatMode = queue.repeatMode.id,
                 contextTitle = snapshot.playContext?.title,
@@ -64,20 +67,16 @@ class MusicSessionStore(
 
     /** Moves the stored cursor and playhead; re-windows an oversized queue when the cursor left its window. */
     suspend fun updateProgress(cursor: Int, position: Duration) {
-        var persistedCursor = cursor
         val saved = lastSaved
-        if (saved != null && saved.queue.items.size > MAX_PERSISTED_TRACKS) {
-            val windowed = cursor - windowStart
-            if (windowed !in 0 until MAX_PERSISTED_TRACKS) {
-                // Only the cursor moved since the last save: shape changes save in full.
-                save(MusicSessionSnapshot(saved.queue.copy(cursor = cursor), saved.playContext, position))
-                return
-            }
-            persistedCursor = windowed
+        val kept = window
+        if (saved != null && kept != null && cursor !in kept) {
+            // Only the cursor moved since the last save: shape changes save in full.
+            save(MusicSessionSnapshot(saved.queue.copy(cursor = cursor), saved.playContext, position))
+            return
         }
         repository.updateProgress(
             profileId,
-            cursor = persistedCursor,
+            cursor = cursor - (kept?.first ?: 0),
             positionMs = position.inWholeMilliseconds.coerceAtLeast(0),
             updatedAt = clock.now().toEpochMilliseconds(),
         )
@@ -105,7 +104,7 @@ class MusicSessionStore(
 
     suspend fun clear() {
         lastSaved = null
-        windowStart = 0
+        window = null
         repository.deleteForProfile(profileId)
     }
 
@@ -118,7 +117,7 @@ class MusicSessionStore(
          * releases and builds saved it there, and the images load without it. A queue that doesn't parse is left to
          * [load], which discards it.
          */
-        suspend fun dropImageTokens(repository: MusicSessionRepository) = repository.rewriteQueues(::withoutImageTokens)
+        suspend fun dropImageTokens(repository: MusicSessionRepository) = repository.rewriteQueues(rewrite = ::withoutImageTokens)
 
         private fun withoutImageTokens(queueJson: String): String {
             if (TOKEN !in queueJson) return queueJson
@@ -141,27 +140,30 @@ class MusicSessionStore(
         }
 
         /**
-         * The longest queue persisted. A longer one keeps a window of the playback order around the cursor
-         * (materialized, so unshuffling a restored oversized queue keeps the current order).
+         * The longest queue persisted. A longer one, or one whose JSON is over [MAX_ROW_BYTES], keeps a window of the
+         * playback order around the cursor (materialized, so unshuffling a restored oversized queue keeps the current
+         * order).
          */
         const val MAX_PERSISTED_TRACKS = 1000
 
         /** How much of the window sits before the cursor; the rest is the upcoming tracks, which matter more. */
         private const val HISTORY_WINDOW = MAX_PERSISTED_TRACKS / 4
 
-        private fun windowStartFor(state: MusicQueueState): Int {
-            if (state.items.size <= MAX_PERSISTED_TRACKS) return 0
-            return (state.cursor - HISTORY_WINDOW).coerceIn(0, state.items.size - MAX_PERSISTED_TRACKS)
-        }
-
-        private fun windowed(state: MusicQueueState, start: Int): MusicQueueState {
-            if (state.items.size <= MAX_PERSISTED_TRACKS) return state
-            val queue = state.order.map { state.items[it] }
-            return state.copy(
-                items = queue.subList(start, start + MAX_PERSISTED_TRACKS),
-                order = List(MAX_PERSISTED_TRACKS) { it },
-                cursor = state.cursor - start,
-            )
+        /**
+         * The part of [state]'s playback order to persist, null when all of it fits: at most [MAX_PERSISTED_TRACKS] of
+         * its [items] (each as JSON), cut to [MAX_ROW_BYTES] with a quarter of it before the cursor.
+         */
+        private fun windowFor(state: MusicQueueState, items: List<String>): IntRange? {
+            val sizes = items.map { it.utf8Size() + 1 }
+            if (items.size <= MAX_PERSISTED_TRACKS && sizes.sum() <= MAX_ROW_BYTES) return null
+            var first = (state.cursor - HISTORY_WINDOW).coerceIn(0, (items.size - MAX_PERSISTED_TRACKS).coerceAtLeast(0))
+            var last = minOf(first + MAX_PERSISTED_TRACKS, items.size) - 1
+            var bytes = (first..last).sumOf { sizes[state.order[it]] }
+            while (bytes > MAX_ROW_BYTES && first < last) {
+                val dropped = if ((state.cursor - first) * 3 > last - state.cursor) first++ else last--
+                bytes -= sizes[state.order[dropped]]
+            }
+            return first..last
         }
     }
 }

@@ -178,6 +178,23 @@ class EarlierReleaseDatabaseReaderTest {
     }
 
     @Test
+    fun aRowThePlatformCannotReadIsLeftOutAndTheRestIsRead() {
+        val file = EarlierReleaseFixtures.copyOf("v25").resolve("plezy_downloads.db").toString()
+        val whole = readEarlierReleaseDatabase(file)
+        val large = "é".repeat(1_000)
+        DriverManager.getConnection("jdbc:sqlite:$file").use { connection ->
+            connection.prepareStatement("INSERT INTO music_sessions VALUES ('large', ?, '[0]', 0, 0, 'off', NULL, NULL, 0, 1)").use { it.setString(1, large); it.execute() }
+            connection.prepareStatement("INSERT INTO api_cache (cache_key, data, cached_at, pinned) VALUES ('large', ?, 1, 1)").use { it.setString(1, large); it.execute() }
+        }
+
+        // 2,000 bytes in UTF-8, though 1,000 characters.
+        assertEquals(whole, readEarlierReleaseDatabase(file, maxRowBytes = 1_999))
+        val all = readEarlierReleaseDatabase(file, maxRowBytes = 2_000)
+        assertEquals(whole.musicSessions.size + 1, all.musicSessions.size)
+        assertEquals(whole.pinnedApiCache.size + 1, all.pinnedApiCache.size)
+    }
+
+    @Test
     fun leavesTheOriginalFilesUntouched() {
         val directory = v25.parent
         val before = directory.listDirectoryEntries().associate { it.name to it.readBytes() }

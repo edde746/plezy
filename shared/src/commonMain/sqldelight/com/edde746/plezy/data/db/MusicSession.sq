@@ -35,6 +35,9 @@ DELETE FROM music_sessions WHERE profile_id = ?;
 deleteAll:
 DELETE FROM music_sessions;
 
+deleteQueuesOver:
+DELETE FROM music_sessions WHERE length(CAST(queue_json AS BLOB)) > :bytes;
+
 selectQueues:
 SELECT profile_id, queue_json FROM music_sessions;
 
