@@ -45,7 +45,7 @@ data class ProfileBindState(
     val bound: Boolean = false,
     /** The last bind connected nothing: the servers wait for the profile picker. */
     val awaitsPick: Boolean = false,
-    /** The profile the bind is or was for: what the servers answer once it settled is that profile's; null after a failed one. */
+    /** The profile the bind is or was for: what the servers answer once it settled is that profile's. */
     val profileId: String? = null,
 ) {
     /** A bind runs or none has finished yet: the servers may still answer as no profile or the previous one. */
@@ -202,8 +202,7 @@ class ActiveProfileBinder(
     private fun markBindingFinished(success: Boolean) {
         state.value = ProfileBindState(
             binding = false, succeeded = success, connectivityOnlyFailure = !success && lastFailureConnectivityOnly, bound = true, awaitsPick = awaitsPick,
-            // A failed bind may have stopped before the last profile's servers went: they are no profile's answer.
-            profileId = bindingProfileId.takeIf { success },
+            profileId = bindingProfileId,
         )
     }
 
