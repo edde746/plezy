@@ -200,6 +200,15 @@ internal class DownloadLibraryRepository(private val db: Db) {
         }
     }
 
+    /** Records which files of a download are stored: its first file's path and each further one's, null while it isn't. */
+    suspend fun updateDownloadParts(globalKey: String, paths: List<String?>) {
+        db.write {
+            val m = q.downloadedMediaQueries
+            m.resetParts(encodeAdditionalPartPaths(paths.drop(1)), globalKey)
+            paths.first()?.let { m.setVideoFilePath(it, globalKey) }
+        }
+    }
+
     /**
      * Records the stored path of file [partIndex] (from 1) of a stacked download; [stampDownloadedAt] sets the
      * completion time, for the last file. Throws IllegalStateException when the download has no such file.

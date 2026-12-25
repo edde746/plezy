@@ -34,6 +34,8 @@ import com.edde746.plezy.presentation.player.QualityRow
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Whether [rule] mirrors a collection or playlist (its filter is edited) rather than a show or season (its count). */
 val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST
@@ -338,7 +340,8 @@ class DownloadActions(
 
     /**
      * Asks, then removes the rule [globalKey]: a show or season rule alone (its downloads stay); a list rule with the
-     * choice to delete the downloads only it holds. The feedback to show, or null when cancelled.
+     * choice to delete the downloads only it holds. The feedback to show, or null when cancelled. Once confirmed it
+     * goes through, whether its page stays or not.
      */
     suspend fun confirmAndRemoveSyncRule(globalKey: String, displayTitle: String): DownloadFeedback? {
         val rule = controller.getSyncRule(globalKey) ?: return null
@@ -354,15 +357,17 @@ class DownloadActions(
                 },
             ),
         ) ?: return null
-        return guarded {
-            val result = if (answer.switch) {
-                controller.deleteSyncRuleAndDownloads(globalKey)
-                SyncRuleRemovalResult.RULE_AND_DOWNLOADS
-            } else {
-                controller.deleteSyncRule(globalKey)
-                SyncRuleRemovalResult.RULE_ONLY
+        return withContext(NonCancellable) {
+            guarded {
+                val result = if (answer.switch) {
+                    controller.deleteSyncRuleAndDownloads(globalKey)
+                    SyncRuleRemovalResult.RULE_AND_DOWNLOADS
+                } else {
+                    controller.deleteSyncRule(globalKey)
+                    SyncRuleRemovalResult.RULE_ONLY
+                }
+                DownloadFeedback(syncRuleRemovalMessage(result), isError = false)
             }
-            DownloadFeedback(syncRuleRemovalMessage(result), isError = false)
         }
     }
 

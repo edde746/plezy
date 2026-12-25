@@ -158,10 +158,16 @@ class DownloadsStore(
         publish()
     }
 
-    /** Runs [action] on [node]; deleting asks first. */
-    fun perform(node: DownloadTreeNode, action: DownloadRowAction) {
+    /**
+     * Runs [action] on the row [shown], as the downloads stand now (a menu keeps the row it opened on, and a question
+     * waits for its answer); nothing when it is gone, or no longer offers [action] (Cancel would delete a download that
+     * finished meanwhile). Deleting asks first, and a yes counts whatever became of the row.
+     */
+    fun perform(shown: DownloadTreeNode, action: DownloadRowAction) {
         scope.launch {
-            if (action.confirms && !confirmDelete(node.title)) return@launch
+            if (action.confirms && !confirmDelete(shown.title)) return@launch
+            val node = buildDownloadTree(controller.downloads, controller.metadata).find(shown.key) ?: return@launch
+            if (!action.confirms && action !in downloadRowActions(node)) return@launch
             when (action) {
                 DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
                 DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)
@@ -228,11 +234,6 @@ class DownloadsStore(
         return downloadCard(item, stored ?: controller.getArtworkPath(item.globalKey), options, folderCount = if (item.isDownloadsFolder) folderItems(item).size else null)
     }
 
-    /** A music album header's or track's stored artwork (a local file). */
-    fun artworkOf(item: MediaItem): String? =
-        ServerId.tryParse(item.serverId)?.let { controller.getArtworkLocalPath(it, item.parentThumbPath ?: item.thumbPath) }
-            ?: controller.getArtworkPath(item.globalKey)
-
     fun messageShown() {
         message = null
         publish()
@@ -297,7 +298,7 @@ class DownloadsStore(
                         for (album in albums) {
                             val tracks = controller.getDownloadedTracksForAlbum(album.globalKey)
                             if (tracks.isEmpty()) continue
-                            add(MusicRow.Album(album, controller.getArtworkPath(album.globalKey)))
+                            add(MusicRow.Album(album, ServerId.tryParse(album.serverId)?.let { controller.getArtworkLocalPath(it, album.thumbPath) }))
                             tracks.indices.forEach { add(MusicRow.Track(tracks, it)) }
                         }
                     }

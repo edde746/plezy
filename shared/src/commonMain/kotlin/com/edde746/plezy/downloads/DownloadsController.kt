@@ -136,6 +136,7 @@ class DownloadsController internal constructor(
         connectivity,
         cellularBlocked = manager::shouldBlockDownloadOnCellularWith,
         ordering = specialsOrdering,
+        removesWatched = autoRemoveWatchedDownloads,
         clock = clock,
     )
 

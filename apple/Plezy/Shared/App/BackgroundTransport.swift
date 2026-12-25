@@ -474,8 +474,10 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
             let sample = StorageFloor.shared.SAMPLE_BYTES
             transfer.nextSample = totalBytesWritten + sample
             let required = totalBytesExpectedToWrite > 0 ? max(totalBytesExpectedToWrite - totalBytesWritten, 0) : sample
-            let volume = Self.capacity(atPath: Self.absolute(transfer.record.partPath), required: required)
-            if StorageFloor.shared.refuses(capacity: volume, required: required) {
+            // The system receives the body on the home folder's volume, whichever the part file is on (a Mac's drive).
+            let part = transfer.record.partPath
+            let places = part.hasPrefix("~/") ? [Self.absolute(part)] : [part, Self.home]
+            if places.contains(where: { StorageFloor.shared.refuses(capacity: Self.capacity(atPath: $0, required: required), required: required) }) {
                 log.notice("\(transfer.record.id, privacy: .public): the volume would fall below its floor; stopped")
                 transfer.stopping = true
                 downloadTask.cancel()

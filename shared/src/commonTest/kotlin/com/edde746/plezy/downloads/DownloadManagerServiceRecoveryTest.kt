@@ -6,6 +6,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.FAILED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.QUEUED
+import com.edde746.plezy.data.downloads.StoredTask
 import com.edde746.plezy.data.downloads.nextMissingPartIndex
 import com.edde746.plezy.data.downloads.storedPartPaths
 import com.edde746.plezy.data.testData
@@ -173,10 +174,50 @@ class DownloadManagerServiceRecoveryTest {
         assertNull(harness.library.getNextQueueItem())
     }
 
+    /** Writes the file of a [stored] path in the app's own storage. */
+    private fun writeStored(stored: String) = writeFile(harness.storage.toAbsolutePath(stored), "video")
+
+    @Test
+    fun `a finished download whose file is gone from the app storage fails and says so`() = runTest {
+        val manager = managerFor()
+        seedRow(COMPLETED, videoFilePath = "downloads/srv/item-1/video.mkv")
+        // Two files, the second one gone.
+        harness.data.insertDownload("srv", "item-2", status = COMPLETED)
+        harness.library.resetDownloadParts("srv:item-2", 1)
+        harness.library.updateVideoFilePath("srv:item-2", "downloads/Movies/N/N.mkv", stampDownloadedAt = false)
+        harness.library.updateAdditionalPartPath("srv:item-2", 1, "downloads/Movies/N/N - part2.mkv")
+        writeStored("downloads/Movies/N/N.mkv")
+        harness.data.insertDownload("srv", "kept", status = COMPLETED)
+        harness.library.updateVideoFilePath("srv:kept", "downloads/Movies/K/K.mkv", stampDownloadedAt = false)
+        writeStored("downloads/Movies/K/K.mkv")
+        // A folder the user chose may be on a drive that is away, and a document answers only to its provider.
+        harness.data.insertDownload("srv", "drive", status = COMPLETED)
+        harness.library.updateVideoFilePath("srv:drive", "/Volumes/Away/Movies/D/D.mkv", stampDownloadedAt = false)
+        harness.data.insertDownload("srv", "document", status = COMPLETED)
+        harness.library.updateVideoFilePath("srv:document", "content://tree/d.mkv", stampDownloadedAt = false)
+
+        manager.recoverInterruptedDownloads()
+
+        for ((gone, next) in listOf("srv:item-1" to 0, "srv:item-2" to 1)) {
+            val row = harness.library.getDownloadedMedia(gone)!!
+            assertEquals(FAILED.code, row.status, gone)
+            assertTrue(row.error_message.orEmpty().isNotEmpty(), gone)
+            assertEquals(next, row.nextMissingPartIndex, "$gone fetches its missing file at a retry")
+        }
+        for (left in listOf("srv:kept", "srv:drive", "srv:document")) {
+            assertEquals(COMPLETED.code, harness.library.getDownloadedMedia(left)!!.status, left)
+        }
+
+        // The file that is left is still the download's: deleting it takes the file along.
+        manager.deleteDownload("srv:item-2")
+        assertFalse(exists(harness.storage.toAbsolutePath("downloads/Movies/N/N.mkv")))
+    }
+
     @Test
     fun `cancels a stale task for a finished download without disturbing the row`() = runTest {
         val manager = managerFor(tasks = listOf(relocatedTask()))
         seedRow(COMPLETED, videoFilePath = "downloads/srv/item-1/video.mkv")
+        writeStored("downloads/srv/item-1/video.mkv")
 
         manager.recoverInterruptedDownloads()
 
@@ -234,6 +275,7 @@ class DownloadManagerServiceRecoveryTest {
         seedRow(COMPLETED, videoFilePath = external)
         harness.data.insertDownload("srv", "item-2", status = COMPLETED)
         harness.library.updateVideoFilePath("srv:item-2", relative, stampDownloadedAt = false)
+        writeStored("downloads/Movies/N/N.mkv")
 
         manager.recoverInterruptedDownloads()
 
@@ -267,6 +309,32 @@ class DownloadManagerServiceRecoveryTest {
 }
 
 class DownloadManagerServiceStartupRecoveryTest {
+    @Test
+    fun `tasks into a folder the user chose keep their bytes after a full disk and start only when asked`() = runTest {
+        val data = testData()
+        try {
+            fun stored(task: DownloadTask, status: TaskStatus, sequence: Long) =
+                StoredTask(task, status, 0.5, 1000, null, retriesRemaining = 5, validator = null, documentUri = null, sequence = sequence)
+            data.downloadTasks.save(stored(downloadTask("app", "srv:app"), TaskStatus.RUNNING, 1))
+            data.downloadTasks.save(stored(rootTask("chosen", "srv:chosen", "/Volumes/Films"), TaskStatus.ENQUEUED, 2))
+            data.downloadTasks.save(stored(rootTask("paused", "srv:paused", "/Volumes/Films"), TaskStatus.PAUSED, 3))
+            var opened = false
+
+            openLocalDataWithDownloadRecovery(
+                openDatabase = { if (opened) data else throw IOException("No space left on device").also { opened = true } },
+                recoverNativeDownloads = {},
+                storageFullMessage = "Storage full",
+            )
+
+            assertEquals(
+                listOf("chosen" to TaskStatus.FAILED, "paused" to TaskStatus.PAUSED),
+                data.downloadTasks.all().map { it.task.taskId to it.status },
+            )
+        } finally {
+            data.close()
+        }
+    }
+
     @Test
     fun `storage full lazy database open discards native work before retrying`() = runTest {
         val data = testData()

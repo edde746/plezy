@@ -48,12 +48,14 @@ import kotlin.time.TimeSource
  * - **A run** checks the volume's room ([StorageFloor]) before it transfers, then moves the bytes into the task's
  *   temporary file (a document task: into its document), resuming with `Range`/`If-Range` from what is there once the
  *   file's size is known; the progress and the resume offset count the same bytes once. A file task's bytes move to its
- *   file once complete.
+ *   file once complete: from beside it in a folder the user chose, which may be on another volume, else from the
+ *   platform's temporary directory.
  * - **Failures:** a failed run is retried [DownloadTask.retries] times (`WAITING_TO_RETRY`, 2 s, 4 s, 8 s… apart),
- *   resuming; a 404 is `NOT_FOUND`; a volume too full fails at once with a storage-full message and its partial file
- *   deleted. A task whose server gave no answer through its retries while the network allows it (a name that doesn't
- *   resolve, a refused connection, a timeout: the server is away, or the system holds back a background app's network),
- *   or whose server [credentials] can't sign for yet, doesn't fail: it waits, keeping its bytes and not counting as
+ *   resuming, all of them again after a run that moved [PROGRESS_BYTES]; a 404 is `NOT_FOUND`; a volume too full fails
+ *   at once with a storage-full message and its partial file deleted. A task whose server gave no answer through its
+ *   retries while the network allows it (a name that doesn't resolve, a refused connection, a timeout: the server is
+ *   away, or the system holds back a background app's network), or whose server [credentials] can't sign for yet,
+ *   doesn't fail: it waits, keeping its bytes and not counting as
  *   under way, until the network changes or [retryUnreachable] (a server connected, the app back in the foreground,
  *   Android's worker run again after WorkManager's backoff), then resumes with its retries renewed. A task that fails keeps its partial file: [enqueue]d again under its id, it
  *   continues from it; [deleteRecord] deletes it. A run the network or the platform stopped (Android's worker ending,
@@ -231,17 +233,21 @@ class TaskDownloader internal constructor(
         // The queued ones first, so a running one's end starts none of them.
         val active = tasks.values.filter { !it.status.isFinal }.sortedBy { it.task.taskId in runs }.map { it.task.taskId }
         for (id in active) cancel(id)
+        val failed = tasks.values.filter { it.status == TaskStatus.FAILED }
         tasks.clear()
         store.deleteAll()
         publishDocuments()
-        withContext(io) { fileSystem.listOrEmpty(Path(platform.tempDirectory)).forEach { delete(it) } }
+        withContext(io) {
+            failed.forEach(::deletePart)
+            fileSystem.listOrEmpty(Path(platform.tempDirectory)).forEach { delete(it) }
+        }
         updateActive()
         active.size
     }
 
     override suspend fun cleanUpOrphanedTempFiles(): Int = onMain {
         // A failed task's partial file stays for its retry ([enqueue]).
-        val owned = tasks.values.filter { !it.status.isFinal || it.status == TaskStatus.FAILED }.map { tempName(it.task.taskId) }
+        val owned = tasks.values.filter { !it.status.isFinal || it.status == TaskStatus.FAILED }.map { Path(partPath(it.task)).name }
         withContext(io) {
             fileSystem.listOrEmpty(Path(platform.tempDirectory))
                 .filter { file -> owned.none { file.name.startsWith(it) } }
@@ -454,12 +460,12 @@ class TaskDownloader internal constructor(
             }
             uri
         } else {
-            val created = withContext(io) {
-                createDirectories(Path(platform.tempDirectory)) && createDirectories(Path(filePath(task)).parent)
-            }
+            val path = partPath(task)
+            val created = withContext(io) { createDirectories(Path(path).parent) && createDirectories(Path(filePath(task)).parent) }
             if (!created) return Outcome.Failed(TaskException.FileSystem("the download's directories can't be created"), retryable = true)
-            tempPath(id)
+            path
         }
+        run.began = withContext(io) { partSize(part) } ?: 0L
         var pending = attached
         var restarts = 0
         while (true) {
@@ -494,12 +500,14 @@ class TaskDownloader internal constructor(
             }
             stored = tasks[id] ?: stored
             when (result) {
-                is TransferResult.Completed -> return complete(stored, part, result)
+                // A stop from here on finds the file in place, never moved away from a task that goes on without it.
+                is TransferResult.Completed -> return withContext(NonCancellable) { complete(stored, part, result) }
                 is TransferResult.Http -> when (result.status) {
                     NOT_FOUND -> return Outcome.NotFound
                     RANGE_NOT_SATISFIABLE -> {
                         if (++restarts > MAX_RESTARTS) return Outcome.Failed(TaskException.Resume("the server can't continue the file"), retryable = true)
                         stored = startOver(stored, part)
+                        run.began = null
                     }
                     else -> return Outcome.Failed(TaskException.HttpResponse(result.status, "HTTP ${result.status}"), retryable = true)
                 }
@@ -507,6 +515,7 @@ class TaskDownloader internal constructor(
                     Log.i(TAG) { "task $id: the server's file changed; starting over" }
                     if (++restarts > MAX_RESTARTS) return Outcome.Failed(TaskException.Resume("the server's file keeps changing"), retryable = true)
                     stored = startOver(stored, part)
+                    run.began = null
                 }
                 is TransferResult.Network -> {
                     Log.i(TAG) { "task $id: transfer failed (${result.kind})" }
@@ -526,7 +535,7 @@ class TaskDownloader internal constructor(
         return update(stored.copy(expectedFileSize = -1, validator = null, progress = 0.0))
     }
 
-    /** The whole file is in [part]: a file task's moves to its file (copied when it lives on another volume). */
+    /** The whole file is in [part]: a file task's moves to its file (copied when the app's download folder is a link to another volume). */
     private suspend fun complete(stored: StoredTask, part: String, result: TransferResult.Completed): Outcome {
         if (stored.task.isDocumentTask) return Outcome.Complete(result.bytes)
         val target = Path(filePath(stored.task))
@@ -580,7 +589,11 @@ class TaskDownloader internal constructor(
                 Log.w(TAG) { "task $id: refused, the volume is too full" }
                 report(update(stored.copy(status = TaskStatus.FAILED, progress = 0.0, exception = TaskException.FileSystem(StorageFloor.REFUSAL))))
             }
-            outcome is Outcome.Failed -> failed(stored, outcome)
+            outcome is Outcome.Failed -> {
+                val began = run.began
+                val moved = began != null && (withContext(io) { partSize(part(stored)) } ?: 0L) - began >= PROGRESS_BYTES
+                failed(if (moved) stored.copy(retriesRemaining = task.retries) else stored, outcome)
+            }
             else -> {}
         }
     }
@@ -696,13 +709,21 @@ class TaskDownloader internal constructor(
     /** Whether [required] more bytes for [task] would leave its volumes below [StorageFloor]. */
     private suspend fun refused(part: String, task: DownloadTask, required: Long): Boolean = withContext(io) {
         if (isDocumentUri(part)) return@withContext StorageFloor.refuses(platform.documents?.capacity(part), required)
-        StorageFloor.refuses(platform.capacity(platform.tempDirectory), required) ||
+        StorageFloor.refuses(platform.capacity(part), required) ||
             StorageFloor.refuses(platform.capacity(filePath(task)), required)
     }
 
-    private fun tempPath(taskId: String): String = Path(platform.tempDirectory, tempName(taskId)).toString()
+    /**
+     * Where a file [task]'s bytes arrive: beside its file in a folder the user chose, so they take room on that volume
+     * alone, else in [DownloadPlatform.tempDirectory], which the startup can empty without the database.
+     */
+    private fun partPath(task: DownloadTask): String {
+        val name = tempName(task.taskId)
+        val beside = task.baseDirectory == BaseDirectory.ROOT && !task.isDocumentTask
+        return if (beside) "${filePath(task)}.$name" else Path(platform.tempDirectory, name).toString()
+    }
 
-    private fun part(stored: StoredTask): String = stored.documentUri ?: tempPath(stored.task.taskId)
+    private fun part(stored: StoredTask): String = stored.documentUri ?: partPath(stored.task)
 
     private fun partSize(part: String): Long? =
         if (isDocumentUri(part)) platform.documents?.size(part) else fileSystem.metadataOrNull(Path(part))?.size
@@ -722,7 +743,7 @@ class TaskDownloader internal constructor(
             platform.documents?.delete(document)
             return
         }
-        val temp = tempPath(stored.task.taskId)
+        val temp = partPath(stored.task)
         (listOf("") + DownloadNames.PART_SIDECARS.map { it.removePrefix(DownloadNames.PART) }).forEach { delete(Path(temp + it)) }
     }
 
@@ -772,6 +793,9 @@ class TaskDownloader internal constructor(
     private class Run {
         var job: Job? = null
         var reason: StopReason? = null
+
+        /** The size of the partial file as the run began; null once the run started the file over. */
+        var began: Long? = null
         val ended = CompletableDeferred<Unit>()
 
         /** Stops the run for [reason], unless it is stopping for one as strong already. */
@@ -810,6 +834,9 @@ class TaskDownloader internal constructor(
 
         /** A task's progress is written to the database at most this often while it runs. */
         val PERSIST_INTERVAL: Duration = 2.seconds
+
+        /** A run that added this much to its partial file has the task's retries renewed. */
+        const val PROGRESS_BYTES = 1L shl 20
         private val REATTACH_TIMEOUT: Duration = 30.seconds
         private const val MAX_RESTARTS = 3
         private const val NOT_FOUND = 404
@@ -820,7 +847,7 @@ class TaskDownloader internal constructor(
         /** The wait before the [attempt]th retry: 2 s, doubling, at most 512 s. */
         fun retryDelay(attempt: Int): Duration = (2L shl (attempt - 1).coerceIn(0, 8)).seconds
 
-        /** The name of [taskId]'s temporary file in [DownloadPlatform.tempDirectory]. */
+        /** The name of [taskId]'s temporary file in [DownloadPlatform.tempDirectory]; beside a file, what follows the file's name. */
         internal fun tempName(taskId: String): String = "${DownloadNames.clean(taskId)}${DownloadNames.PART}"
 
         private fun downloadable(url: String): Boolean {

@@ -54,8 +54,9 @@ interface SyncRuleServers {
  * Show and season rules keep N unwatched episodes queued (0 = every unwatched one). Collection and playlist rules mirror
  * the list's current contents, shows and seasons expanded to episodes, filtered by the rule's download filter.
  *
- * [connectivity] is read once per full run, for the Wi-Fi-only gate ([cellularBlocked]) and the cooldown pick. [clock]
- * is epoch milliseconds.
+ * [connectivity] is read once per full run, for the Wi-Fi-only gate ([cellularBlocked]) and the cooldown pick.
+ * [removesWatched] says whether watched movies and episodes are removed: a list rule then queues none of them, whatever
+ * its filter, as the removal would delete them again. [clock] is epoch milliseconds.
  */
 class SyncRuleExecutor(
     private val rules: SyncRuleRepository,
@@ -63,6 +64,7 @@ class SyncRuleExecutor(
     private val connectivity: suspend () -> Connectivity,
     private val cellularBlocked: suspend (Connectivity) -> Boolean,
     private val ordering: () -> SpecialsOrdering,
+    private val removesWatched: () -> Boolean,
     private val clock: () -> Long,
 ) {
     private val executing = Mutex()
@@ -276,8 +278,9 @@ class SyncRuleExecutor(
     }
 
     /**
-     * Mirrors a collection or playlist: every member not yet downloaded is queued, no cap; its movies and episodes at
-     * the rule's version and quality, its tracks as their originals ([DownloadVersionConfig.forListMember]).
+     * Mirrors a collection or playlist: every member not yet downloaded is queued, no cap (only the unwatched ones
+     * under that filter, and of its movies and episodes while [removesWatched]); its movies and episodes at the rule's
+     * version and quality, its tracks as their originals ([DownloadVersionConfig.forListMember]).
      */
     private suspend fun executeListRule(
         rule: SyncRule,
@@ -294,11 +297,12 @@ class SyncRuleExecutor(
             val key = buildGlobalKey(serverId, item.id)
             if (isActiveDownload(downloads[key])) associateDownload(rule, key)
         }
-        val candidates = if (rule.downloadFilter == SyncRuleFilter.UNWATCHED) {
-            excludeLocallyWatched(membership.filter { it.isUnwatchedOrInProgress }, serverId, rule.profileId, clientScopeId)
-        } else {
-            membership
-        }
+        val unwatchedOnly = rule.downloadFilter == SyncRuleFilter.UNWATCHED
+        val removed = removesWatched()
+        val judged = membership.filter { unwatchedOnly || removed && (it.isMovie || it.isEpisode) }
+        val unwatched = excludeLocallyWatched(judged.filter { it.isUnwatchedOrInProgress }, serverId, rule.profileId, clientScopeId)
+        val watched = judged.mapTo(mutableSetOf()) { it.id } - unwatched.mapTo(mutableSetOf()) { it.id }
+        val candidates = membership.filterNot { it.id in watched }
         val ruleConfig = rule.versionConfig
         var queued = 0
         for (item in candidates) {

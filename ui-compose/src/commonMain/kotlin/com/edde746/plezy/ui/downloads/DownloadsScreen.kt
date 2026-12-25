@@ -197,7 +197,7 @@ fun DownloadsScreen(
             messageShown = store::messageShown,
         )
     }
-    DownloadsContentView(state, store::card, store::artworkOf, { tab -> store.options[tab] }, actions, modifier)
+    DownloadsContentView(state, store::card, { tab -> store.options[tab] }, actions, modifier)
 }
 
 /**
@@ -213,7 +213,6 @@ fun DownloadsScreen(
 fun DownloadsContentView(
     state: DownloadsUiState,
     card: (MediaItem) -> MediaCardUi,
-    artworkOf: (MediaItem) -> String?,
     optionsOf: (DownloadsTab) -> DownloadsTabOptions?,
     actions: DownloadsScreenActions,
     modifier: Modifier = Modifier,
@@ -273,7 +272,7 @@ fun DownloadsContentView(
                     if (tabState == null) {
                         DownloadTreeView(state.tree, actions.toggle, actions.open, actions.rowAction)
                     } else {
-                        TabContent(tabState.tab, tabState.content, card, artworkOf, actions)
+                        TabContent(tabState.tab, tabState.content, card, actions)
                     }
                 }
             }
@@ -640,7 +639,7 @@ private fun BackgroundBanner(text: String, actionLabel: String, blocked: Boolean
 }
 
 @Composable
-private fun TabContent(tab: DownloadsTab, content: DownloadsContent, card: (MediaItem) -> MediaCardUi, artworkOf: (MediaItem) -> String?, actions: DownloadsScreenActions) {
+private fun TabContent(tab: DownloadsTab, content: DownloadsContent, card: (MediaItem) -> MediaCardUi, actions: DownloadsScreenActions) {
     val side = sidePadding()
     val padding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp)
     when (content) {
@@ -666,7 +665,7 @@ private fun TabContent(tab: DownloadsTab, content: DownloadsContent, card: (Medi
         is DownloadsContent.Albums -> LazyColumn(Modifier.fillMaxSize().layoutProbe("downloads.items", reportsFocus = false), rememberHeaderListState(), contentPadding = padding) {
             items(content.rows, key = { row -> if (row is MusicRow.Album) "album.${row.album.globalKey}" else (row as MusicRow.Track).item.globalKey }) { row ->
                 when (row) {
-                    is MusicRow.Album -> AlbumHeader(row.album, row.artworkPath ?: artworkOf(row.album), actions)
+                    is MusicRow.Album -> AlbumHeader(row.album, row.artworkPath, actions)
                     is MusicRow.Track -> TrackRow(row.item, { actions.playTracks(row.tracks, row.index, true) })
                 }
             }

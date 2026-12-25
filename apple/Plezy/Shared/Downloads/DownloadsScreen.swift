@@ -46,7 +46,7 @@ struct DownloadsScreen: View {
                     DownloadsTabContent(tab: tab, store: store, app: app) { app.session.openDownloaded(item: $0) }
                 } else {
                     DownloadTreeView(rows: state.tree, empty: state.emptyTree, onToggle: { store.toggle(key: $0) }, onOpen: { app.session.openDownloaded(item: $0) }) { node, action in
-                        store.perform(node: node, action: action)
+                        store.perform(shown: node, action: action)
                     }
                 }
             }
@@ -170,7 +170,7 @@ private struct DownloadsTabContent: View {
                     ForEach(Array(albums.rows.enumerated()), id: \.offset) { _, row in
                         switch onEnum(of: row) {
                         case .album(let album):
-                            AlbumHeader(album: album.album, artwork: album.artworkPath ?? store.artworkOf(item: album.album)) {
+                            AlbumHeader(album: album.album, artwork: album.artworkPath) {
                                 onOpen(album.album)
                             }
                         case .track(let track):

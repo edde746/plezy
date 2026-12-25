@@ -107,7 +107,8 @@ private struct WatchlistChooserHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .appSheet(isPresented: Binding(get: { shown }, set: { if !$0 { onDismiss() } }), id: "\(probe).panel", size: .panel) {
+            // Closed by a pick, `shown` is off already when SwiftUI reports the end of the closing: no close of the user's.
+            .appSheet(isPresented: Binding(get: { shown }, set: { if !$0, shown { onDismiss() } }), id: "\(probe).panel", size: .panel) {
                 SheetPage(id: "\(probe).sheet", title: T.shared.explore.rows.watchlist, close: SheetAction(title: T.shared.common.close, id: "\(probe).close", action: onDismiss)) {
                     ScrollView(.vertical) {
                         WatchlistChooserList(options: options ?? [], probe: probe, onPick: onPick)

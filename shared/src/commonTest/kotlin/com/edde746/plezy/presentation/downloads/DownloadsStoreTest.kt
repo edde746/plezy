@@ -79,6 +79,27 @@ class DownloadsStoreTest {
     }
 
     @Test
+    fun anAlbumHeaderShowsTheAlbumsOwnCover() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val track = testMediaItem("t1", MediaKind.TRACK, "srv", title = "Song", parentId = "album", parentTitle = "Album", grandparentId = "artist")
+            .copy(parentThumbPath = "/album/cover", grandparentThumbPath = "/artist/portrait")
+        val album = testMediaItem("album", MediaKind.ALBUM, "srv", title = "Album", parentId = "artist", thumbPath = "/album/cover").copy(parentThumbPath = "/artist/portrait")
+        h.seed(
+            downloads = mapOf(track.globalKey to DownloadProgress(track.globalKey, COMPLETED)),
+            metadata = mapOf(track.globalKey to track, album.globalKey to album),
+        )
+        fun stored(path: String) = h.dms.storage.getArtworkPathFromThumb(ServerId("srv"), artworkStorageKey(path)).also { writeFile(it) }
+        stored("/artist/portrait")
+        val cover = stored("/album/cover")
+        val store = store(h)
+
+        store.select(DownloadsTab.MUSIC)
+
+        val rows = (store.state.value.tab?.content as DownloadsContent.Albums).rows
+        assertEquals(cover, rows.filterIsInstance<MusicRow.Album>().single().artworkPath)
+    }
+
+    @Test
     fun `switching to Music right after a download completes shows it`() = runTest {
         val h = ControllerHarness.create().also { harness = it }
         val kept = testMediaItem("t1", MediaKind.TRACK, "srv", title = "Kept", parentId = "album-1", parentTitle = "First")
@@ -135,6 +156,45 @@ class DownloadsStoreTest {
             assertEquals(Artwork.fixed(poster), posterCard.artwork, "${episode.backend}")
             assertEquals("S1 · ${episode.title}", posterCard.caption, "${episode.backend}")
         }
+    }
+
+    @Test
+    fun aRowsActionTakesTheDownloadsAsTheyStandAtThePress() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val episodes = listOf("e1", "e2").map { testMediaItem(it, MediaKind.EPISODE, "srv", title = it, grandparentId = "show", grandparentTitle = "The Show", parentId = "season") }
+        h.seed(
+            downloads = mapOf(
+                episodes[0].globalKey to DownloadProgress(episodes[0].globalKey, FAILED),
+                episodes[1].globalKey to DownloadProgress(episodes[1].globalKey, DOWNLOADING),
+            ),
+            metadata = episodes.associateBy { it.globalKey },
+        )
+        val store = store(h)
+        // The open menu holds the row as it was when it opened; the second episode fails meanwhile.
+        val held = store.state.value.tree.first().node
+        h.controller.onProgressUpdate(DownloadProgress(episodes[1].globalKey, FAILED))
+
+        store.perform(held, DownloadRowAction.RETRY_ALL)
+        runCurrent()
+
+        assertEquals(DownloadFeedback(T.downloads.serverUnreachableCount(n = 2), isError = true), store.state.value.message)
+    }
+
+    @Test
+    fun cancelFromAMenuOpenedBeforeTheDownloadFinishedLeavesItDownloaded() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Movie")
+        h.seed(downloads = mapOf(movie.globalKey to DownloadProgress(movie.globalKey, DOWNLOADING)), metadata = mapOf(movie.globalKey to movie))
+        val store = store(h)
+        val held = store.state.value.tree.single().node
+        h.controller.onProgressUpdate(DownloadProgress(movie.globalKey, COMPLETED, progress = 100))
+
+        store.perform(held, DownloadRowAction.CANCEL)
+        runCurrent()
+        h.idle()
+
+        assertEquals(COMPLETED, h.controller.downloads[movie.globalKey]?.status)
+        assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
     }
 
     @Test

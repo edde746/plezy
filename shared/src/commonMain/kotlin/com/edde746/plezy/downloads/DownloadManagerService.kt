@@ -318,7 +318,8 @@ class DownloadManagerService internal constructor(
     /**
      * Recovers what the last process left: missing queue rows, artwork keys holding a token, downloader records aimed
      * at a storage location the app has left, killed tasks, tasks the rows no longer match, storage grants nothing
-     * holds, stored paths of older releases, and downloads stuck downloading with no task.
+     * holds, stored paths of older releases, finished downloads whose files are gone, and downloads stuck downloading
+     * with no task.
      */
     suspend fun recoverInterruptedDownloads() {
         try {
@@ -366,6 +367,7 @@ class DownloadManagerService internal constructor(
             reconcileNativeDownloadTasks()
             reconcileSafGrantOwnership()
             normalizeStoredPaths()
+            failDownloadsWithoutFiles()
 
             CrashCapture.breadcrumb(Breadcrumb(BREADCRUMBS, "Scanning for orphaned downloads"))
             for (item in database.getAllDownloads()) {
@@ -455,6 +457,23 @@ class DownloadManagerService internal constructor(
         }
         if (fixed > 0) Log.i(TAG) { "Normalized $fixed corrupted download path(s)" }
         settings.set(AppSettings.downloadPathsNormalizedVersion, 2)
+    }
+
+    /**
+     * Finished downloads whose files are gone from the app's own storage fail and say so, a retry fetching what is
+     * missing: a phone restored from a backup has the rows but never the files, which backups leave out. A folder the
+     * user chose is not looked at (its drive may be away), nor a document.
+     */
+    private suspend fun failDownloadsWithoutFiles() {
+        for (row in database.getAllDownloads()) {
+            if (row.downloadStatus != COMPLETED) continue
+            val stored = partPathsOf(row)
+            val left = stored.map { path -> path?.takeIf { LocalPath.isAbsolute(it) || storage.isSafUri(it) || files.exists(storage.ensureAbsolutePath(it)) } }
+            if (left == stored) continue
+            Log.w(TAG) { "Files of ${row.global_key} are gone" }
+            database.updateDownloadParts(row.global_key, left)
+            transitionStatus(row.global_key, FAILED, errorMessage = T.downloads.errorFileGone)
+        }
     }
 
     private suspend fun relocationCheck(): (DownloadTask) -> Boolean {
@@ -2021,7 +2040,10 @@ class DownloadManagerService internal constructor(
 
     // User actions
 
-    /** Pauses a downloading or queued download; a task the downloader can't pause is cancelled and re-fetched on resume. */
+    /**
+     * Pauses a downloading or queued download; a task the downloader can't pause is cancelled and re-fetched on resume,
+     * unless it finished as the pause came: the download then completes.
+     */
     suspend fun pauseDownload(globalKey: String) {
         // Marked first, so a task the downloader promotes meanwhile is cancelled.
         pausingKeys += globalKey
@@ -2033,7 +2055,10 @@ class DownloadManagerService internal constructor(
             val downloader = downloader
             if (taskId != null && downloader != null) {
                 val task = downloader.taskForId(taskId)
-                if (task == null || !downloader.pause(task)) downloader.cancelTasksWithIds(listOf(taskId))
+                if (task == null || !downloader.pause(task)) {
+                    if (completedRecord(taskId) != null) return
+                    downloader.cancelTasksWithIds(listOf(taskId))
+                }
             } else if (taskId != null) {
                 database.updateBgTaskId(globalKey, null)
             }
@@ -2115,13 +2140,17 @@ class DownloadManagerService internal constructor(
         }
     }
 
+    /** The record of task [taskId] once it completed, its report handled or still on its way; else null. */
+    private suspend fun completedRecord(taskId: String): TaskRecord? =
+        downloader?.allRecords()?.firstOrNull { it.task.taskId == taskId && it.status == TaskStatus.COMPLETE }
+
     /**
      * Deletes the file task [taskId] completed when the row doesn't store it: the completion was still on its way. A
      * file that stays fails the cancellation with the task attached again, so another try finds it.
      */
     private suspend fun discardUnrecordedFile(globalKey: String, taskId: String) {
         val downloader = downloader ?: return
-        val record = downloader.allRecords().firstOrNull { it.task.taskId == taskId && it.status == TaskStatus.COMPLETE } ?: return
+        val record = completedRecord(taskId) ?: return
         val file = downloader.filePath(record.task).ifEmpty { return }
         val stored = database.getDownloadedMedia(globalKey)?.storedPartPaths.orEmpty()
         if (stored.any { it == file || storage.writtenPath(it) == file }) return

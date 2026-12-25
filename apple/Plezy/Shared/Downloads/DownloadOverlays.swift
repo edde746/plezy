@@ -29,6 +29,9 @@ extension View {
 private struct DownloadOverlays: ViewModifier {
     @State private var dialog: StoreObserver<DownloadDialog?>?
     @State private var deletion: StoreObserver<DeletionDialog?>?
+    /// The form is on screen, its closing included. What the dialogs ask next waits for that: a menu or an alert brought
+    /// up over the closing sheet goes with it, which would cancel the download.
+    @State private var formUp = false
     private let dialogs: DownloadDialogs?
     private let presenting: Bool
 
@@ -43,9 +46,15 @@ private struct DownloadOverlays: ViewModifier {
         let open = presenting ? dialog?.state.map { onEnum(of: $0) } : nil
         let deleting = presenting ? deletion?.state : nil
         let cancel: () -> Void = { dialogs?.cancel() }
-        let options: DownloadDialogOptions? = if case .options(let options) = open, options.toggle == nil { options } else { nil }
-        let confirm: DownloadDialogConfirm? = if case .confirm(let confirm) = open, confirm.`switch` == nil { confirm } else { nil }
-        let form = presenting && options == nil && confirm == nil ? dialog?.state.map(FormDialog.init) : nil
+        let asForm = switch open {
+        case .options(let options): options.toggle != nil
+        case .confirm(let confirm): confirm.`switch` != nil
+        case .count: true
+        case nil: false
+        }
+        let options: DownloadDialogOptions? = if case .options(let options) = open, !asForm, !formUp { options } else { nil }
+        let confirm: DownloadDialogConfirm? = if case .confirm(let confirm) = open, !asForm, !formUp { confirm } else { nil }
+        let form = asForm ? dialog?.state.map(FormDialog.init) : nil
         content
             .entriesDialog(
                 options?.title,
@@ -71,7 +80,11 @@ private struct DownloadOverlays: ViewModifier {
                 onCancel: cancel
             )
             .appSheet(item: form, onDismiss: cancel) { form in
-                if let dialogs { DownloadDialogForm(dialog: form.dialog, dialogs: dialogs) }
+                if let dialogs {
+                    DownloadDialogForm(dialog: form.dialog, dialogs: dialogs)
+                        .onAppear { formUp = true }
+                        .onDisappear { formUp = false }
+                }
             }
             .progressSheet(deleting?.label, isPresented: deleting != nil, id: "downloads.deleting", cancel: nil) {
                 if let deleting { DeletionProgress(deletion: deleting) }
