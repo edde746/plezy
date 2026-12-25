@@ -1,10 +1,12 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.input.PlayerMenu
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.strings.Locales
 import com.edde746.plezy.strings.T
@@ -191,6 +193,31 @@ class UpNextTest {
         assertEquals(upNext(progress = null), state.prompt)
         dispatch(state.prompt!!.command)
         assertEquals(1, session.nextEpisodes, "pressed, the plain button plays the next episode")
+    }
+
+    /**
+     * Another quality, version or audio track of the server's, or the next part, loads the same item anew: stopped, up
+     * next stays stopped, whether the item comes before or after the file goes. Another item counts down.
+     */
+    @Test
+    fun aReloadOfTheItemKeepsTheCountdownStopped() = playerTest {
+        sessionInfo { it.copy(item = testMediaItem("e1", MediaKind.EPISODE, "srv"), nextEpisode = next) }
+        playing(position = 590.0, duration = 600.0)
+        input(InputEvent.PointerMove)
+        assertNull(state.prompt?.progress)
+        engineState { it.copy(loaded = false) }
+        playing(position = 590.0, duration = 600.0)
+        assertEquals(upNext(progress = null), state.prompt)
+
+        engineState { it.copy(loaded = false) }
+        sessionInfo { it.copy(item = testMediaItem("e2", MediaKind.EPISODE, "srv")) }
+        playing(position = 590.0, duration = 600.0)
+        assertNotNull(state.prompt?.progress, "another item, named after the old file went")
+        input(InputEvent.PointerMove)
+        sessionInfo { it.copy(item = testMediaItem("e3", MediaKind.EPISODE, "srv")) }
+        engineState { it.copy(loaded = false) }
+        playing(position = 590.0, duration = 600.0)
+        assertNotNull(state.prompt?.progress, "another item, named before the old file went")
     }
 
     @Test

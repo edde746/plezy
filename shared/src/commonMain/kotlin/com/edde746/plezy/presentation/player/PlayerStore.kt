@@ -297,6 +297,12 @@ class PlayerStore internal constructor(
     private var wasPaused = false
     /** The subtitle track the subtitle shortcut hid ([toggleSubtitles]), while hidden. */
     private var hiddenSubtitle: Long? = null
+
+    /** The item loads anew with its subtitles hidden: the one its new file shows is hidden too. */
+    private var hideNextSubtitle = false
+
+    /** The item the prompts and the hidden subtitles are of ([startItem]). */
+    private var startedItem: String? = null
     /** The keys' settings ([PlayerChoices]). */
     private var seekSeconds = 10.0
     private var longSeekSeconds = 30.0
@@ -2142,6 +2148,7 @@ class PlayerStore internal constructor(
                 if (menu == PlayerMenu.AUDIO) menu = null
             }
             TrackKind.SUBTITLE -> {
+                hideNextSubtitle = false
                 subtitleTrack.request(TrackChoice(id))
                 if (menu == PlayerMenu.SUBTITLES) menu = null
             }
@@ -2195,6 +2202,14 @@ class PlayerStore internal constructor(
         selectTrack(TrackKind.SUBTITLE, ids[(ids.indexOf(current) + 1) % ids.size], announce = true)
     }
 
+    private fun hideSubtitle(id: Long) {
+        hiddenSubtitle = id
+        hideNextSubtitle = false
+        session.onSubtitlesHidden(true)
+        subtitleTrack.request(TrackChoice(null))
+        engine.selectTrack(TrackKind.SUBTITLE, null)
+    }
+
     /**
      * The subtitle shortcut: hides the subtitles shown, keeping their track for the next press, which shows them
      * again; without subtitles it does nothing. Not remembered as a choice of track. Subtitles the server burns into
@@ -2207,10 +2222,7 @@ class PlayerStore internal constructor(
             shown == null && hidden == null && info.transcoding && info.sourceSubtitles.any { it.selected } ->
                 showOsd(T.messages.burnedSubtitlesUseMenu)
             shown != null -> {
-                hiddenSubtitle = shown
-                session.onSubtitlesHidden(true)
-                subtitleTrack.request(TrackChoice(null))
-                engine.selectTrack(TrackKind.SUBTITLE, null)
+                hideSubtitle(shown)
                 if (menu == null) showOsd(T.player.osd.subtitlesOff)
             }
             hidden != null && engineState.tracks.any { it.kind == TrackKind.SUBTITLE && it.id == hidden } -> {
@@ -2981,7 +2993,8 @@ class PlayerStore internal constructor(
             }
         }
         // A new file: nothing about the old one carries over, not even a track choice still on its way (the new file's
-        // ids are other tracks). A live rewind's reopen is the same file, its window kept.
+        // ids are other tracks), but what the viewer chose for the item while the same one loads anew ([startItem]). A
+        // live rewind's reopen is the same file, its window kept.
         if (old.loaded && !new.loaded && rewindWindow() == null) {
             scrubber.end()
             scan.stop()
@@ -2991,14 +3004,15 @@ class PlayerStore internal constructor(
             subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
+            if (hiddenSubtitle != null) hideNextSubtitle = true
             hiddenSubtitle = null
             secondSubtitleTrack.clear()
             roomSpeed = null
-            skip.reset()
-            upNext.reset()
-            nextRetries = 0
+            startItem()
             dismissSkipBadge()
         }
+        if (!old.loaded && new.loaded) startItem()
+        if (hideNextSubtitle && new.loaded) new.selection(TrackKind.SUBTITLE).id?.let(::hideSubtitle)
         if (!old.eof && new.eof && scrubber.active) endedInScrub = true
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
@@ -3006,6 +3020,21 @@ class PlayerStore internal constructor(
             upNext.finish()
             pauseForSleep()
         }
+    }
+
+    /**
+     * The file going or the one loaded is the session's item now: another one than before starts afresh. The same one
+     * again (another quality or version, the next of its files) keeps the prompts the viewer stopped and the subtitles
+     * hidden. The session names a new item around the time its file loads, before or after the old one goes.
+     */
+    private fun startItem() {
+        val item = session.info.value.item?.globalKey
+        if (item != null && item == startedItem) return
+        startedItem = item
+        hideNextSubtitle = false
+        skip.reset()
+        upNext.reset()
+        nextRetries = 0
     }
 
     private fun onSessionInfo(new: SessionInfo) = update {

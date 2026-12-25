@@ -1,9 +1,11 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.input.InputEvent
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
 import com.edde746.plezy.input.PlayerCommand
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.playback.session.SessionChoice
 import com.edde746.plezy.playback.session.SessionNotice
@@ -351,6 +353,23 @@ class FeedbackTest {
         dispatch(PlayerCommand.ToggleSubtitles)
         assertEquals("Subtitles are burned into this stream. Change them from the subtitle menu.", state.osd)
         assertTrue(engine.selections.isEmpty())
+    }
+
+    /** Another quality or part loads the same item anew, with its subtitle shown: hidden, it stays hidden. */
+    @Test
+    fun aReloadOfTheItemKeepsItsSubtitlesHidden() = playerTest {
+        val english = Track(3, TrackKind.SUBTITLE, "English", "en", "subrip", selected = true, external = false)
+        sessionInfo { it.copy(item = testMediaItem("e1", MediaKind.EPISODE, "srv")) }
+        playing()
+        engineState { it.copy(tracks = listOf(english)) }
+        dispatch(PlayerCommand.ToggleSubtitles)
+        engineState { it.copy(loaded = false, tracks = emptyList()) }
+        playing()
+        engineState { it.copy(tracks = listOf(english.copy(id = 4))) }
+        assertTrue(state.subtitlesHidden)
+        assertEquals(listOf<Pair<TrackKind, Long?>>(TrackKind.SUBTITLE to null, TrackKind.SUBTITLE to null), engine.selections)
+        dispatch(PlayerCommand.ToggleSubtitles)
+        assertEquals<Pair<TrackKind, Long?>>(TrackKind.SUBTITLE to 4L, engine.selections.last())
     }
 
     @Test
