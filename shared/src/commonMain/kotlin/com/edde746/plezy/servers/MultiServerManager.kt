@@ -306,7 +306,7 @@ class MultiServerManager(
     /**
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
      * profile's Home user, or the account itself). A Plex client that is online or refused moves to the new
-     * token and scope in place; any other server gets a new client on the first of its endpoints to answer. A connect
+     * token and scope in place; any other server is connected on the first of its endpoints to answer. A connect
      * still running after [PER_SERVER_CONNECT] no longer holds the bind up: its server counts as offline and comes
      * online by itself once it answers. One status snapshot follows the bind, another each such connect. A bind
      * superseded by a newer one for the same account, or by a disconnect, commits nothing and returns empty.
@@ -395,21 +395,38 @@ class MultiServerManager(
         }
     }
 
-    /** Gives [server], registered under [clientIdentifier] and [profileScope], a new client; whether it got one. */
+    /**
+     * Puts [server], registered under [clientIdentifier] and [profileScope], on the first of its endpoints that answers.
+     * A registered client whose token and profile scope still apply is kept and pointed there: playback reports, scrobbles
+     * and downloads hold that instance, and closing it would fail their later requests. Any other client is replaced by a
+     * new one. False, with nothing changed, once the server is no longer registered so.
+     */
+    private suspend fun connectClient(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId): Boolean {
+        val serverId = server.serverId
+        val existing = clients[serverId] as? PlexServerClient
+        if (existing != null && existing.cacheServerId == profileScope.value && existing.token == server.accessToken) {
+            return reconnectClient(server, existing, clientIdentifier, profileScope)
+        }
+        val client = createClientForServer(server, clientIdentifier, profileScope)
+        if (!isRegisteredAs(server, clientIdentifier, profileScope)) {
+            closeLater(client)
+            return false
+        }
+        clients[serverId]?.let { closeLater(it) }
+        setClient(serverId, client)
+        syncRelayEscape(serverId)
+        return true
+    }
+
+    /** [connectClient] for a bind: whether [server] is online after it. */
     private suspend fun connectPlexServer(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId): Boolean {
         val serverId = server.serverId
         val existing = clients[serverId]
         try {
-            val client = createClientForServer(server, clientIdentifier, profileScope)
-            if (!isRegisteredAs(server, clientIdentifier, profileScope)) {
-                closeLater(client)
-                return false
-            }
-            clients[serverId]?.let { closeLater(it) }
-            setClient(serverId, client)
+            if (!connectClient(server, clientIdentifier, profileScope)) return false
+            stopReChecks(serverId)
             serverStatus[serverId] = true
             refused.remove(serverId)
-            syncRelayEscape(serverId)
             return true
         } catch (e: CancellationException) {
             throw e
@@ -1015,11 +1032,7 @@ class MultiServerManager(
 
     // Reconnects.
 
-    /**
-     * Brings offline [server] back. A registered client whose token and profile scope still apply is kept and pointed
-     * at the endpoint that answers: playback reports, scrobbles and downloads hold that instance, and closing it would
-     * fail their later requests. Any other client is replaced by a new one.
-     */
+    /** Brings offline [server] back ([connectClient]). */
     private suspend fun reconnectServer(serverId: ServerId, server: PlexServerEntry) {
         val clientIdentifier = clientIdByServer[serverId] ?: run {
             Log.w(TAG) { "Cannot reconnect ${server.name}: no client identifier" }
@@ -1031,22 +1044,9 @@ class MultiServerManager(
         }
         try {
             Log.d(TAG) { "Reconnecting ${server.name}" }
-            val existing = clients[serverId] as? PlexServerClient
-            if (existing != null && existing.cacheServerId == profileScope.value && existing.token == server.accessToken) {
-                if (!reconnectClient(server, existing, clientIdentifier, profileScope)) {
-                    Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
-                    return
-                }
-            } else {
-                val client = createClientForServer(server, clientIdentifier, profileScope)
-                if (!isRegisteredAs(server, clientIdentifier, profileScope)) {
-                    closeLater(client)
-                    Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
-                    return
-                }
-                clients[serverId]?.let { closeLater(it) }
-                setClient(serverId, client)
-                syncRelayEscape(serverId)
+            if (!connectClient(server, clientIdentifier, profileScope)) {
+                Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
+                return
             }
             updateServerStatus(serverId, online = true)
             Log.i(TAG) { "Reconnected ${server.name}" }

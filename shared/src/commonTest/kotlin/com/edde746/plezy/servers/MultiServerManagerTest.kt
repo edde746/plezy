@@ -1470,6 +1470,24 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aBindKeepsAnOfflineClientWhoseTokenAndScopeStillApply() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("server-1")
+        val account = FakePlexAccount("account", listOf(plexServer("server-1")))
+        m.refreshTokensForProfile(account, "profile-a")
+        val client = h.plex.clients.getValue(id)
+        m.updateServerStatus(id, false)
+
+        assertEquals(setOf(id), m.refreshTokensForProfile(account, "profile-a"))
+        runCurrent()
+
+        assertSame(client, m.client(id), "a playback's reports still go through it")
+        assertEquals(0, client.closed)
+        assertTrue(m.isServerOnline(id))
+    }
+
+    @Test
     fun aReconnectReplacesAClientWhoseTokenChanged() = runTest {
         val h = ManagerHarness(this)
         val m = h.manager
