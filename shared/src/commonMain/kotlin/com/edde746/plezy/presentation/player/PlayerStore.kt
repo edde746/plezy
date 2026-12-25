@@ -2449,9 +2449,13 @@ class PlayerStore internal constructor(
         }
     }
 
-    /** [PlayerUiState.keepAwake]: playing, or on the way to it, unpaused and in sight. */
+    /**
+     * [PlayerUiState.keepAwake]: playing, or on the way to it, unpaused and in sight. While another video resolves the
+     * engine is still paused at the end of the last: the new one's own start counts.
+     */
     private fun keepAwake(status: PlaybackStatus, paused: Boolean): Boolean =
-        !released && !paused && (visible || pictureInPicture) && (status == PlaybackStatus.PLAYING || status.isLoading)
+        !released && (!paused || info.resolving && session.opensPlaying()) && (visible || pictureInPicture) &&
+            (status == PlaybackStatus.PLAYING || status.isLoading)
 
     private fun controlsVisible(): Boolean = lock == null && chrome.visible
 
