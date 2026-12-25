@@ -8,12 +8,14 @@ internal object JellyfinLiveTvRoutes {
     /** Live TV is available when this answers a `TotalRecordCount` above 0. */
     fun availability(userId: String) = JellyfinRoute("/LiveTv/Channels", listOf("limit" to "1", "userId" to userId))
 
-    fun channels(userId: String) = JellyfinRoute(
+    /** Every channel, or the user's favourites alone. */
+    fun channels(userId: String, favorites: Boolean = false) = JellyfinRoute(
         "/LiveTv/Channels",
         listOf(
             "userId" to userId,
             "enableImages" to "true",
             "enableUserData" to "true",
+            "isFavorite" to "true".takeIf { favorites },
             "sortBy" to "SortName",
             "sortOrder" to "Ascending",
         ),

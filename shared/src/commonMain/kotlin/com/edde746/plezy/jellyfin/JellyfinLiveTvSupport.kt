@@ -14,6 +14,7 @@ import com.edde746.plezy.livetv.LiveTvPlaybackSession
 import com.edde746.plezy.livetv.LiveTvProgram
 import com.edde746.plezy.livetv.LiveTvSupport
 import com.edde746.plezy.livetv.LiveTvWhatsOn
+import com.edde746.plezy.livetv.favoriteChannelOf
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.net.UriComponent
 import com.edde746.plezy.servers.OperationTimeoutException
@@ -45,8 +46,9 @@ internal data class LiveStreamResolution(
  * Live TV on a MediaBrowser server, Jellyfin or Emby: one flat channel list, a guide, recordings through the timer
  * adapter ([JellyfinLiveTvDvr]), favourites flagged on the server and ordered locally, and tuning by `PlaybackInfo`.
  *
- * Favourites live in the local store per connection (`{machineId}/{userId}`), which keeps the order and the display
- * fields; the server's per-user `IsFavorite` flag mirrors them on every write. [scope] runs what outlives a call: a
+ * Favourites are the channels the server flags for the user (`IsFavorite`), so one starred in another app or on another
+ * device is one here. The local store per connection (`{machineId}/{userId}`) keeps their order and display fields, and
+ * the set as last read or written. [scope] runs what outlives a call: a
  * late tune's release and stream closes nobody waits for.
  */
 internal class JellyfinLiveTvSupport(
@@ -125,8 +127,28 @@ internal class JellyfinLiveTvSupport(
 
     override val favoritePersistenceMode: FavoriteChannelPersistenceMode get() = FavoriteChannelPersistenceMode.SERVER_SLICE
 
-    /** The local list. */
-    override suspend fun fetchFavoriteChannels(): List<FavoriteChannel> = core.onRequests { readFavorites(core.connection.id) }
+    /**
+     * The channels the server flags, in the local list's order, new ones after them; the local list alone when the
+     * server doesn't answer. What the server says is stored, for [setFavoriteChannels] to compare with.
+     */
+    override suspend fun fetchFavoriteChannels(): List<FavoriteChannel> = core.onRequests {
+        val connectionId = core.connection.id
+        val local = readFavorites(connectionId)
+        val flagged = try {
+            val route = JellyfinLiveTvRoutes.channels(core.userId, favorites = true)
+            core.itemsArray(core.get(route.path, route.query).throwIfError().data).map(::channelFromJson)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "Failed to read the $productName favorite channels" }
+            return@onRequests local
+        }
+        val source = buildFavoriteChannelSource()
+        val added = flagged.associateByTo(LinkedHashMap()) { it.key }
+        val favorites = local.filter { added.remove(it.id) != null } + added.values.map { favoriteChannelOf(it, source) }
+        if (favorites != local) writeFavorites(connectionId, favorites)
+        favorites
+    }
 
     /**
      * Flags additions and unflags removals on the server, then stores the confirmed projection: the requested order
