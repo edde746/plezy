@@ -1564,8 +1564,8 @@
       "adaptation": "改编",
       "other": "相关"
     },
-    "broadcast": "每周${day} ${time}播出",
-    "broadcastWithZone": "每周${day} ${time} ${timezone}播出",
+    "broadcast": "每${day} ${time}播出",
+    "broadcastWithZone": "每${day} ${time} ${timezone}播出",
     "detail": {
       "originalTitle": "原名",
       "alsoKnownAs": "又名",

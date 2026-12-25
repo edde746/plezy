@@ -1609,8 +1609,8 @@
       "adaptation": "Адаптация",
       "other": "Связано"
     },
-    "broadcast": "Выходит ${day} в ${time}",
-    "broadcastWithZone": "Выходит ${day} в ${time} ${timezone}",
+    "broadcast": "Выходит: ${day}, ${time}",
+    "broadcastWithZone": "Выходит: ${day}, ${time} ${timezone}",
     "detail": {
       "originalTitle": "Оригинальное название",
       "alsoKnownAs": "Также известен как",

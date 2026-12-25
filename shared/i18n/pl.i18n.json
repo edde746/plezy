@@ -1609,8 +1609,8 @@
       "adaptation": "Adaptacja",
       "other": "Powiązane"
     },
-    "broadcast": "Emisja ${day} o ${time}",
-    "broadcastWithZone": "Emisja ${day} o ${time} ${timezone}",
+    "broadcast": "Emisja: ${day}, ${time}",
+    "broadcastWithZone": "Emisja: ${day}, ${time} ${timezone}",
     "detail": {
       "originalTitle": "Tytuł oryginalny",
       "alsoKnownAs": "Znany również jako",
