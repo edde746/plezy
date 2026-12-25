@@ -691,6 +691,8 @@ class DownloadManagerService internal constructor(
             Log.d(TAG) { "Skipping resumeQueuedDownloads: offline" }
             return
         }
+        // The failures were the server's before it connected.
+        consecutiveQueueFailures = 0
         scope.launch { repairPendingSupplementaryDownloads() }
         scope.launch { repairMissingArtworkForDownloads() }
         scope.launch {

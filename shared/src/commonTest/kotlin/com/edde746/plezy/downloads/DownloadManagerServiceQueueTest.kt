@@ -556,6 +556,24 @@ class DownloadManagerServiceQueueTest {
     }
 
     @Test
+    fun `a server that connects gives the queue a fresh start after its failures`() = runTest {
+        fixture()
+        val keys = (1..4).map { "srv:movie-$it" }
+        keys.forEach { seedQueued(it) }
+        val client = backend { denied() }
+        val manager = harness.manager({ _, _ -> client }, FakeNativeDownloader())
+        manager.resumeQueuedDownloads(client)
+        harness.idle()
+        assertEquals(1, queueRows().size, "three failures in a row stop the queue")
+
+        manager.resumeQueuedDownloads(client)
+        harness.idle()
+
+        assertTrue(queueRows().isEmpty())
+        assertEquals(List(4) { FAILED.code }, keys.map { row(it)?.status })
+    }
+
+    @Test
     fun `a resume landing mid drain replays the pass for a server that connected during it`() = runTest {
         fixture()
         // The 'late' server is offline when the drain starts and connects mid-drain.
