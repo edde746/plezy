@@ -20,7 +20,9 @@ CREATE TABLE offline_watch_progress (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     sync_attempts INTEGER NOT NULL DEFAULT 0,
-    last_error TEXT
+    last_error TEXT,
+    -- The trackers followed the playback themselves: a replay tells them nothing.
+    trackers_told INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0
 );
 
 CREATE INDEX idx_offline_watch_progress_server ON offline_watch_progress(server_id);
@@ -33,8 +35,8 @@ INSERT INTO offline_watch_progress VALUES ?;
 insertAction:
 INSERT INTO offline_watch_progress(
     profile_id, server_id, client_scope_id, rating_key, global_key, action_type, view_offset, duration,
-    should_mark_watched, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    should_mark_watched, created_at, updated_at, trackers_told
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 lastInsertId:
 SELECT last_insert_rowid();
@@ -62,7 +64,7 @@ ORDER BY id;
 -- A merge is a new revision: its retry history went with the revision that failed.
 updateProgress:
 UPDATE offline_watch_progress
-SET view_offset = ?, duration = ?, should_mark_watched = ?, updated_at = ?, sync_attempts = 0, last_error = NULL
+SET view_offset = ?, duration = ?, should_mark_watched = ?, trackers_told = ?, updated_at = ?, sync_attempts = 0, last_error = NULL
 WHERE id = ?;
 
 recordSyncAttempt:

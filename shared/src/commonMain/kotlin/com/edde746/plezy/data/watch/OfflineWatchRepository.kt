@@ -14,16 +14,17 @@ import com.edde746.plezy.servers.OfflineWatchRevision
  * Watch progress and watched/unwatched marks made offline, per profile, server and client scope, replayed to their
  * servers oldest first ([pendingActions]).
  *
- * Per item (global key), profile and client scope there is at most one progress action, merged on every update
- * ([upsertProgress]); a manual mark replaces every action of the item there ([insertMark]). Replay snapshots a row's
- * revision ([OfflineWatchRevision.revision], its `updatedAt`) and settles it only while the row still has that revision
- * ([deleteIfUnchanged], [recordFailedAttemptIfUnchanged]), so an update made during replay is never lost.
+ * Per item (global key), profile and client scope there is one progress action for each playback that finished, and at
+ * most one for a position after them, merged on every update ([upsertProgress]); a manual mark replaces every action of
+ * the item there ([insertMark]). Replay snapshots a row's revision ([OfflineWatchRevision.revision], its `updatedAt`)
+ * and settles it only while the row still has that revision ([deleteIfUnchanged], [recordFailedAttemptIfUnchanged]), so
+ * an update made during replay is never lost.
  */
 class OfflineWatchRepository internal constructor(private val db: Db) : OfflineWatchQueue {
     /**
-     * Queues playback progress of the item, merged into the progress action already queued for it in the same profile
-     * and client scope. [shouldMarkWatched]: the caller's decision that the server counts [viewOffsetMs] as watched
-     * ([com.edde746.plezy.model.WatchedRule]).
+     * Queues playback progress of the item, merged into the position already queued for it in the same profile and
+     * client scope; a finished playback queued there stays as it is. [shouldMarkWatched]: the caller's decision that
+     * the server counts [viewOffsetMs] as watched ([com.edde746.plezy.model.WatchedRule]).
      *
      * A merge keeps the row and moves its revision past the previous one even within one clock millisecond; its retry
      * history goes, being the failed revision's.
@@ -36,20 +37,29 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
         viewOffsetMs: Long,
         durationMs: Long?,
         shouldMarkWatched: Boolean,
+        trackersTold: Boolean,
     ): OfflineWatchRevision {
         val globalKey = buildGlobalKey(serverId, itemId)
         return db.write {
             val now = now()
-            val existing = itemActions(globalKey, profileId, clientScopeId).filter { it.action_type == OfflineWatchActionType.PROGRESS.id }
+            val existing = positions(globalKey, profileId, clientScopeId)
             val keep = existing.firstOrNull()
             if (keep != null) {
                 val revision = maxOf(now, keep.updated_at + 1)
-                q.offlineWatchQueries.updateProgress(viewOffsetMs, durationMs, shouldMarkWatched, revision, keep.id)
+                q.offlineWatchQueries.updateProgress(viewOffsetMs, durationMs, shouldMarkWatched, trackersTold, revision, keep.id)
                 val duplicates = existing.drop(1).map { it.id }
                 if (duplicates.isNotEmpty()) q.offlineWatchQueries.deleteByIds(duplicates)
                 return@write OfflineWatchRevision(keep.id, revision)
             }
-            insert(profileId, serverId, clientScopeId, itemId, globalKey, OfflineWatchActionType.PROGRESS, viewOffsetMs, durationMs, shouldMarkWatched, now)
+            insert(profileId, serverId, clientScopeId, itemId, globalKey, OfflineWatchActionType.PROGRESS, viewOffsetMs, durationMs, shouldMarkWatched, now, trackersTold)
+        }
+    }
+
+    /** Drops the item's queued position in the profile and client scope; its finished playbacks and marks stay. */
+    override suspend fun deletePosition(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String) {
+        db.write {
+            val stale = positions(buildGlobalKey(serverId, itemId), profileId, clientScopeId).map { it.id }
+            if (stale.isNotEmpty()) q.offlineWatchQueries.deleteByIds(stale)
         }
     }
 
@@ -177,6 +187,10 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
     private fun Tx.itemActions(globalKey: String, profileId: String?, clientScopeId: String?): List<Offline_watch_progress> =
         q.offlineWatchQueries.selectForItem(globalKey, profileId, clientScopeId).executeAsList()
 
+    /** Those of [itemActions] that are a position short of watched: one, but for what an earlier release left. */
+    private fun Tx.positions(globalKey: String, profileId: String?, clientScopeId: String?): List<Offline_watch_progress> =
+        itemActions(globalKey, profileId, clientScopeId).filter { it.action_type == OfflineWatchActionType.PROGRESS.id && !it.should_mark_watched }
+
     private fun Tx.insert(
         profileId: String?,
         serverId: ServerId,
@@ -188,9 +202,10 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
         durationMs: Long?,
         shouldMarkWatched: Boolean,
         now: Long,
+        trackersTold: Boolean = false,
     ): OfflineWatchRevision {
         q.offlineWatchQueries.insertAction(
-            profileId, serverId.value, clientScopeId, itemId, globalKey, type.id, viewOffsetMs, durationMs, shouldMarkWatched, now, now,
+            profileId, serverId.value, clientScopeId, itemId, globalKey, type.id, viewOffsetMs, durationMs, shouldMarkWatched, now, now, trackersTold,
         )
         return OfflineWatchRevision(q.offlineWatchQueries.lastInsertId().executeAsOne(), now)
     }
@@ -213,4 +228,5 @@ private fun Offline_watch_progress.toModel() = OfflineWatchAction(
     updatedAt = updated_at,
     syncAttempts = sync_attempts.toInt(),
     lastError = last_error,
+    trackersTold = trackers_told,
 )

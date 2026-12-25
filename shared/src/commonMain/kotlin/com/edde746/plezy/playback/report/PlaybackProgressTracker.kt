@@ -27,6 +27,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * What the tracker reads from the player at each report. [isActive]: playing and not at the end. [tracks] (a null or
@@ -42,10 +44,18 @@ data class PlayerProgress(
 
 /**
  * Where progress waits for the next sync when no server takes it: the offline watch queue
- * ([com.edde746.plezy.servers.OfflineWatchSyncService.queueProgressUpdate]). Offsets and durations in milliseconds.
+ * ([com.edde746.plezy.servers.OfflineWatchSyncService.queueProgressUpdate], which has the parameters). Offsets and
+ * durations in milliseconds. True when the item counts as watched there.
  */
 fun interface OfflineProgressQueue {
-    suspend fun queueProgress(serverId: ServerId, itemId: String, viewOffsetMs: Long, durationMs: Long?)
+    suspend fun queueProgress(
+        serverId: ServerId,
+        itemId: String,
+        viewOffsetMs: Long,
+        durationMs: Long?,
+        watchRecorded: Boolean,
+        trackersTold: Boolean,
+    ): Boolean
 }
 
 /** The play methods a report names. */
@@ -66,8 +76,9 @@ object PlayMethod {
  * - Online reports go through one [PlaybackReportSession]. After a failed playing or paused report it skips
  *   `min(2^(n-1), 6)` ticks for n failures in a row; any success resets that. While [queueOnOnlineFailure] says so (a
  *   download played online; a stream whose server went offline) a failed report also queues the position offline.
- *   Offline ([isOffline]) every report is queued.
- * - The first report its server counts as watched ([MediaBackend.watchedRule], read once; offline 90 %) marks the item
+ *   Offline ([isOffline]) every report is queued, in order, up to the stopped one. The queue hears whether this
+ *   playback's watch is recorded already, so it counts once.
+ * - The first report its server counts as watched ([MediaBackend.watchedRule], read once) marks the item
  *   watched locally, once. The server's mark is settled without counting the watch twice: a backend that marks on the
  *   stopped report ([MediaBackend.marksWatchedOnPlaybackStopped]) gets none; one that saw a delivered report its rule
  *   doesn't count and then one it does marked it itself; otherwise [MediaBackend.markWatched] runs when the session
@@ -170,6 +181,12 @@ class PlaybackProgressTracker(
     private var pendingSettle: Job? = null
     private var serverMarkSettled = false
     private var scrobbledHookRan = false
+
+    /** This playback's watch is in the offline queue, or its server took it. */
+    private var watchRecorded = false
+
+    /** Held while a position is queued: they are queued in the order they were reported. */
+    private val queueing = Mutex()
 
     /** Whether each delivered playing/paused snapshot made the server keep its position; keyed by identity. */
     private val deliveredAcknowledgements = HashMap<PlaybackReportSnapshot, Boolean>()
@@ -278,21 +295,25 @@ class PlaybackProgressTracker(
             attemptedDuration = duration
 
             if (duration.inWholeMilliseconds == 0L) return
-            val rule = resolveRule()
 
             if (isOffline) {
                 // No server session to end offline, and a run that showed nothing has no progress to queue.
                 if (!canCommitStoppedProgress) return
-                sendOfflineProgress(position, duration)
-                notifyProgressIfNeeded(rule, position, duration, force = state == PlaybackReportState.STOPPED, serverAcknowledged = false)
-            } else if (state == PlaybackReportState.STOPPED) {
+                // Its stop said where the playback ended: the pause that follows it as the next video opens doesn't.
+                if (state != PlaybackReportState.STOPPED && stoppedProgress != null) return
+                val watched = sendOfflineProgress(position, duration)
+                notifyProgressIfNeeded(watched, position, duration, force = state == PlaybackReportState.STOPPED, serverAcknowledged = false)
+                return
+            }
+            val rule = resolveRule()
+            if (state == PlaybackReportState.STOPPED) {
                 val accepted = sendOnlineProgress(rule, state, position, duration, after, allowScrobble = canCommitStoppedProgress, left = playback)
                 // The explicit mark is decided at session end: it rides the stop, so a caller that awaits the stop
                 // before teardown doesn't drop it.
                 pendingSettle?.join()
                 resetBackoff()
                 if (accepted && canCommitStoppedProgress) {
-                    notifyProgressIfNeeded(rule, position, duration, force = true, serverAcknowledged = stoppedProgressServerAcknowledged)
+                    notifyProgressIfNeeded(rule.isWatched(position, duration), position, duration, force = true, serverAcknowledged = stoppedProgressServerAcknowledged)
                 }
             } else {
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -476,9 +497,11 @@ class PlaybackProgressTracker(
         }
     }
 
-    private suspend fun resolveRule(): WatchedRule = rule ?: (backend?.watchedRule(item.id) ?: OFFLINE_RULE).also { rule = it }
+    private suspend fun resolveRule(): WatchedRule = rule ?: checkNotNull(backend).watchedRule(item.id).also { rule = it }
 
-    private fun notifyProgressIfNeeded(rule: WatchedRule, position: Duration, duration: Duration, force: Boolean = false, serverAcknowledged: Boolean) {
+    private fun WatchedRule.isWatched(position: Duration, duration: Duration) = isWatched(position.inWholeMilliseconds, duration.inWholeMilliseconds)
+
+    private fun notifyProgressIfNeeded(isNowWatched: Boolean, position: Duration, duration: Duration, force: Boolean = false, serverAcknowledged: Boolean) {
         if (scrobbled) return
         if (position.inWholeMilliseconds <= 0L || duration.inWholeMilliseconds <= 0L) return
         if (force) {
@@ -496,7 +519,7 @@ class PlaybackProgressTracker(
             item = item,
             viewOffset = position.inWholeMilliseconds,
             cacheServerId = backend?.cacheServerId,
-            isNowWatched = rule.isWatched(position.inWholeMilliseconds, duration.inWholeMilliseconds),
+            isNowWatched = isNowWatched,
             serverAcknowledged = serverAcknowledged,
         )
     }
@@ -519,7 +542,7 @@ class PlaybackProgressTracker(
         if (accepted && allowScrobble) maybeScrobble(client, rule, position, duration)
         if (!snapshot.isStopped) {
             deliveredAcknowledgements.remove(snapshot)?.let { acknowledged ->
-                notifyProgressIfNeeded(rule, position, duration, serverAcknowledged = acknowledged)
+                notifyProgressIfNeeded(rule.isWatched(position, duration), position, duration, serverAcknowledged = acknowledged)
             }
         }
         return accepted
@@ -550,7 +573,7 @@ class PlaybackProgressTracker(
         // An unknown duration is neither below nor past the server's rule.
         if (snapshot.duration.inWholeMilliseconds <= 0L) return
         if (snapshot.isStopped) sessionEnded = true
-        if (rule.isWatched(snapshot.position.inWholeMilliseconds, snapshot.duration.inWholeMilliseconds)) {
+        if (rule.isWatched(snapshot.position, snapshot.duration)) {
             if (deliveredBelow) serverObservedCrossing = true
         } else if (snapshot.position > Duration.ZERO) {
             deliveredBelow = true
@@ -596,6 +619,7 @@ class PlaybackProgressTracker(
     private fun promoteWatchedPatch() {
         val patchId = watchedPatchId ?: return
         watchedPatchId = null
+        watchRecorded = true
         notifier.promote(patchId)
     }
 
@@ -615,7 +639,7 @@ class PlaybackProgressTracker(
 
     private suspend fun maybeScrobble(client: MediaBackend, rule: WatchedRule, position: Duration, duration: Duration) {
         if (scrobbled) return
-        if (!rule.isWatched(position.inWholeMilliseconds, duration.inWholeMilliseconds)) return
+        if (!rule.isWatched(position, duration)) return
         scrobbled = true
         // Local state flips on the crossing seen here, delivered or not; the server's mark is settleServerMark's.
         watchedPatchId = client.notifyWatchedFromPlaybackSession(item, notifier)
@@ -673,14 +697,20 @@ class PlaybackProgressTracker(
         return findSourceTrackForNativeSubtitle(track, info.subtitleTracks, playback.tracks.subtitle)?.id
     }
 
-    private suspend fun sendOfflineProgress(position: Duration, duration: Duration) {
+    /** Queues the position; whether the item counts as watched there. The trackers follow only a playback with a server. */
+    private suspend fun sendOfflineProgress(position: Duration, duration: Duration): Boolean {
         val serverId = ServerId.tryParse(item.serverId)
         if (serverId == null) {
             Log.w(TAG) { "can't queue offline progress of ${item.id}: no server id" }
-            return
+            return false
         }
-        checkNotNull(offlineQueue) { "no offline queue" }.queueProgress(serverId, item.id, position.inWholeMilliseconds, duration.inWholeMilliseconds)
+        val queue = checkNotNull(offlineQueue) { "no offline queue" }
+        val watched = queueing.withLock {
+            queue.queueProgress(serverId, item.id, position.inWholeMilliseconds, duration.inWholeMilliseconds, watchRecorded, trackersTold = !isOffline)
+                .also { if (it) watchRecorded = true }
+        }
         Log.d(TAG) { "offline progress queued: ${position.inWholeSeconds}s of ${duration.inWholeSeconds}s" }
+        return watched
     }
 
     companion object {
@@ -692,8 +722,6 @@ class PlaybackProgressTracker(
 
         private val PROGRESS_NOTIFY_DELTA = 30.seconds
         private const val MAX_TICKS_TO_SKIP = 6
-        /** Offline there is no server to read: Plex's default, as before any server answered. */
-        private val OFFLINE_RULE = WatchedRule.Plex()
         private const val TAG = "PlaybackProgressTracker"
     }
 }

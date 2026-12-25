@@ -266,9 +266,7 @@ class AppServers internal constructor(
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
             timeSource = graph.timeSource,
         )
-        offlineProgress = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
-            offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
-        }
+        offlineProgress = OfflineProgressQueue(offlineWatchSync::queueProgressUpdate)
         offlineWatch = OfflineWatchProvider(
             syncService = offlineWatchSync,
             downloads = downloads,

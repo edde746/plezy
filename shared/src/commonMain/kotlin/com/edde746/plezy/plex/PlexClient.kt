@@ -598,7 +598,8 @@ class PlexClient internal constructor(
     override suspend fun searchPeople(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaPerson> =
         onRequests { searchPeopleImpl(query, limit, excludedLibraryIds) }
 
-    override suspend fun markWatched(item: MediaItem) = onRequests { markWatchedImpl(item) }
+    /** Each scrobble counts one play, stamped as it arrives: Plex takes no time for it. */
+    override suspend fun markWatched(item: MediaItem, playedAt: Instant?) = onRequests { markWatchedImpl(item) }
 
     override suspend fun markUnwatched(item: MediaItem) = onRequests { markUnwatchedImpl(item) }
 

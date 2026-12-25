@@ -171,7 +171,13 @@ open class FakeMediaBackend(
         season: ExternalSeasonRef?,
     ): List<MediaItem>? = record("findByExternalIds") { byExternalIds(ids, kind, titles, year, plexGuid, season) }
 
-    override suspend fun markWatched(item: MediaItem) = record("markWatched:${item.id}") { markWatchedHandler(item) }
+    /** The time each [markWatched] had a play at, in order; null for a mark. */
+    val watchedAt = mutableListOf<Instant?>()
+
+    override suspend fun markWatched(item: MediaItem, playedAt: Instant?) = record("markWatched:${item.id}") {
+        markWatchedHandler(item)
+        watchedAt += playedAt
+    }
 
     /** Holds each [watchedRule] while open. */
     var ruleGate: CompletableDeferred<Unit>? = null

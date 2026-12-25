@@ -29,12 +29,14 @@ data class OfflineWatchAction(
     val type: OfflineWatchActionType,
     val viewOffsetMs: Long? = null,
     val durationMs: Long? = null,
-    /** A progress action that crossed the watched threshold. */
+    /** A progress action that crossed the watched threshold: a playback that finished. */
     val shouldMarkWatched: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val syncAttempts: Int = 0,
     val lastError: String? = null,
+    /** A progress action whose playback the trackers followed themselves. */
+    val trackersTold: Boolean = false,
 ) {
     val globalKey: String get() = buildGlobalKey(serverId, itemId)
 }
@@ -51,9 +53,10 @@ data class OfflineWatchRevision(val rowId: Long, val revision: Long)
  */
 interface OfflineWatchQueue {
     /**
-     * Merges into the item's single progress row, or inserts one (revision = now). A merge overwrites offset, duration,
-     * [shouldMarkWatched], profile and scope, resets the attempts and error, and advances the revision to
-     * `max(now, previous + 1)`; duplicate progress rows of the item are deleted.
+     * Merges into the item's progress row that isn't watched yet, or inserts one (revision = now). A row queued with
+     * [shouldMarkWatched] is one finished playback and never changes. A merge overwrites offset, duration,
+     * [shouldMarkWatched], [trackersTold], profile and scope, resets the attempts and error, and advances the revision to
+     * `max(now, previous + 1)`; duplicate unfinished rows of the item are deleted.
      */
     suspend fun upsertProgress(
         profileId: String?,
@@ -63,7 +66,11 @@ interface OfflineWatchQueue {
         viewOffsetMs: Long,
         durationMs: Long?,
         shouldMarkWatched: Boolean,
+        trackersTold: Boolean = false,
     ): OfflineWatchRevision
+
+    /** Deletes the same item's progress rows that aren't a finished playback. */
+    suspend fun deletePosition(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String)
 
     /** Deletes every action of the same item (opposite mark and progress alike), then inserts [type] (revision = now). */
     suspend fun insertMark(

@@ -388,6 +388,27 @@ class PlaybackSessionTest {
         }
     }
 
+    /** Opening the next episode pauses the one it leaves. */
+    @Test
+    fun offlineAnEpisodeLeftForTheNextFromItsEndIsLastQueuedAsFinished() = runTest {
+        with(rig(BackendKind.PLEX)) {
+            servers.online.clear()
+            val episodes = listOf(episode("e1", 1), episode("e2", 2))
+            for (e in episodes) downloads.add(FakeDownloads.Copy("srv", e.id, listOf("file:///dl/${e.id}.mkv")))
+            downloadedEpisodes = episodes
+            play(episodes[0]) { it.copy(offline = true) }
+            open(1200.0)
+            at(1190.0)
+            idle()
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            assertEquals("file:///dl/e2.mkv", engine.loads.last().url)
+            assertEquals("e1 @1200000", queued.last { it.startsWith("e1") }, "$queued")
+        }
+    }
+
     @Test
     fun previousPlaysThePreviousEpisodeAndTheFirstRestarts() = runTest {
         with(rig(BackendKind.JELLYFIN)) {

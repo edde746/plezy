@@ -74,6 +74,11 @@ class OfflineWatchSyncService(
     /** A pull updated cached watch state; the downloads re-read their metadata. */
     val watchStatesRefreshed: SharedFlow<Unit> = _watchStatesRefreshed.asSharedFlow()
 
+    private val _replayed = eventFlow<Unit>()
+
+    /** A push of queued actions ended, and the servers took some of them. */
+    val replayed: SharedFlow<Unit> = _replayed.asSharedFlow()
+
     private val _unsyncedCount = MutableStateFlow(0)
 
     /**
@@ -161,15 +166,31 @@ class OfflineWatchSyncService(
         }
     }
 
-    suspend fun queueProgressUpdate(serverId: ServerId, itemId: String, viewOffsetMs: Long, durationMs: Long?): QueuedOfflineWatchAction {
-        val shouldMarkWatched = durationMs != null && watchedRule(serverId, itemId).isWatched(viewOffsetMs, durationMs)
+    /**
+     * Queues where a playback is; whether its item counts as watched there. [watchRecorded]: this playback's watch is
+     * queued already, or its server has it, so reaching the end again only drops the position since. [trackersTold]: the
+     * trackers follow the playback themselves.
+     */
+    suspend fun queueProgressUpdate(
+        serverId: ServerId,
+        itemId: String,
+        viewOffsetMs: Long,
+        durationMs: Long?,
+        watchRecorded: Boolean = false,
+        trackersTold: Boolean = false,
+    ): Boolean {
+        val watched = durationMs != null && watchedRule(serverId, itemId).isWatched(viewOffsetMs, durationMs)
         val clientScopeId = clientScopeIdForItem(serverId, itemId)
         val profileId = activeProfileId
-        val queued = queue.upsertProgress(profileId, serverId, clientScopeId, itemId, viewOffsetMs, durationMs, shouldMarkWatched)
+        if (watched && watchRecorded) {
+            queue.deletePosition(profileId, serverId, clientScopeId, itemId)
+        } else {
+            queue.upsertProgress(profileId, serverId, clientScopeId, itemId, viewOffsetMs, durationMs, watched, trackersTold)
+        }
         Log.d(TAG) { "queued offline progress $serverId:$itemId at ${viewOffsetMs / 1000}s / ${durationMs?.let { "${it / 1000}s" } ?: "unknown"}" }
         // A merge resets the row's attempts.
         if (_unsyncedCount.value > 0 && !profileId.isNullOrEmpty()) refreshUnsynced(profileId, profileGeneration)
-        return QueuedOfflineWatchAction(clientScopeId, profileId, queued.rowId, queued.revision)
+        return watched
     }
 
     suspend fun queueMarkWatched(serverId: ServerId, itemId: String): QueuedOfflineWatchAction =
@@ -211,9 +232,9 @@ class OfflineWatchSyncService(
      * bound clients could be another user's. A profile change mid-pass leaves the rest queued;
      * a profile change mid-action stops it before its next write or acknowledgment, leaving it queued without spending
      * an attempt. An action whose server is unbound, offline, or timed out or dropped the connection in this pass waits
-     * without spending an attempt. One past [MAX_SYNC_ATTEMPTS] stays queued and counts in [unsyncedCount]. A replayed
-     * row is deleted only if unchanged meanwhile, then its patch promoted; a refused or unpersisted write counts an
-     * attempt.
+     * without spending an attempt. One past [MAX_SYNC_ATTEMPTS] stays queued and counts in [unsyncedCount]. An item's
+     * actions reach its server in order: one that stays queued holds back the item's later ones. A replayed row is
+     * deleted only if unchanged meanwhile, then its patch promoted; a refused or unpersisted write counts an attempt.
      */
     suspend fun syncPendingItems() {
         if (!syncing.tryLock()) {
@@ -264,8 +285,11 @@ class OfflineWatchSyncService(
         }
         val generation = profileGeneration
         val pass = Replay(trackers.forProfile(profileId)) { generation == profileGeneration }
-        val pending = queue.pendingActions(profileId).filter { (it.syncAttempts >= MAX_SYNC_ATTEMPTS) == unsynced }
+        val (exhausted, live) = queue.pendingActions(profileId).partition { it.syncAttempts >= MAX_SYNC_ATTEMPTS }
+        val pending = if (unsynced) exhausted else live
         if (pending.isNotEmpty()) Log.i(TAG) { "syncing ${pending.size} ${if (unsynced) "unsynced" else "pending"} watch actions" }
+        // The items with an action that stays queued: their later ones wait for it.
+        val held = if (unsynced) mutableSetOf() else exhausted.mapTo(mutableSetOf()) { it.scopedItem }
         val unreachable = mutableSetOf<ServerId>()
         var failure: String? = null
         for (action in pending) {
@@ -273,14 +297,22 @@ class OfflineWatchSyncService(
                 Log.i(TAG) { "active profile changed mid-sync, requeueing remaining watch actions" }
                 break
             }
+            if (action.scopedItem in held) {
+                Log.d(TAG) { "keeping action ${action.rowId} queued behind an earlier one of its item" }
+                continue
+            }
             val target = replayTarget(action)
             if (action.serverId in unreachable || target == null || !clients.isClientOnline(action.serverId, target.clientScopeId)) {
                 Log.d(TAG) { "keeping action ${action.rowId} queued until ${action.serverId} is available" }
                 failure = T.errors.reasonUnreachable
                 continue
             }
-            replay(target.client, action, pass, unreachable)?.let { failure = it }
+            replay(target.client, action, pass, unreachable)?.let {
+                failure = it
+                held += action.scopedItem
+            }
         }
+        if (pass.replayed.isNotEmpty()) _replayed.tryEmit(Unit)
         refreshUnsynced(profileId, generation)
         return failure
     }
@@ -291,8 +323,16 @@ class OfflineWatchSyncService(
         if (generation == profileGeneration) _unsyncedCount.value = count
     }
 
-    /** One push's profile: its trackers ([marks]), and whether it is still the active one ([isCurrent]). */
-    private class Replay(val marks: TrackerWatchMarks, val isCurrent: () -> Boolean)
+    /**
+     * One push's profile: its trackers ([marks]), and whether it is still the active one ([isCurrent]); and the items it
+     * wrote ([replayed]).
+     */
+    private class Replay(val marks: TrackerWatchMarks, val isCurrent: () -> Boolean) {
+        val replayed = mutableSetOf<Pair<String, String?>>()
+    }
+
+    /** The action's item as its client scope's user has it. */
+    private val OfflineWatchAction.scopedItem: Pair<String, String?> get() = globalKey to clientScopeId
 
     /**
      * Replays [action] once; why it didn't sync in the user's terms, null when it did or was left queued unchanged. A
@@ -311,6 +351,7 @@ class OfflineWatchSyncService(
                 queue.recordFailedAttemptIfUnchanged(action.rowId, action.updatedAt, "write did not persist")
                 return T.errors.reasonNotSaved
             }
+            pass.replayed += action.scopedItem
             if (!queue.deleteIfUnchanged(action.rowId, action.updatedAt)) {
                 Log.d(TAG) { "synced action ${action.rowId} revision ${action.updatedAt}; a newer revision remains queued" }
                 return null
@@ -332,17 +373,16 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * Writes one action through [client]; whether the server persisted it. The item is fetched first, for a mark as
-     * best it can (so trackers get ids, parents and library), for a position from the server or not at all: one older
-     * than the item's last play elsewhere isn't written ([playedSince]). MediaBrowser progress is
-     * [replayMediaBrowserProgress]'s. Plex progress replays a stopped report at the queued position (the duration when
-     * completed) stamped as an offline replay, and a completed replay marks watched explicitly only where the stop
-     * report doesn't. Stops before any further write once [pass]'s profile is no longer active (the answer then means
-     * nothing).
+     * Writes one action through [client]; whether the server persisted it. The item is fetched first, for a mark or a
+     * finished playback as best it can (so trackers get ids, parents and library), for a position from the server or not
+     * at all: one older than the item's last play elsewhere isn't written ([playedSince]). A finished playback is one
+     * write that counts one play ([replayFinished]). A MediaBrowser position is [replayMediaBrowserPosition]'s; a Plex one
+     * replays as a stopped report stamped as an offline replay. Stops before any further write once [pass]'s profile is no
+     * longer active (the answer then means nothing).
      */
     private suspend fun syncAction(client: MediaBackend, action: OfflineWatchAction, pass: Replay): Boolean {
-        if (action.type == OfflineWatchActionType.PROGRESS && client.backend.usesMediaBrowserApi) return replayMediaBrowserProgress(client, action, pass)
         val positionOnly = action.type == OfflineWatchActionType.PROGRESS && !action.shouldMarkWatched
+        if (positionOnly && client.backend.usesMediaBrowserApi) return replayMediaBrowserPosition(client, action, pass)
         val fetched = try {
             client.fetchItem(action.itemId, cached = !positionOnly)
         } catch (e: CancellationException) {
@@ -355,7 +395,7 @@ class OfflineWatchSyncService(
         check(fetched != null || !positionOnly) { "${action.itemId} is gone from its server" }
         val item = fetched ?: MediaItem(id = action.itemId, backend = client.backend, kind = MediaKind.UNKNOWN, serverId = action.serverId.value)
         if (!pass.isCurrent()) return false
-        if (positionOnly && playedSince(item, action)) return true
+        if (positionOnly && playedSince(item, action, pass)) return true
         when (action.type) {
             OfflineWatchActionType.WATCHED -> {
                 val tellTrackers = pass.marks.prepare(item, client, watched = true)
@@ -370,79 +410,77 @@ class OfflineWatchSyncService(
                 return true
             }
             OfflineWatchActionType.PROGRESS -> {
-                var persisted = false
-                val offset = action.viewOffsetMs
-                if (offset != null) {
-                    val duration = action.durationMs?.milliseconds
-                    val position = if (action.shouldMarkWatched && duration != null) duration else offset.milliseconds
-                    if (!action.shouldMarkWatched) {
-                        try {
-                            client.reportPlaybackStarted(itemId = action.itemId, position = position, duration = duration)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            // A timeout says nothing about the write: the whole action waits for the server.
-                            if (MediaServerHttpException.from(e).isTransient) throw e
-                            // Plex may 5xx a start nothing follows; its stop still persists the position.
-                            Log.d(TAG, e) { "offline progress: started report failed, continuing" }
-                        }
-                    }
-                    if (!pass.isCurrent()) return false
-                    client.reportPlaybackStopped(
-                        itemId = action.itemId,
-                        position = position,
-                        duration = duration,
-                        report = PlaybackReportMetadata.offlineReplay(recordedAt = Instant.fromEpochMilliseconds(action.updatedAt)),
-                    )
-                    persisted = true
-                }
                 if (action.shouldMarkWatched) {
-                    if (!pass.isCurrent()) return false
-                    if (!client.marksWatchedOnPlaybackStopped) {
-                        client.markWatched(item)
-                        persisted = true
-                    }
-                    if (pass.isCurrent()) pass.marks.mark(item, client, watched = true)
+                    replayFinished(client, item, action, pass)
+                    return true
                 }
-                return persisted
+                val position = action.viewOffsetMs?.milliseconds ?: return false
+                val duration = action.durationMs?.milliseconds
+                try {
+                    client.reportPlaybackStarted(itemId = action.itemId, position = position, duration = duration)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A timeout says nothing about the write: the whole action waits for the server.
+                    if (MediaServerHttpException.from(e).isTransient) throw e
+                    // Plex may 5xx a start nothing follows; its stop still persists the position.
+                    Log.d(TAG, e) { "offline progress: started report failed, continuing" }
+                }
+                if (!pass.isCurrent()) return false
+                client.reportPlaybackStopped(
+                    itemId = action.itemId,
+                    position = position,
+                    duration = duration,
+                    report = PlaybackReportMetadata.offlineReplay(recordedAt = Instant.fromEpochMilliseconds(action.updatedAt)),
+                )
+                return true
             }
         }
     }
 
     /**
-     * Whether [item] was played after [action] was recorded (on another device): its position is newer than the queued
-     * one. No server compares the two times itself; Plex takes an offline report's older position as well.
+     * Writes a playback that finished: the server's watched mark alone, one play on each backend. A stopped report at
+     * the end beside it counts a second one on Plex when the item had a resume point. Then the trackers, unless they
+     * followed the playback ([OfflineWatchAction.trackersTold]).
      */
-    private fun playedSince(item: MediaItem, action: OfflineWatchAction): Boolean {
+    private suspend fun replayFinished(client: MediaBackend, item: MediaItem, action: OfflineWatchAction, pass: Replay) {
+        client.markWatched(item, playedAt = Instant.fromEpochMilliseconds(action.updatedAt))
+        if (!action.trackersTold && pass.isCurrent()) pass.marks.mark(item, client, watched = true)
+    }
+
+    /**
+     * Whether [item] was played after [action] was recorded (on another device): its position is newer than the queued
+     * one. No server compares the two times itself; Plex takes an offline report's older position as well. An item
+     * [pass] wrote already was last played by that write, whose action came before this one.
+     */
+    private fun playedSince(item: MediaItem, action: OfflineWatchAction, pass: Replay): Boolean {
         val playedAt = item.lastViewedAt ?: return false
-        if (playedAt * 1000 <= action.updatedAt) return false
+        if (playedAt * 1000 <= action.updatedAt || action.scopedItem in pass.replayed) return false
         Log.i(TAG) { "action ${action.rowId}: ${action.itemId} was played elsewhere since, dropping the older position" }
         return true
     }
 
     /**
-     * MediaBrowser progress, written as the user data a playback left at the queued position gets under the server's
-     * resume rules ([WatchedRule.MediaBrowser]), last played when it was recorded. A playback session would count a
-     * play, stamp it now and announce it as started. Played when the server's rule or the queued completion says so;
+     * A MediaBrowser position, written as the user data a playback left there gets under the server's resume rules
+     * ([WatchedRule.MediaBrowser]), last played when it was recorded. A playback session would count a play, stamp it now
+     * and announce it as started. One the server's rule counts as watched is a finished playback ([replayFinished]);
      * otherwise the item keeps the played flag it has, so its fetch must succeed (Emby resets a flag left out), and a
      * position older than its last play elsewhere isn't written ([playedSince]).
      */
-    private suspend fun replayMediaBrowserProgress(client: MediaBackend, action: OfflineWatchAction, pass: Replay): Boolean {
-        val offset = action.viewOffsetMs
+    private suspend fun replayMediaBrowserPosition(client: MediaBackend, action: OfflineWatchAction, pass: Replay): Boolean {
+        val offset = action.viewOffsetMs ?: return false
         val duration = action.durationMs
         val rule = client.watchedRule(action.itemId) as WatchedRule.MediaBrowser
-        val watched = action.shouldMarkWatched || (offset != null && duration != null && rule.isWatched(offset, duration))
-        if (offset == null && !watched) return false
+        val watched = duration != null && rule.isWatched(offset, duration)
         val item = client.fetchItem(action.itemId, cached = watched) ?: throw IllegalStateException("${action.itemId} is gone from its server")
         if (!pass.isCurrent()) return false
-        if (!watched && playedSince(item, action)) return true
-        val position = when {
-            watched || offset == null -> 0L
-            duration != null -> rule.resumePositionMs(offset, duration)
-            else -> offset
+        if (watched) {
+            replayFinished(client, item, action, pass)
+            return true
         }
-        client.writePlayState(item, position.milliseconds, played = watched || item.isWatched, lastPlayedAt = Instant.fromEpochMilliseconds(action.updatedAt))
-        if (watched && pass.isCurrent()) pass.marks.mark(item, client, watched = true)
+        if (playedSince(item, action, pass)) return true
+        val position = if (duration != null) rule.resumePositionMs(offset, duration) else offset
+        client.writePlayState(item, position.milliseconds, played = item.isWatched, lastPlayedAt = Instant.fromEpochMilliseconds(action.updatedAt))
         return true
     }
 

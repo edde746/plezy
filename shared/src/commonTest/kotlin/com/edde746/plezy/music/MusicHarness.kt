@@ -207,7 +207,7 @@ internal class MusicHarness(
         controls = controls,
         discord = discord,
         sessionStore = sessionStore,
-        offlineQueue = OfflineProgressQueue { _, itemId, viewOffsetMs, _ -> offlineQueued += itemId to viewOffsetMs },
+        offlineQueue = OfflineProgressQueue { _, itemId, viewOffsetMs, _, _, _ -> false.also { offlineQueued += itemId to viewOffsetMs } },
         timeSource = test.testScheduler.timeSource,
         completedConfirmDelay = Duration.ZERO,
         volumeWriter = volumeWriter ?: {},

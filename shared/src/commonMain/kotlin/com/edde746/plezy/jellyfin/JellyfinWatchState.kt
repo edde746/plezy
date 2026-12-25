@@ -66,7 +66,7 @@ internal class JellyfinWatchState(private val core: JellyfinCore) {
      * counted and nothing is announced.
      */
     suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) {
-        postUserData(item, if (played) 0L else JellyfinTime.msToTicks(position.inWholeMilliseconds), played, lastPlayedAt)
+        postUserData(item, JellyfinTime.msToTicks(position.inWholeMilliseconds), played, lastPlayedAt)
     }
 
     /**
@@ -74,9 +74,13 @@ internal class JellyfinWatchState(private val core: JellyfinCore) {
      * played normally zeroes it, but a replayed stale progress report or another client can leave a position behind
      * and pin the row forever, so the postcondition is checked on the returned user data and repaired when broken.
      * Folders report 0 while the server resets their children, so they never need the repair.
+     *
+     * With [playedAt] the server counts one play more, last played then; without it, it only makes sure there is one.
      */
-    suspend fun markWatched(item: MediaItem) {
-        val response = core.post(core.paths.playedItem(item.id), userQuery).throwIfError()
+    suspend fun markWatched(item: MediaItem, playedAt: Instant? = null) {
+        // `yyyyMMddHHmmss` in UTC: Emby takes no other form, Jellyfin this one too.
+        val date = playedAt?.let { listOf("DatePlayed" to it.toString().take(DATE_AND_TIME_LENGTH).filter(Char::isDigit)) }.orEmpty()
+        val response = core.post(core.paths.playedItem(item.id), userQuery + date).throwIfError()
         val positionMs = JellyfinTime.ticksToMs(response.obj?.long("PlaybackPositionTicks"))
         if (positionMs == null || positionMs <= 0) return
         Log.d(TAG) { "Item stayed resumable after mark-played; clearing its resume position" }
@@ -132,6 +136,8 @@ internal class JellyfinWatchState(private val core: JellyfinCore) {
     }
 
     private companion object {
+        /** `2026-12-01T10:00:00`. */
+        const val DATE_AND_TIME_LENGTH = 19
         const val TAG = "JellyfinWatchState"
     }
 }

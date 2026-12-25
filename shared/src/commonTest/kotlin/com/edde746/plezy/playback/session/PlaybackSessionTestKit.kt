@@ -18,6 +18,7 @@ import com.edde746.plezy.model.MediaSourceInfo
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.PlaybackExtras
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.playback.queue.EpisodeQueue
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.report.ReportKind
@@ -265,7 +266,10 @@ internal class SessionRig(
         playbackState = playbackState,
         settings = settings,
         notifier = WatchStateNotifier(),
-        offlineQueue = OfflineProgressQueue { _, itemId, viewOffsetMs, _ -> queued += "$itemId @$viewOffsetMs" },
+        offlineQueue = OfflineProgressQueue { _, itemId, viewOffsetMs, durationMs, _, _ ->
+            queued += "$itemId @$viewOffsetMs"
+            durationMs != null && WatchedRule.Plex().isWatched(viewOffsetMs, durationMs)
+        },
         history = LocalPlaybackHistory(MemoryHistory()),
         trackers = trackers,
         trackerMarks = null,

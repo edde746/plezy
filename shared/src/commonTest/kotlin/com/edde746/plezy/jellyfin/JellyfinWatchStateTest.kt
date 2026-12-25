@@ -48,6 +48,23 @@ class JellyfinWatchStateTest {
         assertEquals(listOf("POST /UserPlayedItems/item-1?userId=user-1"), server.log())
     }
 
+    /** Emby answers any other form of the date with a 500. */
+    @Test
+    fun aFinishedPlaybackIsMarkedPlayedAtItsTime() = runTest {
+        for (at in listOf("2026-12-01T09:05:07Z", "2026-12-01T09:05:07.123Z")) {
+            val server = withPosition(0)
+            JellyfinWatchState(server.core()).markWatched(item, Instant.parse(at))
+            JellyfinWatchState(server.core(MediaBrowserDialect.EMBY)).markWatched(item, Instant.parse(at))
+            assertEquals(
+                listOf(
+                    "POST /UserPlayedItems/item-1?userId=user-1&DatePlayed=20261201090507",
+                    "POST /Users/user-1/PlayedItems/item-1?userId=user-1&DatePlayed=20261201090507",
+                ),
+                server.log(),
+            )
+        }
+    }
+
     @Test
     fun bodyWithoutUserDataIsLeftAlone() = runTest {
         val server = JellyfinTestServer { FakeResponse(204, "") }
@@ -189,9 +206,10 @@ class JellyfinWatchStateTest {
         assertEquals(
             listOf(
                 """{"PlaybackPositionTicks":120000000,"Played":false,"LastPlayedDate":"2026-12-01T10:00:00Z"}""",
-                """{"PlaybackPositionTicks":0,"Played":true,"LastPlayedDate":"2026-12-01T10:00:00Z"}""",
+                """{"PlaybackPositionTicks":120000000,"Played":true,"LastPlayedDate":"2026-12-01T10:00:00Z"}""",
             ),
             server.requests.map { it.body },
+            "a watched item played again in part keeps where it was left",
         )
     }
 }

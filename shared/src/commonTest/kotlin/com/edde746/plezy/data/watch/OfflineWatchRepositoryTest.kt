@@ -37,7 +37,7 @@ class OfflineWatchRepositoryTest {
         clientScopeId: String? = null,
     ): Long = data.db.write {
         q.offlineWatchQueries.insertAction(
-            profileId, serverId, clientScopeId, itemId, "$serverId:$itemId", type.id, null, null, false, createdAt, updatedAt,
+            profileId, serverId, clientScopeId, itemId, "$serverId:$itemId", type.id, null, null, false, createdAt, updatedAt, false,
         )
         q.offlineWatchQueries.lastInsertId().executeAsOne()
     }
@@ -80,6 +80,34 @@ class OfflineWatchRepositoryTest {
         assertEquals(row.rowId, merged.rowId)
         assertEquals(9500L, merged.viewOffsetMs)
         assertTrue(merged.shouldMarkWatched)
+    }
+
+    @Test
+    fun aFinishedPlaybackStaysAsItIsAndALaterPositionIsItsOwnRow() = runTest {
+        progress(4000)
+        val first = progress(9500, shouldMarkWatched = true)
+        progress(1000)
+        progress(2000)
+        val rows = watch.pendingActions(p)
+        assertEquals(listOf(9500L to true, 2000L to false), rows.map { it.viewOffsetMs to it.shouldMarkWatched }, "replayed in this order")
+        assertEquals(first.revision, rows.first().updatedAt)
+
+        // The second playback finishes too: its position row becomes its own finished playback.
+        progress(9800, shouldMarkWatched = true)
+        assertEquals(listOf(9500L to true, 9800L to true), watch.pendingActions(p).map { it.viewOffsetMs to it.shouldMarkWatched })
+    }
+
+    @Test
+    fun droppingThePositionKeepsFinishedPlaybacksMarksAndOtherUsers() = runTest {
+        progress(9500, shouldMarkWatched = true)
+        progress(1000)
+        progress(1000, profileId = "p2")
+        mark(UNWATCHED, itemId = "43")
+        watch.deletePosition(p, srv, null, "42")
+        watch.deletePosition(p, srv, null, "43")
+        assertEquals(listOf(PROGRESS, UNWATCHED), watch.pendingActions(p).map { it.type })
+        assertTrue(watch.pendingActions(p).first().shouldMarkWatched)
+        assertEquals(1, watch.pendingActions("p2").size)
     }
 
     @Test

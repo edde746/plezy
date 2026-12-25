@@ -130,7 +130,7 @@ private suspend fun queueExternalProgress(item: MediaItem, offlineQueue: Offline
     if (offlineQueue == null || serverId == null) return
     val positionMs = position.inWholeMilliseconds
     val viewOffsetMs = if (duration == null) positionMs else positionMs.coerceIn(0L, duration.inWholeMilliseconds)
-    offlineQueue.queueProgress(serverId, item.id, viewOffsetMs, duration?.inWholeMilliseconds)
+    offlineQueue.queueProgress(serverId, item.id, viewOffsetMs, duration?.inWholeMilliseconds, watchRecorded = false, trackersTold = false)
 }
 
 private fun positive(value: Long?): Long? = value?.takeIf { it > 0 }
