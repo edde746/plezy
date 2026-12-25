@@ -142,18 +142,15 @@ private fun codecsMatch(wanted: String?, row: String?, aliases: Map<String, List
     return left == right || aliases[left]?.contains(right) == true
 }
 
-private val SUBTITLE_CODEC_ALIASES = mapOf(
-    "subrip" to listOf("srt", "subrip"),
-    "srt" to listOf("srt", "subrip"),
-    "ass" to listOf("ass", "ssa"),
-    "ssa" to listOf("ass", "ssa"),
-    "pgs" to listOf("pgs", "hdmv_pgs_subtitle"),
-    "hdmv_pgs_subtitle" to listOf("pgs", "hdmv_pgs_subtitle"),
-    "vobsub" to listOf("vobsub", "dvd_subtitle"),
-    "dvd_subtitle" to listOf("vobsub", "dvd_subtitle"),
-    "webvtt" to listOf("webvtt", "vtt"),
-    "vtt" to listOf("webvtt", "vtt"),
-)
+/** Each subtitle codec's names: FFmpeg's, the servers' (`pgssub`, `dvdsub` and `dvbsub` are Jellyfin's) and the files'. */
+private val SUBTITLE_CODEC_ALIASES = listOf(
+    listOf("srt", "subrip"),
+    listOf("ass", "ssa"),
+    listOf("pgs", "pgssub", "hdmv_pgs_subtitle"),
+    listOf("vobsub", "dvdsub", "dvd_subtitle"),
+    listOf("dvbsub", "dvb_sub", "dvb_subtitle"),
+    listOf("webvtt", "vtt"),
+).flatMap { names -> names.map { it to names } }.toMap()
 
 private val AUDIO_CODEC_ALIASES = mapOf(
     "ac3" to listOf("ac3", "a52", "eac3", "dolby digital"),
