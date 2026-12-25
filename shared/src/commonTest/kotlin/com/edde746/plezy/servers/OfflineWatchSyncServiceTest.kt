@@ -433,7 +433,13 @@ class OfflineWatchSyncServiceTest {
     fun aReplayInFlightAcrossAProfileSwitchNeverMarksTheNewProfilesTrackers() = runTest {
         // Each profile's trackers record what reaches them.
         val marked = mutableListOf<String>()
-        val svc = service(trackers = { profileId -> TrackerWatchMarks { item, _, watched -> marked += "$profileId ${item.id} $watched" } })
+        val svc = service(
+            trackers = object : ProfileTrackerWatchMarks {
+                override fun forProfile(profileId: String) = TrackerWatchMarks { item, _, watched -> marked += "$profileId ${item.id} $watched" }
+
+                override fun forServerChanges(profileId: String): TrackerWatchMarks = throw AssertionError("no pull here")
+            },
+        )
         svc.setActiveProfileId("profile-a")
         val client = jellyfinUser("user-a")
         val writing = CompletableDeferred<Unit>()
@@ -860,7 +866,8 @@ class OfflineWatchSyncServiceTest {
         assertTrue("fetchItem:item-1" in userB.calls)
         assertEquals("jf-machine/user-b", events.single().cacheServerId)
         assertTrue(events.single().serverAcknowledged)
-        assertEquals(listOf("item-1" to true), trackers.marks)
+        assertEquals(listOf("item-1" to true), trackers.serverChanges)
+        assertEquals(emptyList(), trackers.marks, "the device it was watched on told the history trackers")
     }
 
     @Test
@@ -925,7 +932,7 @@ class OfflineWatchSyncServiceTest {
         }
 
         assertEquals(emptyList(), events, "the server's older state is no change")
-        assertEquals(emptyList(), trackers.marks)
+        assertEquals(emptyList(), trackers.marks + trackers.serverChanges)
         assertEquals(emptyList(), (client.cache as FakeBackendCache).applied)
         assertFalse("fetchItem:movie-1" in client.calls, "the fetch would write the server's state over the mark")
         assertEquals(2, data.queuedWatchRows.size)
@@ -938,7 +945,7 @@ class OfflineWatchSyncServiceTest {
         val (_, events) = pullUnwatched(svc, duringFetch = { id -> svc.queueMarkWatched(jf, id) })
 
         assertEquals(emptyList(), events)
-        assertEquals(emptyList(), trackers.marks)
+        assertEquals(emptyList(), trackers.marks + trackers.serverChanges)
         assertEquals(setOf("movie-1", "ep-1"), data.queuedWatchRows.map { it.rating_key }.toSet(), "the marks still wait for the server")
     }
 
@@ -988,7 +995,7 @@ class OfflineWatchSyncServiceTest {
         }
 
         assertEquals(setOf("movie-1", "ep-1"), events.map { it.itemId }.toSet())
-        assertEquals(setOf("movie-1" to false, "ep-1" to false), trackers.marks.toSet())
+        assertEquals(setOf("movie-1" to false, "ep-1" to false), trackers.serverChanges.toSet())
         assertEquals(listOf("jf-machine/user-b|ep-1|false"), (client.cache as FakeBackendCache).applied)
     }
 

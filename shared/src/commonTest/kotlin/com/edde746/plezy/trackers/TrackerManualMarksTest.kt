@@ -142,6 +142,20 @@ class TrackerManualMarksTest {
     }
 
     @Test
+    fun aChangeSeenOnTheServerLeavesTheHistoryTrackersAlone() = runTest {
+        val f = fixture(TRAKT, SIMKL, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.coordinator.serverChanges.mark(episodeItem(show, 1, 4), f.backend, true)
+        f.coordinator.serverChanges.mark(movieItem("tt1"), f.backend, true)
+        f.coordinator.serverChanges.mark(movieItem("tt1"), f.backend, false)
+        f.drain()
+
+        assertEquals(emptyList(), f.calls(TRAKT))
+        assertEquals(emptyList(), f.calls(SIMKL))
+        assertEquals("watched 21@4", f.calls(MYANIMELIST).first())
+    }
+
+    @Test
     fun otherKindsAndItemsWithoutIdsAreIgnored() = runTest {
         val f = fixture(TRAKT)
         f.mark(MediaItem(id = "t1", backend = BackendKind.PLEX, kind = MediaKind.TRACK))

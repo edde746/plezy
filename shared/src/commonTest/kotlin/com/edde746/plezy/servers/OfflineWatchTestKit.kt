@@ -126,11 +126,17 @@ internal class ToggleOfflineMode(offline: Boolean = false) : OfflineModeSource {
 /** Records every mark, the active profile's and each profile's ([forProfile]) alike. */
 internal class RecordingTrackers : TrackerWatchMarks, ProfileTrackerWatchMarks {
     val marks = mutableListOf<Pair<String, Boolean>>()
+
+    /** The marks made of changes seen on the server. */
+    val serverChanges = mutableListOf<Pair<String, Boolean>>()
+
     override suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean) {
         marks += item.id to watched
     }
 
     override fun forProfile(profileId: String): TrackerWatchMarks = this
+
+    override fun forServerChanges(profileId: String) = TrackerWatchMarks { item, _, watched -> serverChanges += item.id to watched }
 }
 
 internal class FakeBackendCache : BackendCache {

@@ -4,10 +4,11 @@ import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.model.MediaItem
 
 /**
- * A watched or unwatched mark the user made by hand (or an offline replay, a download sync, a player app's completion),
- * after the media server recorded it: a movie, an episode, a season or a show of [backend]'s.
+ * A watched or unwatched mark the user made by hand (or an offline replay, a player app's completion),
+ * after the media server recorded it, or, with [onServer], another device did: a movie, an episode, a season or a show of
+ * [backend]'s.
  */
-internal data class WatchedMark(val item: MediaItem, val backend: MediaBackend, val watched: Boolean)
+internal data class WatchedMark(val item: MediaItem, val backend: MediaBackend, val watched: Boolean, val onServer: Boolean = false)
 
 /** Where a video is: milliseconds; [durationMillis] is 0 while unknown. */
 data class TrackedPosition(val positionMillis: Long, val durationMillis: Long)
