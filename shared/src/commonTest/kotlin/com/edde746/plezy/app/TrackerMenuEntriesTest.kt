@@ -230,7 +230,7 @@ class TrackerMenuEntriesTest {
     fun rateIsOfferedForVideoItemsAndOpensTheSheetOnTheItemsServerWhileItAnswers() = runTest {
         val opened = mutableListOf<Pair<String, MediaBackend?>>()
         var up = true
-        val rate = RateMenuEntries({ if (it == ServerId("s1")) server else null }, { up }, { true }, {}) { item, backend -> opened += item.id to backend }
+        val rate = RateMenuEntries({ if (it == ServerId("s1")) server else null }, { up }, { true }, {}, { "p" }) { item, backend -> opened += item.id to backend }
         val entry = rate.entries(MenuTarget.Item(movie), MenuPlace()).single()
         assertEquals(MenuEntry(RateMenuEntries.RATE, T.mediaMenu.rate, MenuIcon.STAR), entry)
         assertEquals(emptyList(), rate.entries(MenuTarget.Item(mediaItem("a", MediaKind.ALBUM)), MenuPlace()))
@@ -238,7 +238,7 @@ class TrackerMenuEntriesTest {
         up = false
         assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
         assertEquals(listOf<Pair<String, MediaBackend?>>("m1" to server, "m1" to null), opened)
-        val failing = RateMenuEntries({ server }, { true }, { true }, {}) { _, _ -> error("boom") }
+        val failing = RateMenuEntries({ server }, { true }, { true }, {}, { "p" }) { _, _ -> error("boom") }
         assertTrue(failing.perform(MenuTarget.Item(movie), MenuPlace(), entry.id)!!.isError)
     }
 
@@ -254,8 +254,9 @@ class TrackerMenuEntriesTest {
         val changed = mutableListOf<String>()
         var trackers = false
         var sheets = 0
+        var profile = "a"
         server.favoriteHandler = { item, favorite -> set += item.id to favorite }
-        val rate = RateMenuEntries({ server }, { true }, { trackers }, { changed += it.id }) { _, _ -> sheets++ }
+        val rate = RateMenuEntries({ server }, { true }, { trackers }, { changed += it.id }, { profile }) { _, _ -> sheets++ }
         val favorite = movie.copy(isFavorite = true)
         assertEquals(
             MenuEntry(RateMenuEntries.FAVORITE, T.rateSheet.favorite, MenuIcon.FAVORITE, selected = true),
@@ -266,8 +267,13 @@ class TrackerMenuEntriesTest {
         assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
         assertEquals(true, rate.entries(MenuTarget.Item(movie), MenuPlace()).single().selected, "the stale item reads as the pick set it")
         assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
-        assertEquals(listOf("m1" to true, "m1" to false), set)
-        assertEquals(listOf("m1", "m1"), changed)
+        assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
+        profile = "b"
+        assertEquals(false, rate.entries(MenuTarget.Item(movie), MenuPlace()).single().selected, "another profile's pick is its own")
+        profile = "a"
+        assertNull(rate.perform(MenuTarget.Item(movie), MenuPlace(), entry.id))
+        assertEquals(listOf("m1" to true, "m1" to false, "m1" to true, "m1" to false), set)
+        assertEquals(List(4) { "m1" }, changed)
         assertEquals(0, sheets)
 
         val plex = mediaItem("p1", backend = BackendKind.PLEX)

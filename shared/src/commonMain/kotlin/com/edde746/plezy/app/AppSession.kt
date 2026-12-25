@@ -1285,7 +1285,7 @@ class AppSession(
     private fun trackerMenuEntries(): List<MenuEntryProvider> {
         val online = { id: ServerId -> servers.manager.isClientOnline(id, null) }
         return listOf(
-            RateMenuEntries(servers.manager::client, online, { ratingTrackerConnected.value }, ::itemUpdated) { item, backend ->
+            RateMenuEntries(servers.manager::client, online, { ratingTrackerConnected.value }, ::itemUpdated, { profiles.active.value?.id }) { item, backend ->
                 val profileId = profiles.active.value?.id ?: return@RateMenuEntries
                 val store = RatingSheetStore.open(
                     graph.trackers.userRatings, profileId, item, backend, graph.scope,
