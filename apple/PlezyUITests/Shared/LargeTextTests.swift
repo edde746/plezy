@@ -131,8 +131,7 @@ final class LargeTextTests: PlezyUITestCase {
             _ = waitUntil(1, hasFocus)
         }
         field.typeText(Self.movie)
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", Self.movie)).firstMatch
+        let result = searchResult(titled: Self.movie)
         if !result.exists(within: 30) { fail("typing \(Self.movie) lists no \(Self.movie)") }
         _ = waitUntil(5) { result.isHittable }
         shot("\(name) search")

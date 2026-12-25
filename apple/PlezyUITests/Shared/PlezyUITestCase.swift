@@ -425,6 +425,14 @@ class PlezyUITestCase: XCTestCase {
     }
     #endif
 
+    /// Search's result titled `title`. Its label is the title, then the server and the library it is in; an episode's or
+    /// a season's is its show's title, then which one it is, and then those two.
+    func searchResult(titled title: String) -> XCUIElement {
+        let label = NSRegularExpression.escapedPattern(for: title) + "(, [^,]+){0,2}"
+        return app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label MATCHES %@", label)).firstMatch
+    }
+
     #if !os(tvOS)
     /// Waits for Search's field: on iPhone the system's search field (`searchable`), docked in the tab bar while Search's
     /// tab is picked (picked again where the app started on it), elsewhere the header row's `search.field`; fails the

@@ -269,8 +269,7 @@ final class DetailEpisodesTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-open", "search", "--dev-server", server] + arguments)
         require("search.screen", timeout: 90, "the Search screen")
         type("Maestro Show")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", "Maestro Show")).firstMatch
+        let result = searchResult(titled: "Maestro Show")
         if !result.exists(within: 30) { fail("typing Maestro Show lists no Maestro Show") }
         _ = waitUntil(5) { result.isHittable }
         press(result)

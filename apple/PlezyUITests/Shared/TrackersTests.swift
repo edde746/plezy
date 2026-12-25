@@ -234,8 +234,7 @@ final class TrackersTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer, "--dev-trackers", fakeTrackers, "--dev-trackers-connected"])
         require("search.screen", timeout: 90, "the Search screen")
         search("Subtitled Movie")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == 'Subtitled Movie'")).firstMatch
+        let result = searchResult(titled: "Subtitled Movie")
         if !result.exists(within: 30) { fail("Search lists no Subtitled Movie") }
         // The results list again for the last keys typed: a tap on the first list's row goes nowhere.
         Thread.sleep(forTimeInterval: 2)
@@ -542,8 +541,7 @@ final class TrackersTests: PlezyUITestCase {
     /// Subtitled Movie's Search result, the keyboard gone (Home's shelves hold it only while it is among the newest).
     private func movieResult() throws -> XCUIElement {
         search("Subtitled Movie")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == 'Subtitled Movie'")).firstMatch
+        let result = searchResult(titled: "Subtitled Movie")
         if !result.exists(within: 30) { fail("Search lists no Subtitled Movie") }
         let hide = app.keyboards.buttons["Hide keyboard"]
         if hide.exists {

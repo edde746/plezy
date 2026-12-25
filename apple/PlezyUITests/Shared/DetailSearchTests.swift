@@ -1067,8 +1067,7 @@ final class DetailSearchTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type("Maestro")
-        let movie = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", Self.movie)).firstMatch
+        let movie = searchResult(titled: Self.movie)
         if !movie.exists(within: 30) { fail("typing Maestro lists no \(Self.movie)") }
         shot("search maestro", settled: true)
         // Before moving: the list is lazy, so a heading scrolled far off is gone from the tree.
@@ -1182,8 +1181,7 @@ final class DetailSearchTests: PlezyUITestCase {
     private func pickResult(_ title: String, whileSearching: (() -> Void)? = nil, beforeOpening: (() -> Void)? = nil) {
         type(title)
         whileSearching?()
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        let result = searchResult(titled: title)
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         shot("search \(title)", settled: true)
         beforeOpening?()
