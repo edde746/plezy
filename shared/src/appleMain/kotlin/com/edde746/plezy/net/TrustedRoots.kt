@@ -3,6 +3,7 @@
 package com.edde746.plezy.net
 
 import com.edde746.plezy.log.Log
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.io.encoding.Base64
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -14,9 +15,11 @@ import platform.CoreFoundation.CFArrayGetValueAtIndex
 import platform.CoreFoundation.CFDataGetBytePtr
 import platform.CoreFoundation.CFDataGetLength
 import platform.CoreFoundation.CFRelease
+import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSLock
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURLAuthenticationChallenge
@@ -27,6 +30,7 @@ import platform.Foundation.NSURLSessionAuthChallengeDisposition
 import platform.Foundation.NSURLSessionAuthChallengePerformDefaultHandling
 import platform.Foundation.NSURLSessionTask
 import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.NSUserDomainMask
 import platform.Foundation.create
 import platform.Foundation.serverTrust
 import platform.Foundation.stringWithContentsOfFile
@@ -48,9 +52,8 @@ import platform.posix.QOS_CLASS_UTILITY
  * - the certificate authorities, roots and intermediates, of every server chain the app's HTTP client (URLSession)
  *   accepted in this process ([takeTrustedRoots]): a server under a CA in a profile the user trusts plays too.
  *
- * The second set starts over with each process, so a CA the user removed counts from the next start. The system clears old
- * files out of the temporary directory while the app runs (the Mac's nightly cleaning): a file that is gone is written
- * again, so a video always opens with one.
+ * The second set starts over with each process, so a CA the user removed counts from the next start. A file that is
+ * gone is written again when a player opens.
  */
 fun trustedRootsFile(): String = TrustedRoots.file()
 
@@ -96,7 +99,7 @@ private fun authorities(trust: SecTrustRef): List<ByteArray> {
 private object TrustedRoots {
     private const val TAG = "TrustedRoots"
 
-    private val path: String = "${NSTemporaryDirectory().trimEnd('/')}/${NSBundle.mainBundle.bundleIdentifier ?: "plezy"}.mpv-ca.pem"
+    private val path: String = "${directory()}/${NSBundle.mainBundle.bundleIdentifier ?: "plezy"}.mpv-ca.pem"
     private val lock = NSLock()
     private val bundled: String = NSBundle.mainBundle.pathForResource("cacert", "pem")
         ?.let { NSString.stringWithContentsOfFile(it, NSUTF8StringEncoding, null) }
@@ -105,6 +108,20 @@ private object TrustedRoots {
 
     init {
         write()
+    }
+
+    /**
+     * On the Mac the app's own folder: the system clears old files out of the temporary directory while the app runs,
+     * and a player that plays on reads the file again for each new server. Elsewhere it clears that directory only while
+     * the app doesn't run.
+     */
+    @OptIn(ExperimentalNativeApi::class)
+    private fun directory(): String {
+        if (Platform.osFamily != OsFamily.MACOSX) return NSTemporaryDirectory().trimEnd('/')
+        val support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, true).first() as String
+        val directory = "$support/${NSBundle.mainBundle.bundleIdentifier ?: "plezy"}"
+        NSFileManager.defaultManager.createDirectoryAtPath(directory, withIntermediateDirectories = true, attributes = null, error = null)
+        return directory
     }
 
     fun file(): String = locked {
