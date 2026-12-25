@@ -418,6 +418,12 @@ internal class JellyfinBrowse(
      */
     suspend fun fetchItem(id: String): MediaItem? = coroutineScope { fetchItem(id, cacheWrites = this) }
 
+    /** Items from one `/Items?Ids=` read. */
+    suspend fun fetchItems(ids: List<String>): List<MediaItem> {
+        val query = listOf("userId" to core.userId, "Ids" to ids.joinToString(","), "Fields" to JellyfinCore.DETAIL_FIELDS, "EnableTotalRecordCount" to "false")
+        return core.itemsArray(core.get("/Items", query).throwIfError().data).mapNotNull(core::mapItem)
+    }
+
     /**
      * [fetchItem], its row written in [cacheWrites] while the caller goes on with the item. The rows are written in the
      * order their items landed, so an earlier answer never overwrites a later one.

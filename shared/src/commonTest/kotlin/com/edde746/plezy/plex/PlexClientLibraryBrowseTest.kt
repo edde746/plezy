@@ -654,6 +654,18 @@ class PlexExternalIdsFetchTest {
     }
 
     @Test
+    fun severalItemsComeFromOneRequest() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val client = testPlexClient({ r ->
+            requests += r
+            jsonResponse("""{"MediaContainer":{"Metadata":[{"ratingKey":"2","type":"track","title":"Two"},{"ratingKey":"1","type":"track","title":"One"}]}}""")
+        })
+
+        assertEquals(listOf("2", "1"), client.fetchItems(listOf("1", "2", "3")).map { it.id })
+        assertEquals("/library/metadata/1,2,3", requests.single().url.encodedPath)
+    }
+
+    @Test
     fun aRowWithAnEmptyGuidArrayMeansNoIdsWithoutAnotherRequest() = runTest {
         val requests = mutableListOf<HttpRequestData>()
         val client = testPlexClient({ r ->

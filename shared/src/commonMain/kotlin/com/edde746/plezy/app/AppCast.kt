@@ -72,11 +72,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -416,9 +413,8 @@ internal class AppCast(
 
         private suspend fun playMusic(item: CastItem.Music, server: MediaBackend, senderName: String) {
             val fetched = try {
-                coroutineScope {
-                    item.trackIds.chunked(MUSIC_FETCHES).flatMap { chunk -> chunk.map { id -> async { server.fetchItem(id) } }.awaitAll() }
-                }
+                val found = item.trackIds.distinct().chunked(TRACKS_PER_REQUEST).flatMap { server.fetchItems(it) }.associateBy { it.id }
+                item.trackIds.map { found[it] }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -597,7 +593,7 @@ internal class AppCast(
         const val SOURCE = "source:"
         const val TRACK = "track:"
         const val OFF = "off"
-        const val MUSIC_FETCHES = 8
+        const val TRACKS_PER_REQUEST = 100
         val OPEN_TIMEOUT = 15.seconds
         val START_TIMEOUT = 60.seconds
         val ARTWORK = PixelSize(240, 360)

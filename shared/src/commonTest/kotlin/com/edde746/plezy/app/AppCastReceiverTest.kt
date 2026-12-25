@@ -260,8 +260,9 @@ class AppCastReceiverTest {
         graph.setForeground(true)
         val shown = announced.live.first { it.size == 1 }
         val sender = link(app.castReceiver)
-        sender.send(CastMessage.Load(access("a"), CastItem.Music(listOf("track-2"), 0, "Mix", MusicPlayContextKind.TRACKS)))
+        sender.send(CastMessage.Load(access("a"), CastItem.Music(listOf("track-1", "track-2", "track-3"), 1, "Mix", MusicPlayContextKind.TRACKS)))
         assertEquals("track-2", app.music.state.first { it.currentTrack != null }.currentTrack?.id)
+        assertEquals(1, server.requests.count { it.path == "/Items" }, "the tracks come in one request")
         graph.setForeground(false)
         runCurrent()
         assertEquals(shown, announced.live.value, "music plays on there")
@@ -493,6 +494,8 @@ class AppCastReceiverTest {
             "/Items/episode-2" -> FakeResponse(200, episode(2))
             "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
             "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
+            // In an order of its own.
+            "/Items" -> FakeResponse(200, """{"Items":[${request.query["Ids"].orEmpty().split(',').reversed().joinToString(",") { TRACK.replace("track-1", it) }}]}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
             "/Items/track-2" -> FakeResponse(200, PLAYABLE_TRACK)
             "/Items/track-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-2","MediaSources":[{"Id":"track-2","SupportsDirectPlay":true}]}""")

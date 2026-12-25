@@ -129,6 +129,8 @@ open class FakeMediaBackend(
 
     override suspend fun fetchItem(id: String): MediaItem? = record("fetchItem:$id") { items(id) }
 
+    override suspend fun fetchItems(ids: List<String>): List<MediaItem> = record("fetchItems:$ids") { ids.mapNotNull { items(it) } }
+
     override suspend fun fetchChildren(parentId: String): List<MediaItem> = record("fetchChildren:$parentId") { children(parentId) }
 
     override suspend fun fetchChildrenPage(parentId: String, start: Int?, size: Int?): LibraryPage<MediaItem> =
