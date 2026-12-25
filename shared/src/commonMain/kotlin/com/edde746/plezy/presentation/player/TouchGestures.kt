@@ -314,7 +314,9 @@ internal class TouchGestures(
         pinchStart = spread(first, second)
     }
 
+    /** Until a finger has moved too far for a two-finger tap, the touch is none: it never zooms and taps both. */
     private fun pinchMoved() {
+        if (contact?.moved != true) return
         val (first, second) = pinchPair ?: return
         if (pinchStart <= 0f || !actions.gesturesAllowed) return
         actions.pinch((spread(first, second) / pinchStart).toDouble())
@@ -513,7 +515,7 @@ private fun inZoneBand(y: Float, height: Float): Boolean {
 internal class TwoFingerTapTracker(
     private val timeSource: TimeSource,
     private val timeout: Duration = 300.milliseconds,
-    private val slop: Float = 100f,
+    private val slop: Float = TouchGestures.TAP_SLOP,
 ) {
     private class Touch(val x: Float, val y: Float, val down: TimeMark)
 

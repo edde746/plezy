@@ -119,6 +119,34 @@ class TwoFingerTapTest {
         assertEquals(emptyList(), engine.paused)
     }
 
+    /** Two fingers 120 dp apart, each moved [by] dp away from the other and lifted within the tap's time. */
+    private fun PlayerHarness.spread(by: Float) {
+        val first = nextPointer()
+        val second = nextPointer()
+        touch(TouchPhase.DOWN, first, 340f to 300f)
+        touch(TouchPhase.DOWN, second, 460f to 300f)
+        for (step in 1..4) {
+            touch(TouchPhase.MOVE, first, 340f - by * step / 4 to 300f)
+            touch(TouchPhase.MOVE, second, 460f + by * step / 4 to 300f)
+        }
+        touch(TouchPhase.UP, first, 340f - by to 300f)
+        touch(TouchPhase.UP, second, 460f + by to 300f)
+    }
+
+    @Test
+    fun aQuickPinchZoomsAndLeavesThePlayback() = touchTest {
+        spread(by = 60f)
+        assertEquals(emptyList(), engine.paused)
+        assertEquals(VideoLayout(zoom = 2.0), engine.layouts.last())
+    }
+
+    @Test
+    fun aTapWhoseFingersDriftApartDoesNotZoom() = touchTest {
+        spread(by = 15f)
+        assertEquals(listOf(true), engine.paused)
+        assertEquals(emptyList(), engine.layouts)
+    }
+
     @Test
     fun theGestureIsInertWhileTheContentStripIsOpen() = touchTest {
         val clear = WIDTH * 0.08f to HEIGHT * 0.3f

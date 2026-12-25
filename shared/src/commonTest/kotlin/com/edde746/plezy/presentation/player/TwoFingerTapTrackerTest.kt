@@ -55,8 +55,8 @@ class TwoFingerTapTrackerTest {
     fun movementWithinTheSlopStillTaps() {
         tracker.pointerDown(1, 100f, 100f)
         tracker.pointerDown(2, 140f, 100f)
-        tracker.pointerMove(1, 150f, 100f)
-        assertFalse(tracker.pointerUp(1, 150f, 100f))
+        tracker.pointerMove(1, 109f, 100f)
+        assertFalse(tracker.pointerUp(1, 109f, 100f))
         assertTrue(tracker.pointerUp(2, 140f, 100f))
     }
 
