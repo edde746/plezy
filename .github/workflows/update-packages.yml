@@ -5,9 +5,8 @@ name: Update Packages
 # Windows apps read for updates through jsDelivr (https://cdn.jsdelivr.net/gh/edde746/plezy@appcast/appcast.xml).
 # Stable releases only. A manual run redoes them for a published release tag.
 #
-# Secrets: WINGET_TOKEN (a classic GitHub token, scope public_repo alone, of an account that owns nothing but its fork of
-# winget-pkgs and has no access to this repository: such a token writes to every public repository its account can write
-# to. That account opens the manifest's pull request).
+# Secrets: WINGET_TOKEN (a classic GitHub token, scope public_repo, of the account that holds the winget-pkgs fork: komac
+# pushes to that account's fork and opens the manifest's pull request from it).
 
 on:
   release:
