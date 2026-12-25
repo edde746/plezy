@@ -115,6 +115,9 @@ class TrackerCoordinator internal constructor(
     /** Per service, when the wait its last rate limit asked for ends. */
     private val holds = mutableMapOf<TrackerService, ComparableTimeMark>()
 
+    /** Per service, the replay waiting for its [holds] to end. */
+    private val resumes = mutableMapOf<TrackerService, Job>()
+
     /** Per service, what its channel was given last. */
     private val lastSends = mutableMapOf<TrackerService, Deferred<Boolean>>()
 
@@ -201,8 +204,8 @@ class TrackerCoordinator internal constructor(
     }
 
     /**
-     * Replays the profile's queued writes, as the coordinator does itself once a service answers again or the wait a rate
-     * limit named is over. Safe to call any time: a call while a replay runs makes it run once more;
+     * Replays the profile's queued writes, as the coordinator does itself once a service answers again or its rate
+     * limit's wait is over. Safe to call any time: a call while a replay runs makes it run once more;
      * rows of a service that isn't connected, or that its switches keep from writing, wait untouched. Never throws.
      */
     fun replayQueuedWrites() {
@@ -248,9 +251,13 @@ class TrackerCoordinator internal constructor(
         done.await()
     }
 
-    /** Queues the watched and unwatched writes still on their way, for the next launch. */
+    /** Queues the watched and unwatched writes still on their way and still wanted, for the next launch. */
     internal suspend fun keepUnsent() {
-        for (write in unsent.toList()) retryLater(write.b.tracker, write.b, write.items, write.watched)
+        for (write in unsent.toList()) {
+            if (write.recorded()) continue
+            val items = write.items.filter { canWrite(write.b, it.libraryGlobalKey) }
+            if (items.isNotEmpty()) retryLater(write.b.tracker, write.b, items, write.watched)
+        }
     }
 
     internal fun close() = scope.cancel()
@@ -294,6 +301,8 @@ class TrackerCoordinator internal constructor(
                 source = null
                 channels.values.forEach { it.clear() }
                 unsent.clear()
+                resumes.values.forEach { it.cancel() }
+                resumes.clear()
                 resolver?.clearCache()
                 resolver = null
                 resolverBackend = null
@@ -369,7 +378,7 @@ class TrackerCoordinator internal constructor(
         for (owner in owners) {
             // Behind the stop in the service's channel, so it knows whether the stop landed.
             val b = current(owner.tracker) ?: continue
-            submitWrite(b, listOf(p.item), watched = true) {
+            submitWrite(b, listOf(p.item), watched = true, recorded = { owner.stopConfirmed && percent >= STOP_RECORDS_PERCENT }) {
                 val current = current(owner.tracker)
                 if (current == null) {
                     Log.d(TAG) { "${owner.service.id}: watched reconciliation skipped, account rebound" }
@@ -580,9 +589,12 @@ class TrackerCoordinator internal constructor(
         }
     }
 
-    /** Gives [send], the [watched] write of [items] under the sign-in [b], to its service's channel ([unsent] until it ran). */
-    private fun submitWrite(b: BoundTracker, items: List<TrackedItem>, watched: Boolean, send: suspend () -> SendResult) {
-        val write = UnsentWrite(b, items, watched)
+    /**
+     * Gives [send], the [watched] write of [items] under the sign-in [b], to its service's channel ([unsent] until it
+     * ran). [recorded]: whether the service has it by now without the write.
+     */
+    private fun submitWrite(b: BoundTracker, items: List<TrackedItem>, watched: Boolean, recorded: () -> Boolean = { false }, send: suspend () -> SendResult) {
+        val write = UnsentWrite(b, items, watched, recorded)
         unsent += write
         submit(b.service, null, b.tracker.writeSpacing) { send().also { unsent -= write } }
     }
@@ -861,10 +873,11 @@ class TrackerCoordinator internal constructor(
     /** Logs a failed request; a rate limit holds [service]'s requests for the wait it asked for, else [RATE_LIMIT_HOLD]. */
     private fun failed(service: TrackerService, what: String, e: Exception) {
         if (e is TrackerException.RateLimited) {
-            val named = e.retryAfterSeconds?.seconds
-            holds[service] = timeSource.markNow() + (named ?: RATE_LIMIT_HOLD)
-            if (named != null) scope.launch {
-                delay(named)
+            val hold = e.retryAfterSeconds?.seconds?.takeIf { it.isPositive() } ?: RATE_LIMIT_HOLD
+            holds[service] = timeSource.markNow() + hold
+            resumes.remove(service)?.cancel()
+            resumes[service] = scope.launch {
+                delay(hold)
                 replayQueuedWrites()
             }
         }
@@ -875,7 +888,7 @@ class TrackerCoordinator internal constructor(
     private fun held(service: TrackerService): Boolean = holds[service]?.hasNotPassedNow() == true
 
     /** A write of [items] on its way to [b]'s service. */
-    private class UnsentWrite(val b: BoundTracker, val items: List<TrackedItem>, val watched: Boolean)
+    private class UnsentWrite(val b: BoundTracker, val items: List<TrackedItem>, val watched: Boolean, val recorded: () -> Boolean)
 
     /** Failed writes of one service the queue couldn't keep, with what [TrackerWriteQueue.enqueue] takes. */
     private class UnsavedWrite(val service: TrackerService, val connectedAt: Long, val writes: List<TrackerWriteRequest>, val watchedAt: Long)
@@ -978,6 +991,9 @@ class TrackerCoordinator internal constructor(
 
         /** Failed writes kept in memory while the queue can't persist them. */
         const val UNSAVED_LIMIT = 100
+
+        /** From here up Trakt, Simkl and MDBList record a watch from the stop alone. */
+        const val STOP_RECORDS_PERCENT = 80.0
 
         /** How long a rate limit that doesn't say when to come back (no `Retry-After`) holds its service. */
         val RATE_LIMIT_HOLD = 10.seconds

@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.TestScope
@@ -252,6 +253,21 @@ class TrackerWriteQueueTest {
         f.advance(60.seconds)
         assertEquals(2, f.calls(SIMKL).size)
         assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aRateLimitThatNamesNoWaitIsRidedOutOnTheUsualOne() = runTest {
+        for (named in listOf(null, 0L)) {
+            val f = fixture(SIMKL)
+            f.queue(SIMKL, episodeWrite(SIMKL, 1))
+            repeat(3) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = named)) }
+            f.coordinator.replayQueuedWrites()
+            f.advance(9.seconds)
+            assertEquals(1, f.calls(SIMKL).size, "asked again while it waits: $named")
+            f.advance(1.minutes)
+            assertEquals(4, f.calls(SIMKL).size, "$named")
+            assertEquals(emptyList(), f.queued())
+        }
     }
 
     @Test
