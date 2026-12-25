@@ -28,6 +28,8 @@ internal fun desktopSecretStore(directory: Path): SecretStore {
 private class KitSecrets(private val store: KitSecretStore) : SecretStore {
     override suspend fun get(key: String): ByteArray? = store.get(key)
 
+    override suspend fun getCertain(key: String): ByteArray? = store.getCertain(key)
+
     override suspend fun put(key: String, value: ByteArray) = store.put(key, value)
 
     override suspend fun delete(key: String) = store.delete(key)
@@ -35,6 +37,8 @@ private class KitSecrets(private val store: KitSecretStore) : SecretStore {
     override suspend fun deleteAll(prefix: String) = store.deleteAll(prefix)
 
     override val unprotectedFile: String? get() = store.unprotectedFile?.toString()
+
+    override val lockable: Boolean get() = store is LinuxSecretStore
 }
 
 /** The Linux secrets' file without a Secret Service, in the app's data folder. */

@@ -360,7 +360,7 @@ internal fun PlexMatchScreen(app: AppSession, route: Route.PlexMatch) {
                                 else -> false
                             }
                         }
-                        .remoteLeavesField(year, keyboard).layoutProbe("metadata.match.year"),
+                        .remoteLeavesField(year, keyboard, YearInput).layoutProbe("metadata.match.year"),
                 )
             }
             PlezyButton(

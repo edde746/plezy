@@ -53,7 +53,9 @@ class TrackerHub internal constructor(
         relay = relay,
         clock = clock,
         timeSource = timeSource,
-        onConnected = { profileId -> coordinator(profileId).replayQueuedWrites() },
+        // A coordinator replays a sign-in's queued writes once it sees the binding.
+        onConnected = { profileId -> coordinator(profileId) },
+        importEarlierRelease = queue::importEarlierRelease,
     )
 
     /** The connected trackers' community scores of a title, kept per title for every profile of the process. */

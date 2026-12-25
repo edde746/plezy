@@ -16,6 +16,7 @@ import com.edde746.plezy.plex.tv.PlexAccountConnection
 import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.plex.tv.jsonResponse
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretDeletes
 import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.servers.FakeMediaBrowserClient
@@ -221,11 +222,12 @@ internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
     /** The active profile's Seerr account, never online. */
     val seerr = SeerrAccounts(
         FakeHttp(test) { error("unexpected Seerr request ${it.url}") }.client,
-        secrets,
+        store ?: secrets,
         test.backgroundScope,
         plexToken = { null },
         language = { "en" },
         dispatcher = StandardTestDispatcher(test.testScheduler),
+        deletes = SecretDeletes(store ?: secrets, data.deviceSettings),
     )
 
     val removal = ProfileRemoval(services, data, downloads, seerr)

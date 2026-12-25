@@ -5,6 +5,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import dev.edde746.trackers.AnimeIds
 import dev.edde746.trackers.RatingKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -396,12 +397,34 @@ class MediaTrackerIdResolverTest {
     }
 
     @Test
-    fun trackersThatNeverMapAnimeGetNothingFromAnAnidbOnlyItem() = runTest {
+    fun anAnidbOnlyItemIsMappedForSimklThoughNoAnimeTrackerAsks() = runTest {
         val fribb = FakeFribb(listOf(hamaRow))
         val r = resolver(fribb.rows, FakeProgress(null), fribb, showIds = ExternalIds(anidb = 11905), needsAnimeIds = { false })
 
-        assertNull(r.resolveForEpisode(episode(season = 1, number = 4)), "Trakt and Simkl can't address an AniDB id")
-        assertEquals(0, fribb.lookups)
+        assertEquals(40, r.resolveForEpisode(episode(season = 1, number = 4))?.anime?.simkl, "Simkl names it by its own entry")
+    }
+
+    @Test
+    fun anAnidbOnlyItemTheMappingLacksGoesToSimklByItsAnidbIdAndIsLookedUpAgain() = runTest {
+        for (available in listOf(true, false)) {
+            val fribb = FakeFribb(emptyList()).also { it.available = available }
+            val r = resolver(fribb.rows, FakeProgress(null), fribb, showIds = ExternalIds(anidb = 11905), needsAnimeIds = { false })
+
+            assertEquals(AnimeIds(anidb = 11905), r.resolveForEpisode(episode(season = 1, number = 4))?.anime, "available=$available")
+            assertEquals(AnimeIds(anidb = 11905), r.resolveForEpisode(episode(season = 1, number = 4))?.anime)
+            assertEquals(2, fribb.lookups, "a missing mapping isn't kept: available=$available")
+            assertNull(r.resolveForEpisode(episode(season = 2, number = 4))?.anime, "season 2 means the library is TVDB-numbered")
+        }
+    }
+
+    @Test
+    fun anAnidbOnlyShowIsRatedBySimklThroughItsAnidbId() = runTest {
+        val show = MediaItem(id = "show-1", backend = BackendKind.PLEX, kind = MediaKind.SHOW)
+        val mapped = resolver(listOf(hamaRow), FakeProgress(null), showIds = ExternalIds(anidb = 11905), needsAnimeIds = { false })
+        assertEquals(40, mapped.resolveForRating(show)?.anime?.simkl)
+
+        val unmapped = resolver(emptyList(), FakeProgress(null), showIds = ExternalIds(anidb = 11905), needsAnimeIds = { false })
+        assertEquals(RatingKind.SHOW to AnimeIds(anidb = 11905), unmapped.resolveForRating(show)?.let { it.kind to it.anime })
     }
 
     @Test

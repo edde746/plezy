@@ -396,6 +396,7 @@ class AppSession(
         plexToken = { activePlexToken()?.token },
         language = { plexLanguageCode(T.locale) },
         dispatcher = graph.requestDispatcher,
+        deletes = graph.secretDeletes,
         onSessionChange = { key -> graph.data.db.write { retireRefused { it == key } } },
     )
 

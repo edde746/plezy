@@ -123,12 +123,9 @@ internal class AppWindow(private val test: TestLaunch?) {
                 exceptionHandler = { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } },
                 onCloseRequest = { reason -> onClose(reason) },
                 onReady = { scope ->
-                    val scale = state.dpiScale
                     val (minWidth, minHeight) = MinimumWindowSize
-                    state.setMinMaxSizePx(
-                        (minOf(minWidth, config.widthDp) * scale).roundToInt(),
-                        (minOf(minHeight, config.heightDp) * scale).roundToInt(),
-                    )
+                    // In dp: the window applies them at the scale of the monitor it is on, after a move too.
+                    state.setMinMaxSizeDp(minOf(minWidth, config.widthDp), minOf(minHeight, config.heightDp))
                     setIcon(scope)
                     // Shown with its first presented frame, which may be presented already.
                     if (test != null) {
@@ -198,11 +195,12 @@ internal class AppWindow(private val test: TestLaunch?) {
     /**
      * In front, restored if minimized: a later start (a link opened, the app started again) or MPRIS's Raise. Windows
      * restores a minimized window to the placement it had, fullscreen included; under Wayland a minimized window is
-     * the app's own request ([minimize]), which it takes back.
+     * the app's own request ([minimize]), which it takes back, and it comes to the front only with the
+     * [activationToken] the desktop gave the later start.
      */
-    fun raise() {
+    fun raise(activationToken: String? = null) {
         if (!isWindows && state.placementMode == WindowPlacementMode.Minimized) state.placementMode = WindowPlacementMode.Normal
-        state.bringToFront()
+        state.bringToFront(activationToken)
     }
 
     /** Off the screen at once; the window stays until [close]. */

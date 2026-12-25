@@ -88,11 +88,26 @@ class TrackerServicesPlaybackTest {
         val answer = answering()
         val trakt = ScriptedService(this) { answer(it) }
         val f = connected(TrackerService.TRAKT, trakt, thresholdPercent = 90)
-        f.observer.start(episode, f.backend, at(0, 100))
+        f.observer.start(episode, f.backend, at(10, 100))
         f.observer.onPosition(at(40, 100))
         f.drain()
         assertEquals(listOf("/scrobble/start", "/scrobble/pause", "/scrobble/start"), trakt.paths())
-        assertEquals(listOf("0.0", "40.0", "40.0"), trakt.requests.map { it.field("progress") })
+        assertEquals(listOf("10.0", "40.0", "40.0"), trakt.requests.map { it.field("progress") })
+    }
+
+    @Test
+    fun traktHearsAPlaybackFromTheStartOnceItPassesTheFirstPercent() = runTest {
+        val answer = answering()
+        val trakt = ScriptedService(this) { answer(it) }
+        val f = connected(TrackerService.TRAKT, trakt, thresholdPercent = 90)
+        f.observer.start(episode, f.backend, at(0, 1000))
+        f.drain()
+        assertEquals(emptyList(), trakt.paths(), "Trakt ignores a stop below 1 %")
+        f.observer.onPosition(at(5, 1000))
+        f.observer.onPosition(at(10, 1000))
+        f.drain()
+        assertEquals(listOf("/scrobble/start"), trakt.paths())
+        assertEquals("1.0", trakt.requests.single().field("progress"))
     }
 
     @Test
@@ -104,7 +119,40 @@ class TrackerServicesPlaybackTest {
 
         val low = ScriptedService(this) { answer(it) }
         connected(TrackerService.SIMKL, low, thresholdPercent = 75).play(76)
-        assertEquals(listOf("/scrobble/start", "/scrobble/stop", "/sync/history"), low.paths())
+        assertEquals(listOf("/scrobble/start", "/scrobble/stop"), low.paths(), "Simkl records it from the server's 75 %")
+    }
+
+    @Test
+    fun simklAndMdblistAreToldTheServersThresholdInEveryReport() = runTest {
+        val answer = answering()
+        val simkl = ScriptedService(this) { answer(it) }
+        connected(TrackerService.SIMKL, simkl, thresholdPercent = 75).play(76)
+        assertEquals(listOf("75", "75"), simkl.requests.map { it.url.parameters["min_progress"] })
+
+        val mdblist = ScriptedService(this) { answer(it) }
+        val f = connected(TrackerService.MDBLIST, mdblist, thresholdPercent = 90)
+        f.observer.start(episode, f.backend, at(0, 100))
+        f.observer.onPosition(at(85, 100))
+        f.observer.onPlayingChanged(false, at(85, 100))
+        f.observer.onVideoStopped(at(85, 100))
+        f.drain()
+        assertEquals(4, mdblist.requests.size, "a stop below the server's 90 % is no watch, so nothing more goes")
+        assertEquals(listOf("90", "90", "90", "90"), mdblist.requests.map { it.url.parameters["min_progress"] })
+    }
+
+    @Test
+    fun aStopJustBelowTheThresholdIsJudgedOnceAtTheProgressSent() = runTest {
+        val answer = answering()
+        val simkl = ScriptedService(this) { answer(it) }
+        val f = connected(TrackerService.SIMKL, simkl, thresholdPercent = 90)
+        f.observer.start(episode, f.backend, at(0, 100))
+        for (position in 5..95 step 5) f.observer.onPosition(at(position, 100))
+        // Counted at the crossing; the stop is a hair under 90 %, and Simkl hears it as such.
+        f.observer.onPosition(TrackedPosition(89_999, 100_000))
+        f.observer.onVideoStopped(TrackedPosition(89_999, 100_000))
+        f.drain()
+        assertEquals(listOf("/scrobble/start", "/scrobble/stop", "/sync/history"), simkl.paths())
+        assertEquals("89.99", simkl.to("/scrobble/stop").single().field("progress"))
     }
 
     @Test
@@ -115,7 +163,7 @@ class TrackerServicesPlaybackTest {
         f.observer.start(episode, f.backend, at(0, 100))
         f.observer.onPosition(at(40, 100))
         f.drain()
-        assertEquals(listOf("/scrobble/start", "/scrobble/start"), mdblist.paths())
+        assertEquals(listOf("/v2/scrobble/start", "/v2/scrobble/start"), mdblist.paths())
 
         f.set(AppSettings.scrobble(TrackerService.MDBLIST), false)
         f.observer.onVideoStopped(at(95, 100))

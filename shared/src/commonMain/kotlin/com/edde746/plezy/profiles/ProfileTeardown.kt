@@ -92,7 +92,7 @@ class ProfileTeardown(
                 }
             }
         }
-        if (mediaBrowser && profileConnections.listForConnection(connection.id).isEmpty()) removeMediaBrowserConnection(connection)
+        if (mediaBrowser && profileConnections.bindingsForConnection(connection.id).isEmpty()) removeMediaBrowserConnection(connection)
     }
 
     /**
@@ -100,8 +100,8 @@ class ProfileTeardown(
      * bindings reach and, for a Plex Home profile, its own account's. Changes nothing.
      */
     suspend fun serversLostByUnlinking(profileId: String, connection: StoredConnection): Set<String> {
-        val byId = connections.list().associateBy { it.id }
-        val retained = profileConnections.listForProfile(profileId)
+        val byId = connections.listForRemoval().associateBy { it.id }
+        val retained = profileConnections.bindingsForProfile(profileId)
             .filter { it.connectionId != connection.id }
             .flatMapTo(HashSet()) { byId[it.connectionId]?.serverIds().orEmpty() }
         val parentId = parsePlexHomeProfileId(profileId)?.accountConnectionId
@@ -111,9 +111,9 @@ class ProfileTeardown(
 
     /** Unbinds every connection of [profileId] ([removeProfileConnection]). */
     suspend fun removeAllProfileConnections(profileId: String) {
-        val rows = profileConnections.listForProfile(profileId)
+        val rows = profileConnections.bindingsForProfile(profileId)
         if (rows.isEmpty()) return
-        val byId = connections.list().associateBy { it.id }
+        val byId = connections.listForRemoval().associateBy { it.id }
         for (row in rows) {
             val connection = byId[row.connectionId]
             if (connection == null) profileConnections.remove(profileId, row.connectionId) else removeProfileConnection(profileId, connection)
@@ -122,7 +122,7 @@ class ProfileTeardown(
 
     /** What signing out of the Plex account [accountId] would remove; changes nothing. */
     suspend fun planPlexAccountRemoval(accountId: String): PlexAccountRemoval {
-        val rows = profileConnections.listAll()
+        val rows = profileConnections.allBindings()
         val virtual = rows.map { it.profileId }.filter { parsePlexHomeProfileId(it)?.accountConnectionId == accountId }.toSet()
         val borrowers = rows.filter { it.connectionId == accountId && it.profileId !in virtual }.map { it.profileId }.toSet()
         return PlexAccountRemoval(virtual, borrowers)
@@ -154,7 +154,7 @@ class ProfileTeardown(
     /** The bindings, connection and profile part of [signOutPlexAccount]. */
     suspend fun removePlexAccountConnection(account: StoredConnection, planned: PlexAccountRemoval? = null): PlexAccountRemoval {
         val removal = planned ?: planPlexAccountRemoval(account.id)
-        for (row in profileConnections.listForConnection(account.id)) removeProfileConnection(row.profileId, account)
+        for (row in profileConnections.bindingsForConnection(account.id)) removeProfileConnection(row.profileId, account)
         connections.remove(account.id)
         revoke(listOf(account), plexAuth())
         identity.clearPlexHomeUsers(account.id)
@@ -174,7 +174,7 @@ class ProfileTeardown(
      * server order and the cached server answers that aren't pinned for downloads. The device's other settings stay.
      */
     suspend fun logOutAll() {
-        val removed = connections.list()
+        val removed = connections.listForRemoval()
         // Before the client identifier it signs out as goes.
         val plex = plexAuth()
         identity.clearClientIdentifier()
@@ -222,7 +222,7 @@ class ProfileTeardown(
      */
     suspend fun resolvePostRemovalState(plexHomeUsers: Map<String, List<PlexHomeUser>>): List<Profile>? {
         pruneUnreferencedJellyfinConnections()
-        val all = connections.list()
+        val all = connections.listForRemoval()
         if (all.isEmpty()) return null
         val locals = localData.profiles.list()
         val ids = locals.map { it.id } + plexHomeUsers.flatMap { (connectionId, users) -> users.map { plexHomeProfileId(connectionId, it.uuid) } }
@@ -232,8 +232,8 @@ class ProfileTeardown(
 
     /** Removes the Jellyfin and Emby connections no profile is bound to; returns how many. */
     suspend fun pruneUnreferencedJellyfinConnections(): Int {
-        val referenced = profileConnections.listAll().map { it.connectionId }.toSet()
-        val orphans = connections.list().filter { it.kind.usesMediaBrowserApi && it.id !in referenced }
+        val referenced = profileConnections.allBindings().map { it.connectionId }.toSet()
+        val orphans = connections.listForRemoval().filter { it.kind.usesMediaBrowserApi && it.id !in referenced }
         orphans.forEach { removeMediaBrowserConnection(it) }
         return orphans.size
     }
@@ -250,28 +250,30 @@ class ProfileTeardown(
     private fun revoke(removed: List<StoredConnection>, plex: PlexAuthService) {
         for (connection in removed) {
             val account = connection.plexAccount()
-            if (account != null) scope.launch { plex.signOut(account.accountToken) } else revokeMediaBrowser(connection)
+            if (account == null) revokeMediaBrowser(connection)
+            // A token the secret store couldn't read has nothing to sign out.
+            else if (account.accountToken.isNotEmpty()) scope.launch { plex.signOut(account.accountToken) }
         }
     }
 
     /** Signs [connection], a removed Jellyfin/Emby row, out at its server ([JellyfinAuthService.logout]). */
     private fun revokeMediaBrowser(connection: StoredConnection) {
-        val mediaBrowser = connection.mediaBrowser() ?: return
+        val mediaBrowser = connection.mediaBrowser()?.takeIf { it.accessToken.isNotEmpty() } ?: return
         scope.launch { jellyfinAuth(mediaBrowser.dialect).logout(mediaBrowser) }
     }
 
     /** The servers [profileId] reaches through its bindings (not a Plex Home profile's implicit account). */
     private suspend fun serverIdsForProfile(profileId: String): Set<String> {
-        val rows = profileConnections.listForProfile(profileId)
+        val rows = profileConnections.bindingsForProfile(profileId)
         if (rows.isEmpty()) return emptySet()
-        val byId = connections.list().associateBy { it.id }
+        val byId = connections.listForRemoval().associateBy { it.id }
         return rows.flatMap { byId[it.connectionId]?.serverIds().orEmpty() }.toSet()
     }
 
     private suspend fun isServerReferenced(serverId: String): Boolean {
-        val rows = profileConnections.listAll()
+        val rows = profileConnections.allBindings()
         if (rows.isEmpty()) return false
-        val byId = connections.list().associateBy { it.id }
+        val byId = connections.listForRemoval().associateBy { it.id }
         return rows.any { row -> byId[row.connectionId]?.serverIds()?.contains(serverId) == true }
     }
 }

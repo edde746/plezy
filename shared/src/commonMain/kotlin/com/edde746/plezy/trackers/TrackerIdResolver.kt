@@ -53,6 +53,12 @@ interface TrackerIdResolver {
     suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int?
 
     /**
+     * The catalog ids (IMDb, TMDB, TVDB) of each of [episodes] itself, not its show's, by item id, asked together;
+     * an episode the server names by none of them is left out, and a failed read leaves them all out.
+     */
+    suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds>
+
+    /**
      * What rating [item] (a movie, show, season or episode) means at the trackers, or `null` when no tracker could
      * name it. Throws the server's failure.
      */

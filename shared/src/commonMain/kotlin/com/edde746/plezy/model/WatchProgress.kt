@@ -1,5 +1,7 @@
 package com.edde746.plezy.model
 
+import kotlin.math.ceil
+
 /**
  * When a server counts a played video as watched: each server family's own rule, so the app marks an item watched
  * (locally and on the trackers) exactly where its server does. The one decision every path shares (online progress,
@@ -7,6 +9,13 @@ package com.edde746.plezy.model
  */
 sealed interface WatchedRule {
     fun isWatched(positionMs: Long, durationMs: Long): Boolean
+
+    /**
+     * The lowest whole percentage of the duration from which the rule counts every position as watched, for a service
+     * that takes one number, for a video of [durationMs] (0 when unknown). [isWatched] can count a position below it
+     * (credits, the last second, a short video), never one above.
+     */
+    fun watchedPercent(durationMs: Long): Int
 
     /**
      * Plex: `LibraryVideoPlayedThreshold` ([thresholdPercent], reached inclusively) and `LibraryVideoPlayedAtBehaviour`
@@ -18,6 +27,17 @@ sealed interface WatchedRule {
         val playedAt: PlayedAt = PlayedAt.EARLIEST,
         val credits: List<CreditsMarker> = emptyList(),
     ) : WatchedRule {
+        override fun watchedPercent(durationMs: Long): Int {
+            val marker = when (playedAt) {
+                PlayedAt.FINAL_CREDITS -> credits.lastOrNull { it.isFinal }
+                PlayedAt.FIRST_CREDITS -> credits.minByOrNull { it.startMs }
+                else -> null
+            } ?: return thresholdPercent
+            // Only the marker counts: where it falls, or the whole video while the duration is unknown.
+            if (durationMs <= 0) return 100
+            return ceil(marker.startMs * 100.0 / durationMs).toInt().coerceIn(1, 100)
+        }
+
         override fun isWatched(positionMs: Long, durationMs: Long): Boolean {
             if (durationMs <= 0) return false
             val threshold = durationMs * thresholdPercent / 100.0
@@ -55,6 +75,9 @@ sealed interface WatchedRule {
      * or within a second of the end the video is played, and so is one shorter than [minResumeDurationSeconds].
      */
     data class MediaBrowser(val minResumePct: Int, val maxResumePct: Int, val minResumeDurationSeconds: Int) : WatchedRule {
+        /** Past [maxResumePct], strictly. */
+        override fun watchedPercent(durationMs: Long): Int = maxResumePct + 1
+
         override fun isWatched(positionMs: Long, durationMs: Long): Boolean {
             if (positionMs <= 0 || durationMs <= 0) return false
             val percent = positionMs * 100.0 / durationMs

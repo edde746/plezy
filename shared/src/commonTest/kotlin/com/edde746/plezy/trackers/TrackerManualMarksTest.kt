@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import dev.edde746.trackers.ExternalIds as TrackerIds
 
 /**
  * Marks the user makes by hand (and offline replays, download syncs, a player app's completion), after the media
@@ -135,6 +136,41 @@ class TrackerManualMarksTest {
     }
 
     @Test
+    fun anEpisodeGoesToHistoryWithItsOwnIdsOnlyForTheFirstOfItsFile() = runTest {
+        val f = fixture(SIMKL)
+        val double = episodeItem(show, 1, 1).copy(indexEnd = 2)
+        f.resolver.episodeIds[double.id] = ExternalIds(tvdb = 349232)
+        f.mark(double)
+        assertEquals(listOf(TrackerIds(tvdb = 349232), null), f.log.map { it.context?.episodeIds })
+
+        f.log.clear()
+        f.descendants("season-1" to listOf(double, bareEpisode(3)))
+        f.mark(season)
+        assertEquals(listOf(listOf(double.id, "e1-3")), f.resolver.episodeIdReads.drop(1), "one read for the season")
+        assertEquals(TrackerIds(tvdb = 349232), f.log.single().context?.episodeIds)
+    }
+
+    @Test
+    fun anEpisodeWithoutItsNumbersGoesByItsOwnIdsToHistoryTrackersOnly() = runTest {
+        val f = fixture(TRAKT, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        val unnumbered = episodeItem(show, 1, 1).copy(index = null)
+        f.resolver.episodeIds[unnumbered.id] = ExternalIds(tvdb = 349232)
+        f.mark(unnumbered)
+        assertEquals(listOf("watched $show:1:null"), f.calls(TRAKT))
+        assertEquals(TrackerIds(tvdb = 349232), f.log.single().context?.episodeIds)
+        assertEquals(emptyList(), f.calls(MYANIMELIST), "a series counter needs the number")
+    }
+
+    @Test
+    fun anEpisodeIsLookedUpByItsOwnIdsOnlyWhenAHistoryTrackerWritesIt() = runTest {
+        val f = fixture(MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.mark(episodeItem(show, 1, 4))
+        assertEquals(emptyList(), f.resolver.episodeIdReads)
+    }
+
+    @Test
     fun aLongShowGoesToHistoryInCappedBatchesNeverOneRequestPerEpisode() = runTest {
         val f = fixture(SIMKL)
         val episodes = (1..TrackerCoordinator.HISTORY_BATCH * 2 + 5).map { episodeItem(show, (it - 1) / 25 + 1, it) }
@@ -169,6 +205,8 @@ class TrackerManualMarksTest {
             ResolvedIds(ExternalIds(anidb = 11905), AnimeIds(mal = 21, anilist = 30), episode.parentIndex, episode.index)
 
         override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = null
+
+        override suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds> = emptyMap()
 
         override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null
 

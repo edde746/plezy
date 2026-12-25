@@ -2,6 +2,7 @@ package com.edde746.plezy.seerr
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.profiles.profileUserScope
+import com.edde746.plezy.secrets.SecretDeletes
 import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.servers.KeyedLoads
 import io.ktor.client.HttpClient
@@ -49,13 +50,29 @@ class SeerrAccounts(
     private val language: () -> String,
     clock: Clock = Clock.System,
     dispatcher: CoroutineDispatcher,
+    deletes: SecretDeletes? = null,
     onSessionChange: suspend (key: String) -> Unit = {},
 ) {
     /** Probing and signing in, for the connect flow. */
     val auth = SeerrAuthService(http, clock)
 
-    private val store = SeerrSessionStore(secrets, onSessionChange)
+    private val store = SeerrSessionStore(secrets, deletes, onSessionChange)
     private val serial = dispatcher.limitedParallelism(1)
+
+    init {
+        // Sessions an earlier start removed while the store refused to delete them.
+        if (deletes != null) {
+            scope.launch(serial) {
+                try {
+                    store.retryDeletes()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, e) { "secrets still to delete not read" }
+                }
+            }
+        }
+    }
     private val userRefresh = KeyedLoads<Unit, Unit>(memoize = false)
 
     private val sessionState = MutableStateFlow<SeerrSession?>(null)

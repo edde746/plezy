@@ -3,6 +3,7 @@ package com.edde746.plezy.data.connections
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.db.Connections
 import com.edde746.plezy.log.Log
+import kotlin.coroutines.cancellation.CancellationException
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.mediaBrowser
 import com.edde746.plezy.profiles.plexAccount
@@ -57,6 +58,13 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
 
     /** The connections by creation; one whose row doesn't read is left out (and logged). */
     suspend fun list(): List<StoredConnection> = db.read { connectionQueries.selectAll().executeAsList() }.mapNotNull { it.toConnection() }
+
+    /**
+     * [list] for removals: a token the secret store can't read for now is left out of its connection (logged) instead
+     * of failing the read, so a sign-out goes on; signing out at a server then skips the connection.
+     */
+    internal suspend fun listForRemoval(): List<StoredConnection> =
+        db.read { connectionQueries.selectAll().executeAsList() }.mapNotNull { it.toConnection(skipUnreadable = true) }
 
     /** [list] now and after every change. */
     fun observe(): Flow<List<StoredConnection>> =
@@ -149,7 +157,7 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
     }
 
     /** This row's connection, its tokens put back, or null (logged) when its kind, JSON or backend model won't read. */
-    private suspend fun Connections.toConnection(): StoredConnection? {
+    private suspend fun Connections.toConnection(skipUnreadable: Boolean = false): StoredConnection? {
         val (kind, stored) = decode() ?: return null
         val config = when (kind) {
             BackendKind.PLEX -> {
@@ -158,14 +166,14 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
                     val revealed = servers.map { server ->
                         val obj = server as? JsonObject ?: return@map server
                         val clientId = obj.stringOrNull("clientIdentifier") ?: return@map server
-                        val token = secrets.get(serverTokenKey(id, secret_version, clientId))?.decodeToString() ?: return@map server
+                        val token = token(serverTokenKey(id, secret_version, clientId), skipUnreadable) ?: return@map server
                         JsonObject(obj + (ACCESS_TOKEN to JsonPrimitive(token)))
                     }
                     JsonObject(stored + ("servers" to JsonArray(revealed)))
                 }
-                withServers.withSecret(ACCOUNT_TOKEN, connectionTokenKey(id, secret_version))
+                withServers.withSecret(ACCOUNT_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable)
             }
-            BackendKind.JELLYFIN, BackendKind.EMBY -> stored.withSecret(ACCESS_TOKEN, connectionTokenKey(id, secret_version))
+            BackendKind.JELLYFIN, BackendKind.EMBY -> stored.withSecret(ACCESS_TOKEN, connectionTokenKey(id, secret_version), skipUnreadable)
         }
         val connection = StoredConnection(id, kind, config, created_at, last_authenticated_at)
         try {
@@ -177,9 +185,20 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
         return connection
     }
 
-    private suspend fun JsonObject.withSecret(field: String, key: String): JsonObject {
-        val token = secrets.get(key)?.decodeToString() ?: return this
+    private suspend fun JsonObject.withSecret(field: String, key: String, skipUnreadable: Boolean): JsonObject {
+        val token = token(key, skipUnreadable) ?: return this
         return JsonObject(this + (field to JsonPrimitive(token)))
+    }
+
+    /** The token under [key]; with [skipUnreadable], null (logged) where the store can't read it for now. */
+    private suspend fun token(key: String, skipUnreadable: Boolean): String? = try {
+        secrets.get(key)?.decodeToString()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (!skipUnreadable) throw e
+        Log.w(TAG, e) { "a connection token not read for a removal; skipped" }
+        null
     }
 
     private companion object {

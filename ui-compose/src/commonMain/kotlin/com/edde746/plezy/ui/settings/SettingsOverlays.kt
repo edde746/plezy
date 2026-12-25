@@ -271,7 +271,7 @@ private fun HexField(hex: String, modifier: Modifier, onColor: (Hsv) -> Unit) {
         inputTransformation = HexDigitsInput,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
-        modifier = modifier.then(keyboard.modifier).remoteLeavesField(text, keyboard).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
+        modifier = modifier.then(keyboard.modifier).remoteLeavesField(text, keyboard, HexDigitsInput).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
     )
     OnTextChange(text) { typed -> if (typed.length == 6) onColor(Hsv.ofHex(typed)) }
 }

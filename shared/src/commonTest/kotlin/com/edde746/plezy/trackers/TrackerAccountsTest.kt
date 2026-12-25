@@ -30,7 +30,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import com.edde746.plezy.profiles.profileUserScope
+import com.edde746.plezy.settings.ProfileSettings
+import com.edde746.plezy.data.tracker.TrackerWriteQueue
+import dev.edde746.trackers.SignedInAccount
 
 /**
  * Connections held on this device: a sign-in keeps the service's session in the secret store, each connection
@@ -308,6 +313,23 @@ class TrackerAccountsTest {
     }
 
     @Test
+    fun aConnectionWhoseSessionTheStoreCantReadForNowStaysForALaterStart() = runTest {
+        val f = fixture()
+        f.connect(SIMKL)
+        f.queueWrite(SIMKL)
+        // The keyring is locked as the app starts: the store can't say whether it holds the session.
+        f.store.uncertain = true
+        val next = f.newHub()
+        f.settle()
+        assertEquals(emptyList(), next.accounts.bindings(f.profileId).first())
+        assertEquals(listOf(SIMKL), f.data.trackerAccounts.accounts(f.profileId).map { it.service }, "nothing is dropped")
+        assertEquals(1, f.queued().size)
+
+        f.store.uncertain = false
+        assertEquals(listOf(SIMKL), f.newHub().accounts.bindings(f.profileId).first().map { it.service })
+    }
+
+    @Test
     fun aRotatedSessionTheStoreFailedToKeepIsKeptBeforeItsNextUseAndSurvivesARestart() = runTest {
         val f = fixture()
         val refresher = f.refresher(TRAKT)
@@ -384,6 +406,123 @@ class TrackerAccountsTest {
         f.settle()
         assertEquals(emptyList(), f.hub.accounts.accounts(f.profileId))
         assertNull(f.stored(ANILIST))
+    }
+
+    @Test
+    fun aDeadSessionTheStoreWontDeleteStillEndsItsConnectionAndSaysSo() = runTest {
+        val f = fixture()
+        f.connect(ANILIST)
+        val expired = async { f.hub.accounts.expired.first() }
+        f.settle()
+        f.store.failDeletes = true
+        f.store.failReads = true
+        // AniList has no refresh: a 401 ends the sign-in.
+        f.tracker(ANILIST).credentials.invalidate("a0")
+        f.settle()
+        assertEquals(ANILIST, expired.await().service)
+        assertEquals(emptyList(), f.data.trackerAccounts.accounts(f.profileId))
+    }
+
+    @Test
+    fun aReconnectReplacesASessionTheStoreCantReadForNow() = runTest {
+        val f = fixture()
+        f.connect(TRAKT)
+        f.queueWrite(TRAKT)
+        f.providers.getValue(TRAKT).deviceCode = FakeDeviceCode(this, listOf(approved), grant)
+        f.store.uncertain = true
+        val account = async { f.hub.accounts.reconnect(f.profileId, TRAKT) {} }
+        f.advance(60.seconds)
+        f.store.uncertain = false
+        assertNotNull(account.await())
+        assertEquals("granted", f.stored(TRAKT)?.accessToken)
+        assertEquals(emptyList(), f.queued(), "whose account the old session was can't be told")
+    }
+
+    @Test
+    fun connectingAServiceWhoseSessionTheStoreCantReadReplacesIt() = runTest {
+        val f = fixture()
+        f.connect(TRAKT)
+        f.queueWrite(TRAKT)
+        f.providers.getValue(TRAKT).deviceCode = FakeDeviceCode(this, listOf(approved), grant)
+        f.store.uncertain = true
+        val next = f.newHub()
+        assertEquals(emptyList(), next.accounts.observe(f.profileId).first(), "the hub shows it not connected")
+        val account = async { next.accounts.signIn(f.profileId, TRAKT) {} }
+        f.advance(60.seconds)
+        f.store.uncertain = false
+        assertNotNull(account.await())
+        assertEquals("granted", f.stored(TRAKT)?.accessToken)
+        assertEquals(emptyList(), f.queued(), "whose account the old session was can't be told")
+    }
+
+    @Test
+    fun aSessionReadableAgainDuringTheSignInKeepsTheQueueOnlyForTheSameAccount() = runTest {
+        for ((previous, kept) in listOf(SignedInAccount("alex", "1") to true, SignedInAccount("alex", "2") to false)) {
+            // Simkl: the service whose account lookup answers an id.
+            val f = fixture()
+            f.connect(SIMKL)
+            f.queueWrite(SIMKL)
+            // One failure short of being given up on.
+            val ids = f.data.trackerWriteQueue.pending(f.profileId).map { it.id }
+            repeat(TrackerWriteQueue.MAX_ATTEMPTS - 1) { f.data.trackerWriteQueue.recordFailure(ids) }
+            val signIn = FakeDeviceCode(this, listOf(approved), grant).also { it.accounts["a0"] = previous }
+            f.providers.getValue(SIMKL).deviceCode = signIn
+            f.store.uncertain = true
+            val account = async { f.hub.accounts.signIn(f.profileId, SIMKL) {} }
+            f.settle()
+            f.store.uncertain = false
+            f.advance(60.seconds)
+            assertNotNull(account.await())
+            assertEquals("granted", f.stored(SIMKL)?.accessToken)
+            f.drain()
+            assertEquals(if (kept) listOf("watched tt1") else emptyList(), f.undated(SIMKL), "replayed only for the same account id (never the name)")
+            assertEquals(emptyList(), f.queued())
+        }
+    }
+
+    @Test
+    fun connectingAServiceWhoseSessionIsReadableAgainBringsItBackWithoutASignIn() = runTest {
+        val f = fixture()
+        f.connect(SIMKL)
+        val connectedAt = f.data.trackerAccounts.account(f.profileId, SIMKL)!!.connectedAt
+        f.queueWrite(SIMKL)
+        f.store.uncertain = true
+        val next = f.newHub()
+        f.settle()
+        assertEquals(emptyList(), next.accounts.observe(f.profileId).first())
+        val signIn = FakeDeviceCode(this, listOf(approved), grant)
+        f.providers.getValue(SIMKL).deviceCode = signIn
+        // The keyring opens as the user taps Connect.
+        f.store.uncertain = false
+        val prompts = mutableListOf<SignInPrompt>()
+        assertEquals(connectedAt, next.accounts.signIn(f.profileId, SIMKL) { prompts += it }?.connectedAt, "the same connection")
+        assertEquals(emptyList(), prompts, "no sign-in")
+        assertEquals(listOf(SIMKL), next.accounts.observe(f.profileId).first().map { it.service })
+        f.drain()
+        assertEquals(listOf("watched tt1"), f.undated(SIMKL), "its queued write goes out")
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun anEarlierReleasesQueueOfAReplacedSessionGoesWithIt() = runTest {
+        val f = fixture()
+        f.connect(TRAKT)
+        // An earlier release's queue the last start failed to import.
+        f.data.profileSettings.set(
+            profileUserScope(f.profileId),
+            ProfileSettings.traktSyncQueue,
+            Json.parseToJsonElement("""[{"ids":{"imdb":"tt9"},"ratingKey":"r9","kind":"movie","op":"add","watchedAtIso":"2026-05-01T10:00:00.000Z","attempts":0}]"""),
+        )
+        val next = f.newHub()
+        f.providers.getValue(TRAKT).deviceCode = FakeDeviceCode(this, listOf(approved), grant)
+        f.store.uncertain = true
+        val account = async { next.accounts.signIn(f.profileId, TRAKT) {} }
+        f.advance(60.seconds)
+        f.store.uncertain = false
+        assertNotNull(account.await())
+        f.drain()
+        assertEquals(emptyList(), f.queued())
+        assertTrue(f.calls(TRAKT).none { "tt9" in it }, "the replaced account's write is never sent")
     }
 
     @Test
