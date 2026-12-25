@@ -114,7 +114,7 @@ class PlaylistDetailStore(
     private val mutableState = MutableStateFlow(PlaylistDetailState())
     private val items = MutableStateFlow<List<MediaItem>>(emptyList())
     private val removed = RemovedItems()
-    private val pages = AppendPager(MediaItem::playlistItemId, { start -> requireClient().fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged, removed::contains)
+    private val pages = AppendPager(MediaItem::playlistItemId, { start -> requireClient().fetchPlaylistPage(playlistId, start, AppendPager.PAGE_SIZE) }, ::paged, removed::contains, landing = { watchState?.landing() })
     private var playlist: MediaPlaylist? = null
     private var pending = false
 
@@ -158,7 +158,7 @@ class PlaylistDetailStore(
             }
         }
         scope.launch {
-            pages.followEdits(edited, serverId, { client()?.fetchItem(it) }) { items.value = pages.items }
+            pages.followEdits(edited, serverId, { client()?.fetchItem(it) }, watchState) { items.value = pages.items }
         }
         load()
     }

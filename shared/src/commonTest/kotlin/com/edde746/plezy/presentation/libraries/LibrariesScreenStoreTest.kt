@@ -1285,6 +1285,28 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aPageOnItsWayWhileATitleIsPlayedLandsWithTheProgress() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val film = mediaItem("film").copy(durationMs = 100_000)
+        h.backend.pageItems = listOf(film)
+        val gate = CompletableDeferred<Unit>()
+        h.backend.gate = gate
+        val store = browse(h)
+        h.marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        settle()
+        // Continue Watching reads the title before the older page lands.
+        h.known.recordObservations(listOf(ObservedRow(film, null)), h.known.observationWatermark, h.known.observationEpoch)
+        settle()
+
+        gate.complete(Unit)
+        settle()
+
+        val card = store.state.value.cards.getValue(0)
+        assertEquals(0.25, card.progress)
+        assertEquals(25_000, store.item(card.id)?.viewOffsetMs)
+    }
+
+    @Test
     fun `a watch refresh landing after a sort change does not put its title in another titles place`() = runTest {
         val h = Harness(this, listOf(movies)).start()
         h.backend.pageItems = (1..3).map { mediaItem("m$it") }

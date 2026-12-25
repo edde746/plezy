@@ -539,6 +539,27 @@ class SearchStoreTest {
     }
 
     @Test
+    fun anAnswerOnItsWayWhileATitleIsPlayedLandsWithTheProgress() = runTest {
+        val film = movie("1", "Dune").copy(durationMs = 100_000)
+        val gate = CompletableDeferred<Unit>()
+        answer = { gate.await(); ok(it, listOf(film)) }
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        gate.complete(Unit)
+        runCurrent()
+
+        store.open((store.state.value.results.single() as SearchResultUi.Media).card.id)
+        assertEquals(25_000, opened.single().viewOffsetMs)
+    }
+
+    @Test
     fun aResultShowsAndKeepsTheProgressMadeSinceTheSearch() = runTest {
         val film = movie("1", "Dune").copy(durationMs = 100_000)
         answer = { ok(it, listOf(film)) }

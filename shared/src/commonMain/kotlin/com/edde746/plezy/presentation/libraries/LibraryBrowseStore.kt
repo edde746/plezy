@@ -31,6 +31,7 @@ import com.edde746.plezy.servers.HierarchicalEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.settings.LibraryPrefs
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -157,7 +158,7 @@ class LibraryBrowseStore(
     val jumps: SharedFlow<Int> = mutableJumps.asSharedFlow()
 
     private val backend = context.library.backend
-    private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish)
+    private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish, landing = context::landing)
     private val madeCards = PagedCards<MediaItem, MediaCardUi>()
     private var loading: Job? = null
     private var cachedValues: Map<String, List<MediaFilterValue>> = emptyMap()
@@ -394,9 +395,8 @@ class LibraryBrowseStore(
     /** The grid's Retry after a page failed: the failed pages again. */
     fun retryPage() = pages.retry()
 
-    private suspend fun fetchPage(start: Int, size: Int): LibraryPage<MediaItem> = context.read(LibraryPage<MediaItem>::items) {
-        it.fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
-    }
+    private suspend fun fetchPage(start: Int, size: Int): LibraryPage<MediaItem> =
+        requireClient().fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
 
     /** The page query: the grouping's type, the filters, the sort and the alphabet prefix. */
     internal fun buildQuery(offset: Int, limit: Int): LibraryQuery {
@@ -641,6 +641,7 @@ class LibraryBrowseStore(
         // Pairs, not the map's entries: on Native an entry reads the live map and throws once it changed.
         for ((index, item) in pages.items.toList()) {
             if (!affected(item)) continue
+            val land = context.landing()
             val fresh = try {
                 requireClient().fetchItem(item.id)
             } catch (e: CancellationException) {
@@ -651,7 +652,7 @@ class LibraryBrowseStore(
             } ?: continue
             // A reload, re-sort or deletion meanwhile may have put another title in this slot.
             val held = pages.items[index]?.takeIf { it.globalKey == item.globalKey } ?: continue
-            if (fresh.leafCount == 0) pages.removeAndShift(index) else pages.replace(index, held, fresh)
+            if (fresh.leafCount == 0) pages.removeAndShift(index) else pages.replace(index, held, land?.one(fresh) ?: fresh)
         }
     }
 

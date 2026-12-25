@@ -236,6 +236,26 @@ class WatchStateStoreTest {
     }
 
     @Test
+    fun aReadLandsWithWhatTheServerTookMeanwhileEvenOnceANewerReadRetiredIt() = runTest {
+        val store = store()
+        val land = store.landing()
+        emitPausedEpisode()
+        store.observe(fresh)
+
+        assertEquals(1_800_000L, land.one(fresh).viewOffsetMs)
+        assertEquals(2_700_000L, store.landing().one(fresh).viewOffsetMs, "a read that went out after it is newer")
+    }
+
+    @Test
+    fun aReadLandsWithoutWhatIsStillOwedToTheServer() = runTest {
+        val store = store()
+        val land = store.landing()
+        emitPausedEpisode(acknowledged = false)
+
+        assertEquals(2_700_000L, land.one(fresh).viewOffsetMs)
+    }
+
+    @Test
     fun anUnacknowledgedPatchIsNeverSupersededByARead() = runTest {
         val store = store()
         emitPausedEpisode(acknowledged = false)

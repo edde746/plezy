@@ -27,6 +27,12 @@ data class HydratedWatchStatePatch(
     val patchId: WatchPatchId? = null,
 )
 
+/** Goes over the items of one read as they land ([WatchStateStore.landing]). */
+typealias WatchLanding = (List<MediaItem>) -> List<MediaItem>
+
+/** The one [item] of a read as it lands. */
+fun WatchLanding.one(item: MediaItem): MediaItem = this(listOf(item)).single()
+
 /** An item an authoritative response returned, with the cache scope of the client that fetched it. */
 data class ObservedRow(val item: MediaItem, val clientScope: String?)
 
@@ -125,13 +131,28 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
     }
 
     /**
-     * The answer of [request], an authoritative read, with its [rows] recorded ([recordObservations]); [scopeOf] gives
-     * the cache scope of the client that fetched a row.
+     * Call right before a read; its items go through the result as they land, in the same step. What the server took of
+     * the watch state since the read went out is written into them: the answer may be older, and another read may retire
+     * those patches before this one lands or after ([settled] only reaches items already held).
      */
-    suspend fun <T> observing(scopeOf: (MediaItem) -> String?, rows: (T) -> List<MediaItem>, request: suspend () -> T): T {
+    fun landing(): WatchLanding {
         val watermark = observationWatermark
-        val epoch = observationEpoch
-        return request().also { answer -> recordObservations(rows(answer).map { ObservedRow(it, scopeOf(it)) }, watermark, epoch) }
+        return { items -> takenSince(items, watermark) }
+    }
+
+    /** [landing] of an authoritative read, whose items are recorded too ([recordObservations]) under [clientScope]. */
+    fun observing(clientScope: String?): WatchLanding {
+        val watermark = observationWatermark
+        return { items ->
+            recordObservations(items.map { ObservedRow(it, clientScope) }, watermark, observationEpoch)
+            takenSince(items, watermark)
+        }
+    }
+
+    private fun takenSince(items: List<MediaItem>, watermark: Long): List<MediaItem> {
+        val current = state.value
+        if (current.patches.isEmpty() || current.sequence <= watermark) return items
+        return items.map { applyPatch(it, current.takenSince(it, watermark)?.patch) }
     }
 
     /** A different profile clears every patch and observation. */
@@ -283,6 +304,18 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
         }
 
         fun patchForItem(item: MediaItem): WatchStateSnapshot? = entryForItem(item)?.patch
+
+        /** The newest patch of [item] or what holds it that the server took after [watermark], observed since or not. */
+        fun takenSince(item: MediaItem, watermark: Long): PatchEntry? {
+            val serverId = ServerId.tryParse(item.serverId)
+            val keys = listOf(item.globalKey) + item.parentChain.map { parentId -> serverId?.let { buildGlobalKey(it, parentId) } ?: parentId }
+            var best: PatchEntry? = null
+            for (key in keys) {
+                val entry = candidateKeys(key).firstNotNullOfOrNull(patches::get)?.takeIf { it.serverAcknowledged && it.sequence > watermark } ?: continue
+                if (best == null || entry.isNewerThan(best)) best = entry
+            }
+            return best
+        }
 
         fun hasSuppressibleEntry(item: MediaItem): Boolean {
             if (candidateKeys(item.globalKey).any { patches[it]?.serverAcknowledged == true }) return true

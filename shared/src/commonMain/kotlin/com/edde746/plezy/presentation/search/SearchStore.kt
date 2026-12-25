@@ -26,9 +26,11 @@ import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.SearchAggregationResult
+import com.edde746.plezy.servers.WatchLanding
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -343,6 +345,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         searchJob = scope.launch {
             deps.hiddenLibrariesReady()
             watchHiddenLibraries()
+            val land = deps.watchState?.landing()
             val answer = try {
                 deps.search(query, deps.hiddenLibraryKeys())
             } catch (e: CancellationException) {
@@ -357,7 +360,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
             }
             if (runGeneration != generation) return@launch
             inFlightQuery = null
-            land(query, answer)
+            land(query, if (land == null) answer else answer.through(land))
         }
     }
 
@@ -403,17 +406,21 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     /** What the app knows of the titles' watch state changed: what the servers took of it stays in the titles. */
     private fun onMarks(known: WatchStateStore) {
         val shown = result ?: return
-        result = shown.copy(
-            hits = shown.hits.map { if (it is SearchHit.Media) SearchHit.Media(known.settled(listOf(it.item)).single()) else it },
-            candidates = known.settled(shown.candidates),
-        )
+        result = shown.through(known::settled)
         publish(searching = mutableState.value.searching)
     }
+
+    /** The answer with its titles gone through [land]. */
+    private fun SearchAggregationResult.through(land: WatchLanding): SearchAggregationResult = copy(
+        hits = hits.map { if (it is SearchHit.Media) SearchHit.Media(land.one(it.item)) else it },
+        candidates = land(candidates),
+    )
 
     private suspend fun refetch(serverId: ServerId, affects: (MediaItem) -> Boolean) {
         val shown = result ?: return
         val touched = shown.candidates.filter { it.serverId == serverId.value && affects(it) }
         for (stale in touched) {
+            val land = deps.watchState?.landing()
             val fetched = try {
                 deps.fetchItem(serverId, stale.id)
             } catch (e: CancellationException) {
@@ -422,7 +429,8 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
                 Log.w(TAG, e) { "Refreshing ${stale.globalKey} failed" }
                 null
             } ?: continue
-            replace(stale.globalKey, mergeFetchedMediaItem(fetched, serverId, stale))
+            val fresh = mergeFetchedMediaItem(fetched, serverId, stale)
+            replace(stale.globalKey, land?.one(fresh) ?: fresh)
         }
     }
 

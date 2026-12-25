@@ -95,7 +95,7 @@ class PersonStore(
         val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchPersonMediaPage(route.personId, start, AppendPager.PAGE_SIZE)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
-    }, ::render, removed::contains)
+    }, ::render, removed::contains, landing = { watchState?.landing() })
     private val mutableState = MutableStateFlow(state())
     val state: StateFlow<PersonUiState> = mutableState.asStateFlow()
 
@@ -105,7 +105,7 @@ class PersonStore(
         watchState?.let { known -> scope.launch { pages.followMarks(known, ::render) } }
         scope.launch { removals.collect { pages.onRemoval(removed, it) } }
         scope.launch { deletions.collect { if (pages.onDeletion(removed, it)) scope.launch { pages.refresh() } } }
-        scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
+        scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, watchState, ::render) }
     }
 
     private suspend fun loadDetails() {
@@ -278,7 +278,7 @@ class CollectionStore(
         val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchCollectionPage(route.collectionId, start, AppendPager.PAGE_SIZE, collection?.libraryId, collection?.libraryTitle)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
-    }, ::render, removed::contains)
+    }, ::render, removed::contains, landing = { watchState?.landing() })
     private val mutableState = MutableStateFlow(state())
     val state: StateFlow<CollectionUiState> = mutableState.asStateFlow()
 
@@ -295,7 +295,7 @@ class CollectionStore(
             watchState?.let { known -> scope.launch { pages.followMarks(known, ::render) } }
             scope.launch { removals.collect { pages.onRemoval(removed, it) } }
             scope.launch { deletions.collect { if (pages.onDeletion(removed, it)) scope.launch { pages.refresh() } } }
-            scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
+            scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, watchState, ::render) }
         }
     }
 
