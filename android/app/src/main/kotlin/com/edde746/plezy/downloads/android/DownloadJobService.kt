@@ -36,7 +36,11 @@ internal class DownloadJobService : JobService() {
         downloads.notifications.ensureChannel()
         setNotification(params, DownloadNotifications.ID, downloads.notifications.foreground(waitingForNetwork = false), JOB_END_NOTIFICATION_POLICY_REMOVE)
         run = scope.launch {
-            val again = runDownloads(downloads)
+            // A task that came as the transfers ended found this job running, so none was scheduled: it is served here.
+            var again: Boolean
+            do {
+                again = runDownloads(downloads)
+            } while (downloads.active.value)
             running = null
             jobFinished(params, again)
         }

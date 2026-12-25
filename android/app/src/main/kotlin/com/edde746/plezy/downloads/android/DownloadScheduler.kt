@@ -54,9 +54,12 @@ internal class DownloadScheduler(private val context: Context) {
         }
     }
 
-    /** The app came on screen: a job takes over from the worker, or starts again after the user stopped it. */
+    /**
+     * The app came on screen: a job takes over from the worker, or starts again after the user stopped it; where the
+     * system takes none, the worker runs them.
+     */
     fun onForeground() {
-        active?.let(::scheduleJob)
+        active?.let(::schedule)
     }
 
     /** A job runs the transfers instead of the worker; false where none can (before Android 14, or not on screen). */
