@@ -426,6 +426,7 @@ struct SettingTextSheet: View {
                     TextField(row.fieldLabel, text: $text, prompt: Text(row.hint))
                         .labelsHidden()
                         .autocorrectionDisabled()
+                        .keepsTypedQuotes(row.monospace)
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif

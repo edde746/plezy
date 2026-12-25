@@ -64,6 +64,38 @@ private struct SettingsFormStyle: ViewModifier {
 }
 
 extension View {
+    /// Straight quotes and double hyphens stay as typed in this text editor or field (code, a pattern), where the system
+    /// would make them typographic; SwiftUI has no modifier for it, and turning autocorrection off doesn't. Set as the
+    /// editing begins, on the text view behind it. Apple TV's keyboard makes none.
+    @ViewBuilder
+    func keepsTypedQuotes(_ keeps: Bool = true) -> some View {
+        #if os(iOS)
+        onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { began in
+            guard keeps, let view = began.object as? UITextView, view.smartQuotesType != .no else { return }
+            view.smartQuotesType = .no
+            view.smartDashesType = .no
+            view.reloadInputViews()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { began in
+            guard keeps, let field = began.object as? UITextField, field.smartQuotesType != .no else { return }
+            field.smartQuotesType = .no
+            field.smartDashesType = .no
+            field.reloadInputViews()
+        }
+        #elseif os(macOS)
+        // The insertion point is placed as the view takes the keys, before the first one.
+        onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { moved in
+            guard keeps, let view = moved.object as? NSTextView else { return }
+            view.isAutomaticQuoteSubstitutionEnabled = false
+            view.isAutomaticDashSubstitutionEnabled = false
+        }
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
     /// A list or form as a column centred in wide windows and on TV, as wide as the window on phones. Narrower than
     /// the width it is centred in (the iPhone Duo's inner screen beside the vertical bar), the column keeps off the
     /// window's sides, so nothing in it is beside the bar (`verticalBarEdge`, `screenSides`).
