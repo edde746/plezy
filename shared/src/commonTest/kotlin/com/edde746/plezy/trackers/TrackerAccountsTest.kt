@@ -404,6 +404,21 @@ class TrackerAccountsTest {
     }
 
     @Test
+    fun aReconnectReplacesASessionTheStoreCantReadForNow() = runTest {
+        val f = fixture()
+        f.connect(TRAKT)
+        f.queueWrite(TRAKT)
+        f.providers.getValue(TRAKT).deviceCode = FakeDeviceCode(this, listOf(approved), grant)
+        f.store.uncertain = true
+        val account = async { f.hub.accounts.reconnect(f.profileId, TRAKT) {} }
+        f.advance(60.seconds)
+        f.store.uncertain = false
+        assertNotNull(account.await())
+        assertEquals("granted", f.stored(TRAKT)?.accessToken)
+        assertEquals(emptyList(), f.queued(), "whose account the old session was can't be told")
+    }
+
+    @Test
     fun aDeviceCodeSignInKeepsTheServicesSessionWithTheAccountsName() = runTest {
         val f = fixture()
         val signIn = FakeDeviceCode(this, listOf(DevicePoll.Pending, DevicePoll.SlowDown(), DevicePoll.Pending, approved), grant)

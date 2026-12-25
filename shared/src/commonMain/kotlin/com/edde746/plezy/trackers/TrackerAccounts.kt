@@ -289,9 +289,17 @@ class TrackerAccounts internal constructor(
         try {
             val current = repository.account(profileId, service)
             val replaced = if (reconnect) {
-                current?.let { tokens.load(profileUserScope(profileId), service) }
-                    ?.takeIf { it.connectedAt == current.connectedAt && provider.isLegacy(it.session) }
-                    ?: return null
+                current ?: return null
+                try {
+                    tokens.load(profileUserScope(profileId), service)
+                        ?.takeIf { it.connectedAt == current.connectedAt && provider.isLegacy(it.session) }
+                        ?.let { Replaced(it.connectedAt, it.session) }
+                        ?: return null
+                } catch (e: TrackerException.Credentials) {
+                    // The user asked to sign in again: the session the store can't read for now goes, whoever's it was.
+                    Log.w(TAG) { "${service.id} session unreadable, replacing it" }
+                    Replaced(current.connectedAt, session = null)
+                }
             } else {
                 if (current != null) return null
                 null
@@ -313,12 +321,15 @@ class TrackerAccounts internal constructor(
         }
     }
 
-    /** The sign-in itself: [replaced] is the legacy session a reconnect replaces. */
+    /** The connection a reconnect replaces: its sign-in, and its legacy session unless the store couldn't read it. */
+    private class Replaced(val connectedAt: Long, val session: TrackerSession?)
+
+    /** The sign-in itself: [replaced] is the connection a reconnect replaces. */
     private suspend fun authorize(
         provider: TrackerProvider,
         profileId: String,
         prompt: (SignInPrompt) -> Unit,
-        replaced: StoredSession?,
+        replaced: Replaced?,
     ): TrackerAccount? {
         val service = provider.service
         when (val signIn = provider.signIn) {
@@ -331,13 +342,15 @@ class TrackerAccounts internal constructor(
                     return null
                 }
                 val session = signIn.session(answer.token)
-                if (replaced == null) {
+                val previousSession = replaced?.session
+                if (previousSession == null) {
+                    // A new connection, or one whose account can't be told: its queued writes go.
                     val account = signIn.account(session)
-                    return commit(profileId, service, session.copy(username = account?.username), expected = null, keepQueuedWrites = false)
+                    return commit(profileId, service, session.copy(username = account?.username), expected = replaced?.connectedAt, keepQueuedWrites = false)
                 }
                 val (fresh, previous) = coroutineScope {
                     val freshLookup = async { signIn.account(session) }
-                    val previousLookup = async { signIn.account(replaced.session) }
+                    val previousLookup = async { signIn.account(previousSession) }
                     freshLookup.await() to previousLookup.await()
                 }
                 val sameAccount = fresh?.id != null && fresh.id == previous?.id
@@ -353,7 +366,7 @@ class TrackerAccounts internal constructor(
                     Log.i(TAG) { "${service.id} sign-in declined" }
                     return null
                 }
-                return commit(profileId, service, signIn.session(result), expected = null, keepQueuedWrites = false)
+                return commit(profileId, service, signIn.session(result), expected = replaced?.connectedAt, keepQueuedWrites = false)
             }
         }
     }
