@@ -174,7 +174,8 @@ struct AppShell: View {
             .fullScreenCover(isPresented: nowPlayingBinding(nowPlaying)) {
                 NowPlayingScreen(app: app)
                     .disabled(!cover.isEmpty)
-                    .overlay { pickerCover(cover, prompts: true) }
+                    .overlay { pickerCover(cover) }
+                    .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
                     #if os(tvOS)
                     .onPlayPauseCommand { AppleAppPlatform.musicNowPlaying.remotePlayPause() }
                     #else
@@ -207,7 +208,7 @@ struct AppShell: View {
             #endif
             // Items' and playlists' menus, their questions and sheets.
             .mediaMenuHost(app.menu, presenting: !covered)
-            .modifier(ShellPrompts(app: app, pinElsewhere: coverInCover && !cover.isEmpty))
+            .modifier(ShellPrompts(app: app, pinElsewhere: coverInCover))
             // A sheet route on top of the shown stack (Seerr's request) over its screens; closing it pops it.
             .appSheet(item: layout.sheet.map(RouteKey.init), onDismiss: {
                 if let sheet = layout.sheet { _ = app.navigator.pop(route: sheet) }
@@ -266,8 +267,12 @@ struct AppShell: View {
             .fullScreenCover(isPresented: playerBinding) {
                 ZStack {
                     Palette.background.ignoresSafeArea()
+                        .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
+                        .formFactorEnvironment(tv: appearance.tv)
+                        .environment(\.visualEffects, appearance.visualEffects)
+                        .environment(\.reducedEffects, reduced)
                     if let playback { playerContent(playback, covered: !cover.isEmpty) }
-                    pickerCover(cover, prompts: true)
+                    pickerCover(cover)
                         .formFactorEnvironment(tv: appearance.tv)
                         .environment(\.visualEffects, appearance.visualEffects)
                         .environment(\.reducedEffects, reduced)
@@ -307,13 +312,12 @@ struct AppShell: View {
     #if !os(macOS)
     /// The profile picker a return to the app asked for (`BackStackLayout.cover`) and the screens opened from it, in a
     /// stack of their own. No Back leaves the picker: in the player's and Now Playing's cover the remote's would close
-    /// that. The shell can't present over those covers, so there the picker asks for the PINs itself (`prompts`).
+    /// that.
     @ViewBuilder
-    private func pickerCover(_ cover: [any Route], prompts: Bool = false) -> some View {
+    private func pickerCover(_ cover: [any Route]) -> some View {
         if !cover.isEmpty {
             RouteStack(app: app, stack: cover, toasts: nil)
                 .background(Palette.background.ignoresSafeArea())
-                .pinPrompt(prompts ? app.pin.state : nil, prompter: app.session.onboarding.pin)
                 #if os(tvOS)
                 .onExitCommand(perform: cover.count == 1 ? {} : nil)
                 .onKeyPress(.escape) { cover.count == 1 ? .handled : .ignored }
@@ -929,8 +933,8 @@ enum ShellTab: Hashable {
 }
 
 /// The rating sheet an item menu's Rate opened, and the PIN the profiles ask for, over every screen and the sign-in's;
-/// over the player's and Now Playing's cover the picker there asks it itself (`pinElsewhere`, `pickerCover`). Their own
-/// view, so a prompt coming or going doesn't rebuild the shell.
+/// the player's and Now Playing's covers, which the shell can't present over, ask for the PIN themselves
+/// (`pinElsewhere`). Their own view, so a prompt coming or going doesn't rebuild the shell.
 private struct ShellPrompts: ViewModifier {
     let app: AppModel
     let pinElsewhere: Bool

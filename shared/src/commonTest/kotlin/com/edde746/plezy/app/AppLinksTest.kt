@@ -45,6 +45,22 @@ class AppLinksTest {
     }
 
     @Test
+    fun `backing out of the PIN a link asks leaves the video playing`() = runTest {
+        val (app, platform) = app(active = "a", pin = "1234")
+        app.play(PlayRequest.Url("http://h/video.mkv"))
+        runCurrent()
+
+        app.links.open("plezy://open?profile=b")
+        app.onboarding.pin.request.filterNotNull().first()
+        app.onboarding.pin.cancel()
+        runCurrent()
+
+        assertNotNull(app.playbacks.active.value)
+        assertEquals(1, platform.playbacks.size)
+        app.close()
+    }
+
+    @Test
     fun `a video started by hand stops a link still waiting for its server`() = runTest {
         val (app, platform) = app(active = "b")
         app.links.open("plezy://play?server=jf-machine&id=1")
