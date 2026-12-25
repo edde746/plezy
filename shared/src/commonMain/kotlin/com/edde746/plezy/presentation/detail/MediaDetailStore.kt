@@ -77,8 +77,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -603,7 +605,9 @@ class MediaDetailStore(
         }
         if (loaded.kind != MediaKind.SHOW) return
         episodeDownloadsJob?.cancel()
-        episodeDownloadsJob = scope.launch { downloads.changes.collect { render() } }
+        episodeDownloadsJob = scope.launch {
+            downloads.changes.map { allEpisodes().map(downloads::episodeStatus) }.distinctUntilChanged().collect { render() }
+        }
     }
 
     private suspend fun loadSeasons(client: MediaBackend, show: MediaItem) {
