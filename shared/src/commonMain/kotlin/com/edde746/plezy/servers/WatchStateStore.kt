@@ -130,7 +130,8 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
      */
     suspend fun <T> observing(scopeOf: (MediaItem) -> String?, rows: (T) -> List<MediaItem>, request: suspend () -> T): T {
         val watermark = observationWatermark
-        return request().also { answer -> recordObservations(rows(answer).map { ObservedRow(it, scopeOf(it)) }, watermark, observationEpoch) }
+        val epoch = observationEpoch
+        return request().also { answer -> recordObservations(rows(answer).map { ObservedRow(it, scopeOf(it)) }, watermark, epoch) }
     }
 
     /** A different profile clears every patch and observation. */
