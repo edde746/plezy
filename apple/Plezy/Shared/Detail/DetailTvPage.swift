@@ -189,6 +189,9 @@ struct DetailTvPage: View {
                 DetailActionRow(actions: state.actions, kind: state.kind, store: store, menu: menu, download: state.download, focus: $focus)
                     .padding(.top, 10 * scale)
                     .shelfFocusSection()
+                    // Down from the information block, or Up from the rails, lands on Play, not on whichever button
+                    // stands nearest (Options, Shuffle).
+                    .defaultFocus($focus, DetailActionRow.playKey, priority: .userInitiated)
                 if state.tracks != nil || state.tracksLoading {
                     TrackStatusLine(tracks: state.tracks, fontSize: 15 * scale)
                         .padding(.top, 12 * scale)

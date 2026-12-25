@@ -236,6 +236,8 @@ private struct CatalogHeadline: View {
             ActionRow(spacing: spacing) { actions(labelled: false) }
         }
         #if os(tvOS)
+        // As wide as the headline: Up from any cast card reaches the actions, not only from the cards under them.
+        .frame(maxWidth: .infinity, alignment: centred ? .center : .leading)
         .focusSection()
         #endif
     }

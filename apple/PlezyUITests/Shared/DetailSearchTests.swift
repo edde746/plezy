@@ -1084,6 +1084,28 @@ final class DetailSearchTests: PlezyUITestCase {
         #endif
     }
 
+    #if os(tvOS)
+    /// Menu on a result goes back to the search field, its keyboard up, leaving no result focused under it.
+    func testMenuFromAResultGoesToTheField() {
+        launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
+        require("search.screen", timeout: 90, "the Search screen")
+        type("maestro")
+        let result = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.'")).firstMatch
+        if !result.exists(within: 30) { return fail("typing maestro lists no result") }
+        moveFocus(prefix: "search.result.", with: .down, "Down moves focus from the keyboard to the results")
+        // At a viewer's pace: the results have scrolled under focus.
+        sleep(2)
+        shot("search result focused")
+        XCUIRemote.shared.press(.menu)
+        let keyboardFocus = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1"))
+        let inField = { !self.focusedId.hasPrefix("search.result.") && keyboardFocus.count > 0 }
+        _ = waitUntil(5, inField)
+        shot("search menu from a result")
+        if !inField() { fail("Menu from a result leaves focus on \(focusedId), with \(keyboardFocus.count) element(s) taking the keyboard") }
+        if app.state != .runningForeground { fail("Menu from a result left the app") }
+    }
+    #endif
+
     /// Starts on Search, types `title`, opens its result and waits for the detail to load. The app signs in to `server`
     /// (a `--dev-server` spec), the default test Jellyfin otherwise.
     /// A detail opened from a result whose fetch failed (`--dev-fail-detail unreachable`: the first one fails as an

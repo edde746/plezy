@@ -15,6 +15,8 @@ enum PlayerFocus: Hashable {
     /// The transport bar's previous and next episode buttons.
     case previousEpisode
     case nextEpisode
+    /// The top bar's Cast: the cast picker closing gives focus back to it.
+    case cast
     /// The transport bar's menu buttons, by the panel tab each opens (`PlayerMenuBar`): a panel closing gives focus
     /// back to the one that opened it.
     case menuButton(PlayerPanelTab)
@@ -45,7 +47,8 @@ enum PlayerFocus: Hashable {
     /// Back leaves it; nothing as another tab of the panel takes its place while focus is on the tabs (moving along
     /// them switches it); a watch-together room's Play as it comes up; still watching's Continue and the prompt button
     /// when they come up (the prompt button by itself, not as it comes back with the controls past its own seconds, and
-    /// not in the middle of a scrub, whose left and right the timeline takes); the timeline when a scrub starts; when
+    /// not while the viewer seeks: in the middle of a scrub, or over the controls with the timeline focused, whose left
+    /// and right the timeline takes); the timeline when a scrub starts; when
     /// the panel closes (Menu, a pick, its own close) the card that waits for an answer, as it may have come up under
     /// the panel, else what opened the panel (`opener`, from `panelOpener`; a menu button only while it is among
     /// `menuButtons`), as AVKit's menus give focus back to their button; and the timeline (live:
@@ -80,10 +83,13 @@ enum PlayerFocus: Hashable {
         }
         // A watch-together room's Play, as it comes up.
         if new.watchPrompt, !old.watchPrompt { return .watchPrompt }
-        // Still watching's Continue and the prompt button, as they come up, over the controls too.
+        // Still watching's Continue and the prompt button, as they come up, over the controls too; the prompt button
+        // leaves focus on the timeline, where the viewer seeks (taps, a held key), and takes it once the controls hide.
         if new.choice, !old.choice { return .choice(0) }
         if new.stillWatching, !old.stillWatching { return .stillWatching }
-        if new.prompt, !old.prompt, !new.stillWatching, !new.scrubbing { return .prompt }
+        if new.prompt, !old.prompt, !new.stillWatching, !new.scrubbing, !(new.controls && focused == .scrub) { return .prompt }
+        // The cast picker closing gives focus back to Cast, which it kept the controls up for, but to a card waiting.
+        if old.castPicker, !new.castPicker, new.controls { return card(new) ?? .cast }
         if new.scrubbing, !old.scrubbing { return .scrub }
         if new.controls {
             let home: PlayerFocus = new.live ? .playPause : .scrub
@@ -122,7 +128,7 @@ enum PlayerFocus: Hashable {
     private static func shows(_ opener: PlayerFocus, menuButtons: Set<PlayerPanelTab>, state: PlayerUiState) -> Bool {
         switch opener {
         case .menuButton(let tab): menuButtons.contains(tab)
-        case .video, .scrub, .playPause, .goToLive, .previousEpisode, .nextEpisode, .panelTab, .panelItem, .menuItem,
+        case .video, .scrub, .playPause, .goToLive, .previousEpisode, .nextEpisode, .cast, .panelTab, .panelItem, .menuItem,
              .delayDecrease, .speedDecrease, .option, .stillWatching, .choice, .prompt, .error, .watchPrompt:
             true
         }
@@ -181,8 +187,11 @@ struct PlayerFocusContext: Equatable {
     var watchPrompt: Bool
     /// The video's first frame has shown (`PlayerUiState.hasFirstFrame`): the timeline shows.
     var firstFrame: Bool
+    /// The cast picker the top bar's Cast opened shows (tvOS).
+    var castPicker: Bool
 
-    init(_ state: PlayerUiState) {
+    init(_ state: PlayerUiState, castPicker: Bool = false) {
+        self.castPicker = castPicker
         controls = state.controlsVisible
         panel = PlayerPanelTab(state)
         delay = state.menu == .subtitleDelay || state.menu == .audioDelay
@@ -215,5 +224,6 @@ struct PlayerFocusContext: Equatable {
         episodeButtons = []
         watchPrompt = false
         firstFrame = false
+        castPicker = false
     }
 }

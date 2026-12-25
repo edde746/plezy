@@ -5,8 +5,9 @@ import PlezyKit
 /// In the look of where it sits (`Look`): a detail's action row, a page's navigation bar (`castInTopBar`), the player's
 /// top bar, Now Playing's. A detail's, a navigation bar's and Now Playing's present the picker themselves: a popover
 /// anchored to the button on iPad and the Mac, the app's sheet on iPhone, a `TrailingPanel` on Apple TV; the player's
-/// leaves it to the player's own host (`castPlayerPicker`), as its controls hide while the picker is up. Accessibility
-/// identifier `id`; while casting, selected, its value "Casting to <device>".
+/// leaves it to the player's own host (`castPlayerPicker`), as its controls can hide while the picker is up (on Apple TV
+/// they stay, `PlayerStore.onPanelChanged`, and Cast gets focus back as it closes). Accessibility identifier `id`; while
+/// casting, selected, its value "Casting to <device>".
 struct CastButton: View {
     enum Look {
         /// A round glass button beside a detail's or music's Play.
