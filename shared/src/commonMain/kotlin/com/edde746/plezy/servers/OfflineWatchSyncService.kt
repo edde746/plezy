@@ -170,6 +170,13 @@ class OfflineWatchSyncService(
     /** Whose progress on [serverId] is queued now: the active profile's, through its client there. */
     fun owner(serverId: ServerId) = ProgressOwner(activeProfileId, activeScopeForServer(serverId), profileGeneration)
 
+    /**
+     * Whose progress [profileId]'s playback on [serverId] through [client] is queued as: the active profile's [owner], or
+     * that other profile's own, replayed once it is active again.
+     */
+    fun owner(serverId: ServerId, profileId: String, client: MediaBackend?): ProgressOwner =
+        if (profileId == activeProfileId) owner(serverId) else ProgressOwner(profileId, client?.let { resolveActiveClientScopeId(serverId, it.cacheServerId) }, OTHER_PROFILE)
+
     /** One playback: its profile, its client scope as it began (null without a client) and its [profileGeneration]. */
     class ProgressOwner internal constructor(internal val profileId: String?, internal val clientScopeId: String?, internal val generation: Int) {
         /** The playback's number in the queue ([OfflineWatchAction.playback]). */
@@ -762,8 +769,8 @@ class OfflineWatchSyncService(
      */
     private suspend fun clientScopeIdForItem(serverId: ServerId, itemId: String, owner: ProgressOwner): String? {
         owner.clientScopeId?.let { return it }
-        val downloaded = resolveActiveClientScopeId(serverId, downloads.downloadedClientScopeId(buildGlobalKey(serverId, itemId)))
         val profileId = owner.profileId
+        val downloaded = resolveActiveClientScopeId(serverId, downloads.downloadedClientScopeId(profileId, buildGlobalKey(serverId, itemId)))
         if (downloaded != null && isPlexProfileScopeId(downloaded) && !profileId.isNullOrEmpty()) return PlexProfileScopeId.of(serverId, profileId).value
         return downloaded
     }
@@ -838,6 +845,9 @@ class OfflineWatchSyncService(
         /** The downloads a pull asks a server for at once. */
         private const val PULL_CHUNK_SIZE = 50
         private const val DEFAULT_WATCHED_THRESHOLD_PERCENT = 90
+
+        /** The generation of a [ProgressOwner] of a profile not active: never the current one. */
+        private const val OTHER_PROFILE = -1
         private const val TAG = "OfflineWatchSync"
     }
 }

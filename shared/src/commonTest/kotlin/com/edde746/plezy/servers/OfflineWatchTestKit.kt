@@ -93,7 +93,7 @@ internal class FakeOfflineWatchDownloads : OfflineWatchDownloads {
         owned.getOrPut(profileId) { mutableListOf() } += item
     }
 
-    override suspend fun downloadedClientScopeId(globalKey: String): String? = clientScopes[globalKey]
+    override suspend fun downloadedClientScopeId(profileId: String?, globalKey: String): String? = clientScopes[globalKey]
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = owned[profileId].orEmpty()
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = episodesByShow[showGlobalKey].orEmpty()
     override suspend fun metadata(globalKey: String): MediaItem? = metadataByKey[globalKey]

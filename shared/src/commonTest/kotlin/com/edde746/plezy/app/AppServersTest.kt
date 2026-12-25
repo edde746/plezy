@@ -64,6 +64,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.emptyFlow
@@ -792,6 +793,115 @@ class AppServersTest {
         val trakt = server.requests.filter { it.url.host == "api.trakt.tv" }
         val history = trakt.filter { it.path == "/sync/history" }.map { it.headers["Authorization"] }
         assertEquals(listOf("Bearer trakt-profile-1"), history, "${trakt.map { "${it.method} ${it.path} ${it.headers["Authorization"]}" }}")
+        app.close()
+    }
+
+    @Test
+    fun aPlayerAppsReturnAfterSwitchingBackGoesThroughTheLaunchingUsersClient() = runTest {
+        var holdUserOne: CompletableDeferred<Unit>? = null
+        val views = server.handler
+        server.handler = { request ->
+            when {
+                "tok-abc" in request.headers["Authorization"].orEmpty() && holdUserOne != null -> {
+                    holdUserOne?.await()
+                    views(request)
+                }
+                request.path == "/Users/user-2" -> FakeResponse(200, """{"Id":"user-2","Name":"other","Policy":{"IsAdministrator":false}}""")
+                request.path.startsWith("/Sessions/Playing") -> FakeResponse(204, "")
+                else -> views(request)
+            }
+        }
+        val playerEnded = CompletableDeferred<(ExternalPlaybackResult) -> Unit>()
+        val launcher = object : ExternalPlayerLauncher {
+            override val platform = ExternalPlayerPlatform.ANDROID
+            override val probe = FakeProbe(everything = true)
+
+            override suspend fun launch(launch: ExternalPlayerLaunch, ended: (ExternalPlaybackResult) -> Unit): ExternalLaunchStatus {
+                playerEnded.complete(ended)
+                return ExternalLaunchStatus.LAUNCHED
+            }
+        }
+        val app = appWithJellyfin(platform = FakeAppPlatform(externalPlayers = launcher))
+        // The other profile is another user of the same server.
+        val otherUser = server.connection().copy(id = "machine-1/user-2", userId = "user-2", userName = "other", accessToken = "tok-other")
+        ConnectionStore(app.graph.data, app.graph.secrets).upsert(StoredConnection(otherUser.id, otherUser.kind, otherUser.toConfigJson(), otherUser.createdAt))
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        ProfileConnectionRegistry(app.graph.data, app.graph.secrets).upsert(
+            ProfileConnection(profileId = "profile-2", connectionId = otherUser.id, userIdentifier = "user-2"),
+            makeDefault = true,
+        )
+        fun profile(id: String) = app.profiles.profiles.value.single { it.id == id }
+        app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }
+        val movie = MediaItem("movie-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "machine-1")
+        val menu = app.mediaActions.menu
+        menu.open(movie)
+        menu.menu.filterNotNull().first()
+        menu.select(PLAY_EXTERNAL)
+        val ended = playerEnded.await()
+
+        // The other profile plays meanwhile; the result comes once it is back, while its own bind still connects.
+        app.profiles.switchProfile(profile("profile-2")) { _, _ -> null }
+        ended(ExternalPlaybackResult(positionMs = 600_000, durationMs = 6_000_000))
+        runCurrent()
+        val reconnected = CompletableDeferred<Unit>().also { holdUserOne = it }
+        val back = async { app.profiles.switchProfile(profile("profile-1")) { _, _ -> null } }
+        app.profiles.active.first { it?.id == "profile-1" }
+        runCurrent()
+        holdUserOne = null
+        reconnected.complete(Unit)
+        back.await()
+        advanceTimeBy(1.minutes)
+
+        val stops = server.requests.filter { it.path == "/Sessions/Playing/Stopped" }.map { it.headers["Authorization"].orEmpty() }
+        assertTrue(stops.isNotEmpty(), "${server.requests.map { it.path }}")
+        assertTrue(stops.all { "tok-abc" in it }, "$stops")
+        app.close()
+    }
+
+    @Test
+    fun theNextProfilesLibrariesNeverListTheLastProfilesServerWhileOneOfItsOwnIsHeld() = runTest {
+        val held = CompletableDeferred<Unit>()
+        val views = server.handler
+        fun libraries(id: String, name: String) = FakeResponse(200, """{"Items":[{"Id":"$id","Name":"$name","CollectionType":"movies","Type":"CollectionFolder"}]}""")
+        server.handler = { request ->
+            when (request.url.host) {
+                "jf2.local" -> if (request.path == "/UserViews") libraries("lib-y", "Y") else views(request)
+                "jf3.local" -> {
+                    held.await()
+                    if (request.path == "/UserViews") libraries("lib-z", "Z") else views(request)
+                }
+                else -> views(request)
+            }
+        }
+        val app = appWithJellyfin()
+        assertEquals(listOf("lib-movies"), app.servers.libraries.state.value.libraries.map { it.id })
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        for ((machine, host) in listOf("machine-2" to "jf2.local", "machine-3" to "jf3.local")) {
+            val connection = server.connection().copy(id = "$machine/user-1", baseUrl = "http://$host:8096", serverMachineId = machine, serverName = machine)
+            ConnectionStore(app.graph.data, app.graph.secrets).upsert(StoredConnection(connection.id, connection.kind, connection.toConfigJson(), connection.createdAt))
+            ProfileConnectionRegistry(app.graph.data, app.graph.secrets).upsert(
+                ProfileConnection(profileId = "profile-2", connectionId = connection.id, userIdentifier = "user-1"),
+                makeDefault = machine == "machine-2",
+            )
+        }
+        val other = app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }.single { it.id == "profile-2" }
+        // Every list shown while the other profile is active.
+        val shown = mutableListOf<Set<String?>>()
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            app.servers.libraries.state.collect { state ->
+                if (app.profiles.active.value?.id == "profile-2") shown += state.libraries.map { it.serverId }.toSet()
+            }
+        }
+
+        app.profiles.switchProfile(other) { _, _ -> null }
+        app.servers.libraries.state.first { state -> state.libraries.any { it.id == "lib-y" } }
+        held.complete(Unit)
+        app.servers.manager.checkServerHealth()
+        val libraries = app.servers.libraries.state.first { it.libraries.size == 2 }
+
+        assertEquals(setOf("lib-y", "lib-z"), libraries.libraries.map { it.id }.toSet())
+        assertTrue(shown.isNotEmpty())
+        assertTrue(shown.none { "machine-1" in it }, "$shown")
         app.close()
     }
 

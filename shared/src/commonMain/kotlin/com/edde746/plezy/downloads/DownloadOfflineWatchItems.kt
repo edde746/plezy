@@ -15,7 +15,12 @@ class DownloadOfflineWatchItems internal constructor(
     private val library: DownloadLibraryRepository,
     private val controller: () -> DownloadsController,
 ) : OfflineWatchDownloads {
-    override suspend fun downloadedClientScopeId(globalKey: String): String? = library.getDownloadedMedia(globalKey)?.client_scope_id
+    // The row's own scope is its metadata's producer: another owner of a shared file reaches the server as itself. An
+    // owner row without a scope (adopted from a release before profiles, by its only profile) is the producer's.
+    override suspend fun downloadedClientScopeId(profileId: String?, globalKey: String): String? {
+        val owner = profileId?.let { library.getDownloadOwner(it, globalKey) }
+        return owner?.client_scope_id ?: library.getDownloadedMedia(globalKey)?.client_scope_id
+    }
 
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> {
         library.adoptLegacyDownloadsForProfile(profileId)
