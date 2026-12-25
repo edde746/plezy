@@ -71,6 +71,26 @@ class AnimeListsIndexTest {
     }
 
     @Test
+    fun aFilmFiledInsideASeasonDoesntTakeTheEpisodesTmdbGivesTheSeries() {
+        val series = AnimeListEntry(anidbId = 135, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), tmdbTvId = 456, tmdbSeason = SeasonRef.of(1), episodes = 26)
+        val film = AnimeListEntry(anidbId = 16380, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), episodeOffset = 8, episodes = 1)
+        val index = AnimeListsIndex(listOf(series, film))
+
+        for (episode in 8..10) assertEquals(135 to episode, index.lookupEpisode(123, 456, 1, episode).let { it?.anidbId to it?.anidbEpisode })
+        assertEquals(16380 to 1, index.lookupEpisode(123, null, 1, 9).let { it?.anidbId to it?.anidbEpisode }, "nothing speaks for the series")
+    }
+
+    @Test
+    fun aSecondCoursEpisodesStayItsOwnWhenTmdbCountsOnInTheFirst() {
+        // The first cour's length isn't known, so TMDB's word for it says nothing about a library numbered as TVDB's.
+        val first = AnimeListEntry(anidbId = 1, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), tmdbTvId = 456, tmdbSeason = SeasonRef.of(1))
+        val second = AnimeListEntry(
+            anidbId = 2, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), episodeOffset = 12, tmdbTvId = 456, tmdbSeason = SeasonRef.of(2), episodes = 12,
+        )
+        assertEquals(2 to 2, AnimeListsIndex(listOf(first, second)).lookupEpisode(123, 456, 1, 14).let { it?.anidbId to it?.anidbEpisode })
+    }
+
+    @Test
     fun anEpisodePastTheTvdbEntrysLastIsTmdbsToName() {
         // TVDB's seasons 1 and 2 are one season of 24 on TMDB, as the library numbers them.
         val first = AnimeListEntry(anidbId = 1, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), tmdbTvId = 456, tmdbSeason = SeasonRef.of(1), episodes = 12)
