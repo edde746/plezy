@@ -351,6 +351,10 @@ internal class PlaybackController(
                 // it entered stays on, and stays the player's.
                 val ownsFullscreen = mutableActive.value?.store?.ownsFullscreen == true
                 stopPlayback(replaced = true)?.join()
+                // A server with one tuner has none for this channel until it let go of the last one's.
+                if (request is PlayRequest.Live && withTimeoutOrNull(LIVE_RELEASE_TIMEOUT) { awaitLiveReleases() } == null) {
+                    Log.w(TAG) { "The last channel's server didn't answer its stop in time" }
+                }
                 // One native player at a time: the music session's core is gone before the video's is built.
                 graph.playbackCoordinator.claimVideo()
                 opening = null
@@ -730,8 +734,10 @@ internal class PlaybackController(
     suspend fun shutdownVideo() {
         close()
         awaitEnded()
-        liveReleases.coroutineContext.job.children.toList().joinAll()
+        awaitLiveReleases()
     }
+
+    private suspend fun awaitLiveReleases() = liveReleases.coroutineContext.job.children.toList().joinAll()
 
     /**
      * Waits for the last reports of the playbacks that ended, a playback stopped while its room held its player
@@ -804,6 +810,9 @@ private const val TAG = "playback"
 
 /** The longest a player's disposal waits for its watch-together room to let go of it. */
 private val ROOM_RELEASE_TIMEOUT = 2.seconds
+
+/** How long a new channel waits for the server to let go of the last one. */
+private val LIVE_RELEASE_TIMEOUT = 5.seconds
 
 private val EXIT_RESTORE_TIMEOUT = 4.seconds
 

@@ -122,7 +122,20 @@ class AppCastReceiverTest {
             runCurrent()
         }
 
-        assertEquals(2, platform.playbacks.size)
+        // With one tuner, the server has none for the next until it let go of the last.
+        val tunes = { server.requests.count { it.path.endsWith("/tune") } }
+        val stop = CompletableDeferred<Unit>().also { held["192.168.1.20/:/timeline"] = it }
+        sender.send(CastMessage.Load(plex, CastItem.Live("dvr-1", "ch-1")))
+        runCurrent()
+        assertEquals(2, tunes())
+        stop.complete(Unit)
+        runCurrent()
+        assertEquals(3, tunes())
+        platform.playbacks.last().scripted.open(0.0)
+        advanceTimeBy(20_000)
+        runCurrent()
+
+        assertEquals(3, platform.playbacks.size)
         assertTrue(platform.playbacks.first().scripted.released, "the first player ends before the second opens")
         assertEquals(emptyList(), answers.filterIsInstance<CastMessage.Failed>())
         assertEquals("One", answers.filterIsInstance<CastMessage.State>().last().state?.title)
