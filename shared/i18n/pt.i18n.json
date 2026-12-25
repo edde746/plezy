@@ -1849,7 +1849,7 @@
     "repeat": "Repetir",
     "repeatAll": "Repetir tudo",
     "repeatOne": "Repetir uma faixa",
-    "instantMixNoServer": "Nenhum servidor está disponível para uma mistura instantânea",
+    "instantMixNoServer": "Nenhum servidor está disponível para um mix instantâneo",
     "instantMixFailed": "Falha ao carregar o mix instantâneo",
     "instantMixEmpty": "O mix instantâneo não retornou nenhuma faixa",
     "noAudioUrl": "Nenhuma URL de áudio está disponível para ${track}",

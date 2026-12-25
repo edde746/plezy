@@ -1849,7 +1849,7 @@
     "repeat": "Powtarzaj",
     "repeatAll": "Powtarzaj wszystko",
     "repeatOne": "Powtarzaj jeden",
-    "instantMixNoServer": "Brak dostępnego serwera dla szybkiego miksu",
+    "instantMixNoServer": "Brak dostępnego serwera dla miksu błyskawicznego",
     "instantMixFailed": "Nie udało się wczytać miksu błyskawicznego",
     "instantMixEmpty": "Miks błyskawiczny nie zwrócił żadnych utworów",
     "noAudioUrl": "Brak dostępnego adresu URL audio dla utworu ${track}",

@@ -1787,7 +1787,7 @@
   "music": {
     "goToAlbum": "Ugrás az albumhoz",
     "goToArtist": "Ugrás az előadóhoz",
-    "instantMix": "Azonnali keverés",
+    "instantMix": "Azonnali mix",
     "playNext": "Következő lejátszása",
     "addToQueue": "Hozzáadás a lejátszási sorhoz",
     "discNumber": "${n}. lemez",

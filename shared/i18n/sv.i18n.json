@@ -903,7 +903,7 @@
     "noEpisodesFoundGeneral": "Inga avsnitt hittades",
     "episodesLoadFailed": "Det gick inte att läsa in avsnitt",
     "noResultsFound": "Inga resultat hittades",
-    "sleepTimerSet": "Sovtimer inställd för ${label}",
+    "sleepTimerSet": "Insomningstimer inställd för ${label}",
     "noItemsAvailable": "Inga objekt tillgängliga",
     "failedToCreatePlayQueueNoItems": "Det gick inte att skapa en uppspelningskö – inga objekt",
     "failedPlayback": "Det gick inte att starta uppspelningen: ${error}",

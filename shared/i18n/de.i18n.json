@@ -221,11 +221,11 @@
     "episodePlay": "Abspielen",
     "episodeDetails": "Details öffnen",
     "useGlobalHubs": "Startlayout verwenden",
-    "useGlobalHubsDescription": "Einheitliche Start-Hubs anzeigen. Sonst Bibliotheksempfehlungen verwenden.",
+    "useGlobalHubsDescription": "Einheitliche Start-Hubs anzeigen. Sonst Mediathek-Empfehlungen verwenden.",
     "showServerNameOnHubs": "Servername bei Hubs anzeigen",
     "showServerNameOnHubsDescription": "Servernamen immer in Hub-Titeln anzeigen.",
     "groupLibrariesByServer": "Mediatheken nach Server gruppieren",
-    "groupLibrariesByServerDescription": "Sidebar-Bibliotheken nach Medienserver gruppieren.",
+    "groupLibrariesByServerDescription": "Mediatheken in der Sidebar nach Medienserver gruppieren.",
     "alwaysKeepSidebarOpen": "Seitenleiste immer geöffnet halten",
     "alwaysKeepSidebarOpenDescription": "Seitenleiste bleibt erweitert und Inhaltsbereich passt sich an",
     "showUnwatchedCount": "Anzahl nicht gesehener Folgen anzeigen",
@@ -492,7 +492,7 @@
     "scopeSyncOffsets": "Audio- und Untertitelsynchronisierung",
     "playerScopeOff": "Nicht speichern",
     "playerScopeGlobal": "Überall",
-    "playerScopeLibrary": "Pro Bibliothek",
+    "playerScopeLibrary": "Pro Mediathek",
     "playerScopeTitle": "Pro Serie oder Film"
   },
   "themeEditor": {
@@ -1697,7 +1697,7 @@
     "alreadyScheduled": "Dieses Programm ist bereits geplant",
     "dvrAdminRequired": "DVR-Einstellungen erfordern ein Administratorkonto",
     "recordingFailed": "Aufnahme konnte nicht geplant werden",
-    "recordingTargetMissing": "Aufnahmebibliothek konnte nicht ermittelt werden",
+    "recordingTargetMissing": "Aufnahme-Mediathek konnte nicht ermittelt werden",
     "recordNotAvailable": "Aufnahme für dieses Programm nicht verfügbar",
     "recordingCancelled": "Aufnahme abgebrochen",
     "recordingRuleDeleted": "Aufnahmeregel gelöscht",
@@ -1720,7 +1720,7 @@
       "newOnly": "Nur neue Episoden",
       "anyChannel": "Auf jedem Sender aufnehmen",
       "anyTime": "Zu jeder Zeit aufnehmen",
-      "skipInLibrary": "Episoden überspringen, die schon in der Bibliothek sind",
+      "skipInLibrary": "Episoden überspringen, die schon in der Mediathek sind",
       "keepUpTo": "Zu behaltende Episoden",
       "keepUpToHint": "0 behält alle Episoden"
     },
@@ -2127,7 +2127,7 @@
       "reasonStandbyRestricted": "Android hat Plezy in einen eingeschränkten Standby-Modus versetzt. Stelle die Akkunutzung auf „Uneingeschränkt“.",
       "reasonDownloadChannelBlocked": "Download-Benachrichtigungen sind deaktiviert. Fortschritt und Steuerelemente sind daher möglicherweise nicht verfügbar.",
       "reasonNotificationsDisabled": "Benachrichtigungen sind deaktiviert. Ab Android 13 sind sie für lange Downloads im Hintergrund erforderlich.",
-      "reasonDataSaver": "Der Datensparmodus ist aktiviert und blockiert Downloads im Hintergrund über mobile Daten. Über Wi-Fi sollten Downloads weiterhin funktionieren.",
+      "reasonDataSaver": "Der Datensparmodus ist aktiviert und blockiert Downloads im Hintergrund über mobile Daten. Über WLAN sollten Downloads weiterhin funktionieren.",
       "reasonOemUnknown": "Downloads wurden wiederholt gestoppt, während Plezy im Hintergrund war. Prüfe die Einstellungen zur Akku- oder Hintergrundnutzung von Plezy.",
       "openSettings": "Einstellungen öffnen",
       "stillNotWorking": "Gerätespezifische Hilfe",
@@ -2173,7 +2173,7 @@
       "channel": "Downloads",
       "progress": "${percent} %",
       "preparing": "Download wird vorbereitet …",
-      "waiting": "Warten auf Wi-Fi",
+      "waiting": "Warten auf WLAN",
       "pause": "Pausieren",
       "cancel": "Abbrechen"
     }

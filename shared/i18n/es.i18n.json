@@ -373,11 +373,11 @@
     "downloadLocationReset": "Ubicación de descarga restablecida al predeterminado",
     "downloadLocationInvalid": "La carpeta seleccionada no tiene permisos de escritura",
     "downloadLocationPickerUnavailable": "La selección de carpetas no está disponible en este dispositivo",
-    "downloadOnWifiOnly": "Descargar solo con WiFi",
+    "downloadOnWifiOnly": "Descargar solo con Wi-Fi",
     "downloadOnWifiOnlyDescription": "Evitar descargas cuando se usan datos móviles",
     "autoRemoveWatchedDownloads": "Eliminar descargas vistas automáticamente",
     "autoRemoveWatchedDownloadsDescription": "Una descarga se elimina una vez vista, nunca mientras se reproduce",
-    "cellularDownloadBlocked": "Las descargas están bloqueadas en red móvil. Usa WiFi o cambia el ajuste.",
+    "cellularDownloadBlocked": "Las descargas están bloqueadas en red móvil. Usa Wi-Fi o cambia el ajuste.",
     "maxVolume": "Volumen máximo",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Presencia de Discord",
@@ -2618,9 +2618,9 @@
     "opening": "Abriendo…",
     "remaining": "−${time}",
     "live": {
-      "badge": "EN DIRECTO",
+      "badge": "EN VIVO",
       "atEdge": "En vivo",
-      "behind": "En directo · ${time} de retraso"
+      "behind": "En vivo · ${time} de retraso"
     },
     "nextEpisode": "Siguiente episodio",
     "previousEpisode": "Episodio anterior",

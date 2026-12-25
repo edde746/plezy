@@ -1815,7 +1815,7 @@
     "repeat": "Gjenta",
     "repeatAll": "Gjenta alle",
     "repeatOne": "Gjenta ett spor",
-    "instantMixNoServer": "Ingen server er tilgjengelig for en hurtigmiks",
+    "instantMixNoServer": "Ingen server er tilgjengelig for en direktemiks",
     "instantMixFailed": "Kunne ikke laste inn direktemiksen",
     "instantMixEmpty": "Direktemiksen ga ingen spor",
     "noAudioUrl": "Ingen lyd-URL er tilgjengelig for ${track}",

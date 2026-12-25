@@ -685,7 +685,7 @@
     "etag": "ETag",
     "versionId": "ID на версията",
     "fileId": "ID на файла",
-    "defaultAudioTrack": "Звукова пътека по подразбиране",
+    "defaultAudioTrack": "Звукова пътечка по подразбиране",
     "defaultSubtitleTrack": "Субтитри по подразбиране",
     "subtitlesOff": "Изкл.",
     "flagDefault": "По подразбиране",
@@ -1831,7 +1831,7 @@
     "repeat": "Повтаряне",
     "repeatAll": "Повтаряне на всички",
     "repeatOne": "Повтаряне на една",
-    "instantMixNoServer": "Няма наличен сървър за незабавен микс",
+    "instantMixNoServer": "Няма наличен сървър за мигновен микс",
     "instantMixFailed": "Мигновеният микс не можа да бъде зареден",
     "instantMixEmpty": "Мигновеният микс не върна песни",
     "noAudioUrl": "Няма наличен URL за аудиото на ${track}",
@@ -2269,22 +2269,22 @@
     "audioNormalization": "Нормализиране на силата на звука"
   },
   "externalPlayer": {
-    "title": "Външен плеър",
-    "useExternalPlayer": "Използвай външен плеър",
+    "title": "Външен плейър",
+    "useExternalPlayer": "Използвай външен плейър",
     "useExternalPlayerDescription": "Отваряй видеата в друго приложение",
     "selectPlayer": "Избери плейър",
     "customPlayers": "Потребителски плейъри",
     "systemDefault": "Системен по подразбиране",
     "addCustomPlayer": "Добави потребителски плейър",
     "playerName": "Име на плейъра",
-    "playerNameHint": "Моят плеър",
+    "playerNameHint": "Моят плейър",
     "playerCommand": "Команда",
     "playerPackage": "Име на пакет",
     "playerUrlScheme": "URL схема",
     "off": "Изключено",
-    "launchFailed": "Неуспешно отваряне на външен плеър",
+    "launchFailed": "Неуспешно отваряне на външен плейър",
     "appNotInstalled": "${name} не е инсталиран",
-    "playInExternalPlayer": "Пусни във външен плеър"
+    "playInExternalPlayer": "Пусни във външен плейър"
   },
   "metadataEdit": {
     "editMetadata": "Редактирай…",
@@ -2634,7 +2634,7 @@
     },
     "track": {
       "off": "Изкл.",
-      "numbered": "Пътека ${number}",
+      "numbered": "Пътечка ${number}",
       "defaultTrack": "По подразбиране",
       "forced": "Принудителни",
       "sdh": "SDH",
@@ -2687,8 +2687,8 @@
       "hertz": "${value} Hz",
       "channels": "Канали",
       "sampleRate": "Честота на дискретизация",
-      "track": "Пътека",
-      "secondTrack": "Втора пътека",
+      "track": "Пътечка",
+      "secondTrack": "Втора пътечка",
       "passthrough": "Директно предаване (${format})",
       "spatialAudio": "Пространствено аудио",
       "rendering": "Рендериране",
@@ -2800,9 +2800,9 @@
       "notFound": "Потокът вече не е наличен.",
       "http": "Сървърът отговори с HTTP ${status}.",
       "cantOpen": "Потокът не можа да бъде отворен.",
-      "unsupportedFormat": "Потокът не е във формат, който плеърът може да чете.",
-      "cantDecode": "Плеърът не можа да възпроизведе видеото или звука на този поток.",
-      "engineFailed": "Плеърът спря с грешка.",
+      "unsupportedFormat": "Потокът не е във формат, който плейърът може да чете.",
+      "cantDecode": "Плейърът не можа да възпроизведе видеото или звука на този поток.",
+      "engineFailed": "Плейърът спря с грешка.",
       "cutShort": "Потокът спря преди края на видеото.",
       "retry": "Опитай отново",
       "close": "Затвори"
@@ -2850,14 +2850,14 @@
     "dismiss": "Отхвърли",
     "qrFailed": "Тази връзка не може да бъде показана като QR код.",
     "player": {
-      "close": "Затвори плеъра",
+      "close": "Затвори плейъра",
       "rewind": "Превърти назад",
       "fastForward": "Превърти напред"
     },
     "menu": {
       "playback": "Възпроизвеждане",
-      "nextSubtitles": "Следваща пътека със субтитри",
-      "nextAudio": "Следваща звукова пътека"
+      "nextSubtitles": "Следваща пътечка със субтитри",
+      "nextAudio": "Следваща звукова пътечка"
     }
   }
 }
