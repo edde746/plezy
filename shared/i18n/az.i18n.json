@@ -377,7 +377,7 @@
     "autoRemoveWatchedDownloadsDescription": "Yükləmə baxıldıqdan sonra silinir, oynadılarkən heç vaxt",
     "cellularDownloadBlocked": "Mobil şəbəkədə yükləmələr bloklanıb. Wi-Fi istifadə edin və ya tənzimləməni dəyişin.",
     "maxVolume": "Maksimal səs",
-    "maxVolumePercent": "%${percent}",
+    "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Discord-da nə izlədiyinizi göstərin. Afişası Plezy serverinə yüklənir və 3 saata qədər hamıya açıq olur.",
     "services": "Xidmətlər",
@@ -758,7 +758,7 @@
   },
   "accessibility": {
     "mediaCardWatched": "baxılıb",
-    "mediaCardPartiallyWatched": "%${percent} baxılıb",
+    "mediaCardPartiallyWatched": "${percent}% baxılıb",
     "decrease": "Azalt",
     "increase": "Artır",
     "decreaseValue": "${label} dəyərini azalt",
@@ -2168,7 +2168,7 @@
     "notificationPaused": "Yükləmə dayandırıldı",
     "notification": {
       "channel": "Yükləmələr",
-      "progress": "%${percent}",
+      "progress": "${percent}%",
       "preparing": "Yükləmə hazırlanır…",
       "waiting": "Wi-Fi gözlənilir",
       "pause": "Fasilə",
@@ -2601,7 +2601,7 @@
     },
     "volume": {
       "title": "Səs səviyyəsi",
-      "level": "%${percent}",
+      "level": "${percent}%",
       "muted": "Səs söndürülüb"
     },
     "menu": {
@@ -2680,7 +2680,7 @@
       "delay": "Ləngimə",
       "downloadSpeed": "Yükləmə sürəti",
       "buffering": "Buferlənir",
-      "percent": "%${value}",
+      "percent": "${value}%",
       "megabitsPerSecond": "${value}Mb/s",
       "kilobitsPerSecond": "${value}kb/s",
       "perSecond": "${size}/s",
@@ -2731,7 +2731,7 @@
         "fill": "Gərmək"
       },
       "zoom": "Miqyas",
-      "percent": "%${percent}",
+      "percent": "${percent}%",
       "resetZoom": "Sıfırla",
       "shaders": "Şeyderlər",
       "shader": {

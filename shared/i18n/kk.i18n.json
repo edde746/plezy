@@ -377,7 +377,7 @@
     "autoRemoveWatchedDownloadsDescription": "Жүктеу көрілгеннен кейін өшіріледі, ойнатылып жатқанда ешқашан",
     "cellularDownloadBlocked": "Мобильді желіде жүктеу бұғатталған. Wi-Fi пайдаланыңыз немесе параметрді өзгертіңіз.",
     "maxVolume": "Максималды дыбыс",
-    "maxVolumePercent": "%${percent}",
+    "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Discord Rich Presence",
     "discordRichPresenceDescription": "Discord-та не көріп жатқаныңызды көрсетіңіз. Оның постері Plezy серверіне жүктеледі және 3 сағатқа дейін көпшілікке ашық болады.",
     "services": "Қызметтер",
@@ -758,7 +758,7 @@
   },
   "accessibility": {
     "mediaCardWatched": "көрілген",
-    "mediaCardPartiallyWatched": "%${percent} көрілген",
+    "mediaCardPartiallyWatched": "${percent}% көрілген",
     "decrease": "Азайту",
     "increase": "Арттыру",
     "decreaseValue": "${label} мәнін азайту",
