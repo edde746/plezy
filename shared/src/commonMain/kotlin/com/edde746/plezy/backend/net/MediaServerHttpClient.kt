@@ -32,6 +32,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
@@ -51,6 +52,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
 
 /**
@@ -257,7 +259,12 @@ open class MediaServerHttpClient(
                 }
                 work.start()
                 val probe = awaitConnect?.let { connect ->
-                    launch { withTimeoutOrNull(connectTimeout) { connect(uri) } ?: connectTimedOut.complete(Unit) }
+                    launch {
+                        // A server that answers sooner gets no second connection. A short limit keeps its whole length.
+                        val headStart = if (connectTimeout > MediaServerTimeouts.CONNECTION_RACE) CONNECT_PROBE_DELAY else Duration.ZERO
+                        delay(headStart)
+                        withTimeoutOrNull(connectTimeout - headStart) { connect(uri) } ?: connectTimedOut.complete(Unit)
+                    }
                 }
                 try {
                     try {
@@ -367,6 +374,9 @@ open class MediaServerHttpClient(
     private companion object {
         const val TAG = "MediaServerHttp"
         const val CHUNK_BYTES = 64 * 1024
+
+        /** How long a request has alone before [connectProbe] opens its connection beside it. */
+        val CONNECT_PROBE_DELAY = 250.milliseconds
 
         /** The most a JSON or text answer may hold; a library page is far smaller, and a runaway body stops here. */
         const val MAX_BODY_BYTES = 64L * 1024 * 1024
