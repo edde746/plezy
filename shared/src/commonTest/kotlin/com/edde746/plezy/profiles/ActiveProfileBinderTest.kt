@@ -7,7 +7,9 @@ import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -664,6 +666,33 @@ class ActiveProfileBinderTest {
         assertTrue(state.succeeded)
         assertEquals(setOf(ServerId("jf-a")), h.manager.visibleServerIds)
         assertNull(h.manager.client(ServerId("jf-b")))
+    }
+
+    @Test
+    fun aBindThatFailsBeforeItsSweepLeavesNoServerOfTheProfileBefore() {
+        val secrets = ControllableSecretStore()
+        profileTest(secrets) { h ->
+            h.activeLocalJellyfin(HealthStatus.ONLINE)
+            h.store(plexAccount(servers = emptyList()))
+            h.data.profiles.upsert(local("local-b"))
+            h.bindings.upsert(ProfileConnection("local-b", "plex.account", null, user.uuid))
+            h.plexTv = { plexTvAnswer(it, switchToken = "fresh-user-token") }
+            assertTrue(h.startAndSettle())
+            assertEquals(setOf(ServerId("jf-machine")), h.manager.visibleServerIds)
+            // What the servers are as the failed bind of local-b settles, before anything rolls it back.
+            val atFailure = mutableListOf<Set<ServerId>>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                h.services.bindState.collect {
+                    if (!it.binding && it.profileId == "local-b") atFailure += h.manager.registeredServerIds.toSet()
+                }
+            }
+            // Storing the token minted for local-b fails.
+            secrets.failNextPut()
+
+            h.services.switchProfile(h.services.profiles.value.single { it.id == "local-b" }, h.pinPrompt)
+
+            assertEquals(listOf(emptySet<ServerId>()), atFailure)
+        }
     }
 
     @Test

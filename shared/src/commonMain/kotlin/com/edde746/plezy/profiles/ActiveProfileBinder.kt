@@ -236,6 +236,7 @@ class ActiveProfileBinder(
         lastFailureConnectivityOnly = false
         awaitsPick = false
         var attemptedProfileId: String? = null
+        var swept = false
         try {
             val profile = provider.active.value
             if (profile == null) {
@@ -304,6 +305,7 @@ class ActiveProfileBinder(
                 if (belongs && !manager.isRegisteredForOtherProfile(serverId, profile.id, mediaBrowserIds)) continue
                 manager.removeServer(serverId)
             }
+            swept = true
             // One whose connect outlasted its own bind may have come online while the others were still at theirs.
             expected.filterTo(visible) { it !in alreadyOnline && it in manager.registeredServerIds && it !in refused && manager.isServerOnline(it) }
             manager.setServerOrder(expected.toList())
@@ -320,6 +322,8 @@ class ActiveProfileBinder(
         } catch (e: Exception) {
             Log.e(TAG, e) { "Binding the active profile failed" }
             success = false
+            // Stopped before the sweep: the servers may still be another profile's, and would answer as this one's.
+            if (!swept && attemptedProfileId != lastBoundProfileId) clearBoundServers()
         } finally {
             if (success) {
                 lastBoundProfileId = attemptedProfileId

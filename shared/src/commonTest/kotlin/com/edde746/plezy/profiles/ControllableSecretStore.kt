@@ -22,6 +22,11 @@ internal class ControllableSecretStore : SecretStore {
     /** The 0-based number of the put that fails, counting from the store's creation. */
     var failPutNumber: Int? = null
 
+    /** The next put fails. */
+    fun failNextPut() {
+        failPutNumber = puts
+    }
+
     fun token(key: String): String? = memory.entries[key]?.decodeToString()
 
     /** The tokens stored, whatever their keys. */
