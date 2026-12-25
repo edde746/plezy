@@ -6,7 +6,6 @@ import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -85,26 +84,11 @@ class DeepLinks(
 
     /** The switch to a link's profile; null once it ended. */
     private var switch: Job? = null
-
-    /** What [choosesProfile] waits for: true once a link's profile is in, false once no link is choosing one any more. */
-    private var choice: CompletableDeferred<Boolean>? = null
     private var lastUrl: String? = null
     private var lastUrlAt: TimeMark? = null
 
     /** Whether a link is about to choose the profile: a profile picker must not ask over it. */
     val selectsProfile: Boolean get() = switch != null || pending?.awaitsProfile == true
-
-    /** Whether a link chooses the profile: waits for one about to ([selectsProfile]), which can still fail or be backed out of. */
-    suspend fun choosesProfile(): Boolean {
-        if (!selectsProfile) return false
-        return (choice ?: CompletableDeferred<Boolean>().also { choice = it }).await()
-    }
-
-    private fun settleChoice(chosen: Boolean) {
-        if (!chosen && selectsProfile) return
-        choice?.complete(chosen)
-        choice = null
-    }
 
     /** Accepts [url] from any source. */
     fun receive(url: String) {
@@ -132,19 +116,13 @@ class DeepLinks(
             }
             return
         }
-        drop()
+        cancel()
         pending = PendingLink(link)
         pump()
-        settleChoice(chosen = false)
     }
 
     /** Drops the link waiting or still being acted on: the viewer started something else. */
     fun cancel() {
-        drop()
-        settleChoice(chosen = false)
-    }
-
-    private fun drop() {
         pending = null
         launched?.cancel()
         launched = null
@@ -208,7 +186,6 @@ class DeepLinks(
             if (profile == null) {
                 this.pending = null
                 report(T.deepLinks.profileNotFound(profile = ref))
-                settleChoice(chosen = false)
                 return
             }
             if (profile.id != host.activeProfileId) {
@@ -216,7 +193,6 @@ class DeepLinks(
                 return
             }
             pending.awaitsProfile = false
-            settleChoice(chosen = true)
         }
 
         // A session about to be replaced by a profile switch must not act.
@@ -256,7 +232,6 @@ class DeepLinks(
             }
             // A newer link that arrived meanwhile runs now.
             pump()
-            settleChoice(chosen = result == ProfileSwitchResult.SWITCHED)
         }
         switch = job
         job.start()

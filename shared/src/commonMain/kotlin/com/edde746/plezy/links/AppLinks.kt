@@ -40,9 +40,6 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
     /** Whether a link is about to choose the profile: a profile picker must not ask over it. */
     val selectsProfile: Boolean get() = queue.selectsProfile
 
-    /** Whether a link chooses the profile, once one about to ([selectsProfile]) has or no longer does. */
-    internal suspend fun choosesProfile(): Boolean = queue.choosesProfile()
-
     /** Takes a link the OS handed the app. */
     fun open(url: String) = queue.receive(url)
 
