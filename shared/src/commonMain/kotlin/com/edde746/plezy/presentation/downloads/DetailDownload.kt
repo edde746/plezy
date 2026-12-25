@@ -57,7 +57,7 @@ fun downloadButtonSpec(controller: DownloadsController, item: MediaItem): Downlo
     fun syncRuleSpec(complete: Boolean): DownloadButtonSpec {
         val rule = controller.getSyncRule(ruleKey)
         val enabled = rule?.enabled ?: true
-        val keep = rule?.let { T.downloads.keepNUnwatched(it.episodeCount) } ?: T.downloads.keepSynced
+        val keep = rule?.keepLabel ?: T.downloads.keepSynced
         val tooltip = when {
             complete -> keep
             currentFile != null -> T.downloads.syncingFile(file = currentFile, status = keep)
@@ -113,7 +113,8 @@ fun downloadButtonSpec(controller: DownloadsController, item: MediaItem): Downlo
  * - failed: the pre-flight, then the version picker and the download again; a show, season, album or artist tries its
  *   failed downloads again, nothing else of it;
  * - cancelled: asks to delete it or retry;
- * - partial: a sync rule's actions, else queues only the missing episodes (an album's or artist's missing tracks);
+ * - partial: a sync rule's actions, else queues only the missing episodes, a show's Specials as the last download
+ *   options left them (an album's or artist's missing tracks);
  * - downloaded: a sync rule's actions; a show or season offers more episodes or Delete; else asks to delete it;
  * - not downloaded: the download flow ([DownloadActions.queueDownloadWithFeedback]).
  *
@@ -172,9 +173,10 @@ class DetailDownload(
                 // An album or artist queues itself again: the tracks the profile has are skipped, the rest queue.
                 if (!(item.isShow || item.isSeason)) return actions.queueDownloadWithFeedback(item, client)
                 if (!dialogs.lookup(warning::confirmBeforeDownload)) return null
+                cellularBlock()?.let { return it }
                 controller.whileQueueing(globalKey) {
                     val versionConfig = actions.resolveDownloadVersion(item, client, fallbackVersions) ?: return@whileQueueing null
-                    val count = controller.queueMissingEpisodes(item, client, versionConfig)
+                    val count = actions.queueMissingEpisodes(item, client, versionConfig)
                     DownloadFeedback(
                         if (count > 0) T.downloads.episodesQueued(count) else T.downloads.allEpisodesAlreadyDownloaded,
                         isError = false,
@@ -266,13 +268,12 @@ class DetailDownload(
     }
 
     private suspend fun confirmAndDelete(item: MediaItem): DownloadFeedback? {
-        dialogs.confirm(
-            DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = item.displayTitle), T.common.delete, destructive = true),
-        ) ?: return null
+        val confirmed = confirmDeletion(controller, dialogs, item.displayTitle, controller.syncRuleKeyOf(item)) ?: return null
+        confirmed.ruleKey?.let { controller.deleteSyncRule(it) }
         return deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
     }
 
-    /** A synced item's actions: edit the rule, remove it, or delete the download (and the rule). */
+    /** A synced item's actions: edit the rule, remove it, or delete the download (and the rule, unless kept). */
     private suspend fun syncRuleActions(item: MediaItem, ruleKey: String): DownloadFeedback? {
         controller.getSyncRule(ruleKey) ?: return null
         val (index, _) = dialogs.pickOption(
@@ -288,13 +289,7 @@ class DetailDownload(
         return when (index) {
             0 -> actions.manageSyncRule(ruleKey, item.displayTitle)
             1 -> actions.confirmAndRemoveSyncRule(ruleKey, item.displayTitle)
-            else -> {
-                dialogs.confirm(
-                    DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = item.displayTitle), T.common.delete, destructive = true),
-                ) ?: return null
-                controller.deleteSyncRule(ruleKey)
-                deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
-            }
+            else -> confirmAndDelete(item)
         }
     }
 }

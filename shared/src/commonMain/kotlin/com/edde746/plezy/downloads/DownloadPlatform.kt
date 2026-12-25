@@ -42,6 +42,12 @@ interface DownloadPlatform {
      */
     fun onActive(active: Boolean, wifiOnly: Boolean) {}
 
+    /**
+     * No task is about to start: each one transfers, or waits for the network, its server or the user (or none is left).
+     * Said each time the downloader looked for the next one and found this. Main thread.
+     */
+    fun onSettled() {}
+
     /** A task's notification changed. Main thread. */
     fun notify(notification: TaskNotification) {}
 }

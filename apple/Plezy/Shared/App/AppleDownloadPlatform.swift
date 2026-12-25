@@ -75,6 +75,10 @@ final class AppleDownloadPlatform: DownloadPlatform {
     /// The background session runs the transfers whether the app runs or not: nothing to start.
     func onActive(active: Bool, wifiOnly: Bool) {}
 
+    func onSettled() {
+        MainActor.assumeIsolated { BackgroundTransport.settled() }
+    }
+
     func notify(notification: TaskNotification) {
         let id = notification.task.taskId
         let center = UNUserNotificationCenter.current()

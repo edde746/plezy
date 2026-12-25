@@ -240,7 +240,7 @@ private struct DownloadsItems: View {
                             }
                         }
                         .padding(.top, 12)
-                        cells(section.items, grid: grid, shape: shape, list: false, density: appearance.libraryDensity)
+                        cells(section.items, grid: grid, shape: shape, list: appearance.viewMode == .list, density: appearance.libraryDensity)
                     }
                 }
                 .padding(.horizontal, sides.leading)

@@ -40,6 +40,30 @@ import kotlinx.coroutines.withContext
 /** Whether [rule] mirrors a collection or playlist (its filter is edited) rather than a show or season (its count). */
 val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST
 
+/** What a show's or season's rule keeps: that many unwatched episodes, or for 0 all of them. */
+internal val SyncRule.keepLabel: String get() = if (episodeCount > 0) T.downloads.keepNUnwatched(episodeCount) else T.downloads.syncUnwatchedItems
+
+/** A deletion the user confirmed, with the rule to remove first ([ruleKey]), if any. */
+internal class ConfirmedDeletion(val ruleKey: String?)
+
+/**
+ * Asks whether to delete [title]'s downloads; null when cancelled. With a rule of its own ([ruleKey]), which would
+ * download them again, the question offers to remove it too, on unless turned off.
+ */
+internal suspend fun confirmDeletion(controller: DownloadsController, dialogs: DownloadDialogs, title: String, ruleKey: String?): ConfirmedDeletion? {
+    val rule = ruleKey?.let(controller::getSyncRule)
+    val answer = dialogs.confirm(
+        DownloadDialog.Confirm(
+            T.downloads.deleteDownload,
+            T.downloads.deleteConfirm(title = title),
+            T.common.delete,
+            destructive = true,
+            switch = rule?.let { DownloadDialogSwitch(T.downloads.removeSyncRule, true) },
+        ),
+    ) ?: return null
+    return ConfirmedDeletion(rule?.globalKey?.takeIf { answer.switch })
+}
+
 /** The answer to a download of an item or list while it is still being queued. */
 internal fun alreadyQueueing() = DownloadFeedback(T.downloads.alreadyQueueing, isError = false)
 
@@ -337,6 +361,16 @@ class DownloadActions(
             DownloadFeedback(T.downloads.syncRuleUpdated, isError = false)
         }
     }
+
+    /** Turns the rule [globalKey] on or off; the feedback when it could not, else null. */
+    suspend fun setSyncRuleEnabled(globalKey: String, enabled: Boolean): DownloadFeedback? = guarded {
+        controller.updateSyncRuleOptions(globalKey, enabled = enabled)
+        null
+    }
+
+    /** [DownloadsController.queueMissingEpisodes], a show's Specials as the last download options left them. */
+    internal suspend fun queueMissingEpisodes(item: MediaItem, client: MediaBackend, versionConfig: DownloadVersionConfig): Int =
+        controller.queueMissingEpisodes(item, client, versionConfig, includeSpecials = settings.value(AppSettings.downloadIncludeSpecials))
 
     /**
      * Asks, then removes the rule [globalKey]: a show or season rule alone (its downloads stay); a list rule with the

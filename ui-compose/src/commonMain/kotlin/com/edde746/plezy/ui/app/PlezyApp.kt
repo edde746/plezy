@@ -99,6 +99,7 @@ import com.edde746.plezy.ui.components.beyond
 import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.components.backOnKeyUp
 import com.edde746.plezy.ui.components.TimedToast
+import com.edde746.plezy.ui.components.TopOverlay
 import dev.edde746.focus.FocusVisibility
 import dev.edde746.focus.LocalFocusVisibility
 import dev.edde746.focus.LocalScreenFocus
@@ -506,7 +507,18 @@ private fun ChromeContent(app: AppSession) {
         layout.sheet?.let { SheetContent(app, it, onNotice = app::notify) }
         ExitPrompt(shell.exitPrompt, Modifier.align(Alignment.BottomCenter))
         reconnect.message?.let { TimedToast(it, "offline.message", app.reconnect::messageShown, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp)) }
-        app.downloads?.let { DownloadOverlays(it.dialogs, it.deletion, it.warning, menuAnchor) }
+        app.downloads?.let { downloads ->
+            DownloadOverlays(downloads.dialogs, downloads.deletion, downloads.warning, menuAnchor)
+            // Over the background-download warning, which stays open when its help page did not: that page or Settings.
+            val warning by downloads.warning.state.collectAsState()
+            warning.message?.let { message ->
+                TopOverlay(focus = null, onBack = {}) {
+                    Box(Modifier.fillMaxSize().padding(bottom = 88.dp, start = 16.dp, end = 16.dp), contentAlignment = Alignment.BottomCenter) {
+                        TimedToast(message, "downloads.warning.message", downloads.warning::messageShown, isError = true)
+                    }
+                }
+            }
+        }
         // What a plezy:// link couldn't do.
         val linkMessage by app.links.message.collectAsState()
         linkMessage?.let { message ->

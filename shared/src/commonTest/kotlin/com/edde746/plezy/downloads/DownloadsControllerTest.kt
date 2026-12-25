@@ -24,7 +24,9 @@ import com.edde746.plezy.servers.offlineWatchSync
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -494,7 +496,7 @@ class DownloadsControllerTest {
         withContext(h.dms.main) {}
 
         assertTrue(progress.events.isNotEmpty(), "the deletion reported progress")
-        assertNull(h.controller.getDeletionProgress("srv:m"))
+        assertNull(h.controller.deletionProgress.value["srv:m"])
         assertNotNull(h.dms.library.getDownloadedMedia("srv:m"), "the download stays for a retry")
     }
 
@@ -736,11 +738,19 @@ class DownloadsControllerTest {
             return memberships
         }
 
+        override suspend fun stampLibrary(item: MediaItem): MediaItem = item
+
         override fun resolveDownloadArtwork(item: MediaItem) = emptyList<com.edde746.plezy.backend.DownloadArtworkSpec>()
     }
 
+    /** A signed-in server with the collection `dune`; what is queued stays queued. */
     private suspend fun collectionsHarness(): Pair<ControllerHarness, CollectionsBackend> {
-        val h = harness()
+        val downloader = FakeNativeDownloader()
+        val dms = DmsHarness.create()
+        val h = ControllerHarness(dms, downloader, managerOf = { servers ->
+            dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = downloader, queueProcessorOverride = {})
+        }).also { harness = it }
+        h.controller.ensureInitialized()
         val client = CollectionsBackend(listOf(CollectionMembership(testMediaItem("dune", MediaKind.COLLECTION, "srv", title = "dune"), listOf("dune-1", "dune-2"))))
         h.servers.register(client)
         return h to client
@@ -781,6 +791,55 @@ class DownloadsControllerTest {
 
         assertEquals(2, client.lookups.size)
         assertTrue("dune-3" in client.lookups.last())
+    }
+
+    @Test
+    fun aListQueuedAtOnceRefreshesItsCollectionsOnce() = runTest {
+        val (h, client) = collectionsHarness()
+        val movies = listOf("dune-1", "dune-2", "other").map(::movie)
+        client.items = { id -> movies.firstOrNull { it.id == id } }
+
+        assertEquals(3, h.controller.queueListDownload(movies, client))
+        h.idle()
+
+        assertEquals(listOf(setOf("dune-1", "dune-2", "other")), client.lookups)
+    }
+
+    @Test
+    fun aListCutShortByAProfileSwitchLooksUpNoCollectionsForTheNextProfile() = runTest {
+        val (h, client) = collectionsHarness()
+        val theirs = movie("dune-3")
+        h.seed(mapOf("srv:dune-3" to progress("srv:dune-3", COMPLETED)), mapOf("srv:dune-3" to theirs), owned = emptySet())
+        val movies = listOf("dune-1", "dune-2").map(::movie)
+        client.items = { id ->
+            // The second item is still being fetched as the other profile takes over and its downloads load.
+            if (id == "dune-2") {
+                h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+                until { "srv:dune-3" in h.controller.downloads }
+            }
+            movies.firstOrNull { it.id == id }
+        }
+
+        assertEquals(1, h.controller.queueListDownload(movies, client))
+        h.idle()
+
+        assertEquals(emptyList(), client.lookups)
+        assertTrue(h.dms.data.downloadCollections.collections(ControllerHarness.OTHER_PROFILE).isEmpty())
+    }
+
+    @Test
+    fun deletingAShowCountsItsEpisodes() = runTest {
+        val h = harness()
+        val episodes = (1..3).map { testMediaItem("e$it", MediaKind.EPISODE, "srv", grandparentId = "show", grandparentTitle = "Show", parentId = "season") }
+        h.seed(downloads = episodes.associate { it.globalKey to progress(it.globalKey, COMPLETED) }, metadata = episodes.associateBy { it.globalKey })
+        val shown = mutableListOf<DeletionProgress>()
+        val watch = launch(Dispatchers.Unconfined) { h.controller.deletionProgress.collect { all -> all["srv:show"]?.let { shown += it } } }
+
+        h.controller.deleteDownload("srv:show")
+        watch.cancel()
+
+        assertEquals(listOf(0 to 3, 1 to 3, 2 to 3), shown.map { it.currentItem to it.totalItems })
+        assertTrue(h.controller.deletionProgress.value.isEmpty())
     }
 
     @Test

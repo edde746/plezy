@@ -11,6 +11,7 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -164,5 +165,21 @@ class DownloadArtworkServiceTest {
         assertEquals(listOf(true, true), listOf(first, second).awaitAll())
         assertEquals(1, mock.requests.size)
         assertContentEquals("valid image bytes".encodeToByteArray(), read(service.localPath(server, raw)))
+    }
+
+    @Test
+    fun aDownloadCancelledDuringASharedImageLeavesTheOneWaitingForItRunning() = runTest {
+        storage.initialize()
+        val service = service(MockServer(this) { awaitCancellation() })
+        val spec = DownloadArtworkSpec("/shared.jpg", "https://example.test/shared.jpg")
+        val first = async { service.downloadSingleArtwork(server, spec) }
+        runCurrent()
+        val second = async { service.downloadSingleArtwork(server, spec) }
+        runCurrent()
+
+        first.cancel()
+        runCurrent()
+
+        assertFalse(second.await(), "it goes on without the image, which a repair fetches")
     }
 }

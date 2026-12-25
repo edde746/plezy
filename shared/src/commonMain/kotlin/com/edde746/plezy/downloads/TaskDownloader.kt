@@ -199,7 +199,9 @@ class TaskDownloader internal constructor(
     }
 
     override suspend fun cancelTasksWithIds(taskIds: Collection<String>): Boolean = onMain {
-        for (id in taskIds) cancel(id)
+        // The waiting ones first, so a running one's end starts none of them.
+        for (id in taskIds.sortedBy { it in runs }) cancel(id)
+        schedule()
         true
     }
 
@@ -218,7 +220,7 @@ class TaskDownloader internal constructor(
         retryWaits.remove(id)?.cancel()
         unreachable -= id
         report(update(stored.copy(status = TaskStatus.PAUSED)))
-        updateActive()
+        schedule()
         return true
     }
 
@@ -227,22 +229,6 @@ class TaskDownloader internal constructor(
         report(update(stored.copy(status = TaskStatus.ENQUEUED, exception = null)))
         schedule()
         true
-    }
-
-    override suspend fun reset(): Int = onMain {
-        // The queued ones first, so a running one's end starts none of them.
-        val active = tasks.values.filter { !it.status.isFinal }.sortedBy { it.task.taskId in runs }.map { it.task.taskId }
-        for (id in active) cancel(id)
-        val failed = tasks.values.filter { it.status == TaskStatus.FAILED }
-        tasks.clear()
-        store.deleteAll()
-        publishDocuments()
-        withContext(io) {
-            failed.forEach(::deletePart)
-            fileSystem.listOrEmpty(Path(platform.tempDirectory)).forEach { delete(it) }
-        }
-        updateActive()
-        active.size
     }
 
     override suspend fun cleanUpOrphanedTempFiles(): Int = onMain {
@@ -359,6 +345,9 @@ class TaskDownloader internal constructor(
             }
         }
         updateActive()
+        // A task the last process left running without a run here yet is still being asked for ([reattach]).
+        val starting = runs.values.any { !it.transferring } || tasks.values.any { it.status == TaskStatus.RUNNING && it.task.taskId !in runs }
+        if (configured && !starting && retryWaits.isEmpty()) platform.onSettled()
     }
 
     private fun updateActive() {
@@ -471,6 +460,7 @@ class TaskDownloader internal constructor(
         while (true) {
             val result: TransferResult
             if (pending != null) {
+                run.transferring = true
                 result = transfers.await(id, pending) { run.reason != null }
                 pending = null
             } else {
@@ -495,9 +485,11 @@ class TaskDownloader internal constructor(
                         title = task.displayName,
                         wifiOnly = needsWifi(task),
                     )
+                    run.transferring = true
                     transfers.transfer(request) { run.reason != null }
                 }
             }
+            run.transferring = false
             stored = tasks[id] ?: stored
             when (result) {
                 // A stop from here on finds the file in place, never moved away from a task that goes on without it.
@@ -509,7 +501,8 @@ class TaskDownloader internal constructor(
                         stored = startOver(stored, part)
                         run.began = null
                     }
-                    else -> return Outcome.Failed(TaskException.HttpResponse(result.status, "HTTP ${result.status}"), retryable = true)
+                    // A proxy in front of a server that is away answers for it.
+                    else -> return Outcome.Failed(TaskException.HttpResponse(result.status, "HTTP ${result.status}"), retryable = true, unanswered = result.status in GATEWAY)
                 }
                 TransferResult.Changed -> {
                     Log.i(TAG) { "task $id: the server's file changed; starting over" }
@@ -796,6 +789,9 @@ class TaskDownloader internal constructor(
 
         /** The size of the partial file as the run began; null once the run started the file over. */
         var began: Long? = null
+
+        /** Its bytes are the transport's to move; before and after, the run prepares them or puts them in place. */
+        var transferring = false
         val ended = CompletableDeferred<Unit>()
 
         /** Stops the run for [reason], unless it is stopping for one as strong already. */
@@ -813,7 +809,7 @@ class TaskDownloader internal constructor(
     private sealed interface Outcome {
         data class Complete(val bytes: Long) : Outcome
 
-        /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network]), or wasn't asked for want of credentials. */
+        /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network], or a proxy's for it), or wasn't asked for want of credentials. */
         data class Failed(val exception: TaskException, val retryable: Boolean, val unanswered: Boolean = false) : Outcome
 
         data object NotFound : Outcome
@@ -841,6 +837,9 @@ class TaskDownloader internal constructor(
         private const val MAX_RESTARTS = 3
         private const val NOT_FOUND = 404
         private const val RANGE_NOT_SATISFIABLE = 416
+
+        /** What a proxy (Cloudflare's own among them) answers while the server behind it is away. */
+        private val GATEWAY = setOf(502, 503, 504) + (520..524)
         private const val DISPLAY_NAME = "{displayName}"
         private const val TAG = "downloads"
 

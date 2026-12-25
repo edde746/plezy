@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.downloads
 
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
+import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.ControllerHarness
 import com.edde746.plezy.downloads.DownloadFeedback
@@ -10,6 +11,7 @@ import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
 import com.edde746.plezy.downloads.diagnostics
 import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -49,6 +51,19 @@ class DownloadButtonSpecTest {
             backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { h.controller.queueDownload(movie, FakeMediaBackend("srv")) }
         }
         return downloadButtonSpec(h.controller, movie)
+    }
+
+    @Test
+    fun `a rule for every unwatched episode says so`() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val show = testMediaItem("show", MediaKind.SHOW, "srv")
+        val episode = testMediaItem("e1", MediaKind.EPISODE, "srv", grandparentId = "show", parentId = "season")
+        h.seed(mapOf(episode.globalKey to DownloadProgress(episode.globalKey, DownloadedMediaStatus.COMPLETED)), mapOf(episode.globalKey to episode))
+        h.controller.createSyncRule(ServerId("srv"), "show", SyncRuleTarget.SHOW, 0)
+        assertEquals(T.downloads.syncUnwatchedItems, downloadButtonSpec(h.controller, show).tooltip)
+
+        h.controller.createSyncRule(ServerId("srv"), "show", SyncRuleTarget.SHOW, 5)
+        assertEquals(T.downloads.keepNUnwatched(5), downloadButtonSpec(h.controller, show).tooltip)
     }
 
     @Test

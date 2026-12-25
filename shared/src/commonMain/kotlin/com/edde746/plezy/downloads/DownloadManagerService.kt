@@ -370,9 +370,10 @@ class DownloadManagerService internal constructor(
             failDownloadsWithoutFiles()
 
             CrashCapture.breadcrumb(Breadcrumb(BREADCRUMBS, "Scanning for orphaned downloads"))
-            for (item in database.getAllDownloads()) {
-                if (item.downloadStatus != DOWNLOADING) continue
-                if (item.global_key in completingKeys) continue
+            for (key in database.getAllDownloads().filter { it.downloadStatus == DOWNLOADING }.map { it.global_key }) {
+                if (key in completingKeys) continue
+                // Read anew: a report handled meanwhile may have moved it on.
+                val item = database.getDownloadedMedia(key)?.takeIf { it.downloadStatus == DOWNLOADING } ?: continue
                 // Every file stored, post-processing interrupted: the queue row keeps the supplementary intent.
                 if (item.nextMissingPartIndex == null) {
                     Log.i(TAG) { "Download ${item.global_key} has video but incomplete post-processing, completing" }
@@ -380,8 +381,14 @@ class DownloadManagerService internal constructor(
                     emitProgress(item.global_key, COMPLETED, 100)
                     continue
                 }
-                val task = item.bg_task_id?.let { downloader.taskForId(it) }
-                if (task == null) {
+                val taskId = item.bg_task_id
+                if (taskId == null || downloader.taskForId(taskId) == null) {
+                    // Its file is whole and its report on the way: the completion, whichever comes first, handles it once.
+                    val finished = taskId?.let { completedRecord(it) }
+                    if (finished != null) {
+                        scope.launch { logFailure("completion", finished.task) { onDownloadComplete(key, finished.task) } }
+                        continue
+                    }
                     Log.i(TAG) { "Re-queuing orphaned download: ${item.global_key}" }
                     database.updateDownloadStatus(item.global_key, QUEUED)
                     database.updateBgTaskId(item.global_key, null)
@@ -691,6 +698,8 @@ class DownloadManagerService internal constructor(
             Log.d(TAG) { "Skipping resumeQueuedDownloads: offline" }
             return
         }
+        // The failures were the server's before it connected.
+        consecutiveQueueFailures = 0
         scope.launch { repairPendingSupplementaryDownloads() }
         scope.launch { repairMissingArtworkForDownloads() }
         scope.launch {
@@ -961,7 +970,9 @@ class DownloadManagerService internal constructor(
 
     /** Fails, or schedules an app retry of, a download whose next task could not be prepared. */
     private suspend fun handleEnqueueFailure(globalKey: String, client: MediaBackend, e: Exception): Boolean {
-        if (isCancelledOrDeleted(globalKey)) {
+        // Paused meanwhile, it stays paused, whatever its preparation came to.
+        val paused = globalKey in pausingKeys || database.getDownloadedMedia(globalKey)?.downloadStatus == PAUSED
+        if (paused || isCancelledOrDeleted(globalKey)) {
             database.removeFromQueue(globalKey)
             pendingDownloadContext.remove(globalKey)
             return true
@@ -1398,15 +1409,15 @@ class DownloadManagerService internal constructor(
      */
     fun beginUserDownloadRequest() = rearmQueueForUserAction("new download")
 
-    /** The device is full: every active download fails with the storage error, then the downloader stops. */
+    /** The device is full: every active download fails with the storage error, then their tasks stop. */
     private suspend fun handleStorageFullFailure(globalKey: String, taskId: String, message: String?) {
         queueBlockedByStorageFailure = true
         autoRetryTimers.values.forEach { it.cancel() }
         autoRetryTimers.clear()
-        // The rows fail before the downloader stops: its reset reports each task canceled, which a row still
-        // downloading would take as a user cancel.
+        // The rows fail before their tasks stop: each is reported canceled, which a row still downloading would take
+        // as a user cancel.
         val errorMessage = message ?: T.downloads.storageFull
-        val failedKeys = database.failActiveDownloadsForStorageFull(errorMessage)
+        val failedKeys = database.failActiveDownloadsForStorageFull(errorMessage).toSet()
         for (key in failedKeys) {
             cancelDownloadTimers(key)
             pendingDownloadContext.remove(key)
@@ -1421,7 +1432,8 @@ class DownloadManagerService internal constructor(
                 Log.w(TAG, e) { "Failed to discard partial download for $globalKey" }
             }
             try {
-                downloader.reset()
+                // A paused download keeps its task and what it has.
+                downloader.cancelTasksWithIds(downloader.allTasks().filter { it.metaData in failedKeys }.map { it.taskId })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1758,11 +1770,11 @@ class DownloadManagerService internal constructor(
     private suspend fun downloadArtwork(globalKey: String, item: MediaItem, client: MediaBackend, isRepair: Boolean): Boolean {
         val serverId = item.serverId ?: return false
         return try {
-            if (!isRepair) emitProgress(globalKey, DOWNLOADING, 0, currentFile = "artwork")
+            if (!isRepair) emitProgress(globalKey, DOWNLOADING, 100, currentFile = "artwork")
             val settled = artwork.ensureArtworkSpecs(ServerId(serverId), client.resolveDownloadArtwork(item))
             val thumb = item.thumbPath?.let(::artworkStorageKey)
             database.updateArtworkPaths(globalKey, thumb)
-            emit(DownloadProgress(globalKey, if (isRepair) COMPLETED else DOWNLOADING, if (isRepair) 100 else 0, currentFile = "artwork", thumbPath = thumb))
+            emit(DownloadProgress(globalKey, if (isRepair) COMPLETED else DOWNLOADING, 100, currentFile = "artwork", thumbPath = thumb))
             settled
         } catch (e: CancellationException) {
             throw e
@@ -1852,7 +1864,7 @@ class DownloadManagerService internal constructor(
         isRepair: Boolean,
         partPaths: List<String?>,
     ): Boolean {
-        if (!isRepair) emitProgress(globalKey, DOWNLOADING, 0, currentFile = "subtitles")
+        if (!isRepair) emitProgress(globalKey, DOWNLOADING, 100, currentFile = "subtitles")
         var allSettled = true
         for (partIndex in 0 until minOf(partPaths.size, subtitlesPerPart.size)) {
             val videoFilePath = partPaths[partIndex] ?: continue

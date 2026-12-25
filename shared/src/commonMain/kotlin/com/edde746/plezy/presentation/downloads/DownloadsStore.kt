@@ -24,7 +24,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
@@ -103,7 +106,8 @@ data class DownloadsUiState(
  * server ([clientFor], null while it isn't reachable). Episode cards follow the card settings ([cardOptions]: episode
  * poster mode, episode numbers), as the library's do.
  *
- * Its [state] is the downloads' from the start: a screen opened after downloads changed lists them in its first frame.
+ * Its [state] is the downloads' whenever a screen reads it: one opened after downloads changed lists them in its first
+ * frame. While none collects it, the downloads' changes build nothing.
  *
  * Main thread only; [release] when the screen goes.
  */
@@ -131,13 +135,23 @@ class DownloadsStore(
     private var expanded = emptySet<String>()
     private var message: DownloadFeedback? = null
 
+    /** The [DownloadsController.changes] the state was built at. */
+    private var published = 0L
+
     private val mutableState = MutableStateFlow(DownloadsUiState())
-    val state: StateFlow<DownloadsUiState> = mutableState.asStateFlow()
+    private val built = mutableState.asStateFlow()
+    val state: StateFlow<DownloadsUiState>
+        get() {
+            if (controller.changes.value != published) publish()
+            return built
+        }
 
     init {
         publish()
         scope.launch {
-            combine(controller.changes, diagnostics) { _, _ -> }.collect { publish() }
+            mutableState.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { collected ->
+                if (collected) combine(controller.changes, diagnostics) { _, _ -> }.collect { publish() }
+            }
         }
         scope.launch {
             merge(*options.values.map { it.state }.toTypedArray()).collect { publish() }
@@ -165,9 +179,14 @@ class DownloadsStore(
      */
     fun perform(shown: DownloadTreeNode, action: DownloadRowAction) {
         scope.launch {
-            if (action.confirms && !confirmDelete(shown.title)) return@launch
-            val node = buildDownloadTree(controller.downloads, controller.metadata).find(shown.key) ?: return@launch
-            if (!action.confirms && action !in downloadRowActions(node)) return@launch
+            var node = currentRow(shown.key) ?: return@launch
+            if (action.confirms) {
+                val confirmed = confirmDeletion(controller, dialogs, node.title, ruleKeyOf(node)) ?: return@launch
+                node = currentRow(shown.key) ?: return@launch
+                confirmed.ruleKey?.let { controller.deleteSyncRule(it) }
+            } else if (action !in downloadRowActions(node)) {
+                return@launch
+            }
             when (action) {
                 DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
                 DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)
@@ -257,9 +276,11 @@ class DownloadsStore(
 
     private fun clientOf(globalKey: String): MediaBackend? = clientFor(parseGlobalKey(globalKey)?.first?.value ?: globalKey)
 
-    private suspend fun confirmDelete(title: String): Boolean = dialogs.confirm(
-        DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = title), T.common.delete, destructive = true),
-    ) != null
+    private fun currentRow(key: String): DownloadTreeNode? = buildDownloadTree(controller.downloads, controller.metadata).find(key)
+
+    /** The key a sync rule of the container row [node] would have; null for a download's row. */
+    private fun ruleKeyOf(node: DownloadTreeNode): String? =
+        resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::parseGlobalKey)?.let { (serverId, id) -> controller.syncRuleKeyFor(serverId, id) }
 
     private fun show(feedback: DownloadFeedback) {
         message = feedback
@@ -268,6 +289,7 @@ class DownloadsStore(
 
     /** Builds the selected tab only: a running download's every tick publishes. */
     private fun publish() {
+        published = controller.changes.value
         val downloads = controller.downloads
         val pending = downloads.values.any { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
         val tabOptions = options[selected]

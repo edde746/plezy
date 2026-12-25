@@ -76,6 +76,7 @@ import com.edde746.plezy.presentation.downloads.DownloadRowAction
 import com.edde746.plezy.presentation.downloads.DownloadTreeNode
 import com.edde746.plezy.presentation.downloads.DownloadsContent
 import com.edde746.plezy.presentation.downloads.DownloadsGrouping
+import com.edde746.plezy.presentation.downloads.DownloadsLibrarySection
 import com.edde746.plezy.presentation.downloads.DownloadsOptionsState
 import com.edde746.plezy.presentation.downloads.DownloadsTabOptions
 import com.edde746.plezy.presentation.downloads.DownloadsStore
@@ -651,17 +652,7 @@ private fun TabContent(tab: DownloadsTab, content: DownloadsContent, card: (Medi
             action = content.actionLabel?.let { label -> { PlezyButton(label, onClick = { actions.resetFilters(tab) }) } },
         )
         is DownloadsContent.Grid -> DownloadsGrid(content.items, card, actions, padding)
-        is DownloadsContent.Sections -> DownloadsGrid(emptyList(), card, actions, padding) {
-            content.sections.forEach { section ->
-                item(key = "section.${section.key}", span = { GridItemSpan(maxLineSpan) }) {
-                    Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
-                        Text(section.title, style = MaterialTheme.typography.titleMedium)
-                        section.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
-                    }
-                }
-                section.items.forEach { item -> cardItem(item, card, actions, section.key) }
-            }
-        }
+        is DownloadsContent.Sections -> DownloadsGrid(emptyList(), card, actions, padding, content.sections)
         is DownloadsContent.Albums -> LazyColumn(Modifier.fillMaxSize().layoutProbe("downloads.items", reportsFocus = false), rememberHeaderListState(), contentPadding = padding) {
             items(content.rows, key = { row -> if (row is MusicRow.Album) "album.${row.album.globalKey}" else (row as MusicRow.Track).item.globalKey }) { row ->
                 when (row) {
@@ -680,7 +671,7 @@ private fun TabContent(tab: DownloadsTab, content: DownloadsContent, card: (Medi
 
 /**
  * Titles as the grid (or the list, per the view setting), its cells sized for the first card's shape (an episode's
- * 16:9 still, else a poster); [extra] adds section headers and their cards.
+ * 16:9 still, else a poster); [sections] each under its title.
  */
 @Composable
 private fun DownloadsGrid(
@@ -688,13 +679,18 @@ private fun DownloadsGrid(
     card: (MediaItem) -> MediaCardUi,
     actions: DownloadsScreenActions,
     padding: PaddingValues,
-    extra: (LazyGridScope.() -> Unit)? = null,
+    sections: List<DownloadsLibrarySection> = emptyList(),
 ) {
     val appearance = LocalAppearance.current
-    if (appearance.viewMode == ViewMode.LIST && extra == null) {
+    if (appearance.viewMode == ViewMode.LIST) {
+        val row: @Composable (MediaItem) -> Unit = { item ->
+            MediaRow(card(item), onClick = { actions.open(item) }, modifier = Modifier.layoutProbe("downloads.item.${item.globalKey}"), density = appearance.libraryDensity)
+        }
         LazyColumn(Modifier.fillMaxSize().layoutProbe("downloads.items", reportsFocus = false), rememberHeaderListState(), contentPadding = padding) {
-            items(items, key = { it.globalKey }) { item ->
-                MediaRow(card(item), onClick = { actions.open(item) }, modifier = Modifier.layoutProbe("downloads.item.${item.globalKey}"), density = appearance.libraryDensity)
+            items(items, key = { it.globalKey }) { row(it) }
+            sections.forEach { section ->
+                item(key = "section.${section.key}") { SectionHeader(section) }
+                items(section.items, key = { "${section.key}/${it.globalKey}" }) { row(it) }
             }
         }
         return
@@ -708,7 +704,18 @@ private fun DownloadsGrid(
         modifier = Modifier.fillMaxSize().layoutProbe("downloads.items", reportsFocus = false),
     ) {
         items.forEach { item -> cardItem(item, card, actions) }
-        extra?.invoke(this)
+        sections.forEach { section ->
+            item(key = "section.${section.key}", span = { GridItemSpan(maxLineSpan) }) { SectionHeader(section) }
+            section.items.forEach { item -> cardItem(item, card, actions, section.key) }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(section: DownloadsLibrarySection) {
+    Column(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+        Text(section.title, style = MaterialTheme.typography.titleMedium)
+        section.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted) }
     }
 }
 
@@ -770,8 +777,9 @@ private fun AlbumHeader(album: MediaItem, artworkPath: String?, actions: Downloa
 }
 
 /**
- * A downloaded track: its number, its title over its artist (and album), its length. At a large font scale it stays
- * one row, its texts wrapping whole.
+ * A downloaded track: its number, its title over its artist, its length. With [showAlbum] (the flat list) its album
+ * follows the artist, and the number, which counts within the album, stays out. At a large font scale it stays one row,
+ * its texts wrapping whole.
  */
 @Composable
 private fun TrackRow(track: MediaItem, onClick: () -> Unit, showAlbum: Boolean = false) {
@@ -784,7 +792,7 @@ private fun TrackRow(track: MediaItem, onClick: () -> Unit, showAlbum: Boolean =
     ) {
         val lines = if (largeFontScale()) Int.MAX_VALUE else 1
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(track.trackNumber?.toString().orEmpty(), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, modifier = Modifier.widthIn(min = 24.dp))
+            Text(track.trackNumber?.toString().takeUnless { showAlbum }.orEmpty(), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, modifier = Modifier.widthIn(min = 24.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 val detail = if (showAlbum) listOfNotNull(track.trackArtistTitle, track.albumTitle).joinToString(" · ") else track.trackArtistTitle

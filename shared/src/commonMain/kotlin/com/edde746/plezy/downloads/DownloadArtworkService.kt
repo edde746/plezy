@@ -75,6 +75,10 @@ class DownloadArtworkService(
             val settled = downloadToPath(serverId, spec, filePath)
             operation.complete(settled)
             return settled
+        } catch (e: CancellationException) {
+            // The one cancelled is this download: another waiting for the same image goes on without it.
+            operation.complete(false)
+            throw e
         } catch (e: Throwable) {
             operation.completeExceptionally(e)
             throw e
