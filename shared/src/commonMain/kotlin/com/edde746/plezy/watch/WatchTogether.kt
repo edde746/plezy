@@ -91,6 +91,12 @@ internal class WatchTogether(
     private var player: OpenPlayer? = null
     private var attached = false
 
+    /** The player opened a file while the connection was lost: whose it is in the room is settled once it is back. */
+    private var openedUnconnected = false
+
+    /** The file of the room this user's player closed while the connection was lost: a host's stops for everyone then. */
+    private var closedUnconnected: WatchCopy? = null
+
     /** Why the user is away from the player: the room stops waiting for them meanwhile. */
     private val away = mutableSetOf<WatchAway>()
     private val isAway: Boolean get() = away.isNotEmpty()
@@ -175,6 +181,8 @@ internal class WatchTogether(
         val next = newParty(relaysFor(relayBaseUrl.value), client, watchDisplayName(displayName()), resolver)
         party = next
         openedKey = null
+        openedUnconnected = false
+        closedUnconnected = null
         playBlocked = false
         // Relay epochs restart with each room: an old room's failed search says nothing about this one.
         searchFailedEpoch = null
@@ -432,6 +440,7 @@ internal class WatchTogether(
         if (party == null || isAway) return publish()
         val copy = adapter.copy
         if (!isConnected) {
+            openedUnconnected = true
             party.attachPlayer(adapter, copy)
             attached = true
             return publish()
@@ -504,11 +513,26 @@ internal class WatchTogether(
         attached = false
         playBlocked = false
         val party = party ?: return Job().apply { complete() }.also { publish() }
-        val choice = partyState.choice
-        if (!continuing && isConnected && isHost && choice?.ref == adapter.copy && choice.id.isEmpty()) guard { party.clearMedia() }
+        if (!continuing) if (isConnected) stopOwnMedia(adapter.copy) else closedUnconnected = adapter.copy
         val released = party.detachPlayer(adapter)
         publish()
         return released
+    }
+
+    /** Host: stops [copy], whose player closed, for everyone when it is what this user shared. */
+    private fun stopOwnMedia(copy: WatchCopy) {
+        val choice = partyState.choice
+        if (isHost && choice?.ref == copy && choice.id.isEmpty()) guard { party?.clearMedia() }
+    }
+
+    /** The connection to the room is back: what the player opened or closed meanwhile reaches the room. */
+    private fun reconnected() {
+        val opened = player.takeIf { openedUnconnected }
+        val closed = closedUnconnected.takeIf { player == null }
+        openedUnconnected = false
+        closedUnconnected = null
+        if (opened != null) playerOpened(opened.adapter, opened.shareable, roomLaunch = false, returning = true)
+        if (closed != null) stopOwnMedia(closed)
     }
 
     /**
@@ -602,6 +626,8 @@ internal class WatchTogether(
         if (hadRoomFile && previous.media != null && next.media == null && next.connection == Connection.CONNECTED && !next.isHost) {
             playerHooks?.exitPlayer?.invoke()
         }
+        publish()
+        if (previous.connection == Connection.RECONNECTING && next.connection == Connection.CONNECTED) reconnected()
         openChoice()
         publish()
     }
