@@ -16,6 +16,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.DirectNavigationEventInput
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LyricLine
 import com.edde746.plezy.model.Lyrics
@@ -26,6 +27,7 @@ import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.music.MusicState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.TvFrame
+import com.edde746.plezy.ui.components.SystemBackHandler
 import com.edde746.plezy.ui.detail.DetailFixture
 import com.edde746.plezy.ui.music.MusicPlaylistFocusTest.Companion.SERVER
 import com.edde746.plezy.ui.music.MusicPlaylistFocusTest.Companion.musicScreens
@@ -75,7 +77,28 @@ class LyricsFocusTest {
         assertEquals(0, inside, "pixels of the lines that changed with focus")
     }
 
-    private fun ComposeUiTest.page(lyrics: Lyrics, probe: LayoutProbe) {
+    /** The system's Back (a remote's from Android 13) in a pane of timed lines gives focus to Play; Now Playing stays. */
+    @Test
+    fun systemBackLeavesTimedLyricsForPlay() = systemBackLeavesThePane(synced = true)
+
+    /** The same for lines without times. */
+    @Test
+    fun systemBackLeavesUntimedLyricsForPlay() = systemBackLeavesThePane(synced = false)
+
+    private fun systemBackLeavesThePane(synced: Boolean) = runComposeUiTest {
+        val back = DirectNavigationEventInput()
+        var closed = 0
+        page(Lyrics(synced, (1..6).map { LyricLine("Line $it", if (synced) it * 1000L else null) }), LayoutProbe { _, _ -> }, back) { closed++ }
+        onNode(hasContentDescription(T.music.lyrics) and hasClickAction()).requestFocus()
+        key(Key.Enter)
+        runOnIdle { back.backCompleted() }
+        waitForIdle()
+        assertEquals(0, closed, "Now Playing closed")
+        onNode(hasContentDescription(T.common.play) and hasClickAction()).assertIsFocused()
+    }
+
+    /** Now Playing over [lyrics]; the system's Back from [back] reaches the pane, else the screen's [onScreenBack]. */
+    private fun ComposeUiTest.page(lyrics: Lyrics, probe: LayoutProbe, back: DirectNavigationEventInput? = null, onScreenBack: () -> Unit = {}) {
         val playback = proxy<MusicPlayback> { name, _ ->
             when (name) {
                 "getState" -> MutableStateFlow(MusicState(MusicPlaybackStatus.PAUSED, currentTrack = track, queue = listOf(track), currentIndex = 0))
@@ -91,7 +114,11 @@ class LyricsFocusTest {
         val store = musicScreens(playback = playback).nowPlaying()
         setContent {
             CompositionLocalProvider(LocalLayoutProbe provides probe) {
-                TvFrame { NowPlayingScreen(store, DetailFixture.movie(true).menu, onClose = {}) }
+                TvFrame(back) {
+                    // The navigation's Back, which closes Now Playing, as the app has it under every screen.
+                    SystemBackHandler(onBack = onScreenBack)
+                    NowPlayingScreen(store, DetailFixture.movie(true).menu, onClose = {})
+                }
             }
         }
         waitForIdle()

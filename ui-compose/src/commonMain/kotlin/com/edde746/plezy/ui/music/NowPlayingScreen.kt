@@ -139,6 +139,7 @@ import com.edde746.plezy.ui.components.ItemMenuEntry
 import com.edde746.plezy.ui.components.ItemMenuSection
 import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.PlezySheet
+import com.edde746.plezy.ui.components.SystemBackHandler
 import dev.edde746.focus.overlayOpener
 import com.edde746.plezy.ui.components.scaleDownToFit
 import dev.edde746.focus.focusGrowth
@@ -780,8 +781,9 @@ private fun MusicSlider(
  * The lyrics: a spinner, "No lyrics available", or the lines (the playing one bold and kept in view; a tap seeks). The
  * pane is one focus stop for a remote or keyboard, kept while the next track's lyrics load: synced, Up and Down move a
  * highlighted line (from the playing one), Select seeks to it and Down past the last leaves; unsynced, the pane is
- * ringed and Up and Down scroll 64 dp. Back leaves ([onExit]), Left and Right stay. A track without lyrics holds no
- * arrow: each moves on from the pane.
+ * ringed and Up and Down scroll 64 dp. Back leaves ([onExit]), as its key or as the system's back (a remote's from
+ * Android 13), so it never closes Now Playing; Left and Right stay. A track without lyrics holds no arrow: each moves
+ * on from the pane.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -801,6 +803,7 @@ private fun LyricsPane(lyrics: LyricsUi, store: NowPlayingStore, focus: LyricsFo
             focus.pending = false
         }
     }
+    SystemBackHandler(enabled = paneFocused, onBack = onExit)
     // Another track's lines start the highlight over on its playing line.
     LaunchedEffect(lyrics) { focusedLine = active }
     fun move(delta: Int) {
