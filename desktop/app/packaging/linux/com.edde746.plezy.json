@@ -23,7 +23,9 @@
     "--filesystem=xdg-run/discord-ipc-9",
     "--filesystem=xdg-run/app/com.discordapp.Discord:create",
     "--filesystem=xdg-run/app/com.discordapp.DiscordCanary:create",
+    "--filesystem=xdg-run/.flatpak/dev.vencord.Vesktop/xdg-run:create",
     "--talk-name=org.freedesktop.secrets",
+    "--talk-name=org.freedesktop.Notifications",
     "--talk-name=org.freedesktop.ScreenSaver"
   ],
   "build-options": {

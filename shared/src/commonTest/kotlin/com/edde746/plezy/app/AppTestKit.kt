@@ -98,7 +98,7 @@ internal class FakeAppPlatform(
         windowFullscreen = fullscreen
     }
 
-    override fun openUrl(url: String): Boolean {
+    override suspend fun openUrl(url: String): Boolean {
         opened += url
         return opensUrls
     }

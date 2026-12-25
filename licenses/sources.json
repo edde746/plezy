@@ -103,7 +103,7 @@
     "notices": [
       "NVIDIA Image Scaling"
     ],
-    "version": "v1.0.2 for mpv (agyild's port, gist revision 05f00864228871ffd157daa9beb2db8fa7412cfa; shipped with its coefficient tables declared rgba16f)",
+    "version": "v1.0.2 for mpv (agyild's port, gist revision 05f00864228871ffd157daa9beb2db8fa7412cfa; shipped with its coefficient tables declared rgba16f and kEps 1/255)",
     "files": {
       "NVScaler.txt": {
         "url": "https://gist.githubusercontent.com/agyild/7e8951915b2bf24526a9343d951db214/raw/25c4f64f94374fe3700bcee0568a0e51aa141d6b/NVScaler.glsl",

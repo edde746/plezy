@@ -811,6 +811,7 @@ class CatalogDetailStoreTest {
         assertEquals("Open on StreamCo", link.label)
 
         harness.store.openLink(link.url)
+        runCurrent()
 
         assertEquals(listOf("https://example.com/watch"), host.opened)
         assertEquals(T.explore.detail.linkUnavailable, harness.state.message)
@@ -823,6 +824,7 @@ class CatalogDetailStoreTest {
         runCurrent()
 
         harness.store.playTrailer()
+        runCurrent()
 
         assertEquals(listOf("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), host.opened)
         assertEquals(T.explore.detail.trailerUnavailable, harness.state.message)
@@ -848,6 +850,7 @@ class CatalogDetailStoreTest {
         assertTrue(harness.state.hasTrailer)
 
         harness.store.playTrailer()
+        runCurrent()
 
         assertEquals(listOf("youtube://www.youtube.com/watch?v=dQw4w9WgXcQ"), host.opened)
         assertNull(harness.state.message)
@@ -860,6 +863,7 @@ class CatalogDetailStoreTest {
         runCurrent()
 
         harness.store.playTrailer()
+        runCurrent()
 
         assertEquals(T.explore.detail.trailerUnavailable, harness.state.message)
     }
@@ -922,6 +926,7 @@ class CatalogDetailStoreTest {
         runCurrent()
 
         harness.store.playTrailer()
+        runCurrent()
 
         assertEquals("trailer-1", host.played.single().id)
         assertEquals(listOf("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), host.opened)
@@ -1218,7 +1223,7 @@ class CatalogDetailStoreTest {
 
         override suspend fun youTubeAppInstalled(): Boolean = youTubeInstalled
 
-        override fun openUrl(url: String): Boolean {
+        override suspend fun openUrl(url: String): Boolean {
             opened += url
             return openSucceeds
         }

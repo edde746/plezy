@@ -21,7 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
  */
 class Onboarding(
     private val navigator: PlezyNavigator,
-    private val openUrlAs: (String, BrowserMode) -> Boolean,
+    private val openUrlAs: suspend (String, BrowserMode) -> Boolean,
     private val closeInAppBrowser: () -> Unit,
     private val exitApp: () -> Unit,
     private val isTv: () -> Boolean,
@@ -167,7 +167,7 @@ class Onboarding(
         return result.await()
     }
 
-    override fun openUrl(url: String, mode: BrowserMode): Boolean = openUrlAs(url, mode)
+    override suspend fun openUrl(url: String, mode: BrowserMode): Boolean = openUrlAs(url, mode)
 
     override fun closeBrowser() = closeInAppBrowser()
 
@@ -228,7 +228,7 @@ interface AccountsHost {
      * Opens the web [url] as [mode] asks: over the app ([BrowserMode.IN_APP_WEB_VIEW], [BrowserMode.IN_APP_BROWSER])
      * or outside it; false when it didn't open so (the device has no such view, or nothing took the link).
      */
-    fun openUrl(url: String, mode: BrowserMode): Boolean
+    suspend fun openUrl(url: String, mode: BrowserMode): Boolean
 
     /** Closes the in-app view [openUrl] showed, if it still shows; nothing otherwise. */
     fun closeBrowser()

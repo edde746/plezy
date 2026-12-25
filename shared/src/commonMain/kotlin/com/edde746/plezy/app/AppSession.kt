@@ -1804,7 +1804,7 @@ class AppSession(
 
     /** Opens the web link [url] outside the app ([AppPlatform.openUrl]); any other link is dropped. */
     fun openUrl(url: String) {
-        if (WebUrl.isWeb(url)) platform.openUrl(url)
+        if (WebUrl.isWeb(url)) scope.launch { platform.openUrl(url) }
     }
 
     private val mutableNotice = MutableStateFlow<MenuMessage?>(null)

@@ -76,7 +76,7 @@ class CatalogItemMenuTest {
 
         override suspend fun youTubeAppInstalled() = true
 
-        override fun openUrl(url: String) = true
+        override suspend fun openUrl(url: String) = true
 
         override fun playTrailer(trailer: MediaItem) = true
     }
@@ -168,7 +168,7 @@ class CatalogItemMenuTest {
 
         override suspend fun youTubeAppInstalled() = true
 
-        override fun openUrl(url: String) = true
+        override suspend fun openUrl(url: String) = true
 
         override fun playTrailer(trailer: MediaItem) = true
     }
@@ -196,7 +196,7 @@ class CatalogItemMenuTest {
 
         override suspend fun youTubeAppInstalled() = youTube
 
-        override fun openUrl(url: String) = true
+        override suspend fun openUrl(url: String) = true
 
         override fun playTrailer(trailer: MediaItem) = true
     }

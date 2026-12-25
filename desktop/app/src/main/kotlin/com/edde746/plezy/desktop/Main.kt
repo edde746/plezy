@@ -53,6 +53,7 @@ import com.edde746.plezy.presentation.player.residentMemoryBytes
 import com.edde746.plezy.presentation.settings.DeviceFeatures
 import com.edde746.plezy.presentation.theme.Appearance
 import com.edde746.plezy.settings.HdrToneMapping
+import com.edde746.plezy.strings.T
 import com.edde746.plezy.supporter.SupporterPlatform
 import com.edde746.plezy.ui.app.PlezyApp
 import com.edde746.plezy.ui.app.PlezyPlatform
@@ -98,6 +99,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import sun.misc.Signal
 import java.io.IOException
@@ -211,6 +213,8 @@ internal fun runApp(cli: Cli, test: TestLaunch?) {
         // No window (no Wayland compositor, no Direct3D 12 device): no app.
         System.err.println("plezy: the window couldn't open: ${e.message}")
         e.printStackTrace()
+        // Started from a menu, stderr is seen by no one. A test launch's report has the failure, and nobody to close a box.
+        if (test == null) systemMessage(T.startup.failedTitle, T.startup.windowFailed)
         exitProcess(1)
     }
     when {
@@ -520,7 +524,7 @@ private class DesktopApp(
         }
 
         /** The system browser ([browse]); false where it doesn't take [url], and the app offers it to a phone instead. */
-        override fun openUrl(url: String): Boolean = browse(url)
+        override suspend fun openUrl(url: String): Boolean = withContext(Dispatchers.IO) { browse(url) }
 
         // The window's clipboard has no sensitive flag: a secret is copied as any other text (AppPlatform.setClipboardText).
         // A clipboard the OS refuses (another app holds it) is left as it is, as the earlier releases left it.

@@ -33,7 +33,7 @@ class DownloadNotificationsTest {
         notifications.show(task(TaskNotification.State.COMPLETE))
         assertEquals(2, shown.size())
 
-        notifications.workerEnded()
+        notifications.runEnded()
 
         assertEquals(1, shown.size())
         assertEquals("t1", shown.activeNotifications.single().tag)

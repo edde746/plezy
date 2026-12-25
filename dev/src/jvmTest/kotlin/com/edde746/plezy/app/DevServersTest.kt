@@ -371,7 +371,7 @@ class DevServersTest {
 
         override fun setFullscreen(fullscreen: Boolean) {}
 
-        override fun openUrl(url: String): Boolean = false
+        override suspend fun openUrl(url: String): Boolean = false
 
         override fun setClipboardText(text: String, sensitive: Boolean) {}
 

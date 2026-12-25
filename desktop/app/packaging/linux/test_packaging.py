@@ -350,7 +350,9 @@ class FlatpakManifestTest(unittest.TestCase):
         for index in range(10):
             self.assertIn(f"--filesystem=xdg-run/discord-ipc-{index}", finish)
         self.assertIn("--filesystem=xdg-run/app/com.discordapp.Discord:create", finish)
+        self.assertIn("--filesystem=xdg-run/.flatpak/dev.vencord.Vesktop/xdg-run:create", finish)
         self.assertIn("--talk-name=org.freedesktop.secrets", finish)
+        self.assertIn("--talk-name=org.freedesktop.Notifications", finish)
         self.assertIn("--socket=wayland", finish)
 
 

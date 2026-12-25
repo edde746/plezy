@@ -119,7 +119,8 @@ internal class BackgroundWorkDiagnostics(private val context: Context) : Backgro
             val intent = Intent(spec.action).apply {
                 spec.data?.let { data = Uri.parse(it) }
                 spec.stringExtras.forEach { (key, value) -> putExtra(key, value) }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Not the user leaving, as PlezyActivity's own starts aren't: this one comes from the application.
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
             }
             val launched = runCatching { context.startActivity(intent) }
                 .onFailure { Log.d(TAG, it) { "No settings screen for ${spec.action}" } }

@@ -79,7 +79,7 @@ private class FakeHost(override val tv: Boolean = false, private val opens: Set<
     override fun pickRequired() = Unit
     override suspend fun pickProfile(): Boolean = pickAnswer.also { picks++ }
     override suspend fun borrowInto(profileId: String): Boolean = borrowAnswer.also { borrows += profileId }
-    override fun openUrl(url: String, mode: BrowserMode): Boolean {
+    override suspend fun openUrl(url: String, mode: BrowserMode): Boolean {
         urls += mode to url
         return mode in opens
     }
