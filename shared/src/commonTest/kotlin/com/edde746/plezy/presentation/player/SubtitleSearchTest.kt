@@ -7,6 +7,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.SubtitleDownloadOutcome
 import com.edde746.plezy.playback.session.SubtitleSearchHit
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -155,6 +156,26 @@ class SubtitleSearchTest {
         sessionInfo { it.copy(item = testMediaItem("e3", MediaKind.EPISODE, "srv")) }
         assertEquals(emptyList(), state.subtitleSearch?.results)
         assertEquals(2, session.actions.count { it.startsWith("search") }, "nobody looks at it: nothing searches")
+    }
+
+    /** A download still on its way as another item opens says nothing about that one and leaves its page open. */
+    @Test
+    fun aDownloadForTheItemBeforeLeavesTheNextOnesPageAlone() = playerTest {
+        searchable()
+        sessionInfo { it.copy(item = testMediaItem("e1", MediaKind.EPISODE, "srv")) }
+        session.searchHits = listOf(SubtitleSearchHit("a", "One.srt", null))
+        dispatch(PlayerCommand.OpenMenu(PlayerMenu.SUBTITLE_SEARCH))
+        val answer = CompletableDeferred<Unit>()
+        session.downloads = { answer.await() }
+        dispatch(PlayerCommand.DownloadSubtitle("a"))
+        assertEquals("a", state.subtitleSearch?.downloading)
+        sessionInfo { it.copy(item = testMediaItem("e2", MediaKind.EPISODE, "srv")) }
+        assertNull(state.subtitleSearch?.downloading)
+        answer.complete(Unit)
+        advance(Duration.ZERO)
+        assertEquals(PlayerMenu.SUBTITLE_SEARCH, state.menu)
+        assertNull(state.osd)
+        assertNull(state.subtitleSearch?.message)
     }
 
     @Test

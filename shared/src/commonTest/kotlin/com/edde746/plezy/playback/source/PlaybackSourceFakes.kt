@@ -2,6 +2,7 @@ package com.edde746.plezy.playback.source
 
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.backend.InMemoryApiCacheStore
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.PlaybackInitializationOptions
 import com.edde746.plezy.backend.PlaybackInitializationResult
 import com.edde746.plezy.backend.ScrubPreviewSource
@@ -46,7 +47,7 @@ fun streamingClient(serverId: String) = PlaybackClient(serverId) { options ->
     )
 }
 
-class FakePlaybackServers(vararg clients: FakeMediaBackend) : PlaybackServers {
+class FakePlaybackServers(vararg clients: MediaBackend) : PlaybackServers {
     private val clients = clients.associateBy { it.serverId }
     val online = clients.map { it.serverId }.toMutableSet()
     val hidden = mutableSetOf<ServerId>()

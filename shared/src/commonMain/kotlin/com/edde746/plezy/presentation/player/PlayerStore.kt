@@ -239,6 +239,7 @@ class PlayerStore internal constructor(
     private var searchMessage: String? = null
     /** The result downloading: one at a time. */
     private var downloadingSubtitle: String? = null
+    private var downloadJob: Job? = null
     /** The search running: a newer one cancels it, so its answer never replaces the session's later results. */
     private var searchJob: Job? = null
     private var searchDebounce: Job? = null
@@ -1551,6 +1552,8 @@ class PlayerStore internal constructor(
 
     /** Another item: its own search under the open sheet, and nothing left of the last one's under a closed one. */
     private fun resetSubtitleSearch() {
+        downloadJob?.cancel()
+        downloadingSubtitle = null
         if (menu == PlayerMenu.SUBTITLE_SEARCH && info.subtitleSearch) return openSubtitleSearch()
         searchDebounce?.cancel()
         searchJob?.cancel()
@@ -1626,7 +1629,7 @@ class PlayerStore internal constructor(
     private fun downloadSubtitle(key: String) = update {
         if (downloadingSubtitle != null) return@update
         downloadingSubtitle = key
-        scope.launch {
+        downloadJob = scope.launch {
             val outcome = try {
                 session.downloadSubtitle(key)
             } catch (e: CancellationException) {
@@ -1687,6 +1690,7 @@ class PlayerStore internal constructor(
             results = searchHits.map { SubtitleResult(it.key, it.label, it.detail, PlayerCommand.DownloadSubtitle(it.key)) },
             downloading = downloadingSubtitle,
             message = searchMessage,
+            item = info.item?.globalKey,
         )
     }
 

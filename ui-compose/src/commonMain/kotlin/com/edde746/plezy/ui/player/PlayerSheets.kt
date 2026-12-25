@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -392,7 +393,7 @@ internal fun FileInfoSheet(info: FileInfoState?, initial: FocusRequester, modifi
 internal fun SubtitleSearchSheet(search: SubtitleSearchState?, initial: FocusRequester, onCommand: (PlayerCommand) -> Unit, modifier: Modifier) {
     search ?: return
     var picking by remember { mutableStateOf(false) }
-    val query = rememberTextFieldState(search.title)
+    val query = key(search.item) { rememberTextFieldState(search.title) }
     val keyboard = rememberKeyboardOnSelect()
     fun searchTitle(now: Boolean) = onCommand(PlayerCommand.SearchSubtitles(search.languageCode, query.text.toString().ifBlank { null }, now = now))
     OnTextChange(query) { searchTitle(now = false) }
