@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
+import kotlinx.serialization.json.JsonPrimitive
 
 class SeerrAuthServiceTest {
     // ---- Probe ----
@@ -336,6 +337,16 @@ class SeerrAuthServiceTest {
         val error = assertFailsWith<SeerrException.Auth> { authService(server).reauth(session(SeerrAuthMethod.QUICK_CONNECT, secret = "")) }
         assertEquals(T.seerr.noStoredCredentials, error.display)
         assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun aJellyfinAccountWithoutAPasswordSignsInAgain() = runTest {
+        for (method in listOf(SeerrAuthMethod.JELLYFIN, SeerrAuthMethod.EMBY)) {
+            val server = MockServer(this) { if (it.path == "/api/v1/auth/jellyfin") login() else json(user()) }
+            val renewed = authService(server).reauth(session(method, secret = ""))
+            assertEquals("fresh-cookie", renewed.cookie)
+            assertEquals(JsonPrimitive(""), server.requests.first().bodyJson()["password"])
+        }
     }
 
     @Test

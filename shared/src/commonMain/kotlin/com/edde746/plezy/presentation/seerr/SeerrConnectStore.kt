@@ -179,12 +179,15 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
         }
     }
 
-    /** Signs in with the open form: the identifier trimmed (required), the password as typed (required). */
+    /**
+     * Signs in with the open form: the identifier trimmed (required), the password as typed (required for a Seerr
+     * account; a Jellyfin or Emby one may have none).
+     */
     fun signIn() {
         val kind = form ?: return
         if (busy) return
         validated = true
-        if (identifier.trim().isEmpty() || password.isEmpty()) {
+        if (identifier.trim().isEmpty() || passwordMissing(kind)) {
             publish()
             return
         }
@@ -267,6 +270,8 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
                 else -> null
             }
         }
+
+    private fun passwordMissing(kind: SeerrCredentialKind): Boolean = kind == SeerrCredentialKind.LOCAL && password.isEmpty()
 
     private fun clearCredentials() {
         identifier = ""
@@ -358,7 +363,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
             identifierIsEmail = local,
             passwordLabel = T.addServer.password,
             identifierError = if (validated && identifier.trim().isEmpty()) T.addServer.required else null,
-            passwordError = if (validated && password.isEmpty()) T.addServer.required else null,
+            passwordError = if (validated && passwordMissing(kind)) T.addServer.required else null,
             signInLabel = T.addServer.signIn,
             quickConnectLabel = if (kind == SeerrCredentialKind.JELLYFIN) T.auth.useQuickConnect else null,
         )

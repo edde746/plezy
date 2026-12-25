@@ -238,15 +238,16 @@ class SeerrAuthService(http: HttpClient, private val clock: Clock = Clock.System
      *
      * @throws SeerrException.ReauthUnavailable when there is no Plex token right now (retryable: not an unlink), or
      *   the login resolved to another Seerr user.
-     * @throws SeerrException.Auth when nothing is stored to sign in with (Quick Connect, an empty secret), or the
-     *   instance rejected the stored credentials: the session is gone for good.
+     * @throws SeerrException.Auth when nothing is stored to sign in with (Quick Connect, a local account without its
+     *   password), or the instance rejected the stored credentials: the session is gone for good.
      */
     suspend fun reauth(session: SeerrSession, plexToken: String? = null): SeerrSession {
         val fresh = when {
             session.method == SeerrAuthMethod.PLEX && !plexToken.isNullOrEmpty() -> signInWithPlex(session.baseUrl, plexToken)
             session.method == SeerrAuthMethod.PLEX ->
                 throw SeerrException.ReauthUnavailable("No Plex token available for silent re-auth", T.seerr.noPlexTokenForReauth)
-            (session.method == SeerrAuthMethod.JELLYFIN || session.method == SeerrAuthMethod.EMBY) && session.secret.isNotEmpty() ->
+            // Their accounts may have no password.
+            session.method == SeerrAuthMethod.JELLYFIN || session.method == SeerrAuthMethod.EMBY ->
                 signInWithJellyfin(session.baseUrl, session.identifier, session.secret, emby = session.method == SeerrAuthMethod.EMBY)
             session.method == SeerrAuthMethod.LOCAL && session.secret.isNotEmpty() ->
                 signInWithLocal(session.baseUrl, session.identifier, session.secret)
