@@ -314,7 +314,7 @@ class PlexClient internal constructor(
 
     // Requests.
 
-    /** GET with endpoint failover; a status of 400 or more throws. */
+    /** GET with endpoint failover; any status but a 2xx throws. */
     internal suspend fun getWithFailover(
         path: String,
         query: Map<String, Any?>? = null,
@@ -456,7 +456,8 @@ class PlexClient internal constructor(
             // A dead pooled socket after a device sleep times out silently: the in-place retry keeps a reachable server online.
             val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true)
             throwIfHttpError(response)
-            if (response.statusCode == 200) HealthStatus.ONLINE else HealthStatus.OFFLINE
+            // Anything else is not the server: a captive portal's or a proxy's page comes with a 200 too.
+            if (response.data is JsonObject) HealthStatus.ONLINE else HealthStatus.OFFLINE
         }
     } catch (e: CancellationException) {
         throw e

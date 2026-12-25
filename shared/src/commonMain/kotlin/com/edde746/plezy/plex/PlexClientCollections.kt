@@ -41,10 +41,10 @@ fun PlexClient.buildMetadataUri(ratingKey: String): String = buildFolderUri("/li
 /** A play-queue URI for a library path: a folder key or a section's `/library/sections/{id}/all`. */
 fun PlexClient.buildFolderUri(folderKey: String): String = "server://${serverId.value}/com.plexapp.plugins.library$folderKey"
 
-/** A mutation's outcome: true on any 2xx, false on another status below 400; 400 or more throws. */
+/** True once the server took a mutation; any status but a 2xx throws. */
 private fun mutationSucceeded(response: MediaServerResponse): Boolean {
     throwIfHttpError(response)
-    return response.statusCode in 200..299
+    return true
 }
 
 /**

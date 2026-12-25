@@ -68,9 +68,12 @@ data class MediaServerResponse(
     val text: String? = null,
 )
 
-/** Throws a [MediaServerHttpException] carrying the status and body for a status of 400 or more. */
+/**
+ * Throws a [MediaServerHttpException] carrying the status and body for any status but a 2xx: a redirect left is one the
+ * client doesn't follow (of a write, or from HTTPS to HTTP), so the server did nothing yet.
+ */
 fun throwIfHttpError(response: MediaServerResponse) {
-    if (response.statusCode >= 400) {
+    if (response.statusCode !in 200..299) {
         throw MediaServerHttpException(
             MediaServerHttpErrorType.UNKNOWN,
             "HTTP ${response.statusCode}",

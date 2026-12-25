@@ -248,6 +248,16 @@ class MediaServerHttpClientTest {
     }
 
     @Test
+    fun aRedirectedWriteIsAnErrorNotAStoredOne() = runTest {
+        val server = MockServer(this) { respondRedirect("https://example.test/login") }
+
+        val answer = server.client().put("/:/scrobble")
+
+        assertEquals(307, assertFailsWith<MediaServerHttpException> { throwIfHttpError(answer) }.statusCode)
+        assertEquals(1, server.requests.size)
+    }
+
+    @Test
     fun theEffectiveUriIsWhereRedirectsEnded() = runTest {
         val server = MockServer(this) { request ->
             if (request.url.encodedPath == "/start") respondRedirect("https://example.test/final") else respondJson("{}")

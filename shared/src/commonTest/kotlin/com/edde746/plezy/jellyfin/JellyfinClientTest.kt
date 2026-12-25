@@ -125,6 +125,7 @@ class JellyfinClientTest {
         assertEquals(HealthStatus.AUTH_ERROR, client(JellyfinTestServer { FakeResponse(401) }).checkHealth())
         assertEquals(HealthStatus.ACCESS_DENIED, client(JellyfinTestServer { FakeResponse(403) }).checkHealth())
         assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { FakeResponse(500) }).checkHealth())
+        assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { FakeResponse(bytes = "<html></html>".encodeToByteArray()) }).checkHealth(), "a portal's page")
         assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { throw IOException("down") }).checkHealth())
     }
 

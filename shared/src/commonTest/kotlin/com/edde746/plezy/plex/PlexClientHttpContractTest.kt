@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackSessionTerminatedException
 import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.client.request.HttpRequestData
 import kotlinx.coroutines.awaitCancellation
@@ -441,6 +442,9 @@ class PlexClientHttpContractTest {
         val unreachable = testPlexClient({ throw ConnectTimeoutException("down") }, store)
         assertEquals(HealthStatus.OFFLINE, unreachable.checkHealth())
         unreachable.close()
+        val portal = testPlexClient({ respond("<html>Sign in to this network</html>") }, store)
+        assertEquals(HealthStatus.OFFLINE, portal.checkHealth())
+        portal.close()
     }
 
     // Timeline termination.

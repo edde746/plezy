@@ -50,7 +50,7 @@ suspend fun PlexClient.getActivities(): List<PlexActivity> = try {
     emptyList()
 }
 
-/** `DELETE /activities/{uuid}`; a status of 400 or more throws. */
+/** `DELETE /activities/{uuid}`; any status but a 2xx throws. */
 suspend fun PlexClient.cancelActivity(uuid: String): Unit = onRequests {
     throwIfHttpError(http.delete("/activities/$uuid"))
 }
