@@ -462,7 +462,7 @@ class OfflineWatchSyncService(
             }
             val generation = profileGeneration
             changedDuringPull = mutableSetOf()
-            val marks = trackers.forProfile(profileId)
+            val marks = trackers.forServerChanges(profileId)
             var stopped = false
             fun isStale(): Boolean {
                 if (!stopped && generation != profileGeneration) {
@@ -592,7 +592,7 @@ class OfflineWatchSyncService(
 
     /**
      * A change made on another device: no playback or mark here told anyone, so announce it and tell the pulling
-     * profile's trackers ([marks]).
+     * profile's trackers ([marks], its [ProfileTrackerWatchMarks.forServerChanges]).
      */
     private suspend fun announceServerChange(item: MediaItem, client: MediaBackend, isWatched: Boolean, marks: TrackerWatchMarks) {
         notifier.notifyPulled(item, isWatched, client.cacheServerId)

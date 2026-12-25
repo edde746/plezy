@@ -1276,6 +1276,7 @@ class PlayerStore(
             setPaused(true)
             return
         }
+        if (host.profileHeld && command != PlayerCommand.Pause && command != PlayerCommand.SystemPause) return
         val wasPaused = engineState.eof || paused.resolve(engineState.paused)
         val pausing = command == PlayerCommand.Pause || command == PlayerCommand.TogglePause && !wasPaused
         if (pausing && !system) mutableUserPauses.tryEmit(Unit)

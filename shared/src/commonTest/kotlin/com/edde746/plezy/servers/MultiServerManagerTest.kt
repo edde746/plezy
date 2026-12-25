@@ -562,6 +562,43 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aNewServerListEntryIsRacedAndFailedOverAlong() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("server-1")
+        val remote = remoteEndpoint("server-1")
+        val local = localEndpoint("server-1")
+        val first = FakePlexServer("server-1", mapOf(remote to EndpointNetworkClass.REMOTE), races = listOf(raceOf(remote)))
+        m.refreshTokensForProfile(FakePlexAccount("account", listOf(first)), "profile-a")
+        val client = h.plex.clients.getValue(id)
+
+        val gate = CompletableDeferred<Unit>()
+        fun listing() = FakePlexServer(
+            "server-1",
+            mapOf(remote to EndpointNetworkClass.REMOTE, local to EndpointNetworkClass.LOCAL),
+            races = listOf({
+                flow {
+                    gate.await()
+                    emit(RacedEndpoint(local))
+                }
+            }),
+            listed = "with a local address",
+        )
+        val relisted = listing()
+        assertEquals(setOf(id), m.refreshTokensForProfile(FakePlexAccount("account", listOf(relisted)), "profile-a"), "the bind doesn't wait for the race")
+        runCurrent()
+        assertEquals(listOf(remote, local), client.endpoints)
+        assertEquals(remote, client.baseUrl)
+
+        val again = listing()
+        m.refreshTokensForProfile(FakePlexAccount("account", listOf(again)), "profile-a")
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(local, client.baseUrl, "the same list read again leaves the race be")
+        assertEquals(1 to 0, relisted.raceCalls to again.raceCalls)
+    }
+
+    @Test
     fun theNewestOverlappingRefreshOwnsTheClient() = runTest {
         val h = ManagerHarness(this)
         val m = h.manager
@@ -883,16 +920,68 @@ class MultiServerManagerTest {
         h.plex.createGate = gate
 
         val bind = async { m.refreshTokensForProfile(FakePlexAccount("slow-account", listOf(plexServer("slow-server"))), "profile-a") }
-        advanceTimeBy(8.seconds)
+        advanceTimeBy(6.seconds)
         runCurrent()
         assertFalse(bind.isCompleted, "the bind waits for the server still answering")
-        assertFalse(m.isServerOnline(id))
 
         gate.complete(Unit)
 
         assertEquals(setOf(id), bind.await())
         assertTrue(m.isServerOnline(id))
         assertSame(h.plex.clients.getValue(id), m.client(id))
+    }
+
+    @Test
+    fun aServerThatHangsHoldsTheBindUpForSecondsOnlyAndComesOnlineOnceItAnswers() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val fast = ServerId("fast")
+        val slow = ServerId("slow")
+        val hanging = Channel<RacedEndpoint>(Channel.UNLIMITED)
+        val slowServer = FakePlexServer(
+            "slow",
+            mapOf(localEndpoint("slow") to EndpointNetworkClass.LOCAL),
+            races = listOf({ hanging.consumeAsFlow() }),
+        )
+        val emitted = collected(m.statusUpdates)
+
+        val bind = async { m.refreshTokensForProfile(FakePlexAccount("account", listOf(plexServer("fast"), slowServer)), "profile-a") }
+        advanceTimeBy(7.seconds)
+        runCurrent()
+        assertTrue(bind.isCompleted, "the server that answers isn't kept waiting")
+        assertEquals(setOf(fast), bind.await())
+        assertEquals(listOf(status("fast" to true, "slow" to false)), emitted)
+
+        m.retryOfflinePlexServers()
+        advanceTimeBy(5.seconds)
+        assertEquals(1, slowServer.raceCalls, "the retries leave the server to the connect still running")
+
+        hanging.send(RacedEndpoint(localEndpoint("slow")))
+        runCurrent()
+        assertTrue(m.isServerOnline(slow))
+        assertSame(h.plex.clients.getValue(slow), m.client(slow))
+        assertEquals(status("fast" to true, "slow" to true), emitted.last())
+    }
+
+    @Test
+    fun aConnectThatOutlastsItsBindIsDroppedOnceItsServerIsBoundForAnotherProfile() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("slow")
+        val gate = CompletableDeferred<Unit>()
+        h.plex.createGate = gate
+        val account = FakePlexAccount("account", listOf(plexServer("slow")))
+        assertEquals(emptySet(), m.refreshTokensForProfile(account, "profile-a"))
+
+        h.plex.createGate = null
+        assertEquals(setOf(id), m.refreshTokensForProfile(account, "profile-b"))
+        val current = h.plex.clients.getValue(id)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertSame(current, m.client(id))
+        assertEquals(1, h.plex.clients.getValue(id).closed, "the late client is closed")
+        assertEquals(0, current.closed)
     }
 
     @Test
@@ -1395,7 +1484,7 @@ class MultiServerManagerTest {
         FakePlexServer(id, mapOf(localEndpoint(id) to EndpointNetworkClass.LOCAL), races = listOf(race))
 
     @Test
-    fun anUnreachableServerIsRetriedFiveTimesOnAGrowingBackoffThenLeftAlone() = runTest {
+    fun anUnreachableServerIsRetriedOnAGrowingBackoffUntilItIsNoLongerReChecked() = runTest {
         val h = ManagerHarness(this)
         val attempts = mutableListOf<Long>()
         val server = unreachableServer("sleepy") {
@@ -1405,9 +1494,18 @@ class MultiServerManagerTest {
         h.manager.refreshTokensForProfile(FakePlexAccount("account", listOf(server)), "profile-a")
 
         h.manager.retryOfflinePlexServers()
-        advanceTimeBy(10.minutes)
+        advanceTimeBy(20.minutes)
 
-        assertEquals(listOf(0L, 2_000L, 6_000L, 14_000L, 29_000L, 59_000L), attempts, "the bind, then 2, 4, 8, 15 and 30 s after each attempt")
+        assertEquals(listOf(0L, 2_000L, 6_000L, 14_000L, 29_000L, 59_000L), attempts.take(6), "the bind, then 2, 4, 8, 15 and 30 s after each attempt")
+        val later = attempts.drop(5).zipWithNext { a, b -> b - a }
+        assertTrue(later.size >= 9 && later.all { it in 60_000L..120_000L }, "then every one to two minutes: $later")
+
+        // In the background nothing needs the server.
+        h.manager.setReCheckedServers(emptySet())
+        advanceTimeBy(3.minutes)
+        val before = attempts.size
+        advanceTimeBy(20.minutes)
+        assertEquals(before, attempts.size)
     }
 
     @Test
@@ -1468,7 +1566,7 @@ class MultiServerManagerTest {
         assertEquals(2, server.raceCalls, "the retries at 2 and 6 s fall during the refresh")
 
         refresh.await()
-        advanceTimeBy(5.seconds)
+        advanceTimeBy(6.seconds)
         assertEquals(3, server.raceCalls, "the next one, 8 s later, runs")
     }
 

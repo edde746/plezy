@@ -1,5 +1,7 @@
 package com.edde746.plezy.presentation.downloads
 
+import com.edde746.plezy.data.downloads.SyncRuleTarget
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.backend.DownloadResolution
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
@@ -33,6 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DetailDownloadTest {
@@ -230,6 +233,88 @@ class DetailDownloadTest {
 
         assertEquals(DownloadFeedback(T.mediaMenu.mediaFailedToDelete, isError = true), feedback.await())
         assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
+    }
+
+    @Test
+    fun aCancelledDownloadsQuestionAbandonedToAnotherProfileDeletesNothing() = runTest {
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Movie")
+        val h = ControllerHarness.withUndeletableMovie(movie, DownloadedMediaStatus.CANCELLED).also { harness = it }
+        val c = h.controller
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        val dialogs = DownloadDialogs()
+        val detail = DetailDownload(c, DownloadActions(c, dialogs, warning, settings), dialogs, warning, SmartDeletion(c))
+
+        val feedback = async { detail.press(movie, FakeMediaBackend("srv").apply { items = { movie } }) }
+        dialogs.dialog.first { it is DownloadDialog.Confirm }
+        dialogs.abandon()
+        feedback.join()
+
+        assertTrue(feedback.isCancelled, "the flow ends without an answer")
+        assertNull(dialogs.dialog.value)
+        assertEquals(DownloadedMediaStatus.CANCELLED, c.getProgress("srv:m")?.status)
+    }
+
+    @Test
+    fun aDownloadWhoseVersionsAreStillLookedUpAsAnotherProfileTakesOverAsksAndQueuesNothing() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val c = h.controller
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Movie")
+        val lookupStarted = CompletableDeferred<Unit>()
+        val server = CompletableDeferred<Unit>()
+        val client = FakeMediaBackend("srv").apply {
+            items = {
+                lookupStarted.complete(Unit)
+                server.await()
+                movie
+            }
+        }
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        val dialogs = DownloadDialogs()
+        val feedback = async { DownloadActions(c, dialogs, warning, settings).queueDownloadWithFeedback(movie, client) }
+        lookupStarted.await()
+
+        dialogs.abandon()
+        server.complete(Unit)
+        feedback.join()
+
+        assertTrue(feedback.isCancelled)
+        assertNull(dialogs.dialog.value)
+        assertNull(c.getProgress("srv:m"))
+    }
+
+    @Test
+    fun aListWhoseItemsAreStillFetchedAsAnotherProfileTakesOverQueuesNothing() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val c = h.controller
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Movie")
+        val list = testMediaItem("list", MediaKind.COLLECTION, "srv", title = "List")
+        val fetching = CompletableDeferred<Unit>()
+        val page = CompletableDeferred<Unit>()
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        val dialogs = DownloadDialogs()
+        val feedback = async {
+            DownloadActions(c, dialogs, warning, settings).fetchAndQueueListDownload(list, SyncRuleTarget.COLLECTION, FakeMediaBackend("srv")) {
+                fetching.complete(Unit)
+                page.await()
+                listOf(movie)
+            }
+        }
+        repeat(2) {
+            dialogs.dialog.first { it != null }
+            dialogs.choose(it)
+        }
+        fetching.await()
+
+        dialogs.abandon()
+        page.complete(Unit)
+        feedback.join()
+
+        assertTrue(feedback.isCancelled)
+        assertNull(c.getProgress("srv:m"))
+        assertFalse(c.hasSyncRule(c.syncRuleKeyFor(ServerId("srv"), "list")))
     }
 
     @Test

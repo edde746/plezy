@@ -8,6 +8,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
 import com.edde746.plezy.ui.adaptive.WidthClass
 import com.edde746.plezy.ui.components.IconButtonStyle
+import com.edde746.plezy.ui.components.LocalOverPicker
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
@@ -116,7 +118,10 @@ fun CastOverlays(app: AppSession) {
     picker?.let { CastPicker(it, intents, pickerNotice) }
     val target = state.target
     if (state.controlsOpen && state.casting && target != null) CastControlSheet(target.name, state.nowPlaying, state.barIdleText, intents)
-    receiver.prompt?.let { CastPairingPromptDialog(it, onAllow = app.castReceiver::approve, onDeny = app.castReceiver::refuse) }
+    // Another device asks, whichever profile this one is on.
+    CompositionLocalProvider(LocalOverPicker provides true) {
+        receiver.prompt?.let { CastPairingPromptDialog(it, onAllow = app.castReceiver::approve, onDeny = app.castReceiver::refuse) }
+    }
 }
 
 /**

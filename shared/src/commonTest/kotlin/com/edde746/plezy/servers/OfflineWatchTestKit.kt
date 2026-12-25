@@ -71,7 +71,12 @@ internal fun TestScope.watchActions(
     queue: OfflineWatchQueue = offlineWatchQueue(),
 ): WatchActions {
     val downloads = FakeOfflineWatchDownloads()
-    val sync = offlineWatchSync(notifier, clients, offlineMode, { trackers }, queue, downloads)
+    val everyProfile = object : ProfileTrackerWatchMarks {
+        override fun forProfile(profileId: String): TrackerWatchMarks = trackers
+
+        override fun forServerChanges(profileId: String): TrackerWatchMarks = trackers
+    }
+    val sync = offlineWatchSync(notifier, clients, offlineMode, everyProfile, queue, downloads)
     val offlineWatch = OfflineWatchProvider(sync, downloads, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
     return WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope)
 }
@@ -126,11 +131,17 @@ internal class ToggleOfflineMode(offline: Boolean = false) : OfflineModeSource {
 /** Records every mark, the active profile's and each profile's ([forProfile]) alike. */
 internal class RecordingTrackers : TrackerWatchMarks, ProfileTrackerWatchMarks {
     val marks = mutableListOf<Pair<String, Boolean>>()
+
+    /** The marks made of changes seen on the server. */
+    val serverChanges = mutableListOf<Pair<String, Boolean>>()
+
     override suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean) {
         marks += item.id to watched
     }
 
     override fun forProfile(profileId: String): TrackerWatchMarks = this
+
+    override fun forServerChanges(profileId: String) = TrackerWatchMarks { item, _, watched -> serverChanges += item.id to watched }
 }
 
 internal class FakeBackendCache : BackendCache {

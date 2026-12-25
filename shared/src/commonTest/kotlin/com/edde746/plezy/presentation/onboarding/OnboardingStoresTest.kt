@@ -666,6 +666,49 @@ class OnboardingNavigationTest {
     }
 
     @Test
+    fun `back on the picker a return asked for leaves the app and the pick goes on`() = runTest {
+        val navigator = PlezyNavigator(Route.Home)
+        val exits = mutableListOf<Unit>()
+        val onboarding = onboarding(navigator, exits)
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        val picked = async { onboarding.pickProfileOnReturn() }
+        runCurrent()
+
+        onboarding.leavePicker(picker)
+        runCurrent()
+        assertEquals(1, exits.size)
+        assertFalse(picked.isCompleted)
+        assertEquals(listOf(Route.Home, picker), navigator.backStack.value)
+
+        onboarding.profileChosen(picker)
+        assertTrue(picked.await())
+        assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
+    }
+
+    @Test
+    fun `a connection added under the picker a return asked for closes its flow and leaves the picker`() = runTest {
+        val navigator = PlezyNavigator(Route.Settings)
+        val onboarding = onboarding(navigator)
+        navigator.navigate(Route.AddConnection("p"))
+        navigator.navigate(Route.AddPlexAccount("p"))
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        val picked = async { onboarding.pickProfileOnReturn() }
+        runCurrent()
+
+        onboarding.connectionAdded(Route.AddPlexAccount("p"), pickProfile = false)
+        runCurrent()
+        assertEquals(listOf(Route.Settings, picker), navigator.backStack.value)
+        assertFalse(picked.isCompleted)
+
+        onboarding.open(Route.AddProfile)
+        onboarding.open(Route.AddConnection("q"))
+        onboarding.connectionAdded(Route.AddConnection("q"), pickProfile = false)
+        assertEquals(listOf(Route.Settings, picker), navigator.backStack.value)
+        onboarding.profileChosen(picker)
+        assertTrue(picked.await())
+    }
+
+    @Test
     fun `the stacks own back off the picker a pick waits for declines the pick`() = runTest {
         val navigator = PlezyNavigator(Route.Settings)
         val onboarding = onboarding(navigator)

@@ -6,6 +6,7 @@ import com.edde746.plezy.music.MusicPendingPlay
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.RoutePresentation
+import com.edde746.plezy.presentation.navigation.cover
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CoroutineScope
@@ -52,14 +53,15 @@ internal fun MusicPendingPlay.toTrackUi(backend: MediaBackend?): MusicTrackUi = 
 )
 
 /**
- * Hides the mini-player for [backStack]'s top: a sheet open, or Now Playing or the player as the top screen.
+ * Hides the mini-player for [backStack]'s top: a sheet open, or Now Playing or the player as the top screen, or the
+ * profile picker a return to the app asked for over it.
  * Returns (hidden by a sheet, hidden by the screen).
  */
 internal fun miniPlayerSuppression(backStack: List<Route>): Pair<Boolean, Boolean> {
     val top = backStack.lastOrNull() ?: return false to false
     val sheet = backStack.size > 1 && top.presentation == RoutePresentation.SHEET
     val screen = if (sheet) backStack[backStack.size - 2] else top
-    return sheet to (screen == Route.NowPlaying || screen == Route.Player)
+    return sheet to (screen == Route.NowPlaying || screen == Route.Player || backStack.cover.isNotEmpty())
 }
 
 /**
