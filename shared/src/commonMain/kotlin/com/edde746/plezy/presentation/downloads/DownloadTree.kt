@@ -14,6 +14,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
+import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.strings.T
 
 /** What a row of the Manage tab's tree stands for. */
@@ -149,9 +150,9 @@ fun downloadRowActions(node: DownloadTreeNode): List<DownloadRowAction> = buildL
 
 /**
  * The Manage tab's tree of [downloads] (global key → progress) with their [metadata]: movies, then shows (show → season
- * → episode), then albums (album → track), each level by status (downloading, queued, paused, partial, completed,
- * failed, cancelled) then title. Episodes follow their index, seasons their number, tracks disc then track number. A
- * download without metadata isn't shown.
+ * → episode), then albums (album → track), each server's apart, each level by status (downloading, queued, paused,
+ * partial, completed, failed, cancelled) then title. Episodes follow their index, seasons their number, tracks disc
+ * then track number. A download without metadata isn't shown.
  */
 fun buildDownloadTree(downloads: Map<String, DownloadProgress>, metadata: Map<String, MediaItem>): List<DownloadTreeNode> {
     val showGroups = LinkedHashMap<String, MutableList<Pair<String, DownloadProgress>>>()
@@ -161,8 +162,8 @@ fun buildDownloadTree(downloads: Map<String, DownloadProgress>, metadata: Map<St
     for ((globalKey, download) in downloads) {
         val meta = metadata[globalKey] ?: continue
         when {
-            meta.isEpisode -> showGroups.getOrPut(meta.grandparentId ?: UNKNOWN) { mutableListOf() } += globalKey to download
-            meta.kind == MediaKind.TRACK -> albumGroups.getOrPut(meta.parentId ?: UNKNOWN) { mutableListOf() } += globalKey to download
+            meta.isEpisode -> showGroups.getOrPut(containerKey(globalKey, meta.grandparentId ?: "unknown show")) { mutableListOf() } += globalKey to download
+            meta.kind == MediaKind.TRACK -> albumGroups.getOrPut(containerKey(globalKey, meta.parentId ?: "unknown album")) { mutableListOf() } += globalKey to download
             meta.isMovie -> movies += leaf(globalKey, meta.displayTitle, DownloadNodeType.MOVIE, download, meta)
         }
     }
@@ -179,7 +180,7 @@ private fun showNode(showKey: String, episodes: List<Pair<String, DownloadProgre
     val seasonGroups = LinkedHashMap<String, MutableList<Pair<String, DownloadProgress>>>()
     for (episode in episodes) {
         val meta = metadata[episode.first] ?: continue
-        seasonGroups.getOrPut(meta.parentId ?: UNKNOWN) { mutableListOf() } += episode
+        seasonGroups.getOrPut(meta.parentId ?: "unknown season") { mutableListOf() } += episode
     }
 
     val seasons = seasonGroups.mapNotNull { (seasonKey, seasonEpisodes) ->
@@ -233,7 +234,8 @@ private fun List<DownloadTreeNode>.leaves(): List<DownloadTreeNode> = flatMap { 
 /** The row [key] in this tree, however deep; null when it has none. */
 internal fun List<DownloadTreeNode>.find(key: String): DownloadTreeNode? = firstNotNullOfOrNull { if (it.key == key) it else it.children.find(key) }
 
-private const val UNKNOWN = "unknown"
+/** The row key of the show or album [id] holding the download [globalKey]: on its server, as another's may have the same id. */
+private fun containerKey(globalKey: String, id: String) = "${parseGlobalKey(globalKey)?.first}:$id"
 
 private val statusOrder = listOf(DOWNLOADING, QUEUED, PAUSED, PARTIAL, COMPLETED, FAILED, CANCELLED)
 

@@ -182,6 +182,17 @@ class DownloadTreeTest {
     }
 
     @Test
+    fun showsOfTwoServersWithTheSameIdStayApart() {
+        val metadata = listOf("one", "two").associate { server -> "$server:e" to seasonEpisode("e", season = 1, episode = 1).copy(serverId = server) }
+
+        val shows = buildDownloadTree(metadata.keys.associateWith { DownloadProgress(it, COMPLETED) }, metadata)
+
+        assertEquals(2, shows.map { it.key }.toSet().size)
+        assertEquals(metadata.keys, shows.flatMap { it.leafKeys { true } }.toSet())
+        assertEquals(setOf("one:show", "two:show"), shows.map { resolveDownloadContainerGlobalKey(it, metadata) }.toSet())
+    }
+
+    @Test
     fun anAlbumCountsItsCompletedTracks() {
         val tracks = listOf(COMPLETED, QUEUED).mapIndexed { i, status -> DownloadTreeNode("t$i", "Track", DownloadNodeType.TRACK, status) }
 
