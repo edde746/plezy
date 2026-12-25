@@ -59,8 +59,9 @@ import kotlinx.coroutines.launch
  * - **Manual marks** ([watchMarks]) go out one at a time, in the order they were made: a movie or episode to every
  *   tracker (an unwatched episode only to [EpisodeHistory] ones, since a series counter can't lose one episode); a
  *   season's or show's episodes to [EpisodeHistory] trackers as [EpisodeHistory.writeHistory] batches of
- *   [HISTORY_BATCH] episodes, and one write per series entry to [SeriesProgress] ones (an unwatched container resets
- *   the entry).
+ *   [HISTORY_BATCH] episodes, and one write per series entry to [SeriesProgress] ones (an unwatched container takes the
+ *   entry back to before its first episode). A container marked watched is only its episodes that weren't watched yet: a
+ *   history service would record the others as watched once more.
  * - **Retries:** a failed watched/unwatched write goes to the persisted [TrackerWriteQueue], coalesced per remote row,
  *   and is replayed by [replayQueuedWrites], a history tracker's rows batched as a season mark's are. A replay failing
  *   transiently (rate limit, 5xx, network, the secret store) keeps its attempts and defers that service for the rest
@@ -421,7 +422,6 @@ class TrackerCoordinator internal constructor(
 
     // Manual marks
 
-    private suspend fun applyMark(mark: WatchedMark) {
     /** The episodes of the season or show [item] not watched yet; `null` for anything else, or when no tracker or answer is there. */
     private suspend fun unwatchedEpisodes(item: MediaItem, backend: MediaBackend): List<MediaItem>? {
         if (item.kind != MediaKind.SEASON && item.kind != MediaKind.SHOW) return null
@@ -439,6 +439,7 @@ class TrackerCoordinator internal constructor(
     private suspend fun episodes(item: MediaItem, backend: MediaBackend, unwatchedOnly: Boolean): List<MediaItem> =
         collectEpisodes(backend, item.id, unwatchedOnly, SpecialsOrdering.RESPECT_SERVER, fallback = item)
 
+    private suspend fun applyMark(mark: WatchedMark) {
         val item = mark.item
         if (item.kind !in MARKABLE) return
         val library = item.libraryGlobalKey
@@ -460,30 +461,27 @@ class TrackerCoordinator internal constructor(
 
     private suspend fun single(item: MediaItem, resolver: TrackerIdResolver, kind: TrackerMediaKind, watched: Boolean) {
         // The server's rollup already counts this episode.
-        val resolved = tracked(item, resolver, kind, includeCurrentEpisode = false) ?: return
-        if (watched) {
-            dispatch(bound, resolved, watched = true)
-            return
-        }
-        // A series counter can't lose one episode: only a season or show unmark resets it.
-        val unmarked = resolved.copy(context = resolved.context.copy(animeProgress = null))
-        dispatch(if (unmarked.context.isMovie) bound else bound.filter { it.tracker is EpisodeHistory }, unmarked, watched = false)
+        val resolved = tracked(item, resolver, kind, includeCurrentEpisode = false, readProgress = watched) ?: return
+        // A series counter can't lose one episode: only a season or show unmark takes it back.
+        val trackers = if (watched || resolved.context.isMovie) bound else bound.filter { it.tracker is EpisodeHistory }
+        dispatch(trackers, resolved, watched)
     }
 
     /**
-     * A season's or show's [episodes]: [HISTORY_BATCH] episodes a request for history trackers, one write per series
-     * entry for progress ones (watched: the highest mapped progress, else the number of episodes; unwatched: a reset).
+     * A season's or show's [episodes]: [HISTORY_BATCH] episodes a request for history trackers, then one write per
+     * series entry for progress ones (watched: the progress the server's watched state gives the entry, else as far as
+     * these episodes go; unwatched: back to before the first of them, else to nothing).
      */
     private suspend fun container(episodes: List<MediaItem>, resolver: TrackerIdResolver, watched: Boolean, started: Int) {
         val items = mutableListOf<TrackedItem>()
         val entries = LinkedHashMap<String, SeriesGroup>()
         for (episode in episodes) {
-            val resolved = tracked(episode, resolver, TrackerMediaKind.EPISODE, includeCurrentEpisode = false)
+            val tracked = tracked(episode, resolver, TrackerMediaKind.EPISODE, includeCurrentEpisode = false, readProgress = false)
             if (generation != started) return
-            val tracked = (if (watched) resolved else resolved?.let { it.copy(context = it.context.copy(animeProgress = null)) }) ?: continue
+            if (tracked == null) continue
             items += tracked
             val key = seriesGroupKey(tracked) ?: continue
-            entries.getOrPut(key) { SeriesGroup(tracked) }.add(tracked.context)
+            entries.getOrPut(key) { SeriesGroup(tracked) }.episodes += episode
         }
         Log.d(TAG) { "manual container resolved ${items.size}/${episodes.size} episodes, ${entries.size} series entries" }
         for (b in bound) {
@@ -498,7 +496,16 @@ class TrackerCoordinator internal constructor(
         }
         val progress = bound.filter { it.tracker is SeriesProgress }
         for (group in entries.values) {
-            dispatch(progress, if (watched) group.watchedItem() else group.base, watched)
+            val at = try {
+                resolver.animeProgress(group.episodes, watched)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "anime progress of ${group.base.context.logName} not read" }
+                null
+            }
+            if (generation != started) return
+            dispatch(progress, group.item(at ?: if (watched) group.end else 1, watched), watched)
         }
     }
 
@@ -563,14 +570,12 @@ class TrackerCoordinator internal constructor(
 
     /**
      * [items] to [tracker]: several only to a history tracker, which takes them in one request. Returns the items the
-     * service answered it doesn't know. Unwatching takes a series counter back to zero: Plezy only unwatches whole
-     * seasons and shows on one ([TrackerContext.animeEpisode] 1, whichever episode the item names).
+     * service answered it doesn't know. Unwatching takes a series counter back to before [TrackerContext.animeEpisode].
      */
     private suspend fun write(tracker: Tracker, items: List<HistoryItem>, watched: Boolean): List<HistoryItem> {
         when {
             tracker is EpisodeHistory -> return tracker.writeHistory(items, watched)
             watched -> tracker.markWatched(items.single().context, items.single().watchedAt)
-            tracker is SeriesProgress -> tracker.markUnwatched(items.single().context.copy(animeEpisode = 1))
             else -> tracker.markUnwatched(items.single().context)
         }
         return emptyList()
@@ -729,9 +734,15 @@ class TrackerCoordinator internal constructor(
      * [item] as the trackers get it, or `null` when it has no ids a tracker takes or its lookup failed (logged, never
      * thrown): an episode without its numbers is skipped.
      */
-    private suspend fun tracked(item: MediaItem, resolver: TrackerIdResolver, kind: TrackerMediaKind, includeCurrentEpisode: Boolean): TrackedItem? {
+    private suspend fun tracked(
+        item: MediaItem,
+        resolver: TrackerIdResolver,
+        kind: TrackerMediaKind,
+        includeCurrentEpisode: Boolean,
+        readProgress: Boolean = true,
+    ): TrackedItem? {
         val resolved = try {
-            if (kind == TrackerMediaKind.MOVIE) resolver.resolveForMovie(item) else resolver.resolveForEpisode(item, includeCurrentEpisode)
+            if (kind == TrackerMediaKind.MOVIE) resolver.resolveForMovie(item) else resolver.resolveForEpisode(item, includeCurrentEpisode, readProgress)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -859,20 +870,14 @@ class TrackerCoordinator internal constructor(
 
     /** A container's episodes on one series entry, for the single write it gets. */
     private class SeriesGroup(val base: TrackedItem) {
-        private var count = 0
-        private var maxProgress: Int? = null
+        val episodes = mutableListOf<MediaItem>()
 
-        fun add(context: TrackerContext) {
-            count++
-            val progress = context.animeProgress ?: return
-            if (maxProgress.let { it == null || progress > it }) maxProgress = progress
-        }
+        /** The highest episode number, or the number of episodes when they run over several seasons. */
+        val end: Int get() = maxOf(episodes.size, episodes.maxOf { it.index ?: 0 })
 
-        /** The entry at the highest mapped progress of its episodes, else their count. */
-        fun watchedItem(): TrackedItem {
-            val progress = maxProgress ?: count
-            return base.copy(context = base.context.copy(episode = progress, animeEpisode = progress, animeProgress = progress))
-        }
+        /** The entry [watched] up to its episode [at], or unwatched from it on. */
+        fun item(at: Int, watched: Boolean): TrackedItem =
+            base.copy(context = base.context.copy(episode = at, animeEpisode = at, animeProgress = at.takeIf { watched }))
     }
 
     internal companion object {

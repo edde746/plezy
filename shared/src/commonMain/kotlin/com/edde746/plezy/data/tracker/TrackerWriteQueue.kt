@@ -61,7 +61,9 @@ data class TrackerWriteRequest(val coalesceKey: String, val item: TrackedItem, v
  * - a history write ("watched" or "not watched") replaces any write queued for the same key and moves to the back, so a
  *   failed watched write never replays over a later un-watch;
  * - a progress claim ("at least episode N") is dropped when a higher claim for the key is queued, so the list never
- *   walks backwards.
+ *   walks backwards;
+ * - a removal from a list entry's episode on (its context's `animeEpisode`) takes over the earlier episode of a removal
+ *   it replaces, so both take effect.
  *
  * A write is given up on (dropped by the coordinator) once it failed [MAX_ATTEMPTS] times.
  */
@@ -191,12 +193,15 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
         watchedAt: Long,
         attempts: Int,
     ): Boolean {
-        val queuedClaim = q.trackerQueries.selectQueuedByKey(scope, service.id, key).executeAsOneOrNull()?.progress_claim
+        val queued = q.trackerQueries.selectQueuedByKey(scope, service.id, key).executeAsOneOrNull()
+        val queuedClaim = queued?.progress_claim
         // A higher claim for the entry already waits; this one would only walk it backwards.
         if (progressClaim != null && queuedClaim != null && queuedClaim > progressClaim) return false
+        val from = queued?.takeIf { !watched && !it.watched }?.let { removedFrom(it) }
+        val kept = if (from != null && from < (item.context.animeEpisode ?: 0)) item.copy(context = item.context.copy(animeEpisode = from)) else item
         q.trackerQueries.deleteQueuedByKey(scope, service.id, key)
         q.trackerQueries.insertQueued(
-            scope, service.id, key, watched, contentJson.encodeToString(TrackedItemSerializer, item),
+            scope, service.id, key, watched, contentJson.encodeToString(TrackedItemSerializer, kept),
             progressClaim, watchedAt, attempts.toLong(),
         )
         return true
@@ -234,6 +239,13 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
          * claims nothing.
          */
         fun covers(appliedProgress: Long?, claim: Long?): Boolean = appliedProgress == null || claim == null || claim <= appliedProgress
+
+        /** The list entry's episode a queued removal starts at; `null` when it names none or doesn't decode. */
+        private fun removedFrom(row: Tracker_write_queue): Int? = try {
+            contentJson.decodeFromString(TrackedItemSerializer, row.context_json).context.animeEpisode
+        } catch (e: IllegalArgumentException) {
+            null
+        }
 
         /** @throws IllegalArgumentException when the row's context doesn't decode. */
         private fun Tracker_write_queue.toModel(service: TrackerService) = QueuedTrackerWrite(

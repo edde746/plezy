@@ -122,8 +122,10 @@ class TrackerManualMarksTest {
         val unmapped = object : TrackerIdResolver {
             override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = null
 
-            override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean) =
+            override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean) =
                 ResolvedIds(ExternalIds(anidb = 11905), AnimeIds(mal = 21, anilist = 30), episode.parentIndex, episode.index)
+
+            override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = null
 
             override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null
 
@@ -136,12 +138,22 @@ class TrackerManualMarksTest {
     }
 
     @Test
-    fun anUnwatchedContainerResetsEachAnimeEntryOnce() = runTest {
+    fun aContainersProgressIsReadOncePerEntryAfterTheHistoryWrites() = runTest {
+        val f = fixture(SIMKL, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.descendants(show to episodeItems(show, 60))
+        f.mark(showItem(show))
+        assertEquals(1, f.resolver.progressReads)
+        assertEquals(listOf("watched 21@60"), f.calls(MYANIMELIST))
+    }
+
+    @Test
+    fun anUnwatchedContainerTakesEachAnimeEntryBackToBeforeItsFirstEpisode() = runTest {
         val f = fixture(MYANIMELIST, ANILIST, SIMKL)
-        f.descendants("show" to listOf(kitsuEpisode(101, 1), kitsuEpisode(101, 2), kitsuEpisode(102, 1)))
+        f.descendants("show" to listOf(kitsuEpisode(101, 14), kitsuEpisode(101, 13), kitsuEpisode(102, 1)))
         f.mark(showItem("show"), watched = false)
-        assertEquals(listOf("unwatched 101", "unwatched 102"), f.calls(MYANIMELIST))
-        assertEquals(listOf("unwatched 101", "unwatched 102"), f.calls(ANILIST))
+        assertEquals(listOf("unwatched 101@13", "unwatched 102@1"), f.calls(MYANIMELIST))
+        assertEquals(listOf("unwatched 101@13", "unwatched 102@1"), f.calls(ANILIST))
     }
 
     @Test

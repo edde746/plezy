@@ -34,6 +34,12 @@ internal interface AnimeEpisodeProgressLookup {
         includeCurrentEpisode: Boolean = true,
     ): Int?
 
+    /**
+     * The number of [episode] on its entry, whatever is watched: [animeMatch]'s, its number in its season, or for
+     * [AnimeProgressScope.SHOW] with every earlier regular season's episodes before it. `null` when it can't be told.
+     */
+    suspend fun position(episode: MediaItem, scope: AnimeProgressScope, animeMatch: AnimeEpisodeMatch? = null): Int?
+
     fun clearCache()
 }
 
@@ -67,6 +73,20 @@ internal class AnimeEpisodeProgressResolver(private val backend: MediaBackend) :
             AnimeProgressScope.SEASON -> seasons[season]?.let { seasonProgress(it, currentAlreadyWatched) }
             AnimeProgressScope.MAPPED -> null
         }
+    }
+
+    override suspend fun position(episode: MediaItem, scope: AnimeProgressScope, animeMatch: AnimeEpisodeMatch?): Int? {
+        val number = episode.index?.takeIf { it > 0 } ?: return null
+        when (scope) {
+            AnimeProgressScope.MAPPED -> return animeMatch?.anidbEpisode
+            AnimeProgressScope.SEASON -> return number
+            AnimeProgressScope.SHOW -> Unit
+        }
+        val showId = episode.grandparentId?.takeIf { it.isNotEmpty() } ?: return null
+        val season = episode.parentIndex?.takeIf { it > 0 } ?: return null
+        if (season == 1) return number
+        val seasons = seasonLoads.run(showId) { loadSeasons(showId) } ?: return null
+        return number + seasons.filterKeys { it in 1 until season }.values.sumOf { it.total?.takeIf { total -> total > 0 } ?: return null }
     }
 
     override fun clearCache() = seasonLoads.clear()

@@ -39,9 +39,18 @@ interface TrackerIdResolver {
     /**
      * An episode's ids (its show's, with the episode's season and number). [includeCurrentEpisode]: the anime
      * progress counts this episode as watched on top of what the server says (playback); `false` for marks the
-     * server already counts (manual marks, offline replays) and for unwatch. Throws the server's failure.
+     * server already counts (manual marks, offline replays) and for unwatch. [readProgress] `false` leaves the anime
+     * progress, which reads the show's watched state, out ([animeProgress] reads it once for many episodes). Throws the
+     * server's failure.
      */
-    suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean = true): ResolvedIds?
+    suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean = true, readProgress: Boolean = true): ResolvedIds?
+
+    /**
+     * Where the one anime list entry [episodes] share stands after they were all marked on the server: [watched], the
+     * progress their watched state gives it; else the position on it of the first of them. `null` when neither can be
+     * told. One read of the show's watched state, not one per episode.
+     */
+    suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int?
 
     /**
      * What rating [item] (a movie, show, season or episode) means at the trackers, or `null` when no tracker could

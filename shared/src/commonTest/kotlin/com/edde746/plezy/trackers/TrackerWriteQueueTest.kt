@@ -358,6 +358,17 @@ class TrackerWriteQueueTest {
     }
 
     @Test
+    fun aFailedUnmarkKeepsTheEarlierEpisodeOfTheOneItReplaces() = runTest {
+        val f = fixture(MYANIMELIST)
+        f.tracker(MYANIMELIST).failNext("unwatched", TrackerException.Api(MYANIMELIST, 500), TrackerException.Api(MYANIMELIST, 500))
+        for (number in listOf(1, 13)) {
+            f.backend.playableDescendants = { listOf(kitsuEpisode(101, number)) }
+            f.mark(showItem("show"), watched = false)
+        }
+        assertEquals(1, f.data.trackerWriteQueue.pending(f.profileId).single().item.context.animeEpisode)
+    }
+
+    @Test
     fun anOlderHistoryFailureNeverReplacesANewerWrite() = runTest {
         val f = fixture(TRAKT)
         f.tracker(TRAKT).latency = 5.seconds

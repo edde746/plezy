@@ -55,6 +55,15 @@ class AnimeEpisodeProgressResolverTest {
     }
 
     @Test
+    fun anEpisodesPositionCountsTheSeasonsBeforeItOnlyWhereTheEntryIsTheWholeShow() = runTest {
+        seasons["show-1"] = listOf(season(0, watched = 0, total = 5), season(1, watched = 0, total = 12), season(2, watched = 0, total = 12))
+        assertEquals(15, resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SHOW))
+        assertEquals(3, resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SEASON))
+        seasons["show-1"] = listOf(season(1, watched = 0), season(2, watched = 0, total = 12))
+        assertNull(resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SHOW), "a season of unknown length lies before it")
+    }
+
+    @Test
     fun showScopeIgnoresTheSpecialsSeason() = runTest {
         seasons["show-1"] = listOf(season(0, watched = 999), season(1, watched = 5))
         assertEquals(6, resolve(episode(season = 1, number = 6), AnimeProgressScope.SHOW))
