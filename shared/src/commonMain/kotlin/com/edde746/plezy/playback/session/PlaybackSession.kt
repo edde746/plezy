@@ -82,6 +82,7 @@ import com.edde746.plezy.plex.pingTranscodeSession
 import com.edde746.plezy.plex.searchSubtitles
 import com.edde746.plezy.plex.selectStreams
 import com.edde746.plezy.plex.selectedSubtitle
+import com.edde746.plezy.servers.WatchStateSnapshot
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ScopedPlayerPrefs
@@ -239,6 +240,9 @@ class PlaybackSession(
     /** The queue sheet's items by their entry keys, as [SessionInfo.queue] shows them ([playQueueItem]). */
     private var queueItems: Map<String, MediaItem> = emptyMap()
 
+    /** Resume offsets by global key as they changed while this player is open: the queue's items keep their older ones. */
+    private val changedOffsets = mutableMapOf<String, Long?>()
+
     /** The queue's next and previous items loading for the item playing. */
     private var adjacentLoad: Job? = null
 
@@ -314,6 +318,12 @@ class PlaybackSession(
         }
         scope.launch { followSettings() }
         scope.launch { followServers() }
+        scope.launch {
+            env.notifier.events.collect { event ->
+                val change = WatchStateSnapshot.fromEvent(event)
+                if (change.hasViewOffsetMs) changedOffsets[event.globalKey] = change.viewOffsetMs
+            }
+        }
     }
 
     /** Plays [request] in a session that has opened nothing yet: another item opens in place ([reload]). */
@@ -979,12 +989,18 @@ class PlaybackSession(
             versionSignature = playing.result.availableVersions.getOrNull(playing.source.mediaIndex)?.signature,
             quality = carriedQuality,
             audioStreamId = null,
-            startPosition = resolveOpenResumePosition(null, shuffleFromStart, viewOffsetMs = item.viewOffsetMs),
+            startPosition = resolveOpenResumePosition(null, shuffleFromStart, viewOffsetMs = resumeOffset(item)),
             forceTranscode = false,
             autoStart = !roomOwnsStart(),
             itemChanged = true,
         )
         return reload(target, "item change", carries = tracks).await()
+    }
+
+    /** Where [item] was left, in milliseconds: in this player when it played here, else as its server listed it. */
+    private fun resumeOffset(item: MediaItem): Long? {
+        val key = item.globalKey
+        return if (key in changedOffsets) changedOffsets[key] else item.viewOffsetMs
     }
 
     /**

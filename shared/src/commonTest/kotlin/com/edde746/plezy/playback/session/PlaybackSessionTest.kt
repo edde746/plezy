@@ -309,6 +309,26 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `an episode left in this player resumes where it was left`() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1).copy(viewOffsetMs = 60_000)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(1200.0)
+            at(300.0)
+            idle()
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            session.playPreviousEpisode()
+            idle()
+            assertEquals("https://srv/e1/v1080", engine.loads.last().url)
+            assertEquals(300.0, engine.loads.last().startSeconds, "not the queue's older place")
+        }
+    }
+
+    @Test
     fun previousPlaysThePreviousEpisodeAndTheFirstRestarts() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             backend.episodes = listOf(episode("e1", 1), episode("e2", 2))
