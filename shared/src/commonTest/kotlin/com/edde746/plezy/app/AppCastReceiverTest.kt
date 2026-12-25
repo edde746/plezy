@@ -491,8 +491,8 @@ class AppCastReceiverTest {
             "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
             "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
-            "/Items/track-2" -> FakeResponse(200, TRACK.replace("track-1", "track-2"))
-            "/Items/track-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-2","MediaSources":[{"Id":"track-2","Container":"mp3","SupportsDirectPlay":true}]}""")
+            "/Items/track-2" -> FakeResponse(200, PLAYABLE_TRACK)
+            "/Items/track-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-2","MediaSources":[{"Id":"track-2","SupportsDirectPlay":true}]}""")
             "/", "/identity" -> FakeResponse(200, """{"MediaContainer":{"machineIdentifier":"machine-plex"}}""")
             "/media/providers" -> FakeResponse(200, PLEX_GUIDE)
             "/livetv/dvrs" -> FakeResponse(200, """{"MediaContainer":{"Dvr":[{"key":"dvr-1"}]}}""")
@@ -526,5 +526,6 @@ class AppCastReceiverTest {
 
         /** A track whose playback info the server refuses (404), so its start fails. */
         const val TRACK = """{"Id":"track-1","Type":"Audio","Name":"Unplayable","IsFolder":false}"""
+        const val PLAYABLE_TRACK = """{"Id":"track-2","Type":"Audio","Name":"Two","IsFolder":false,"MediaSources":[{"Id":"track-2","Container":"mp3","MediaStreams":[]}]}"""
     }
 }
