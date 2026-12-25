@@ -156,12 +156,12 @@ private struct AddCustomPlayerSheet: View {
                     TextField(typeLabel, text: $value, prompt: Text(state.customValueHint[type] ?? ""))
                         .labelsHidden()
                         .autocorrectionDisabled()
-                        .keepsTypedQuotes()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
                         .onSubmit(save.action)
                         .accessibilityIdentifier("settings.external.value")
+                        .keepsTypedQuotes()
                         .formFieldRow()
                 }
                 SheetActionsSection(actions: [save, cancel])
