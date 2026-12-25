@@ -14,6 +14,7 @@ import com.edde746.plezy.presentation.cast.CastPickerUiState
 import com.edde746.plezy.presentation.cast.CastSenderUiState
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +40,10 @@ internal interface CastSource {
     /** Closes this device's player (the video's, or stops the music) once what it played went to a receiver. */
     fun stopLocal()
 
-    /** What this device's cast plays on the receiver now; null as a new one begins and once it is over or out of sight. */
+    /** This device casts something of [serverId]: [onCast] tells of it from now on. */
+    fun castBegins(serverId: String)
+
+    /** What this device's cast plays on the receiver now; null once it is over or out of sight. */
     fun onCast(state: CastState?)
 
     /** The poster [thumb] of [serverId] through this device's own access; null without it. */
@@ -52,6 +56,8 @@ internal data class SenderLimits(
     val silenceMs: Long = 6_000,
     /** How long the picker says it is searching while it lists nothing. */
     val searchingMs: Long = 5_000,
+    /** A link opened again that breaks before the receiver was heard on it for this long isn't opened once more. */
+    val steadyMs: Long = 2_000,
     val handshake: HandshakeLimits = HandshakeLimits(),
 )
 
@@ -106,8 +112,9 @@ class CastSender internal constructor(
     /** What was cast while the target's link was down, sent once it is back. */
     private var waiting: CastMessage.Load? = null
 
-    /** The target plays what this device cast. */
-    private var castHere = false
+    /** The [CastMessage.Load.id] of what this device cast last, null once that is over, and whether the target plays it yet. */
+    private var cast: String? = null
+    private var castPlays = false
     private var remote: CastState? = null
 
     /** The position and the volume the controls asked for at [asked], not in the receiver's state yet. */
@@ -291,11 +298,12 @@ class CastSender internal constructor(
     fun cast(serverId: String, item: CastItem): Boolean {
         if (status != CastLinkStatus.CONNECTED) return false
         val access = source.access(serverId) ?: return false
-        val load = CastMessage.Load(access, item)
+        val load = CastMessage.Load(access, item, Uuid.random().toHexString())
         val open = link
         if (open == null) waiting = load else if (!open.send(load)) return false
-        castHere = true
-        source.onCast(null)
+        cast = load.id
+        castPlays = false
+        source.castBegins(serverId)
         return true
     }
 
@@ -376,10 +384,13 @@ class CastSender internal constructor(
         }
     }
 
-    /** Follows the target's link and every one after it, until one can't be opened again: that drops the target. */
+    /**
+     * Follows the target's link and every one after it, until one can't be opened again or breaks as soon as it is: that
+     * drops the target.
+     */
     private suspend fun stay(first: CastLink, service: CastService, device: CastDevice) {
         var open = first
-        while (follow(open, device)) {
+        while (follow(open, device) || open === first) {
             if (link !== open) return
             link = null
             open = relink(service, device) ?: break
@@ -407,11 +418,11 @@ class CastSender internal constructor(
         return link()
     }
 
-    /** Follows the target's link until it ends; whether the receiver was heard on it. */
+    /** Follows the target's link until it ends; whether the receiver was heard on it for [SenderLimits.steadyMs]. */
     private suspend fun follow(open: CastLink, device: CastDevice): Boolean {
-        val me = me().name
-        var answered = false
-        var heard = timeSource.markNow()
+        val since = timeSource.markNow()
+        var heard = since
+        var steady = false
         val watchdog = scope.launch {
             while (true) {
                 delay(limits.silenceMs / 3)
@@ -425,17 +436,23 @@ class CastSender internal constructor(
         try {
             open.incoming.collect { message ->
                 heard = timeSource.markNow()
-                answered = true
+                steady = since.elapsedNow().inWholeMilliseconds >= limits.steadyMs
                 when (message) {
                     is CastMessage.State -> {
                         remote = message.state?.let(::withAsked)
-                        // Another sender's cast took this one's place.
-                        if (castHere && message.state != null && message.state.from != me) endCast()
-                        if (castHere) source.onCast(message.state)
+                        // Until the target gets to this device's cast it still tells of the one before.
+                        val told = message.state
+                        if (told != null && told.load == cast && cast != null) {
+                            castPlays = true
+                            source.onCast(told)
+                        } else if (castPlays) {
+                            // Nothing plays now, or another sender's cast took this one's place.
+                            if (told == null) source.onCast(null) else endCast()
+                        }
                     }
                     CastMessage.Ended -> {
                         remote = null
-                        endCast()
+                        if (castPlays) endCast()
                         controlsOpen = false
                         notice = notice(CastNoticeKind.ENDED, device.name)
                     }
@@ -455,12 +472,13 @@ class CastSender internal constructor(
         } finally {
             watchdog.cancel()
         }
-        return answered
+        return steady
     }
 
     private fun endCast() {
-        if (!castHere) return
-        castHere = false
+        if (cast == null) return
+        cast = null
+        castPlays = false
         source.onCast(null)
     }
 

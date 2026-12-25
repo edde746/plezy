@@ -36,10 +36,10 @@ interface CastPlayback {
     val state: StateFlow<CastState?>
 
     /**
-     * Plays [item] on [server] as [senderName]'s cast, replacing what plays; returns once it plays ([state] isn't
-     * null). Throws [CastLoadException].
+     * Plays [item] on [server] as [senderName]'s cast, replacing what plays; returns once it plays ([state] is its own
+     * and carries [load]). Throws [CastLoadException].
      */
-    suspend fun load(item: CastItem, server: MediaBackend, senderName: String)
+    suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?)
 
     fun control(command: CastCommand)
 }
@@ -291,7 +291,7 @@ class CastReceiver internal constructor(
                 val server = access.connect(message.access)
                 // The access the cast before was handed over with goes now: this one replaces it.
                 handedOver = null
-                playback.load(message.item, server, link.peer.name)
+                playback.load(message.item, server, link.peer.name, message.id)
                 handedOver = server
             } catch (e: CastLoadException) {
                 Log.w(TAG, e) { "${link.peer.name}'s cast failed: ${e.failure}" }

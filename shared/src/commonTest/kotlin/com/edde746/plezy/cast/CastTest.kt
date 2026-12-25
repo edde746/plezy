@@ -127,6 +127,21 @@ class CastTest {
     }
 
     @Test
+    fun `a receiver that only greets and breaks again is given up`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        delay(5_000)
+        net.greetsOnly = true
+        net.breakLinks()
+        delay(10_000)
+        val gone = phone.sender.state.value
+        assertNull(gone.target)
+        assertEquals(CastNoticeKind.RECEIVER_UNREACHABLE, gone.notice?.kind)
+    }
+
+    @Test
     fun `a phone that lost the receiver out of sight links again on its return`() = runTest {
         val net = Net(this)
         val tv = net.receiver()
@@ -165,6 +180,44 @@ class CastTest {
         assertEquals(listOf("movie-1", null), phone.cast)
         laptop.sender.state.first { it.nowPlaying?.title == "movie-2" }
         assertEquals("movie-2", laptop.cast.last())
+    }
+
+    @Test
+    fun `a cast still on its way is followed once it takes the place of the one before`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        val laptop = net.sender(LAPTOP)
+        phone.pair(tv)
+        laptop.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        laptop.sender.state.first { it.nowPlaying?.title == "movie-1" }
+
+        tv.serverAnswers = CompletableDeferred()
+        laptop.sender.cast(SERVER, CastItem.Video("movie-2"))
+        delay(3_000)
+        assertEquals("movie-1", phone.cast.last(), "it plays on until the server answers")
+        assertEquals(emptyList(), laptop.cast.filterNotNull())
+        tv.serverAnswers.complete(Unit)
+        laptop.sender.state.first { it.nowPlaying?.title == "movie-2" }
+        assertEquals("movie-2", laptop.cast.last())
+        assertNull(phone.cast.last())
+    }
+
+    @Test
+    fun `two phones of one name follow only their own casts`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        val twin = net.sender(PHONE.copy(id = "phone-2"))
+        phone.pair(tv)
+        twin.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+        twin.sender.cast(SERVER, CastItem.Video("movie-2"))
+        phone.sender.state.first { it.nowPlaying?.title == "movie-2" }
+        assertEquals(listOf("movie-1", null), phone.cast)
+        assertEquals("movie-2", twin.cast.last())
     }
 
     @Test
@@ -499,6 +552,9 @@ class CastTest {
         private val endpoints = HashMap<Int, (FrameTransport) -> Unit>()
         var reachable = true
 
+        /** Every new connection breaks half a second in. */
+        var greetsOnly = false
+
         /** The addresses of the machine the senders run on. */
         var local = emptySet<String>()
 
@@ -544,6 +600,12 @@ class CastTest {
             val (receiverEnd, senderEnd) = memoryConnection(from, "10.0.0.$port")
             accept(receiverEnd)
             links += senderEnd
+            if (greetsOnly) {
+                test.backgroundScope.launch {
+                    delay(500)
+                    senderEnd.close()
+                }
+            }
             return senderEnd
         }
     }
@@ -555,6 +617,7 @@ class CastTest {
         val connected = mutableListOf<ServerAccess>()
         val backends = mutableListOf<MediaBackend>()
         var serverReachable = true
+        var serverAnswers = CompletableDeferred(Unit)
         val receiver = CastReceiver(
             parentScope = net.test.backgroundScope,
             me = { device },
@@ -564,6 +627,7 @@ class CastTest {
             playback = playback,
             access = { access ->
                 if (!serverReachable) throw CastLoadException(CastFailure.SERVER_UNREACHABLE, "unreachable")
+                serverAnswers.await()
                 connected += access
                 FakeMediaBackend(access.serverId).also { backends += it }
             },
@@ -594,6 +658,8 @@ class CastTest {
                 override fun current(): Pair<String, CastItem>? = null
 
                 override fun stopLocal() = Unit
+
+                override fun castBegins(serverId: String) = Unit
 
                 override fun onCast(state: CastState?) {
                     if (state?.title != cast.lastOrNull()) cast += state?.title
@@ -635,11 +701,11 @@ class CastTest {
         /** Takes no command. */
         var deaf = false
 
-        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String) {
+        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?) {
             if (fails) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "no")
             loaded += item
             val id = (item as CastItem.Video).itemId
-            mutableState.value = CastState(CastMediaKind.VIDEO, id, paused = false, positionMs = 0, durationMs = 600_000, canSeek = true, volume = 100, from = senderName)
+            mutableState.value = CastState(CastMediaKind.VIDEO, id, paused = false, positionMs = 0, durationMs = 600_000, canSeek = true, volume = 100, from = senderName, load = load)
         }
 
         override fun control(command: CastCommand) {

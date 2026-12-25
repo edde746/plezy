@@ -71,7 +71,7 @@ class AppCastTracksTest {
         val app = appWithJellyfin()
         val playback = app.castReceiver.playback
         val handedOver = app.servers.handedOverMediaBrowserClient(server.connection())
-        val load = launch { playback.load(CastItem.Video("movie-1"), handedOver, "Phone") }
+        val load = launch { playback.load(CastItem.Video("movie-1"), handedOver, "Phone", load = null) }
         runCurrent()
         val engine = platform.playbacks[0].scripted
         engine.fileTracks = FILE_TRACKS

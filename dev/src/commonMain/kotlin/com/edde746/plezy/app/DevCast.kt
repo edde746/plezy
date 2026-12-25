@@ -108,7 +108,7 @@ internal class DevCastDemo(platform: CastDiscovery?) {
         override val state: StateFlow<CastState?> = mutableState.asStateFlow()
         private var clock: Job? = null
 
-        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String) {
+        override suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?) {
             Log.i(TAG) { "Demo TV plays $item from $senderName" }
             mutableState.value = CastState(
                 kind = CastMediaKind.VIDEO,
@@ -123,6 +123,7 @@ internal class DevCastDemo(platform: CastDiscovery?) {
                 hasNext = true,
                 volume = 100,
                 from = senderName,
+                load = load,
             )
             clock?.cancel()
             clock = scope.launch {

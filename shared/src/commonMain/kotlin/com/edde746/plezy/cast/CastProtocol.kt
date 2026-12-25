@@ -167,7 +167,8 @@ sealed interface CastCommand {
 
 /**
  * What the receiver plays: sent on every change but the position's, and every second. [serverId], [thumb] and [itemId]
- * (a video's) let a sender with its own access to the server show the artwork and follow what is watched; [from] is the sender that cast it.
+ * (a video's) let a sender with its own access to the server show the artwork and follow what is watched; [from] is the
+ * sender that cast it, [load] the load it came from.
  */
 @Serializable
 data class CastState(
@@ -189,6 +190,7 @@ data class CastState(
     val hasNext: Boolean = false,
     val volume: Int? = null,
     val from: String,
+    val load: String? = null,
 )
 
 /** Why a load failed on the receiver. */
@@ -202,10 +204,10 @@ internal sealed interface CastMessage {
     @SerialName("welcome")
     data object Welcome : CastMessage
 
-    /** Sender: play [item] with [access], replacing what plays. */
+    /** Sender: play [item] with [access], replacing what plays; its states carry [id] ([CastState.load]). */
     @Serializable
     @SerialName("load")
-    data class Load(val access: ServerAccess, val item: CastItem) : CastMessage
+    data class Load(val access: ServerAccess, val item: CastItem, val id: String? = null) : CastMessage
 
     @Serializable
     @SerialName("control")
