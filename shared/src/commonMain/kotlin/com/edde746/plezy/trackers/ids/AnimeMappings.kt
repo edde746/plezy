@@ -60,7 +60,7 @@ internal class AnimeMappingIndexes(val fribb: FribbIndex, val animeLists: AnimeL
 }
 
 /**
- * The anime mappings: one file (`anime-mappings.bin.gz`, about 0.65 MB, from the latest release of
+ * The anime mappings: one file (`anime-mappings.bin.gz`, about 2 MB, from the latest release of
  * https://github.com/edde746/anime-mappings, rebuilt daily) bundling two community datasets:
  *
  * - Fribb's `anime-list-mini.json` (https://github.com/Fribb/anime-lists): which AniDB, MyAnimeList, AniList and Simkl
@@ -141,8 +141,9 @@ internal class AnimeMappings(
                 answer.status == 304 -> Log.d(TAG) { "anime mappings: unchanged" }
                 answer.status != 200 -> Log.d(TAG) { "anime mappings: refresh answered HTTP ${answer.status}" }
                 else -> {
-                    save(answer)
+                    // Decoded first: an answer that can't be read must not replace a copy that can.
                     val fresh = decode(answer.body)
+                    save(answer)
                     lock.withLock { index = fresh }
                     Log.i(TAG) { "anime mappings: refreshed (${fresh.summary})" }
                 }
@@ -199,10 +200,12 @@ internal class AnimeMappings(
             Log.w(TAG) { "anime mappings: download " + (answer?.let { "answered HTTP ${it.status}" } ?: "got no answer") }
             return AnimeMappingIndexes.EMPTY
         }
+        val indexes = decode(answer.body)
         save(answer)
         // Seeds the daily check: a relaunch the same day asks nothing.
         settings.set(AppSettings.animeMappingsLastCheck, clock.now().toEpochMilliseconds())
-        return decode(answer.body).also { Log.i(TAG) { "anime mappings: downloaded (${it.summary})" } }
+        Log.i(TAG) { "anime mappings: downloaded (${indexes.summary})" }
+        return indexes
     }
 
     private class Answer(val status: Int, val etag: String?, val body: ByteArray)
@@ -251,7 +254,7 @@ internal class AnimeMappings(
 
         private val LEGACY_FILE_NAMES = listOf("anime-list-mini.json", "anime-list.xml")
 
-        /** About ten times the file's size: a bound on what a wrong answer makes this hold. */
+        /** Several times the file's size: a bound on what a wrong answer makes this hold. */
         private const val MAX_BYTES = 8L * 1024 * 1024
         private const val TAG = "TrackerIds"
 
