@@ -312,6 +312,17 @@ class BumpPhaseTest(unittest.TestCase):
         self.state.build_number = 162
         self.assertEqual(deploy.preflight_problems(ctx), [])
 
+    def test_the_farm_without_bump_needs_the_releases_build_committed(self) -> None:
+        committed = bump_version_text(XCCONFIG, "2.27.0", 161)
+        (self.root / "version.xcconfig").write_text(committed, encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "bump")
+        ctx = self.context(["preflight", "farm_start"])
+        self.assertNotIn("is committed as", "\n".join(deploy.preflight_problems(ctx)))
+        self.state.build_number = 213
+        # Written but not committed: the farm wouldn't build it.
+        (self.root / "version.xcconfig").write_text(bump_version_text(committed, "2.27.0", 213), encoding="utf-8")
+        self.assertIn("is committed as ('2.27.0', 161)", "\n".join(deploy.preflight_problems(ctx)))
+
     def test_a_build_main_already_has_is_refused_for_the_farm_but_not_for_a_store_push(self) -> None:
         self.release_beta(212)
         (self.root / "version.xcconfig").write_text(bump_version_text(XCCONFIG, "2.27.0", 161), encoding="utf-8")

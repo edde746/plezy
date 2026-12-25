@@ -751,6 +751,13 @@ def preflight_problems(ctx: Context) -> list[str]:
         f"tag {ctx.tag} already exists; pick a new version, or drop the "
         "release phase for a store-only push that reuses it",
     )
+    if "bump" not in pending and "farm_start" in pending:
+        committed = parse_version_text(head_text(VERSION_FILE))
+        check(
+            committed == (ctx.version, ctx.build_number),
+            f"{VERSION_FILE} is committed as {committed}, not ({ctx.version!r}, {ctx.build_number}); "
+            "the build farm builds the commit, so run bump first",
+        )
     if "bump" not in pending and pending & {"play", "amazon", "ios", "tvos"}:
         check(
             current_version() == (ctx.version, ctx.build_number),
