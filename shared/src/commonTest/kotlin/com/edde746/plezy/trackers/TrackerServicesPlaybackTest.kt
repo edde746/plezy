@@ -115,7 +115,7 @@ class TrackerServicesPlaybackTest {
         f.observer.start(episode, f.backend, at(0, 100))
         f.observer.onPosition(at(40, 100))
         f.drain()
-        assertEquals(listOf("/scrobble/start", "/scrobble/start"), mdblist.paths())
+        assertEquals(listOf("/v2/scrobble/start", "/v2/scrobble/start"), mdblist.paths())
 
         f.set(AppSettings.scrobble(TrackerService.MDBLIST), false)
         f.observer.onVideoStopped(at(95, 100))
