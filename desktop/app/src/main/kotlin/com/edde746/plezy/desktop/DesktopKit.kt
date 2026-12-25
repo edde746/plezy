@@ -1,5 +1,6 @@
 package com.edde746.plezy.desktop
 
+import androidx.compose.ui.input.key.Key
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.presentation.player.MediaCommandHandler
@@ -72,20 +73,33 @@ private const val ARTWORK_TAG = "MediaControls"
 /**
  * The OS's media controls (SMTC on Windows, MPRIS on Linux) as the shared player's [MediaControlsHost]: each
  * [NowPlaying] shows as a [MediaState], and each command the OS sends goes to [onCommand] (a test launch's record), then
- * to the playback's handler.
+ * to the playback's handler. Where the OS sends the media keys to its controls even with the window in front
+ * ([getsMediaKeys]: Windows), the window leaves those keys to them while a playback shows ([leavesKey]): a press acting
+ * both ways toggled twice whenever the window's pause reached the controls before Windows chose Play or Pause.
  */
 internal class DesktopMediaControls(
     private val session: MediaSession,
+    private val getsMediaKeys: Boolean,
     private val onCommand: (MediaCommand) -> Unit = {},
 ) : MediaControlsHost, AutoCloseable {
-    override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) =
+    @Volatile private var showing = false
+
+    override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) {
+        showing = true
         session.show(nowPlaying.toMediaState()) { command ->
             val plezy = command.toPlezy()
             onCommand(plezy)
             commands.perform(plezy)
         }
+    }
 
-    override fun hide() = session.hide()
+    override fun hide() {
+        showing = false
+        session.hide()
+    }
+
+    /** Whether the window leaves [key] to the OS's controls, which get it too. */
+    fun leavesKey(key: Key): Boolean = getsMediaKeys && showing && key in MEDIA_KEYS
 
     override fun close() = session.close()
 }
@@ -115,6 +129,9 @@ internal fun NowPlaying.toMediaState() = MediaState(
     album = album,
     trackKey = item?.globalKey,
 )
+
+/** The keys SMTC gets as its buttons: play/pause, play, pause, stop, next and previous. */
+private val MEDIA_KEYS = setOf(Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaStop, Key.MediaNext, Key.MediaPrevious)
 
 private fun KitCommand.toPlezy(): MediaCommand = when (this) {
     KitCommand.Play -> MediaCommand.Play

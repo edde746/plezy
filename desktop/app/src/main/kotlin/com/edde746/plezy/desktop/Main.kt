@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -363,7 +364,7 @@ private class DesktopApp(
         isLinux -> LinuxMediaControls("com.edde746.plezy", "Plezy", artworkLoader(boot.graph.http), raise = window::raise, uiThread, desktopLog)
         else -> null
     }?.let { session ->
-        DesktopMediaControls(session) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
+        DesktopMediaControls(session, getsMediaKeys = isWindows) { command -> test?.event("mediaCommand", mapOf("command" to command.toString())) }
     }
 
     /**
@@ -672,8 +673,9 @@ private class DesktopApp(
         window.setContent {
             if (test != null) LaunchedEffect(test) { test.watchStartup() }
             val palette = framePalette(appearance(), platform.formFactor, isSystemInDarkTheme())
-            // The window's own keys, before anything takes them: a game controller's button Steam Input also typed acts once.
-            window.Frame(palette, Modifier.onPreviewKeyEvent { gamepad?.systemKey(it); false }) {
+            // The window's own keys, before anything takes them: a game controller's button Steam Input also typed acts once,
+            // and a media key the OS's controls also get is theirs.
+            window.Frame(palette, Modifier.onPreviewKeyEvent { gamepad?.systemKey(it); mediaControls?.leavesKey(it.key) == true }) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(
                     // The OS's text size over the desktop's.
