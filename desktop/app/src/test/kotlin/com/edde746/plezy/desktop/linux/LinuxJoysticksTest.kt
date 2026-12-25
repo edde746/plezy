@@ -2,8 +2,14 @@ package com.edde746.plezy.desktop.linux
 
 import com.edde746.plezy.desktop.GamepadEvents
 import com.edde746.plezy.input.GamepadButton
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class LinuxJoysticksTest {
     private class Recorder : GamepadEvents {
@@ -79,5 +85,31 @@ class LinuxJoysticksTest {
         assertEquals(emptyList(), recorder.events)
         pad.event(0x02, 7, 0)
         assertEquals(listOf("DPAD_UP up"), recorder.events)
+    }
+
+    @Test
+    fun aControllerThatCantBeReadYetIsReadOnceItCan() {
+        if (File.separatorChar != '/') return
+        val root = Files.createTempDirectory("plezy-joysticks")
+        val capabilities = Files.createDirectories(root.resolve("sys/js0/device/capabilities"))
+        Files.writeString(capabilities.resolve("key"), "7cdb000000000000 0 0 0 0\n")
+        val devices = Files.createDirectories(root.resolve("dev"))
+        // A press of A, then the device's end.
+        Files.write(devices.resolve("js0"), byteArrayOf(0, 0, 0, 0, 1, 0, 1, 0))
+        val pressed = CountDownLatch(1)
+        val events = object : GamepadEvents {
+            override fun button(button: GamepadButton, down: Boolean) = pressed.countDown()
+            override fun stick(x: Float, y: Float) = Unit
+            override fun disconnected() = Unit
+        }
+        val joysticks = LinuxJoysticks(events, devices, root.resolve("sys"))
+        joysticks.resume()
+        try {
+            assertFalse(pressed.await(500, TimeUnit.MILLISECONDS))
+            Files.writeString(capabilities.resolve("abs"), "3003f\n")
+            assertTrue(pressed.await(10, TimeUnit.SECONDS))
+        } finally {
+            joysticks.pause()
+        }
     }
 }
