@@ -1,0 +1,5 @@
+Plezy matches anime with their entries on MyAnimeList, AniList and Simkl by a database it downloads,
+https://github.com/edde746/anime-mappings.
+
+It contains information from anime-lists (https://github.com/Anime-Lists/anime-lists), by its maintainers and
+contributors, who state no licence for it.

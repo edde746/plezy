@@ -18,6 +18,7 @@ class CatalogLabelsTest {
         assertEquals("#3 in Fall 2025", CatalogRank(3, CatalogRankScope.POPULAR, allTime = false, year = 2025, season = CatalogSeasonName.FALL).label)
         assertEquals("#3 in Fall", CatalogRank(3, CatalogRankScope.POPULAR, allTime = false, season = CatalogSeasonName.FALL).label)
         assertEquals("#3 in 2025", CatalogRank(3, CatalogRankScope.POPULAR, allTime = false, year = 2025).label)
+        assertNull(CatalogRank(3, CatalogRankScope.RATED, allTime = false, year = 2025).label, "it would read like the popularity rank")
         assertNull(CatalogRank(3, CatalogRankScope.POPULAR, allTime = false).label, "a window without season or year says nothing")
     }
 

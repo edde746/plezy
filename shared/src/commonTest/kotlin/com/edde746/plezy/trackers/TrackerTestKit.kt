@@ -74,7 +74,7 @@ internal open class FakeTracker(
     val credentials: TrackerCredentials,
 ) : Rating {
     override val needsAnimeIds: Boolean get() = false
-    override val writeSpacing: Duration get() = if (service == TrackerService.TRAKT) 1.seconds else Tracker.DEFAULT_WRITE_SPACING
+    override var writeSpacing: Duration = if (service == TrackerService.TRAKT) 1.seconds else Tracker.DEFAULT_WRITE_SPACING
 
     /**
      * What the next calls throw, by operation prefix (`scrobble`, `watched`, `unwatched`, `reconcile`, `rating`, `rate`,

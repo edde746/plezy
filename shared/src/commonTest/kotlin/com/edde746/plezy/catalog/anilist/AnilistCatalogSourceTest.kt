@@ -14,6 +14,7 @@ import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSeasonName
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogSourceMaterial
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.FixedAnimeMappings
 import com.edde746.plezy.catalog.aotSeason1
 import com.edde746.plezy.catalog.aotSeason3
@@ -321,7 +322,7 @@ class AnilistCatalogSourceTest {
     }
 
     @Test
-    fun planningRowCachesTheViewerIdSkipsCustomListsAndDeduplicatesMedia() = runTest {
+    fun planningRowCachesTheViewerIdAndTakesEachTitleOfEveryListOnce() = runTest {
         val h = harness()
         h.respond = { request ->
             if ("Viewer { id }" in request.query) {
@@ -331,7 +332,7 @@ class AnilistCatalogSourceTest {
                 planningAnswer(
                     listOf(
                         false to listOf(media(16498, idMal = 16498), media(16498, idMal = 16498)),
-                        true to listOf(media(999, idMal = 999)),
+                        true to listOf(media(16498, idMal = 16498), media(999, idMal = 999)),
                     ),
                     hasNextChunk = true,
                 )
@@ -343,9 +344,9 @@ class AnilistCatalogSourceTest {
 
         assertEquals(1, h.requests.count { "Viewer { id }" in it.query })
         assertEquals("7", h.requests.last().variables["userId"]?.jsonPrimitive?.content)
-        assertEquals(listOf(16498), first.items.map { it.ids.anilist })
+        assertEquals(listOf(16498, 999), first.items.map { it.ids.anilist })
         assertTrue(first.hasMore)
-        assertEquals(1, second.items.size)
+        assertEquals(2, second.items.size)
     }
 
     @Test
@@ -462,6 +463,13 @@ class AnilistCatalogSourceTest {
     }
 
     @Test
+    fun resolveItemIdsPrefersTheSeriesOverASpecialFiledAsSeasonOne() = runTest {
+        val special = FribbRow(type = "ONA", anilist = 1, tvdb = 316842, tvdbSeason = 0, tmdbSeason = 1)
+        val h = harness(rows = listOf(special, FribbRow(type = "TV", anilist = 2, tvdb = 316842, tvdbSeason = 1, tmdbSeason = 1)))
+        assertEquals(2, h.source.resolveItemIds(MediaKind.SHOW, ExternalIds(tvdb = 316842))?.anilist)
+    }
+
+    @Test
     fun resolveItemIdsIsNullWhenTheMatchingRowLacksAnAniListId() = runTest {
         val h = harness(rows = listOf(FribbRow(mal = 1, tvdb = 2)))
         assertNull(h.source.resolveItemIds(MediaKind.SHOW, ExternalIds(tvdb = 2)))
@@ -560,6 +568,19 @@ class AnilistCatalogSourceTest {
         assertTrue("mediaListEntry" in h.requests[0].query)
         assertTrue("MediaListCollection" in h.requests[1].query)
         assertEquals(false, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)))
+    }
+
+    @Test
+    fun removeLeavesAnEntryWithProgressOrAScoreAlone() = runTest {
+        for (use in listOf("\"progress\":3", "\"repeat\":1", "\"score\":7.5")) {
+            val h = harness()
+            h.respond = listResponder(planned = listOf(16498), entry = """{"id":99,"status":"PLANNING",$use}""")
+            h.source.ensureWatchlistLoaded()
+
+            assertFailsWith<EntryInUseException>(use) { h.source.removeFromWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)) }
+
+            assertEquals(true, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)), use)
+        }
     }
 
     @Test

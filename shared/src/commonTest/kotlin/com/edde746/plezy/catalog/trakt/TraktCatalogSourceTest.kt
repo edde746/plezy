@@ -53,7 +53,7 @@ class TraktCatalogSourceTest {
             "title":"Severance","year":2022,"ids":{"trakt":2,"imdb":"tt11280740","tmdb":95396,"tvdb":371980},
             "status":"returning series","network":"Apple TV+","aired_episodes":19,"votes":7294,"rating":8.5,
             "comment_count":432,"tagline":"Your innie has a life of its own.","original_title":"Severance",
-            "first_aired":"2022-02-18T00:00:00.000Z","language":"en","languages":["en"],
+            "first_aired":"2022-02-18T02:00:00.000Z","language":"en","languages":["en"],
             "available_translations":["es","fr"],"country":"us",
             "airs":{"day":"Tuesday","time":"21:00","timezone":"America/New_York"},
             "images":{"logo":["walter-r2.trakt.tv/images/shows/logos/severance.webp"]}}},
@@ -108,8 +108,8 @@ class TraktCatalogSourceTest {
         assertEquals("America/New_York", show.broadcast?.timezone)
         assertEquals("Your innie has a life of its own.", show.tagline)
         assertEquals("Severance", show.originalTitle)
-        assertEquals(Instant.parse("2022-02-18T00:00:00Z"), show.releaseDate)
-        assertEquals(listOf("en", "es", "fr"), show.languages)
+        assertEquals(Instant.parse("2022-02-17T00:00:00Z"), show.releaseDate, "9 pm in New York, the 18th in UTC")
+        assertEquals(listOf("en"), show.languages, "a translated text is no language of the show")
         assertEquals("https://walter-r2.trakt.tv/images/shows/logos/severance.webp", show.logoUrl)
         assertEquals(listOf("US"), show.countries)
         assertNull(show.addedAt)

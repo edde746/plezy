@@ -18,7 +18,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 
@@ -443,6 +445,72 @@ class TrackerPlaybackTest {
         assertEquals(3.seconds.inWholeMilliseconds, testScheduler.currentTime - start)
         f.advance(2.hours)
         assertEquals(listOf("scrobble START 0"), f.calls(TRAKT), "the stop was cancelled, never answered")
+    }
+
+    @Test
+    fun aFileWithTwoEpisodesRecordsTheSecondBesideTheReportedOne() = runTest {
+        val f = fixture(TRAKT)
+        f.observer.onVideoStarted(episodeItem("tt5", 1, 1).copy(indexEnd = 2), f.backend, pct(0), playing = true, live = false)
+        f.drain()
+        f.stop(95)
+        f.drain()
+        assertTrue("watched tt5:1:2" in f.calls(TRAKT), "${f.calls(TRAKT)}")
+        assertTrue("watched tt5:1:1" !in f.calls(TRAKT), "the stop reports the first")
+    }
+
+    @Test
+    fun aWatchStillOnItsWayAtShutdownIsKeptForTheNextLaunch() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.moveTo(90)
+        f.tracker(TRAKT).latency = 1.hours
+
+        f.hub.shutdown()
+
+        assertEquals(1, f.queued().size)
+        assertTrue(f.queued().single().endsWith("watched=true attempts=0"))
+    }
+
+    @Test
+    fun aWatchTheStopRecordedIsNotKeptToBeWrittenAgain() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.moveTo(90)
+        f.advance(1.minutes)
+        // The stop lands, and what follows it still waits as the app gives up.
+        f.tracker(TRAKT).writeSpacing = 1.hours
+
+        f.hub.shutdown()
+
+        assertEquals("scrobble STOP 90", f.calls(TRAKT).last())
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aWatchOfALibraryTurnedOffMeanwhileIsNotKept() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.moveTo(90)
+        f.tracker(TRAKT).latency = 1.hours
+        val quitting = async { f.hub.shutdown() }
+        f.advance(1.seconds)
+        f.set(AppSettings.enableTraktWatchedSync, false)
+        quitting.await()
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun shutdownDoesNotWaitOutTheSpacingAfterTheLastWrite() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.advance(1.minutes)
+        f.moveTo(40)
+        val start = testScheduler.currentTime
+
+        f.hub.shutdown()
+
+        assertEquals(listOf("scrobble START 0", "scrobble STOP 40"), f.calls(TRAKT))
+        assertEquals(0, testScheduler.currentTime - start)
     }
 
     @Test

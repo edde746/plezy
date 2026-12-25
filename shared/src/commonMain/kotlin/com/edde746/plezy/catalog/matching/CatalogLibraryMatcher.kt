@@ -220,6 +220,9 @@ class CatalogLibraryMatcher(
                 result.cancelledServerIds.isEmpty() &&
                 result.unqueriedServerIds.isEmpty()
 
+        /** Whether [item] has an id the servers can be asked for a copy by. */
+        fun canLookUp(item: CatalogItem): Boolean = item.ids.toExternalIds().hasAny || plexGuidFor(item) != null
+
         /**
          * The exact `plex://` guid of a Plex Discover item, which its rating key already names: no request needed.
          * Other sources get null; a Plex rating key another source carries is no Discover guid.

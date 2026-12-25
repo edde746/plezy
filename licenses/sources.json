@@ -153,6 +153,42 @@
       }
     }
   },
+  "common/anime-offline-database": {
+    "notices": [
+      "anime-offline-database"
+    ],
+    "version": "the newest release's, by way of anime-mappings (downloaded, not shipped)",
+    "files": {
+      "NOTICE.txt": {
+        "local": true
+      },
+      "LICENSE": "https://raw.githubusercontent.com/manami-project/anime-offline-database/bd5c02d3b0468f6e13e63506e388522f2a4c0441/LICENSE",
+      "dbcl-10.txt": "https://opendatacommons.org/licenses/dbcl/dbcl-10.txt"
+    }
+  },
+  "common/fribb-anime-lists": {
+    "notices": [
+      "Fribb anime-lists"
+    ],
+    "version": "the newest, by way of anime-mappings (downloaded, not shipped)",
+    "files": {
+      "NOTICE.txt": {
+        "local": true
+      },
+      "LICENSE": "https://raw.githubusercontent.com/Fribb/anime-lists/4b8fc52709eee467b4c07f45be59303dce972f5d/LICENSE"
+    }
+  },
+  "common/anime-lists": {
+    "notices": [
+      "Anime-Lists"
+    ],
+    "version": "the newest, by way of anime-mappings (downloaded, not shipped)",
+    "files": {
+      "NOTICE.txt": {
+        "local": true
+      }
+    }
+  },
   "compose/compose-multiplatform": {
     "notices": [
       "Compose Multiplatform"

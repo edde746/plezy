@@ -311,6 +311,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     private fun describe(e: Exception): String {
         (e as? SeerrException)?.display?.let { return it }
         Log.w(TAG, e) { "Seerr connect failed" }
+        if (e is SeerrException.Api && e.message in MEDIA_SERVER_UNREACHABLE) return T.cast.errors.serverUnreachable(instance?.instanceLabel ?: T.seerr.title)
         if (e is SeerrException.Api) {
             return T.addServer.signInFailed(if (e.statusCode >= 500) T.errors.reasonServerError else T.errors.reasonRefused)
         }
@@ -370,6 +371,9 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     }
 
     private companion object {
+        /** What Seerr's sign-in answers when the media server behind it doesn't. */
+        val MEDIA_SERVER_UNREACHABLE = setOf("INVALID_URL", "CONNECTION_ERROR")
+
         const val TAG = "seerr"
 
         /** An address example, the same in every language. */

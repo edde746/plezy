@@ -166,13 +166,16 @@ class TrackerHub internal constructor(
     fun onNetworkRestored() = activeCoordinator()?.replayQueuedWrites()
 
     /**
-     * The app is shutting down: the open playback's stop goes out (waited for up to [SHUTDOWN_STOP_TIMEOUT]), then
-     * every coordinator's work still running is cancelled.
+     * The app is shutting down: the open playback's stop goes out (waited for up to [SHUTDOWN_STOP_TIMEOUT]; a watch
+     * still on its way then is queued for the next launch), then every coordinator's work still running is cancelled.
      */
     suspend fun shutdown() {
         val running = coordinators.values.toList()
         val stopped = withTimeoutOrNull(SHUTDOWN_STOP_TIMEOUT) { running.forEach { it.stopPlayback() } }
-        if (stopped == null) Log.w(TAG) { "tracker playback stop didn't complete within $SHUTDOWN_STOP_TIMEOUT" }
+        if (stopped == null) {
+            Log.w(TAG) { "tracker playback stop didn't complete within $SHUTDOWN_STOP_TIMEOUT" }
+            running.forEach { it.keepUnsent() }
+        }
         running.forEach { it.close() }
     }
 

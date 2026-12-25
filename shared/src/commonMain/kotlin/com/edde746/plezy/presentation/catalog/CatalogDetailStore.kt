@@ -611,11 +611,7 @@ class CatalogDetailStore internal constructor(
             val clock = broadcastClock(time, host.use24HourClock)
             chips += if (timezone.isNullOrEmpty()) T.explore.broadcast(day, clock) else T.explore.broadcastWithZone(day, clock, timezone)
         }
-        item.nextEpisode?.let { next ->
-            val duration = formatDurationTextual(next.timeUntil(clock.now()))
-            val episode = next.episode
-            chips += if (episode == null) T.explore.badge.nextAiringIn(duration) else T.explore.badge.nextEpisodeIn(episode.toString(), duration)
-        }
+        item.nextEpisode?.label(clock.now())?.let { chips += it }
         return chips
     }
 
@@ -644,6 +640,8 @@ class CatalogDetailStore internal constructor(
         val unchecked = uncheckedServerIds.size
         return when {
             matches == null || (matches.isEmpty() && resolving) -> CatalogLibrarySection.Checking
+            // No id a server could be asked by: nothing is known, and the servers aren't to blame.
+            matches.isEmpty() && !CatalogLibraryMatcher.canLookUp(item) -> CatalogLibrarySection.SaidByStatus
             matches.isEmpty() && unchecked == 0 -> if (available) CatalogLibrarySection.SaidByStatus else CatalogLibrarySection.NotInLibrary
             matches.isEmpty() -> CatalogLibrarySection.Unchecked(T.explore.libraryCheckFailed(unchecked))
             else -> CatalogLibrarySection.Copies(

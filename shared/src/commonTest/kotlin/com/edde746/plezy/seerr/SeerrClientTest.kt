@@ -8,6 +8,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -192,6 +193,15 @@ class SeerrClientTest {
             assertEquals(SeerrPermission.REQUEST, client.session.permissions)
             assertEquals("old-cookie", client.session.cookie)
         }
+    }
+
+    @Test
+    fun onlySeerrsAcceptedAnswerMeansNothingWasLeftToRequest() = runTest {
+        var status = 202
+        val client = seerrClient(MockServer(this) { json("""{"message":"No seasons available to request"}""", status) }, session())
+        assertFailsWith<SeerrException.NothingToRequest> { client.createRequest(quota) }
+        status = 200
+        assertFalse(assertFails { client.createRequest(quota) } is SeerrException.NothingToRequest)
     }
 
     @Test

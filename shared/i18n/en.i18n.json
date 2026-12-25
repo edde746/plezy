@@ -1449,6 +1449,7 @@
     "removedFromWatchlist": "Removed from watchlist",
     "watchlistUpdateFailed": "Couldn't update watchlist",
     "alreadyOnList": "Already on your list",
+    "entryInUse": "Not removed: the entry holds progress or a rating that would be deleted with it.",
     "watchlistNoMatch": "Couldn't match this item to a watchlist",
     "watchlistLookupFailed": "Couldn't check your watchlists. Check your connection and try again.",
     "notInLibrary": "Not in your library",
@@ -1485,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} seasons",
       "nextEpisodeIn": "Ep ${episode} in ${duration}",
       "nextAiringIn": "Next in ${duration}",
+      "nextAiringOn": "Next on ${date}",
       "episodesShort": {
         "one": "${n} ep",
         "other": "${n} eps"
@@ -2416,6 +2418,7 @@
     "requestFailed": "Request failed: ${error}",
     "requestsLoadFailed": "Couldn't load request options",
     "nothingToRequest": "Everything is already available or requested.",
+    "seriesUnknown": "Seerr can't tell which series this is. Request it on your Seerr website.",
     "statusAvailable": "Available",
     "statusPartiallyAvailable": "Partially available",
     "statusRequested": "Requested",

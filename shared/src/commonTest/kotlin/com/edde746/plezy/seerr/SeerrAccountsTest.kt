@@ -16,8 +16,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -300,6 +303,22 @@ class SeerrAccountsTest {
         assertEquals(cookieHeader("stored-cookie"), server.requests.last().cookie)
         // The unbound client is done: a late caller holding it can't send as the forgotten session.
         assertTrue(runCatching { client.getMe() }.exceptionOrNull() is IllegalStateException)
+    }
+
+    @Test
+    fun disconnectSignsOutThoughTheScreenThatAskedCloses() = runTest {
+        val secrets = storedStale()
+        val server = MockServer(this) { json(user(0)) }
+        val accounts = accounts(server, secrets)
+        accounts.onActiveProfileChanged(PROFILE)
+        advanceUntilIdle()
+
+        val screen = launch { accounts.disconnect() }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { accounts.session.first { it == null }; screen.cancel() }
+        screen.join()
+
+        assertNull(stored(secrets))
+        assertEquals("/api/v1/auth/logout", server.requests.last().path)
     }
 
     @Test

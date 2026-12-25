@@ -123,6 +123,18 @@ class TrackerManualMarksTest {
     }
 
     @Test
+    fun aFileWithTwoEpisodesMarksBothInHistory() = runTest {
+        val f = fixture(SIMKL)
+        val double = episodeItem(show, 1, 1).copy(indexEnd = 2)
+        f.mark(double)
+        assertEquals(listOf("watched $show:1:1", "watched $show:1:2"), f.calls(SIMKL))
+
+        f.descendants("season-1" to listOf(double, bareEpisode(3)))
+        f.mark(season)
+        assertEquals("watched $show:1:1, $show:1:2, $show:1:3", f.calls(SIMKL).last())
+    }
+
+    @Test
     fun aLongShowGoesToHistoryInCappedBatchesNeverOneRequestPerEpisode() = runTest {
         val f = fixture(SIMKL)
         val episodes = (1..TrackerCoordinator.HISTORY_BATCH * 2 + 5).map { episodeItem(show, (it - 1) / 25 + 1, it) }
