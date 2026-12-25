@@ -10,6 +10,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -40,6 +43,27 @@ class ShelfRowFrontTest {
         cards = listOf("New") + cards
         waitForIdle()
         assertEquals(0 to 0, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)
+    }
+
+    /** Continue Watching reloads while the remote is on See all, the card focus came from gone from it. */
+    @Test
+    fun `focus on the end element of a row stays there as a card leaves`() = runComposeUiTest {
+        cards = listOf("One", "Two")
+        setContent {
+            PlezyTheme {
+                ShelfRow(
+                    "Shelf", cards, key = { it }, modifier = Modifier.width(600.dp), state = state,
+                    end = { PlezyButton("See all", {}) },
+                ) { _, card -> PlezyButton(card, {}) }
+            }
+        }
+        onNodeWithText("Two").requestFocus()
+        onNodeWithText("See all").requestFocus()
+        waitForIdle()
+
+        cards = listOf("One")
+        waitForIdle()
+        onNodeWithText("See all").assertIsFocused()
     }
 
     @Test
