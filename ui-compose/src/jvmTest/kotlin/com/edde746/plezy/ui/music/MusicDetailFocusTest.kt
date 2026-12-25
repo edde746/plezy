@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -90,11 +92,17 @@ class MusicDetailFocusTest {
      * album card further down that lies more to the left.
      */
     @Test
-    fun leftFromAnArtistsPlayGoesToTheNavigationColumn() = runComposeUiTest {
+    fun leftFromAnArtistsPlayGoesToTheNavigationColumn() = towardTheColumn(LayoutDirection.Ltr)
+
+    /** Right to left, the column on the right: Right from Play goes into it, Left to Shuffle. */
+    @Test
+    fun inARightToLeftLayoutRightFromAnArtistsPlayGoesToTheNavigationColumn() = towardTheColumn(LayoutDirection.Rtl)
+
+    private fun towardTheColumn(direction: LayoutDirection) = runComposeUiTest {
         val artist = screens.artist(Route.MusicArtist(SERVER, "artist"))
         setContent {
             val owner = remember { backOwner() }
-            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner) {
+            CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides owner, LocalLayoutDirection provides direction) {
                 PlezyTheme {
                     Box(Modifier.size(960.dp, 540.dp)) {
                         AdaptiveLayout(FormFactor.TV, Modifier.arrowKeyFocus()) {
@@ -114,8 +122,14 @@ class MusicDetailFocusTest {
             }
         }
         waitForIdle()
+        val toColumn = if (direction == LayoutDirection.Ltr) Key.DirectionLeft else Key.DirectionRight
+        val toShuffle = if (direction == LayoutDirection.Ltr) Key.DirectionRight else Key.DirectionLeft
         onNode(play).assertIsFocused()
-        key(Key.DirectionLeft)
+        key(toShuffle)
+        onNode((hasText(T.common.shuffle) or hasContentDescription(T.common.shuffle)) and hasClickAction()).assertIsFocused()
+        key(toColumn)
+        onNode(play).assertIsFocused()
+        key(toColumn)
         val libraries = TopLevelDestination.LIBRARIES.label
         onNode(isFocused() and (hasText(libraries) or hasContentDescription(libraries))).assertExists()
     }
