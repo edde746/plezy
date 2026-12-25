@@ -1770,11 +1770,11 @@ class DownloadManagerService internal constructor(
     private suspend fun downloadArtwork(globalKey: String, item: MediaItem, client: MediaBackend, isRepair: Boolean): Boolean {
         val serverId = item.serverId ?: return false
         return try {
-            if (!isRepair) emitProgress(globalKey, DOWNLOADING, 0, currentFile = "artwork")
+            if (!isRepair) emitProgress(globalKey, DOWNLOADING, 100, currentFile = "artwork")
             val settled = artwork.ensureArtworkSpecs(ServerId(serverId), client.resolveDownloadArtwork(item))
             val thumb = item.thumbPath?.let(::artworkStorageKey)
             database.updateArtworkPaths(globalKey, thumb)
-            emit(DownloadProgress(globalKey, if (isRepair) COMPLETED else DOWNLOADING, if (isRepair) 100 else 0, currentFile = "artwork", thumbPath = thumb))
+            emit(DownloadProgress(globalKey, if (isRepair) COMPLETED else DOWNLOADING, 100, currentFile = "artwork", thumbPath = thumb))
             settled
         } catch (e: CancellationException) {
             throw e
@@ -1864,7 +1864,7 @@ class DownloadManagerService internal constructor(
         isRepair: Boolean,
         partPaths: List<String?>,
     ): Boolean {
-        if (!isRepair) emitProgress(globalKey, DOWNLOADING, 0, currentFile = "subtitles")
+        if (!isRepair) emitProgress(globalKey, DOWNLOADING, 100, currentFile = "subtitles")
         var allSettled = true
         for (partIndex in 0 until minOf(partPaths.size, subtitlesPerPart.size)) {
             val videoFilePath = partPaths[partIndex] ?: continue
