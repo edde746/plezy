@@ -269,6 +269,20 @@ class TrackerWriteQueueTest {
     }
 
     @Test
+    fun aQueuedUnwatchReachesASeriesTrackerWithItsTime() = runTest {
+        val f = fixture(MYANIMELIST)
+        val reset = TrackerWriteRequest(
+            "mal|series|21",
+            TrackedItem(context(TrackerMediaKind.EPISODE, anime = AnimeIds(mal = 21), season = 1, episode = 4), null),
+            false,
+            null,
+        )
+        f.queue(MYANIMELIST, reset, at = 1_234)
+        f.replay()
+        assertEquals(listOf("unwatched 21 at=1234"), f.calls(MYANIMELIST))
+    }
+
+    @Test
     fun aCoalescedSecondReplayDoesNotAskADeferredServiceAgain() = runTest {
         val f = fixture(TRAKT)
         f.queue(TRAKT, episodeWrite(TRAKT, 1), episodeWrite(TRAKT, 2, watched = false))

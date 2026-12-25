@@ -538,14 +538,16 @@ class TrackerCoordinator internal constructor(
     /**
      * [items] to [tracker]: several only to a history tracker, which takes them in one request. Returns the items the
      * service answered it doesn't know. Unwatching takes a series counter back to zero: Plezy only unwatches whole
-     * seasons and shows on one ([TrackerContext.animeEpisode] 1, whichever episode the item names).
+     * seasons and shows on one ([TrackerContext.animeEpisode] 1, whichever episode the item names). An item's
+     * [HistoryItem.watchedAt] is when the user made the mark, for a replayed unwatch too.
      */
     private suspend fun write(tracker: Tracker, items: List<HistoryItem>, watched: Boolean): List<HistoryItem> {
+        if (tracker is EpisodeHistory) return tracker.writeHistory(items, watched)
+        val item = items.single()
         when {
-            tracker is EpisodeHistory -> return tracker.writeHistory(items, watched)
-            watched -> tracker.markWatched(items.single().context, items.single().watchedAt)
-            tracker is SeriesProgress -> tracker.markUnwatched(items.single().context.copy(animeEpisode = 1))
-            else -> tracker.markUnwatched(items.single().context)
+            watched -> tracker.markWatched(item.context, item.watchedAt)
+            tracker is SeriesProgress -> tracker.markUnwatched(item.context.copy(animeEpisode = 1), item.watchedAt)
+            else -> tracker.markUnwatched(item.context, item.watchedAt)
         }
         return emptyList()
     }
@@ -654,7 +656,7 @@ class TrackerCoordinator internal constructor(
         val replaying = allowed.filter { queue.isQueued(it.id) }
         if (replaying.isEmpty()) return SendResult.NOT_SENT
         val rejected = try {
-            write(tracker, replaying.map { HistoryItem(it.item.context, if (watched) Instant.fromEpochMilliseconds(it.watchedAt) else null) }, watched)
+            write(tracker, replaying.map { HistoryItem(it.item.context, Instant.fromEpochMilliseconds(it.watchedAt)) }, watched)
                 .mapTo(HashSet()) { it.context }
         } catch (e: CancellationException) {
             throw e
