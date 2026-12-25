@@ -1339,8 +1339,8 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
                 if (row.folder) {
                     Icon(PlezyIcons.Folder, contentDescription = null, Modifier.size(24.dp))
                     Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    // Play and Shuffle's room: they lie over it.
-                    if (playable) Spacer(Modifier.width(FolderButton * 2 + 12.dp))
+                    // Play and Shuffle's room, as wide and tall as they are: they lie over it.
+                    if (playable) Spacer(Modifier.size(FolderButton * 2 + 12.dp, FolderButton))
                 } else {
                     val thumb = if (row.wide) Modifier.size(128.dp, 72.dp) else Modifier.size(48.dp, 72.dp)
                     RemoteImage(

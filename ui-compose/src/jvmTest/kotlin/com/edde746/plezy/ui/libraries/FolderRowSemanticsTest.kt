@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -72,6 +73,8 @@ class FolderRowSemanticsTest {
         waitForIdle()
         val row = onNode(hasText("Holiday 2026") and hasClickAction())
         row.requestFocus().assertIsFocused()
+        // As tall as Play and Shuffle with the row's padding, as when they sat inside it.
+        row.assertHeightIsAtLeast(48.dp)
         val shuffle = onNode(hasContentDescription(T.common.shuffle) and hasClickAction()).fetchSemanticsNode().boundsInRoot
         // Past Shuffle, inside the row's end: the row's fill while the row has focus.
         val endX = (shuffle.right + with(density) { 4.dp.toPx() }).roundToInt()
