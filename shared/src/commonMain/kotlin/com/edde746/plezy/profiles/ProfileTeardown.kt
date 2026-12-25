@@ -242,7 +242,8 @@ class ProfileTeardown(
 
     /** Signs [connection], a removed Jellyfin/Emby row, out at its server ([JellyfinAuthService.logout]). */
     private fun revoke(connection: StoredConnection) {
-        val mediaBrowser = connection.mediaBrowser() ?: return
+        // A token the secret store couldn't read has nothing to sign out.
+        val mediaBrowser = connection.mediaBrowser()?.takeIf { it.accessToken.isNotEmpty() } ?: return
         scope.launch { jellyfinAuth(mediaBrowser.dialect).logout(mediaBrowser) }
     }
 

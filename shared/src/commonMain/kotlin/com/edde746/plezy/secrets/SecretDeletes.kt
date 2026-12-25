@@ -3,7 +3,6 @@ package com.edde746.plezy.secrets
 import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.log.Log
-import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -19,32 +18,32 @@ import kotlinx.io.readString
  * after it, reads as gone while listed ([isListed]), and the next start deletes it again ([retry]). A delete the store
  * refuses is logged, never thrown: what the user removed is gone for the app all the same.
  *
- * A data reset whose deletes the store refused leaves no database to list them in: a secret no row names, created
- * before the reset ([resetMarker], the reset's mark), is gone for the app as well ([predatesReset]).
+ * A data reset whose deletes the store refused leaves no database to list them in: a secret no row names is then kept
+ * under a key of the reset's generation ([generation], from the reset's mark [resetMarker]), so one from before the
+ * reset is never read again.
  */
 class SecretDeletes(
     private val secrets: SecretStore,
     private val settings: DeviceSettingsRepository,
     private val resetMarker: Path? = null,
 ) {
-    /** Whether a secret created at [epochSeconds] was there before the app's data was last reset. */
-    suspend fun predatesReset(epochSeconds: Long): Boolean {
-        if (!secrets.lockable || resetMarker == null) return false
-        val resetAt = withContext(Dispatchers.IO) {
+    /**
+     * The generation of the app's data where the store can refuse deletes: the last reset's mark, as letters and digits;
+     * null without a reset (or where the store can't refuse), and keys stay as they were.
+     */
+    suspend fun generation(): String? {
+        if (!secrets.lockable || resetMarker == null) return null
+        return withContext(Dispatchers.IO) {
             if (!SystemFileSystem.exists(resetMarker)) return@withContext null
-            try {
-                Instant.parse(SystemFileSystem.source(resetMarker).buffered().use { it.readString() }.trim())
-            } catch (e: Exception) {
-                Log.w(TAG, e) { "the reset's mark doesn't read" }
-                null
-            }
-        } ?: return false
-        return epochSeconds < resetAt.epochSeconds
+            SystemFileSystem.source(resetMarker).buffered().use { it.readString() }.filter { it.isLetterOrDigit() }.ifEmpty { null }
+        }
     }
 
+    /** Deletes [key]; a store that can't refuse for a while deletes it as ever, its failure thrown. */
     suspend fun delete(key: String) {
-        if (secrets.lockable) settings.update(DeviceSetting.SecretsToDelete) { if (key in it) it else it + key }
-        if (attempt(key) && secrets.lockable) settings.update(DeviceSetting.SecretsToDelete) { it - key }
+        if (!secrets.lockable) return secrets.delete(key)
+        settings.update(DeviceSetting.SecretsToDelete) { if (key in it) it else it + key }
+        if (attempt(key)) settings.update(DeviceSetting.SecretsToDelete) { it - key }
     }
 
     /** Whether [key] was deleted for the app but may still be in the store. */

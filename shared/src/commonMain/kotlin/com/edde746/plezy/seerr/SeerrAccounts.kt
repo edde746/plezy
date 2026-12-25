@@ -62,7 +62,7 @@ class SeerrAccounts(
         if (deletes != null) {
             scope.launch(serial) {
                 try {
-                    deletes.retry()
+                    store.retryDeletes()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

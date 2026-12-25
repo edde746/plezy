@@ -10,6 +10,7 @@ import com.edde746.plezy.secrets.SecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.io.IOException
 import kotlinx.io.buffered
 import kotlinx.io.writeString
@@ -52,8 +53,12 @@ internal class DataReset(
         markEarlierReleaseHandled()
         try {
             secrets.deleteAll("")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Nothing names them any more: a secret no row names is ignored ([com.edde746.plezy.secrets.SecretDeletes]).
+            if (!secrets.lockable) throw e
+            // Nothing names them any more, and the next data's secrets go under keys of their own
+            // ([com.edde746.plezy.secrets.SecretDeletes.generation]).
             Log.w(TAG, e) { "the secrets weren't deleted with the data" }
         }
         database.purgeable()?.store?.let { store -> (RecoveryKeys.ALL + RecoveryKeys.INSTALL).forEach(store::remove) }

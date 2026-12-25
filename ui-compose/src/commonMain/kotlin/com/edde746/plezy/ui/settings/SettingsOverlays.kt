@@ -357,6 +357,6 @@ internal fun Hsv.color(): Color = Color(toArgb())
 /** A colour as it is typed: hexadecimal digits, 6 at most. */
 private object HexInput : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
-        if (asCharSequence().length > 6 || asCharSequence().any { it.digitToIntOrNull(16) == null }) revertAllChanges()
+        if (asCharSequence().length > 6 || asCharSequence().any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) revertAllChanges()
     }
 }

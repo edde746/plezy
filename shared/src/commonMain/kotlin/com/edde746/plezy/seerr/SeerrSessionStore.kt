@@ -23,8 +23,9 @@ internal const val SEERR_SESSION_SECRET_PREFIX = "seerr_session."
 class SeerrSessionStore(private val secrets: SecretStore, private val deletes: SecretDeletes? = null) {
     suspend fun load(profileId: String): SeerrSession? {
         lock.withLock {
-            if (deletes?.isListed(key(profileId)) == true) return null
-            val bytes = secrets.get(key(profileId)) ?: return null
+            val key = key(profileUserScope(profileId))
+            if (deletes?.isListed(key) == true) return null
+            val bytes = secrets.get(key) ?: return null
             val session = try {
                 SeerrSession.decode(bytes.decodeToString())
             } catch (e: IllegalArgumentException) {
@@ -32,8 +33,6 @@ class SeerrSessionStore(private val secrets: SecretStore, private val deletes: S
                 Log.w(TAG) { "stored Seerr session unreadable: ${e::class.simpleName}" }
                 return null
             }
-            // A reset's deletes the store refused: the session is of the data before it.
-            if (deletes?.predatesReset(session.createdAt) == true) return null
             registerSecrets(session)
             return session
         }
@@ -41,14 +40,22 @@ class SeerrSessionStore(private val secrets: SecretStore, private val deletes: S
 
     suspend fun save(profileId: String, session: SeerrSession) = lock.withLock {
         registerSecrets(session)
-        secrets.put(key(profileId), session.encode().encodeToByteArray())
-        deletes?.kept(key(profileId))
+        val key = key(profileUserScope(profileId))
+        secrets.put(key, session.encode().encodeToByteArray())
+        deletes?.kept(key)
     }
 
-    suspend fun clear(profileId: String) = lock.withLock { delete(key(profileId)) }
+    suspend fun clear(profileId: String) = lock.withLock { delete(key(profileUserScope(profileId))) }
 
     /** Clears the session of the profile scope [scope] ([profileUserScope]) itself. */
-    suspend fun clearScope(scope: String) = lock.withLock { delete(SEERR_SESSION_SECRET_PREFIX + scope) }
+    suspend fun clearScope(scope: String) = lock.withLock { delete(key(scope)) }
+
+    /** Deletes the sessions an earlier start removed while the store refused to, in order with every other call. */
+    suspend fun retryDeletes() = lock.withLock { deletes?.retry() }
+
+    /** The key of [scope]'s session: under the data's generation after a reset the store refused ([SecretDeletes.generation]). */
+    private suspend fun key(scope: String): String =
+        deletes?.generation()?.let { "$SEERR_SESSION_SECRET_PREFIX$it.$scope" } ?: (SEERR_SESSION_SECRET_PREFIX + scope)
 
     private suspend fun delete(key: String) {
         if (deletes != null) deletes.delete(key) else secrets.delete(key)
@@ -64,7 +71,5 @@ class SeerrSessionStore(private val secrets: SecretStore, private val deletes: S
 
         /** Process-wide: every store instance's operations queue on it, in call order. */
         val lock = Mutex()
-
-        fun key(profileId: String): String = SEERR_SESSION_SECRET_PREFIX + profileUserScope(profileId)
     }
 }

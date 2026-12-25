@@ -427,6 +427,6 @@ internal fun PlexMatchScreen(app: AppSession, route: Route.PlexMatch) {
 /** A year as it is typed: digits, 4 at most. */
 private object YearInput : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
-        if (!asCharSequence().all(Char::isDigit) || length > 4) revertAllChanges()
+        if (length > 4 || !asCharSequence().all { it in '0'..'9' }) revertAllChanges()
     }
 }
