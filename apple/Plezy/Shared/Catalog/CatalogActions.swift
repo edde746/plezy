@@ -26,9 +26,14 @@ final class AppleCatalogHost: CatalogDetailHost, @unchecked Sendable {
     /// The system's 12/24-hour clock, as the detail is built.
     var use24HourClock: Bool { LiveTvClock.uses24Hour }
 
+    #if os(tvOS)
+    /// Asked of the system once: a page's cards each ask for it, and each `canOpenURL` waits on another process.
+    @MainActor private static let hasYouTubeApp = UIApplication.shared.canOpenURL(URL(string: "youtube://")!)
+    #endif
+
     func __youTubeAppInstalled() async throws -> KotlinBoolean {
         #if os(tvOS)
-        let installed = await MainActor.run { UIApplication.shared.canOpenURL(URL(string: "youtube://")!) }
+        let installed = await MainActor.run { Self.hasYouTubeApp }
         return KotlinBoolean(bool: installed)
         #else
         return KotlinBoolean(bool: false)
