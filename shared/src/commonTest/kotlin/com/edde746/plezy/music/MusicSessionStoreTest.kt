@@ -2,6 +2,9 @@ package com.edde746.plezy.music
 
 import com.edde746.plezy.data.music.MusicSession
 import com.edde746.plezy.data.testData
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -56,6 +59,20 @@ class MusicSessionStoreTest {
         // The tracks stay playable after the round trip.
         assertEquals("srv", loaded.queue.items.first().serverId)
         assertEquals(180_000L, loaded.queue.items.first().durationMs)
+    }
+
+    @Test
+    fun `a cursor moved while the queue is still being saved is kept`() = runTest {
+        val store = MusicSessionStore(data.musicSessions, "p1", encoding = StandardTestDispatcher(testScheduler))
+        val save = launch(start = CoroutineStart.UNDISPATCHED) { store.save(MusicSessionSnapshot(state(listOf(track("a"), track("b"))), null, Duration.ZERO)) }
+        val move = launch(start = CoroutineStart.UNDISPATCHED) { store.updateProgress(cursor = 1, position = 30.seconds) }
+        assertFalse(save.isCompleted, "the caller's thread encodes nothing")
+        save.join()
+        move.join()
+
+        val loaded = assertNotNull(store().load())
+        assertEquals(1, loaded.queue.cursor)
+        assertEquals(30.seconds, loaded.position)
     }
 
     @Test

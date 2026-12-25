@@ -7,6 +7,9 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.fromJson
 import com.edde746.plezy.model.toJson
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -17,6 +20,8 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -28,28 +33,36 @@ data class MusicSessionSnapshot(val queue: MusicQueueState, val playContext: Mus
 /**
  * The profile's last music session over [MusicSessionRepository]. [save] rewrites the whole row (queue JSON included)
  * and runs on queue-shape and mode changes only; [updateProgress] is the cheap cursor and playhead write for track
- * changes, pauses and the throttled position tick. A malformed row is discarded whole: a restore never makes a
- * half-valid session.
+ * changes, pauses and the throttled position tick. Writes land in the order they were asked for. A malformed row is
+ * discarded whole: a restore never makes a half-valid session.
+ *
+ * @param encoding where the queue becomes JSON: a long one takes a phone longer than a frame.
  */
 class MusicSessionStore(
     private val repository: MusicSessionRepository,
     private val profileId: String,
     private val clock: Clock = Clock.System,
+    private val encoding: CoroutineContext = EmptyCoroutineContext,
 ) {
+    private val writes = Mutex()
+
     // The last saved snapshot (unwindowed) and where its persisted window starts in playback order: an oversized
     // queue persists a window-relative cursor, so updateProgress maps the live cursor through them.
     private var lastSaved: MusicSessionSnapshot? = null
     private var windowStart = 0
 
-    suspend fun save(snapshot: MusicSessionSnapshot) {
+    suspend fun save(snapshot: MusicSessionSnapshot) = writes.withLock { write(snapshot) }
+
+    private suspend fun write(snapshot: MusicSessionSnapshot) {
         val start = windowStartFor(snapshot.queue)
         lastSaved = snapshot
         windowStart = start
         val queue = windowed(snapshot.queue, start)
+        val queueJson = withContext(encoding) { JsonArray(queue.items.map { it.toJson() }).toString() }
         repository.save(
             MusicSession(
                 profileId = profileId,
-                queueJson = JsonArray(queue.items.map { it.toJson() }).toString(),
+                queueJson = queueJson,
                 orderJson = JsonArray(queue.order.map { JsonPrimitive(it) }).toString(),
                 cursor = queue.cursor,
                 shuffled = queue.shuffled,
@@ -63,14 +76,14 @@ class MusicSessionStore(
     }
 
     /** Moves the stored cursor and playhead; re-windows an oversized queue when the cursor left its window. */
-    suspend fun updateProgress(cursor: Int, position: Duration) {
+    suspend fun updateProgress(cursor: Int, position: Duration): Unit = writes.withLock {
         var persistedCursor = cursor
         val saved = lastSaved
         if (saved != null && saved.queue.items.size > MAX_PERSISTED_TRACKS) {
             val windowed = cursor - windowStart
             if (windowed !in 0 until MAX_PERSISTED_TRACKS) {
                 // Only the cursor moved since the last save: shape changes save in full.
-                save(MusicSessionSnapshot(saved.queue.copy(cursor = cursor), saved.playContext, position))
+                write(MusicSessionSnapshot(saved.queue.copy(cursor = cursor), saved.playContext, position))
                 return
             }
             persistedCursor = windowed
@@ -103,7 +116,7 @@ class MusicSessionStore(
         }
     }
 
-    suspend fun clear() {
+    suspend fun clear() = writes.withLock {
         lastSaved = null
         windowStart = 0
         repository.deleteForProfile(profileId)

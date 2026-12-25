@@ -1628,7 +1628,7 @@ class AppSession(
         scope.launch {
             profiles.hydrated.first { it }
             profiles.activeId.collect { profileId ->
-                music.switchProfile(profileId?.let { MusicSessionStore(graph.data.musicSessions, it) })
+                music.switchProfile(profileId?.let { MusicSessionStore(graph.data.musicSessions, it, encoding = graph.requestDispatcher) })
             }
         }
     }

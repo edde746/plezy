@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.music
 
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.DebouncedSeekAccumulator
 import com.edde746.plezy.model.Lyrics
@@ -137,6 +138,11 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
 
     /** The current track: the overflow opens its item menu, the sleep timer last. */
     val item: MediaItem? get() = currentTrack
+
+    /** What [NowPlayingUiState.queue]'s rows were built from: a long queue's take a phone longer than a frame. */
+    private var rowTracks: List<MediaItem>? = null
+    private var rowCurrent = -1
+    private var rowServers: Map<String?, MediaBackend?> = emptyMap()
 
     private var livePosition = Duration.ZERO
     private var closed = false
@@ -320,10 +326,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
             canGoPrevious = music.canGoPrevious,
             canGoNext = music.canGoNext,
             queue = QueueUi(
-                rows = trackRows(music.queue, showArtist = true, showTrackNumber = false, dimmedBefore = music.currentIndex).mapIndexed { index, row ->
-                    val item = music.queue[index]
-                    row.copy(artwork = screens.backend(item.serverId).squareArtwork(item))
-                },
+                rows = queueRows(music.queue, music.currentIndex),
                 currentIndex = music.currentIndex,
                 count = T.music.trackCount(music.queue.size),
                 shuffled = music.shuffled,
@@ -333,6 +336,21 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
         )
         publishProgress()
         loadLyrics()
+    }
+
+    /** The rows of [tracks], those shown already while the queue, the place in it and its servers' clients stay. */
+    private fun queueRows(tracks: List<MediaItem>, current: Int): List<TrackRowUi> {
+        if (current == rowCurrent && tracks == rowTracks && rowServers.all { (id, backend) -> screens.backend(id) === backend }) {
+            return mutableState.value.queue.rows
+        }
+        val servers = HashMap<String?, MediaBackend?>()
+        for (track in tracks) if (track.serverId !in servers) servers[track.serverId] = screens.backend(track.serverId)
+        rowTracks = tracks
+        rowCurrent = current
+        rowServers = servers
+        return trackRows(tracks, showArtist = true, showTrackNumber = false, dimmedBefore = current).mapIndexed { index, row ->
+            row.copy(artwork = servers[tracks[index].serverId].squareArtwork(tracks[index]))
+        }
     }
 
     /** Loads the current track's lyrics while the pane shows, once per track for the screen's life unless that failed. */
