@@ -21,6 +21,7 @@ import com.edde746.plezy.plex.flexInt
 import com.edde746.plezy.plex.parsePlexSwitchAuthToken
 import com.edde746.plezy.plex.stringOrNull
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -247,6 +248,20 @@ class PlexAuthService(
         throwIfHttpError(response)
         return parsePlexSwitchAuthToken(response.data as? JsonObject ?: throw IllegalArgumentException("Plex /switch response is not an object"))
             .also(LogRedaction::registerToken)
+    }
+
+    /**
+     * `DELETE /users/signout`: plex.tv revokes [authToken] and takes the device off the account's list. Best effort, for
+     * an account being removed: a failure is only logged.
+     */
+    suspend fun signOut(authToken: String) {
+        try {
+            throwIfHttpError(client.delete("$PLEX_API/users/signout", headers = commonHeaders(authToken), timeout = MediaServerTimeouts.PLEX_TV_RECEIVE))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, e) { "sign-out failed (best effort)" }
+        }
     }
 
     private companion object {

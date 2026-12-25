@@ -7,6 +7,7 @@ import com.edde746.plezy.data.settings.DeviceSetting
 import com.edde746.plezy.jellyfin.JellyfinAuthService
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaBrowserDialect
+import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ServerSettings
 import kotlinx.coroutines.CoroutineScope
@@ -39,14 +40,15 @@ sealed interface PostRemovalOutcome {
 /**
  * Removing profiles, their connections and accounts from the device's data, and everything they leave behind:
  * bindings, connections no profile uses any more, per-profile settings and rows, library preferences of servers the
- * profile no longer reaches. A Jellyfin/Emby connection it removes is signed out at its server on [scope] (best effort),
- * so the server revokes its token. Downloads and integrations aren't touched here: the user's removals go through
+ * profile no longer reaches. A Jellyfin/Emby connection it removes is signed out at its server and a Plex account at
+ * plex.tv, on [scope] (best effort), so its token is revoked. Downloads and integrations aren't touched here: the user's removals go through
  * [ProfileRemoval], which releases the downloads first.
  */
 class ProfileTeardown(
     private val localData: LocalData,
     private val connections: ConnectionStore,
     private val profileConnections: ProfileConnectionRegistry,
+    private val plexAuth: suspend () -> PlexAuthService,
     private val jellyfinAuth: suspend (MediaBrowserDialect) -> JellyfinAuthService,
     private val scope: CoroutineScope,
 ) {
@@ -154,6 +156,7 @@ class ProfileTeardown(
         val removal = planned ?: planPlexAccountRemoval(account.id)
         for (row in profileConnections.listForConnection(account.id)) removeProfileConnection(row.profileId, account)
         connections.remove(account.id)
+        revoke(listOf(account), plexAuth())
         identity.clearPlexHomeUsers(account.id)
         for (profileId in removal.removedVirtualProfileIds) {
             removeAllProfileConnections(profileId)
@@ -165,20 +168,22 @@ class ProfileTeardown(
 
     /**
      * Logs out of everything: the client identifier and library preferences, download owners (the downloads stay for
-     * the next profile), every binding, profile, connection (a Jellyfin/Emby one signed out at its server), cached Home
+     * the next profile), every binding, profile, connection (signed out at its server or plex.tv), cached Home
      * user list, the active profile, recency, every profile's settings, queued watch actions, music sessions, the external
      * player launch awaiting its result, sync rules, download collections, every server's remembered endpoint, the earlier releases'
      * server order and the cached server answers that aren't pinned for downloads. The device's other settings stay.
      */
     suspend fun logOutAll() {
-        val mediaBrowser = connections.list().filter { it.kind.usesMediaBrowserApi }
+        val removed = connections.list()
+        // Before the client identifier it signs out as goes.
+        val plex = plexAuth()
         identity.clearClientIdentifier()
         localData.libraryPrefs.clearAll()
         localData.downloadLibrary.detachDownloadsForLogout()
         profileConnections.clear()
         localData.profiles.clear()
         connections.clear()
-        mediaBrowser.forEach(::revoke)
+        revoke(removed, plex)
         identity.clearAllPlexHomeUsers()
         identity.clearActiveProfileId()
         identity.clearAllProfileLastUsed()
@@ -235,14 +240,22 @@ class ProfileTeardown(
 
     private suspend fun removeMediaBrowserConnection(connection: StoredConnection) {
         connections.remove(connection.id)
-        revoke(connection)
+        revokeMediaBrowser(connection)
         for (serverId in connection.serverIds()) {
             if (!isServerReferenced(serverId)) localData.libraryPrefs.clearForServerEverywhere(serverId)
         }
     }
 
+    /** Signs [removed] rows out: a Plex account at plex.tv, by [plex] ([PlexAuthService.signOut]), any other at its server. */
+    private fun revoke(removed: List<StoredConnection>, plex: PlexAuthService) {
+        for (connection in removed) {
+            val account = connection.plexAccount()
+            if (account != null) scope.launch { plex.signOut(account.accountToken) } else revokeMediaBrowser(connection)
+        }
+    }
+
     /** Signs [connection], a removed Jellyfin/Emby row, out at its server ([JellyfinAuthService.logout]). */
-    private fun revoke(connection: StoredConnection) {
+    private fun revokeMediaBrowser(connection: StoredConnection) {
         val mediaBrowser = connection.mediaBrowser() ?: return
         scope.launch { jellyfinAuth(mediaBrowser.dialect).logout(mediaBrowser) }
     }
