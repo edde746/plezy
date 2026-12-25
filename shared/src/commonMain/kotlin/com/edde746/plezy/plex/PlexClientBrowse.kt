@@ -307,7 +307,7 @@ internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, 
 /** Only a timeout or connection failure may answer from the cache: a status or a bad payload must surface. */
 private fun shouldFallbackItemLookup(error: Throwable) = error is MediaServerHttpException && error.isTransient
 
-private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean): ItemWithOnDeck {
+private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean, cached: Boolean): ItemWithOnDeck {
     val endpoint = plexMetadataPath(ratingKey)
     val query = if (includeOnDeck) DETAIL_METADATA_QUERY + ("includeOnDeck" to 1) else DETAIL_METADATA_QUERY
     val context = captureRequestContext()
@@ -329,18 +329,18 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
                 onDeck?.let { mediaItemFromJson(it, item.libraryId?.toIntOrNull() ?: containerId, item.libraryTitle ?: containerTitle) },
             )
         },
-        shouldFallback = ::shouldFallbackItemLookup,
+        shouldFallback = { cached && shouldFallbackItemLookup(it) },
     ) ?: ItemWithOnDeck(null, null)
 }
 
-/** The item, with chapters, markers and streams; a 404 is no item. The cache answers after a transient failure. */
-internal suspend fun PlexClient.fetchItemImpl(id: String): MediaItem? = lookupItem(id, includeOnDeck = false).item
+/** The item, with chapters, markers and streams; a 404 is no item. With [cached] the cache answers after a transient failure. */
+internal suspend fun PlexClient.fetchItemImpl(id: String, cached: Boolean = true): MediaItem? = lookupItem(id, includeOnDeck = false, cached).item
 
 /** [fetchItemImpl] plus the show's on-deck episode, from one request; a cached answer carries no on-deck episode. */
 internal suspend fun PlexClient.fetchItemWithOnDeckImpl(id: String): ItemWithOnDeck = lookupItem(id, includeOnDeck = true)
 
-private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean): ItemWithOnDeck = try {
-    fetchMetadataWithImages(id, includeOnDeck)
+private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean, cached: Boolean = true): ItemWithOnDeck = try {
+    fetchMetadataWithImages(id, includeOnDeck, cached)
 } catch (e: MediaServerHttpException) {
     if (e.statusCode != 404) throw e
     ItemWithOnDeck(null, null)
