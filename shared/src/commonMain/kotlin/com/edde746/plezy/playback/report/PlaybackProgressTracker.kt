@@ -56,6 +56,9 @@ fun interface OfflineProgressQueue {
         watchRecorded: Boolean,
         trackersTold: Boolean,
     ): Boolean
+
+    /** This queue for one playback on [serverId]: its progress stays the profile's active now, though another takes over. */
+    fun ofPlayback(serverId: ServerId?): OfflineProgressQueue = this
 }
 
 /** The play methods a report names. */
@@ -99,7 +102,7 @@ class PlaybackProgressTracker(
     private val scope: CoroutineScope,
     private val notifier: WatchStateNotifier,
     private val isOffline: Boolean = false,
-    private val offlineQueue: OfflineProgressQueue? = null,
+    offlineQueue: OfflineProgressQueue? = null,
     /** Read at each failed online report: its position goes to [offlineQueue] too. */
     private val queueOnOnlineFailure: () -> Boolean = { false },
     /** [PlayMethod]; null when unknown. */
@@ -141,6 +144,8 @@ class PlaybackProgressTracker(
         require(!isOffline || offlineQueue != null) { "offlineQueue is required offline" }
         require(isOffline || backend != null) { "backend is required online" }
     }
+
+    private val offlineQueue = offlineQueue?.ofPlayback(ServerId.tryParse(item.serverId))
 
     private val reportSession: PlaybackReportSession? =
         if (isOffline || backend == null) {

@@ -66,6 +66,16 @@ class JellyfinWatchStateTest {
     }
 
     @Test
+    fun aCountedPlaybackWhosePositionCannotBeClearedIsNotRefused() = runTest {
+        val server = JellyfinTestServer { req ->
+            if (req.path.endsWith("/UserData")) FakeResponse(500) else FakeResponse(body = """{"ItemId":"item-1","Played":true,"PlaybackPositionTicks":12000000000}""")
+        }
+        JellyfinWatchState(server.core()).markWatched(item, Instant.parse("2026-12-01T09:05:07Z"))
+        assertEquals(2, server.requests.size)
+        assertFailsWith<MediaServerHttpException> { JellyfinWatchState(server.core()).markWatched(item) }
+    }
+
+    @Test
     fun bodyWithoutUserDataIsLeftAlone() = runTest {
         val server = JellyfinTestServer { FakeResponse(204, "") }
         JellyfinWatchState(server.core()).markWatched(item)

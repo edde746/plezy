@@ -1,2 +1,4 @@
--- Version 3 to 4: a queued position knows whether the trackers followed its playback.
+-- Version 3 to 4: a queued playback knows what already has it, so a replay counts it once.
 ALTER TABLE offline_watch_progress ADD COLUMN trackers_told INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE offline_watch_progress ADD COLUMN watch_counted INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE offline_watch_progress ADD COLUMN follows_replay INTEGER NOT NULL DEFAULT 0;

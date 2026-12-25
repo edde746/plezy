@@ -400,6 +400,100 @@ class OfflineWatchSyncServiceTest {
         assertEquals(listOf("watched 43", "watched 42", "42 at 20000"), client.writes())
     }
 
+    /** Plex stamps a replay as played now, which a later pass can't tell from a play on another device. */
+    @Test
+    fun aPositionThatReachesTheServerAPassAfterItsFinishIsStillWritten() = runTest {
+        for (backend in everyBackend) {
+            val svc = service()
+            svc.setActiveProfileId("p1")
+            val client = RecordingBackend("srv-${backend.id}", backend)
+            clients.register(client)
+            var lastViewedAt: Long? = null
+            client.markWatchedHandler = {
+                client.watched += it.id
+                lastViewedAt = 4_000_000_000
+            }
+            client.serverItems = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "busy", statusCode = 500) }
+            svc.queueProgressUpdate(client.serverId, "42", viewOffsetMs = 950_000, durationMs = 1_000_000)
+            svc.queueProgressUpdate(client.serverId, "42", viewOffsetMs = 400_000, durationMs = 1_000_000, watchRecorded = true)
+
+            svc.syncPendingItems()
+            assertEquals(listOf("watched 42"), client.writes(), backend.id)
+
+            client.serverItems = { MediaItem(id = it, backend = backend, kind = MediaKind.MOVIE, serverId = client.serverId.value, viewCount = 1, lastViewedAt = lastViewedAt) }
+            svc.syncPendingItems()
+            assertEquals(listOf("watched 42", "42 at 400000"), client.writes(), backend.id)
+        }
+    }
+
+    /** Offline 90 % counts; a server's own rule counts any position of a short clip, or an earlier one. */
+    @Test
+    fun aPositionAfterItsPlaybackWasCountedCountsNothingWhateverTheServersRule() = runTest {
+        for (backend in everyBackend) {
+            val svc = service()
+            svc.setActiveProfileId("p1")
+            val server = ServerId("srv-${backend.id}")
+            svc.queueProgressUpdate(server, "clip", viewOffsetMs = 114_000, durationMs = 120_000)
+            svc.queueProgressUpdate(server, "clip", viewOffsetMs = 102_000, durationMs = 120_000, watchRecorded = true)
+            svc.queueProgressUpdate(server, "left", viewOffsetMs = 102_000, durationMs = 120_000)
+            val client = RecordingBackend(server.value, backend)
+            client.rule = if (backend.usesMediaBrowserApi) WatchedRule.MediaBrowser.JELLYFIN else WatchedRule.Plex(thresholdPercent = 80)
+            clients.register(client)
+
+            svc.syncPendingItems()
+
+            assertEquals(listOf("watched clip", "watched left"), client.writes(), backend.id)
+            assertEquals(0, svc.getPendingSyncCount(), backend.id)
+        }
+    }
+
+    @Test
+    fun aPlaybacksProgressStaysItsOwnProfiles() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        clients.register(jellyfinUser("user-a"))
+        val owner = svc.owner(jf)
+        svc.setActiveProfileId("p2")
+        clients.register(jellyfinUser("user-b"))
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 10_000, durationMs = 1_000_000)
+
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 990_000, durationMs = 1_000_000, owner = owner)
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 990_000, durationMs = 1_000_000, watchRecorded = true, owner = owner)
+
+        assertEquals(listOf(990_000L to "jf-machine/user-a"), queue.pendingActions("p1").map { it.viewOffsetMs to it.clientScopeId })
+        assertEquals(listOf(10_000L to "jf-machine/user-b"), queue.pendingActions("p2").map { it.viewOffsetMs to it.clientScopeId })
+    }
+
+    /** Playbacks from before scopes reach the same Plex user as the ones after. */
+    @Test
+    fun aRefusedPlexActionWithoutAScopeHoldsBackTheItemsLaterScopedOne() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val client = plexProfileClient("p1")
+        client.markWatchedHandler = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "refused", statusCode = 500) }
+        queue.upsertProgress("p1", plex, null, "42", 950_000, 1_000_000, shouldMarkWatched = true)
+        clients.register(client)
+        svc.queueProgressUpdate(plex, "42", viewOffsetMs = 400_000, durationMs = 1_000_000)
+
+        repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS + 1) { svc.syncPendingItems() }
+        assertEquals(emptyList(), client.writes())
+    }
+
+    @Test
+    fun aLaterPlaybackLeavesTheFinishedOnesQueued() = runTest {
+        val svc = service()
+        svc.queueProgressUpdate(srv, "42", viewOffsetMs = 95_000, durationMs = 100_000)
+        svc.queueProgressUpdate(srv, "42", viewOffsetMs = 20_000, durationMs = 100_000)
+        for (acknowledged in listOf(false, true)) {
+            notifier.notifyWatched(movie("42"), serverAcknowledged = acknowledged)
+            runCurrent()
+            assertEquals(listOf(true), queue.actionsForKeys(setOf("srv:42"), profileId = null).values.single().map { it.shouldMarkWatched })
+        }
+        notifier.notifyWatched(movie("42"), isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        assertNull(queue.latest("srv:42"), "it would mark the item watched again")
+    }
+
     @Test
     fun trackersThatFollowedAPlaybackHearNothingOfItsReplay() = runTest {
         for (backend in everyBackend) {
@@ -583,8 +677,7 @@ class OfflineWatchSyncServiceTest {
 
         assertEquals(1, client.watched.size)
         assertEquals(emptyList(), trackers.marks, "the switch came before the trackers heard of it")
-        // The action the switch interrupted isn't acknowledged either: it replays again for p1.
-        assertEquals(2, pendingCount("p1"))
+        assertEquals(listOf("item-2"), queue.pendingActions("p1").map { it.itemId }, "the server took the first: again, it would count twice")
     }
 
     @Test
@@ -617,14 +710,11 @@ class OfflineWatchSyncServiceTest {
         sync.join()
 
         assertEquals(emptyList(), marked, "no tracker hears of profile A's mark after the switch")
-        assertEquals(1, pendingCount("profile-a"), "it stays queued for profile A")
-        assertEquals(0, queue.latest("jf-machine:item-1")?.syncAttempts)
+        assertEquals(0, pendingCount("profile-a"), "the server took it")
 
         svc.setActiveProfileId("profile-a")
-        client.markWatchedHandler = { client.watched += it.id }
         svc.syncPendingItems()
-        assertEquals(listOf("profile-a item-1 true"), marked)
-        assertEquals(0, pendingCount("profile-a"))
+        assertEquals(listOf("item-1"), client.watched)
     }
 
     @Test

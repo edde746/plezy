@@ -37,7 +37,7 @@ class OfflineWatchRepositoryTest {
         clientScopeId: String? = null,
     ): Long = data.db.write {
         q.offlineWatchQueries.insertAction(
-            profileId, serverId, clientScopeId, itemId, "$serverId:$itemId", type.id, null, null, false, createdAt, updatedAt, false,
+            profileId, serverId, clientScopeId, itemId, "$serverId:$itemId", type.id, null, null, false, createdAt, updatedAt, false, false,
         )
         q.offlineWatchQueries.lastInsertId().executeAsOne()
     }
@@ -103,11 +103,25 @@ class OfflineWatchRepositoryTest {
         progress(1000)
         progress(1000, profileId = "p2")
         mark(UNWATCHED, itemId = "43")
-        watch.deletePosition(p, srv, null, "42")
-        watch.deletePosition(p, srv, null, "43")
+        watch.deleteProgress(p, srv, null, "42", beforeRevision = null)
+        watch.deleteProgress(p, srv, null, "43", beforeRevision = null)
         assertEquals(listOf(PROGRESS, UNWATCHED), watch.pendingActions(p).map { it.type })
         assertTrue(watch.pendingActions(p).first().shouldMarkWatched)
         assertEquals(1, watch.pendingActions("p2").size)
+    }
+
+    @Test
+    fun whatIsLeftOfAnItemFollowsTheReplayUntilThePlaybackGoesOn() = runTest {
+        val finished = progress(9500, shouldMarkWatched = true)
+        progress(1000)
+        progress(1000, itemId = "43")
+        progress(1000, profileId = "p2")
+        assertTrue(watch.acknowledge(finished.rowId, finished.revision))
+        assertEquals(listOf(true, false), watch.pendingActions(p).map { it.followsReplay })
+        assertEquals(listOf(false), watch.pendingActions("p2").map { it.followsReplay })
+
+        progress(2000)
+        assertFalse(watch.pendingActions(p).first().followsReplay, "newer than the replay")
     }
 
     @Test
