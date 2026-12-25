@@ -2357,9 +2357,12 @@ class PlayerStore internal constructor(
         playOnFromEnd()
     }
 
-    /** Released before the end, a video that had played to it under the finger ([endedInScrub]) plays on. */
+    /**
+     * Released before the end, a video that had played to it under the finger ([endedInScrub]) plays on. In a room the
+     * room's playback says whether it does.
+     */
     private fun playOnFromEnd() {
-        if (endedInScrub && endWaits() && host.playbackAllowed) setPaused(false)
+        if (endedInScrub && endWaits() && host.playbackAllowed && watch?.routesControls != true) setPaused(false)
         endedInScrub = false
     }
 
@@ -2837,6 +2840,7 @@ class PlayerStore internal constructor(
      * on.
      */
     private fun pauseForSleep() {
+        endedInScrub = false
         val room = watch?.takeIf { it.routesControls }
         when {
             stopsHereAlone() -> stopHere()

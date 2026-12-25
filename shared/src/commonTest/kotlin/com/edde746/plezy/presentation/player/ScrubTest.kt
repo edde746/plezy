@@ -322,5 +322,20 @@ class ScrubTest {
         assertEquals(listOf(true), engine.paused)
     }
 
+    /** The sleep timer set for the end of the video stops it there under the finger, wherever the drag then ends. */
+    @Test
+    fun aDragBackFromTheEndLeavesTheSleepTimersStop() {
+        for (release in listOf(PlayerCommand.CommitScrub, PlayerCommand.CancelScrub)) playerTest {
+            playing(position = 100.0, duration = 600.0)
+            dispatch(PlayerCommand.SleepAtEndOfVideo)
+            engine.echo = false
+            dispatch(PlayerCommand.ScrubTo(1.0))
+            engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+            dispatch(PlayerCommand.ScrubTo(0.5))
+            dispatch(release)
+            assertEquals(listOf(true), engine.paused, "$release")
+        }
+    }
+
     private fun PlayerHarness.preview(): Double = assertNotNull(timeline.scrub).seconds
 }
