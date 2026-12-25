@@ -28,6 +28,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 
@@ -42,9 +43,15 @@ internal class FakePlexEditServer(
     var putStatus: Int = 200,
     private val itemStatus: Int = 200,
 ) {
+    /** Holds each PUT's answer until it completes; null answers at once. */
+    var putAnswer: CompletableDeferred<Unit>? = null
     val requests = mutableListOf<HttpRequestData>()
     val puts get() = requests.filter { it.method == HttpMethod.Put }
-    val client = testPlexClient({ request -> answer(request) })
+    val client = testPlexClient({ request ->
+        requests += request
+        if (request.method == HttpMethod.Put) putAnswer?.await()
+        answer(request)
+    })
 
     private fun tags(name: String, values: List<String>) = values.joinToString(",", "\"$name\":[", "]") { "{\"tag\":\"$it\"}" }
 
@@ -57,7 +64,6 @@ internal class FakePlexEditServer(
     }
 
     private fun MockRequestHandleScope.answer(request: HttpRequestData): HttpResponseData {
-        requests += request
         val path = request.url.encodedPath
         return when {
             request.method == HttpMethod.Put -> respond("", HttpStatusCode.fromValue(putStatus))
