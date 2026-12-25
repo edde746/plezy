@@ -81,7 +81,7 @@ internal fun artworkImageLoader(
 ): ImageLoader {
     val network = NetworkFetcher.Factory(
         networkClient = { LimitedNetworkClient(http.asNetworkClient(), ArtworkCache.downloadConcurrency(reduced)) },
-        cacheStrategy = { SuccessOnlyCacheStrategy },
+        cacheStrategy = { ImagesOnlyCacheStrategy },
     )
     return ImageLoader.Builder(context)
         .components {
@@ -166,16 +166,19 @@ private class HeldDiskCache(private val delegate: DiskCache, private val lock: F
 }
 
 /**
- * Coil's cache strategy for responses that succeeded alone: a failure (a 404 from a proxy that comes back) is never
- * written, and one found cached is asked for again instead of read.
+ * Coil's cache strategy for images alone: a failure (a 404 from a proxy that comes back) or a web page answered in an
+ * image's place (a Wi-Fi network's sign-in) is never written, and one found cached is asked for again instead of read.
  */
 @OptIn(ExperimentalCoilApi::class)
-private object SuccessOnlyCacheStrategy : CacheStrategy {
+private object ImagesOnlyCacheStrategy : CacheStrategy {
     override suspend fun read(cacheResponse: NetworkResponse, networkRequest: NetworkRequest, options: Options) =
-        if (cacheResponse.code in 200..299) CacheStrategy.ReadResult(cacheResponse) else CacheStrategy.ReadResult(networkRequest)
+        if (cacheResponse.isImage) CacheStrategy.ReadResult(cacheResponse) else CacheStrategy.ReadResult(networkRequest)
 
     override suspend fun write(cacheResponse: NetworkResponse?, networkRequest: NetworkRequest, networkResponse: NetworkResponse, options: Options) =
-        if (networkResponse.code in 200..299) CacheStrategy.WriteResult(networkResponse) else CacheStrategy.WriteResult.DISABLED
+        if (networkResponse.isImage) CacheStrategy.WriteResult(networkResponse) else CacheStrategy.WriteResult.DISABLED
+
+    private val NetworkResponse.isImage: Boolean
+        get() = code in 200..299 && headers["Content-Type"]?.startsWith("text/html", ignoreCase = true) != true
 }
 
 private const val TAG = "artwork"
