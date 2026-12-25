@@ -159,6 +159,24 @@ class TwoFingerTapTest {
         assertEquals(VideoLayout(zoom = 1.25), engine.layouts.last())
     }
 
+    /** Past the tap's time a small spread zooms, though no finger moves further than a tap's may. */
+    @Test
+    fun aSlowSmallPinchZooms() = touchTest {
+        val first = nextPointer()
+        val second = nextPointer()
+        touch(TouchPhase.DOWN, first, 350f to 300f)
+        touch(TouchPhase.DOWN, second, 450f to 300f)
+        for (by in 1..15) {
+            advance(40.milliseconds)
+            touch(TouchPhase.MOVE, first, 350f - by to 300f)
+            touch(TouchPhase.MOVE, second, 450f + by to 300f)
+        }
+        touch(TouchPhase.UP, first, 335f to 300f)
+        touch(TouchPhase.UP, second, 465f to 300f)
+        assertEquals(VideoLayout(zoom = 1.3), engine.layouts.lastOrNull())
+        assertEquals(emptyList(), engine.paused)
+    }
+
     @Test
     fun aTapWhoseFingersDriftApartDoesNotZoom() = touchTest {
         spread(by = 15f)

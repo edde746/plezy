@@ -314,9 +314,9 @@ internal class TouchGestures(
         pinchStart = spread(first, second)
     }
 
-    /** Until a finger has moved too far for a two-finger tap, the touch is none: it never zooms and taps both. */
+    /** While the touch may still be a two-finger tap it zooms nothing: it never zooms and taps both. */
     private fun pinchMoved() {
-        if (contact?.moved != true) return
+        if (twoFinger.mayTap) return
         val (first, second) = pinchPair ?: return
         if (pinchStart <= 0f || !actions.gesturesAllowed) return
         actions.pinch((spread(first, second) / pinchStart).toDouble())
@@ -527,6 +527,9 @@ internal class TwoFingerTapTracker(
     /** Two fingers are down, or a two-finger tap is under way. */
     val chordActive: Boolean get() = touches.size > 1 || armed
 
+    /** Lifting now where they are, the fingers would complete a two-finger tap. */
+    val mayTap: Boolean get() = armed && !invalid && start?.let { it.elapsedNow() <= timeout } == true
+
     fun pointerDown(pointer: Long, x: Float, y: Float) {
         touches[pointer] = Touch(x, y, timeSource.markNow())
         if (touches.size == 2) {
@@ -547,7 +550,7 @@ internal class TwoFingerTapTracker(
         pointerMove(pointer, x, y)
         touches.remove(pointer) ?: return false
         if (touches.isNotEmpty()) return false
-        val tap = armed && !invalid && start?.let { it.elapsedNow() <= timeout } == true
+        val tap = mayTap
         clear()
         return tap
     }

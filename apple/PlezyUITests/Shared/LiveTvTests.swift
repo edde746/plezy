@@ -307,7 +307,10 @@ final class LiveTvTests: PlezyUITestCase {
         let favoritesBefore = try api.favoriteChannels()
         addTeardownBlock {
             XCTAssertNoThrow(try api.favoriteChannels().subtracting(favoritesBefore).forEach { try api.setFavorite($0, false) }, "the favourites taken off")
+            XCTAssertNoThrow(try favoritesBefore.forEach { try api.setFavorite($0, true) }, "the earlier favourites back")
         }
+        // The app lists the server's favourites, so one from before would come first.
+        try favoritesBefore.forEach { try api.setFavorite($0, false) }
         openGuide()
         let first = element("livetv.guide.channel.0")
         let second = element("livetv.guide.channel.1")
@@ -387,7 +390,7 @@ final class LiveTvTests: PlezyUITestCase {
         XCTAssertTrue(element("livetv.reorder").waitForNonExistence(timeout: 10), "the sheet closes with the last favourite")
         let showAll = require("livetv.favorites.showAll", timeout: 10, "no favourites left")
         shot("livetv no favorites")
-        XCTAssertTrue(try api.favoriteChannels().subtracting(favoritesBefore).isEmpty, "the server's favourites removed")
+        XCTAssertTrue(try api.favoriteChannels().isEmpty, "the server's favourites removed")
         #if os(tvOS)
         focus(showAll, pressing: .down, "Show all channels")
         #endif

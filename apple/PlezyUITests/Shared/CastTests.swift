@@ -320,8 +320,7 @@ class CastTestCase: PlezyUITestCase {
         launchDev(settings: settings, arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
         type(title)
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        let result = searchResult(titled: title)
         if !result.exists(within: 30) { fail("typing \(title) lists no \(title)") }
         _ = waitUntil(5) { result.isHittable }
         #if os(tvOS)

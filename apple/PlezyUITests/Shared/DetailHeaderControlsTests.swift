@@ -317,8 +317,7 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         _ = waitUntil(5) { field.frame.minX.isFinite }
         tap(field)
         field.typeText(title)
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", title)).firstMatch
+        let result = searchResult(titled: title)
         if !result.exists(within: 30) { return fail("typing \(title) lists no \(title)") }
         tap(result)
         require("detail.title", timeout: 30, "\(title)'s title")

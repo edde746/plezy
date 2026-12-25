@@ -81,8 +81,7 @@ final class ScrollEdgeTests: PlezyUITestCase {
         let field = require("search.field", timeout: 90, "the search field")
         field.click()
         field.typeText("Maestro Movie")
-        let result = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'search.result.' AND label == %@", "Maestro Movie")).firstMatch
+        let result = searchResult(titled: "Maestro Movie")
         if !result.exists(within: 30) { fail("Search lists no Maestro Movie") }
         result.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         require("detail.cast", timeout: 30, "Maestro Movie's cast")
