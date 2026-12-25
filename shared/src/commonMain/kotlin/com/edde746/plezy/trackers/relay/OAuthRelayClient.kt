@@ -42,9 +42,9 @@ import kotlinx.serialization.json.put
  *
  * [start] opens a relay session (`POST /auth/start`); the user opens its URL on any device and authorizes there, while
  * [poll] long-polls `GET /auth/result` for the outcome. The relay holds each poll up to 50 s and answers 204 when nothing
- * happened yet, so a poll gets [POLL_TIMEOUT]: one that times out is sent again at once, a transport failure after
- * [RETRY_DELAY], a 204 at once. A 429 waits its `Retry-After` (else [RETRY_DELAY]) while the relay session can still
- * succeed ([SESSION_TIMEOUT], the relay's own lifetime); past that it fails. A 410 is a session expired or used up.
+ * happened yet, so a poll gets [POLL_TIMEOUT]: one that times out is sent again at once, a 204 too. While the relay
+ * session can still succeed ([SESSION_TIMEOUT], the relay's own lifetime) a transport failure and a proxy's 502 to 504
+ * are sent again after [RETRY_DELAY], a 429 after its `Retry-After` (else [RETRY_DELAY]); past that they fail. A 410 is a session expired or used up.
  * Failures carry fixed categories, never a body. The relay never sends the user back to this device's browser, so
  * [start] gives no browser URL and [collect] has nothing to collect.
  */
@@ -80,6 +80,7 @@ class OAuthRelayClient internal constructor(
                 // A poll the relay held past its timeout is sent again at once.
                 exchange(service, HttpMethod.Get, url, body = null, POLL_TIMEOUT) ?: continue
             } catch (e: TrackerException.Network) {
+                if (deadline.hasPassedNow()) throw e
                 Log.d(TAG) { "${service.id} relay poll failed (${e.cause?.let { it::class.simpleName }}), retrying" }
                 delay(RETRY_DELAY)
                 continue
@@ -87,7 +88,7 @@ class OAuthRelayClient internal constructor(
             when {
                 response.status == 204 -> continue
                 response.status == 410 -> throw TrackerException.SignIn(service, "OAuth relay session expired or already used")
-                response.status == 429 && deadline.hasNotPassedNow() -> {
+                (response.status == 429 || response.status in 502..504) && deadline.hasNotPassedNow() -> {
                     val retryAfter = response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull()?.takeIf { it > 0 }
                     delay(retryAfter?.seconds ?: RETRY_DELAY)
                     continue
@@ -161,10 +162,10 @@ class OAuthRelayClient internal constructor(
         /** How long one long-poll may take: past the relay's 50 s hold. */
         val POLL_TIMEOUT: Duration = 65.seconds
 
-        /** The wait after a transport failure, and after a 429 that names none. */
+        /** The wait after a transport failure or a proxy's error, and after a 429 that names none. */
         val RETRY_DELAY: Duration = 2.seconds
 
-        /** The relay session's lifetime: a 429 past it is a failure. */
+        /** The relay session's lifetime: a failed poll past it isn't sent again. */
         val SESSION_TIMEOUT: Duration = 10.minutes
 
         /** The relay's error [code] as a fixed category: the relay's own words are never kept. */

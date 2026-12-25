@@ -161,6 +161,22 @@ class OAuthRelayClientTest {
     }
 
     @Test
+    fun aProxyErrorIsPolledAgain() = runTest {
+        var polls = 0
+        val scripted = ScriptedService(this) { if (++polls == 1) Answer(502, rejected) else json("""{"accessToken":"tok-abc"}""") }
+        assertEquals("tok-abc", relay(scripted).poll(service, "secret")?.accessToken)
+        assertEquals(2, polls)
+    }
+
+    @Test
+    fun aRelayOutOfReachEndsTheSignInWithTheSession() = runTest {
+        val scripted = ScriptedService(this) { throw IOException("unreachable") }
+        val start = testScheduler.currentTime
+        assertFailsWith<TrackerException.Network> { relay(scripted).poll(service, "secret") }
+        assertTrue(testScheduler.currentTime - start in 600_000L..603_000L)
+    }
+
+    @Test
     fun relayErrorsBecomeFixedCategories() = runTest {
         for ((code, category) in listOf(
             "missing_code" to "missing authorization code",
@@ -171,7 +187,7 @@ class OAuthRelayClientTest {
             val failure = assertFailsWith<TrackerException.SignIn> { relay(ScriptedService(this) { json("""{"error":"$code"}""") }).poll(service, "secret") }
             assertEquals("mal: sign-in failed, OAuth relay failed: $category", failure.message)
         }
-        val unexpected = assertFailsWith<TrackerException.SignIn> { relay(ScriptedService(this) { Answer(503, rejected) }).poll(service, "secret") }
-        assertEquals("mal: sign-in failed, OAuth relay poll failed: HTTP 503", unexpected.message)
+        val unexpected = assertFailsWith<TrackerException.SignIn> { relay(ScriptedService(this) { Answer(500, rejected) }).poll(service, "secret") }
+        assertEquals("mal: sign-in failed, OAuth relay poll failed: HTTP 500", unexpected.message)
     }
 }
