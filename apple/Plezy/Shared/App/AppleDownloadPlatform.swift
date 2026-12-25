@@ -9,9 +9,9 @@ private let log = Logger(subsystem: "com.edde746.plezy", category: "downloads")
 /// The shared `TaskDownloader`'s `DownloadPlatform` on iPhone, iPad and the Mac (Apple TV has none: its storage is a
 /// cache the system purges). The base directories are the earlier releases' (Documents and Application Support; on the
 /// Mac, whose Application Support every app shares, the app's own folder there for both), so the paths they stored keep
-/// resolving. A task's bytes arrive in `download_tasks` in Application Support, excluded from backups; the background
-/// `URLSession` moves them (`BackgroundTransport`). A task that completes, fails or pauses shows a notification when the
-/// app may post them. One per process.
+/// resolving. A task's bytes arrive in `download_tasks` in Application Support, excluded from backups (a Mac's download
+/// into a folder the user chose: beside its file); the background `URLSession` moves them (`BackgroundTransport`). A task
+/// that completes, fails or pauses shows a notification when the app may post them. One per process.
 final class AppleDownloadPlatform: DownloadPlatform {
     let transport: any DownloadTransport = BackgroundTransport.shared
     let tempDirectory: String
