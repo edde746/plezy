@@ -55,6 +55,8 @@ internal data class SenderLimits(
     val silenceMs: Long = 6_000,
     /** How long the picker says it is searching while it lists nothing. */
     val searchingMs: Long = 5_000,
+    /** A link opened again that breaks before the receiver was heard on it for this long isn't opened once more. */
+    val steadyMs: Long = 2_000,
     val handshake: HandshakeLimits = HandshakeLimits(),
 )
 
@@ -345,10 +347,13 @@ class CastSender internal constructor(
         }
     }
 
-    /** Follows the target's link and every one after it, until one can't be opened again: that drops the target. */
+    /**
+     * Follows the target's link and every one after it, until one can't be opened again or breaks as soon as it is: that
+     * drops the target.
+     */
     private suspend fun stay(first: CastLink, service: CastService, device: CastDevice) {
         var open = first
-        while (follow(open, device)) {
+        while (follow(open, device) || open === first) {
             if (link !== open) return
             link = null
             open = relink(service, device) ?: break
@@ -376,10 +381,11 @@ class CastSender internal constructor(
         return link()
     }
 
-    /** Follows the target's link until it ends; whether the receiver was heard on it. */
+    /** Follows the target's link until it ends; whether the receiver was heard on it for [SenderLimits.steadyMs]. */
     private suspend fun follow(open: CastLink, device: CastDevice): Boolean {
-        var answered = false
-        var heard = timeSource.markNow()
+        val since = timeSource.markNow()
+        var heard = since
+        var steady = false
         val watchdog = scope.launch {
             while (true) {
                 delay(limits.silenceMs / 3)
@@ -393,7 +399,7 @@ class CastSender internal constructor(
         try {
             open.incoming.collect { message ->
                 heard = timeSource.markNow()
-                answered = true
+                steady = since.elapsedNow().inWholeMilliseconds >= limits.steadyMs
                 when (message) {
                     is CastMessage.State -> {
                         remote = message.state
@@ -427,7 +433,7 @@ class CastSender internal constructor(
         } finally {
             watchdog.cancel()
         }
-        return answered
+        return steady
     }
 
     private fun endCast() {

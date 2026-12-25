@@ -121,6 +121,21 @@ class CastTest {
     }
 
     @Test
+    fun `a receiver that only greets and breaks again is given up`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        delay(5_000)
+        net.greetsOnly = true
+        net.breakLinks()
+        delay(10_000)
+        val gone = phone.sender.state.value
+        assertNull(gone.target)
+        assertEquals(CastNoticeKind.RECEIVER_UNREACHABLE, gone.notice?.kind)
+    }
+
+    @Test
     fun `a phone that lost the receiver out of sight links again on its return`() = runTest {
         val net = Net(this)
         val tv = net.receiver()
