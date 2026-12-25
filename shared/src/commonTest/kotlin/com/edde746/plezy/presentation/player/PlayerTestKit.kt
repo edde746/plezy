@@ -621,8 +621,12 @@ class PlayerHarness(
 
     /** The Dolby Vision conversions the playback output took as its input. */
     val dvConversionWrites = mutableListOf<DolbyVisionConversion>()
+
+    /** Which of the engine's speeds ([FakeEngine.speeds], by index) the store announced as a room's correction. */
+    val speedCorrections = mutableListOf<Int>()
     val store = PlayerStore(
         engine, session, host, preferences, config, scope.backgroundScope, timeSource, shaderFiles, importsShaders, clock, ambient, fullscreen,
+        onSpeedCorrection = { speedCorrections += engine.speeds.size },
     ).also { store ->
         store.followOutput(
             MutableStateFlow(false),

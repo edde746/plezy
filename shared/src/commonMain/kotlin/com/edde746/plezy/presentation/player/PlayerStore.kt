@@ -193,6 +193,8 @@ class PlayerStore(
     fullscreen: Boolean = false,
     /** That fullscreen is the player's: the playback this one replaced (the next episode) owned it. */
     ownsFullscreen: Boolean = false,
+    /** The next speed the engine gets is a room's correction (`PlatformPlayback.onSpeedCorrection`). */
+    private val onSpeedCorrection: () -> Unit = {},
 ) {
     private val scope = parentScope.childScope()
     private val keymap = Keymap.forProfile(config.profile)
@@ -3315,7 +3317,10 @@ class PlayerStore(
         override suspend fun setRate(rate: Double) {
             if (released) return
             update {
+                // Around the speed the player already had: a correction, or its end.
+                val before = roomSpeed ?: speed.resolve(engineState.speed)
                 roomSpeed = watch?.roomRate
+                if (roomSpeed?.let { abs(it - before) < PlayerText.SPEED_EPSILON } == true) onSpeedCorrection()
                 engine.setSpeed(rate)
             }
         }
