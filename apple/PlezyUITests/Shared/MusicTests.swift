@@ -849,6 +849,28 @@ final class MusicTests: PlezyUITestCase {
         require("music.header.bio", "the artist's bio under the panel")
     }
 
+    /// Moving up into a music page's actions lands on Play: from an album's and a playlist's first track, not on the
+    /// button over the track's middle, and from an artist's first album, which stands under the portrait.
+    func testUpIntoTheActionsLandsOnPlay() {
+        for (what, screen) in [("album=Sine Album", "music.album"), ("playlist=Plezy_Mix", "music.playlist")] {
+            launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", what])
+            require(screen, timeout: 60, "the \(what) screen")
+            require("music.track.0", timeout: 30, "\(what)'s first track")
+            if !waitUntil(10, { self.focused("music.play") }) { return fail("\(what) opens with focus on \(focusedId), not Play") }
+            // The page's first focus has settled.
+            sleep(2)
+            pressAndSettle(.down)
+            if !focused("music.track.0") { return fail("Down from \(what)'s Play focuses \(focusedId), not the first track") }
+            pressAndSettle(.up)
+            if !waitUntil(3, { self.focused("music.play") }) { fail("Up from \(what)'s first track focuses \(focusedId), not Play") }
+        }
+        openArtist()
+        let album = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'card.' AND label == 'Sine Album'")).firstMatch
+        walkFocus(to: album, "the first album")
+        pressAndSettle(.up)
+        if !waitUntil(3, { self.focused("music.play") }) { fail("Up from the artist's first album focuses \(focusedId), not Play") }
+    }
+
     func testArtistToQueue() {
         openArtist(settings: ["theme_mode=oled"])
         shot("tv artist")

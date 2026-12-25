@@ -118,6 +118,22 @@ final class ExploreTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
+    /// Apple TV: Up from any cast card reaches the detail's actions, not only from the card under them (Plezy Anime
+    /// Quest's only action, Request, stands over the first).
+    func testUpFromACastCardReachesTheActions() throws {
+        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", hdAccount])
+        require("explore.screen", timeout: 60, "Explore")
+        require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
+        activate(card("Plezy Anime Quest"))
+        require("catalogDetail.screen", "Plezy Anime Quest's detail")
+        let request = require("catalogDetail.request", timeout: 15, "the Request action")
+        if !waitUntil(10, { request.hasFocus }) { return fail("the detail opens with focus on \(focusedId), not Request") }
+        let second = require("catalogDetail.cast.1", timeout: 15, "the second cast member")
+        walkFocus(to: second, "the second cast member")
+        pressAndSettle(.up)
+        if !waitUntil(3, { request.hasFocus }) { fail("Up from the second cast member focuses \(focusedId), not Request") }
+    }
+
     /// Apple TV: the request sheet closing hands focus back to the detail's Request, cancelled (its Cancel or Menu) or
     /// sent; sent, Request turns into the Requested status, which keeps the focus.
     func testRequestSheetGivesFocusBackToRequest() throws {

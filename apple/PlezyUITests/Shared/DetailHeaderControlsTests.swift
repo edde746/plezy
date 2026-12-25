@@ -289,6 +289,26 @@ final class DetailHeaderControlsTests: PlezyUITestCase {
         return ratio
     }
 
+    #if os(tvOS)
+    /// Moving into the action row lands on Play: Down from the information block above it and Up from the cast under it,
+    /// not on whichever button stands nearest (Options, the version chevron).
+    func testMovingIntoTheActionsLandsOnPlay() {
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-item", "Credits_Movie"])
+        require("detail.play", timeout: 60, "Credits Movie's Play")
+        if !waitUntil(10, { self.focused("detail.play") }) { return fail("the page opens with focus on \(focusedId), not Play") }
+        // The page's first focus has settled.
+        sleep(2)
+        pressAndSettle(.up)
+        if !focused("detail.info") { return fail("Up from Play focuses \(focusedId), not the information block") }
+        pressAndSettle(.down)
+        if !waitUntil(3, { self.focused("detail.play") }) { fail("Down from the information block focuses \(focusedId), not Play") }
+        pressAndSettle(.down)
+        if !focused("detail.cast.0") { return fail("Down from Play focuses \(focusedId), not the first cast member") }
+        pressAndSettle(.up)
+        if !waitUntil(3, { self.focused("detail.play") }) { fail("Up from the cast focuses \(focusedId), not Play") }
+    }
+    #endif
+
     /// The watched button over a server slow to take a mark (the run's `DEV_SERVER` behind a proxy that holds the mark
     /// for seconds), as an account of the test's own: it turns at once, before the server has the mark, and the
     /// server gets it.
