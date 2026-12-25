@@ -221,6 +221,8 @@ class PlayerStore internal constructor(
     private var chromeWasVisible = config.profile != InputProfile.TV
     /** An assistive technology that moves through the controls one at a time runs ([onAssistiveTechnologyChanged]). */
     private var assistiveTechnology = false
+    /** A panel of the platform's own shows over the player ([onPanelChanged]). */
+    private var panelOver = false
     /** The least time the controls stay before hiding by themselves ([onControlsTimeoutChanged]). */
     private var controlsTimeout = Duration.ZERO
     private var menu: PlayerMenu? = null
@@ -888,6 +890,14 @@ class PlayerStore internal constructor(
      */
     fun onAssistiveTechnologyChanged(running: Boolean) {
         if (running != assistiveTechnology) update { assistiveTechnology = running }
+    }
+
+    /**
+     * A panel of the platform's own over the player (Apple TV's cast picker) opened or closed: the controls stay up
+     * under it, so the button that opened it is there to take focus back as it closes.
+     */
+    fun onPanelChanged(shown: Boolean) {
+        if (shown != panelOver) update { panelOver = shown }
     }
 
     /**
@@ -2440,9 +2450,9 @@ class PlayerStore internal constructor(
     }
 
     /**
-     * What [chrome] goes by, from the state: its holds (picture in picture, the content strip, a menu, the sleep
-     * timer's question, a failure, a lost connection (its Close in reach) or an assistive technology, a scrub), the play
-     * state, the first frame and the delay.
+     * What [chrome] goes by, from the state: its holds (picture in picture, the content strip, a menu or a panel over
+     * the player, the sleep timer's question, a failure, a lost connection (its Close in reach) or an assistive
+     * technology, a scrub), the play state, the first frame and the delay.
      * With a remote or arrow keys the content strip holds nothing: it goes with the controls after [STRIP_HIDE_DELAY],
      * each key starting that over, as the controls do after theirs.
      * A pause, from here or elsewhere (a media key, the sleep timer, a room, a cast sender), shows the controls, which
@@ -2456,7 +2466,7 @@ class PlayerStore internal constructor(
         holdIf(
             ChromeHold.PROMPT_INTERACTION,
             menu != null && menu != PlayerMenu.CONTENT_STRIP || sleep.asking != null || info.failure != null || info.connectionLost ||
-                assistiveTechnology,
+                assistiveTechnology || panelOver,
         )
         holdIf(ChromeHold.SCRUB, scrubber.active || scan.active)
         val delay = when {

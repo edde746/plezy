@@ -61,6 +61,9 @@ struct PlayerScreen: View {
     /// The audio or subtitle card's track that lost focus with no move of the user's: its row went with the last video's
     /// tracks as the next one opens. It gets focus back as the next video's tracks come (`TrackRegain`).
     @State private var lostTrack: LostTrack?
+    /// The cast picker the top bar's Cast opened has closed: Cast gets focus back.
+    @State private var castPickerClosed = false
+    @Environment(\.cast) private var cast
     #endif
     #if os(macOS)
     /// The window's buttons for the title row in full screen (`PlayerWindowChrome`).
@@ -245,6 +248,16 @@ struct PlayerScreen: View {
             }
             focusMoves = FocusRestore.userMoves
             focusMenu = state.menu
+        }
+        // The cast picker keeps the controls up under it, so Cast, which opened it, is there to take focus back.
+        .onChange(of: cast?.senderState.state.picker?.fromPlayer == true) { _, shown in
+            store.onPanelChanged(shown: shown)
+            castPickerClosed = !shown
+        }
+        .task(id: castPickerClosed) {
+            guard castPickerClosed else { return }
+            await FocusRestore.restore($focus, to: .cast, replacing: true)
+            if !Task.isCancelled { castPickerClosed = false }
         }
         // Once the card lists tracks again, the lost track's row (else the selected one's) gets focus back, unless the
         // user moved focus meanwhile; the card changing ends it.

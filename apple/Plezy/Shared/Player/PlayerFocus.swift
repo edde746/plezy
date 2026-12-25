@@ -15,6 +15,8 @@ enum PlayerFocus: Hashable {
     /// The transport bar's previous and next episode buttons.
     case previousEpisode
     case nextEpisode
+    /// The top bar's Cast: the cast picker closing gives focus back to it.
+    case cast
     /// The transport bar's menu buttons, by the panel tab each opens (`PlayerMenuBar`): a panel closing gives focus
     /// back to the one that opened it.
     case menuButton(PlayerPanelTab)
@@ -124,7 +126,7 @@ enum PlayerFocus: Hashable {
     private static func shows(_ opener: PlayerFocus, menuButtons: Set<PlayerPanelTab>, state: PlayerUiState) -> Bool {
         switch opener {
         case .menuButton(let tab): menuButtons.contains(tab)
-        case .video, .scrub, .playPause, .goToLive, .previousEpisode, .nextEpisode, .panelTab, .panelItem, .menuItem,
+        case .video, .scrub, .playPause, .goToLive, .previousEpisode, .nextEpisode, .cast, .panelTab, .panelItem, .menuItem,
              .delayDecrease, .speedDecrease, .option, .stillWatching, .choice, .prompt, .error, .watchPrompt:
             true
         }

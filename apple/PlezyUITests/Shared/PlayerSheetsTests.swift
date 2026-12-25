@@ -915,6 +915,23 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if focusedId != track { fail("focus moved from \(track) to \(focusedId) as the next episode started: \(trace)") }
     }
 
+    /// The cast picker opened from the controls' Cast as the video plays, left open past the controls' own timer, then
+    /// closed with Menu: the controls are still up and focus is back on Cast.
+    func testCastPickerGivesFocusBackToCast() throws {
+        try openPlaying()
+        raiseControls()
+        activate("player.cast")
+        require("cast.picker.panel", timeout: 10, "Cast opens the picker")
+        // At a viewer's pace: longer than the controls stay up by themselves.
+        sleep(8)
+        shot("cast picker over the player")
+        XCUIRemote.shared.press(.menu)
+        if !element("cast.picker.panel").waitForNonExistence(timeout: 5) { return fail("Menu doesn't close the picker") }
+        _ = waitUntil(3) { self.focusedId == "player.cast" }
+        shot("cast picker closed")
+        if focusedId != "player.cast" { fail("the picker closing leaves focus on \(focusedId), not Cast: \(stateReading)") }
+    }
+
     /// Opens the player on `item` of the server `spec` from `seconds` in, and waits for its first frame, playing.
     private func openPlaying(_ item: String, on spec: String, from seconds: Int) throws {
         launchDev(arguments: ["--dev-server", spec, "--dev-play", item], playFrom: seconds)
