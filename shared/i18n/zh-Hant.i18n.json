@@ -8,7 +8,7 @@
       "database": "正在開啟資料庫…",
       "migration": "正在更新資料庫…"
     },
-    "localNetworkUsage": "Plezy 會連接到您區域網路上的媒體伺服器。"
+    "localNetworkUsage": "Plezy 會連接到您區域網路上的媒體伺服器和投放裝置。"
   },
   "appIcon": {
     "title": "應用程式圖示",

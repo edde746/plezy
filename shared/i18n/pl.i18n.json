@@ -8,7 +8,7 @@
       "database": "Otwieranie bazy danych…",
       "migration": "Aktualizowanie bazy danych…"
     },
-    "localNetworkUsage": "Plezy łączy się z serwerami multimediów w twojej sieci lokalnej."
+    "localNetworkUsage": "Plezy łączy się z serwerami multimediów i urządzeniami do przesyłania w twojej sieci lokalnej."
   },
   "appIcon": {
     "title": "Ikona aplikacji",

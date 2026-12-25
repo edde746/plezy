@@ -8,7 +8,7 @@
       "database": "正在打开数据库…",
       "migration": "正在更新数据库…"
     },
-    "localNetworkUsage": "Plezy 会连接到您局域网上的媒体服务器。"
+    "localNetworkUsage": "Plezy 会连接到您局域网上的媒体服务器和投屏设备。"
   },
   "appIcon": {
     "title": "应用图标",

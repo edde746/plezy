@@ -8,7 +8,7 @@
       "database": "Apertura del database…",
       "migration": "Aggiornamento del database…"
     },
-    "localNetworkUsage": "Plezy si connette ai tuoi server multimediali sulla tua rete locale."
+    "localNetworkUsage": "Plezy si connette ai tuoi server multimediali e ai dispositivi di trasmissione sulla tua rete locale."
   },
   "appIcon": {
     "title": "Icona dell'app",

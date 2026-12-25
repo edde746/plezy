@@ -8,7 +8,7 @@
       "database": "Verilənlər bazası açılır…",
       "migration": "Verilənlər bazası yenilənir…"
     },
-    "localNetworkUsage": "Plezy yerli şəbəkənizdəki media serverlərinə qoşulur."
+    "localNetworkUsage": "Plezy yerli şəbəkənizdəki media serverlərinə və ötürmə cihazlarına qoşulur."
   },
   "appIcon": {
     "title": "Tətbiq ikonu",

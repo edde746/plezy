@@ -8,7 +8,7 @@
       "database": "A abrir a base de dados…",
       "migration": "A atualizar a base de dados…"
     },
-    "localNetworkUsage": "O Plezy liga-se aos seus servidores multimédia na rede local."
+    "localNetworkUsage": "O Plezy liga-se aos seus servidores multimédia e dispositivos de transmissão na rede local."
   },
   "appIcon": {
     "title": "Ícone da aplicação",

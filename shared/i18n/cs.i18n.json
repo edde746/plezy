@@ -8,7 +8,7 @@
       "database": "Otevírání databáze…",
       "migration": "Aktualizace databáze…"
     },
-    "localNetworkUsage": "Plezy se připojuje k vašim mediálním serverům v místní síti."
+    "localNetworkUsage": "Plezy se připojuje k vašim mediálním serverům a k zařízením pro odesílání v místní síti."
   },
   "appIcon": {
     "title": "Ikona aplikace",

@@ -8,7 +8,7 @@
       "database": "Veritabanı açılıyor…",
       "migration": "Veritabanı güncelleniyor…"
     },
-    "localNetworkUsage": "Plezy, yerel ağınızdaki medya sunucularınıza bağlanır."
+    "localNetworkUsage": "Plezy, yerel ağınızdaki medya sunucularınıza ve yayın cihazlarınıza bağlanır."
   },
   "appIcon": {
     "title": "Uygulama simgesi",

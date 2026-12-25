@@ -8,7 +8,7 @@
       "database": "데이터베이스 여는 중…",
       "migration": "데이터베이스 업데이트 중…"
     },
-    "localNetworkUsage": "Plezy는 로컬 네트워크의 미디어 서버에 연결합니다."
+    "localNetworkUsage": "Plezy는 로컬 네트워크의 미디어 서버와 캐스트 기기에 연결합니다."
   },
   "appIcon": {
     "title": "앱 아이콘",

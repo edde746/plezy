@@ -8,7 +8,7 @@
       "database": "Adatbázis megnyitása…",
       "migration": "Adatbázis frissítése…"
     },
-    "localNetworkUsage": "A Plezy a helyi hálózaton lévő médiaszervereihez csatlakozik."
+    "localNetworkUsage": "A Plezy a helyi hálózaton lévő médiaszervereidhez és átküldési eszközeidhez csatlakozik."
   },
   "appIcon": {
     "title": "Alkalmazásikon",

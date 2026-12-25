@@ -8,7 +8,7 @@
       "database": "データベースを開いています…",
       "migration": "データベースを更新しています…"
     },
-    "localNetworkUsage": "Plezyはローカルネットワーク上のメディアサーバーに接続します。"
+    "localNetworkUsage": "Plezyはローカルネットワーク上のメディアサーバーとキャストデバイスに接続します。"
   },
   "appIcon": {
     "title": "アプリアイコン",
