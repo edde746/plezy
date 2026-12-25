@@ -451,6 +451,16 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun `a track added to a queue of downloads may stream`() = musicTest {
+        val h = MusicHarness(this)
+        h.service.playFromList(listOf(t1), null, MusicPlayContext("Test", MusicPlayContextKind.ALBUM), shuffle = false, initialPosition = null, offline = true)
+        h.pump()
+        h.service.addToEnd(listOf(t2))
+        h.pump()
+        assertEquals(listOf("t1" to true, "t2" to false), h.resolver.resolves)
+    }
+
+    @Test
     fun anInstantMixPlaysUnderTheSeedsTitleOrSaysItIsEmpty() = musicTest {
         val h = MusicHarness(this)
         h.backend.instantMixGate = CompletableDeferred(emptyList())

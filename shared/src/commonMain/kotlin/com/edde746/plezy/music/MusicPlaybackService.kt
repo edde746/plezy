@@ -150,7 +150,10 @@ class MusicPlaybackService(
     private var currentSource: MusicSource? = null
     private var playContext: MusicPlayContext? = null
 
-    /** The queue plays local copies only: set by the session's start, kept for every open and arm until the next. */
+    /**
+     * The queue plays local copies only: set by the session's start, kept for every open and arm until the next or
+     * until tracks are added, which may stream.
+     */
     private var queueOffline = false
     private var player: AudioPlayer? = null
     private var playerEvents: Job? = null
@@ -1168,6 +1171,7 @@ class MusicPlaybackService(
             return
         }
         if (next) queue.addNext(tracks) else queue.addToEnd(tracks)
+        queueOffline = false
         afterQueueEdit()
     }
 
