@@ -11,9 +11,12 @@ import com.edde746.plezy.presentation.cast.CastSenderUiState
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
 import io.ktor.websocket.Frame
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +52,10 @@ class CastTest {
         assertTrue(shown.code.length == 6 && shown.code.all { it.isDigit() })
         assertEquals(CastLinkStatus.PAIRING, phone.sender.state.value.status)
 
+        tv.receiver.approve()
+        runCurrent()
+        assertNotNull(tv.receiver.state.value.prompt, "a press as the question comes up was meant for the screen under it")
+        delay(1.seconds)
         tv.receiver.approve()
         runCurrent()
         assertEquals(CastLinkStatus.PAIRING, phone.sender.state.value.status, "nothing links before the phone's user has compared the codes")
@@ -555,6 +562,7 @@ class CastTest {
         suspend fun pair(tv: Tv): CastSenderUiState {
             pickAndChoose()
             tv.receiver.state.first { it.prompt != null }
+            delay(1.seconds)
             tv.receiver.approve()
             sender.state.first { it.picker?.pairing != null }
             sender.confirmPairing()

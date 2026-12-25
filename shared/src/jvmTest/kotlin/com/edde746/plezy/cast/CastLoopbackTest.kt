@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -115,6 +116,7 @@ class CastLoopbackTest {
             val code = sender.state.first { it.picker?.pairing != null }.picker!!.pairing!!.code
             assertEquals(code, receiver.state.first { it.prompt != null }.prompt!!.code)
             sender.confirmPairing()
+            delay(1.seconds)
             receiver.approve()
             sender.state.first { it.status == CastLinkStatus.CONNECTED }
 

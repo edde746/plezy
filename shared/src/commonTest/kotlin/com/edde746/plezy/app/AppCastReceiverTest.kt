@@ -25,8 +25,10 @@ import com.edde746.plezy.playback.session.PlaybackSession
 import com.edde746.plezy.presentation.cast.CastDeviceKind
 import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.settings.AppSettings
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -452,6 +454,7 @@ class AppCastReceiverTest {
         receiver.accept(receiverEnd)
         backgroundScope.launch {
             receiver.state.first { it.prompt != null }
+            delay(1.seconds)
             receiver.approve()
         }
         return senderHandshake(senderEnd, PHONE, null, { null }, pair = true, confirm = { _, _ -> }, remember = {}, scope = backgroundScope)

@@ -67,6 +67,8 @@ internal data class ReceiverLimits(
     val maxLinks: Int = 8,
     /** How long the pairing question waits for the user. */
     val approvalTimeoutMs: Long = 60_000,
+    /** Allow answers the question only once it showed this long: a press meant for the screen under it allows nothing. */
+    val approvableAfterMs: Long = 700,
     /** How often the state goes out while nothing else changes (the senders' heartbeat too). */
     val stateIntervalMs: Long = 1_000,
     val handshake: HandshakeLimits = HandshakeLimits(),
@@ -109,6 +111,7 @@ class CastReceiver internal constructor(
     private val lockouts = HashMap<String, ComparableTimeMark>()
     private val prompts = Mutex()
     private var decision: CompletableDeferred<Boolean>? = null
+    private var approvable = false
     private var loadJob: Job? = null
     private var loading = false
 
@@ -237,16 +240,23 @@ class CastReceiver internal constructor(
             it.copy(prompt = CastPairingPrompt(sender.name, code, T.cast.pairing.receiverTitle(sender.name), T.cast.pairing.receiverMessage(sender.name)))
         }
         try {
-            withTimeoutOrNull(limits.approvalTimeoutMs) { answer.await() } ?: false
+            withTimeoutOrNull(limits.approvalTimeoutMs) {
+                val shown = launch {
+                    delay(limits.approvableAfterMs)
+                    approvable = true
+                }
+                answer.await().also { shown.cancel() }
+            } ?: false
         } finally {
             decision = null
+            approvable = false
             mutableState.update { it.copy(prompt = null) }
         }
     }
 
-    /** Allows the sender [CastReceiverUiState.prompt] names: it is remembered and casts. */
+    /** Allows the sender [CastReceiverUiState.prompt] names: it is remembered and casts. Nothing yet as the question comes up. */
     fun approve() {
-        decision?.complete(true)
+        if (approvable) decision?.complete(true)
     }
 
     /** Refuses it: its sender shows that pairing was refused. */
