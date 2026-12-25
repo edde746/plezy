@@ -29,7 +29,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** How a play starts and how an in-place reload runs: one at a time, the newest play winning. */
 class PlaybackSessionReloadTest {
-    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, SessionBackend(backend = backend))
+    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, sessionBackend(backend))
 
     @Test
     fun aPlayOnAServerWithoutAClientFailsAsUnavailableAndLoadsNothing() = runTest {

@@ -150,7 +150,9 @@ class FakeAudioPlayer(private val openDuration: Duration = TRACK_DURATION) : Aud
 
     override suspend fun seek(position: Duration) {
         seeks += position
+        val ended = state.completed
         state = state.copy(position = position, completed = false)
+        if (ended) emit(AudioEvent.Completed(false))
     }
 
     override suspend fun setNext(media: AudioMedia?) {

@@ -33,7 +33,7 @@ private const val FRENCH_URL = "https://srv/library/streams/12.srt?encoding=utf-
  * selected, on another server ([kind]) the same; the server serves the French file.
  */
 internal fun TestScope.subtitleRig(transcoding: Boolean, burned: Boolean = false, kind: BackendKind = BackendKind.PLEX) =
-    SessionRig(this, SessionBackend(backend = kind)).apply {
+    SessionRig(this, sessionBackend(kind)).apply {
         subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
         backend.initialize = { options ->
             val stream = SessionBackend.streamOf(options)

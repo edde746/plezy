@@ -1139,6 +1139,21 @@ class PlaybackProgressTrackerTest {
     }
 
     @Test
+    fun `a failed stop of a video that never showed queues nothing`() = runTest {
+        val queue = RecordingOfflineQueue()
+        val backend = ReportingBackend().apply { failNext = IllegalStateException("offline") }
+        val tracker = tracker(
+            backend, player(0), item = testItem(viewOffsetMs = 95_000), offlineQueue = queue, queueOnOnlineFailure = true,
+            canReportPlayback = { false }, hasRenderedPlayback = { false },
+        )
+
+        tracker.sendStoppedProgressOnce()
+
+        assertEquals(1, backend.attempts.size)
+        assertEquals(emptyList(), queue.queued)
+    }
+
+    @Test
     fun aFailedPlayingReportIsQueuedForADownloadPlayedOnline() = runTest {
         val queue = RecordingOfflineQueue()
         val backend = ReportingBackend().apply { failNext = IllegalStateException("offline") }

@@ -11,6 +11,7 @@ import com.edde746.plezy.backend.PlaybackSubtitleSidecar
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SubtitlePreference
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.backend.TranscodeStopping
 import com.edde746.plezy.backend.classifyPlaybackFailure
 import com.edde746.plezy.format.isImageSubtitleCodec
 import com.edde746.plezy.format.isTranscodableSubtitleCodec
@@ -242,7 +243,10 @@ class PlaybackSession(
     /** The queue sheet's items by their entry keys, as [SessionInfo.queue] shows them ([playQueueItem]). */
     private var queueItems: Map<String, MediaItem> = emptyMap()
 
-    /** Resume offsets by global key as they changed while this player is open: the queue's items keep their older ones. */
+    /**
+     * Resume offsets by global key as they changed while this player is open: where each item was left, whether or not
+     * its stop reached the server, and what changed later. The queue's items keep their older ones.
+     */
     private val changedOffsets = mutableMapOf<String, Long?>()
 
     /** The queue's next and previous items loading for the item playing. */
@@ -615,6 +619,7 @@ class PlaybackSession(
             onPausedKeepalive = (backend as? PlexClient)?.takeIf { context.result.isTranscoding }?.let { plex -> suspend { plex.pingTranscodeSession(ids.transcode) } },
             canReportPlayback = { this.file === file && file.rendered && !fatal },
             hasRenderedPlayback = { file.rendered },
+            endUnseen = (backend as? TranscodeStopping)?.let { b -> suspend { context.result.playSessionId?.takeIf { context.result.isTranscoding }?.let { b.stopTranscode(it) } } },
             resumeAt = file.resumeAt,
             subtitleOffIsDeliberate = { playing.subtitleOffIsDeliberate },
             burnedSubtitleStreamIndex = { playing.subtitleSourceId.takeIf { context.result.isTranscoding } },
@@ -1669,6 +1674,9 @@ class PlaybackSession(
             val leftDuration = fileBefore?.let { itemDuration(mutableEngineState.value, it) } ?: 0.0
             val finished = target.itemChanged && pastCredits(leftAt, leftDuration, creditsStart())
             val stoppedAt = if (finished) leftDuration else leftAt
+            if (fileBefore?.rendered == true) {
+                changedOffsets[previous.item.globalKey] = if (finished) 0 else stoppedAt.seconds.inWholeMilliseconds
+            }
             fileBefore?.let { trackStop(trackedNow(it)) }
             val leaving = tracker
             // A download holds nothing on the server that must end first, and its server may be gone.

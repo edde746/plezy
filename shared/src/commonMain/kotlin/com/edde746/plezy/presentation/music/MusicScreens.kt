@@ -288,7 +288,8 @@ class MusicScreens(
             throw e
         }
         if (playback.queueSessionRevision != revision || tracks.isEmpty()) return
-        if (next) playback.addNext(tracks) else playback.addToEnd(tracks)
+        val offline = item.serverId?.let(::offlineFor) == true
+        if (next) playback.addNext(tracks, offline) else playback.addToEnd(tracks, offline)
     }
 
     /** The tracks a music action works on: the track itself, an album's, an artist's every playable one. */

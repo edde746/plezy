@@ -60,8 +60,8 @@ open class StubMusicPlayback : MusicPlayback {
     override suspend fun jumpTo(index: Int) {}
     override fun removeAt(index: Int) {}
     override fun reorder(from: Int, to: Int) {}
-    override fun addNext(tracks: List<MediaItem>) {}
-    override fun addToEnd(tracks: List<MediaItem>) {}
+    override fun addNext(tracks: List<MediaItem>, offline: Boolean) {}
+    override fun addToEnd(tracks: List<MediaItem>, offline: Boolean) {}
     override fun clearUpcoming() {}
     override suspend fun stop() {}
     override fun setSleepTimer(duration: Duration?, endOfTrack: Boolean) {}

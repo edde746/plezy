@@ -85,7 +85,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The playback session end to end over a fake server and a scripted engine. */
 class PlaybackSessionTest {
-    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, SessionBackend(backend = backend))
+    private fun TestScope.rig(backend: BackendKind = BackendKind.PLEX) = SessionRig(this, sessionBackend(backend))
 
     @Test
     fun aLaunchedPlayResolvesBeforeItsEngineIsUsedAndOpensWhatItResolved() = runTest {
@@ -154,9 +154,20 @@ class PlaybackSessionTest {
             assertEquals(emptyList(), backend.states)
             session.close()
             idle()
-            // Jellyfin takes a stop of an item without a length for one played to its end.
             assertEquals(if (durationMs == null) emptyList() else listOf("stopped"), backend.states)
             assertEquals(emptyList(), trackers.events)
+        }
+    }
+
+    @Test
+    fun `a Jellyfin video closed before its first frame ends its transcode alone`() = runTest {
+        for (transcoding in listOf(false, true)) with(rig(BackendKind.JELLYFIN)) {
+            backend.initialize = { SessionBackend.streamOf(it).copy(isTranscoding = transcoding, playSessionId = "ps-1") }
+            play(movie(backend = BackendKind.JELLYFIN, viewOffsetMs = 60_000))
+            session.close()
+            idle()
+            assertEquals(emptyList(), backend.states, "a stop would write its resume point and end what plays next")
+            assertEquals(if (transcoding) listOf("ps-1") else emptyList(), (backend as JellyfinSessionBackend).stoppedTranscodes)
         }
     }
 
@@ -333,6 +344,47 @@ class PlaybackSessionTest {
             idle()
             assertEquals("https://srv/e1/v1080", engine.loads.last().url)
             assertEquals(300.0, engine.loads.last().startSeconds, "not the queue's older place")
+        }
+    }
+
+    @Test
+    fun `an episode whose stop never reached the server resumes where it was left`() = runTest {
+        // A stream whose stop failed; a download whose stop is still on its way.
+        for (downloaded in listOf(false, true)) with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1).copy(viewOffsetMs = 60_000)
+            val second = episode("e2", 2)
+            backend.episodes = listOf(first, second)
+            if (downloaded) {
+                for (e in listOf(first, second)) downloads.add(FakeDownloads.Copy("srv", e.id, listOf("file:///dl/${e.id}.mkv")))
+                backend.stoppedGate = CompletableDeferred()
+            } else {
+                backend.refuseReports = { if (it == ReportKind.STOPPED) IllegalStateException("gone") else null }
+            }
+            play(first)
+            open(1200.0)
+            at(300.0)
+            idle()
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            session.playPreviousEpisode()
+            idle()
+            assertEquals(if (downloaded) "file:///dl/e1.mkv" else "https://srv/e1/v1080", engine.loads.last().url)
+            assertEquals(300.0, engine.loads.last().startSeconds, "downloaded $downloaded")
+
+            open(1200.0)
+            at(1190.0)
+            idle()
+            session.playNextEpisode()
+            idle()
+            open(1200.0)
+            idle()
+            session.playPreviousEpisode()
+            idle()
+            assertEquals(0.0, engine.loads.last().startSeconds ?: 0.0, "finished, downloaded $downloaded")
+            backend.stoppedGate?.complete(Unit)
+            idle()
         }
     }
 
@@ -2134,8 +2186,8 @@ class PlaybackSessionTest {
 
     @Test
     fun `closing a switch that showed no frame keeps the place it was made at`() = runTest {
-        with(rig(BackendKind.JELLYFIN)) {
-            play(movie(backend = BackendKind.JELLYFIN, viewOffsetMs = 60_000))
+        with(rig()) {
+            play(movie(viewOffsetMs = 60_000))
             open(600.0)
             at(300.0)
             session.selectQuality(TranscodeQualityPreset.P720_2MBPS)

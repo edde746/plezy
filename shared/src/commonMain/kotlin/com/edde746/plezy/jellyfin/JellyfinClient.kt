@@ -20,6 +20,7 @@ import com.edde746.plezy.backend.PlaybackReportMetadata
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.SeasonEpisodePaging
 import com.edde746.plezy.backend.TranscodeQualityPreset
+import com.edde746.plezy.backend.TranscodeStopping
 import com.edde746.plezy.data.livetv.LiveTvFavoriteRepository
 import com.edde746.plezy.livetv.LiveTvSupport
 import com.edde746.plezy.log.Log
@@ -92,7 +93,7 @@ class JellyfinClient(
     onRequestRefused: (() -> Unit)? = null,
     requests: CoroutineContext = EmptyCoroutineContext,
     mapping: CoroutineContext = EmptyCoroutineContext,
-) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding {
+) : MediaBrowserServerClient, SeasonEpisodePaging, MediaDeletionPermission, DownloadTranscoding, TranscodeStopping {
     internal val core =
         JellyfinCore(connection, http, identity, codecs, cache.store, onConnectionUpdated, onAllEndpointsExhausted, onRequestRefused, requests, mapping)
 
@@ -382,6 +383,7 @@ class JellyfinClient(
     override suspend fun resolveTranscodedDownload(item: MediaItem, mediaIndex: Int, mediaSourceId: String?, quality: TranscodeQualityPreset): DownloadResolution =
         core.onRequests { playback.resolveTranscodedDownload(item, mediaIndex, mediaSourceId, quality) }
     override suspend fun stopDownloadTranscode(downloadUrl: String) = core.onRequests { playback.stopDownloadTranscode(downloadUrl) }
+    override suspend fun stopTranscode(playSessionId: String) = core.onRequests { playback.stopTranscode(playSessionId) }
     override suspend fun stampLibrary(item: MediaItem): MediaItem = core.onRequests { browse.stampLibrary(item) }
     override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = playback.resolveDownloadArtwork(item)
     override suspend fun resolveDownloadScrubPreviews(item: MediaItem, mediaIndex: Int, mediaSourceId: String?): List<DownloadScrubPreview?> =
