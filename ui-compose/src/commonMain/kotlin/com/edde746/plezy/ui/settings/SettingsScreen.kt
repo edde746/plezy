@@ -756,7 +756,7 @@ private fun LinkItem(row: SettingLinkRow, onActivate: () -> Unit, shape: Shape, 
         enabled = row.enabled,
         selected = selected,
         destructive = row.destructive,
-        iconTint = if (row.accent) Warning else null,
+        iconTint = if (row.accent) PlezyColors.Warning else null,
         subtitleLines = if (beside) maxOf(row.subtitleLines, 2) else row.subtitleLines,
         trailing = trailing,
     )
@@ -787,9 +787,6 @@ private fun OptionItem(row: SettingOptionRow, onPick: () -> Unit, onRemove: () -
         },
     )
 }
-
-/** The warning colour: an update waiting. */
-private val Warning = Color(0xFFFFB300)
 
 /**
  * A continuous setting: the row's title and value over a slider (the D-pad's left and right move it), its end labels
