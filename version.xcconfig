@@ -1,7 +1,6 @@
 // The app's version on every platform, bumped here before a release (scripts/release/deploy.py's bump phase, which
 // sets both values and puts the release's notes and date first in the Flatpak metainfo,
-// desktop/app/packaging/linux/com.edde746.plezy.metainfo.xml, whose first <release> build-flatpak.py requires to be
-// MARKETING_VERSION; it commits those two files):
+// desktop/app/packaging/linux/com.edde746.plezy.metainfo.xml; it commits those two files):
 //   app-android     versionName and versionCode (per channel: android/app/build.gradle.kts)
 //   app-desktop     the packaged app's version (About, the MSIX manifest); the MSIX takes 1.0.0 or later only
 //                   (build-msix.ps1: the Store rejects a version starting with 0)
