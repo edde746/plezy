@@ -177,10 +177,7 @@ struct AppShell: View {
             .fullScreenCover(isPresented: nowPlayingBinding(nowPlaying)) {
                 NowPlayingScreen(app: app)
                     .disabled(!cover.isEmpty)
-                    .environment(\.underPicker, !cover.isEmpty)
-                    .overlay { pickerCover(cover) }
-                    .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
-                    .environment(\.underPicker, false)
+                    .overlay { pickerCover(cover, prompts: true) }
                     #if os(tvOS)
                     .onPlayPauseCommand { AppleAppPlatform.musicNowPlaying.remotePlayPause() }
                     #else
@@ -225,7 +222,7 @@ struct AppShell: View {
             .userMenuNotices(app, relay: toasts)
             // The PIN the picker or a switch asks for stays up over the picker, as the cast prompt below does.
             .environment(\.underPicker, !cover.isEmpty)
-            .modifier(ShellPin(app: app, elsewhere: coverInCover))
+            .modifier(ShellPin(app: app, elsewhere: coverInCover && !cover.isEmpty))
             .formFactorEnvironment(tv: appearance.tv)
             .environment(\.visualEffects, appearance.visualEffects)
             .environment(\.reducedEffects, reduced)
@@ -275,12 +272,8 @@ struct AppShell: View {
             .fullScreenCover(isPresented: playerBinding) {
                 ZStack {
                     Palette.background.ignoresSafeArea()
-                        .pinPrompt(app.pin.state, prompter: app.session.onboarding.pin)
-                        .formFactorEnvironment(tv: appearance.tv)
-                        .environment(\.visualEffects, appearance.visualEffects)
-                        .environment(\.reducedEffects, reduced)
                     if let playback { playerContent(playback, covered: !cover.isEmpty) }
-                    pickerCover(cover)
+                    pickerCover(cover, prompts: true)
                         .formFactorEnvironment(tv: appearance.tv)
                         .environment(\.visualEffects, appearance.visualEffects)
                         .environment(\.reducedEffects, reduced)
@@ -321,12 +314,13 @@ struct AppShell: View {
     #if !os(macOS)
     /// The profile picker a return to the app asked for (`BackStackLayout.cover`) and the screens opened from it, in a
     /// stack of their own. No Back leaves the picker: in the player's and Now Playing's cover the remote's would close
-    /// that.
+    /// that. The shell can't present over those covers, so there the picker asks for the PINs itself (`prompts`).
     @ViewBuilder
-    private func pickerCover(_ cover: [any Route]) -> some View {
+    private func pickerCover(_ cover: [any Route], prompts: Bool = false) -> some View {
         if !cover.isEmpty {
             RouteStack(app: app, stack: cover, toasts: nil)
                 .background(Palette.background.ignoresSafeArea())
+                .pinPrompt(prompts ? app.pin.state : nil, prompter: app.session.onboarding.pin)
                 #if os(tvOS)
                 .onExitCommand(perform: cover.count == 1 ? {} : nil)
                 .onKeyPress(.escape) { cover.count == 1 ? .handled : .ignored }
@@ -965,8 +959,8 @@ private struct ShellPrompts: ViewModifier {
     }
 }
 
-/// The PIN the profiles ask for, over every screen, the sign-in's and the picker; the player's and Now Playing's covers,
-/// which the shell can't present over, ask for it themselves (`elsewhere`).
+/// The PIN the profiles ask for, over every screen, the sign-in's and the picker; over the player's and Now Playing's
+/// cover the picker there asks it itself (`elsewhere`, `pickerCover`).
 private struct ShellPin: ViewModifier {
     let app: AppModel
     let elsewhere: Bool

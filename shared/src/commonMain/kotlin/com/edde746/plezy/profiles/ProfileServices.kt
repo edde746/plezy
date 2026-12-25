@@ -242,10 +242,7 @@ class ProfileServices(
      * active before comes back (without its PIN) and the switch [ProfileSwitchResult.FAILED]. [switching] holds from
      * the PIN accepted until this returns or is cancelled.
      */
-    suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt): ProfileSwitchResult = switchProfile(profile, pinPrompt) {}
-
-    /** [switchProfile] with [beforeSwitch] run once the PIN is accepted, the profile active before still so. */
-    internal suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt, beforeSwitch: suspend () -> Unit): ProfileSwitchResult {
+    suspend fun switchProfile(profile: Profile, pinPrompt: ProfilePinPrompt): ProfileSwitchResult {
         // Claimed before the PIN is asked or checked with plex.tv: a switch asked for later supersedes this one while it
         // waits there.
         val request = provider.beginRequest()
@@ -254,14 +251,13 @@ class ProfileServices(
             return switchAfterPin(profile, pinPrompt, request) {
                 verified = true
                 mutableSwitching.value = ++verifiedSwitches > 0
-                beforeSwitch()
             }
         } finally {
             if (verified) mutableSwitching.value = --verifiedSwitches > 0
         }
     }
 
-    private suspend fun switchAfterPin(profile: Profile, pinPrompt: ProfilePinPrompt, request: Int, onVerified: suspend () -> Unit): ProfileSwitchResult {
+    private suspend fun switchAfterPin(profile: Profile, pinPrompt: ProfilePinPrompt, request: Int, onVerified: () -> Unit): ProfileSwitchResult {
         val activation = activateWithPin(profile, pinPrompt, request, onVerified)
         if (activation.result != ProfileSwitchResult.SWITCHED) return activation.result
         val previous = activation.rollback
@@ -575,7 +571,7 @@ class ProfileServices(
      * is accepted (or none is needed): once a newer change of the active profile was asked for, it stops wherever it is
      * with [ProfileSwitchResult.CANCELLED], changing nothing.
      */
-    private suspend fun activateWithPin(profile: Profile, pinPrompt: ProfilePinPrompt, request: Int, onVerified: suspend () -> Unit): Activation {
+    private suspend fun activateWithPin(profile: Profile, pinPrompt: ProfilePinPrompt, request: Int, onVerified: () -> Unit): Activation {
         // A PIN typed for a superseded request is a cancelled one.
         val prompt: ProfilePinPrompt = { target, incorrect -> pinPrompt(target, incorrect)?.takeIf { provider.isRequestCurrent(request) } }
         return when (profile) {
@@ -610,7 +606,7 @@ class ProfileServices(
         }
     }
 
-    private suspend fun activateVerified(profile: Profile, pin: String?, request: Int, onVerified: suspend () -> Unit): Activation {
+    private suspend fun activateVerified(profile: Profile, pin: String?, request: Int, onVerified: () -> Unit): Activation {
         if (!provider.isRequestCurrent(request)) return Activation(ProfileSwitchResult.CANCELLED)
         onVerified()
         // Captured now: while a PIN was checked another profile may have become active.
