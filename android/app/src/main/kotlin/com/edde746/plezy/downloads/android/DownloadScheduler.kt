@@ -102,8 +102,8 @@ internal class DownloadScheduler(private val context: Context) {
     // Wi-Fi only's: an unmetered Wi-Fi or Ethernet network, whether or not a VPN runs over it. The system counts a VPN
     // metered unless its app declares it unmetered, so the unmetered network type alone, which JobScheduler judges on
     // the app's default network (the VPN), would hold the worker back behind most VPNs; this request is met by the
-    // network under the VPN. JobScheduler keeps NOT_METERED in it, so a metered Wi-Fi (a hotspot) stops the worker and
-    // keeps it waiting without waking it, and it starts again as soon as the Wi-Fi is unmetered.
+    // network under the VPN. It is met by a metered Wi-Fi (a hotspot) too: the downloader itself holds the tasks back
+    // there, and goes on once the Wi-Fi is unmetered.
     private fun constraints(wifiOnly: Boolean): Constraints {
         val type = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return Constraints.Builder().setRequiredNetworkType(type).build()
