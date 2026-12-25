@@ -184,9 +184,9 @@ object SentryReports {
 
 /**
  * What a crash report may hold. No user (Sentry's Android SDK puts an installation id there, and an IP would go
- * there), no device id or name, app hash, host name or request. Every free text, exception messages, the message,
- * thread names (also in the trace context's data), a native crash's library paths (its frames' and debug images'),
- * tags, extras and breadcrumbs' messages and data, passes
+ * there), no device id or name, language, time zone, boot time or battery state, no app hash, host name or request.
+ * Every free text, exception messages, the message, thread names (also in the trace context's data), a native crash's
+ * library paths (its frames' and debug images'), tags, extras and breadcrumbs' messages and data, passes
  * [CrashReports.scrub]: the user's [home] directory becomes `~`, and URLs keep only their origin (media server URLs
  * carry access tokens in their paths and queries) and keys go. HTTP breadcrumbs lose their URL, query and fragment altogether.
  */
@@ -195,8 +195,16 @@ class CrashReportScrubber(private val home: String?) {
         event.user = null
         event.serverName = null
         event.request = null
-        event.contexts.device?.id = null
-        event.contexts.device?.name = null
+        event.contexts.device?.run {
+            id = null
+            name = null
+            locale = null
+            timezone = null
+            bootTime = null
+            batteryLevel = null
+            batteryTemperature = null
+            setCharging(null)
+        }
         event.contexts.app?.deviceAppHash = null
         event.message?.let { message ->
             message.formatted = message.formatted?.let(::text)
@@ -227,6 +235,7 @@ class CrashReportScrubber(private val home: String?) {
     fun breadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
         breadcrumb.message = breadcrumb.message?.let(::text)
         if (breadcrumb.type == "http" || breadcrumb.category?.startsWith("http") == true) HTTP_URL_KEYS.forEach(breadcrumb::removeData)
+        if (breadcrumb.category == "device.event") BATTERY_KEYS.forEach(breadcrumb::removeData)
         for ((key, value) in breadcrumb.data.toList()) if (value is String) breadcrumb.setData(key, text(value))
         return breadcrumb
     }
@@ -235,5 +244,8 @@ class CrashReportScrubber(private val home: String?) {
 
     private companion object {
         val HTTP_URL_KEYS = listOf("url", "http.query", "http.fragment")
+
+        /** What the Android SDK's battery breadcrumbs hold. */
+        val BATTERY_KEYS = listOf("level", "charging")
     }
 }

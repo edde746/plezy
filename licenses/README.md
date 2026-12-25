@@ -17,8 +17,8 @@ Each app takes the groups `apps.json` gives it:
 
 | Group | Apps | What |
 |---|---|---|
-| `common` | all | the shared core's libraries, the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K) |
-| `compose` | Android, Windows, Linux | Compose Multiplatform, AndroidX and the JVM libraries |
+| `common` | all | the shared core's libraries, the Unicode data its sorting is made from, the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K) |
+| `compose` | Android, Windows, Linux | Compose Multiplatform, Google's Material Icons, AndroidX and the JVM libraries |
 | `android` | Android | the Android app's own libraries |
 | `desktop` | Windows, Linux | Skiko's native library with the libraries Skia builds in, the desktop app's JVM libraries and the bundled OpenJDK |
 | `windows` | Windows | Skia's Direct3D libraries and PartitionAlloc |
