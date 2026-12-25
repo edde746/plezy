@@ -152,21 +152,27 @@ abstract class LibraryTabStore internal constructor(protected val context: Libra
     /** While true a live pass waits (the user is scrolling or jumping). */
     protected open val liveBlocked: Boolean get() = false
 
-    private val liveVisible: Boolean get() = active && context.visible()
+    protected val liveVisible: Boolean get() = active && context.visible()
 
     /** Selects or deselects the tab; selected again, it reloads if a push marked it stale meanwhile. */
     fun setActive(value: Boolean) {
         if (active == value) return
         active = value
+        if (liveVisible) onShown()
         if (value && isStale) reload()
     }
+
+    /** The tab came into view: what it left undone out of view is due. */
+    protected open fun onShown() {}
 
     /**
      * The screen came back into view: a tab a push marked stale meanwhile refreshes at once, in place, so focus goes back
      * to the card a screen was opened from; one that doesn't show its content whole ([showsWhole]) loads from the start.
      */
     fun onSurfaceVisible() {
-        if (!liveVisible || !isStale) return
+        if (!liveVisible) return
+        onShown()
+        if (!isStale) return
         if (!showsWhole) return reload()
         scope.launch { liveRefresh() }
         refreshOptions()

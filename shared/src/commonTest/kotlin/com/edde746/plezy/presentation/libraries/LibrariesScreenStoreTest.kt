@@ -1398,6 +1398,7 @@ class LibraryBrowseStoreTest {
         val store = browse(h)
         store.setGrouping(BrowseGrouping.FOLDERS)
         settle()
+        store.setActive(true)
         h.marks.notifyWatched(item, true)
         settle()
         assertEquals(true, store.folders!!.state.rows.single().watched)
@@ -1411,6 +1412,7 @@ class LibraryBrowseStoreTest {
         val store = browse(h)
         store.setGrouping(BrowseGrouping.FOLDERS)
         settle()
+        store.setActive(true)
         val before = store.folders!!.state.rows
 
         h.marks.notifyWatched(items[0], true)
@@ -1419,6 +1421,28 @@ class LibraryBrowseStoreTest {
         val after = store.folders!!.state.rows
         assertEquals(listOf(true, false), after.map { it.watched })
         assertSame(before[1], after[1])
+    }
+
+    @Test
+    fun marksMadeOutOfViewReachTheFolderRowsAsTheyShowAgain() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val item = mediaItem("a")
+        h.backend.rootFolders = listOf(item)
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        store.setActive(true)
+        h.visible.value = false
+        h.marks.notifyWatched(item, true, serverAcknowledged = true)
+        settle()
+        h.known.recordObservations(listOf(ObservedRow(item, null)), h.known.observationWatermark, h.known.observationEpoch)
+        settle()
+        assertEquals(false, store.folders!!.state.rows.single().watched, "nothing is made anew under the player")
+
+        h.visible.value = true
+        store.onSurfaceVisible()
+        assertEquals(true, store.folders!!.state.rows.single().watched)
+        assertEquals(true, store.state.value.folders!!.rows.single().watched)
     }
 
     @Test

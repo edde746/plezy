@@ -74,6 +74,9 @@ class FolderTree internal constructor(
     private var load = LoadState.LOADING
     private var error: String? = null
 
+    /** Marks changed since the rows were made. */
+    private var behind = false
+
     var state: FolderTreeUiState = FolderTreeUiState(LoadState.LOADING, emptyList(), null)
         private set
 
@@ -204,14 +207,22 @@ class FolderTree internal constructor(
     /** The card settings changed: the rows are made anew under them. */
     fun refreshRows() = publish()
 
-    /** The marks the app knows changed: those the server took go into the listings, and the rows are made anew. */
-    fun onMarks(known: WatchStateStore) {
+    /**
+     * The marks the app knows changed: those the server took go into the listings, and the rows follow, out of view (the
+     * player over them) only once they show again ([onShown]).
+     */
+    fun onMarks(known: WatchStateStore, visible: Boolean) {
         root = known.settled(root)
         for (listing in children.entries) listing.setValue(known.settled(listing.value))
-        publish()
+        if (visible) publish() else behind = true
+    }
+
+    fun onShown() {
+        if (behind) publish()
     }
 
     private fun publish() {
+        behind = false
         val listed = mutableListOf<MediaItem>()
         val depths = mutableListOf<Int>()
         fun add(items: List<MediaItem>, depth: Int) {

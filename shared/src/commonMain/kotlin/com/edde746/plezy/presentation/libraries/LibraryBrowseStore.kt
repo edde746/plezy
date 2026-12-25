@@ -199,7 +199,7 @@ class LibraryBrowseStore(
             }
         }
         context.watchState?.let { known ->
-            scope.launch { known.changes.collect { folderTree?.onMarks(known) ?: pages.update(known::settled) } }
+            scope.launch { known.changes.collect { folderTree?.onMarks(known, liveVisible) ?: pages.update(known::settled) } }
         }
         followRemovals { event ->
             if (event.from != RemovedFrom.Server || pages.items.values.none { event.isOrHolds(it) || it.id in event.parentChain }) return@followRemovals false
@@ -648,6 +648,10 @@ class LibraryBrowseStore(
 
     override fun refreshOptions() {
         context.client()?.let { loadFiltersInBackground(it, ++contentLoad) }
+    }
+
+    override fun onShown() {
+        folderTree?.onShown()
     }
 
     /** Fetches the listed titles [affected] names again and swaps them in; a container left empty goes. */
