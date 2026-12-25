@@ -65,4 +65,20 @@ class ProcessNetworkTest {
             assertEquals(NetworkState(online = true, metered = true), started())
         }
     }
+
+    @Test
+    fun `a WiFi start whose changes are refused counts as metered`() {
+        val connectivity = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
+        val wifi = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        org.robolectric.Shadows.shadowOf(wifi).apply {
+            addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        }
+        org.robolectric.Shadows.shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, wifi)
+        assertEquals(NetworkState(online = true, metered = false), started())
+        RefusingConnectivityManager.registration = SecurityException("no")
+        assertEquals(NetworkState(online = true, metered = true), started())
+    }
 }

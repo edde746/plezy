@@ -74,10 +74,10 @@ internal class ProcessNetwork(context: Context, private val boots: () -> List<Ap
         }
     }
 
-    /** No change will be heard: an offline [state] would last, so only a network that was there keeps its own. */
+    /** No change will be heard, so what was read can't stand: offline would last, and so would a Wi-Fi left since. */
     private fun unfollowed(e: RuntimeException) {
         Log.w(TAG, e) { "the system refused to report network changes" }
-        if (!state.online) state = UNKNOWN
+        state = UNKNOWN
     }
 
     /** [boot] was just built: it learns the network as it is. */
