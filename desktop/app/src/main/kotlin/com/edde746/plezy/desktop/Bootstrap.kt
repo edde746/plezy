@@ -149,4 +149,6 @@ private class PrefixedSecretStore(private val inner: SecretStore, private val pr
     override suspend fun deleteAll(prefix: String) = inner.deleteAll(this.prefix + prefix)
 
     override val unprotectedFile: String? get() = inner.unprotectedFile
+
+    override val lockable: Boolean get() = inner.lockable
 }

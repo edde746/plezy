@@ -1,5 +1,11 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretDeletes
+import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.seerr.SeerrAuthMethod
+import com.edde746.plezy.seerr.SeerrSession
+import com.edde746.plezy.seerr.SeerrSessionStore
 import dev.edde746.trackers.TrackerService
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -176,6 +182,47 @@ class ProfileRemovalTest {
         assertEquals(none, h.integrationsOf(home))
         assertEquals(none, h.integrationsOf(sameUserElsewhere))
         assertEquals(all, h.integrationsOf("b"))
+    }
+
+    /** Linux's Secret Service with its keyring locked: every read, write and delete refused while [locked]. */
+    private class LockedKeyring : SecretStore {
+        val memory = MemorySecretStore()
+        var locked = false
+        override val lockable: Boolean get() = true
+
+        private fun refuse() = check(!locked) { "the keyring is locked" }
+
+        override suspend fun get(key: String): ByteArray? = refuse().let { memory.get(key) }
+        override suspend fun put(key: String, value: ByteArray) = refuse().let { memory.put(key, value) }
+        override suspend fun delete(key: String) = refuse().let { memory.delete(key) }
+        override suspend fun deleteAll(prefix: String) = refuse().let { memory.deleteAll(prefix) }
+    }
+
+    @Test
+    fun loggingOutWithTheKeyringLockedGoesOnAndNothingSignsInAgain() {
+        val keyring = LockedKeyring()
+        profileTest(keyring) { h ->
+            h.accountWithHomeProfileAndBorrower()
+            h.localWithJellyfin()
+            h.data.trackerAccounts.connect("p", TrackerService.TRAKT, "alex", 1)
+            val seerrKey = "seerr_session.${profileUserScope("p")}"
+            val session = SeerrSession(
+                baseUrl = "https://seerr.example", method = SeerrAuthMethod.LOCAL, identifier = "a@b.c", secret = "pw",
+                cookie = "c", userId = 7, permissions = 0, displayName = "a", instanceLabel = "Seerr", createdAt = 4_000_000_000,
+            )
+            keyring.put(seerrKey, session.encode().encodeToByteArray())
+            keyring.locked = true
+
+            h.removal.logOutAll()
+
+            assertTrue(h.data.db.read { connectionQueries.selectAll().executeAsList() }.isEmpty(), "signed out of Plex and Jellyfin")
+            assertTrue(h.data.profiles.list().isEmpty())
+            assertTrue(h.data.trackerAccounts.connections().isEmpty())
+            keyring.locked = false
+            assertNull(SeerrSessionStore(keyring, SecretDeletes(keyring, h.data.deviceSettings)).load("p"), "the Seerr session isn't signed in again")
+            SecretDeletes(keyring, h.data.deviceSettings).retry()
+            assertNull(keyring.memory.get(seerrKey), "deleted at the next start")
+        }
     }
 
     @Test

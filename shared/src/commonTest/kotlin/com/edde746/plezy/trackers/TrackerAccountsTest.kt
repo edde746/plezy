@@ -409,6 +409,21 @@ class TrackerAccountsTest {
     }
 
     @Test
+    fun aDeadSessionTheStoreWontDeleteStillEndsItsConnectionAndSaysSo() = runTest {
+        val f = fixture()
+        f.connect(ANILIST)
+        val expired = async { f.hub.accounts.expired.first() }
+        f.settle()
+        f.store.failDeletes = true
+        f.store.failReads = true
+        // AniList has no refresh: a 401 ends the sign-in.
+        f.tracker(ANILIST).credentials.invalidate("a0")
+        f.settle()
+        assertEquals(ANILIST, expired.await().service)
+        assertEquals(emptyList(), f.data.trackerAccounts.accounts(f.profileId))
+    }
+
+    @Test
     fun aReconnectReplacesASessionTheStoreCantReadForNow() = runTest {
         val f = fixture()
         f.connect(TRAKT)

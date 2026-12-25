@@ -209,10 +209,8 @@ class TrackerAccounts internal constructor(
 
     /**
      * Disconnects [service] from the profile: cancels its sign-in in flight, drops the connection, its queued writes
-     * and its session, then revokes the session at the service (best effort, where the service can).
-     *
-     * @throws TrackerException.Credentials when the secret store couldn't delete the session: the connection is gone
-     *   then, and the cleanup of unused sessions tries again.
+     * and its session, then revokes the session at the service (best effort, where the service can). A session the
+     * secret store can't delete for now goes with the cleanup of unused sessions; one it can't read isn't revoked.
      */
     suspend fun disconnect(profileId: String, service: TrackerService) {
         val scope = profileUserScope(profileId)
@@ -226,7 +224,12 @@ class TrackerAccounts internal constructor(
                 Log.w(TAG) { "${service.id} session unreadable, nothing to revoke" }
                 null
             }
-            tokens.clear(scope, service)
+            try {
+                tokens.clear(scope, service)
+            } catch (e: TrackerException.Credentials) {
+                // The connection is gone, so nothing reads the session; the cleanup of unused sessions tries again.
+                Log.w(TAG) { "${service.id} session not deleted on disconnect, deleted later" }
+            }
             stored
         }
         Log.i(TAG) { "${service.id} disconnected" }
@@ -251,9 +254,14 @@ class TrackerAccounts internal constructor(
         mutations.withLock {
             val connected = repository.connections()
             for ((scope, service) in tokens.stored() - connected) {
-                tokens.clear(scope, service)
                 bindings.remove(scope to service)?.let { (it.credentials as AccountCredentials).gone = true }
-                Log.i(TAG) { "${service.id} session of a removed connection cleared" }
+                try {
+                    tokens.clear(scope, service)
+                    Log.i(TAG) { "${service.id} session of a removed connection cleared" }
+                } catch (e: TrackerException.Credentials) {
+                    // Tried again at the next look; no connection names it, so nothing reads it meanwhile.
+                    Log.w(TAG) { "${service.id} session of a removed connection not cleared for now" }
+                }
             }
         }
     }
@@ -278,7 +286,14 @@ class TrackerAccounts internal constructor(
                 // The session first: a connection row never exists without it.
                 kept?.let { (_, stored) -> tokens.save(scope, service, stored) }
                 repository.adoptLegacy(service, connections.map { it.first }, kept?.first)
-                for ((profileId, _) in connections) tokens.clear(profileId, service)
+                for ((profileId, _) in connections) {
+                    try {
+                        tokens.clear(profileId, service)
+                    } catch (e: TrackerException.Credentials) {
+                        // No connection names it any more: the cleanup of unused sessions tries again.
+                        Log.w(TAG) { "${service.id} session under a full profile id not cleared for now" }
+                    }
+                }
                 Log.i(TAG) { "${service.id} connection moved to its profile scope" }
             }
             repository.dropLegacyQueuedWrites()
@@ -614,7 +629,12 @@ class TrackerAccounts internal constructor(
             unsaved = false
             mutations.withLock {
                 if (repository.disconnect(scope, service, connectedAt)) {
-                    tokens.clear(scope, service)
+                    try {
+                        tokens.clear(scope, service)
+                    } catch (e: TrackerException.Credentials) {
+                        // The connection is gone; the cleanup of unused sessions deletes the session later.
+                        Log.w(TAG) { "${service.id} dead session not deleted for now" }
+                    }
                     Log.w(TAG) { "${service.id} session dead, disconnected" }
                     expiredEvents.tryEmit(ExpiredTracker(scope, service))
                 }

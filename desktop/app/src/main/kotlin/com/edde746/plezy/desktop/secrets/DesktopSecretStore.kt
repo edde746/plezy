@@ -37,6 +37,8 @@ private class KitSecrets(private val store: KitSecretStore) : SecretStore {
     override suspend fun deleteAll(prefix: String) = store.deleteAll(prefix)
 
     override val unprotectedFile: String? get() = store.unprotectedFile?.toString()
+
+    override val lockable: Boolean get() = store is LinuxSecretStore
 }
 
 /** The Linux secrets' file without a Secret Service, in the app's data folder. */

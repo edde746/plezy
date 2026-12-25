@@ -27,16 +27,16 @@ import kotlin.time.Instant
  *   the newest such copy is kept.
  * - The earlier release is marked handled outside the database ([resetMarker] in the files directory): the first run
  *   after the reset imports nothing of it ([com.edde746.plezy.importer.EarlierReleaseImport]).
- * - Every secret of [secrets] (the accounts' and trackers' tokens) is deleted (or, while the store refuses, listed to be
- *   deleted before anything is kept again: [com.edde746.plezy.secrets.RetriedDeletesSecretStore]), and a recovery
- *   image (Apple TV) with it.
+ * - Every secret of [secrets] (the accounts' and trackers' tokens) is deleted, and a recovery image (Apple TV) with it.
+ *   One the store refuses to delete is logged: no row names it any more, so nothing signs in with it
+ *   ([com.edde746.plezy.secrets.SecretDeletes]).
  * - The downloads in the app's own storage (`downloads` and `artwork` under [downloads]'s base directory) and the
  *   downloader's partial files ([downloadTempDirectory]) are deleted: without the database nothing knows them. A
  *   download folder the user chose elsewhere is left as it is, and so are the earlier release's own files in the base
  *   directory (its database, preferences and credential vault), which the import only reads.
  *
- * Nothing may have the database open. Throws when the database can't be moved (nothing else is touched then); a
- * download file that can't be deleted is logged, and the rest go.
+ * Nothing may have the database open. Throws when the database can't be moved (nothing else is touched then); a secret
+ * or download file that can't be deleted is logged, and the rest go.
  */
 internal class DataReset(
     private val database: DatabaseFactory,
@@ -50,7 +50,12 @@ internal class DataReset(
     suspend fun reset(): Unit = withContext(Dispatchers.IO) {
         database.file()?.let(::moveAside)
         markEarlierReleaseHandled()
-        secrets.deleteAll("")
+        try {
+            secrets.deleteAll("")
+        } catch (e: Exception) {
+            // Nothing names them any more: a secret no row names is ignored ([com.edde746.plezy.secrets.SecretDeletes]).
+            Log.w(TAG, e) { "the secrets weren't deleted with the data" }
+        }
         database.purgeable()?.store?.let { store -> (RecoveryKeys.ALL + RecoveryKeys.INSTALL).forEach(store::remove) }
         downloads?.baseDirectoryPath?.invoke()?.let { base ->
             for (folder in listOf(DownloadStorageService.DOWNLOADS, DownloadStorageService.ARTWORK)) deleteTree(Path(base, folder))

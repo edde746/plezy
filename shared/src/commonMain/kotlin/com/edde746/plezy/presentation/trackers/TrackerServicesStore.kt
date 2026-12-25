@@ -107,14 +107,7 @@ class TrackerServicesStore internal constructor(
 
     /** Disconnects [service] (the view confirmed with [TrackerSettingsUi.disconnectConfirm]); its screen then closes. */
     fun disconnect(service: TrackerService) {
-        scope.launch {
-            try {
-                accounts.disconnect(profileId, service)
-            } catch (e: TrackerException.Credentials) {
-                // The connection is gone; the cleanup of unused sessions deletes the session later.
-                Log.w(TAG, e) { "${service.id} session not deleted on disconnect" }
-            }
-        }
+        scope.launch { accounts.disconnect(profileId, service) }
     }
 
     fun setToggle(service: TrackerService, toggle: TrackerToggle, on: Boolean) {

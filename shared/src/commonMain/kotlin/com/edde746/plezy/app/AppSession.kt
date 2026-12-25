@@ -390,6 +390,7 @@ class AppSession(
         plexToken = { activePlexToken()?.token },
         language = { plexLanguageCode(T.locale) },
         dispatcher = graph.requestDispatcher,
+        deletes = graph.secretDeletes,
     )
 
     /** Removing profiles, connections and accounts with their downloads and integrations. */

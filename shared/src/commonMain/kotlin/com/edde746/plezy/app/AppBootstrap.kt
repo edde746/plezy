@@ -23,7 +23,6 @@ import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.net.PlezyHttpClient
 import com.edde746.plezy.net.closeIdleConnections
 import com.edde746.plezy.secrets.MemorySecretStore
-import com.edde746.plezy.secrets.RetriedDeletesSecretStore
 import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
@@ -124,9 +123,9 @@ class AppBootstrap private constructor(
             earlierRelease: EarlierReleaseLocations? = null,
             downloadTempDirectory: String? = null,
             buildLabel: String = appVersion,
-        ): AppBootstrap = retriedDeletes(database, secrets).let { store -> product(
-            database.filesDirectory(), store, flavor, appVersion, development, earlierRelease, downloadTempDirectory, buildLabel,
-            database.clientIdentifierCopy(store),
+        ): AppBootstrap = product(
+            database.filesDirectory(), secrets, flavor, appVersion, development, earlierRelease, downloadTempDirectory, buildLabel,
+            database.clientIdentifierCopy(secrets),
         ) {
             val data = LocalData(database) { startup.begin(StartupStep.MIGRATION) }
             // Its schema is checked here too, before anything reads it; Android's opens in RootSession, off the main
@@ -140,7 +139,7 @@ class AppBootstrap private constructor(
                 }
             }
             data
-        } }
+        }
 
         /**
          * Resets the app's saved data after the start failed for it ([StartupFailureRecord.dataFault]) and the user
@@ -150,12 +149,8 @@ class AppBootstrap private constructor(
          */
         @Throws(Exception::class)
         suspend fun resetData(database: DatabaseFactory, secrets: SecretStore, downloads: DownloadStoragePlatform?, downloadTempDirectory: String?) {
-            DataReset(database, retriedDeletes(database, secrets), downloads, downloadTempDirectory).reset()
+            DataReset(database, secrets, downloads, downloadTempDirectory).reset()
         }
-
-        /** [secrets] whose deletes the store refuses for now are kept for the next start ([RetriedDeletesSecretStore]). */
-        private fun retriedDeletes(database: DatabaseFactory, secrets: SecretStore): SecretStore =
-            RetriedDeletesSecretStore(secrets, RetriedDeletesSecretStore.file(database.filesDirectory()))
 
         /**
          * [product] over the database [openDatabase] opens and checks (closing what it created when that fails), its
