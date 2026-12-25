@@ -235,6 +235,19 @@ class NowPlayingStoreTest {
     }
 
     @Test
+    fun `lyrics that failed to load are asked for again when shown again`() = test { h, store ->
+        h.playback.lyrics = { error("busy") }
+        h.playback.playing(first)
+        store.toggleLyrics()
+        assertEquals(LyricsUi.None, store.state.value.lyrics)
+        store.toggleLyrics()
+
+        h.playback.lyrics = { Lyrics(synced = false, lines = listOf(LyricLine("a", 0))) }
+        store.toggleLyrics()
+        assertEquals(LyricsUi.Lines(listOf("a"), synced = false), store.state.value.lyrics)
+    }
+
+    @Test
     fun aTrackWithoutLyricsSaysSo() = test { h, store ->
         h.playback.playing(first)
         store.toggleLyrics()
