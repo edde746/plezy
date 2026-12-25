@@ -681,6 +681,11 @@ class DiscoverStore(
     private fun onHiddenLibrariesChanged(keys: Set<String>) {
         if (keys == lastSeenHiddenKeys) return
         lastSeenHiddenKeys = keys
+        // Its titles leave at once; the load brings what takes their places, and the rows of a library shown again.
+        val before = onDeck
+        filterCurrentContentForHiddenLibraries()
+        publish()
+        if (onDeck != before) syncShelf(onDeck)
         load()
     }
 

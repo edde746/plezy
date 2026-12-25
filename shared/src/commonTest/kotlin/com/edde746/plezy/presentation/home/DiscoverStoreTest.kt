@@ -560,6 +560,22 @@ class DiscoverStoreTest {
     }
 
     @Test
+    fun aHiddenLibrarysTitlesLeaveAtOnceNotOnceTheServersAnswer() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("shown", libraryId = "1"), item("hidden", libraryId = "2")) }
+        f.server.hubs = { listOf(hub("hub-1", items = listOf(item("film", libraryId = "1"))), hub("hub-2", items = listOf(item("other", libraryId = "2")))) }
+        f.store.load().await()
+        f.server.onDeckGate = CompletableDeferred()
+        f.server.hubGate = CompletableDeferred()
+
+        f.hidden.hideLibrary("server_1:2")
+        runCurrent()
+
+        assertEquals(listOf("shown"), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
+    }
+
+    @Test
     fun aBackgroundContinueWatchingRefreshNeverChangesStatesOrShowsErrors() = runTest {
         val f = Fixture(this)
         f.server.onDeck = { listOf(item("a")) }
