@@ -30,16 +30,23 @@ final class GamepadInput {
     /// The screens with top tabs on screen, which the shoulder buttons step through (`gamepadTabs`).
     let tabs = TabNavigation()
 
+    #if os(iOS)
+    /// The focused item's menu in each window, which X opens in the one in use: the latest focused value of the window's
+    /// root (`gamepadInput`).
+    let menus = NSMapTable<UIWindowScene, ItemMenuOpener>.weakToWeakObjects()
+
+    /// In each window the menu of the focused cell of a collection that opens its items' menus itself (the library grid,
+    /// `CardCollectionModel`), whose cards publish no focused value: kept while focus is on one of its cells.
+    let cellMenus = NSMapTable<UIWindowScene, ItemMenuOpener>.weakToWeakObjects()
+
+    private var focusedMenu: ItemMenuOpener? {
+        guard let scene = PlayerOrientation.activeScene else { return nil }
+        return menus.object(forKey: scene) ?? cellMenus.object(forKey: scene)
+    }
+    #else
     /// The focused item's menu, which X opens: the latest focused value of the app's root (`gamepadInput`).
     weak var menu: ItemMenuOpener?
 
-    #if os(iOS)
-    /// The menu of the focused cell of a collection that opens its items' menus itself (the library grid,
-    /// `CardCollectionModel`), whose cards publish no focused value: kept while focus is on one of its cells.
-    weak var cellMenu: ItemMenuOpener?
-
-    private var focusedMenu: ItemMenuOpener? { menu ?? cellMenu }
-    #else
     private var focusedMenu: ItemMenuOpener? { menu }
     #endif
 
@@ -416,12 +423,22 @@ private struct GamepadInputHost: ViewModifier {
     let playerShown: Bool
 
     @FocusedValue(\.itemMenu) private var menu
+    #if os(iOS)
+    @State private var scene: UIWindowScene?
+    #endif
 
     func body(content: Content) -> some View {
         content
+            #if os(iOS)
+            .background { SceneReader(scene: $scene).accessibilityHidden(true) }
+            .onChange(of: [menu.map { ObjectIdentifier($0) }, scene.map { ObjectIdentifier($0) }], initial: true) {
+                if let scene { GamepadInput.shared.menus.setObject(menu, forKey: scene) }
+            }
+            #else
             .onChange(of: menu.map { ObjectIdentifier($0) }, initial: true) {
                 GamepadInput.shared.menu = menu
             }
+            #endif
             #if os(macOS)
             .onAppear { WindowBack.shared.action = { [app] keyboard in Self.back(app, keyboard: keyboard) } }
             // Escape on a focused SwiftUI view (a card) is its exit command, which goes no further up the responder

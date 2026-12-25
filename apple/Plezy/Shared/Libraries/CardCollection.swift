@@ -125,7 +125,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     /// Holds the screen at its full refresh rate while the grid moves.
     private let fullRate = FullRateLink()
     #if os(iOS)
-    /// The focused card's menu for a controller's X (`GamepadInput.cellMenu`).
+    /// The focused card's menu for a controller's X (`GamepadInput.cellMenus`).
     private var cellMenu: ItemMenuOpener?
     /// The item `cellMenu` is for.
     private var menuItem: String?
@@ -857,7 +857,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         environment?.mediaMenu?.menu.warm(request: { props.onMenu(card) })
     }
     #else
-    /// While a grid card has focus, a controller's X opens its menu (`GamepadInput.cellMenu`): the cards publish no
+    /// While a grid card has focus, a controller's X opens its menu (`GamepadInput.cellMenus`): the cards publish no
     /// opener of their own, which made every card a focus target of SwiftUI's as the grid scrolled.
     func collectionView(
         _ collectionView: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
@@ -885,7 +885,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             return opener
         }
         // Held weakly there: one let go of here is gone there too, and another grid's stays.
-        if let cellMenu { GamepadInput.shared.cellMenu = cellMenu }
+        if let cellMenu, let scene = view?.window?.windowScene { GamepadInput.shared.cellMenus.setObject(cellMenu, forKey: scene) }
     }
     #endif
 }
