@@ -75,36 +75,35 @@ internal class DownloadScheduler(context: Context) {
         .addTag(tag(wifiOnly))
         .build()
 
+    // Any network, or Wi-Fi only's. The network types alone (CONNECTED, UNMETERED) ask for one that passed Android's
+    // internet check, which a home network cut off from the internet never does although its server is in reach: from
+    // Android 9 on, the request asks without it.
     // Wi-Fi only's: an unmetered Wi-Fi or Ethernet network, whether or not a VPN runs over it. The system counts a VPN
     // metered unless its app declares it unmetered, so the unmetered network type alone, which JobScheduler judges on
     // the app's default network (the VPN), would hold the worker back behind most VPNs; this request is met by the
     // network under the VPN. JobScheduler keeps NOT_METERED in it, so a metered Wi-Fi (a hotspot) stops the worker and
     // keeps it waiting without waking it, and it starts again as soon as the Wi-Fi is unmetered.
-    private fun constraints(wifiOnly: Boolean): Constraints = Constraints.Builder().apply {
-        when {
-            !wifiOnly -> setRequiredNetworkType(NetworkType.CONNECTED)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> setRequiredNetworkRequest(
-                NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                    .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
-                    .build(),
-                NetworkType.UNMETERED,
-            )
-            else -> setRequiredNetworkType(NetworkType.UNMETERED)
+    private fun constraints(wifiOnly: Boolean): Constraints {
+        val type = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return Constraints.Builder().setRequiredNetworkType(type).build()
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        if (wifiOnly) {
+            request.addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
         }
-    }.build()
+        return Constraints.Builder().setRequiredNetworkRequest(request.build(), type).build()
+    }
 
-    private fun tag(wifiOnly: Boolean): String = if (wifiOnly) TAG_WIFI else TAG_CONNECTED
+    private fun tag(wifiOnly: Boolean): String = if (wifiOnly) TAG_WIFI else TAG_ANY
 
     private companion object {
         const val TAG = "Downloads"
         const val WORK = "downloads"
-        // A worker enqueued with an earlier constraint for Wi-Fi only (unmetered, which held it back behind a VPN) has
-        // another tag, so the next schedule replaces it.
+        // A worker enqueued with an earlier constraint (Wi-Fi only's unmetered type, which held it back behind a VPN;
+        // the connected type, which waited for the internet) has another tag, so the next schedule replaces it.
         const val TAG_WIFI = "downloads:wifi"
-        const val TAG_CONNECTED = "downloads:connected"
+        const val TAG_ANY = "downloads:any"
         const val RETRY_SECONDS = 30L
     }
 }
