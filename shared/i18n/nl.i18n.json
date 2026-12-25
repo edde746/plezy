@@ -975,7 +975,7 @@
     "presetLoaded": "Voorinstelling geladen",
     "presetDeleted": "Voorinstelling verwijderd",
     "confirmDeletePreset": "Weet je zeker dat je deze voorinstelling wilt verwijderen?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Regel toevoegen",
     "removeLine": "Regel verwijderen",

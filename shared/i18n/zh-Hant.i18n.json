@@ -969,7 +969,7 @@
     "presetLoaded": "預設組已載入",
     "presetDeleted": "預設組已刪除",
     "confirmDeletePreset": "確定要刪除此預設組嗎？",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# 註解",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# 註解",
     "lineHint": "option=value",
     "addLine": "新增行",
     "removeLine": "移除行",

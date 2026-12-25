@@ -981,7 +981,7 @@
     "presetLoaded": "Пресет загружен",
     "presetDeleted": "Пресет удалён",
     "confirmDeletePreset": "Вы уверены, что хотите удалить этот пресет?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Добавить строку",
     "removeLine": "Удалить строку",

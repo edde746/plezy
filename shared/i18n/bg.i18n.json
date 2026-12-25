@@ -975,7 +975,7 @@
     "presetLoaded": "Пресетът е зареден",
     "presetDeleted": "Пресетът е изтрит",
     "confirmDeletePreset": "Сигурни ли сте, че искате да изтриете този пресет?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Добави ред",
     "removeLine": "Премахни ред",

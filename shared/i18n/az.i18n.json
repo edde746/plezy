@@ -975,7 +975,7 @@
     "presetLoaded": "Ön ayar yükləndi",
     "presetDeleted": "Ön ayar silindi",
     "confirmDeletePreset": "Bu ön ayarı silmək istədiyinizə əminsiniz?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# şərh",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# şərh",
     "lineHint": "option=value",
     "addLine": "Sətir əlavə et",
     "removeLine": "Sətiri sil",

@@ -975,7 +975,7 @@
     "presetLoaded": "Баптау жүктелді",
     "presetDeleted": "Баптау өшірілді",
     "confirmDeletePreset": "Осы баптауды өшіргіңіз келетініне сенімдісіз бе?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# түсініктеме",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# түсініктеме",
     "lineHint": "option=value",
     "addLine": "Жол қосу",
     "removeLine": "Жолды өшіру",
