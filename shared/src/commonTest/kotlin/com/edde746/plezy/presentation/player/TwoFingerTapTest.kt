@@ -140,6 +140,25 @@ class TwoFingerTapTest {
         assertEquals(VideoLayout(zoom = 2.0), engine.layouts.last())
     }
 
+    /** The first finger wanders off and back before the second comes down: the small spread then zooms, and never taps too. */
+    @Test
+    fun aFingerThatMovedBeforeTheSecondCameMakesNoTap() = touchTest {
+        val first = nextPointer()
+        val second = nextPointer()
+        touch(TouchPhase.DOWN, first, 340f to 300f)
+        touch(TouchPhase.MOVE, first, 340f to 330f)
+        touch(TouchPhase.MOVE, first, 340f to 300f)
+        touch(TouchPhase.DOWN, second, 460f to 300f)
+        for (by in listOf(4f, 8f, 12f, 15f)) {
+            touch(TouchPhase.MOVE, first, 340f - by to 300f)
+            touch(TouchPhase.MOVE, second, 460f + by to 300f)
+        }
+        touch(TouchPhase.UP, first, 325f to 300f)
+        touch(TouchPhase.UP, second, 475f to 300f)
+        assertEquals(emptyList(), engine.paused)
+        assertEquals(VideoLayout(zoom = 1.25), engine.layouts.last())
+    }
+
     @Test
     fun aTapWhoseFingersDriftApartDoesNotZoom() = touchTest {
         spread(by = 15f)
