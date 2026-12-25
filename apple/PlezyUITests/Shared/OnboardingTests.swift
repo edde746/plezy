@@ -471,6 +471,32 @@ final class OnboardingTests: PlezyUITestCase {
     }
     #endif
 
+    #if !os(tvOS)
+    /// The PIN's pad takes a keyboard's digits with nothing clicked first, and on the Mac Delete and Escape, which closes it.
+    func testPinTypedOnAKeyboard() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        openProfiles()
+        activate("picker.add", "Add profile")
+        type("Kid", into: "addprofile.name", "the new profile's name")
+        activate("profile.pin.set", "Set PIN")
+        require("pin.dialog", "the PIN dialog")
+        let entered = require("pin.entered", "the PIN's dots")
+        // Lets the sheet come in: a key pressed while it moves goes to the screen under it.
+        sleep(1)
+        for digit in ["1", "2", "3"] { app.typeKey(digit, modifierFlags: []) }
+        if !waitUntil(5, { entered.label == "3/4" }) { fail("after 1, 2 and 3 typed the pad holds \(entered.label)") }
+        shot("pin typed")
+        #if os(macOS)
+        // XCUITest sends neither key's press on iPhone and iPad.
+        app.typeKey(.delete, modifierFlags: [])
+        if !waitUntil(5, { entered.label == "2/4" }) { fail("after Delete the pad holds \(entered.label)") }
+        app.typeKey(.escape, modifierFlags: [])
+        requireGone("pin.dialog", "Escape closes the PIN dialog")
+        #endif
+    }
+    #endif
+
     #if os(tvOS)
     /// Set PIN on a new profile opens the PIN's keypad, focus on its 1, which shows it; Menu closes it.
     func testPinKeypad() {
