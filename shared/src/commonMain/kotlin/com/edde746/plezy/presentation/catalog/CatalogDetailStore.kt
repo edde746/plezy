@@ -611,11 +611,7 @@ class CatalogDetailStore internal constructor(
             val clock = broadcastClock(time, host.use24HourClock)
             chips += if (timezone.isNullOrEmpty()) T.explore.broadcast(day, clock) else T.explore.broadcastWithZone(day, clock, timezone)
         }
-        item.nextEpisode?.let { next ->
-            val duration = formatDurationTextual(next.timeUntil(clock.now()))
-            val episode = next.episode
-            chips += if (episode == null) T.explore.badge.nextAiringIn(duration) else T.explore.badge.nextEpisodeIn(episode.toString(), duration)
-        }
+        item.nextEpisode?.label(clock.now())?.let { chips += it }
         return chips
     }
 

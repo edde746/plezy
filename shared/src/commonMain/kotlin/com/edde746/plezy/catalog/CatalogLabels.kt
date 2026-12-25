@@ -1,6 +1,10 @@
 package com.edde746.plezy.catalog
 
+import com.edde746.plezy.format.formatDurationTextual
+import com.edde746.plezy.format.formatMediumDate
 import com.edde746.plezy.strings.T
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 // Per-value wording of catalog enums shared by the detail screen and the card badges. Chip selection, precedence and
 // badge composition stay at each call site.
@@ -97,6 +101,17 @@ val CatalogRank.label: String?
         }
         return T.explore.badge.rankSeasonal(rank.toString(), window)
     }
+
+/**
+ * "Ep 5 in 2 d 3 h", "Next in 2 d 3 h" without an episode number ([formatDurationTextual]: its two largest units), or
+ * "Next on Aug 4, 2026" where only the day is known. Null once it has aired.
+ */
+fun CatalogNextEpisode.label(now: Instant): String? {
+    if (dayOnly) return if (airsAt + 1.days > now) T.explore.badge.nextAiringOn(formatMediumDate(airsAt, T.locale)) else null
+    if (airsAt <= now) return null
+    val duration = formatDurationTextual(airsAt - now)
+    return episode?.let { T.explore.badge.nextEpisodeIn(it.toString(), duration) } ?: T.explore.badge.nextAiringIn(duration)
+}
 
 /** The availability badge; with [is4k] only "available in 4K" is shown. Null when there is nothing to say. */
 fun CatalogAvailability.label(is4k: Boolean): String? {

@@ -1485,6 +1485,7 @@
       "seasonsAvailable": "${available}/${total} seasons",
       "nextEpisodeIn": "Ep ${episode} in ${duration}",
       "nextAiringIn": "Next in ${duration}",
+      "nextAiringOn": "Next on ${date}",
       "episodesShort": {
         "one": "${n} ep",
         "other": "${n} eps"
