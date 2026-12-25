@@ -518,6 +518,32 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `a next part that does not open says so and retry opens it`() = runTest {
+        for (refused in listOf(false, true)) {
+            with(rig()) {
+                stackParts()
+                val answers = backend.initialize
+                play(movie(durationMs = 5_400_000))
+                open(3000.0)
+                if (!refused) backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "busy", statusCode = 503) }
+                engine.report { it.copy(positionSeconds = 2999.5, eof = true, paused = true) }
+                idle()
+                if (refused) engine.refuse("Failed to open stream")
+                idle()
+                assertNotNull(session.info.value.failure, "refused $refused")
+
+                backend.initialize = answers
+                session.retry()
+                idle()
+                assertEquals("https://srv/m1/part1", engine.loads.last().url, "refused $refused")
+                assertEquals(0.0, engine.loads.last().startSeconds)
+                open(2400.0)
+                assertNull(session.info.value.failure)
+            }
+        }
+    }
+
+    @Test
     fun aSeekPastTheOpenPartOpensThePartHoldingItAndOneInsideSeeksNatively() = runTest {
         with(rig()) {
             stackParts()

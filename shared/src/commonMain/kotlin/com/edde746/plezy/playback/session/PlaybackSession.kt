@@ -630,7 +630,8 @@ class PlaybackSession(
             Log.w(TAG) { "the engine refused the load; back to the file it plays" }
             file.rollback = null
             mutableEngineState.value = itemTime(reported, outgoing)
-            rollBack(back, refusal.withoutSecrets().message)
+            val shown = refusal.withoutSecrets()
+            rollBack(back, PlaybackFailure.Engine(shown), shown.message)
             // Reported before the rollback asked the file to play.
             val starts = outgoing.startsPlaying
             onEngineState(reported)
@@ -801,6 +802,7 @@ class PlaybackSession(
     private fun judgeEnd(file: EngineFile, reported: EngineState): EngineState {
         if (!reported.eof || !reported.loaded) {
             file.endJudged = false
+            file.nextPartAt = null
             return reported
         }
         if (file.endJudged) return if (file.endIntercepted) reported.copy(eof = false, buffering = true) else reported
@@ -821,8 +823,11 @@ class PlaybackSession(
             ),
         )
         val nextPart = if (died || timeline == null) null else timeline.parts.getOrNull(timeline.currentIndex + 1)
-        // Stream ids are the part's: the next part picks its own.
-        nextPart?.let { reload(playing.target.copy(startPosition = it.start, audioStreamId = null, autoStart = true), "next part", showError = true) }
+        nextPart?.let {
+            file.nextPartAt = it.start
+            // Stream ids are the part's: the next part picks its own.
+            reload(playing.target.copy(startPosition = it.start, audioStreamId = null, autoStart = true), "next part")
+        }
         file.endIntercepted = died || nextPart != null
         return if (file.endIntercepted) reported.copy(eof = false, buffering = true) else reported
     }
@@ -928,8 +933,8 @@ class PlaybackSession(
 
     /**
      * Opens again what failed: after a switch away from a file that played (another version, quality or track of the
-     * item), that file at the position the switch asked for; else the failed file, from the position when it showed a
-     * frame.
+     * item), that file at the position the switch asked for; the part that didn't open after the one that ended; else
+     * the failed file, from the position when it showed a frame.
      */
     override fun retry() {
         if (closed || mutableInfo.value.failure == null) return
@@ -938,7 +943,9 @@ class PlaybackSession(
         if (playing == null) return start(request)
         val failed = playing.target
         val working = workingTarget
+        val nextPart = file?.nextPartAt
         val target = when {
+            nextPart != null -> failed.copy(startPosition = nextPart, audioStreamId = null)
             working != null && working.item.globalKey == failed.item.globalKey && !working.sameSourceAs(failed) ->
                 working.copy(startPosition = failed.startPosition ?: working.startPosition, itemChanged = false)
             file?.rendered == true -> failed.copy(startPosition = currentItemSeconds().seconds)
@@ -1662,7 +1669,7 @@ class PlaybackSession(
                     Log.w(TAG, e) { "the $reason failed before its file opened" }
                     val failure = classify(e)
                     reloadFailure = failure.reason
-                    rollBack(back, failure.message)
+                    rollBack(back, failure, failure.message)
                     reload.outcome.complete(ReloadOutcome.FAILED)
                     return@launch
                 }
@@ -1670,7 +1677,7 @@ class PlaybackSession(
                 if (unopened != null) {
                     Log.w(TAG) { "the $reason found no file to open" }
                     reloadFailure = unopened.reason
-                    rollBack(back, unopened.message)
+                    rollBack(back, unopened, unopened.message)
                     reload.outcome.complete(ReloadOutcome.FAILED)
                     return@launch
                 }
@@ -1700,9 +1707,10 @@ class PlaybackSession(
     /**
      * Back to the file [back] replaced, after its reload failed: as it was when the reload began, its reports resumed
      * (trackers told it started again), playing again if it was, with a notice of [message] unless the reload was a
-     * retry: then the failure it retried ([Rollback.restoreFailure]) shows again. What the new file opened goes.
+     * retry: then the failure it retried ([Rollback.restoreFailure]) shows again. A stacked part that ended has nothing
+     * to go back to: [failure] shows, and its retry opens the next part. What the new file opened goes.
      */
-    private fun rollBack(back: Rollback, message: String) {
+    private fun rollBack(back: Rollback, failure: PlaybackFailure, message: String) {
         val failed = file
         val sameItem = current?.item?.globalKey == back.playing.item.globalKey
         if (failed !== back.file) {
@@ -1747,6 +1755,7 @@ class PlaybackSession(
             if (!fileBefore.rendered || plays && !mutableEngineState.value.eof) fileBefore.startsPlaying = plays
             output.setPaused(!plays)
         }
+        if (fileBefore?.nextPartAt != null) return fail(failure)
         if (back.showError && back.restoreFailure == null) showNotice(T.messages.errorLoading(message))
     }
 
@@ -2197,6 +2206,9 @@ class PlaybackSession(
         val latchedStatuses = mutableSetOf<Int>()
         var endJudged = false
         var endIntercepted = false
+
+        /** Where the item's next part starts, once this one ended before it: what opens next, however often it takes. */
+        var nextPartAt: Duration? = null
 
         /** A transcode whose server session is gone ([followLostTranscode]). */
         var transcodeLost = false
