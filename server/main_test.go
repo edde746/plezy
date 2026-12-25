@@ -7557,6 +7557,23 @@ func TestLogsUploadRateLimitedPerIP(t *testing.T) {
 	}
 }
 
+func TestLogsUploadThatFailedDoesNotUseUpTheMinute(t *testing.T) {
+	h := newRelayHarness(t)
+	dir := h.srv.logs.artifactStore.dir
+	h.srv.logs.artifactStore.dir = filepath.Join(dir, "missing")
+	failed := postLog(t, h.baseURL, "7.0.0.5", []byte("log"))
+	failed.Body.Close()
+	if failed.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status=%d want 500", failed.StatusCode)
+	}
+	h.srv.logs.artifactStore.dir = dir
+	again := postLog(t, h.baseURL, "7.0.0.5", []byte("log"))
+	again.Body.Close()
+	if again.StatusCode != http.StatusOK {
+		t.Fatalf("upload after a failed one: status=%d want 200", again.StatusCode)
+	}
+}
+
 func TestLogsUseTrustedCanonicalClientIdentity(t *testing.T) {
 	t.Run("untrusted spoofing shares direct peer bucket", func(t *testing.T) {
 		h := newRelayHarnessNoTrust(t)

@@ -1614,8 +1614,16 @@ func (s *Server) handlePostLogs(w http.ResponseWriter, r *http.Request) {
 	s.logs.rateLimit[ip] = time.Now()
 	s.logs.mu.Unlock()
 
+	// An upload that failed here is not the one a minute allows.
+	allowRetry := func() {
+		s.logs.mu.Lock()
+		delete(s.logs.rateLimit, ip)
+		s.logs.mu.Unlock()
+	}
+
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxLogSize+1))
 	if err != nil {
+		allowRetry()
 		http.Error(w, "Failed to read body", http.StatusBadRequest)
 		return
 	}
@@ -1631,6 +1639,7 @@ func (s *Server) handlePostLogs(w http.ResponseWriter, r *http.Request) {
 	id, entry, err := s.logs.store(ip, body, time.Now())
 	if err != nil {
 		if errors.Is(err, errLogStoreFull) {
+			allowRetry()
 			http.Error(w, "Log store full", http.StatusServiceUnavailable)
 			return
 		}
@@ -1638,6 +1647,7 @@ func (s *Server) handlePostLogs(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Too many stored logs from this address", http.StatusTooManyRequests)
 			return
 		}
+		allowRetry()
 		var removalErr *artifactRemovalError
 		if errors.As(err, &removalErr) {
 			s.logRemovalError("logs", "store", err)
