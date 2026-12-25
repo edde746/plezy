@@ -618,12 +618,11 @@ private fun RowOverlay(row: SettingRow, store: SettingsPageStore, close: () -> U
     }
 }
 
-/** A found update: its version and notes, Close, and View Release (its page) where it has one. */
+/** A found update: its version, Close, and View Release (its page, with its notes) where it has one. */
 @Composable
 private fun UpdateDialog(found: SettingsEvent.UpdateAvailable, app: AppSession, onDismiss: () -> Unit) {
     ModalOverlay(T.settings.updateAvailable, onDismiss) {
         Text(T.update.versionAvailable(found.version), style = MaterialTheme.typography.bodyLarge)
-        found.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted) }
         OverlayActions {
             PlezyButton(T.common.close, onDismiss, style = ButtonStyle.TEXT)
             found.url?.let { url ->

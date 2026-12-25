@@ -66,13 +66,13 @@ class UpdateDialogTest {
     )
 
     @Test
-    fun aReleaseShowsItsVersionsAndNotesAndViewReleaseOpensItsPage() = dialog { _ ->
+    fun aReleaseShowsItsVersionsAndViewReleaseOpensItsPageWithTheNotes() = dialog { _ ->
         runOnIdle { updates.show(release) }
 
         onNodeWithText("Update Available").assertExists()
         onNodeWithText("Version 2.26.0 is available").assertExists()
         onNodeWithText("Current: 2.25.9").assertExists()
-        onNodeWithText("Fixes the queue.").assertExists()
+        onNodeWithText("Fixes the queue.", substring = true).assertDoesNotExist()
         onNodeWithText("View Release").performClick()
 
         onNodeWithText("Update Available").assertDoesNotExist()

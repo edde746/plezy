@@ -2,8 +2,6 @@ package com.edde746.plezy.ui.updates
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -227,11 +225,6 @@ private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates, 
     val primary = remember { FocusRequester() }
     ModalOverlay(title = T.update.available, onDismiss = updates::dismiss, initialFocus = primary) {
         Versions(update.latestVersion, update.currentVersion)
-        if (update.releaseNotes.isNotBlank()) {
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                Text(update.releaseNotes, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted)
-            }
-        }
         OverlayActions(primary = primary) {
             PlezyButton(T.common.later, updates::dismiss, Modifier.layoutProbe("update.later"), style = ButtonStyle.TEXT)
             PlezyButton(T.update.skipVersion, { updates.skip(offer) }, Modifier.layoutProbe("update.skip"), style = ButtonStyle.TEXT)
