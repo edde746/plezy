@@ -1663,7 +1663,7 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 
 	type lookupResult struct {
 		entry   artifactEntry
-		data    []byte
+		file    *os.File
 		status  int
 		message string
 	}
@@ -1704,11 +1704,11 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Read the entry's own file: the request may use a look-alike spelling.
-		data, err := os.ReadFile(s.logs.artifactStore.filePath(entry.Filename))
+		file, err := os.Open(s.logs.artifactStore.filePath(entry.Filename))
 		if err != nil {
 			return lookupResult{status: http.StatusNotFound, message: "Not found"}
 		}
-		return lookupResult{entry: entry, data: data}
+		return lookupResult{entry: entry, file: file}
 	}()
 
 	controller := http.NewResponseController(w)
@@ -1724,7 +1724,9 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Length", strconv.FormatInt(lookup.entry.Size, 10))
-	if written, err := w.Write(lookup.data); err != nil || written != len(lookup.data) {
+	defer lookup.file.Close()
+	// Streamed: a slow reader holds a buffer, not the log.
+	if written, err := io.Copy(w, lookup.file); err != nil || written != lookup.entry.Size {
 		log.Printf("logs: response write failed")
 	}
 }
