@@ -1,5 +1,6 @@
 package com.edde746.plezy.downloads
 
+import com.edde746.plezy.app.DownloadsOfflineCollection
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
@@ -845,6 +846,17 @@ class DownloadsControllerTest {
         }
 
         assertEquals(1, server.watched.size)
+    }
+
+    @Test
+    fun aFolderDeletionConfirmedAfterAnotherProfileTookOverDeletesNothing() = runTest {
+        val (h, _) = collectionsHarness()
+        h.seedMovies(listOf("dune-1", "dune-2"))
+        h.sync()
+        val folder = DownloadsOfflineCollection(h.controller, watchActions(WatchStateNotifier()), isCurrent = { false }) { false }
+        assertFailsWith<CancellationException> { folder.delete(testMediaItem("dune", MediaKind.COLLECTION, "srv")) }
+
+        assertEquals(2, h.dms.library.getDownloadOwnerKeysForProfile("test-profile").size)
     }
 
     @Test

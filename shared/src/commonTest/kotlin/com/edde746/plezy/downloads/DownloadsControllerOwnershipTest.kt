@@ -6,6 +6,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
@@ -67,6 +68,10 @@ class DownloadsControllerOwnershipTest {
         }
 
         override fun resolveDownloadArtwork(item: MediaItem) = emptyList<com.edde746.plezy.backend.DownloadArtworkSpec>()
+
+        override suspend fun stampLibrary(item: MediaItem) = item
+
+        override suspend fun fetchPlaybackExtrasFromCacheOnly(itemId: String, introPattern: String?, creditsPattern: String?, forceChapterFallback: Boolean) = null
 
         override suspend fun fetchCollectionMemberships(itemIds: Set<String>) = emptyList<com.edde746.plezy.model.CollectionMembership>()
     }
@@ -379,6 +384,72 @@ class DownloadsControllerOwnershipTest {
         assertEquals(2, kept.size)
         assertEquals(kept, h.dms.library.getAllDownloads().map { it.global_key }.toSet())
         assertEquals(kept, h.dms.library.getDownloadOwnerKeysForProfile("test-profile"))
+    }
+
+    @Test
+    fun aDownloadQueuedWhileAnotherProfilesDeletionRunsIsMadeAnew() = runTest {
+        val dms = DmsHarness.create()
+        val held = CompletableDeferred<Unit>()
+        // The deletion holds at its document's storage grant, its first progress out.
+        val documents = DocumentTreeFake(resolveOverride = { held.await(); null })
+        val h = harness(dms, managerOf = { servers ->
+            dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = FakeNativeDownloader(), safStorage = documents, queueProcessorOverride = {})
+        })
+        val key = ownedMovie.globalKey
+        val client = ClaimOnlyBackend().apply { cacheHandle = dms.plexCache }
+        h.servers.register(client)
+        dms.putPlexMetadata("srv", ownedMovie.id, plexFields("ratingKey" to ownedMovie.id, "type" to "movie", "title" to "Owned Movie"))
+        h.seed(downloads = mapOf(key to progress(key)), metadata = mapOf(key to ownedMovie))
+        dms.library.updateVideoFilePath(key, "content://movie.mkv")
+        val deleting = async { h.controller.deleteDownload(key) }
+        until { key in h.controller.deletionProgress.value }
+
+        h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+        val queueing = async(start = CoroutineStart.UNDISPATCHED) {
+            h.controller.queueDownload(ownedMovie, client)
+        }
+        until { h.controller.isQueueing(key) }
+        held.complete(Unit)
+        deleting.await()
+
+        assertEquals(1, queueing.await())
+        assertNull(dms.library.getDownloadOwner("test-profile", key))
+        assertNotNull(dms.library.getDownloadOwner(ControllerHarness.OTHER_PROFILE, key))
+        assertEquals(DownloadedMediaStatus.QUEUED.code, dms.library.getDownloadedMedia(key)?.status)
+        assertEquals(DownloadedMediaStatus.QUEUED, h.controller.downloads[key]?.status)
+    }
+
+    @Test
+    fun aRulePassEndsWithItsProfileAsksNothingAsTheNextAndRunsAgainLater() = runTest {
+        val h = harness()
+        h.seed(downloads = mapOf(ownedMovie.globalKey to progress(ownedMovie.globalKey)), metadata = mapOf(ownedMovie.globalKey to ownedMovie))
+        val listing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val asked = mutableListOf<String>()
+        class Lists(val user: String) : FakeMediaBackend("srv") {
+            init {
+                items = { null }
+            }
+
+            override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
+                asked += user
+                listing.complete(Unit)
+                release.await()
+                return LibraryPage(listOf(ownedMovie), 1, 0)
+            }
+        }
+        for (list in listOf("list-1", "list-2")) h.controller.createSyncRule(srv, list, SyncRuleTarget.PLAYLIST, 0)
+        h.servers.register(Lists("test-profile"))
+        val pass = async { h.controller.executeSyncRules(force = true) }
+        listing.await()
+
+        h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+        h.servers.register(Lists("other"))
+        release.complete(Unit)
+
+        assertEquals(emptyList(), pass.await())
+        assertEquals(listOf("test-profile"), asked)
+        assertEquals(listOf(false, false), h.dms.data.syncRules.rules("test-profile").map { it.downloadLinksInitialized })
     }
 
     @Test

@@ -564,8 +564,15 @@ class AppSession(
         screensProfile.first { it == profileId }
     }
 
-    /** Counts the profile switches: what a screen of the profile before one still saves is known by it. */
+    /** Counts the profile switches ([sameProfile]). */
     private var switches = 0
+
+    /** Whether the profile active now has been the active one ever since: a screen made for it asks before it saves. */
+    private fun sameProfile(): () -> Boolean {
+        val profileId = profiles.active.value?.id
+        val since = switches
+        return { switches == since && profiles.active.value?.id == profileId }
+    }
 
     init {
         scope.launch {
@@ -693,9 +700,7 @@ class AppSession(
         if (route != Route.LiveTv) return null
         return navigator.retain(route, {
             // The favourites' order is the profile's whose screen this is: a save that waits for the servers outlives a switch.
-            val profileId = profiles.active.value?.id
-            val profileScope = profileId?.let(::profileUserScope)
-            val openedAt = switches
+            val profileScope = profiles.active.value?.id?.let(::profileUserScope)
             LiveTvScreen(
                 servers = liveTvServerStandIns(servers.store.liveTvServers()),
                 serverEntries = servers.store.state.map { it.liveTvServers },
@@ -710,7 +715,7 @@ class AppSession(
                 saveFavoriteOrder = { order ->
                     profileScope?.let { graph.data.profileSettings.set(it, ProfileSettings.liveTvFavoriteOrder, order) }
                 },
-                isCurrent = { switches == openedAt && profiles.active.value?.id == profileId },
+                isCurrent = sameProfile(),
                 isTv = appearance.value.tv || platform.appleTv,
                 use24HourClock = use24HourClock,
                 parentScope = scope,
@@ -2037,7 +2042,7 @@ class AppSession(
                 playQueues::launchCollection,
                 servers.libraryRefresh.collectionsChanged,
                 scope,
-                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions) { servers.offlineMode.isOffline.value } },
+                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions, sameProfile()) { servers.offlineMode.isOffline.value } },
                 removals = servers.removals.events,
                 watchState = servers.watchState,
                 edited = metadata.edited,

@@ -27,6 +27,7 @@ import com.edde746.plezy.presentation.downloads.downloadButtonSpec
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.settings.json.MediaVersionPreferences
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -96,10 +97,14 @@ internal suspend fun previewDetailTracks(item: MediaItem, client: MediaBackend, 
     )
 }
 
-/** A downloads folder's metadata, titles and artwork, and its watched marks and deletion, from the profile's downloads. */
+/**
+ * A downloads folder's metadata, titles and artwork, and its watched marks and deletion, from the profile's downloads;
+ * once [isCurrent] says another profile took over since the folder opened, it marks and deletes nothing.
+ */
 internal class DownloadsOfflineCollection(
     private val controller: DownloadsController,
     private val watchActions: WatchActions,
+    private val isCurrent: () -> Boolean,
     private val offline: () -> Boolean,
 ) : OfflineCollectionSource {
     override val changes: Flow<Any?> get() = controller.changes.drop(1)
@@ -110,8 +115,17 @@ internal class DownloadsOfflineCollection(
 
     override fun artwork(serverId: ServerId, path: String?): String? = controller.getArtworkLocalPath(serverId, path)
 
-    override suspend fun setWatched(folder: MediaItem, watched: Boolean): DownloadFeedback =
-        setDownloadsFolderWatched(controller, watchActions, folder, watched, offline())
+    override suspend fun setWatched(folder: MediaItem, watched: Boolean): DownloadFeedback {
+        requireCurrent()
+        return setDownloadsFolderWatched(controller, watchActions, folder, watched, offline())
+    }
 
-    override suspend fun delete(folder: MediaItem): DownloadFeedback = deleteDownloadsFolder(controller, folder)
+    override suspend fun delete(folder: MediaItem): DownloadFeedback {
+        requireCurrent()
+        return deleteDownloadsFolder(controller, folder)
+    }
+
+    private fun requireCurrent() {
+        if (!isCurrent()) throw CancellationException("Another profile took over")
+    }
 }
