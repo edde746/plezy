@@ -224,6 +224,18 @@ class DiscoverStore(
             libraryContent.events.collect { if (it.hasChanges && !closed) pacer.schedule() }
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) { removals.collect(::onRemoval) }
+        watchState?.let { known -> scope.launch(start = CoroutineStart.UNDISPATCHED) { known.changes.collect { settleHubs(known) } } }
+    }
+
+    /**
+     * Writes the marks the servers took into the hubs' items: Continue Watching, read more often, retires their patches
+     * for everyone ([WatchStateStore.settled]).
+     */
+    private fun settleHubs(known: WatchStateStore) {
+        val settled = hubs.map { it.copy(items = known.settled(it.items)) }
+        if (settled == hubs) return
+        hubs = settled
+        publish()
     }
 
     /**

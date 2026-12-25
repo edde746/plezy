@@ -149,6 +149,7 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
     val libraries = MutableStateFlow<List<MediaLibrary>>(emptyList())
     val onlineChanges = MutableSharedFlow<Set<ServerId>>()
     val watchStates = WatchStateNotifier()
+    val watchState = WatchStateStore(watchStates, scope)
     val deletions = DeletionNotifier()
     val libraryContent = LibraryContentNotifier()
     val removals = RemovalNotifier()
@@ -172,6 +173,7 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
             libraries = libraries,
             onlineServerChanges = onlineChanges,
             watchStates = watchStates,
+            watchState = watchState,
             deletions = deletions,
             libraryContent = libraryContent,
             profileId = profileId,
@@ -1476,7 +1478,7 @@ class HomeStoreTest {
         val f = Fixture(this)
         f.server.hubs = { listOf(hub("hub-1")) }
         f.store.load().await()
-        val home = home(f, watchState = WatchStateStore(f.watchStates, backgroundScope))
+        val home = home(f, watchState = f.watchState)
         runCurrent()
         assertFalse(home.state.value.hubs.single().items.single().watched)
 
@@ -1493,6 +1495,23 @@ class HomeStoreTest {
         runCurrent()
 
         assertTrue(home.state.value.hubs.single().items.single().watched)
+        assertEquals(1, f.server.hubCalls)
+    }
+
+    @Test
+    fun aHubCardKeepsItsProgressOnceContinueWatchingReadTheItemAgain() = runTest {
+        val f = Fixture(this)
+        val film = item("film", kind = MediaKind.MOVIE, durationMs = 100_000)
+        f.server.hubs = { listOf(hub("hub-1", items = listOf(film))) }
+        f.store.load().await()
+        val home = home(f, watchState = f.watchState)
+        f.watchStates.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        f.server.onDeck = { listOf(film.copy(viewOffsetMs = 25_000)) }
+
+        f.store.refreshContinueWatching().await()
+        runCurrent()
+
+        assertEquals(0.25, home.state.value.hubs.single().items.single().progress)
         assertEquals(1, f.server.hubCalls)
     }
 

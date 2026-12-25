@@ -176,6 +176,13 @@ class PagedItems<T>(
         onChanged()
     }
 
+    /** Swaps the loaded items for newer versions of the same ones, in their order. */
+    fun update(change: (List<T>) -> List<T>) {
+        val slots = loaded.keys.toList()
+        change(slots.map(loaded::getValue)).forEachIndexed { i, item -> loaded[slots[i]] = item }
+        onChanged()
+    }
+
     /** Where an item was and is after [repopulate], by [idOf]. */
     data class Anchor(val oldIndex: Int?, val newIndex: Int?)
 

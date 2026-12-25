@@ -28,6 +28,7 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -149,6 +150,8 @@ class SearchDeps(
     val menu: (MediaItem) -> Unit,
     /** Watch-state changes: a shown title they touch (other than its progress) is fetched again from its server. */
     val watchStates: Flow<WatchStateEvent>,
+    /** The watch state the app knows over the servers': the titles show it. */
+    val watchState: WatchStateStore? = null,
     /** Titles whose metadata was edited: a shown one is fetched again from its server. */
     val edited: Flow<EditedItem> = emptyFlow(),
     /** The removals the user makes: a title being deleted leaves the results at once. */
@@ -214,6 +217,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
 
     init {
         scope.launch { deps.watchStates.collect(::onWatchState) }
+        deps.watchState?.let { known -> scope.launch { known.changes.collect { onMarks(known) } } }
         scope.launch { deps.edited.collect { edit -> refetch(edit.serverId) { it.id == edit.itemId } } }
         scope.launch {
             deps.removals.collect {
@@ -309,8 +313,13 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         item(key)?.let(deps.menu)
     }
 
-    private fun item(key: String): MediaItem? = result?.candidates?.firstOrNull { it.globalKey == key }
-        ?: result?.hits?.firstNotNullOfOrNull { (it as? SearchHit.Media)?.item?.takeIf { item -> item.globalKey == key } }
+    private fun item(key: String): MediaItem? = (
+        result?.candidates?.firstOrNull { it.globalKey == key }
+            ?: result?.hits?.firstNotNullOfOrNull { (it as? SearchHit.Media)?.item?.takeIf { item -> item.globalKey == key } }
+        )?.let(::known)
+
+    /** [item] with the watch state the app knows. */
+    private fun known(item: MediaItem): MediaItem = deps.watchState?.apply(item) ?: item
 
     fun selectFilter(filter: SearchFilter) {
         if (filter !in mutableState.value.filters) return
@@ -389,6 +398,16 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     private suspend fun onWatchState(event: WatchStateEvent) {
         if (event.changeType == WatchStateChangeType.PROGRESS_UPDATE) return
         refetch(event.serverId) { event.affectsItem(it.id) }
+    }
+
+    /** What the app knows of the titles' watch state changed: what the servers took of it stays in the titles. */
+    private fun onMarks(known: WatchStateStore) {
+        val shown = result ?: return
+        result = shown.copy(
+            hits = shown.hits.map { if (it is SearchHit.Media) SearchHit.Media(known.settled(listOf(it.item)).single()) else it },
+            candidates = known.settled(shown.candidates),
+        )
+        publish(searching = mutableState.value.searching)
     }
 
     private suspend fun refetch(serverId: ServerId, affects: (MediaItem) -> Boolean) {
@@ -476,7 +495,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     }
 
     private fun row(hit: SearchHit): SearchResultUi = when (hit) {
-        is SearchHit.Media -> mediaRow(hit.item)
+        is SearchHit.Media -> mediaRow(known(hit.item))
         is SearchHit.Person -> personRow(hit.person)
     }
 

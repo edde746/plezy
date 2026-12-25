@@ -124,6 +124,15 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
         }
     }
 
+    /**
+     * The answer of [request], an authoritative read, with its [rows] recorded ([recordObservations]); [scopeOf] gives
+     * the cache scope of the client that fetched a row.
+     */
+    suspend fun <T> observing(scopeOf: (MediaItem) -> String?, rows: (T) -> List<MediaItem>, request: suspend () -> T): T {
+        val watermark = observationWatermark
+        return request().also { answer -> recordObservations(rows(answer).map { ObservedRow(it, scopeOf(it)) }, watermark, observationEpoch) }
+    }
+
     /** A different profile clears every patch and observation. */
     fun setActiveProfileId(profileId: String?) {
         state.update { s ->

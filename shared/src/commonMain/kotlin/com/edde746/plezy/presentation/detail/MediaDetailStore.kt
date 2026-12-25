@@ -341,6 +341,7 @@ class MediaDetailStore(
         // Every row resolves against the session's watch state as it renders: a mark made anywhere shows at once.
         scope.launch {
             deps.watchState.changes.collect {
+                for (pager in pagers.values) pager.update(deps.watchState::settled)
                 extras = deps.watchState.settled(extras)
                 for (own in seasonExtras.entries) own.setValue(deps.watchState.settled(own.value))
                 relatedHubs = relatedHubs.map { it.copy(items = deps.watchState.settled(it.items)) }

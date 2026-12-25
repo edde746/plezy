@@ -19,11 +19,13 @@ import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.detail.AppendPager
 import com.edde746.plezy.presentation.detail.SectionLoad
 import com.edde746.plezy.presentation.detail.followEdits
+import com.edde746.plezy.presentation.detail.followMarks
 import com.edde746.plezy.presentation.detail.onDeletion
 import com.edde746.plezy.presentation.detail.onRemoval
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -83,7 +85,7 @@ data class PlaylistDetailState(
  * all of them in turn, and edits them optimistically: a move or removal shows at once and goes to the server; a refusal
  * puts the order back as it was, an error (the outcome unknown) loads the playlist again. Main thread only.
  *
- * @param fresh the items with the watch state the app knows, now and as it changes.
+ * @param watchState the watch state the app knows over the server's: the rows show it.
  * @param play plays the playlist from an item (shuffled, or from its first item when null).
  * @param delete asks, then deletes the playlist, calling back once it is gone.
  * @param openMenu opens an item's menu.
@@ -94,7 +96,7 @@ class PlaylistDetailStore(
     private val serverId: ServerId,
     private val playlistId: String,
     private val cardOptions: () -> CardOptions,
-    private val fresh: (List<MediaItem>) -> Flow<List<MediaItem>> = { flowOf(it) },
+    private val watchState: WatchStateStore? = null,
     private val play: (MediaPlaylist, shuffle: Boolean, startIndex: Int?) -> Unit,
     private val delete: (MediaPlaylist, onDeleted: () -> Unit) -> Unit,
     private val openMenu: (MediaItem) -> Unit,
@@ -119,6 +121,9 @@ class PlaylistDetailStore(
     /** The playlist changed on the server while a change of the user's was [pending]: it is read again after that. */
     private var stale = false
     private var moveOrigin: Pair<Int, List<MediaItem>>? = null
+
+    /** The rows a change the server refuses goes back to, while it is [pending]. */
+    private var undo: List<MediaItem> = emptyList()
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var shown: List<MediaItem> = emptyList()
@@ -129,7 +134,16 @@ class PlaylistDetailStore(
     init {
         scope.launch {
             @OptIn(ExperimentalCoroutinesApi::class)
-            items.flatMapLatest(fresh).collect { publish(it) }
+            items.flatMapLatest(::fresh).collect { publish(it) }
+        }
+        watchState?.let { known ->
+            scope.launch {
+                pages.followMarks(known) {
+                    moveOrigin = moveOrigin?.let { (index, before) -> index to known.settled(before) }
+                    undo = known.settled(undo)
+                    items.value = pages.items
+                }
+            }
         }
         scope.launch {
             removals.collect {
@@ -148,6 +162,9 @@ class PlaylistDetailStore(
         }
         load()
     }
+
+    /** [items] with the watch state the app knows, now and as it changes. */
+    private fun fresh(items: List<MediaItem>): Flow<List<MediaItem>> = watchState?.freshWatchState(items) ?: flowOf(items)
 
     /** The playlist changed on the server: its rows are read again in place. */
     private fun refresh() {
@@ -304,6 +321,7 @@ class PlaylistDetailStore(
      */
     private fun mutate(failure: String, before: List<MediaItem>, call: suspend () -> Boolean, onSuccess: () -> Unit) {
         pending = true
+        undo = before
         publish()
         scope.launch {
             // The change goes ahead when the screen is left meanwhile, and its failure is said wherever the user is.
@@ -327,7 +345,7 @@ class PlaylistDetailStore(
                 }
                 false -> {
                     // Without what was deleted meanwhile. Only a whole playlist changes, so these are all its rows.
-                    setRows(before.filterNot(removed::isDeleted))
+                    setRows(undo.filterNot(removed::isDeleted))
                     pages.total = pages.items.size
                     publish()
                 }

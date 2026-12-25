@@ -66,7 +66,7 @@ class LibraryTabContext(
     val libraries: LibrariesStore,
     val libraryEvents: Flow<LibraryChangeEvent>,
     val watchStates: Flow<WatchStateEvent> = emptyFlow(),
-    /** The watch state the app knows over the server's: the folder view's rows show it. */
+    /** The watch state the app knows over the server's: the cards and the folder view's rows show it. */
     val watchState: WatchStateStore? = null,
     val deletions: Flow<DeletionEvent> = emptyFlow(),
     /** The removals the user makes, as they go: taken out at once, fetched back when refused. */
@@ -80,7 +80,17 @@ class LibraryTabContext(
     val timeSource: TimeSource = TimeSource.Monotonic,
     /** Shows an error snackbar (a folder that failed to expand). */
     val notifyError: (String) -> Unit = {},
-)
+) {
+    /** [item] with the watch state the app knows. */
+    internal fun known(item: MediaItem): MediaItem = watchState?.apply(item) ?: item
+
+    /** What [request] reads from the library's server, whose [rows] stand over the watch state the server took before. */
+    internal suspend fun <T> read(rows: (T) -> List<MediaItem>, request: suspend (MediaBackend) -> T): T {
+        val server = client() ?: throw IllegalStateException(T.errors.noClientAvailable)
+        val known = watchState ?: return request(server)
+        return known.observing({ server.cacheServerId }, rows) { request(server) }
+    }
+}
 
 /** The live push refresh's windows: a burst is merged over [debounce], passes are [cooldown] apart, a blocked one retries. */
 data class LivePacing(val debounce: Duration = 3.seconds, val cooldown: Duration = 2.minutes, val blockedRetry: Duration = 15.seconds)
@@ -308,6 +318,13 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
                 }
             }
         }
+        context.watchState?.let { known ->
+            scope.launch {
+                known.changes.collect {
+                    if (state.value.load == LoadState.CONTENT) replaceRaw(raw.map { it.copy(items = known.settled(it.items)) })
+                }
+            }
+        }
         followRemovals { event ->
             when (event.from) {
                 RemovedFrom.Server -> dropFromHubs({ true }, event::isOrHolds)
@@ -326,16 +343,18 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
     }
 
     override suspend fun fetch(client: MediaBackend): List<MediaHub> {
-        val hubs = client.fetchLibraryHubs(library.id, library.title, limit = 20, libraryKind = library.kind).filter { it.items.isNotEmpty() }
+        val hubs = context.read({ hubs: List<MediaHub> -> hubs.flatMap { it.items } }) {
+            it.fetchLibraryHubs(library.id, library.title, limit = 20, libraryKind = library.kind)
+        }.filter { it.items.isNotEmpty() }
         val continueWatching = hubs.indexOfFirst { it.isContinueWatchingHub }
         return if (continueWatching <= 0) hubs else listOf(hubs[continueWatching]) + hubs.filterIndexed { i, _ -> i != continueWatching }
     }
 
     override fun present(raw: List<MediaHub>): List<HubUi> =
-        raw.map { it.toHubUi(context.client(), context.cardOptions(), continueWatching = it.isContinueWatchingHub) }
+        raw.map { it.copy(items = it.items.map(context::known)).toHubUi(context.client(), context.cardOptions(), continueWatching = it.isContinueWatchingHub) }
 
     /** The item behind a card of the hubs. */
-    fun item(cardId: String): MediaItem? = raw.firstNotNullOfOrNull { hub -> hub.items.firstOrNull { it.globalKey == cardId } }
+    fun item(cardId: String): MediaItem? = raw.firstNotNullOfOrNull { hub -> hub.items.firstOrNull { it.globalKey == cardId } }?.let(context::known)
 
     /** Whether the card [cardId] is one of the Continue Watching row's. */
     fun inContinueWatching(cardId: String): Boolean = raw.any { hub -> hub.isContinueWatchingHub && hub.items.any { it.globalKey == cardId } }

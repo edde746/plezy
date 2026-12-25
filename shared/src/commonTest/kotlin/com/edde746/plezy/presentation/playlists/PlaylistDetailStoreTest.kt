@@ -12,8 +12,11 @@ import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.TestScope
@@ -248,6 +251,29 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun aMarkStaysOnItsRowOnceAnotherScreenReadTheTitleAgainAndThroughARefusedMove() = runTest {
+        server.entries = entries(3)
+        val answer = CompletableDeferred<Boolean>()
+        server.moveAnswer = { answer.await() }
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        advanceUntilIdle()
+        store.move(0, 2)
+
+        val title = server.entries[0]
+        marks.notifyWatched(title, serverAcknowledged = true)
+        advanceUntilIdle()
+        known.recordObservations(listOf(ObservedRow(title.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
+        advanceUntilIdle()
+        assertEquals(listOf(false, false, true), store.state.value.rows.map { it.card.watched })
+
+        answer.complete(false)
+        advanceUntilIdle()
+        assertEquals(listOf(true, false, false), store.state.value.rows.map { it.card.watched })
+    }
+
+    @Test
     fun aSuccessfulRemovalKeepsThePlaylistEditable() = runTest {
         server.entries = entries(3)
         val store = store()
@@ -468,11 +494,12 @@ class PlaylistDetailStoreTest {
         assertEquals(listOf("e-1", "e-2"), ids(store))
     }
 
-    private fun TestScope.store() = PlaylistDetailStore(
+    private fun TestScope.store(watchState: WatchStateStore? = null) = PlaylistDetailStore(
         client = { server },
         serverId = ServerId("plex"),
         playlistId = "pl-1",
         cardOptions = { CardOptions() },
+        watchState = watchState,
         play = { _, shuffle, startIndex -> plays += shuffle to startIndex },
         delete = { _, onDeleted -> onDeleted() },
         openMenu = { },

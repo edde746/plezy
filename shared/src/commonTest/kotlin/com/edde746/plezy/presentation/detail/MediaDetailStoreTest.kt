@@ -67,6 +67,7 @@ import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.watchActions
@@ -1381,6 +1382,20 @@ class MediaDetailStoreTest {
         notifier.notifyWatched(other)
         runCurrent()
         assertEquals(true, store.state.value.related.single().items.single().watched)
+    }
+
+    @Test
+    fun `an episode row keeps its mark once another screen read the episode again`() = runTest {
+        scriptShow()
+        lateinit var known: WatchStateStore
+        val store = store("show", extra = { deps -> deps.also { known = it.watchState } })
+        runCurrent()
+        val episode = store.episodeItem("s1e1")!!
+        notifier.notifyWatched(episode, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(episode.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
+        runCurrent()
+        assertTrue(store.state.value.episodes!!.rows.first().watched)
     }
 
     /** The ids of the episode rows shown. */

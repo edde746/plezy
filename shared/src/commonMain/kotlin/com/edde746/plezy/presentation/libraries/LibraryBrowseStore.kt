@@ -195,7 +195,9 @@ class LibraryBrowseStore(
                 scope.launch { refetch { it.id in parents } }
             }
         }
-        context.watchState?.let { known -> scope.launch { known.changes.collect { folderTree?.onMarks(known) } } }
+        context.watchState?.let { known ->
+            scope.launch { known.changes.collect { folderTree?.onMarks(known) ?: pages.update(known::settled) } }
+        }
         followRemovals { event ->
             if (event.from != RemovedFrom.Server || pages.items.values.none { event.isOrHolds(it) || it.id in event.parentChain }) return@followRemovals false
             drop(event)
@@ -392,8 +394,9 @@ class LibraryBrowseStore(
     /** The grid's Retry after a page failed: the failed pages again. */
     fun retryPage() = pages.retry()
 
-    private suspend fun fetchPage(start: Int, size: Int): LibraryPage<MediaItem> =
-        requireClient().fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
+    private suspend fun fetchPage(start: Int, size: Int): LibraryPage<MediaItem> = context.read(LibraryPage<MediaItem>::items) {
+        it.fetchLibraryPagedContent(library.id, buildQuery(start, size), library.kind)
+    }
 
     /** The page query: the grouping's type, the filters, the sort and the alphabet prefix. */
     internal fun buildQuery(offset: Int, limit: Int): LibraryQuery {
@@ -592,7 +595,7 @@ class LibraryBrowseStore(
     fun valueId(filter: MediaFilter, value: MediaFilterValue): String = libraryFilterValueId(value.key, filter.filter)
 
     /** The item behind a card. */
-    fun item(cardId: String): MediaItem? = pages.items.values.firstOrNull { it.globalKey == cardId } ?: folderTree?.item(cardId)
+    fun item(cardId: String): MediaItem? = pages.items.values.firstOrNull { it.globalKey == cardId }?.let(context::known) ?: folderTree?.item(cardId)
 
     /** The folder tree, while grouping by folders. */
     val folders: FolderTree? get() = folderTree
@@ -647,7 +650,8 @@ class LibraryBrowseStore(
                 null
             } ?: continue
             // A reload, re-sort or deletion meanwhile may have put another title in this slot.
-            if (fresh.leafCount == 0 && pages.items[index] === item) pages.removeAndShift(index) else pages.replace(index, item, fresh)
+            val held = pages.items[index]?.takeIf { it.globalKey == item.globalKey } ?: continue
+            if (fresh.leafCount == 0) pages.removeAndShift(index) else pages.replace(index, held, fresh)
         }
     }
 
@@ -672,7 +676,8 @@ class LibraryBrowseStore(
         val options = context.cardOptions()
         val shape = gridShape(state.grouping, options.episodePosterMode)
         val client = context.client()
-        val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
+        val items = pages.items.mapValues { context.known(it.value) }
+        val cards = madeCards.cards(items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
         val total = pages.total
         var next = state.copy(
             total = total,

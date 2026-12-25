@@ -171,10 +171,7 @@ class FolderTree internal constructor(
     /** Whether a plain folder offers Play and Shuffle: always on Plex, outside music libraries on Jellyfin and Emby. */
     val canPlayFolders: Boolean get() = library.backend == BackendKind.PLEX || library.kind != MediaKind.ARTIST
 
-    fun item(id: String): MediaItem? = find(root, id)?.let(::known)
-
-    /** [item] with the watch state the app knows. */
-    private fun known(item: MediaItem): MediaItem = context.watchState?.apply(item) ?: item
+    fun item(id: String): MediaItem? = find(root, id)?.let(context::known)
 
     private fun find(items: List<MediaItem>, id: String): MediaItem? {
         for (item in items) {
@@ -209,7 +206,7 @@ class FolderTree internal constructor(
             for (item in items) {
                 val id = item.globalKey
                 val open = id in expanded
-                rows += row(known(item), depth, open, id in loading, options)
+                rows += row(context.known(item), depth, open, id in loading, options)
                 if (open) children[id]?.let { add(it, depth + 1) }
             }
         }

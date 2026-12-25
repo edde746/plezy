@@ -112,7 +112,6 @@ import com.edde746.plezy.playback.queue.fetchAllPlaylistItems
 import com.edde746.plezy.presentation.browse.QueueLaunch
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
 import com.edde746.plezy.presentation.browse.hubKey
-import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.home.DiscoverStore
 import com.edde746.plezy.presentation.home.HomeStore
 import com.edde746.plezy.presentation.home.HubDetailStore
@@ -1170,7 +1169,8 @@ class AppSession(
         setting(AppSettings.continueWatchingAction),
         setting(AppSettings.episodeAction),
         copiesOf = { mutableDiscover.value.continueWatchingCopiesOf(it) },
-        play = { item -> ServerId.tryParse(item.serverId)?.let { play(PlayRequest.Item(it, item.id, item = item)) } },
+        // At the position the app knows: a list holds its items as the server gave them.
+        play = { item -> ServerId.tryParse(item.serverId)?.let { play(PlayRequest.Item(it, item.id, item = servers.watchState.apply(item))) } },
         playTrack = { musicScreens.open(it) },
         openLibrary = { key ->
             libraries()?.selectLibrary(key)
@@ -1328,7 +1328,7 @@ class AppSession(
                 serverId = route.serverId,
                 playlistId = route.playlistId,
                 cardOptions = { cardOptions.value },
-                fresh = servers.watchState::freshWatchState,
+                watchState = servers.watchState,
                 play = menu::play,
                 delete = menu::delete,
                 openMenu = { menu.open(it) },
@@ -1411,18 +1411,19 @@ class AppSession(
         if (route !is Route.HubDetail) return null
         val discover = mutableDiscover.value
         val data = discover.state.value
-        val toCard = { item: MediaItem -> item.toCardUi(ServerId.tryParse(item.serverId)?.let(servers.store::client), cardOptions.value) }
+        val clientOf = { item: MediaItem -> ServerId.tryParse(item.serverId)?.let(servers.store::client) }
         val create: () -> HubDetailStore = if (route.hubId == HomeStore.CONTINUE_WATCHING_ID) {
             {
                 HubDetailStore(
                     HomeStore.continueWatchingHub(data.onDeck, data.hasMoreContinueWatching),
                     client = { null },
                     loadItems = discover::loadAllContinueWatching,
-                    toCard = toCard,
+                    cardOptions = { cardOptions.value },
                     parentScope = scope,
                     watchStates = servers.watchStates.events,
+                    watchState = servers.watchState,
                     edited = metadata.edited,
-                    clientOf = { item -> ServerId.tryParse(item.serverId)?.let(servers.store::client) },
+                    clientOf = clientOf,
                     removals = servers.removals.events,
                     deletions = servers.deletions.events,
                 )
@@ -1436,10 +1437,12 @@ class AppSession(
                     hub,
                     { hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client) },
                     null,
-                    toCard,
+                    { cardOptions.value },
                     scope,
                     watchStates = servers.watchStates.events,
+                    watchState = servers.watchState,
                     edited = metadata.edited,
+                    clientOf = clientOf,
                     removals = servers.removals.events,
                     deletions = servers.deletions.events,
                 )
@@ -1968,6 +1971,7 @@ class AppSession(
             open = { mediaActions.open(it, playDirectly = false) },
             menu = { mediaActions.menu.open(it) },
             watchStates = servers.watchStates.events,
+            watchState = servers.watchState,
             edited = metadata.edited,
             removals = servers.removals.events,
             deletions = servers.deletions.events,
