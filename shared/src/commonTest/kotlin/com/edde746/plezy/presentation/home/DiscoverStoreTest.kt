@@ -55,6 +55,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -570,6 +571,33 @@ class DiscoverStoreTest {
 
         f.hidden.hideLibrary("server_1:2")
         runCurrent()
+
+        assertEquals(listOf("shown"), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
+    }
+
+    @Test
+    fun anAnswerAskedForBeforeALibraryWasHiddenBringsNoneOfItBackWhenTheNextLoadFails() = runTest {
+        val f = Fixture(this)
+        val gate = CompletableDeferred<Unit>()
+        f.server.onDeck = { listOf(item("shown", libraryId = "1"), item("hidden", libraryId = "2")) }
+        f.server.hubs = { listOf(hub("hub-1", items = listOf(item("film", libraryId = "1"))), hub("hub-2", items = listOf(item("other", libraryId = "2")))) }
+        f.server.onDeckGate = gate
+        f.server.hubGate = gate
+        val load = f.store.load()
+        runCurrent()
+
+        f.hidden.hideLibrary("server_1:2")
+        runCurrent()
+        val onDeck = f.server.onDeck()
+        val hubs = f.server.hubs()
+        var asked = 0
+        f.server.onDeck = { if (asked++ == 0) onDeck else error("server down") }
+        var askedHubs = 0
+        f.server.hubs = { if (askedHubs++ == 0) hubs else error("server down") }
+        gate.complete(Unit)
+        load.await()
+        advanceUntilIdle()
 
         assertEquals(listOf("shown"), f.onDeckIds)
         assertEquals(listOf("hub-1"), f.hubIds)

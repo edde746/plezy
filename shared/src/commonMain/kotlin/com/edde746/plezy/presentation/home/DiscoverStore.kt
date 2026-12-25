@@ -549,7 +549,7 @@ class DiscoverStore(
 
             val sorted = withoutPlaybackHubs(fetchedHubs.hubs).map { it.copy(items = observation.land(it.items)) }.toMutableList()
             sortMediaHubsByLibraryOrder(sorted, libraries.value)
-            replaceHubs(sorted)
+            replaceHubs(hubsWithoutHiddenLibraries(sorted, hiddenLibraries.hiddenLibraryKeys))
             missing += fetchedHubs.failedServerIds
             // Said with the rows that leave those servers out, so the notice never comes in under rows already drawn.
             failedServerIds = missing
@@ -630,7 +630,7 @@ class DiscoverStore(
                 val fresh = withoutPlaybackHubs(freshHubs.hubs).filter { (it.serverId to it.id) !in shown }
                 val merged = (kept + fresh.map { it.copy(items = observation.land(it.items)) }).toMutableList()
                 sortMediaHubsByLibraryOrder(merged, libraries.value)
-                replaceHubs(merged)
+                replaceHubs(hubsWithoutHiddenLibraries(merged, hiddenLibraries.hiddenLibraryKeys))
                 loadedHubServerIds = loadedHubServerIds + freshHubs.succeededServerIds - freshHubs.failedServerIds - freshHubs.cancelledServerIds
             }
             failedServerIds = failedServerIds - fullyLoadedServerIds
@@ -848,13 +848,17 @@ class DiscoverStore(
      * place and the rest after them in their own order, each merged row showing the copy it shows now while it still
      * holds it.
      */
-    private fun commitOnDeck(rows: List<MediaItem>, groups: Map<String, List<MediaItem>>) {
+    /** Commits [fetched], without what was hidden while it was on its way. */
+    private fun commitOnDeck(fetched: List<MediaItem>, groups: Map<String, List<MediaItem>>) {
+        val hidden = hiddenLibraries.hiddenLibraryKeys
+        val rows = fetched.filter { it.isVisible(hidden) }
         if (reorder) {
             applyOnDeck(rows, groups)
         } else {
             val (kept, keptGroups) = keepingShownCopies(rows, groups)
             applyOnDeck(keepingOrder(kept, keptGroups), keptGroups)
         }
+        if (hidden.isNotEmpty()) keepCopies { it.isVisible(hidden) }
         reorder = false
     }
 
