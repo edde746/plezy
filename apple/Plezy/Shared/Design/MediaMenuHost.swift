@@ -399,7 +399,10 @@ private struct MediaMenuHost: ViewModifier {
             }
             .task { await model.observe() }
             #if os(tvOS)
-            .onChange(of: asking) { _, asking in dialog = asking ? .up : DialogFocus.up ? .going : .left }
+            .onChange(of: asking) { _, asking in
+                dialog = asking ? .up : .going
+                settleDialog()
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { notification in
                 let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
                 // Between a menu that closes and the page, focus is on nothing for a moment: past that.
@@ -408,12 +411,23 @@ private struct MediaMenuHost: ViewModifier {
                     if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
                     if busySheet == .going { busySheet = .gone }
                     if picker == .going { picker = .gone }
-                    let inDialog = sequence(first: next as any UIFocusEnvironment, next: \.parentFocusEnvironment).contains { $0 is UIAlertController }
-                    if dialog == .going, !inDialog { DialogFocus.whenClosed { if dialog == .going { dialog = .gone } } }
+                    settleDialog()
                 }
             }
             #endif
     }
+
+    #if os(tvOS)
+    /// Ends the wait for a dialog that is going, once it has closed: focus can be back on the page before that.
+    private func settleDialog() {
+        guard dialog == .going else { return }
+        guard let alert = DialogFocus.up else { return dialog = .left }
+        guard alert.isBeingDismissed else { return }
+        alert.transitionCoordinator?.animate(alongsideTransition: nil) { _ in
+            Task { @MainActor in settleDialog() }
+        }
+    }
+    #endif
 
     /// `prompt` waits in the progress sheet: a play queue loading, or options still being fetched, which the system's
     /// dialog shows only whole.
