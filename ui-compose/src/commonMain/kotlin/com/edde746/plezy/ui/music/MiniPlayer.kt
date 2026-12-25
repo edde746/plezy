@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +88,9 @@ private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Bool
     val progress by store.progress.collectAsState()
     val track = state.track ?: return
     var drag by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val dismissDistance = with(density) { 120.dp.toPx() }
+    val dismissVelocity = with(density) { 600.dp.toPx() }
     Column(Modifier.fillMaxWidth().background(PlezyColors.Surface)) {
         LinearProgressIndicator(
             progress = { progress },
@@ -104,7 +108,7 @@ private fun MiniPlayerBar(store: MiniPlayerStore, menu: MediaMenu, desktop: Bool
                 .draggable(
                     rememberDraggableState { drag += it },
                     Orientation.Horizontal,
-                    onDragStopped = { velocity -> if (abs(drag) > 120f || abs(velocity) > 1200f) store.dismiss() else drag = 0f },
+                    onDragStopped = { velocity -> if (abs(drag) > dismissDistance || abs(velocity) > dismissVelocity) store.dismiss() else drag = 0f },
                 )
                 .menuGestures { store.item?.let { menu.open(it) } }
                 .combinedClickable(onLongClick = { store.item?.let { menu.open(it) } }, onClick = store::open)

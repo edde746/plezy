@@ -217,7 +217,7 @@ fun NowPlayingScreen(store: NowPlayingStore, menu: MediaMenu, onClose: () -> Uni
                             velocity.resetTracking()
                         },
                         onDragEnd = {
-                            if (drag > height * 0.25f || velocity.calculateVelocity().y > 500f) {
+                            if (drag > height * 0.25f || velocity.calculateVelocity().y > 500.dp.toPx()) {
                                 onClose()
                             } else {
                                 settle = scope.launch { animate(drag, 0f, animationSpec = tween(200, easing = EaseOutCubic)) { value, _ -> drag = value } }
