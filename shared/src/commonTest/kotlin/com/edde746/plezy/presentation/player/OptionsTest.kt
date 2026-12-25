@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.player
 
+import com.edde746.plezy.data.settings.SkipMode
 import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.input.InputKey
 import com.edde746.plezy.input.InputProfile
@@ -10,10 +11,13 @@ import com.edde746.plezy.input.TouchPhase
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.playback.session.NextEpisode
+import com.edde746.plezy.playback.session.SkipModes
 import dev.edde746.mpv.engine.AudioChannels
 import dev.edde746.mpv.engine.AudioDevice
 import dev.edde746.mpv.engine.DynamicRange
 import dev.edde746.mpv.engine.EngineFeatures
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
 import dev.edde746.mpv.engine.VideoFit
 import dev.edde746.mpv.engine.VideoInfo
 import dev.edde746.mpv.engine.VideoLayout
@@ -446,7 +450,7 @@ class OptionsTest {
     }
 
     @Test
-    fun theSleepTimersQuestionStaysAwayWhileUpNextShows() = playerTest {
+    fun aSleepTimerRunningOutWhileUpNextCountsStopsAtTheEndOfTheVideo() = playerTest {
         sessionInfo { it.copy(nextEpisode = NextEpisode(title = "Chapter Two", subtitle = "S1E2", countdownSeconds = 30)) }
         playing(position = 100.0, duration = 600.0)
         dispatch(PlayerCommand.SetSleepTimer(5))
@@ -455,9 +459,65 @@ class OptionsTest {
         assertNotNull(state.prompt, "up next counts down")
         advance(15.seconds)
         assertNull(state.stillWatching)
-        assertNull(state.sleepTimer, "the timer went off rather than wait at 0s")
+        assertEquals("End of current video", option(PlayerOptionId.SLEEP_TIMER)?.value)
+        assertNull(state.prompt, "nothing counts down any more")
+        advance(30.seconds)
+        engineState { it.copy(positionSeconds = 600.0, eof = true) }
+        assertEquals(0, session.nextEpisodes)
+        assertEquals(true, state.paused)
         assertEquals("Off", option(PlayerOptionId.SLEEP_TIMER)?.value)
-        assertNotNull(state.prompt, "up next goes on")
+    }
+
+    /** The video ends while the timer asks: neither the time running out nor Pause goes on to the next episode. */
+    @Test
+    fun aVideoEndingUnderTheSleepTimersQuestionStopsThere() {
+        for (inPictureInPicture in listOf(false, true)) for (pause in listOf(false, true)) playerTest {
+            sessionInfo { it.copy(nextEpisode = NextEpisode(title = "Chapter Two", subtitle = "S1E2")) }
+            playing(position = 100.0, duration = 600.0)
+            store.onPictureInPictureChanged(inPictureInPicture)
+            dispatch(PlayerCommand.SetSleepTimer(5))
+            advance(5.minutes)
+            assertNotNull(state.stillWatching)
+            engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+            if (pause) dispatch(PlayerCommand.Pause) else advance(30.seconds)
+            assertNull(state.stillWatching)
+            advance(30.seconds)
+            assertEquals(0, session.nextEpisodes, "picture in picture $inPictureInPicture, Pause $pause")
+            // Watched again, its end goes on as ever.
+            playing(position = 300.0, duration = 600.0)
+            engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+            assertEquals(1, session.nextEpisodes)
+        }
+    }
+
+    @Test
+    fun keptWatchingAVideoThatEndedMeanwhileGoesOnToTheNextEpisode() = playerTest {
+        sessionInfo { it.copy(nextEpisode = NextEpisode(title = "Chapter Two", subtitle = "S1E2")) }
+        playing(position = 100.0, duration = 600.0)
+        dispatch(PlayerCommand.SetSleepTimer(5))
+        advance(5.minutes)
+        engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+        dispatch(PlayerCommand.KeepWatching)
+        assertEquals(1, session.nextEpisodes)
+    }
+
+    @Test
+    fun creditsThatSkipOnTheirOwnWaitForTheSleepTimersAnswer() = playerTest {
+        sessionInfo {
+            it.copy(
+                nextEpisode = NextEpisode(title = "Chapter Two", subtitle = "S1E2"),
+                skipping = SkipModes(credits = SkipMode.AUTO, autoSkipDelaySeconds = 3),
+                segments = listOf(SkipSegment(SkipKind.CREDITS, 500.0, 600.0, toEnd = true)),
+            )
+        }
+        playing(position = 100.0, duration = 600.0)
+        dispatch(PlayerCommand.SetSleepTimer(5))
+        advance(5.minutes)
+        position(500.0)
+        advance(20.seconds)
+        assertEquals(0, session.nextEpisodes)
+        dispatch(PlayerCommand.KeepWatching)
+        assertNull(state.stillWatching)
     }
 
     @Test

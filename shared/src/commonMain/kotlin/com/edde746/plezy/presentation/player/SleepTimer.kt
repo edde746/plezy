@@ -102,21 +102,19 @@ internal class SleepTimer(
     /** The timer counts down to its question (not set for the end of the video, not asking). */
     val counting: Boolean get() = asksAt != null
 
+    /** The minutes ran out, and the question is next. */
+    val due: Boolean get() = asksAt?.hasPassedNow() == true
+
     /**
      * A second ran out. True when the question went unanswered: the playback pauses now, and the timer is off. Past
-     * its minutes the timer asks when it [mayAsk]; while up next shows instead (the video is at its end) it asks
-     * nothing and goes off, and up next goes on as it would.
+     * its minutes ([due]) the timer asks.
      */
-    fun tick(mayAsk: Boolean): Boolean {
+    fun tick(): Boolean {
         if (pausesAt?.hasPassedNow() == true) {
             cancel()
             return true
         }
-        if (asksAt?.hasPassedNow() == true) {
-            if (!mayAsk) {
-                cancel()
-                return false
-            }
+        if (due) {
             asksAt = null
             pausesAt = timeSource.markNow() + STILL_WATCHING_SECONDS.seconds
         }

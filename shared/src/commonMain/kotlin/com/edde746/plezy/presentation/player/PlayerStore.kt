@@ -1836,7 +1836,10 @@ class PlayerStore(
         this.paused.request(paused)
         engine.setPaused(paused)
         // Paused while the sleep timer asks: that is the answer, and the timer is done.
-        if (paused && sleep.asking != null) sleep.cancel()
+        if (paused && sleep.asking != null) {
+            sleep.cancel()
+            stopAtItemEnd()
+        }
     }
 
     /**
@@ -2608,7 +2611,9 @@ class PlayerStore(
         // Credits to the end of a room already at its end have nothing left to skip, unless they play the next episode.
         val segments = segments().filterNot { it.toEnd && watchUi?.atMediaEnd == true && !playsNextEpisode(it) }
         skip.follow(displayPosition(), segments, info.skipping, ::autoSkipAllowed)
-        skip.tickWhile(playing = !scrubber.active && status() == PlaybackStatus.PLAYING)
+        // Credits don't move on to the next episode while the sleep timer asks whether anyone is still watching.
+        val asking = sleep.asking != null && skip.segment?.let(::playsNextEpisode) == true
+        skip.tickWhile(playing = !scrubber.active && !asking && status() == PlaybackStatus.PLAYING)
     }
 
     /**
@@ -2620,11 +2625,13 @@ class PlayerStore(
     private fun evaluateUpNext() {
         val next = info.nextEpisode
         val duration = engineState.durationSeconds
+        if (!atItemEnd()) stoppedAtEnd = false
         followEnd()
         // In picture in picture nobody answers a countdown: with auto-play on, the end plays the next episode at once,
-        // unless the server stopped this playback. Without it, up next waits at the end for the viewer's return.
-        if (pictureInPicture && atItemEnd() && !endWaits() && next != null && next.autoplay && upNextEligible() && !info.stoppedByServer &&
-            !stoppedAtEnd && advancedInPictureInPicture != engineState.loadId
+        // unless the server stopped this playback or the sleep timer asks. Without it, up next waits at the end for the
+        // viewer's return.
+        if (pictureInPicture && atItemEnd() && !endWaits() && sleep.asking == null && next != null && next.autoplay && upNextEligible() &&
+            !info.stoppedByServer && !stoppedAtEnd && advancedInPictureInPicture != engineState.loadId
         ) {
             advancedInPictureInPicture = engineState.loadId
             return playNextEpisode()
@@ -2772,8 +2779,30 @@ class PlayerStore(
 
     // Sleep timer
 
+    /**
+     * Out of minutes, the timer asks whether anyone is still watching. While up next counts down it asks nothing: it
+     * then stands for the end of this video, which nothing moves on from. At the end it stops up next's countdown (a
+     * retry's) and goes off.
+     */
     private fun onSleepSecond(): Unit = update {
-        if (sleep.tick(mayAsk = !upNext.shown)) pauseForSleep()
+        when {
+            sleep.due && upNext.shown && atItemEnd() -> {
+                sleep.cancel()
+                upNext.interrupt()
+            }
+            sleep.due && upNext.counting -> sleep.setAtEndOfVideo()
+            sleep.tick() -> {
+                stopAtItemEnd()
+                pauseForSleep()
+            }
+        }
+    }
+
+    /** The sleep timer's stop, with the video at its end: nothing moves on from it. */
+    private fun stopAtItemEnd() {
+        if (!atItemEnd()) return
+        stoppedAtEnd = true
+        upNext.finish()
     }
 
     /**
@@ -2926,7 +2955,6 @@ class PlayerStore(
             nextRetries = 0
             dismissSkipBadge()
         }
-        if (old.eof && !new.eof) stoppedAtEnd = false
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
             stoppedAtEnd = true
