@@ -91,7 +91,7 @@ class PlayQueueLaunch internal constructor(
         if (cancelled || (e is MediaServerHttpException && e.isCancellation)) {
             PlayQueueResult.Cancelled
         } else {
-            PlayQueueResult.Error(e, T.messages.failedPlayback(action = title, error = localizedErrorReason(e)))
+            PlayQueueResult.Error(e, T.messages.failedPlayback(error = localizedErrorReason(e)))
         }
     }
 }

@@ -6,6 +6,18 @@ extension EnvironmentValues {
     @Entry var underPicker = false
 }
 
+/// `underPicker` as it is now, for what a presentation reports as it closes: the system calls the binding it was
+/// presented with, which knows the value of then.
+final class PickerHold {
+    var held = false
+
+    /// Notes the value of this pass of the view.
+    func now(_ underPicker: Bool) -> Bool {
+        held = underPicker
+        return underPicker
+    }
+}
+
 extension View {
     /// Presents `item`, a store's state (a sheet, a cover, a panel, a popover), with `present` (`.sheet(item:)`,
     /// `.fullScreenCover(item:)`, …). SwiftUI dismisses a presentation itself (a swipe, Close, Escape, the remote's
@@ -46,12 +58,14 @@ private struct DismissalLatch<Base: View, Item: Identifiable, Presented: View>: 
     @State private var dismissed: Item.ID?
 
     @Environment(\.underPicker) private var underPicker
+    @State private var hold = PickerHold()
 
     var body: some View {
+        let underPicker = hold.now(underPicker)
         present(base, Binding(
             get: { underPicker ? nil : item.wrappedValue.flatMap { $0.id == dismissed ? nil : $0 } },
             set: { value in
-                if underPicker { return }
+                if hold.held { return }
                 if value == nil, let shown = item.wrappedValue { dismissed = shown.id }
                 item.wrappedValue = value
             }

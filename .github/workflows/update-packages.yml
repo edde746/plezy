@@ -5,7 +5,8 @@ name: Update Packages
 # Windows apps read for updates through jsDelivr (https://cdn.jsdelivr.net/gh/edde746/plezy@appcast/appcast.xml).
 # Stable releases only. A manual run redoes them for a published release tag.
 #
-# Secrets: WINGET_TOKEN (a GitHub token of the account that forks winget-pkgs and opens the manifest's pull request).
+# Secrets: WINGET_TOKEN (a classic GitHub token, scope public_repo, of the account that holds the winget-pkgs fork: komac
+# pushes to that account's fork and opens the manifest's pull request from it).
 
 on:
   release:
@@ -126,17 +127,46 @@ jobs:
   update-winget:
     name: Update WinGet manifest
     needs: resolve-release
-    runs-on: windows-latest
-    # The releaser authenticates with WINGET_TOKEN; GITHUB_TOKEN needs no scopes.
-    permissions: {}
+    runs-on: ubuntu-latest
+    # komac authenticates with WINGET_TOKEN.
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
     steps:
-      # The manifest passes /WINGET=1 to the installer, which then records that WinGet installed it.
-      - uses: vedantmgoyal9/winget-releaser@4ffc7888bffd451b357355dc214d43bb9f23917e # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          identifier: edde746.Plezy
-          installers-regex: 'plezy-windows-installer\.exe$'
-          release-tag: ${{ needs.resolve-release.outputs.tag }}
-          token: ${{ secrets.WINGET_TOKEN }}
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Fill the manifest
+        run: |
+          curl --fail-with-body -L -o installer.exe \
+            "https://github.com/edde746/plezy/releases/download/$RELEASE_TAG/plezy-windows-installer.exe"
+          SHA256=$(sha256sum installer.exe | cut -d' ' -f1)
+          sed -i -e "s/RELEASE_VERSION/$RELEASE_TAG/g" -e "s/RELEASE_DATE/$(date -u +%F)/g" \
+            -e "s/INSTALLER_SHA256/${SHA256^^}/g" \
+            desktop/app/packaging/windows/winget/*.yaml
+
+      # A new version: change the version and the checksum together.
+      - name: Install komac
+        env:
+          KOMAC_VERSION: 2.17.2
+          KOMAC_SHA256: b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966
+        run: |
+          curl --fail-with-body -L -o komac.tar.gz \
+            "https://github.com/russellbanks/Komac/releases/download/v$KOMAC_VERSION/komac-$KOMAC_VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$KOMAC_SHA256  komac.tar.gz" | sha256sum --check
+          tar -xzf komac.tar.gz komac
+
+      # komac only submits the manifest: its update writes one of its own from the installer, which loses the switches.
+      # cleanup deletes the fork's branches whose pull requests have merged.
+      - name: Open the manifest's pull request
+        env:
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          ./komac submit --yes desktop/app/packaging/windows/winget
+          ./komac cleanup --only-merged
 
   update-appcast-branch:
     name: Update appcast branch

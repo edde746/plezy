@@ -21,9 +21,13 @@ run-name: ${{ inputs.release_tag != '' && format('Release {0}', inputs.release_t
 # installer; update-packages.yml copies it to the appcast branch the apps read once the release is published), and
 # SHA256SUMS, every attached file's sha256, for people who download them by hand.
 #
-# Two runs of one commit build from the same inputs: the JDKs are exact builds (Temurin, Zulu and Microsoft's by
-# version), XcodeGen is the release tools/install_xcodegen.sh checks, and the Linux job's Ubuntu libraries
-# and Flatpak runtime are pinned by sha256 and commit (their steps below). Moving one is a change here.
+# What ships inside the apps is pinned: the JDKs are exact builds (Temurin, Zulu and Microsoft's by version), and the
+# Linux job's Ubuntu libraries and Flatpak runtime go by sha256 and commit (their steps below); XcodeGen is the release
+# tools/install_xcodegen.sh checks. Moving one is a change here. The packaging tools aren't: the runner images' own
+# (Xcode's patch level, Inno Setup, 7-Zip), apt's packages and the gems fpm pulls in are the newest of the day.
+#
+# The jobs that sign (Android, macOS, the Windows package) run in the `release` environment: a job waits there for the
+# approval its settings ask for, and only the branches they name reach its secrets.
 #
 # Secrets:
 #   ANDROID_KEYSTORE_BASE64, ANDROID_STORE_PASSWORD, ANDROID_KEY_PASSWORD, ANDROID_KEY_ALIAS (the upload keystore)
@@ -95,7 +99,7 @@ jobs:
       build_number: ${{ steps.version.outputs.build_number }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - name: Require the protected main branch
+      - name: Require the main branch
         run: |
           if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
             echo "Release builds may only run from refs/heads/main." >&2
@@ -150,6 +154,7 @@ jobs:
     needs: validate-trusted-ref
     if: ${{ inputs.build_android }}
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       id-token: write
       attestations: write
@@ -345,6 +350,7 @@ jobs:
     needs: validate-trusted-ref
     if: ${{ inputs.build_macos }}
     runs-on: xcode-27
+    environment: release
     permissions:
       id-token: write
       attestations: write
@@ -689,6 +695,7 @@ jobs:
     needs: [validate-trusted-ref, build-windows]
     if: ${{ inputs.build_windows }}
     runs-on: windows-latest
+    environment: release
     permissions:
       id-token: write
       attestations: write

@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import com.edde746.plezy.app.AppBootstrap
+import com.edde746.plezy.log.Log
 import com.edde746.plezy.net.NetworkState
 
 /**
@@ -48,13 +49,35 @@ internal class ProcessNetwork(context: Context, private val boots: () -> List<Ap
         }
     }
 
-    /** Reads the default network and follows it from now on; its callbacks come on the main thread. */
+    /**
+     * Reads the default network and follows it from now on; its callbacks come on the main thread. Some systems refuse
+     * either call: Android 11 now and then with "Package android does not belong to <uid>" (SecurityException), a few
+     * devices the registration with an IllegalArgumentException. The network then counts as online and metered, so
+     * requests go out and Wi-Fi only still holds; without the registration it stays so until the next start.
+     */
     fun start() {
         val connectivity = connectivity ?: return
-        val active = connectivity.activeNetwork
-        current = active
-        state = active?.let { connectivity.getNetworkCapabilities(it)?.state(it) } ?: NetworkState.OFFLINE
-        connectivity.registerDefaultNetworkCallback(callback)
+        state = try {
+            val active = connectivity.activeNetwork
+            current = active
+            active?.let { connectivity.getNetworkCapabilities(it)?.state(it) } ?: NetworkState.OFFLINE
+        } catch (e: SecurityException) {
+            Log.w(TAG, e) { "the system refused to say what the network is" }
+            UNKNOWN
+        }
+        try {
+            connectivity.registerDefaultNetworkCallback(callback)
+        } catch (e: SecurityException) {
+            unfollowed(e)
+        } catch (e: IllegalArgumentException) {
+            unfollowed(e)
+        }
+    }
+
+    /** No change will be heard, so what was read can't stand: offline would last, and so would a Wi-Fi left since. */
+    private fun unfollowed(e: RuntimeException) {
+        Log.w(TAG, e) { "the system refused to report network changes" }
+        state = UNKNOWN
     }
 
     /** [boot] was just built: it learns the network as it is. */
@@ -74,9 +97,15 @@ internal class ProcessNetwork(context: Context, private val boots: () -> List<Ap
         network = network.toString(),
     )
 
-    // The device's networks besides the default; allNetworks is deprecated for callbacks, which a one-off read doesn't need.
+    // The device's networks besides the default, none where the system refuses to say ([start]); allNetworks is
+    // deprecated for callbacks, which a one-off read doesn't need.
     @Suppress("DEPRECATION")
-    private fun others(): List<NetworkLink> = connectivity?.allNetworks.orEmpty().mapNotNull { connectivity?.getNetworkCapabilities(it)?.link() }
+    private fun others(): List<NetworkLink> = try {
+        connectivity?.allNetworks.orEmpty().mapNotNull { connectivity?.getNetworkCapabilities(it)?.link() }
+    } catch (e: SecurityException) {
+        Log.w(TAG, e) { "the system refused to say what is under the VPN" }
+        emptyList()
+    }
 
     private fun NetworkCapabilities.link() = NetworkLink(
         transports = TRANSPORTS.filterTo(mutableSetOf(), ::hasTransport),
@@ -84,6 +113,11 @@ internal class ProcessNetwork(context: Context, private val boots: () -> List<Ap
     )
 
     private companion object {
+        const val TAG = "ProcessNetwork"
+
+        /** The network where the system won't say. */
+        val UNKNOWN = NetworkState(online = true, metered = true)
+
         val TRANSPORTS = listOf(
             NetworkCapabilities.TRANSPORT_CELLULAR,
             NetworkCapabilities.TRANSPORT_WIFI,

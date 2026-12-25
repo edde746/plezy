@@ -2,6 +2,7 @@ package com.edde746.plezy.playback.players
 
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.net.UriComponent
+import com.edde746.plezy.net.WebUrl
 import com.edde746.plezy.playback.players.ExternalPlayerPlatform.ANDROID
 import com.edde746.plezy.playback.players.ExternalPlayerPlatform.IOS
 import com.edde746.plezy.playback.players.ExternalPlayerPlatform.LINUX
@@ -211,7 +212,8 @@ object KnownPlayers {
         if (choice.isCustom) {
             val value = choice.customValue.orEmpty()
             return when {
-                choice.customType == CustomPlayerType.URL_SCHEME -> listOf(scheme(value))
+                // Without a scheme of its own the player would take one from the stream's URL.
+                choice.customType == CustomPlayerType.URL_SCHEME -> if (WebUrl.scheme(value) == null) emptyList() else listOf(scheme(value))
                 // A program on PATH first (mpv), else an application by name (VLC).
                 platform == MACOS -> listOf(command(value, url), command("open", "-a", value, url))
                 else -> listOf(command(value, url))

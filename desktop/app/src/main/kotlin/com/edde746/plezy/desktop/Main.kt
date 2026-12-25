@@ -273,8 +273,10 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
         }
     }
     // Online or not, for the offline states and the downloads; the shared core hears it on the UI thread.
-    // Each report is another network: heard online twice in a row, the computer moved without a gap.
+    // Each report is another network: heard online twice in a row, the computer moved without a gap. The one it starts on
+    // has a name too, or the first move would only name it.
     var networks = 0
+    uiThread.execute { boot.onNetworkChanged(online = true, metered = false, network = "0") }
     val network = DesktopNetwork({ online -> uiThread.execute { boot.onNetworkChanged(online, metered = false, network = "${++networks}") } }, desktopLog)
     network.start()
 
@@ -674,6 +676,8 @@ private class DesktopApp(
             }
         }
         test?.mark("contentSet")
+        // Windows ending the session (a sign-out, a shutdown): the window raises TERM and waits for the process to end.
+        if (isWindows) Signal.handle(Signal("TERM")) { closeWithSession() }
         gamepad?.start()
         cli.link?.let(::openLink)
         instance?.receive { link ->
@@ -769,6 +773,25 @@ private class DesktopApp(
         }, "shutdown").start()
     }
 
+    /**
+     * Exits as Windows ends the session, which ends the process about five seconds after it asked: only the playback's
+     * last reports and the trackers' stop go out, and the process's shutdown hooks put the display back. The window
+     * stays, as the UI thread doesn't return to it from here (it runs its tasks until the process ends). On the
+     * signal's thread.
+     */
+    private fun closeWithSession() {
+        if (!closing.compareAndSet(false, true)) return
+        test?.event("sessionEnd")
+        runBlocking {
+            withTimeoutOrNull(SESSION_END_BUDGET) {
+                root?.shutdown()
+                app?.shutdownForExit()
+            }
+        }
+        test?.finish("ok")
+        exitProcess(0)
+    }
+
     companion object {
         /** How long the exit's teardown may take before the process ends regardless ([close]). */
         private val EXIT_DEADLINE = 15.seconds
@@ -776,5 +799,8 @@ private class DesktopApp(
         /** The exit's share of [EXIT_DEADLINE] for the playback's last reports, then for mpv's termination. */
         private val REPORTS_BUDGET = 6.seconds
         private val TERMINATE_BUDGET = 6.seconds
+
+        /** What the last reports may take of the five seconds Windows gives at the session's end ([closeWithSession]). */
+        private val SESSION_END_BUDGET = 3.seconds
     }
 }

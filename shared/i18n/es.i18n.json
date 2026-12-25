@@ -55,7 +55,7 @@
     "useBrowser": "Usar navegador",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Usar Quick Connect",
-    "quickConnectInstructions": "Abre Quick Connect en Jellyfin e introduce este código.",
+    "quickConnectInstructions": "Abre «Conexión rápida» (Quick Connect) en Jellyfin e introduce este código.",
     "quickConnectWaiting": "Esperando aprobación…",
     "quickConnectCancel": "Cancelar",
     "quickConnectExpired": "Quick Connect caducó. Inténtalo de nuevo.",
@@ -238,7 +238,7 @@
     "showSeasonPostersOnTabsDescription": "Mostrar el póster de cada temporada sobre su pestaña",
     "visualEffects": "Efectos visuales",
     "visualEffectsAuto": "Automático",
-    "visualEffectsAutoDescription": "Reduce automáticamente los efectos en dispositivos de bajo consumo",
+    "visualEffectsAutoDescription": "Reduce automáticamente los efectos en dispositivos poco potentes",
     "visualEffectsFull": "Completos",
     "visualEffectsReduced": "Reducidos",
     "visualEffectsReducedDescription": "Menos animaciones e ilustraciones de menor resolución",
@@ -297,7 +297,7 @@
     "videoPlayerNavigationDescription": "Usar las teclas de flecha para navegar por los controles del reproductor",
     "watchTogetherRelay": "Servidor de retransmisión de Ver juntos",
     "watchTogetherRelayPublic": "Servidor público",
-    "watchTogetherRelayHint": "https://mi-relay.ejemplo.com",
+    "watchTogetherRelayHint": "https://mi-relay.example.com",
     "watchTogetherRelayInvalid": "Introduce una URL base HTTP o HTTPS válida para el servidor de retransmisión.",
     "crashReporting": "Informes de errores",
     "crashReportingDescription": "Envía los cierres inesperados y los errores a Plezy con la versión de la app, el modelo del dispositivo y el sistema operativo. Se eliminan las rutas de archivos, las direcciones y los tokens.",
@@ -373,11 +373,11 @@
     "downloadLocationReset": "Ubicación de descarga restablecida al predeterminado",
     "downloadLocationInvalid": "La carpeta seleccionada no tiene permisos de escritura",
     "downloadLocationPickerUnavailable": "La selección de carpetas no está disponible en este dispositivo",
-    "downloadOnWifiOnly": "Descargar solo con WiFi",
+    "downloadOnWifiOnly": "Descargar solo con Wi-Fi",
     "downloadOnWifiOnlyDescription": "Evitar descargas cuando se usan datos móviles",
     "autoRemoveWatchedDownloads": "Eliminar descargas vistas automáticamente",
     "autoRemoveWatchedDownloadsDescription": "Una descarga se elimina una vez vista, nunca mientras se reproduce",
-    "cellularDownloadBlocked": "Las descargas están bloqueadas en red móvil. Usa WiFi o cambia el ajuste.",
+    "cellularDownloadBlocked": "Las descargas están bloqueadas en red móvil. Usa Wi-Fi o cambia el ajuste.",
     "maxVolume": "Volumen máximo",
     "maxVolumePercent": "${percent}%",
     "discordRichPresence": "Presencia de Discord",
@@ -908,7 +908,7 @@
     "sleepTimerSet": "Temporizador establecido en ${label}",
     "noItemsAvailable": "No hay elementos disponibles",
     "failedToCreatePlayQueueNoItems": "No se pudo crear la cola de reproducción: no hay elementos",
-    "failedPlayback": "Error al ${action}: ${error}",
+    "failedPlayback": "No se pudo iniciar la reproducción: ${error}",
     "serverLimitTitle": "Error de reproducción",
     "serverLimitBody": "Error del servidor (HTTP 500). Un límite de ancho de banda/transcodificación probablemente rechazó esta sesión. Pide al propietario que lo ajuste.",
     "serverLimitTranscode": "Probar a transcodificar",
@@ -1177,7 +1177,6 @@
     "cast": "Reparto",
     "extras": "Tráilers y extras",
     "studio": "Estudio",
-    "rating": "Valoración",
     "director": "Director",
     "directors": "Directores",
     "movie": "Película",
@@ -1317,7 +1316,6 @@
       "playCount": "Reproducciones",
       "productionYear": "Año de producción",
       "runtime": "Duración",
-      "officialRating": "Clasificación oficial",
       "premiereDate": "Fecha de estreno",
       "airTime": "Hora de emisión",
       "studio": "Estudio",
@@ -1512,20 +1510,20 @@
         "other": "${count} registrados"
       },
       "viewersDay": {
-        "one": "${count} visto hoy",
-        "other": "${count} vistos hoy"
+        "one": "${count} lo vio hoy",
+        "other": "${count} lo vieron hoy"
       },
       "viewersWeek": {
-        "one": "${count} visto esta semana",
-        "other": "${count} vistos esta semana"
+        "one": "${count} lo vio esta semana",
+        "other": "${count} lo vieron esta semana"
       },
       "viewersMonth": {
-        "one": "${count} visto este mes",
-        "other": "${count} vistos este mes"
+        "one": "${count} lo vio este mes",
+        "other": "${count} lo vieron este mes"
       },
       "viewersYear": {
-        "one": "${count} visto este año",
-        "other": "${count} vistos este año"
+        "one": "${count} lo vio este año",
+        "other": "${count} lo vieron este año"
       },
       "viewersAllTime": {
         "one": "${count} espectador",
@@ -1616,8 +1614,8 @@
       "adaptation": "Adaptación",
       "other": "Relacionado"
     },
-    "broadcast": "Se emite los ${day} a las ${time}",
-    "broadcastWithZone": "Se emite los ${day} a las ${time} ${timezone}",
+    "broadcast": "Se emite: ${day} a las ${time}",
+    "broadcastWithZone": "Se emite: ${day} a las ${time} ${timezone}",
     "detail": {
       "originalTitle": "Título original",
       "alsoKnownAs": "También conocido como",
@@ -2620,9 +2618,9 @@
     "opening": "Abriendo…",
     "remaining": "−${time}",
     "live": {
-      "badge": "EN DIRECTO",
+      "badge": "EN VIVO",
       "atEdge": "En vivo",
-      "behind": "En directo · ${time} de retraso"
+      "behind": "En vivo · ${time} de retraso"
     },
     "nextEpisode": "Siguiente episodio",
     "previousEpisode": "Episodio anterior",

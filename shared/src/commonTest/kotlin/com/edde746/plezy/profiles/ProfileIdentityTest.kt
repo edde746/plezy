@@ -1,9 +1,12 @@
 package com.edde746.plezy.profiles
 
+import com.edde746.plezy.data.SecretClientIdentifierCopy
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.testData
+import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.storedJson
+import com.edde746.plezy.trackers.FailingSecretStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlin.test.AfterTest
@@ -35,6 +38,32 @@ class ProfileIdentityTest {
         assertEquals("preset-id", identity.getOrCreateClientIdentifier())
         data.deviceSettings.set(AppSettings.clientIdentifier, "")
         assertTrue(identity.getOrCreateClientIdentifier().isNotEmpty())
+    }
+
+    @Test
+    fun aDatabaseRestoredOnAnotherDeviceGetsAnIdentifierOfItsOwnOnce() = runTest {
+        data.deviceSettings.set(AppSettings.clientIdentifier, "old-phone")
+        val copy = SecretClientIdentifierCopy(MemorySecretStore())
+        val renewed = identity.settleClientIdentifier(copy) { true }
+        assertNotEquals("old-phone", renewed)
+        assertEquals(renewed, identity.settleClientIdentifier(copy) { true })
+        assertEquals(renewed, identity.getOrCreateClientIdentifier())
+        // Restored once more over what this device had: its copy is still its earlier one.
+        data.deviceSettings.set(AppSettings.clientIdentifier, "old-phone")
+        assertNotEquals("old-phone", identity.settleClientIdentifier(copy) { true })
+    }
+
+    @Test
+    fun aDeviceKeepsItsIdentifierWhereItCantTellOrKnowsItsOwn() = runTest {
+        data.deviceSettings.set(AppSettings.clientIdentifier, "this-phone")
+        // The desktop: a keyring that is away reads as lost sign-ins.
+        assertEquals("this-phone", identity.settleClientIdentifier(copy = null) { true })
+        val failing = SecretClientIdentifierCopy(FailingSecretStore().apply { failReads = true })
+        assertEquals("this-phone", identity.settleClientIdentifier(failing) { true })
+        val copy = SecretClientIdentifierCopy(MemorySecretStore())
+        assertEquals("this-phone", identity.settleClientIdentifier(copy) { false })
+        // The sign-ins went since (a Keystore reset): the copy says the identifier is this device's.
+        assertEquals("this-phone", identity.settleClientIdentifier(copy) { true })
     }
 
     @Test
