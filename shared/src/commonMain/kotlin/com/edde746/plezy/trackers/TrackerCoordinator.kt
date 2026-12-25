@@ -38,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -192,7 +193,8 @@ class TrackerCoordinator internal constructor(
     }
 
     /**
-     * Replays the profile's queued writes. Safe to call any time: a call while a replay runs makes it run once more;
+     * Replays the profile's queued writes, as the coordinator does itself once a service answers again or the wait a rate
+     * limit named is over. Safe to call any time: a call while a replay runs makes it run once more;
      * rows of a service that isn't connected, or that its switches keep from writing, wait untouched. Never throws.
      */
     fun replayQueuedWrites() {
@@ -559,6 +561,8 @@ class TrackerCoordinator internal constructor(
         }.toMap()
         try {
             queue.invalidate(profileId, b.service, applied)
+            // The service answers again: what an outage left queued goes out now. A row it refused has its attempts.
+            if (queue.pending(profileId).any { it.service == b.service && it.attempts == 0 }) replayQueuedWrites()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -790,7 +794,14 @@ class TrackerCoordinator internal constructor(
 
     /** Logs a failed request; a rate limit holds [service]'s requests for the wait it asked for, else [RATE_LIMIT_HOLD]. */
     private fun failed(service: TrackerService, what: String, e: Exception) {
-        if (e is TrackerException.RateLimited) holds[service] = timeSource.markNow() + (e.retryAfterSeconds?.seconds ?: RATE_LIMIT_HOLD)
+        if (e is TrackerException.RateLimited) {
+            val named = e.retryAfterSeconds?.seconds
+            holds[service] = timeSource.markNow() + (named ?: RATE_LIMIT_HOLD)
+            if (named != null) scope.launch {
+                delay(named)
+                replayQueuedWrites()
+            }
+        }
         if (e is TrackerException) Log.d(TAG) { "${service.id}: $what failed: ${e.message}" } else Log.d(TAG, e) { "${service.id}: $what failed" }
     }
 

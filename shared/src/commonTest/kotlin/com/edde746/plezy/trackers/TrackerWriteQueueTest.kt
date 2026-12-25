@@ -210,7 +210,6 @@ class TrackerWriteQueueTest {
         val f = fixture(TRAKT)
         f.queue(TRAKT, episodeWrite(TRAKT, 1))
         val notVerdicts = listOf(
-            TrackerException.RateLimited(TRAKT, retryAfterSeconds = 1),
             TrackerException.Api(TRAKT, 502),
             TrackerException.Network(TRAKT, IOException("offline")),
             TrackerException.Auth(TRAKT, "refresh failed", status = 503, permanent = false),
@@ -223,7 +222,7 @@ class TrackerWriteQueueTest {
         f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 404))
         f.replay()
         assertEquals(listOf(1), f.attempts())
-        assertEquals(5, f.calls(TRAKT).size)
+        assertEquals(4, f.calls(TRAKT).size)
     }
 
     @Test
@@ -249,9 +248,22 @@ class TrackerWriteQueueTest {
         f.replay()
         assertEquals(1, f.calls(SIMKL).size)
         assertEquals(listOf(0, 0, 0), f.attempts())
+        // Sent on their own once the wait is over.
         f.advance(60.seconds)
-        f.replay()
         assertEquals(2, f.calls(SIMKL).size)
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aWriteThatGetsThroughBringsTheQueuedOnesAlong() = runTest {
+        val f = fixture(TRAKT)
+        f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 503))
+        f.mark(movieItem("tt1"))
+        assertEquals(1, f.queued().size)
+
+        f.mark(movieItem("tt2"))
+
+        assertEquals(listOf("watched tt1", "watched tt2", "watched tt1"), f.undated(TRAKT))
         assertEquals(emptyList(), f.queued())
     }
 
@@ -349,7 +361,8 @@ class TrackerWriteQueueTest {
 
         f.queue(MYANIMELIST, claim(7))
         f.mark(episodeItem(show, 1, 5))
-        assertEquals(listOf(7L), f.data.trackerWriteQueue.pending(f.profileId).map { it.progressClaim }, "still ahead of 5")
+        assertEquals(listOf("watched 21@5", "watched 21@5", "watched 21@7"), f.undated(MYANIMELIST), "still ahead of 5, and sent after it")
+        f.queue(MYANIMELIST, claim(7))
 
         // A lower claim failing doesn't replace a higher one queued.
         f.tracker(MYANIMELIST).failNext("watched", TrackerException.Api(MYANIMELIST, 500))
