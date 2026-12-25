@@ -19,25 +19,31 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 /**
- * Keeps one [DownloadWorker] enqueued (unique work) while a queue is active, with the network constraint Wi-Fi only
- * asks for: Wi-Fi or Ethernet (a VPN over them included), else any connected network. It enqueues the worker again
+ * Has the downloads run while a queue is active, on the network Wi-Fi only asks for: Wi-Fi or Ethernet (a VPN over them
+ * included), else any connected one. On Android 14 and later a [DownloadJobService] runs them where the system takes a
+ * job, while the app is on screen; else one [DownloadWorker] stays enqueued (unique work). It is enqueued again
  * (replacing what's there) when there is none, when the constraint changed (the running worker stops; its transfers
  * queue again and continue in the new one), or when it waits out a retry's backoff although the network is back. The
  * worker ends on its own once no queue is active ([DownloadWorker]). Main thread.
  */
-internal class DownloadScheduler(context: Context) {
+internal class DownloadScheduler(private val context: Context) {
     private val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
     private val scope = MainScope()
 
     /** Wi-Fi only while a queue is active; null while none is. */
+    private var active: Boolean? = null
+
+    /** Wi-Fi only while the worker is to run them; null while no queue is active or a job runs them. */
     private val wanted = MutableStateFlow<Boolean?>(null)
     private var started = false
 
     /** [schedule] was called since the worker was last enqueued. */
     private var asked = false
 
-    /** A queue has work: the worker runs, on an unmetered network when [wifiOnly]. */
+    /** A queue has work: the job or the worker runs, on an unmetered network when [wifiOnly]. */
     fun schedule(wifiOnly: Boolean) {
+        active = wifiOnly
+        if (scheduleJob(wifiOnly)) return
         wanted.value = wifiOnly
         asked = true
         if (started) return
@@ -48,8 +54,23 @@ internal class DownloadScheduler(context: Context) {
         }
     }
 
-    /** No queue has work: the running worker ends by itself; one waiting for its network stays for when it's back. */
+    /** The app came on screen: a job takes over from the worker, or starts again after the user stopped it. */
+    fun onForeground() {
+        active?.let(::scheduleJob)
+    }
+
+    /** A job runs the transfers instead of the worker; false where none can (before Android 14, or not on screen). */
+    private fun scheduleJob(wifiOnly: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        if (!DownloadJobService.schedule(context, wifiOnly, network(wifiOnly))) return false
+        wanted.value = null
+        workManager.cancelUniqueWork(WORK)
+        return true
+    }
+
+    /** No queue has work: a run ends by itself; one waiting for its network stays for when it's back. */
     fun idle() {
+        active = null
         wanted.value = null
     }
 
@@ -86,14 +107,17 @@ internal class DownloadScheduler(context: Context) {
     private fun constraints(wifiOnly: Boolean): Constraints {
         val type = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return Constraints.Builder().setRequiredNetworkType(type).build()
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-        if (wifiOnly) {
-            request.addTransportType(NetworkCapabilities.TRANSPORT_WIFI).addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
-        }
-        return Constraints.Builder().setRequiredNetworkRequest(request.build(), type).build()
+        return Constraints.Builder().setRequiredNetworkRequest(network(wifiOnly), type).build()
     }
+
+    private fun network(wifiOnly: Boolean): NetworkRequest = NetworkRequest.Builder().apply {
+        addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+        if (wifiOnly) {
+            addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }
+    }.build()
 
     private fun tag(wifiOnly: Boolean): String = if (wifiOnly) TAG_WIFI else TAG_ANY
 

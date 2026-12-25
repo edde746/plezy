@@ -23,7 +23,7 @@ import com.edde746.plezy.strings.isolate
 
 /**
  * The downloads' notifications on the [CHANNEL] channel, as the downloader describes each task ([TaskNotification]):
- * the running task's in the download worker's foreground notification, with its progress bar, Pause (a task that
+ * the running task's in the notification of the job or worker they run in, with its progress bar, Pause (a task that
  * allows it) and Cancel; a task that completed, failed or paused in a notification of its own; a tap opens the app.
  * Built from the task's display name only: never a URL.
  */
@@ -67,10 +67,10 @@ internal class DownloadNotifications(private val context: Context) {
     }
 
     /**
-     * The worker's run ended: the running task's notification goes. WorkManager takes it away only with a foreground
-     * service, which the worker doesn't always get. Main thread, so nothing posted before comes after.
+     * The run ended ([runDownloads]): the running task's notification goes. WorkManager takes it away only with a
+     * foreground service, which the worker doesn't always get. Main thread, so nothing posted before comes after.
      */
-    fun workerEnded() {
+    fun runEnded() {
         running = null
         notifications.cancel(ID)
     }
@@ -84,8 +84,8 @@ internal class DownloadNotifications(private val context: Context) {
         notifications.notify(tag, id, notification)
     }
 
-    /** The worker's notification: the running task with its progress, else that the downloads prepare or wait. */
-    private fun foreground(waitingForNetwork: Boolean): Notification {
+    /** The run's notification: the running task with its progress, else that the downloads prepare or wait. Main thread. */
+    fun foreground(waitingForNetwork: Boolean): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setOngoing(true)
@@ -138,7 +138,8 @@ internal class DownloadNotifications(private val context: Context) {
     companion object {
         /** The downloads' channel: the earlier releases' id, so its settings (and diagnostics reading them) carry over. */
         const val CHANNEL = "background_downloader"
-        private const val ID = 0x7D01
+        /** The run's notification: the job's or the worker's. */
+        const val ID = 0x7D01
         private const val TASK_ID = 0x7D02
         private const val PROGRESS_MAX = 100
         private const val REQUEST_OPEN = 0
