@@ -317,6 +317,13 @@ class LogRedactionTest {
     }
 
     @Test
+    fun `a whole log line loses the IPv6 address of a server in every form it takes`() {
+        val hash = "0123456789abcdef0123456789abcdef"
+        assertEquals("GET https://2001-….….plex.direct:32400", Redactor.redact("GET https://2001-db8--12.$hash.plex.direct:32400"))
+        assertEquals("""'http\://[2001\:…]\:32400/a'""", Redactor.redact("""'http\://[2001\:db8\:\:1]\:32400/a'"""))
+    }
+
+    @Test
     fun `servers at IPv6 addresses leave a domain in the list`() {
         LogRedaction.registerServerUrl("https://media.example.org")
         repeat(40) { LogRedaction.registerServerUrl("http://[2001:db8::${it + 1}]:32400") }
