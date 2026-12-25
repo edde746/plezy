@@ -127,8 +127,8 @@ enum class DownloadRowAction {
 
 /**
  * The actions [node] offers, in display order, from its own status (not [DownloadTreeNode.effectiveStatus]):
- * - a download: Pause while downloading or waiting for its server, Resume while paused, Cancel while downloading or
- *   queued, Retry when failed or waiting for its server, Delete when completed, failed or cancelled;
+ * - a download: Pause while downloading or waiting for its server, Resume while paused, Cancel while downloading,
+ *   queued or paused, Retry when failed or waiting for its server, Delete when completed, failed or cancelled;
  * - a container: Pause all while downloading or queued, Resume all while paused, Retry all while any download below
  *   failed or waits for its server, Delete all.
  */
@@ -143,7 +143,7 @@ fun downloadRowActions(node: DownloadTreeNode): List<DownloadRowAction> = buildL
     }
     if (node.canPause) add(DownloadRowAction.PAUSE)
     if (status == PAUSED) add(DownloadRowAction.RESUME)
-    if (status == DOWNLOADING || status == QUEUED) add(DownloadRowAction.CANCEL)
+    if (status == DOWNLOADING || status == QUEUED || status == PAUSED) add(DownloadRowAction.CANCEL)
     if (node.canRetry) add(DownloadRowAction.RETRY)
     if (status == COMPLETED || status == FAILED || status == CANCELLED) add(DownloadRowAction.DELETE)
 }

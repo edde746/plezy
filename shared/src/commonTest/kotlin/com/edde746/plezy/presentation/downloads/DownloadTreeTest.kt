@@ -243,7 +243,7 @@ class DownloadTreeTest {
 
         assertEquals(listOf(DownloadRowAction.PAUSE, DownloadRowAction.CANCEL), movie(DOWNLOADING))
         assertEquals(listOf(DownloadRowAction.CANCEL), movie(QUEUED))
-        assertEquals(listOf(DownloadRowAction.RESUME), movie(PAUSED))
+        assertEquals(listOf(DownloadRowAction.RESUME, DownloadRowAction.CANCEL), movie(PAUSED))
         assertEquals(listOf(DownloadRowAction.RETRY, DownloadRowAction.DELETE), movie(FAILED))
         assertEquals(listOf(DownloadRowAction.DELETE), movie(COMPLETED))
         assertEquals(listOf(DownloadRowAction.DELETE), movie(CANCELLED))
