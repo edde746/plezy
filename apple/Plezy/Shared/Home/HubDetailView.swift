@@ -106,6 +106,8 @@ struct HubDetailView: View {
             footer: AnyView(VStack(spacing: 0) { pageEnd(state: state, store: store) }), onOpen: open, onMenu: menu
         )
         #else
+        let cards = state.cards
+        let last = cards.last?.id
         return GeometryReader { proxy in
             let cells = dimens.grid(width: proxy.size.width - sides.leading - sides.trailing, shape: shape, appearance: appearance)
             ScrollView(.vertical) {
@@ -116,17 +118,17 @@ struct HubDetailView: View {
                     Group {
                         if appearance.viewMode == .list {
                             MediaList(
-                                items: state.cards, shape: shape, density: appearance.libraryDensity, onOpen: open, onMenu: menu,
+                                items: cards, shape: shape, density: appearance.libraryDensity, onOpen: open, onMenu: menu,
                                 onEnd: store.nearEnd
                             )
                         } else {
                             CardGrid(cells: cells) {
-                                ForEach(state.cards, id: \.id) { card in
+                                ForEach(cards, id: \.id) { card in
                                     PosterCard(
                                         card: card, shape: shape, width: cells.cell, focus: CardFocus(binding: $focus, key: card.id),
                                         onOpen: { open(card) }, onMenu: { menu(card) }
                                     )
-                                    .onAppear { if card.id == state.cards.last?.id { store.nearEnd() } }
+                                    .asksAtEnd(card.id == last ? cards.count : nil, store.nearEnd)
                                 }
                             }
                         }
