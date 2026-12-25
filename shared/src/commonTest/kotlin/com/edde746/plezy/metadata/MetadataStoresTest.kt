@@ -441,6 +441,10 @@ class PlexMatchStoreTest {
 
         store.setYear("20a019")
         assertEquals("2001", store.state.value.year)
+        // Full-width and Arabic-Indic digits are no year Plex reads.
+        store.setYear("２０２４٣")
+        assertEquals("", store.state.value.year)
+        store.setYear("2001")
         store.apply(0)
         store.apply(1)
         assertEquals("plex://movie/a", store.state.value.applyingGuid)
