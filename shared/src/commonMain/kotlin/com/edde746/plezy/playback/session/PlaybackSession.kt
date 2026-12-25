@@ -787,15 +787,7 @@ class PlaybackSession(
         file.endJudged = true
         val playing = file.playing
         val timeline = playing.result.mediaInfo?.partTimeline
-        if (timeline != null && timeline.hasNext) {
-            file.endIntercepted = true
-            val next = timeline.parts[timeline.currentIndex + 1].start
-            // Stream ids are the part's: the next part picks its own.
-            reload(playing.target.copy(startPosition = next, audioStreamId = null, autoStart = true), "next part", showError = true)
-            return reported.copy(eof = false, buffering = true)
-        }
-        if (playing.context.usesLocalMedia || transition != null) return reported
-        val intercepted = eofRecovery.interceptEof(
+        val died = !playing.context.usesLocalMedia && transition == null && eofRecovery.interceptEof(
             EofReport(
                 positionMillis = millis(itemSeconds(reported.positionSeconds, file)),
                 playerDurationMillis = if (timeline == null) millis(reported.durationSeconds) else 0,
@@ -808,8 +800,11 @@ class PlaybackSession(
                 serverStopped = tracker?.stoppedByServer == true,
             ),
         )
-        file.endIntercepted = intercepted
-        return if (intercepted) reported.copy(eof = false, buffering = true) else reported
+        val nextPart = if (died || timeline == null) null else timeline.parts.getOrNull(timeline.currentIndex + 1)
+        // Stream ids are the part's: the next part picks its own.
+        nextPart?.let { reload(playing.target.copy(startPosition = it.start, audioStreamId = null, autoStart = true), "next part", showError = true) }
+        file.endIntercepted = died || nextPart != null
+        return if (file.endIntercepted) reported.copy(eof = false, buffering = true) else reported
     }
 
     /**

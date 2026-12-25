@@ -482,6 +482,20 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `a stream that dies in an early part of a stacked item opens that part again where it was`() = runTest {
+        with(rig()) {
+            stackParts()
+            play(movie(durationMs = 5_400_000))
+            open(3000.0)
+            at(1500.0)
+            engine.report { it.copy(eof = true) }
+            idle()
+            assertEquals("https://srv/m1/part0", engine.loads.last().url)
+            assertEquals(1500.0, engine.loads.last().startSeconds)
+        }
+    }
+
+    @Test
     fun aSeekPastTheOpenPartOpensThePartHoldingItAndOneInsideSeeksNatively() = runTest {
         with(rig()) {
             stackParts()
