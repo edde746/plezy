@@ -51,7 +51,7 @@ internal class ResumeGate(private val timeSource: TimeSource = TimeSource.Monoto
 
 /**
  * Whether a return from the background ([ResumeGate.Resume.prompt]) shows the required profile picker: on phones,
- * tablets and TV boxes (not desktops), online, the picker not already up, and not while a cast plays here (a sender's
+ * tablets and TV boxes (not desktops), online, a required picker not already up (one that Back leaves is no pick), and not while a cast plays here (a sender's
  * cast isn't the profile's). An open player doesn't exempt it: the picker shows over the player, which it holds paused
  * ([PlaybackController.holdForProfilePick]). The caller also asks the "ask on open" setting and that no link is choosing
  * the profile.

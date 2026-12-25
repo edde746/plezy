@@ -215,11 +215,11 @@ private fun Form(form: SeerrCredentialForm, intents: SeerrConnectIntents, busy: 
     }
 }
 
-/** The step's main button, a spinner in place of its icon while [busy]. */
+/** The step's main button, a spinner beside it while [busy]. It stays enabled, so a remote's focus stays on it; the store ignores a second press. */
 @Composable
 private fun BusyButton(label: String, onClick: () -> Unit, busy: Boolean, probe: String, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PlezyButton(label, onClick, modifier.weight(1f).layoutProbe(probe), style = ButtonStyle.PRIMARY, enabled = !busy)
+        PlezyButton(label, onClick, modifier.weight(1f).layoutProbe(probe), style = ButtonStyle.PRIMARY)
         if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
 }

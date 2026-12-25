@@ -77,7 +77,7 @@ class ProcessNetworkTest {
             addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
         }
         org.robolectric.Shadows.shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, wifi)
-        assertEquals(NetworkState(online = true, metered = false), started())
+        assertEquals(NetworkState(online = true, metered = false, network = connectivity.activeNetwork.toString()), started())
         RefusingConnectivityManager.registration = SecurityException("no")
         assertEquals(NetworkState(online = true, metered = true), started())
     }

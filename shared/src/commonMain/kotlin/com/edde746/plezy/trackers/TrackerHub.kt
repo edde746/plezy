@@ -131,7 +131,11 @@ class TrackerHub internal constructor(
     }
 
     /** Each profile's marks, for work that outlives a profile switch: they reach that profile's coordinator only. */
-    val profileWatchMarks: ProfileTrackerWatchMarks = ProfileTrackerWatchMarks { profileId -> coordinator(profileId).watchMarks }
+    val profileWatchMarks: ProfileTrackerWatchMarks = object : ProfileTrackerWatchMarks {
+        override fun forProfile(profileId: String): TrackerWatchMarks = coordinator(profileId).watchMarks
+
+        override fun forServerChanges(profileId: String): TrackerWatchMarks = coordinator(profileId).serverChanges
+    }
 
     /**
      * The player's playback observer for the app's whole life: each video goes to the coordinator of the profile

@@ -1399,7 +1399,10 @@
     "resetData": "Nulstil appdata",
     "resetConfirmTitle": "Nulstil appdata?",
     "resetExplanation": "Nulstilling fjerner servere og profiler, du er logget ind på, dine indstillinger og dine downloads med deres filer. Filer i en downloadmappe, du selv har valgt, bevares. Du skal logge ind igen bagefter.",
-    "resetFailed": "Appdataene kunne ikke nulstilles."
+    "resetFailed": "Appdataene kunne ikke nulstilles.",
+    "skipImport": "Start uden de gamle data",
+    "skipImportConfirmTitle": "Start uden de gamle data?",
+    "skipImportExplanation": "Plezy kunne ikke overføre servere, profiler, indstillinger og downloads fra den tidligere version. Du kan starte forfra og logge ind igen; Plezy forsøger ikke at overføre dem senere. De gamle filer bliver på denne enhed."
   },
   "navigation": {
     "libraries": "Biblioteker",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "Fjernet fra ønskelisten",
     "watchlistUpdateFailed": "Kunne ikke opdatere ønskelisten",
     "alreadyOnList": "Allerede på din liste",
+    "entryInUse": "Ikke fjernet: posten har fremgang eller en bedømmelse, som ville blive slettet sammen med den.",
     "watchlistNoMatch": "Kunne ikke knytte dette element til en ønskeliste",
     "watchlistLookupFailed": "Dine ønskelister kunne ikke tjekkes. Tjek din forbindelse, og prøv igen.",
     "notInLibrary": "Ikke i dit bibliotek",
@@ -1482,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} sæsoner",
       "nextEpisodeIn": "Episode ${episode} om ${duration}",
       "nextAiringIn": "Næste om ${duration}",
+      "nextAiringOn": "Næste den ${date}",
       "episodesShort": {
         "one": "${n} ep.",
         "other": "${n} ep."
@@ -2414,6 +2419,7 @@
     "requestFailed": "Anmodning mislykkedes: ${error}",
     "requestsLoadFailed": "Kunne ikke indlæse anmodningsmuligheder",
     "nothingToRequest": "Alt er allerede tilgængeligt eller anmodet.",
+    "seriesUnknown": "Seerr kan ikke se, hvilken serie det er. Anmod om den på dit Seerr-websted.",
     "statusAvailable": "Tilgængelig",
     "statusPartiallyAvailable": "Delvist tilgængelig",
     "statusRequested": "Anmodet",
@@ -2528,6 +2534,7 @@
     "quickConnectPollRejected": "Quick Connect-polling blev afvist af serveren",
     "serverTimedOut": "Serveren svarede ikke i tide",
     "untrustedCertificate": "${url} har et certifikat, som denne enhed ikke har tillid til. Ret certifikatet, eller skriv http:// i starten af adressen for at oprette forbindelse uden kryptering.",
+    "onlyUnencrypted": "Denne server svarer kun uden kryptering på ${url}. Prøv igen for at bruge den adresse.",
     "responseNotJson": "Serversvaret var ikke gyldig JSON",
     "responseMissingIdentity": "Svaret mangler et ID eller servernavn – er dette en ${product}-server?",
     "probeFailed": "Kunne ikke nå serveren: ${error}",

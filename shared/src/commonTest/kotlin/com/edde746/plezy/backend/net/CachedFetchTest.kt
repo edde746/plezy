@@ -152,6 +152,22 @@ class CachedFetchTest {
     }
 
     @Test
+    fun withoutASelectorARefusedOrMissingItemIsNotAnsweredFromTheCache() = runTest {
+        val key = "/metadata/refused"
+        cache.put(server, key, cachedBody)
+        for (status in listOf(401, 403, 404)) {
+            val error = assertFailsWith<MediaServerHttpException> {
+                fetchWithCacheFallback(cache, server, key, networkCall = { response(status, null) }, parseCache = { value(it) }, parseResponse = { "network" })
+            }
+            assertEquals(status, error.statusCode)
+        }
+        for (status in listOf(302, 429, 503)) {
+            val result = fetchWithCacheFallback(cache, server, key, networkCall = { response(status, null) }, parseCache = { value(it) }, parseResponse = { "network" })
+            assertEquals("cached", result, "HTTP $status")
+        }
+    }
+
+    @Test
     fun withoutASelectorAFailedParseServesThePreviousCacheAndLeavesItIntact() = runTest {
         val key = "/metadata/parser-fallback"
         cache.put(server, key, cachedBody)

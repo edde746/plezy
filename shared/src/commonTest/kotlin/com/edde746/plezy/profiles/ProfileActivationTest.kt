@@ -1,6 +1,7 @@
 package com.edde746.plezy.profiles
 
 import com.edde746.plezy.backend.HealthStatus
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.tv.jsonResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -14,6 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 class ProfileActivationTest {
     private val user = homeUser(protected = true)
@@ -42,6 +44,23 @@ class ProfileActivationTest {
 
         assertEquals(listOf("local-b" to false, "local-b" to true), h.prompts)
         assertEquals("local-b", h.services.active.value?.id)
+    }
+
+    @Test
+    fun aSwitchWaitsForAnOnlyServerThatIsSlow() = profileTest { h ->
+        h.twoLocals(HealthStatus.ONLINE)
+        h.store(plexAccount(servers = listOf(plexServer(accessToken = "home-user-token"))))
+        h.data.profiles.upsert(local("local-c"))
+        h.bindings.upsert(ProfileConnection("local-c", "plex.account", "home-user-token", homeUser().uuid))
+        h.services.profiles.first { all -> all.any { it.id == "local-c" } }
+        h.plex.answersAfter[ServerId("srv-1")] = 8.seconds
+        h.plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-c"), h.pinPrompt))
+
+        assertEquals("local-c", h.services.active.value?.id)
+        assertEquals(setOf(ServerId("srv-1")), h.manager.visibleServerIds)
+        assertEquals(listOf(ServerId("srv-1")), h.plex.raced)
     }
 
     @Test

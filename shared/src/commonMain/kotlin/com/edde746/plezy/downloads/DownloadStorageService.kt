@@ -1,5 +1,6 @@
 package com.edde746.plezy.downloads
 
+import com.edde746.plezy.backend.artworkStorageKey
 import com.edde746.plezy.crypto.cryptoProvider
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.log.Log
@@ -69,12 +70,15 @@ data class SafTarget(val components: List<String>, val fileName: String)
  *
  * A video's subtitles go to `<video without extension>_subs/<stream id>.<ext>`. Paths inside the base directory are
  * stored relative to it ([toRelativePath]); everything else absolute.
+ *
+ * @param serverAddresses every address a Jellyfin or Emby server is known under; empty for another server.
  */
 class DownloadStorageService(
     private val platform: DownloadStoragePlatform,
     private val settings: DeviceSettingsRepository,
     private val fileSystem: FileSystem = SystemFileSystem,
     private val clock: Clock = Clock.System,
+    private val serverAddresses: (ServerId) -> List<String> = { emptyList() },
 ) {
     private var customDownloadPath: String? = null
     private var customPathType: String = PATH_TYPE_FILE
@@ -176,18 +180,25 @@ class DownloadStorageService(
         }
     }
 
-    /**
-     * The artwork file of [thumbPath] (an artwork storage key) on [serverId]: `<artwork>/<md5 of "serverId:key">.jpg`.
-     * Null before [initialize].
-     */
-    fun getArtworkPathSync(serverId: ServerId, thumbPath: String): String? {
-        val directory = artworkDirectoryPath ?: return null
-        return LocalPath.join(directory, "${md5Hex("$serverId:$thumbPath")}.jpg")
-    }
-
-    /** [getArtworkPathSync] after resolving the artwork directory. */
+    /** The artwork file of [thumbPath] (an artwork storage key) on [serverId]: `<artwork>/<md5 of "serverId:key">.jpg`. */
     fun getArtworkPathFromThumb(serverId: ServerId, thumbPath: String): String =
         LocalPath.join(getArtworkDirectory(), "${md5Hex("$serverId:$thumbPath")}.jpg")
+
+    /**
+     * Every file the image [pathOrUrl] (a raw artwork path or URL, or its storage key) of [serverId] can be saved as,
+     * the one it is saved as now first. A Jellyfin or Emby image's key holds the address the server was reached at, so
+     * the image can have been saved under another of the server's addresses.
+     */
+    fun artworkFiles(serverId: ServerId, pathOrUrl: String): Sequence<String> = sequence {
+        val key = artworkStorageKey(pathOrUrl)
+        yield(getArtworkPathFromThumb(serverId, key))
+        // As a key spells them (host in lower case, no default port).
+        val addresses = serverAddresses(serverId).map { artworkStorageKey("$it$KEY_PROBE").removeSuffix(KEY_PROBE) }
+        val address = addresses.filter { key.startsWith("$it/") }.maxByOrNull { it.length } ?: return@sequence
+        for (other in addresses.distinct()) {
+            if (other != address) yield(getArtworkPathFromThumb(serverId, other + key.removePrefix(address)))
+        }
+    }
 
     /**
      * The scrub previews saved with [ratingKey]'s download on [serverId], whatever the download location:
@@ -455,6 +466,7 @@ class DownloadStorageService(
         private const val TAG = "DownloadStorage"
         internal const val DOWNLOADS = "downloads"
         internal const val ARTWORK = "artwork"
+        private const val KEY_PROBE = "/?a=1"
         const val PATH_TYPE_FILE = "file"
         const val PATH_TYPE_SAF = "saf"
         const val SCRUB_PREVIEW_BIF = "index.bif"

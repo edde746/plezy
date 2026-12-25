@@ -1,6 +1,6 @@
 # Update the readable tag, index digest, and platforms together using the controlled process in CONTRIBUTING.md.
 # Platforms: linux/amd64, linux/arm64
-FROM golang:1.27.3-alpine3.23@sha256:8a5046497cda39860b832ffdbe8dd66018a0f05bb01352f533a36e7e2ced66a0 AS build
+FROM golang:1.27.5-alpine3.24@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

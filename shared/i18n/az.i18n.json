@@ -1399,7 +1399,10 @@
     "resetData": "Tətbiq məlumatlarını sıfırla",
     "resetConfirmTitle": "Tətbiq məlumatları sıfırlansın?",
     "resetExplanation": "Sıfırlama daxil olduğunuz serverləri və profilləri, tənzimləmələrinizi, həmçinin yükləmələrinizi faylları ilə birlikdə silir. Özünüz seçdiyiniz yükləmə qovluğundakı fayllar saxlanılır. Sonra yenidən daxil olacaqsınız.",
-    "resetFailed": "Tətbiq məlumatlarını sıfırlamaq mümkün olmadı."
+    "resetFailed": "Tətbiq məlumatlarını sıfırlamaq mümkün olmadı.",
+    "skipImport": "Köhnə məlumatlar olmadan başla",
+    "skipImportConfirmTitle": "Köhnə məlumatlar olmadan başlansın?",
+    "skipImportExplanation": "Plezy-nin əvvəlki versiyasının serverlərini, profillərini, tənzimləmələrini və yükləmələrini köçürə bilmədi. Yeni kimi başlaya və yenidən daxil ola bilərsiniz; sonradan onları köçürməyə cəhd etməyəcək. Köhnə fayllar bu cihazda qalır."
   },
   "navigation": {
     "libraries": "Kitabxanalar",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "İzləmə siyahısından silindi",
     "watchlistUpdateFailed": "İzləmə siyahısı yenilənə bilmədi",
     "alreadyOnList": "Artıq siyahınızdadır",
+    "entryInUse": "Silinmədi: qeyddə onunla birlikdə silinəcək tərəqqi və ya qiymətləndirmə var.",
     "watchlistNoMatch": "Bu elementi heç bir izləmə siyahısı ilə uyğunlaşdırmaq olmadı",
     "watchlistLookupFailed": "İzləmə siyahılarınız yoxlanıla bilmədi. Bağlantını yoxlayın və yenidən cəhd edin.",
     "notInLibrary": "Kitabxananızda yoxdur",
@@ -1482,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} mövsüm",
       "nextEpisodeIn": "Ep ${episode} ${duration} sonra",
       "nextAiringIn": "Növbəti ${duration} sonra",
+      "nextAiringOn": "Növbəti ${date} tarixində",
       "episodesShort": {
         "one": "${n} ep",
         "other": "${n} ep"
@@ -2413,6 +2418,7 @@
     "requestFailed": "Sorğu uğursuz oldu: ${error}",
     "requestsLoadFailed": "Seçimlər yüklənə bilmədi",
     "nothingToRequest": "Hər şey artıq var və ya sorğu göndərilib.",
+    "seriesUnknown": "Seerr bunun hansı serial olduğunu müəyyən edə bilmir. Sorğunu Seerr saytında göndərin.",
     "statusAvailable": "Əlçatandır",
     "statusPartiallyAvailable": "Hissəvi əlçatandır",
     "statusRequested": "Sorğu göndərildi",
@@ -2527,6 +2533,7 @@
     "quickConnectPollRejected": "Sürətli Qoşulma sorğulaması server tərəfindən rədd edildi",
     "serverTimedOut": "Server vaxtında cavab vermədi",
     "untrustedCertificate": "${url} ünvanının sertifikatına bu cihaz etibar etmir. Sertifikatı düzəldin və ya şifrələmə olmadan qoşulmaq üçün ünvanın əvvəlinə http:// daxil edin.",
+    "onlyUnencrypted": "Bu server yalnız ${url} ünvanında şifrələmə olmadan cavab verir. Həmin ünvandan istifadə etmək üçün yenidən cəhd edin.",
     "responseNotJson": "Server cavabı etibarlı JSON deyildi",
     "responseMissingIdentity": "Cavabda ID və ya server adı yoxdur — bu, ${product} serveridir?",
     "probeFailed": "Serverə çatmaq olmadı: ${error}",

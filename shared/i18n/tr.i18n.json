@@ -1399,7 +1399,10 @@
     "resetData": "Uygulama verilerini sıfırla",
     "resetConfirmTitle": "Uygulama verileri sıfırlansın mı?",
     "resetExplanation": "Sıfırlama, giriş yaptığınız sunucuları ve profilleri, ayarlarınızı ve indirmelerinizi dosyalarıyla birlikte kaldırır. Kendiniz seçtiğiniz bir indirme klasöründeki dosyalar korunur. Sonrasında tekrar giriş yapacaksınız.",
-    "resetFailed": "Uygulama verileri sıfırlanamadı."
+    "resetFailed": "Uygulama verileri sıfırlanamadı.",
+    "skipImport": "Eski veriler olmadan başla",
+    "skipImportConfirmTitle": "Eski veriler olmadan başlansın mı?",
+    "skipImportExplanation": "Plezy, önceki sürümünün sunucularını, profillerini, ayarlarını ve indirmelerini aktaramadı. Yeni başlayıp tekrar giriş yapabilirsiniz; daha sonra bunları aktarmayı denemez. Eski dosyalar bu cihazda kalır."
   },
   "navigation": {
     "libraries": "Kitaplıklar",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "İzleme listesinden kaldırıldı",
     "watchlistUpdateFailed": "İzleme listesi güncellenemedi",
     "alreadyOnList": "Zaten listenizde",
+    "entryInUse": "Kaldırılmadı: kayıt, onunla birlikte silinecek ilerleme veya puan içeriyor.",
     "watchlistNoMatch": "Bu öğe bir izleme listesiyle eşleştirilemedi",
     "watchlistLookupFailed": "İzleme listeleriniz kontrol edilemedi. Bağlantınızı kontrol edip tekrar deneyin.",
     "notInLibrary": "Kitaplığınızda yok",
@@ -1482,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} sezon",
       "nextEpisodeIn": "Bölüm ${episode}, ${duration} içinde",
       "nextAiringIn": "Sıradaki ${duration} içinde",
+      "nextAiringOn": "Sıradaki ${date}",
       "episodesShort": {
         "one": "${n} blm",
         "other": "${n} blm"
@@ -2413,6 +2418,7 @@
     "requestFailed": "İstek başarısız oldu: ${error}",
     "requestsLoadFailed": "İstek seçenekleri yüklenemedi",
     "nothingToRequest": "Her şey zaten mevcut veya istendi.",
+    "seriesUnknown": "Seerr bunun hangi dizi olduğunu anlayamıyor. Seerr web sitenizden isteyin.",
     "statusAvailable": "Mevcut",
     "statusPartiallyAvailable": "Kısmen mevcut",
     "statusRequested": "İstendi",
@@ -2527,6 +2533,7 @@
     "quickConnectPollRejected": "Hızlı Bağlan yoklaması sunucu tarafından reddedildi",
     "serverTimedOut": "Sunucu zamanında yanıt vermedi",
     "untrustedCertificate": "${url} adresinin bu cihazın güvenmediği bir sertifikası var. Sertifikayı düzeltin veya şifreleme olmadan bağlanmak için adresin başına http:// yazın.",
+    "onlyUnencrypted": "Bu sunucu ${url} adresinde yalnızca şifreleme olmadan yanıt veriyor. Bu adresi kullanmak için tekrar deneyin.",
     "responseNotJson": "Sunucu yanıtı geçerli bir JSON değildi",
     "responseMissingIdentity": "Yanıtta kimlik veya sunucu adı eksik — bu bir ${product} sunucusu mu?",
     "probeFailed": "Sunucuya ulaşılamadı: ${error}",

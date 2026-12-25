@@ -1399,7 +1399,10 @@
     "resetData": "Tilbakestill appdata",
     "resetConfirmTitle": "Tilbakestill appdata?",
     "resetExplanation": "Tilbakestilling fjerner serverne og profilene du er logget inn på, innstillingene dine og nedlastingene dine med filene deres. Filer i en nedlastingsmappe du har valgt selv, beholdes. Du logger inn på nytt etterpå.",
-    "resetFailed": "Appdataene kunne ikke tilbakestilles."
+    "resetFailed": "Appdataene kunne ikke tilbakestilles.",
+    "skipImport": "Start uten de gamle dataene",
+    "skipImportConfirmTitle": "Starte uten de gamle dataene?",
+    "skipImportExplanation": "Plezy kunne ikke ta med serverne, profilene, innstillingene og nedlastingene fra den forrige versjonen. Du kan starte på nytt og logge inn igjen; Plezy prøver ikke å ta dem med senere. De gamle filene blir liggende på denne enheten."
   },
   "navigation": {
     "libraries": "Biblioteker",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "Fjernet fra ønskelisten",
     "watchlistUpdateFailed": "Kunne ikke oppdatere ønskelisten",
     "alreadyOnList": "Allerede på listen din",
+    "entryInUse": "Ikke fjernet: oppføringen har fremdrift eller en vurdering som ville blitt slettet sammen med den.",
     "watchlistNoMatch": "Kunne ikke koble dette elementet til en ønskeliste",
     "watchlistLookupFailed": "Kunne ikke sjekke ønskelistene dine. Sjekk tilkoblingen og prøv igjen.",
     "notInLibrary": "Ikke i biblioteket ditt",
@@ -1482,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} sesonger",
       "nextEpisodeIn": "Ep ${episode} om ${duration}",
       "nextAiringIn": "Neste om ${duration}",
+      "nextAiringOn": "Neste den ${date}",
       "episodesShort": {
         "one": "${n} ep.",
         "other": "${n} ep."
@@ -2414,6 +2419,7 @@
     "requestFailed": "Forespørsel mislyktes: ${error}",
     "requestsLoadFailed": "Kunne ikke laste forespørselsalternativer",
     "nothingToRequest": "Alt er allerede tilgjengelig eller forespurt.",
+    "seriesUnknown": "Seerr kan ikke avgjøre hvilken serie dette er. Be om den på Seerr-nettstedet ditt.",
     "statusAvailable": "Tilgjengelig",
     "statusPartiallyAvailable": "Delvis tilgjengelig",
     "statusRequested": "Forespurt",
@@ -2528,6 +2534,7 @@
     "quickConnectPollRejected": "Quick Connect-spørringen ble avvist av serveren",
     "serverTimedOut": "Serveren svarte ikke i tide",
     "untrustedCertificate": "${url} har et sertifikat denne enheten ikke stoler på. Rett sertifikatet, eller skriv http:// i starten av adressen for å koble til uten kryptering.",
+    "onlyUnencrypted": "Denne serveren svarer bare uten kryptering, på ${url}. Prøv igjen for å bruke den adressen.",
     "responseNotJson": "Serversvaret var ikke gyldig JSON",
     "responseMissingIdentity": "Svaret mangler en ID eller et servernavn – er dette en ${product}-server?",
     "probeFailed": "Kunne ikke nå serveren: ${error}",

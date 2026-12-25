@@ -89,8 +89,15 @@ class AppDownloads internal constructor(
         buildMap { for (connection in connections) putAll(connection.serverNames) }
     }.current(emptyMap())
 
+    /** The Jellyfin and Emby servers' addresses as the saved connections list them, by server id. */
+    private val knownServerAddresses: StateFlow<Map<String, List<String>>> = servers.connections.observeSummaries().map { connections ->
+        buildMap<String, List<String>> {
+            for (connection in connections) for (id in connection.serverNames.keys) put(id, get(id).orEmpty().union(connection.addresses).toList())
+        }
+    }.current(emptyMap())
+
     /** Where downloads live and what their files are called. */
-    val storage = DownloadStorageService(platform.storage, data.deviceSettings)
+    val storage = DownloadStorageService(platform.storage, data.deviceSettings, serverAddresses = { knownServerAddresses.value[it.value].orEmpty() })
 
     private val artwork = DownloadArtworkService(storage, http)
     private val downloader: TaskDownloader = platform.install(graph.http) {

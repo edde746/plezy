@@ -241,6 +241,7 @@ class ActiveProfileBinder(
                 return true
             }
             Log.i(TAG) { "Binding ${profile.displayName} (${profile.id})" }
+            val alreadyOnline = manager.registeredServerIds.filterTo(HashSet(), manager::isServerOnline)
             val joinRows = bindings.listForProfile(profile.id)
             val connectionsById = connections.list().associateBy { it.id }
             if (!isCurrentBind(profile.id, generation)) return false
@@ -279,6 +280,9 @@ class ActiveProfileBinder(
                 }
             }
 
+            if (visible.isEmpty()) manager.awaitFirstConnect(expected)
+            if (!isCurrentBind(profile.id, generation)) return false
+
             // Read before the sweep: removing a server forgets its refusal.
             val refused = manager.refusedServerIds
             for (serverId in manager.registeredServerIds) {
@@ -286,6 +290,8 @@ class ActiveProfileBinder(
                 if (belongs && !manager.isRegisteredForOtherProfile(serverId, profile.id, mediaBrowserIds)) continue
                 manager.removeServer(serverId)
             }
+            // One whose connect outlasted its own bind may have come online while the others were still at theirs.
+            expected.filterTo(visible) { it !in alreadyOnline && it in manager.registeredServerIds && it !in refused && manager.isServerOnline(it) }
             manager.setServerOrder(expected.toList())
             servers.setExpectedVisibleServerIds(expected)
             servers.setVisibleServerIds(visible)
@@ -525,7 +531,8 @@ class ActiveProfileBinder(
             if (usingCachedToken) {
                 optimistic = bindOptimisticallyFromCache(account, user, profileId, profileLabel)
                 if (!isCurrentBind(profileId, generation)) return BindResult.EMPTY
-                if (optimistic != null && optimistic.visible == account.servers.map { it.serverId }.toSet()) {
+                // Every stored server was tried and one is there: plex.tv's list is applied once it comes.
+                if (optimistic != null && optimistic.visible.isNotEmpty() && optimistic.expected == account.servers.map { it.serverId }.toSet()) {
                     reconcileWhenFetchLands(fetch, stored, account, user, profileId, profileLabel, generation, invalidateCachedToken)
                     markUsed?.invoke()
                     return optimistic

@@ -176,7 +176,9 @@ class JellyfinClient(
             // A dead pooled socket times out once; the retry opens a fresh one.
             val response = core.transport.get(core.paths.currentUser, timeout = MediaServerTimeouts.JELLYFIN_PROBE, retryTimeoutInPlace = true)
             if (response.statusCode !in 200..299) return@onRequests refusalHealth(response.statusCode) ?: HealthStatus.OFFLINE
-            (response.data as? JsonObject)?.let { refreshUser(it) }
+            // Anything else is not the server: a captive portal's or a proxy's page comes with a 200 too.
+            val user = response.data as? JsonObject ?: return@onRequests HealthStatus.OFFLINE
+            refreshUser(user)
             return@onRequests HealthStatus.ONLINE
         } catch (e: CancellationException) {
             throw e
@@ -231,7 +233,7 @@ class JellyfinClient(
     }
 
     // Items.
-    override suspend fun fetchItem(id: String): MediaItem? = core.onRequests { browse.fetchItem(id) }
+    override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = core.onRequests { browse.fetchItem(id, cached) }
     override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck {
         val ready = onItemReady?.calledOn(callerContext())
         return core.onRequests { browse.fetchItemWithOnDeck(id, ready) }

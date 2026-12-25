@@ -252,7 +252,8 @@ class LibrariesStore(
         try {
             val result = fetch.fetch(null, refresh)
             if (stale()) return
-            // A pass where no server succeeded never replaces data, and commits "loaded, empty" only when settled.
+            // A pass where no server succeeded never replaces data. Over no list yet it is an error once settled where a
+            // server failed, and "loaded, empty" only where none was there to ask.
             if (result.succeededServerIds.isEmpty()) {
                 if (reloadInPlace) {
                     Log.w(TAG) { "Library refresh failed on every server; keeping previous libraries" }
@@ -260,6 +261,10 @@ class LibrariesStore(
                     return
                 }
                 if (result.cancelledServerIds.isNotEmpty() || isProfileBinding()) return
+                if (result.failedServerIds.isNotEmpty()) {
+                    _state.value = current.copy(loadState = LibrariesLoadState.ERROR, errorMessage = T.errors.unableToLoad(T.libraries.title))
+                    return
+                }
             }
             val order = preferences.libraryOrder()
             if (stale()) return

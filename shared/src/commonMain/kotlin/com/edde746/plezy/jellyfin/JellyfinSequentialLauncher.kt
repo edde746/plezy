@@ -2,6 +2,7 @@ package com.edde746.plezy.jellyfin
 
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.LocalPlayQueue
+import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaLibrary
@@ -22,6 +23,9 @@ data class LocalQueueLaunch(val queueId: String, val queue: LocalPlayQueue)
  * Builds local play queues for Jellyfin and Emby, which have no server-side queue resource: the client fetches the
  * items, shuffles them locally and hands the flat list to the player. Cancelling the calling coroutine cancels the
  * fetch; nothing is returned for a cancelled build.
+ *
+ * @param fetchCollectionPage a collection's own list, in the order it is shown; null where the server's recursive list
+ *   already comes in that order.
  */
 class JellyfinSequentialLauncher(
     private val fetchPlaylistPage: suspend (id: String, start: Int, size: Int) -> LibraryPage<MediaItem>,
@@ -29,6 +33,7 @@ class JellyfinSequentialLauncher(
     private val fetchPlayableFolderDescendants: suspend (parentId: String) -> List<MediaItem>,
     private val fetchClientSideEpisodeQueue: suspend (seriesId: String) -> List<MediaItem>?,
     private val fetchRandomLibraryVideos: suspend (libraryId: String, limit: Int) -> List<MediaItem>,
+    private val fetchCollectionPage: (suspend (id: String, start: Int, size: Int) -> LibraryPage<MediaItem>)? = null,
     private val random: Random = Random.Default,
 ) {
     constructor(client: JellyfinClient, random: Random = Random.Default) : this(
@@ -37,6 +42,11 @@ class JellyfinSequentialLauncher(
         fetchPlayableFolderDescendants = client::fetchPlayableFolderDescendants,
         fetchClientSideEpisodeQueue = client::fetchClientSideEpisodeQueue,
         fetchRandomLibraryVideos = client::fetchRandomLibraryVideos,
+        fetchCollectionPage = if (client.dialect == MediaBrowserDialect.JELLYFIN) {
+            { id, start, size -> client.fetchCollectionPage(id, start, size) }
+        } else {
+            null
+        },
         random = random,
     )
 
@@ -47,10 +57,22 @@ class JellyfinSequentialLauncher(
         return build(playlist.id, shuffle, items, startIndex)
     }
 
-    /** A collection's playable descendants (movies and episodes, never series containers). */
+    /**
+     * A collection's playable descendants (movies and episodes, never series containers), in the order the collection
+     * shows them: Jellyfin 12 lists descendants by name.
+     */
     suspend fun buildCollectionQueue(collection: MediaItem, shuffle: Boolean): LocalQueueLaunch {
         requireServerId(collection.serverId)
-        return build(collection.id, shuffle, fetchPlayableDescendants(collection.id))
+        val items = fetchPlayableDescendants(collection.id)
+        return build(collection.id, shuffle, if (shuffle || items.size < 2) items else inCollectionOrder(collection.id, items))
+    }
+
+    /** [items] by the place of each, or of its show or season, in the collection's own list; the rest stay last. */
+    private suspend fun inCollectionOrder(collectionId: String, items: List<MediaItem>): List<MediaItem> {
+        val fetchPage = fetchCollectionPage ?: return items
+        val places = HashMap<String, Int>()
+        for (entry in drainPages(COLLECTION_PAGE_SIZE) { start, size -> fetchPage(collectionId, start, size) }) places.getOrPut(entry.id) { places.size }
+        return items.sortedBy { places[it.id] ?: places[it.grandparentId] ?: places[it.parentId] ?: Int.MAX_VALUE }
     }
 
     /** A folder's video descendants, stamped with the folder's server and library; music-only folders are empty. */
@@ -111,6 +133,9 @@ class JellyfinSequentialLauncher(
 
         /** Playlist items fetched per page. */
         const val PLAYLIST_PAGE_SIZE = 200
+
+        /** Collection entries fetched per page. */
+        const val COLLECTION_PAGE_SIZE = 200
 
         /** Persisted queue-id prefix; it predates Emby support and covers both dialects. */
         const val QUEUE_ID_PREFIX = "jellyfin:"

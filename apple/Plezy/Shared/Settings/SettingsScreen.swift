@@ -385,7 +385,7 @@ private struct SettingsProfileSection: View {
     }
 
     private func openPicker() {
-        app.navigator.navigate(route: RouteProfilePicker(required: false, manage: false))
+        app.navigator.navigate(route: RouteProfilePicker(required: false, manage: false, covers: false))
     }
 
     private func title(_ name: String, locked: Bool) -> some View {

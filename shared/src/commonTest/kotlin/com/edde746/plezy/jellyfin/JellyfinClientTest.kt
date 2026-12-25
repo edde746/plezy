@@ -15,6 +15,7 @@ import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.ServerCapabilities
 import com.edde746.plezy.servers.MediaBrowserClientEvents
 import com.edde746.plezy.servers.MediaBrowserConnection
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.http.Url
 import io.ktor.utils.io.errors.IOException
 import kotlin.test.AfterTest
@@ -124,6 +125,7 @@ class JellyfinClientTest {
         assertEquals(HealthStatus.AUTH_ERROR, client(JellyfinTestServer { FakeResponse(401) }).checkHealth())
         assertEquals(HealthStatus.ACCESS_DENIED, client(JellyfinTestServer { FakeResponse(403) }).checkHealth())
         assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { FakeResponse(500) }).checkHealth())
+        assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { FakeResponse(bytes = "<html></html>".encodeToByteArray()) }).checkHealth(), "a portal's page")
         assertEquals(HealthStatus.OFFLINE, client(JellyfinTestServer { throw IOException("down") }).checkHealth())
     }
 
@@ -183,6 +185,18 @@ class JellyfinClientTest {
         assertEquals(primary, c.connection.baseUrl)
         c.fetchLibraries()
         assertEquals("primary.example.com", server.requests.last().url.host)
+    }
+
+    @Test fun `an address that does not connect holds a failover up no longer than a connect takes`() = runTest {
+        val primary = "https://primary.example.com"
+        // Another server at both addresses, so each is tried; the engine records the requests it answered.
+        val server = JellyfinTestServer { req -> if (req.path == "/System/Info/Public") publicInfo("machine-2") else throw IOException("primary down") }
+        val c = client(server, server.connection().copy(baseUrl = primary, baseUrls = listOf(primary, "https://fallback.example.com")))
+
+        runCatching { c.fetchLibraries() }
+
+        val probes = server.engine.requestHistory.filter { it.url.encodedPath == "/System/Info/Public" }
+        assertEquals(listOf<Long?>(2_000, 2_000), probes.map { it.getCapabilityOrNull(HttpTimeoutCapability)?.connectTimeoutMillis })
     }
 
     @Test fun failsOverToAFallbackOfTheSameServerAndPersistsIt() = runTest {
@@ -271,6 +285,22 @@ class JellyfinClientTest {
         }
         client(server).fetchContinueWatching(5, emptySet())
         assertEquals("true", server.single("/Shows/NextUp").query["EnableRewatching"])
+    }
+
+    @Test fun `a failed read of the rewatching switch is tried again with the next Next Up request`() = runTest {
+        var reads = 0
+        val server = JellyfinTestServer { request ->
+            when {
+                request.path != "/DisplayPreferences/usersettings" -> FakeResponse(body = """{"Items":[]}""")
+                reads++ == 0 -> FakeResponse(status = 500)
+                reads == 2 -> FakeResponse(bytes = "<html></html>".encodeToByteArray())
+                else -> FakeResponse(body = """{"CustomPrefs":{"enableRewatchingInNextUp":"true"}}""")
+            }
+        }
+        val client = client(server)
+        repeat(4) { client.fetchContinueWatching(5, emptySet()) }
+        assertEquals(listOf(null, null, "true", "true"), server.requests.filter { it.path == "/Shows/NextUp" }.map { it.query["EnableRewatching"] })
+        assertEquals(3, reads)
     }
 
     // External ids.

@@ -71,14 +71,14 @@ class MediaServerHttpException(
     companion object {
         /**
          * [error] as an HTTP exception: itself when it is one; timeouts as connection timeouts; I/O failures as
-         * connection errors; anything else unknown.
+         * connection errors; anything else unknown. A timeout's own text stays in the cause: Ktor's holds the whole URL.
          */
         fun from(error: Throwable, uri: Url? = null): MediaServerHttpException = when (error) {
             is MediaServerHttpException -> error
             is TimeoutCancellationException, is HttpRequestTimeoutException, is ConnectTimeoutException ->
-                MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_TIMEOUT, error.message.orEmpty(), requestUri = uri, cause = error)
+                MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_TIMEOUT, "Timed out", requestUri = uri, cause = error)
             is SocketTimeoutException ->
-                MediaServerHttpException(MediaServerHttpErrorType.RECEIVE_TIMEOUT, error.message.orEmpty(), requestUri = uri, cause = error)
+                MediaServerHttpException(MediaServerHttpErrorType.RECEIVE_TIMEOUT, "The answer stopped coming", requestUri = uri, cause = error)
             is IOException ->
                 MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, error.message.orEmpty(), requestUri = uri, cause = error)
             else -> MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, error.toString(), requestUri = uri, cause = error)

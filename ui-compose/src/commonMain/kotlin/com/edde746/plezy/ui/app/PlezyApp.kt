@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -89,6 +90,8 @@ import com.edde746.plezy.ui.components.LocalAppVisible
 import com.edde746.plezy.ui.components.LocalBackPress
 import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LocalOpenRoute
+import com.edde746.plezy.ui.components.LocalOverPicker
+import com.edde746.plezy.ui.components.LocalOverlayHost
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.rememberCardText
 import com.edde746.plezy.ui.components.appArea
@@ -345,9 +348,10 @@ private fun ChromeContent(app: AppSession) {
     val backStack = stacks.current
     val layout = remember(backStack) { BackStackLayout.of(backStack) }
     val screen = layout.screens.last()
-    // The screen focus may enter (focusGate): the top one with no sheet or required profile picker over it, read as
+    // The screen focus may enter (focusGate): the top one with no sheet or covering profile picker over it, read as
     // focus moves.
-    val focusScreen by rememberUpdatedState(screen.takeIf { layout.sheet == null && layout.overPlayer == null })
+    val covered by rememberUpdatedState(layout.cover.isNotEmpty())
+    val focusScreen by rememberUpdatedState(screen.takeIf { layout.sheet == null && layout.cover.isEmpty() })
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     val compact = LocalWindowLayout.current.navigation == NavigationKind.BAR
     val banner by app.authErrorBanner.collectAsState()
@@ -395,6 +399,7 @@ private fun ChromeContent(app: AppSession) {
             // Phones keep the bar to top-level screens; wider windows keep the rail beside every screen.
             showNavigation = screen != Route.Player && screen != Route.NowPlaying && TopLevelDestination.of(backStack.first()) != null &&
                 (!compact || TopLevelDestination.of(screen) != null),
+            modifier = Modifier.focusGate { !covered },
             barLabels = appearance.showNavBarLabels,
             railExtra = musicRailItem,
             // While casting, the cast bar over the music mini-player on every screen but the players (never on TV).
@@ -404,7 +409,7 @@ private fun ChromeContent(app: AppSession) {
                     MiniPlayer(app.musicMiniPlayer, app.mediaActions.menu)
                 }
             },
-            atRoot = backStack.size == 1,
+            atRoot = layout.screens.size == 1,
             footer = { expanded, selected -> ProfileButton(app, expanded, selected) },
             barProfile = BarProfile(
                 name = profile?.name ?: T.profiles.sectionTitle,
@@ -477,14 +482,22 @@ private fun ChromeContent(app: AppSession) {
                 }
             }
         }
-        // The required profile picker a return to the app asked for, over the player: the player stays up, paused, under
-        // it, its video surface kept. The player's video reaches under the display cutout and system bars the app keeps
-        // clear of (Android), so the picker's background does too; its content stays inside.
-        layout.overPlayer?.let { route ->
+        // The profile picker a return to the app asked for, over the screens and the navigation, which stay as they were
+        // under it, out of reach: a player stays up, paused, its video surface kept. The player's video reaches under the
+        // display cutout and system bars the app keeps clear of (Android), so the picker's background does too; its
+        // content stays inside. The dialogs, sheets and menus that are open go until then.
+        val overlays = LocalOverlayHost.current
+        DisposableEffect(overlays, layout.cover.isEmpty()) {
+            overlays?.pickerCovers = layout.cover.isNotEmpty()
+            onDispose { overlays?.pickerCovers = false }
+        }
+        layout.cover.lastOrNull()?.let { route ->
             val pickerFocus = remember(route) { ScreenFocus { true } }
-            Box(Modifier.fillMaxSize().beyond(WindowInsets.appArea).background(MaterialTheme.colorScheme.background))
+            // A screen opened from the picker (Add profile); the picker takes its own Back.
+            SystemBackHandler { navigator.back() }
+            Box(Modifier.fillMaxSize().beyond(WindowInsets.appArea).background(MaterialTheme.colorScheme.background).pointerInput(Unit) {})
             Box(Modifier.fillMaxSize().then(pickerFocus.modifier)) {
-                CompositionLocalProvider(LocalScreenFocus provides pickerFocus, LocalOpenRoute provides openRoute, LocalAppVisible provides visible) {
+                CompositionLocalProvider(LocalScreenFocus provides pickerFocus, LocalOpenRoute provides openRoute, LocalAppVisible provides visible, LocalOverPicker provides true) {
                     androidx.compose.runtime.key(route) { RouteContent(app, route) }
                 }
             }
@@ -528,7 +541,7 @@ private fun ChromeContent(app: AppSession) {
     // The room's notices, over every screen but the player, which shows them itself.
     WatchNotices(app, playerOnTop = screen == Route.Player)
     // Over every screen, the sign-in and the picker too.
-    PinPrompt(app.onboarding.pin)
+    CompositionLocalProvider(LocalOverPicker provides true) { PinPrompt(app.onboarding.pin) }
 }
 
 /** "Press back again to exit", floating at the window's foot while [shown]. Harness name `app.exitPrompt`. */

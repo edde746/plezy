@@ -4,7 +4,6 @@ import com.edde746.plezy.backend.BifScrubPreviewSource
 import com.edde746.plezy.backend.ScrubPreviewSource
 import com.edde746.plezy.backend.StackedScrubPreviewSource
 import com.edde746.plezy.backend.TranscodeQualityPreset
-import com.edde746.plezy.backend.artworkStorageKey
 import com.edde746.plezy.data.db.Downloaded_media
 import com.edde746.plezy.data.downloads.DownloadLibraryRepository
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
@@ -170,7 +169,7 @@ class LibraryDownloadedVideoSource internal constructor(
     }
 
     override suspend fun artworkUrl(serverId: ServerId, path: String): String? = withContext(io) {
-        storage.getArtworkPathFromThumb(serverId, artworkStorageKey(path)).takeIf { fileSystem.exists(Path(it)) }?.let(::fileUrl)
+        storage.artworkFiles(serverId, path).firstOrNull { fileSystem.exists(Path(it)) }?.let(::fileUrl)
     }
 
     override suspend fun scrubPreview(serverId: ServerId, itemId: String, mediaInfo: MediaSourceInfo?): ScrubPreviewSource? = withContext(io) {

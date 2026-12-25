@@ -739,8 +739,10 @@ class MediaMenu(
                 libraryOf(client, item) ?: item.grandparentId?.let { client.fetchItemOrNull(it)?.libraryId?.takeIf { id -> id.isNotEmpty() } }
             }
             ?: return show(T.messages.unableToDetermineLibrarySection, isError = true)
+        // A Jellyfin or Emby collection belongs to no library: one with nothing of this library yet takes the item too.
+        val listed = if (client.backend.usesMediaBrowserApi) "" else libraryId
         val picked = pick(T.collections.selectCollection, T.collections.searchCollections, T.libraries.noCollections) { start, size ->
-            val page = client.fetchCollectionsPage(libraryId, start, size)
+            val page = client.fetchCollectionsPage(listed, start, size)
             LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(T.playlists::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset)
         } ?: return
         when (picked) {

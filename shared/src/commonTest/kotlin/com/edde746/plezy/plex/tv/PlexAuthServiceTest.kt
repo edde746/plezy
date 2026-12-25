@@ -110,6 +110,14 @@ class PlexAuthServiceTest {
     }
 
     @Test
+    fun `pollPinUntilClaimed keeps asking a busy or failing plex tv`() = runTest {
+        val answers = ArrayDeque(listOf(429, 503))
+        val (auth, _) = authWith { answers.removeFirstOrNull()?.let { jsonResponse("{}", status = it) } ?: jsonResponse("""{"authToken":"claimed-token"}""") }
+
+        assertEquals("claimed-token", auth.pollPinUntilClaimed(1))
+    }
+
+    @Test
     fun `pollPinUntilClaimed backs off 1 2 4 5 seconds and gives up at the timeout`() = runTest {
         val polledAt = mutableListOf<Long>()
         val (auth, _) = authWith {

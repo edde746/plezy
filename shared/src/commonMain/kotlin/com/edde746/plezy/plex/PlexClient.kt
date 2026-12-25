@@ -260,6 +260,12 @@ class PlexClient internal constructor(
         validateCandidate = { validateFailoverCandidate(it) },
     )
 
+    /**
+     * The subtitle last stored per part (under the profile it was stored for) since the part's row was read from the
+     * server: the row's `selected` flags are older. Read and written on [requests].
+     */
+    internal val storedSubtitlePicks = HashMap<Pair<String, Int>, Int>()
+
     // Transcoder capability: null until probed. Concurrent callers share one probe.
     @Volatile
     private var transcoderVideo: Boolean? = null
@@ -308,7 +314,7 @@ class PlexClient internal constructor(
 
     // Requests.
 
-    /** GET with endpoint failover; a status of 400 or more throws. */
+    /** GET with endpoint failover; any status but a 2xx throws. */
     internal suspend fun getWithFailover(
         path: String,
         query: Map<String, Any?>? = null,
@@ -412,6 +418,8 @@ class PlexClient internal constructor(
             val changed = config.token != token || this.profileScopeId != profileScopeId
             state = PlexClientState(config.copy(token = token), profileScopeId, newProviders, if (changed) Any() else state.authSession)
             http.defaultHeaders = config.headers
+            // A user the server keeps its preferences from can have been the one they were first asked under.
+            if (!hasServerPrefs) scope.launch { fetchServerPrefs() }
             return true
         } catch (e: CancellationException) {
             throw e
@@ -448,7 +456,8 @@ class PlexClient internal constructor(
             // A dead pooled socket after a device sleep times out silently: the in-place retry keeps a reachable server online.
             val response = http.get("/", timeout = MediaServerTimeouts.PLEX_PROBE, retryTimeoutInPlace = true)
             throwIfHttpError(response)
-            if (response.statusCode == 200) HealthStatus.ONLINE else HealthStatus.OFFLINE
+            // Anything else is not the server: a captive portal's or a proxy's page comes with a 200 too.
+            if (response.data is JsonObject) HealthStatus.ONLINE else HealthStatus.OFFLINE
         }
     } catch (e: CancellationException) {
         throw e
@@ -520,7 +529,7 @@ class PlexClient internal constructor(
         onPage: ((List<MediaItem>) -> Unit)?,
     ): List<MediaItem> = onRequests { fetchFolderChildrenImpl(folder, libraryId, libraryTitle) }
 
-    override suspend fun fetchItem(id: String): MediaItem? = onRequests { fetchItemImpl(id) }
+    override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = onRequests { fetchItemImpl(id, cached) }
 
     override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = onRequests { fetchItemWithOnDeckImpl(id) }
 

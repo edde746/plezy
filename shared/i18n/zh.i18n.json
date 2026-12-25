@@ -1385,7 +1385,10 @@
     "resetData": "重置应用数据",
     "resetConfirmTitle": "要重置应用数据吗？",
     "resetExplanation": "重置将删除你登录的服务器和用户资料、你的设置，以及你的下载内容及其文件。你自行选择的下载文件夹中的文件会保留。之后你需要重新登录。",
-    "resetFailed": "无法重置应用数据。"
+    "resetFailed": "无法重置应用数据。",
+    "skipImport": "不使用旧数据开始",
+    "skipImportConfirmTitle": "要不使用旧数据开始吗？",
+    "skipImportExplanation": "Plezy 无法带入旧版本的服务器、用户资料、设置和下载内容。你可以重新开始并再次登录；之后不会再尝试带入。旧文件会保留在此设备上。"
   },
   "navigation": {
     "libraries": "媒体库",
@@ -1431,6 +1434,7 @@
     "removedFromWatchlist": "已从想看列表中移除",
     "watchlistUpdateFailed": "无法更新想看列表",
     "alreadyOnList": "已在你的列表中",
+    "entryInUse": "未移除：该条目含有进度或评分，会随之一并删除。",
     "watchlistNoMatch": "无法将此项目与想看列表匹配",
     "watchlistLookupFailed": "无法检查你的想看列表。请检查网络连接后重试。",
     "notInLibrary": "不在你的媒体库中",
@@ -1466,6 +1470,7 @@
       "seasonsAvailable": "已有 ${available}/${total} 季",
       "nextEpisodeIn": "第 ${episode} 集将在 ${duration} 后播出",
       "nextAiringIn": "下一集将在 ${duration} 后播出",
+      "nextAiringOn": "下一集将于 ${date} 播出",
       "episodesShort": {
         "other": "${n} 集"
       },
@@ -2374,6 +2379,7 @@
     "requestFailed": "请求失败：${error}",
     "requestsLoadFailed": "无法加载请求选项",
     "nothingToRequest": "所有内容都已可用或已请求。",
+    "seriesUnknown": "Seerr 无法判断这是哪部剧集。请在你的 Seerr 网站上提出请求。",
     "statusAvailable": "可用",
     "statusPartiallyAvailable": "部分可用",
     "statusRequested": "已请求",
@@ -2488,6 +2494,7 @@
     "quickConnectPollRejected": "服务器拒绝了 Quick Connect 轮询",
     "serverTimedOut": "服务器未及时响应",
     "untrustedCertificate": "${url} 的证书不被此设备信任。请修复证书，或在地址开头输入 http:// 以在不加密的情况下连接。",
+    "onlyUnencrypted": "此服务器仅在 ${url} 以未加密方式响应。请重试以使用该地址。",
     "responseNotJson": "服务器响应不是有效的 JSON",
     "responseMissingIdentity": "响应中缺少 ID 或服务器名称——这是 ${product} 服务器吗？",
     "probeFailed": "无法连接到服务器：${error}",

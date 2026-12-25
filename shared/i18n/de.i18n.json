@@ -1399,7 +1399,10 @@
     "resetData": "App-Daten zurücksetzen",
     "resetConfirmTitle": "App-Daten zurücksetzen?",
     "resetExplanation": "Beim Zurücksetzen werden deine angemeldeten Server und Profile, deine Einstellungen sowie deine Downloads samt ihren Dateien entfernt. Dateien in einem Download-Ordner, den du selbst gewählt hast, bleiben erhalten. Danach meldest du dich erneut an.",
-    "resetFailed": "Die App-Daten konnten nicht zurückgesetzt werden."
+    "resetFailed": "Die App-Daten konnten nicht zurückgesetzt werden.",
+    "skipImport": "Ohne die alten Daten starten",
+    "skipImportConfirmTitle": "Ohne die alten Daten starten?",
+    "skipImportExplanation": "Plezy konnte die Server, Profile, Einstellungen und Downloads der früheren Version nicht übernehmen. Du kannst neu beginnen und dich erneut anmelden; Plezy versucht später nicht noch einmal, sie zu übernehmen. Die alten Dateien bleiben auf diesem Gerät."
   },
   "navigation": {
     "libraries": "Mediatheken",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "Von der Merkliste entfernt",
     "watchlistUpdateFailed": "Merkliste konnte nicht aktualisiert werden",
     "alreadyOnList": "Bereits auf deiner Liste",
+    "entryInUse": "Nicht entfernt: Der Eintrag enthält Fortschritt oder eine Bewertung, die mit ihm gelöscht würden.",
     "watchlistNoMatch": "Dieser Eintrag konnte keiner Merkliste zugeordnet werden",
     "watchlistLookupFailed": "Deine Merklisten konnten nicht geprüft werden. Prüfe deine Verbindung und versuche es erneut.",
     "notInLibrary": "Nicht in deiner Mediathek",
@@ -1483,6 +1487,7 @@
       "seasonsAvailable": "${available}/${total} Staffeln",
       "nextEpisodeIn": "Folge ${episode} in ${duration}",
       "nextAiringIn": "Nächste in ${duration}",
+      "nextAiringOn": "Nächste am ${date}",
       "episodesShort": {
         "one": "${n} Folge",
         "other": "${n} Folgen"
@@ -2416,6 +2421,7 @@
     "requestFailed": "Anfrage fehlgeschlagen: ${error}",
     "requestsLoadFailed": "Anfrageoptionen konnten nicht geladen werden",
     "nothingToRequest": "Alles ist bereits verfügbar oder angefragt.",
+    "seriesUnknown": "Seerr kann nicht erkennen, um welche Serie es sich handelt. Frage sie auf deiner Seerr-Website an.",
     "statusAvailable": "Verfügbar",
     "statusPartiallyAvailable": "Teilweise verfügbar",
     "statusRequested": "Angefragt",
@@ -2530,6 +2536,7 @@
     "quickConnectPollRejected": "Die Quick Connect-Abfrage wurde vom Server abgelehnt",
     "serverTimedOut": "Der Server hat nicht rechtzeitig geantwortet",
     "untrustedCertificate": "${url} hat ein Zertifikat, dem dieses Gerät nicht vertraut. Korrigiere das Zertifikat oder gib http:// am Anfang der Adresse ein, um dich ohne Verschlüsselung zu verbinden.",
+    "onlyUnencrypted": "Dieser Server antwortet unter ${url} nur ohne Verschlüsselung. Versuche es erneut, um diese Adresse zu verwenden.",
     "responseNotJson": "Die Serverantwort war kein gültiges JSON",
     "responseMissingIdentity": "In der Antwort fehlt eine ID oder ein Servername – ist dies ein ${product}-Server?",
     "probeFailed": "Server nicht erreichbar: ${error}",

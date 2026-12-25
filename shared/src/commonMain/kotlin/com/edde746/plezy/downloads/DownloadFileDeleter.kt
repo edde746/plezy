@@ -128,7 +128,7 @@ internal class DownloadFileDeleter(
                     preserved++
                     continue
                 }
-                if (files.deleteIfExists(storage.getArtworkPathFromThumb(serverId, thumb), "chapter thumbnail")) deleted++
+                if (deleteArtwork(serverId, thumb, "chapter thumbnail")) deleted++
             }
             if (deleted > 0 || preserved > 0) {
                 Log.i(TAG) { "Deleted $deleted of ${thumbPaths.size} chapter thumbnails ($preserved preserved)" }
@@ -151,9 +151,20 @@ internal class DownloadFileDeleter(
     private suspend fun deleteTrackByRecord(record: Downloaded_media) {
         val parsed = parseGlobalKey(record.global_key)
         val thumb = record.thumb_path
-        val keepThumb = parsed != null && thumb != null &&
-            database.getDownloadsByServerId(parsed.first.value).any { it.global_key != record.global_key && it.thumb_path == thumb }
+        val keepThumb = parsed != null && thumb != null && run {
+            val files = storage.artworkFiles(parsed.first, thumb).toSet()
+            database.getDownloadsByServerId(parsed.first.value).any { other ->
+                other.global_key != record.global_key && other.thumb_path?.let { storage.artworkFiles(parsed.first, it).first() in files } == true
+            }
+        }
         deleteByFilePath(record, deleteThumb = !keepThumb)
+    }
+
+    /** Deletes the saved image [thumb] of [serverId] under every name it can have; whether there was one. */
+    private suspend fun deleteArtwork(serverId: ServerId, thumb: String, description: String): Boolean {
+        var deleted = false
+        for (file in storage.artworkFiles(serverId, thumb)) if (files.deleteIfExists(file, description)) deleted = true
+        return deleted
     }
 
     // Movies
@@ -198,7 +209,7 @@ internal class DownloadFileDeleter(
         // thumb_path is the server's artwork path; the stored blob is named after it.
         val thumb = record.thumb_path
         if (deleteThumb && thumb != null) {
-            files.deleteIfExists(storage.getArtworkPathFromThumb(serverId, thumb), "thumbnail")
+            deleteArtwork(serverId, thumb, "thumbnail")
         }
     }
 

@@ -13,6 +13,7 @@ import com.edde746.plezy.backend.net.hasUrlScheme
 import com.edde746.plezy.backend.net.isCertificateFailure
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.raceEndpointCandidates
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.backend.net.resolveTypedAddress
 import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.model.MediaBrowserDialect
@@ -24,6 +25,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
 import io.ktor.http.encodedPath
 import io.ktor.http.Url
+import io.ktor.http.parseUrl
 import io.ktor.http.takeFrom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -99,9 +101,15 @@ class JellyfinEndpointDiscovery(
 
     private class Probed(val serverInfo: JellyfinServerInfo, val effectiveBaseUrl: String)
 
-    /** The server at [baseUrl], without authenticating. Every failure, a Jellyfin below 10.9 included, is a [MediaServerUrlException]. */
-    suspend fun probe(baseUrl: String, timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE): JellyfinServerInfo =
-        probeServer(baseUrl, MediaServerTimeouts.CONNECT, timeout).serverInfo.also(::requireSupportedVersion)
+    /**
+     * The server at [baseUrl], without authenticating; [connectTimeout] bounds reaching it, [timeout] the whole probe.
+     * Every failure, a Jellyfin below 10.9 included, is a [MediaServerUrlException].
+     */
+    suspend fun probe(
+        baseUrl: String,
+        timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE,
+        connectTimeout: Duration = MediaServerTimeouts.CONNECT,
+    ): JellyfinServerInfo = probeServer(baseUrl, connectTimeout, timeout).serverInfo.also(::requireSupportedVersion)
 
     /** Jellyfin before 10.9 lacks the `/UserItems`, `/UserPlayedItems`, `/UserFavoriteItems` and `/UserViews` routes. */
     private fun requireSupportedVersion(info: JellyfinServerInfo) {
@@ -173,8 +181,8 @@ class JellyfinEndpointDiscovery(
      * typed URLs are kept, besides the active one. A bare entry none of whose guesses is accepted is left out; the
      * entries left must all reach one server.
      *
-     * @throws MediaServerUrlException a bare entry's certificate failure when nothing is left to race, else as
-     *   [raceEndpoints] does.
+     * @throws MediaServerUrlException when nothing is left to race: a bare entry's address that answered only on plain
+     *   HTTP ([plaintextAddressIn]), else its certificate failure; else as [raceEndpoints] does.
      */
     suspend fun raceUserInput(
         input: JellyfinEndpointUserInputCandidates,
@@ -198,7 +206,10 @@ class JellyfinEndpointDiscovery(
         val urls = input.explicitBaseUrls + resolved.mapNotNull { it.getOrNull() }
         if (urls.isEmpty()) {
             val product = dialect.productName
-            throw resolved.firstNotNullOfOrNull { result -> result.exceptionOrNull()?.takeIf(::isCertificateFailure) }
+            val failures = resolved.mapNotNull { it.exceptionOrNull() }
+            throw failures.firstNotNullOfOrNull { failure ->
+                plaintextAddressIn(failure)?.let { MediaServerUrlException("$product answered on plain HTTP only", T.addServer.onlyUnencrypted(url = it), failure) }
+            } ?: failures.firstOrNull(::isCertificateFailure)
                 ?: MediaServerUrlException("No reachable $product server found", T.addServer.noReachableServer(product = product))
         }
         val separateEntries = if (urls.size > 1) urls else emptyList()
@@ -437,6 +448,19 @@ class JellyfinEndpointDiscovery(
                 }
             }
             return JellyfinEndpointUserInputCandidates(explicit.toList(), bare)
+        }
+
+        /** Whether [address] is plain HTTP by a guess alone: no URL of [given] is plain HTTP on its host and port (a redirect can add a path). */
+        fun isGuessedPlaintext(address: String, given: List<String>): Boolean {
+            fun plaintextOrigin(url: String) = url.takeIf { it.startsWith("http://") }?.let(::parseUrl)?.let { it.host to it.port }
+            val origin = plaintextOrigin(address) ?: return false
+            return given.none { plaintextOrigin(it) == origin }
+        }
+
+        /** The [entered] URLs, one per line, with [address] in place of the bare entry it is a guess for, else after them. */
+        fun withGuessed(address: String, entered: List<String>, dialect: MediaBrowserDialect): String {
+            val index = entered.indexOfFirst { !hasUrlScheme(it) && address in expandInputToBaseUrls(it, dialect) }
+            return (if (index < 0) entered + address else entered.toMutableList().also { it[index] = address }).joinToString("\n")
         }
 
         /** Canonicalized, blanks dropped, first occurrence kept. */

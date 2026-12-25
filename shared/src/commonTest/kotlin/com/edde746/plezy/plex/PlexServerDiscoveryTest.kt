@@ -213,7 +213,7 @@ class PlexServerDiscoveryTest {
         val failures = logs.filter { "endpoint candidate failed" in it }
         assertEquals(2, failures.size)
         assertTrue(failures.any { ":1, " in it && it.endsWith(", HTTP 401)") }, "$failures")
-        assertTrue(failures.any { ":2, " in it && "Connection timeout: ConnectTimeoutException: Connect timeout has expired" in it }, "$failures")
+        assertTrue(failures.any { ":2, " in it && "Connection timeout: ConnectTimeoutException" in it }, "$failures")
         assertTrue(failures.all { "(Local, http " in it }, "$failures")
         assertTrue(logs.none { "token-1" in it }, "$logs")
     }

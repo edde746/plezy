@@ -135,6 +135,21 @@ class SeerrConnectStoreTest {
     }
 
     @Test
+    fun anAddressAnsweringOnlyWithoutEncryptionIsFilledInAndUsedOnceTheUserContinues() = runTest {
+        val connect = Connect(this) { request -> json(if (request.url.protocol.name == "https") "<html></html>" else settings()) }
+
+        val refused = connect.submitUrl("seerr.lan:5055")
+        assertEquals("http://seerr.lan:5055", (refused.step as SeerrConnectStep.Url).url)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://seerr.lan:5055"), refused.error)
+
+        connect.store.probe()
+        val state = connect.until { !it.busy }
+        assertEquals("http://seerr.lan:5055", state.signIn.baseUrl)
+        assertEquals(null, state.error)
+        connect.store.release()
+    }
+
+    @Test
     fun anUnreachableAddressKeepsTheUrlStepAndSaysNoSeerrAnswered() = runTest {
         val connect = Connect(this) { throw IOException("connection refused") }
         val state = connect.submitUrl("seerr.lan")

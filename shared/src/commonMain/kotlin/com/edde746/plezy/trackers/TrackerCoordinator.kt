@@ -162,7 +162,7 @@ class TrackerCoordinator internal constructor(
     }
 
     /**
-     * The user's manual marks (and offline replays, download syncs, a player app's completion), after the media
+     * The user's manual marks (and offline replays, a player app's completion), after the media
      * server recorded them: a movie, an episode, a season or a show. Returns at once; never throws.
      */
     val watchMarks: TrackerWatchMarks = object : TrackerWatchMarks {
@@ -174,6 +174,15 @@ class TrackerCoordinator internal constructor(
             val episodes = if (watched) unwatchedEpisodes(item, client) else null
             return { pendingMarks.trySend(WatchedMark(item, client, watched, episodes)) }
         }
+    }
+
+    /**
+     * Changes made on another device, seen on the media server as downloads sync: as [watchMarks], but only to
+     * [SeriesProgress] trackers. An [EpisodeHistory] one has the play from that device, dated then; another here would be
+     * a second play, dated now, and an unmark would remove them all.
+     */
+    val serverChanges: TrackerWatchMarks = TrackerWatchMarks { item, backend, watched ->
+        pendingMarks.trySend(WatchedMark(item, backend, watched, onServer = true))
     }
 
     init {
@@ -519,17 +528,19 @@ class TrackerCoordinator internal constructor(
         val item = mark.item
         if (item.kind !in MARKABLE) return
         val library = item.libraryGlobalKey
-        if (bound.none { canWrite(it, library) }) return
-        val wantsAnimeIds = bound.any { it.tracker.needsAnimeIds && canWrite(it, library) }
+        val trackers = if (mark.onServer) bound.filter { it.tracker is SeriesProgress } else bound
+        if (trackers.none { canWrite(it, library) }) return
+        val wantsAnimeIds = trackers.any { it.tracker.needsAnimeIds && canWrite(it, library) }
         // A resolver of its own: the server's watched counts just changed with this mark.
         val resolver = resolvers.create(mark.backend) { wantsAnimeIds }
         val started = generation
         when (item.kind) {
-            MediaKind.MOVIE -> single(item, resolver, TrackerMediaKind.MOVIE, mark.watched)
+            MediaKind.MOVIE -> single(trackers, item, resolver, TrackerMediaKind.MOVIE, mark.watched)
             MediaKind.EPISODE -> {
                 val (first, further) = episodesIn(item).let { it.first() to it.drop(1) }
-                single(first, resolver, TrackerMediaKind.EPISODE, mark.watched, own = ownIds(first, resolver))
-                val history = bound.filter { it.tracker is EpisodeHistory }
+                // A change seen on the server goes to series counters only: no history tracker needs the episode's own ids.
+                single(trackers, first, resolver, TrackerMediaKind.EPISODE, mark.watched, own = if (mark.onServer) null else ownIds(first, resolver))
+                val history = trackers.filter { it.tracker is EpisodeHistory }
                 for (episode in further) {
                     val tracked = tracked(episode, resolver, TrackerMediaKind.EPISODE, includeCurrentEpisode = false, readProgress = false) ?: continue
                     dispatch(history, tracked, mark.watched)
@@ -544,12 +555,18 @@ class TrackerCoordinator internal constructor(
         }
     }
 
-    private suspend fun single(item: MediaItem, resolver: TrackerIdResolver, kind: TrackerMediaKind, watched: Boolean, own: ExternalIds? = null) {
+    private suspend fun single(
+        trackers: List<BoundTracker>,
+        item: MediaItem,
+        resolver: TrackerIdResolver,
+        kind: TrackerMediaKind,
+        watched: Boolean,
+        own: ExternalIds? = null,
+    ) {
         // The server's rollup already counts this episode.
         val resolved = tracked(item, resolver, kind, includeCurrentEpisode = false, readProgress = watched, own = own) ?: return
         // A series counter can't lose one episode: only a season or show unmark takes it back.
-        val trackers = if (watched || resolved.context.isMovie) bound else bound.filter { it.tracker is EpisodeHistory }
-        dispatch(trackers, resolved, watched)
+        dispatch(if (watched || resolved.context.isMovie) trackers else trackers.filter { it.tracker is EpisodeHistory }, resolved, watched)
     }
 
     /**

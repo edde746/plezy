@@ -1399,7 +1399,10 @@
     "resetData": "Ilova maʼlumotlarini oʻchirish",
     "resetConfirmTitle": "Ilova maʼlumotlari oʻchirilsinmi?",
     "resetExplanation": "Oʻchirish kirgan serverlaringiz va profillaringizni, sozlamalaringizni hamda yuklamalaringizni fayllari bilan birga olib tashlaydi. Oʻzingiz tanlagan yuklash jildidagi fayllar saqlanib qoladi. Shundan soʻng qaytadan kirasiz.",
-    "resetFailed": "Ilova maʼlumotlarini oʻchirib boʻlmadi."
+    "resetFailed": "Ilova maʼlumotlarini oʻchirib boʻlmadi.",
+    "skipImport": "Eski maʼlumotlarsiz boshlash",
+    "skipImportConfirmTitle": "Eski maʼlumotlarsiz boshlansinmi?",
+    "skipImportExplanation": "Plezy oldingi versiyasidagi serverlar, profillar, sozlamalar va yuklamalarni koʻchira olmadi. Yangidan boshlab, qaytadan kirishingiz mumkin; keyinroq ularni koʻchirishga urinmaydi. Eski fayllar shu qurilmada qoladi."
   },
   "navigation": {
     "libraries": "Kutubxonalar",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "Tomosha roʻyxatidan olib tashlandi",
     "watchlistUpdateFailed": "Tomosha roʻyxatini yangilab boʻlmadi",
     "alreadyOnList": "Roʻyxatingizda allaqachon bor",
+    "entryInUse": "Oʻchirilmadi: yozuvda u bilan birga oʻchib ketadigan jarayon yoki baho bor.",
     "watchlistNoMatch": "Bu elementni tomosha roʻyxatiga moslab boʻlmadi",
     "watchlistLookupFailed": "Tomosha roʻyxatlaringizni tekshirib boʻlmadi. Ulanishni tekshirib, qaytadan urinib koʻring.",
     "notInLibrary": "Kutubxonangizda yoʻq",
@@ -1482,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} mavsum",
       "nextEpisodeIn": "${episode}-qism ${duration} ichida",
       "nextAiringIn": "Keyingisi ${duration} ichida",
+      "nextAiringOn": "Keyingisi ${date} kuni",
       "episodesShort": {
         "one": "${n} qism",
         "other": "${n} qism"
@@ -2413,6 +2418,7 @@
     "requestFailed": "Soʻrov xatoligi: ${error}",
     "requestsLoadFailed": "Parametrlarni yuklab boʻlmadi",
     "nothingToRequest": "Barchasi avvaldan bor yoki soʻralgan.",
+    "seriesUnknown": "Seerr bu qaysi serial ekanini aniqlay olmaydi. Uni Seerr saytida soʻrang.",
     "statusAvailable": "Mavjud",
     "statusPartiallyAvailable": "Qisman mavjud",
     "statusRequested": "Soʻraldi",
@@ -2527,6 +2533,7 @@
     "quickConnectPollRejected": "Server Tezkor ulanish holatini tekshirish soʻrovini rad etdi",
     "serverTimedOut": "Server oʻz vaqtida javob bermadi",
     "untrustedCertificate": "${url} manzilida ushbu qurilma ishonmaydigan sertifikat bor. Sertifikatni tuzating yoki shifrlashsiz ulanish uchun manzil boshiga http:// deb yozing.",
+    "onlyUnencrypted": "Bu server ${url} manzilida faqat shifrlashsiz javob beradi. Shu manzildan foydalanish uchun qaytadan urinib koʻring.",
     "responseNotJson": "Server javobi yaroqli JSON emas",
     "responseMissingIdentity": "Javobda ID yoki server nomi yoʻq — bu ${product} serverimi?",
     "probeFailed": "Serverga ulanib boʻlmadi: ${error}",

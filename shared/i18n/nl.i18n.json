@@ -1399,7 +1399,10 @@
     "resetData": "Appgegevens resetten",
     "resetConfirmTitle": "Appgegevens resetten?",
     "resetExplanation": "Bij het resetten worden je aangemelde servers en profielen, je instellingen en je downloads met hun bestanden verwijderd. Bestanden in een downloadmap die je zelf hebt gekozen, blijven behouden. Daarna meld je je opnieuw aan.",
-    "resetFailed": "De appgegevens konden niet worden gereset."
+    "resetFailed": "De appgegevens konden niet worden gereset.",
+    "skipImport": "Starten zonder de oude gegevens",
+    "skipImportConfirmTitle": "Starten zonder de oude gegevens?",
+    "skipImportExplanation": "Plezy kon de servers, profielen, instellingen en downloads van de vorige versie niet overnemen. Je kunt opnieuw beginnen en je opnieuw aanmelden; later probeert Plezy ze niet meer over te nemen. De oude bestanden blijven op dit apparaat staan."
   },
   "navigation": {
     "libraries": "Media",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "Uit kijklijst verwijderd",
     "watchlistUpdateFailed": "Kon kijklijst niet bijwerken",
     "alreadyOnList": "Staat al op je lijst",
+    "entryInUse": "Niet verwijderd: het item bevat voortgang of een beoordeling die ermee zou worden verwijderd.",
     "watchlistNoMatch": "Kon dit item niet aan een kijklijst koppelen",
     "watchlistLookupFailed": "Je kijklijsten konden niet worden gecontroleerd. Controleer je verbinding en probeer het opnieuw.",
     "notInLibrary": "Niet in je bibliotheek",
@@ -1482,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} seizoenen",
       "nextEpisodeIn": "Afl. ${episode} over ${duration}",
       "nextAiringIn": "Volgende over ${duration}",
+      "nextAiringOn": "Volgende op ${date}",
       "episodesShort": {
         "one": "${n} afl.",
         "other": "${n} afl."
@@ -2414,6 +2419,7 @@
     "requestFailed": "Aanvraag mislukt: ${error}",
     "requestsLoadFailed": "Aanvraagopties konden niet worden geladen",
     "nothingToRequest": "Alles is al beschikbaar of aangevraagd.",
+    "seriesUnknown": "Seerr kan niet bepalen om welke serie het gaat. Vraag de serie aan op je Seerr-website.",
     "statusAvailable": "Beschikbaar",
     "statusPartiallyAvailable": "Gedeeltelijk beschikbaar",
     "statusRequested": "Aangevraagd",
@@ -2528,6 +2534,7 @@
     "quickConnectPollRejected": "Quick Connect-polling is door de server geweigerd",
     "serverTimedOut": "De server heeft niet op tijd gereageerd",
     "untrustedCertificate": "${url} heeft een certificaat dat dit apparaat niet vertrouwt. Corrigeer het certificaat of typ http:// aan het begin van het adres om zonder versleuteling verbinding te maken.",
+    "onlyUnencrypted": "Deze server antwoordt alleen zonder versleuteling, op ${url}. Probeer het opnieuw om dat adres te gebruiken.",
     "responseNotJson": "Het serverantwoord was geen geldige JSON",
     "responseMissingIdentity": "In het antwoord ontbreekt een ID of servernaam — is dit een ${product}-server?",
     "probeFailed": "Kon de server niet bereiken: ${error}",

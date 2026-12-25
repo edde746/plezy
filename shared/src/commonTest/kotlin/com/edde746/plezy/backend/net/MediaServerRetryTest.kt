@@ -5,15 +5,18 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
@@ -143,6 +146,11 @@ class MediaServerRetryTest {
         }
 
         assertTrue(currentTime <= 15_000L, "settled at ${currentTime}ms")
+    }
+
+    @Test
+    fun aDeadlineOfTheCallersEndsTheCallerNotTheCall() = runTest {
+        assertNull(withTimeoutOrNull(1.seconds) { retryTransientMediaServerCall("test operation", 20.seconds) { awaitCancellation() } })
     }
 
     @Test

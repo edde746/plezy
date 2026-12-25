@@ -1421,7 +1421,10 @@
     "resetData": "Zresetuj dane aplikacji",
     "resetConfirmTitle": "Zresetować dane aplikacji?",
     "resetExplanation": "Resetowanie usuwa serwery i profile, na które jesteś zalogowany, twoje ustawienia oraz pobrania wraz z ich plikami. Pliki w wybranym przez ciebie folderze pobierania zostają zachowane. Potem zalogujesz się ponownie.",
-    "resetFailed": "Nie udało się zresetować danych aplikacji."
+    "resetFailed": "Nie udało się zresetować danych aplikacji.",
+    "skipImport": "Zacznij bez starych danych",
+    "skipImportConfirmTitle": "Zacząć bez starych danych?",
+    "skipImportExplanation": "Plezy nie udało się przenieść serwerów, profili, ustawień i pobrań z poprzedniej wersji. Możesz zacząć od nowa i zalogować się ponownie; później aplikacja nie będzie próbować ich przenosić. Stare pliki pozostają na tym urządzeniu."
   },
   "navigation": {
     "libraries": "Biblioteki",
@@ -1470,6 +1473,7 @@
     "removedFromWatchlist": "Usunięto z listy do obejrzenia",
     "watchlistUpdateFailed": "Nie udało się zaktualizować listy do obejrzenia",
     "alreadyOnList": "Już jest na Twojej liście",
+    "entryInUse": "Nie usunięto: wpis zawiera postęp lub ocenę, które zostałyby usunięte razem z nim.",
     "watchlistNoMatch": "Nie udało się dopasować tej pozycji do listy do obejrzenia",
     "watchlistLookupFailed": "Nie udało się sprawdzić list do obejrzenia. Sprawdź połączenie i spróbuj ponownie.",
     "notInLibrary": "Nie ma tego w Twojej bibliotece",
@@ -1508,6 +1512,7 @@
       "seasonsAvailable": "${available}/${total} sezonów",
       "nextEpisodeIn": "Odc. ${episode} za ${duration}",
       "nextAiringIn": "Następny za ${duration}",
+      "nextAiringOn": "Następny ${date}",
       "episodesShort": {
         "other": "${n} odc."
       },
@@ -2466,6 +2471,7 @@
     "requestFailed": "Zamówienie nie powiodło się: ${error}",
     "requestsLoadFailed": "Nie udało się wczytać opcji zamówienia",
     "nothingToRequest": "Wszystko jest już dostępne lub zamówione.",
+    "seriesUnknown": "Seerr nie potrafi ustalić, o jaki serial chodzi. Zamów go na swojej stronie Seerr.",
     "statusAvailable": "Dostępne",
     "statusPartiallyAvailable": "Częściowo dostępne",
     "statusRequested": "Zamówione",
@@ -2580,6 +2586,7 @@
     "quickConnectPollRejected": "Odpytywanie Quick Connect zostało odrzucone przez serwer",
     "serverTimedOut": "Serwer nie odpowiedział w wymaganym czasie",
     "untrustedCertificate": "${url} ma certyfikat, któremu to urządzenie nie ufa. Popraw certyfikat lub wpisz http:// na początku adresu, aby połączyć się bez szyfrowania.",
+    "onlyUnencrypted": "Ten serwer odpowiada tylko bez szyfrowania, pod adresem ${url}. Ponów próbę, aby użyć tego adresu.",
     "responseNotJson": "Odpowiedź serwera ma nieprawidłowy format JSON",
     "responseMissingIdentity": "W odpowiedzi brakuje identyfikatora lub nazwy serwera — czy to serwer ${product}?",
     "probeFailed": "Nie udało się połączyć z serwerem: ${error}",

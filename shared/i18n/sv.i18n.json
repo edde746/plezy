@@ -1401,7 +1401,10 @@
     "resetData": "Rensa appdata",
     "resetConfirmTitle": "Rensa appdata?",
     "resetExplanation": "En rensning tar bort dina inloggade servrar och profiler, dina inställningar och dina nedladdningar med deras filer. Filer i en nedladdningsmapp som du själv har valt behålls. Du loggar in igen efteråt.",
-    "resetFailed": "Appdata kunde inte rensas."
+    "resetFailed": "Appdata kunde inte rensas.",
+    "skipImport": "Starta utan gamla data",
+    "skipImportConfirmTitle": "Starta utan gamla data?",
+    "skipImportExplanation": "Plezy kunde inte föra över servrarna, profilerna, inställningarna och nedladdningarna från den tidigare versionen. Du kan börja om och logga in igen; Plezy försöker inte föra över dem senare. De gamla filerna ligger kvar på den här enheten."
   },
   "navigation": {
     "libraries": "Bibliotek",
@@ -1448,6 +1451,7 @@
     "removedFromWatchlist": "Borttagen från bevakningslistan",
     "watchlistUpdateFailed": "Det gick inte att uppdatera bevakningslistan",
     "alreadyOnList": "Finns redan i din lista",
+    "entryInUse": "Inte borttagen: posten har visningsstatus eller betyg som skulle tas bort med den.",
     "watchlistNoMatch": "Det gick inte att matcha det här objektet mot en bevakningslista",
     "watchlistLookupFailed": "Det gick inte att kontrollera dina bevakningslistor. Kontrollera anslutningen och försök igen.",
     "notInLibrary": "Finns inte i ditt bibliotek",
@@ -1484,6 +1488,7 @@
       "seasonsAvailable": "${available}/${total} säsonger",
       "nextEpisodeIn": "Avsnitt ${episode} om ${duration}",
       "nextAiringIn": "Nästa om ${duration}",
+      "nextAiringOn": "Nästa den ${date}",
       "episodesShort": {
         "one": "${n} avsn.",
         "other": "${n} avsn."
@@ -2418,6 +2423,7 @@
     "requestFailed": "Begäran kunde inte genomföras: ${error}",
     "requestsLoadFailed": "Det gick inte att läsa in alternativ för begäran",
     "nothingToRequest": "Allt är redan tillgängligt eller begärt.",
+    "seriesUnknown": "Seerr kan inte avgöra vilken serie det är. Begär den på din Seerr-webbplats.",
     "statusAvailable": "Tillgänglig",
     "statusPartiallyAvailable": "Delvis tillgänglig",
     "statusRequested": "Begärd",
@@ -2534,6 +2540,7 @@
     "quickConnectPollRejected": "Servern avvisade avsökningen för Quick Connect",
     "serverTimedOut": "Servern svarade inte i tid",
     "untrustedCertificate": "${url} har ett certifikat som den här enheten inte litar på. Åtgärda certifikatet eller skriv http:// i början av adressen för att ansluta utan kryptering.",
+    "onlyUnencrypted": "Den här servern svarar bara utan kryptering, på ${url}. Försök igen för att använda den adressen.",
     "responseNotJson": "Serversvaret var inte ett giltigt JSON-svar",
     "responseMissingIdentity": "Svaret saknar ett ID eller servernamn – är det här en ${product}-server?",
     "probeFailed": "Kunde inte nå servern: ${error}",
