@@ -199,15 +199,19 @@ class DownloadManagerServiceRecoveryTest {
 
         manager.recoverInterruptedDownloads()
 
-        for (gone in listOf("srv:item-1", "srv:item-2")) {
+        for ((gone, next) in listOf("srv:item-1" to 0, "srv:item-2" to 1)) {
             val row = harness.library.getDownloadedMedia(gone)!!
             assertEquals(FAILED.code, row.status, gone)
             assertTrue(row.error_message.orEmpty().isNotEmpty(), gone)
-            assertEquals(0, row.nextMissingPartIndex, "$gone starts over at a retry")
+            assertEquals(next, row.nextMissingPartIndex, "$gone fetches its missing file at a retry")
         }
         for (left in listOf("srv:kept", "srv:drive", "srv:document")) {
             assertEquals(COMPLETED.code, harness.library.getDownloadedMedia(left)!!.status, left)
         }
+
+        // The file that is left is still the download's: deleting it takes the file along.
+        manager.deleteDownload("srv:item-2")
+        assertFalse(exists(harness.storage.toAbsolutePath("downloads/Movies/N/N.mkv")))
     }
 
     @Test

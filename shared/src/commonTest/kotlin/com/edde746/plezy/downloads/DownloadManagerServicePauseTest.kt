@@ -1,6 +1,7 @@
 package com.edde746.plezy.downloads
 
 import com.edde746.plezy.backend.FakeMediaBackend
+import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.PAUSED
 import kotlinx.coroutines.test.runTest
@@ -116,6 +117,26 @@ class DownloadManagerServicePauseTest {
             manager.dispose()
             if (holdsTask) harness.close()
         }
+    }
+
+    @Test
+    fun `a pause that comes as the file is finished leaves the download to complete`() = runTest {
+        downloading()
+        val downloader = FakeNativeDownloader().apply { holds(task) }
+        val manager = harness.manager(downloader = downloader)
+        harness.start(manager, downloader)
+        // The task finishes under the pause; its report comes after it.
+        downloader.pauseHandler = {
+            downloader.holds(task, status = TaskStatus.COMPLETE)
+            false
+        }
+
+        manager.pauseDownload(key)
+        harness.report(downloader, TaskStatusUpdate(task, TaskStatus.COMPLETE))
+
+        val row = harness.library.getDownloadedMedia(key)!!
+        assertEquals(COMPLETED.code, row.status)
+        assertEquals("downloads/video.mp4", row.video_file_path?.replace('\\', '/'))
     }
 
     @Test
