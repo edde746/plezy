@@ -52,6 +52,8 @@ import kotlin.time.Instant
  * @param favoritesOnly whether the favourites filter starts on (the "Default to favourite channels" setting).
  * @param loadFavoriteOrder this device's order of the favourites across servers, by stable key ([saveFavoriteOrder]
  *   stores it after a move): each server keeps only its own favourites' order.
+ * @param isCurrent whether the screen's profile has been the active one all along: once it isn't, [servers] can answer
+ *   as another user, and no favourites are saved.
  * @param use24HourClock whether search results show times on a 24-hour clock (the platform's setting).
  * @param utcOffset the local UTC offset, in seconds, at an epoch millisecond.
  */
@@ -63,6 +65,7 @@ class LiveTvStore(
     favoritesOnly: Boolean,
     private val loadFavoriteOrder: suspend () -> List<String>,
     private val saveFavoriteOrder: suspend (List<String>) -> Unit,
+    private val isCurrent: () -> Boolean,
     parentScope: CoroutineScope,
     use24HourClock: Boolean,
     private val now: () -> Instant = { Clock.System.now() },
@@ -602,7 +605,7 @@ class LiveTvStore(
     private suspend fun saveFavorites() {
         val list = favorites
         val saved = savedFavorites
-        if (list === saved) return
+        if (list === saved || !isCurrent()) return
         val generation = favoritesGeneration
         val failed = persistFavorites(list, saved)
         if (generation == favoritesGeneration) {

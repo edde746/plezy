@@ -19,6 +19,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -247,7 +248,7 @@ class OfflineWatchSyncServiceTest {
         useUpAttempts("srv:42")
         svc.queueMarkWatched(srv, "43")
 
-        svc.discardUnsynced()
+        svc.discardUnsynced("p1")
         runCurrent()
 
         assertNull(queue.latest("srv:42"))
@@ -1525,6 +1526,62 @@ class OfflineWatchSyncServiceTest {
         ownServers.binding?.complete(Unit)
         runCurrent()
         assertEquals(0 to 1, userA.pulls to userB.pulls)
+    }
+
+    @Test
+    fun aRowWithoutAUserWaitsOutTheLastProfilesClient() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("profile-b")
+        svc.queueMarkWatched(srv, "42")
+        svc.queueMarkWatched(srv, "43")
+        useUpAttempts("srv:43")
+        assertEquals(setOf<String?>(null), data.queuedWatchRows.map { it.client_scope_id }.toSet())
+
+        // The profile binds: the last one's client is still the server's.
+        val clientA = RecordingBackend("srv", BackendKind.PLEX)
+        val clientB = RecordingBackend("srv", BackendKind.PLEX)
+        ownServers.binding = CompletableDeferred()
+        clients.register(clientA)
+        svc.onServersConnected()
+        val retry = async { svc.retryUnsynced() }
+        runCurrent()
+        assertEquals(emptyList(), clientA.watched)
+
+        clients.unregister(clientA)
+        clients.register(clientB)
+        ownServers.binding?.complete(Unit)
+        assertNull(retry.await())
+        runCurrent()
+        assertEquals(emptyList(), clientA.watched)
+        assertEquals(setOf("42", "43"), clientB.watched.toSet())
+    }
+
+    @Test
+    fun aDiscardOrRetryStillWaitingAsAnotherProfileTakesOverLeavesItsActions() = runTest {
+        val svc = service()
+        for (profileId in listOf("p2", "p1")) {
+            svc.setActiveProfileId(profileId)
+            svc.queueMarkWatched(srv, "42")
+            useUpAttempts("srv:42")
+        }
+        svc.queueMarkWatched(srv, "43")
+        val pushing = CompletableDeferred<Unit>()
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        client.markWatchedHandler = { if (it.id == "43") pushing.await() else client.watched += it.id }
+        clients.register(client)
+        svc.onServersConnected()
+        runCurrent()
+
+        val discard = async { svc.discardUnsynced("p1") }
+        val retry = async { svc.retryUnsynced() }
+        runCurrent()
+        svc.setActiveProfileId("p2")
+        pushing.complete(Unit)
+        discard.await()
+        retry.await()
+
+        assertEquals(emptyList(), client.watched)
+        assertEquals(setOf<String?>("p1", "p2"), data.queuedWatchRows.filter { it.rating_key == "42" }.map { it.profile_id }.toSet())
     }
 
     @Test

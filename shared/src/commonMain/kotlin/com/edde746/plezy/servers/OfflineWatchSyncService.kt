@@ -300,19 +300,21 @@ class OfflineWatchSyncService(
      * else why one still didn't sync, in the user's terms.
      */
     suspend fun retryUnsynced(): String? {
+        val generation = profileGeneration
         if (activeProfileId?.let { ownServers.awaitOf(it) } != true) return null
         return syncing.withLock {
+            if (generation != profileGeneration) return@withLock null
             val failure = push(unsynced = true)
             if (_unsyncedCount.value == 0) null else failure ?: T.errors.reasonUnreachable
         }
     }
 
     /**
-     * Drops the active profile's [unsyncedCount] actions. Their patches are promoted as if settled, so the server's
-     * watch state shows again from its next read.
+     * Drops [profileId]'s [unsyncedCount] actions, none once another profile is active. Their patches are promoted as if
+     * settled, so the server's watch state shows again from its next read.
      */
-    suspend fun discardUnsynced() = syncing.withLock {
-        val profileId = activeProfileId?.takeIf { it.isNotEmpty() } ?: return@withLock
+    suspend fun discardUnsynced(profileId: String) = syncing.withLock {
+        if (profileId != activeProfileId) return@withLock
         val generation = profileGeneration
         for (action in queue.pendingActions(profileId)) {
             if (action.syncAttempts < MAX_SYNC_ATTEMPTS || !queue.deleteIfUnchanged(action.rowId, action.updatedAt)) continue

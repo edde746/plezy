@@ -486,6 +486,16 @@ class HubPageTest {
         assertEquals(25, settings.value(AppSettings.seekTimeSmall))
         assertEquals(1, session.reloads)
         assertEquals("p1", profileUserScope("p1"))
+
+        // A file asked for as one profile and picked once another took over changes nothing.
+        settings.set(AppSettings.seekTimeSmall, 5)
+        hub.store.activate(Hub.IMPORT_SETTINGS)
+        hub.store.confirm(assertIs<SettingsEvent.Confirm>(hub.events.last()).id)
+        session.activeProfile.value = LocalProfile("p2", "You", createdAt = 0)
+        hub.store.imported(exported)
+        runCurrent()
+        assertEquals(5, settings.value(AppSettings.seekTimeSmall))
+        assertEquals(1, session.reloads)
     }
 
     @Test

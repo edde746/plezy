@@ -564,6 +564,9 @@ class AppSession(
         screensProfile.first { it == profileId }
     }
 
+    /** Counts the profile switches: what a screen of the profile before one still saves is known by it. */
+    private var switches = 0
+
     init {
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch. A switch from
@@ -575,11 +578,12 @@ class AppSession(
             profiles.activeId.drop(1).collect { id ->
                 val fromNone = last == null
                 last = id
-                // One Plex Home user's cached answers never serve the next.
-                graph.data.apiCache.clearVolatile()
+                switches++
                 closePrompts()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
+                // One Plex Home user's cached answers never serve the next.
+                graph.data.apiCache.clearVolatile()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
                 // the screens restart for it then. The sign-in's or required picker's flow belongs to no profile: it
                 // stays, to enter the app ([Onboarding]).
@@ -633,6 +637,7 @@ class AppSession(
         metadata.quickTagDone()
         metadata.dismissUnmatch()
         userMenu.dismissConfirm()
+        castSender.closePicker()
         downloads?.let {
             it.dialogs.abandon()
             it.warning.dismiss()
@@ -688,7 +693,9 @@ class AppSession(
         if (route != Route.LiveTv) return null
         return navigator.retain(route, {
             // The favourites' order is the profile's whose screen this is: a save that waits for the servers outlives a switch.
-            val profileScope = profiles.active.value?.id?.let(::profileUserScope)
+            val profileId = profiles.active.value?.id
+            val profileScope = profileId?.let(::profileUserScope)
+            val openedAt = switches
             LiveTvScreen(
                 servers = liveTvServerStandIns(servers.store.liveTvServers()),
                 serverEntries = servers.store.state.map { it.liveTvServers },
@@ -703,6 +710,7 @@ class AppSession(
                 saveFavoriteOrder = { order ->
                     profileScope?.let { graph.data.profileSettings.set(it, ProfileSettings.liveTvFavoriteOrder, order) }
                 },
+                isCurrent = { switches == openedAt && profiles.active.value?.id == profileId },
                 isTv = appearance.value.tv || platform.appleTv,
                 use24HourClock = use24HourClock,
                 parentScope = scope,

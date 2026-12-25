@@ -40,11 +40,12 @@ class LiveTvStoreTest {
         entries: List<LiveTvServerEntry> = liveTvs.map(::entryFor),
         favoritesOnly: Boolean = true,
         order: FavoriteOrderOnDevice = FavoriteOrderOnDevice(),
+        isCurrent: () -> Boolean = { true },
     ): Screen {
         val servers = FakeLiveTvServers(entries, liveTvs.map { it.client })
         val tabs = FakeTabs(backgroundScope)
         val store = LiveTvStore(
-            servers, tabs.guide, tabs.whatsOn, tabs.recordings, favoritesOnly, { order.keys }, { order.keys = it }, backgroundScope,
+            servers, tabs.guide, tabs.whatsOn, tabs.recordings, favoritesOnly, { order.keys }, { order.keys = it }, isCurrent, backgroundScope,
             use24HourClock = true,
         )
         runCurrent()
@@ -269,6 +270,21 @@ class LiveTvStoreTest {
         assertEquals(setOf(channel.scopeKey), screen.tabs.guide.favoriteKeys)
         assertNull(screen.state.message)
         assertEquals(listOf(listOf("channel-a"), listOf("channel-a")), liveTv.writes.map { write -> write.map { it.id } })
+    }
+
+    @Test
+    fun aToggleStillWaitingAsAnotherProfileTakesOverIsNotSavedForIt() = runTest {
+        val liveTv = ScreenLiveTv()
+        var current = true
+        val screen = screen(liveTv, favoritesOnly = false, isCurrent = { current })
+        screen.store.toggleFavorite(screen.tabs.guide.displayed.single())
+        runCurrent()
+
+        current = false
+        liveTv.favorites.complete(emptyList())
+        runCurrent()
+
+        assertEquals(emptyList(), liveTv.writes)
     }
 
     @Test

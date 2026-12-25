@@ -111,6 +111,7 @@ class SyncRulesStore(
     }
 
     fun discardUnsynced() = run {
+        val profileId = watchSync.activeProfileId ?: return@run null
         val confirmed = dialogs.confirm(
             DownloadDialog.Confirm(
                 title = T.downloads.discardUnsyncedWatchChangesTitle,
@@ -120,7 +121,7 @@ class SyncRulesStore(
             ),
         )
         if (confirmed == null) return@run null
-        watchSync.discardUnsynced()
+        watchSync.discardUnsynced(profileId)
         DownloadFeedback(T.downloads.unsyncedWatchChangesDiscarded, isError = false)
     }
 
