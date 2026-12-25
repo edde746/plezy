@@ -764,8 +764,10 @@ class PlaybackSession(
     /**
      * Runs [change] to the end latch: once it re-arms (the viewer went back from the end), the video plays on, so the
      * server hears of it again after the end's stopped report, trackers too, and it no longer [SessionInfo.ended].
+     * Nothing while another item opens: this one is over, and the trackers wait for that one.
      */
     private inline fun rearming(change: () -> Unit) {
+        if (reloading?.target?.itemChanged == true) return
         val wasTriggered = latch.triggered
         change()
         if (!wasTriggered || latch.triggered) return

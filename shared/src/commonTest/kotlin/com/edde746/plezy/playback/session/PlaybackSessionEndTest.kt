@@ -12,9 +12,11 @@ import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.Chapter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -70,6 +72,32 @@ class PlaybackSessionEndTest {
             assertEquals("started m1 @300000 playing=true", trackers.events.last())
             elapse(10.seconds)
             assertEquals("playing", backend.states.last(), "the server hears of the video again after its stopped report")
+        }
+    }
+
+    @Test
+    fun `going back in a finished episode while the next one loads leaves the trackers to the next`() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1)
+            backend.episodes = listOf(first, episode("e2", 2))
+            play(first)
+            open(1200.0)
+            idle()
+            end(1200.0)
+            idle()
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.playNextEpisode()
+            runCurrent()
+            session.engine.seek(0.0, exact = true)
+            session.onSeek(0.0)
+            idle()
+            assertEquals("stopped @1200000", trackers.events.last())
+
+            gate.complete(Unit)
+            idle()
+            open(1200.0)
+            assertEquals("started e2 @0 playing=true", trackers.events.last())
         }
     }
 
