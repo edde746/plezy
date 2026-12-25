@@ -806,6 +806,28 @@ class DownloadsControllerTest {
     }
 
     @Test
+    fun aListCutShortByAProfileSwitchLooksUpNoCollectionsForTheNextProfile() = runTest {
+        val (h, client) = collectionsHarness()
+        val theirs = movie("dune-3")
+        h.seed(mapOf("srv:dune-3" to progress("srv:dune-3", COMPLETED)), mapOf("srv:dune-3" to theirs), owned = emptySet())
+        val movies = listOf("dune-1", "dune-2").map(::movie)
+        client.items = { id ->
+            // The second item is still being fetched as the other profile takes over and its downloads load.
+            if (id == "dune-2") {
+                h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+                until { "srv:dune-3" in h.controller.downloads }
+            }
+            movies.firstOrNull { it.id == id }
+        }
+
+        assertEquals(1, h.controller.queueListDownload(movies, client))
+        h.idle()
+
+        assertEquals(emptyList(), client.lookups)
+        assertTrue(h.dms.data.downloadCollections.collections(ControllerHarness.OTHER_PROFILE).isEmpty())
+    }
+
+    @Test
     fun deletingAShowCountsItsEpisodes() = runTest {
         val h = harness()
         val episodes = (1..3).map { testMediaItem("e$it", MediaKind.EPISODE, "srv", grandparentId = "show", grandparentTitle = "Show", parentId = "season") }

@@ -1112,7 +1112,7 @@ class DownloadsController internal constructor(
                 if (hasActiveOwnedDownload(key)) associateSyncRuleDownload(syncRule, key, ownership)
             }
         }
-        return collectionPass { context ->
+        return collectionPass(ownership) { context ->
             var count = 0
             for (item in candidates) {
                 if (!isCurrent(ownership)) return@collectionPass count
@@ -1216,23 +1216,28 @@ class DownloadsController internal constructor(
         val stored = manager.queueDownload(toStore, client, mediaIndex = resolvedIndex, transcodeQuality = quality)
         if (stored != toStore) metadataMap[globalKey] = stored
         if (stored.libraryId != null || stored.libraryTitle != null) downloadLibraries[globalKey] = LibraryStamp(stored.libraryId, stored.libraryTitle)
-        refreshCollectionsAfter(stored, client, relatedContext)
+        refreshCollectionsAfter(stored, client, ownership, relatedContext)
         return true
     }
 
     /** [queued] may be in a collection not known yet: looked up now, or once its pass ([context]) is through. */
-    private fun refreshCollectionsAfter(queued: MediaItem, client: MediaBackend, context: RelatedMetadataContext?) {
+    private fun refreshCollectionsAfter(queued: MediaItem, client: MediaBackend, ownership: QueueOwnership, context: RelatedMetadataContext?) {
         if (!queued.isMovie && !queued.isEpisode) return
-        if (context == null) scope.launch { refreshCollections(client) } else context.queuedFrom += client
+        if (context == null) launchCollectionsRefresh(client, ownership) else context.queuedFrom += client
+    }
+
+    /** Looks up the collections with [client], [ownership]'s profile's; not once another profile is active. */
+    private fun launchCollectionsRefresh(client: MediaBackend, ownership: QueueOwnership) {
+        scope.launch { if (isCurrent(ownership)) refreshCollections(client) }
     }
 
     /** Runs [pass] over several items, then looks up the collections of what it queued, once per server. */
-    private suspend fun <T> collectionPass(pass: suspend (RelatedMetadataContext) -> T): T {
+    private suspend fun <T> collectionPass(ownership: QueueOwnership, pass: suspend (RelatedMetadataContext) -> T): T {
         val context = RelatedMetadataContext()
         try {
             return pass(context)
         } finally {
-            for (client in context.queuedFrom) scope.launch { refreshCollections(client) }
+            for (client in context.queuedFrom) launchCollectionsRefresh(client, ownership)
         }
     }
 
@@ -1262,7 +1267,7 @@ class DownloadsController internal constructor(
                 Log.w(TAG, e) { "Failed to load parent metadata while claiming $globalKey" }
             }
         }
-        refreshCollectionsAfter(hydrated, client, context)
+        refreshCollectionsAfter(hydrated, client, ownership, context)
     }
 
     private suspend fun fetchAndStoreParentMetadata(leaf: MediaItem, client: MediaBackend, ownership: QueueOwnership, context: RelatedMetadataContext) {
@@ -1345,7 +1350,7 @@ class DownloadsController internal constructor(
         val withSpecials = includeSpecials || (container.isSeason && isSpecialSeasonNumber(container.index))
         val episodes = collectEpisodes(client, container.id, filter == DownloadFilter.UNWATCHED, specialsOrdering(), container, withSpecials)
         if (!isCurrent(ownership)) return 0
-        return collectionPass { context ->
+        return collectionPass(ownership) { context ->
             var count = 0
             try {
                 for (episode in episodes) {
@@ -1856,7 +1861,7 @@ class DownloadsController internal constructor(
             return emptyList()
         }
         val associate: AssociateSyncRuleDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) }
-        return collectionPass { context ->
+        return collectionPass(ownership) { context ->
             // A profile switch mid-pass stops queueing; what is queued is claimed for the rule's owner.
             val queueSingle: QueueSyncRuleDownload = { item, client, config ->
                 isCurrent(ownership) &&
