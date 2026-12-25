@@ -1321,11 +1321,14 @@ class DownloadsController internal constructor(
         return count
     }
 
-    /** Queues a show's or season's episodes the profile does not have yet (completed, downloading or queued). */
-    suspend fun queueMissingEpisodes(item: MediaItem, client: MediaBackend, versionConfig: DownloadVersionConfig? = null): Int {
+    /**
+     * Queues a show's or season's episodes the profile does not have yet (completed, downloading or queued), a show's
+     * Specials per [includeSpecials].
+     */
+    suspend fun queueMissingEpisodes(item: MediaItem, client: MediaBackend, versionConfig: DownloadVersionConfig? = null, includeSpecials: Boolean = true): Int {
         require(item.isShow || item.isSeason) { "queueMissingEpisodes only supports shows/seasons" }
         manager.beginUserDownloadRequest()
-        return expandAndQueue(item, client, captureQueueOwnership(), versionConfig, DownloadFilter.ALL, null, skipExisting = true)
+        return expandAndQueue(item, client, captureQueueOwnership(), versionConfig, DownloadFilter.ALL, null, skipExisting = true, includeSpecials = includeSpecials)
     }
 
     private suspend fun expandAndQueue(

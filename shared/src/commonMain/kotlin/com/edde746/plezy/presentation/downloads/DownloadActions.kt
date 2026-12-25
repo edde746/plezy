@@ -357,6 +357,10 @@ class DownloadActions(
         }
     }
 
+    /** [DownloadsController.queueMissingEpisodes], a show's Specials as the last download options left them. */
+    internal suspend fun queueMissingEpisodes(item: MediaItem, client: MediaBackend, versionConfig: DownloadVersionConfig): Int =
+        controller.queueMissingEpisodes(item, client, versionConfig, includeSpecials = settings.value(AppSettings.downloadIncludeSpecials))
+
     /**
      * Asks, then removes the rule [globalKey]: a show or season rule alone (its downloads stay); a list rule with the
      * choice to delete the downloads only it holds. The feedback to show, or null when cancelled. Once confirmed it

@@ -1,8 +1,10 @@
 package com.edde746.plezy.presentation.downloads
 
+import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
+import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.ControllerHarness
 import com.edde746.plezy.downloads.DmsHarness
@@ -56,8 +58,11 @@ class DetailDownloadTest {
         }).also { harness = it; it.controller.ensureInitialized() }
     }
 
-    private fun TestScope.detailOf(c: DownloadsController, dialogs: DownloadDialogs = DownloadDialogs()): DetailDownload {
-        val settings = testData().deviceSettings
+    private fun TestScope.detailOf(
+        c: DownloadsController,
+        dialogs: DownloadDialogs = DownloadDialogs(),
+        settings: DeviceSettingsRepository = testData().deviceSettings,
+    ): DetailDownload {
         val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
         return DetailDownload(c, DownloadActions(c, dialogs, warning, settings), dialogs, warning, SmartDeletion(c))
     }
@@ -117,6 +122,47 @@ class DetailDownloadTest {
 
         assertEquals(DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true), feedback)
         assertEquals(listOf(DownloadedMediaStatus.FAILED.code, DownloadedMediaStatus.FAILED.code), h.dms.library.getAllDownloads().map { it.status })
+    }
+
+    @Test
+    fun aShowsMissingEpisodesAreRefusedOnCellularBeforeAnyQuestion() = runTest {
+        val h = queueingHarness()
+        h.seedShow(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.FAILED)
+        h.dms.data.deviceSettings.set(AppSettings.downloadOnWifiOnly, true)
+        h.connectivity = Connectivity.of(ConnectivityLink.MOBILE)
+        val client = FakeMediaBackend("srv")
+
+        assertEquals(DownloadFeedback(T.settings.cellularDownloadBlocked, isError = true), detailOf(h.controller).press(show, client))
+        assertEquals(emptyList(), client.calls)
+    }
+
+    @Test
+    fun aShowsMissingEpisodesLeaveOutTheSpecialsTheLastDownloadLeftOut() = runTest {
+        val h = queueingHarness()
+        h.seedShow(DownloadedMediaStatus.COMPLETED, DownloadedMediaStatus.FAILED)
+        val episodes = listOf("e1" to 1, "e2" to 1, "s1" to 0).map { (id, season) ->
+            testMediaItem(id, MediaKind.EPISODE, "srv", parentId = "season-$season", parentIndex = season, grandparentId = "show", index = 1)
+        }
+        val seasons = listOf(0, 1).map { testMediaItem("season-$it", MediaKind.SEASON, "srv", parentId = "show", index = it) }
+        val client = object : FakeMediaBackend("srv") {
+            override suspend fun stampLibrary(item: MediaItem): MediaItem = item
+
+            override fun resolveDownloadArtwork(item: MediaItem): List<DownloadArtworkSpec> = emptyList()
+
+            override suspend fun fetchCollectionMemberships(itemIds: Set<String>) = emptyList<CollectionMembership>()
+        }.apply {
+            items = { id -> episodes.firstOrNull { it.id == id } ?: show }
+            children = { seasons }
+            childrenPage = { id, _, _ -> episodes.filter { it.parentId == id }.let { LibraryPage(it, it.size) } }
+            playableDescendants = { id -> episodes.filter { id == "show" || it.parentId == id } }
+        }
+        val settings = testData().deviceSettings
+        settings.set(AppSettings.downloadIncludeSpecials, false)
+
+        val feedback = detailOf(h.controller, settings = settings).press(show, client)
+
+        assertEquals(DownloadFeedback(T.downloads.episodesQueued(1), isError = false), feedback)
+        assertEquals(setOf("srv:e1", "srv:e2"), h.controller.downloads.keys)
     }
 
     @Test
