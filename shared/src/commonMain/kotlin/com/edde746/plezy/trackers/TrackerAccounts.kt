@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -118,6 +120,9 @@ class TrackerAccounts internal constructor(
     private val bindings = mutableMapOf<Pair<String, TrackerService>, TrackerBinding>()
     private val connectingState = MutableStateFlow<TrackerConnecting?>(null)
 
+    /** Bumped when a session left out as unreadable can be read again: the connection lists look again. */
+    private val reread = MutableStateFlow(0)
+
     /** The services this build can connect (those with a client registration), in [TrackerService] order. */
     val services: List<TrackerService> = TrackerService.entries.filter { it in this.providers }
 
@@ -142,9 +147,8 @@ class TrackerAccounts internal constructor(
      * session the store can't read for now is left out. Connections to services this build has no provider for are
      * left out.
      */
-    fun bindings(profileId: String): Flow<List<TrackerBinding>> = repository.observeAccounts(profileId).map { accounts ->
-        accounts.mapNotNull { account -> hydrate(profileId, account) }
-    }
+    fun bindings(profileId: String): Flow<List<TrackerBinding>> = combine(repository.observeAccounts(profileId), reread) { accounts, _ -> accounts }
+        .map { accounts -> accounts.mapNotNull { account -> hydrate(profileId, account) } }
 
     /**
      * The profile's connections whose session comes from a sign-in method the service is retiring (Simkl's AUTH V1):
@@ -157,7 +161,8 @@ class TrackerAccounts internal constructor(
     /**
      * Connects [service] for [profileId]: shows [prompt] (a device code, or the relay's link), waits until the user
      * authorized, looks the account's name up, and keeps the session. A connection whose session the store can't read
-     * for now (left out of [observe]) is replaced, as by [reconnect]. Returns `null` when nothing was connected: the
+     * for now (left out of [observe]) is replaced, as by [reconnect]; one readable again by now is shown again as it
+     * was, with no sign-in, and answered. Returns `null` when nothing was connected: the
      * user declined or the code expired, the sign-in was cancelled ([cancelConnect], a disconnect of the service) or
      * overtaken by another connection of the service, another sign-in is in flight, or the service is connected
      * already. Cancelling the caller gives up as well.
@@ -296,11 +301,19 @@ class TrackerAccounts internal constructor(
                 null
             } else {
                 try {
+                    val stored = tokens.load(profileUserScope(profileId), service)?.takeIf { it.connectedAt == current.connectedAt } ?: return null
+                    if (!reconnect) {
+                        // Connected and shown already: nothing to do.
+                        if (mutations.withLock { bindings[profileUserScope(profileId) to service]?.connectedAt == current.connectedAt }) return null
+                        // Unreadable when the list was last read, readable now: the same connection comes back as it was.
+                        Log.i(TAG) { "${service.id} session readable again, connected" }
+                        reread.update { it + 1 }
+                        onConnected(profileId)
+                        return current
+                    }
                     // A connection whose session is readable is replaced only by a reconnect of its legacy session.
-                    tokens.load(profileUserScope(profileId), service)
-                        ?.takeIf { reconnect && it.connectedAt == current.connectedAt && provider.isLegacy(it.session) }
-                        ?.let { Replaced(it.connectedAt, it.session) }
-                        ?: return null
+                    if (!provider.isLegacy(stored.session)) return null
+                    Replaced(stored.connectedAt, stored.session)
                 } catch (e: TrackerException.Credentials) {
                     // The connection the user can't see (its session unreadable for now) is replaced by the new sign-in.
                     Log.w(TAG) { "${service.id} session unreadable, replacing it" }
@@ -349,6 +362,7 @@ class TrackerAccounts internal constructor(
                 val previousSession = replaced?.let { it.session ?: readable(profileId, service, it.connectedAt) }
                 if (previousSession == null) {
                     // A new connection, or one whose account can't be told: its queued writes go.
+                    if (replaced != null) Log.i(TAG) { "${service.id}: the replaced session's account can't be told, dropping its queued writes" }
                     val account = signIn.account(session)
                     return commit(profileId, service, session.copy(username = account?.username), expected = replaced?.connectedAt, keepQueuedWrites = false)
                 }
@@ -405,8 +419,8 @@ class TrackerAccounts internal constructor(
         val scope = profileUserScope(profileId)
         // A new binding, even for a sign-in within the same millisecond as the one it replaces.
         val previous = repository.account(profileId, service)?.connectedAt
-        // Writes an earlier release left for the replaced sign-in are dropped with its own, not imported after them.
-        if (previous != null && !keepQueuedWrites) importEarlierRelease(profileId)
+        // Writes an earlier release left for an earlier sign-in are dropped with its own, not imported after them.
+        if (!keepQueuedWrites) importEarlierRelease(profileId)
         val connectedAt = maxOf(clock.now().toEpochMilliseconds(), (previous ?: 0) + 1)
         // The session first: a connection row never exists without it.
         tokens.save(scope, service, StoredSession(connectedAt, session))

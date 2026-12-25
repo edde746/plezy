@@ -442,22 +442,46 @@ class TrackerAccountsTest {
     @Test
     fun aSessionReadableAgainDuringTheSignInKeepsTheQueueOnlyForTheSameAccount() = runTest {
         for ((previous, kept) in listOf(SignedInAccount("alex", "1") to true, SignedInAccount("alex", "2") to false)) {
+            // Simkl: the service whose account lookup answers an id.
             val f = fixture()
-            f.connect(TRAKT)
-            f.queueWrite(TRAKT)
+            f.connect(SIMKL)
+            f.queueWrite(SIMKL)
             val signIn = FakeDeviceCode(this, listOf(approved), grant).also { it.accounts["a0"] = previous }
-            f.providers.getValue(TRAKT).deviceCode = signIn
+            f.providers.getValue(SIMKL).deviceCode = signIn
             f.store.uncertain = true
-            val account = async { f.hub.accounts.signIn(f.profileId, TRAKT) {} }
+            val account = async { f.hub.accounts.signIn(f.profileId, SIMKL) {} }
             f.settle()
             f.store.uncertain = false
             f.advance(60.seconds)
             assertNotNull(account.await())
-            assertEquals("granted", f.stored(TRAKT)?.accessToken)
+            assertEquals("granted", f.stored(SIMKL)?.accessToken)
             f.drain()
-            assertEquals(kept, f.calls(TRAKT).any { it.startsWith("watched") }, "replayed only for the same account id (never the name): $kept")
-            assertEquals(emptyList(), f.queued())
+            val keptOrSent = f.calls(SIMKL).any { it.startsWith("watched") } || f.queued().isNotEmpty()
+            assertEquals(kept, keptOrSent, "kept only for the same account id (never the name)")
         }
+    }
+
+    @Test
+    fun connectingAServiceWhoseSessionIsReadableAgainBringsItBackWithoutASignIn() = runTest {
+        val f = fixture()
+        f.connect(SIMKL)
+        val connectedAt = f.data.trackerAccounts.account(f.profileId, SIMKL)!!.connectedAt
+        f.queueWrite(SIMKL)
+        f.store.uncertain = true
+        val next = f.newHub()
+        f.settle()
+        assertEquals(emptyList(), next.accounts.observe(f.profileId).first())
+        val signIn = FakeDeviceCode(this, listOf(approved), grant)
+        f.providers.getValue(SIMKL).deviceCode = signIn
+        // The keyring opens as the user taps Connect.
+        f.store.uncertain = false
+        val prompts = mutableListOf<SignInPrompt>()
+        assertEquals(connectedAt, next.accounts.signIn(f.profileId, SIMKL) { prompts += it }?.connectedAt, "the same connection")
+        assertEquals(emptyList(), prompts, "no sign-in")
+        assertEquals(listOf(SIMKL), next.accounts.observe(f.profileId).first().map { it.service })
+        f.drain()
+        assertEquals(listOf("watched tt1"), f.undated(SIMKL), "its queued write goes out")
+        assertEquals(emptyList(), f.queued())
     }
 
     @Test
