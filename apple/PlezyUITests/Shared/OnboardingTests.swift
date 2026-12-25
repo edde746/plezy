@@ -51,16 +51,22 @@ final class OnboardingTests: PlezyUITestCase {
     }
 
     #if os(iOS)
-    /// Signed in through Plex's QR code, Home shows the Plex server's hubs, however slowly it answers (the run's
-    /// `PLEX_SERVER` behind a proxy that holds each request): never the offline shell, which opens on Downloads.
+    /// Signed in through Plex's QR code, Home shows the Plex server's hubs, however slowly it answers (the test's
+    /// proxy holds each request for 2 s): never the offline shell, which opens on Downloads.
     func testPlexSignInShowsHome() {
-        signInToPlex()
+        guard let upstream = URL(string: Self.testPlex), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testPlex)")
+        }
+        addTeardownBlock { proxy.stop() }
+        proxy.delayAll(by: 2)
+        signInToPlex(proxy.url)
         let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
         let offline = element("downloads.screen")
         _ = waitUntil(90) { hub.exists || offline.exists }
         shot("plex sign-in")
         if offline.exists { fail("the Plex sign-in ended offline, on Downloads") }
         if !hub.exists { fail("Home shows none of the Plex server's hubs") }
+        XCTAssertFalse(proxy.log.isEmpty, "the Plex server was reached without the proxy")
     }
 
     /// Signed in through Plex's QR code, an episode row's menu on Maestro Show's page offers Edit..., which opens the
@@ -926,9 +932,8 @@ final class OnboardingTests: PlezyUITestCase {
 
     #if os(iOS)
     /// From the sign-in through Plex's QR code, as the account that owns the test Plex server (`--dev-plex <server
-    /// url>`; the run's `PLEX_SERVER` when set).
-    private func signInToPlex() {
-        let plex = Self.testPlex
+    /// url>`), reached at `plex`.
+    private func signInToPlex(_ plex: String = testPlex) {
         launchDev(arguments: ["--dev-entry", "boot", "--dev-plex", plex])
         let qr = require("signin.qr", timeout: 60, "the sign-in's Show QR Code")
         if !waitUntil(20, { qr.isEnabled }) { fail("Show QR Code stays disabled") }
