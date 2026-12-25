@@ -310,9 +310,18 @@ class LogRedactionTest {
         for ((address, masked) in mapOf(
             "[2001:db8:12:34:56:78:9a:bc]:32400" to "[2001:…]:32400",
             "2001:db8::12" to "2001:…",
+            "fdab:cafe::beef" to "fdab:…",
             "fe80::1ff:fe23:4567:890a%en0" to "fe80:…",
             "2001:db8:1::" to "2001:…",
         )) assertEquals("connect to $masked failed", redact("connect to $address failed"))
+    }
+
+    @Test
+    fun `servers at IPv6 addresses leave a domain in the list`() {
+        LogRedaction.registerServerUrl("https://media.example.org")
+        repeat(40) { LogRedaction.registerServerUrl("http://[2001:db8::${it + 1}]:32400") }
+        assertEquals("GET …", LogRedaction.redactLiterals("GET media.example.org"))
+        LogRedaction.clear()
     }
 
     @Test

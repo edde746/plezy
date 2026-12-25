@@ -11,8 +11,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * - **Registered literals**: each server's access token (and its URL-encoded form), each server URL (with and without
  *   its trailing slash, its origin, and mpv's `\:`-escaped echo of each), and any other secret value (a Seerr key or
  *   session cookie, a Quick Connect secret). The newest 50 tokens, 40 URLs and 50 other values are kept, the oldest
- *   dropped first; the longest literal wins where two overlap. A URL whose host is an IPv4 address isn't registered:
- *   the address masking covers it.
+ *   dropped first; the longest literal wins where two overlap. A URL whose host is an address the masking below
+ *   covers isn't registered.
  * - **Shapes**: IPv4 addresses (dotted, or dashed as in `*.plex.direct` hosts) keep their first and last octet
  *   (`192.x.x.42`), IPv6 ones their first group (`2001:…`, `2001-…` in a `*.plex.direct` host), a `plex.direct` host's 32-hex server hash goes, as do the MediaBrowser header's `Token="…"`, the
  *   value of a credential field (authorization, cookie, X-Plex-Token, X-Emby-Token, api_key, access/refresh/id tokens,
@@ -74,6 +74,8 @@ object LogRedaction {
         val value = url?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val host = hostOf(value)
         if (IPV4_HOST.matches(host ?: value)) return
+        val ipv6 = host?.removeSurrounding("[", "]")
+        if (ipv6 != null && ipv6 != host && redactIpv6(ipv6) != ipv6) return
         val forms = buildList {
             val stripped = value.trimEnd('/')
             if (stripped.isNotEmpty()) {
@@ -129,12 +131,12 @@ object LogRedaction {
     }
 
     /**
-     * [run] with all but its first group gone where it is an IPv6 address: eight groups, or a `::` between groups with a
-     * digit among them (`Class::member` has none, a time and a hardware address have fewer groups and no `::`).
+     * [run] with all but its first group gone where it is an IPv6 address: eight groups, or a `::` and three; with two
+     * only when a digit is among them (`Class::member` has none). A time and a hardware address have fewer groups, no `::`.
      */
     private fun redactIpv6(run: String): String {
         val groups = run.substringBefore('%').split(':').count { it.isNotEmpty() }
-        val shortened = "::" in run && groups > 1 && run.any { it.isDigit() }
+        val shortened = "::" in run && (groups > 2 || groups == 2 && run.any { it.isDigit() })
         return if (groups == 8 || shortened) "${run.substringBefore(':')}:$MARK" else run
     }
 
@@ -157,7 +159,9 @@ object LogRedaction {
         url.substringAfter("://", missingDelimiterValue = "").substringBefore('/').substringBefore('?').substringBefore('#')
             .substringAfterLast('@').ifEmpty { null }
 
-    private fun hostOf(url: String): String? = authorityOf(url)?.substringBeforeLast(':')
+    /** The host of [url], an IPv6 address in its brackets. */
+    private fun hostOf(url: String): String? =
+        authorityOf(url)?.let { if (it.startsWith('[')) it.substringBefore(']') + "]" else it.substringBeforeLast(':') }
 
     /** `scheme://host[:port]`, or null when [url] has no host. */
     private fun originOf(url: String): String? = authorityOf(url)?.let { "${url.substringBefore("://")}://$it" }

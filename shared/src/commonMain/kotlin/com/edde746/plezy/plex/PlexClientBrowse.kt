@@ -337,7 +337,7 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
 internal suspend fun PlexClient.fetchItemImpl(id: String): MediaItem? = lookupItem(id, includeOnDeck = false).item
 
 internal suspend fun PlexClient.fetchItemsImpl(ids: List<String>): List<MediaItem> =
-    metadataItems(getWithFailover("/library/metadata/${ids.joinToString(",")}", plexPaginationParams(0, ids.size)))
+    metadataItems(getWithFailover("/library/metadata/${ids.joinToString(",") { plexPathSegment(it) }}", plexPaginationParams(0, ids.size)))
 
 /** [fetchItemImpl] plus the show's on-deck episode, from one request; a cached answer carries no on-deck episode. */
 internal suspend fun PlexClient.fetchItemWithOnDeckImpl(id: String): ItemWithOnDeck = lookupItem(id, includeOnDeck = true)

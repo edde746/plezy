@@ -432,7 +432,7 @@ class OfflineWatchSyncService(
 
     /**
      * Pulls the server's watch state of the active profile's downloads through the active scoped clients: episodes one
-     * request per season, everything else one per item. Patches the cached watch fields; a change against the cached
+     * request per season, everything else together. Patches the cached watch fields; a change against the cached
      * prior emits an acknowledged event and goes to the trackers, while an item without a cached row is only cached. An
      * item whose action still waits in the queue, or whose state changed here since the pull started, is left alone: the
      * server's answer can be older. Stops once the profile changes.
