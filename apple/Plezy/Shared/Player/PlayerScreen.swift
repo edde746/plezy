@@ -239,7 +239,7 @@ struct PlayerScreen: View {
             store.onTimelineFocusChanged(focused: new == .scrub)
             // Focus left a track of the card it is still in, with no move of the user's (a page closing, a pick or Menu
             // changes the menu first).
-            if case .menuItem(let index)? = old, FocusRestore.userMoves == focusMoves, let menu = state.menu,
+            if lostTrack == nil, case .menuItem(let index)? = old, FocusRestore.userMoves == focusMoves, let menu = state.menu,
                menu == focusMenu, menu == .audio || menu == .subtitles {
                 lostTrack = LostTrack(menu: menu, index: index, moves: focusMoves)
             }
@@ -254,9 +254,10 @@ struct PlayerScreen: View {
                 lostTrack = nil
                 return
             }
-            let tracks = lost.menu == .audio ? state.shownAudioTracks : state.shownSubtitleTracks
-            guard !tracks.isEmpty else { return }
-            let rows = PlayerMenuContent(lost.menu, state: state, store: store).entries.count
+            // The next video's list: its tracks, or its first frame with none (the subtitles' list holds Off alone
+            // meanwhile, the audio's nothing).
+            let rows = lost.menu == .audio ? state.shownAudioTracks.count : state.shownSubtitleTracks.count
+            guard rows > (lost.menu == .subtitles ? 1 : 0) || (rows > 0 && state.hasFirstFrame) else { return }
             let index = lost.index < rows ? lost.index : Int(state.selectedEntry)
             await FocusRestore.restore($focus, to: .menuItem(index), since: lost.moves, replacing: true)
             // After the restore: clearing it changes the task's id, which would cancel it.
@@ -578,18 +579,18 @@ private struct LostTrack: Equatable {
     let moves: Int
 }
 
-/// What the lost track's regain follows: the card open, its track lists (gone as the next video opens, back as its
-/// tracks come) and the lost track.
+/// What the lost track's regain follows: the card open and, while a track is lost, its card's track list (gone as the
+/// next video opens, back as its tracks come) and the next video's first frame.
 private struct TrackRegain: Equatable {
     let menu: PlayerMenu?
-    let audio: Int
-    let subtitles: Int
+    let tracks: Int
+    let firstFrame: Bool
     let lost: LostTrack?
 
     init(_ state: PlayerUiState, lost: LostTrack?) {
         menu = state.menu
-        audio = state.shownAudioTracks.count
-        subtitles = state.shownSubtitleTracks.count
+        tracks = lost.map { $0.menu == .audio ? state.shownAudioTracks.count : state.shownSubtitleTracks.count } ?? 0
+        firstFrame = lost != nil && state.hasFirstFrame
         self.lost = lost
     }
 }
