@@ -1,6 +1,7 @@
 package com.edde746.plezy.format
 
 import platform.Foundation.NSCalendar
+import platform.Foundation.NSDate
 import platform.Foundation.NSDateComponents
 import platform.Foundation.NSDateFormatter
 import platform.Foundation.NSDateFormatterLongStyle
@@ -8,7 +9,10 @@ import platform.Foundation.NSDateFormatterMediumStyle
 import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTimeZone
+import platform.Foundation.dateWithTimeIntervalSince1970
+import platform.Foundation.secondsFromGMTForDate
 import platform.Foundation.timeZoneForSecondsFromGMT
+import platform.Foundation.timeZoneWithName
 
 internal actual fun localizedDate(year: Int, month: Int, day: Int, length: DateLength, locale: String): String? {
     val utc = NSTimeZone.timeZoneForSecondsFromGMT(0)
@@ -37,3 +41,6 @@ actual fun localToday(): com.edde746.plezy.model.CalendarDate {
     )
     return com.edde746.plezy.model.CalendarDate(parts.year.toInt(), parts.month.toInt(), parts.day.toInt())
 }
+
+actual fun utcOffsetSeconds(zone: String, epochMillis: Long): Int =
+    NSTimeZone.timeZoneWithName(zone)?.secondsFromGMTForDate(NSDate.dateWithTimeIntervalSince1970(epochMillis / 1000.0))?.toInt() ?: 0
