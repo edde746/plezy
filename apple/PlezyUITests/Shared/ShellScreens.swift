@@ -146,6 +146,8 @@ final class ShellScreens: PlezyUITestCase {
     /// under the tabs is reported and the test goes on.
     func testHeaderRowsClearTheTabBar() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad's floating tab bar") }
+        // Twenty launches take longer than the default five minutes.
+        executionTimeAllowance = 600
         let seerr = "\(Self.testSeerr)/run/\(UUID().uuidString)"
         let screens: [(String, String, String?, [String])] = [
             ("libraries", "libraries.screen", "libraries.library", []),

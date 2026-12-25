@@ -37,10 +37,12 @@ final class PictureInPictureTests: PlezyUITestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         // AVKit's PiP window (`PIPUIView`) shows; the app, still running for it, has left the screen to the home screen.
         require("PIPUIView", timeout: 15, "after the PiP button")
-        XCTAssertTrue(waitUntil(10) { app.state != .runningForeground }, "the app leaves the screen to the home screen")
+        // Seen by the home screen's icons: the system counts an app with a PiP window as in the foreground.
+        let icon = springboard.icons["Plezy"].firstMatch
+        XCTAssertTrue(waitUntil(10) { icon.exists && icon.isHittable }, "the app leaves the screen to the home screen")
         shot("pip over home", of: springboard)
         app.activate()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "the app comes back")
+        XCTAssertTrue(waitUntil(10) { !icon.exists || !icon.isHittable }, "the app comes back")
         shot("back in the app")
         let engine = require("player.engine", timeout: 10, "the player's engine probe")
         let back = position(engine)
