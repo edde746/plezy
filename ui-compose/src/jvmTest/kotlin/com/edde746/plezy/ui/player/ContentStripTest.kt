@@ -9,11 +9,13 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
@@ -114,6 +116,41 @@ class ContentStripTest {
         val sheet = probe.bounds.getValue("player.menu")
         val playing = probe.bounds.getValue("player.menu.item.200")
         assertTrue(playing.center.y in sheet.top + sheet.height * 0.3f..sheet.top + sheet.height * 0.7f, "the entry playing $playing in the middle of $sheet")
+    }
+
+    /** Scrolled away from the entry playing, the list stays where the viewer has it as the next one plays; in view, it follows. */
+    @Test
+    fun theListFollowsTheEntryPlayingOnlyWhileItIsInView() = runComposeUiTest {
+        val probe = PlayerProbe()
+        fun queue(current: Int) = testPlayerState().copy(queue = List(80) { QueueItem("$it", "Episode $it", "S1E$it", null, current = it == current) }, menu = PlayerMenu.CONTENT_STRIP)
+        var state by mutableStateOf(queue(5))
+        player(FormFactor.HANDHELD, probe = probe, size = DpSize(412.dp, 915.dp)) { state }
+        mainClock.advanceTimeBy(1_000)
+        onNode(hasScrollToIndexAction()).performScrollToIndex(50)
+        waitForIdle()
+        val there = probe.bounds.getValue("player.menu.item.52")
+        state = queue(6)
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        assertEquals(there, probe.bounds["player.menu.item.52"])
+
+        onNode(hasScrollToIndexAction()).performScrollToIndex(6)
+        state = queue(30)
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        onNodeWithText("Episode 30").assertIsDisplayed()
+    }
+
+    /** The next video has no chapters: the page open on them shows the queue, with no tab left to pick it by. */
+    @Test
+    fun theQueueShowsOnceTheChaptersGo() = runComposeUiTest {
+        var state by mutableStateOf(withStrip.copy(menu = PlayerMenu.CONTENT_STRIP))
+        player(FormFactor.HANDHELD, size = DpSize(412.dp, 915.dp)) { state }
+        waitForIdle()
+        state = state.copy(chapters = emptyList())
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        onNodeWithText("Please Remain Calm").assertIsDisplayed()
     }
 
     @Test

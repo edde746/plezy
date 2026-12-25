@@ -183,13 +183,19 @@ private fun Thumbnail(url: String?, kind: PlaceholderKind, nowPlaying: Boolean, 
 
 /**
  * The chapters' or the queue's entries, scrolling: hundreds of them, so only the rows in view are composed. The
- * [current] one is brought to about the middle, the list starting on a whole row, as [CentredList] does.
+ * [current] one is brought to about the middle, the list starting on a whole row, as [CentredList] does; as it changes,
+ * only where the one before was in view: a viewer who scrolled away stays there.
  */
 @Composable
 private fun LongList(count: Int, current: Int, modifier: Modifier, row: @Composable (index: Int) -> Unit) {
     // Starts at the current row, which takes focus as the page opens.
     val list = rememberLazyListState(initialFirstVisibleItemIndex = current)
+    val followed = remember { intArrayOf(current) }
     LaunchedEffect(current, count) {
+        val before = followed[0]
+        followed[0] = current
+        val shown = list.layoutInfo.visibleItemsInfo
+        if (shown.isNotEmpty() && shown.none { it.index == before }) return@LaunchedEffect
         // The rows are laid out by the next frame.
         withFrameNanos { }
         list.scrollToItem(current)
