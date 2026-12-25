@@ -70,15 +70,17 @@ internal class PlexLiveTvSupport(
     /**
      * The channels of each EPG provider serving [lineup] (every provider when none does), from `Channel` or `Metadata`
      * rows with a key. The cloud guide reads `/lineups/plex/channels` first and falls back to
-     * `/{provider}/lineups/dvr/channels`; a provider that fails contributes nothing.
+     * `/{provider}/lineups/dvr/channels`; a provider that fails contributes nothing, all failing throws.
      */
     override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> = client.onRequests {
         val channels = mutableListOf<LiveTvChannel>()
+        var answered = false
+        var failure: Exception? = null
         for (provider in providersForLineup(lineup)) {
             val legacyEndpoint = "/${provider.identifier}/lineups/dvr/channels"
             if (provider.identifier.startsWith(CLOUD_EPG_PREFIX)) {
                 val cloud = try {
-                    channelsFrom("/lineups/plex/channels")
+                    channelsFrom("/lineups/plex/channels").also { answered = true }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -92,12 +94,15 @@ internal class PlexLiveTvSupport(
             }
             try {
                 channels += channelsFrom(legacyEndpoint)
+                answered = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Failed to get EPG channels from ${provider.identifier} via $legacyEndpoint" }
+                failure = e
             }
         }
+        failure?.let { if (!answered) throw it }
         channels
     }
 
@@ -108,7 +113,7 @@ internal class PlexLiveTvSupport(
 
     /**
      * Every provider's airings from its grid endpoint (`endsAt>` [from], `beginsAt<` [to]): the `Metadata` rows and
-     * those nested in `Hub` rows. A provider that fails contributes nothing.
+     * those nested in `Hub` rows. A provider that fails contributes nothing; all failing throws.
      */
     override suspend fun fetchSchedule(from: Instant?, to: Instant?, channelKey: String?): List<LiveTvProgram> = client.onRequests {
         val query = buildMap<String, Any?> {
@@ -116,17 +121,23 @@ internal class PlexLiveTvSupport(
             if (to != null) put("beginsAt<", to.epochSeconds)
         }
         val programs = mutableListOf<LiveTvProgram>()
+        var answered = false
+        var failure: Exception? = null
         for (provider in client.providers.epg) {
             try {
-                val container = client.getWithFailover(provider.gridEndpoint, query).data.mediaContainer() ?: continue
+                val container = client.getWithFailover(provider.gridEndpoint, query).data.mediaContainer()
+                answered = true
+                if (container == null) continue
                 programs += parsePrograms(container["Metadata"], provider.identifier)
                 for (hub in container["Hub"].objectList()) programs += parsePrograms(hub["Metadata"], provider.identifier)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, e) { "Failed to get EPG grid from ${provider.identifier}" }
+                failure = e
             }
         }
+        failure?.let { if (!answered) throw it }
         programs
     }
 
