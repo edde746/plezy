@@ -3,6 +3,7 @@ package com.edde746.plezy.plex.tv
 import com.edde746.plezy.backend.MediaServerAuthException
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.MediaServerPinExpiredException
+import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.playback.resolve.FakeHttp
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -56,6 +57,21 @@ private fun serverJson(
     "local":$local,"relay":$relay,"IPv6":$ipv6}]}"""
 
 class PlexAuthServiceTest {
+    @Test
+    fun `the tokens of an account and its Home user never reach the log`() = runTest {
+        LogRedaction.clear()
+        val (auth, _) = authWith { request ->
+            jsonResponse(if (request.url.encodedPath.endsWith("/switch")) """{"authToken":"home-user-token"}""" else "[${serverJson()}]")
+        }
+        try {
+            auth.fetchServers("account-token")
+            auth.switchToUser("uuid-1", "account-token")
+            assertEquals("… …", LogRedaction.redactLiterals("account-token home-user-token"))
+        } finally {
+            LogRedaction.clear()
+        }
+    }
+
     @Test
     fun `fetchServers retries resources through plex tv after clients host transport failure`() = runTest {
         val (auth, http) = authWith { request ->
