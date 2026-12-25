@@ -33,12 +33,12 @@ class DevLiveTvFailures(private val failure: DevLiveTvFailure) {
 
     private fun failing(backend: MediaBackend): MediaBackend = object : MediaBackend by backend {
         override val liveTv: LiveTvSupport = object : LiveTvSupport by backend.liveTv {
-            override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> {
+            override suspend fun fetchSchedule(from: Instant?, to: Instant?, channelKey: String?): List<LiveTvProgram> {
                 if (!failed && matches(from, to)) {
                     failed = true
                     throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR, "Development failure of ${failure.name.lowercase()}")
                 }
-                return backend.liveTv.fetchSchedule(from, to)
+                return backend.liveTv.fetchSchedule(from, to, channelKey)
             }
         }
     }

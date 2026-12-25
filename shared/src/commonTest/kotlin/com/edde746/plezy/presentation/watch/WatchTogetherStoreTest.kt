@@ -554,6 +554,8 @@ class WatchTogetherStoreTest {
             store.submitJoin()
             assertEquals(text.errors.invalidCode, store.join.error)
 
+            store.editJoin("K7MQ0X")
+            assertEquals(text.errors.invalidCode, store.join.error, "the same code in another spelling is no edit")
             store.editJoin("K7M-Q2")
             assertNull(store.join.error, "editing clears the error")
             store.submitJoin()

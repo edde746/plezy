@@ -1657,7 +1657,6 @@
     "serverUnavailable": "Сървърът за телевизия на живо не е наличен.",
     "serverNotConnected": "Сървърът за телевизия на живо не е свързан.",
     "noPrograms": "Няма налични програмни данни",
-    "liveStreamFailed": "Потокът на живо не можа да бъде пуснат",
     "unknownProgram": "Неизвестна програма",
     "unknownHub": "Неизвестно",
     "channelNumber": "Канал ${number}",

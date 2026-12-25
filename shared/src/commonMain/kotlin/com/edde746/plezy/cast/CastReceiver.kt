@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,10 +37,10 @@ interface CastPlayback {
     val state: StateFlow<CastState?>
 
     /**
-     * Plays [item] on [server] as [senderName]'s cast, replacing what plays; returns once it plays ([state] isn't
-     * null). Throws [CastLoadException].
+     * Plays [item] on [server] as [senderName]'s cast, replacing what plays; returns once it plays ([state] is its own
+     * and carries [load]). Throws [CastLoadException].
      */
-    suspend fun load(item: CastItem, server: MediaBackend, senderName: String)
+    suspend fun load(item: CastItem, server: MediaBackend, senderName: String, load: String?)
 
     fun control(command: CastCommand)
 }
@@ -67,6 +68,8 @@ internal data class ReceiverLimits(
     val maxLinks: Int = 8,
     /** How long the pairing question waits for the user. */
     val approvalTimeoutMs: Long = 60_000,
+    /** Allow answers the question only once it showed this long: a press meant for the screen under it allows nothing. */
+    val approvableAfterMs: Long = 700,
     /** How often the state goes out while nothing else changes (the senders' heartbeat too). */
     val stateIntervalMs: Long = 1_000,
     val handshake: HandshakeLimits = HandshakeLimits(),
@@ -109,6 +112,7 @@ class CastReceiver internal constructor(
     private val lockouts = HashMap<String, ComparableTimeMark>()
     private val prompts = Mutex()
     private var decision: CompletableDeferred<Boolean>? = null
+    private var approvable = false
     private var loadJob: Job? = null
     private var loading = false
 
@@ -130,6 +134,11 @@ class CastReceiver internal constructor(
                 if (now?.copy(positionMs = 0) != last?.copy(positionMs = 0)) broadcast(CastMessage.State(now))
                 last = now
             }
+        }
+        // A sender forgotten while it is linked leaves.
+        scope.launch {
+            senders.load()
+            senders.peers.collect { known -> links.filter { link -> known.none { it.device.id == link.peer.id } }.forEach { it.close() } }
         }
         scope.launch {
             while (true) {
@@ -232,16 +241,23 @@ class CastReceiver internal constructor(
             it.copy(prompt = CastPairingPrompt(sender.name, code, T.cast.pairing.receiverTitle(sender.name), T.cast.pairing.receiverMessage(sender.name)))
         }
         try {
-            withTimeoutOrNull(limits.approvalTimeoutMs) { answer.await() } ?: false
+            withTimeoutOrNull(limits.approvalTimeoutMs) {
+                val shown = launch {
+                    delay(limits.approvableAfterMs)
+                    approvable = true
+                }
+                answer.await().also { shown.cancel() }
+            } ?: false
         } finally {
             decision = null
+            approvable = false
             mutableState.update { it.copy(prompt = null) }
         }
     }
 
-    /** Allows the sender [CastReceiverUiState.prompt] names: it is remembered and casts. */
+    /** Allows the sender [CastReceiverUiState.prompt] names: it is remembered and casts. Nothing yet as the question comes up. */
     fun approve() {
-        decision?.complete(true)
+        if (approvable) decision?.complete(true)
     }
 
     /** Refuses it: its sender shows that pairing was refused. */
@@ -269,14 +285,14 @@ class CastReceiver internal constructor(
     }
 
     private fun load(link: CastLink, message: CastMessage.Load) {
-        loadJob?.cancel()
+        val before = loadJob
         loadJob = scope.launch {
+            before?.cancelAndJoin()
             loading = true
-            // The access the cast before was handed over with goes now: this one replaces it.
-            handedOver = null
             try {
                 val server = access.connect(message.access)
-                playback.load(message.item, server, link.peer.name)
+                playback.load(message.item, server, link.peer.name, message.id)
+                // The access the cast before was handed over with goes now: this one replaced it.
                 handedOver = server
             } catch (e: CastLoadException) {
                 Log.w(TAG, e) { "${link.peer.name}'s cast failed: ${e.failure}" }
@@ -284,7 +300,7 @@ class CastReceiver internal constructor(
             } finally {
                 loading = false
             }
-            // The playback may have ended while it opened.
+            // The playback, or the one it was to replace, may have ended meanwhile.
             if (playback.state.value == null && handedOver != null) {
                 handedOver = null
                 broadcast(CastMessage.Ended)

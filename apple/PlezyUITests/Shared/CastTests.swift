@@ -18,7 +18,7 @@ final class CastSenderTests: CastTestCase {
         shot("cast button")
         activate("detail.castTo", from: "detail.play", moving: .right, "the cast button")
         require("cast.picker.thisDevice", timeout: 10, "the cast button opens the device picker")
-        XCTAssertEqual(element("cast.picker.thisDevice").value as? String, "selected", "This device carries the check")
+        XCTAssertTrue(element("cast.picker.thisDevice").isSelected, "This device carries the check")
         shot("picker searching")
         let demo = demoRow()
         if !demo.exists(within: 30) { fail("the picker lists no Demo TV within 30 s") }
@@ -28,6 +28,7 @@ final class CastSenderTests: CastTestCase {
         requireCode(code)
         require("cast.pairing.cancel", "the pairing's Cancel")
         shot("pairing")
+        activate("cast.pairing.confirm", from: "cast.pairing.cancel", moving: .right, "Continue: Demo TV shows the code")
         // Demo TV allows it after 5 s: the picker closes by itself and the bar shows. (Apple TV's panel doesn't name
         // the pairing view to accessibility: the rows and the code tell what shows.)
         if !waitUntil(20, { !self.pickerShows() }) { fail("the picker stays up after Demo TV allowed this device") }

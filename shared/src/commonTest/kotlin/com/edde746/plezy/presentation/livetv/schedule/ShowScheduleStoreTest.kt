@@ -36,7 +36,7 @@ class ShowScheduleStoreTest {
 
     private fun TestScope.open(programs: List<LiveTvProgram>, channels: Flow<List<LiveTvChannel>> = flowOf(emptyList()), failing: Boolean = false): ShowScheduleStore {
         liveTv.schedule = { from, to ->
-            assertEquals(Instant.fromEpochSeconds(NOW - 3_600), from)
+            assertEquals(Instant.fromEpochSeconds(NOW), from)
             assertEquals(Instant.fromEpochSeconds(NOW + 48 * 3_600), to)
             if (failing) error("down")
             programs

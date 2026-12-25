@@ -1642,7 +1642,6 @@
     "serverUnavailable": "De live-tv-server is niet beschikbaar.",
     "serverNotConnected": "De live-tv-server is niet verbonden.",
     "noPrograms": "Geen programmagegevens beschikbaar",
-    "liveStreamFailed": "Livestream mislukt",
     "unknownProgram": "Onbekend programma",
     "unknownHub": "Onbekend",
     "channelNumber": "Kanaal ${number}",

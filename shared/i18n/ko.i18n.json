@@ -1619,7 +1619,6 @@
     "serverUnavailable": "실시간 TV 서버를 사용할 수 없습니다.",
     "serverNotConnected": "실시간 TV 서버에 연결되어 있지 않습니다.",
     "noPrograms": "프로그램 데이터가 없습니다",
-    "liveStreamFailed": "라이브 스트림 실패",
     "unknownProgram": "알 수 없는 프로그램",
     "unknownHub": "알 수 없음",
     "channelNumber": "채널 ${number}",

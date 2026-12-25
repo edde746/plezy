@@ -207,6 +207,13 @@ internal fun GuideTab(
         LoadingState(modifier)
         return
     }
+    val inputMode = LocalInputModeManager.current
+    val focusRequest by remember(state) { derivedStateOf { state.value.focusRequest } }
+    LaunchedEffect(focusRequest) {
+        if (focusRequest == handledRequest) return@LaunchedEffect
+        handledRequest = focusRequest
+        if (inputMode.inputMode != InputMode.Touch) focusRequester.requestFocus()
+    }
     val errorText by remember(state) { derivedStateOf { state.value.errorText } }
     errorText?.let {
         // The time choices stay, so another window can be picked from the error.
@@ -224,18 +231,11 @@ internal fun GuideTab(
         layout.widthClass == WidthClass.COMPACT -> GuideForm.PHONE
         else -> GuideForm.WIDE
     }
-    val inputMode = LocalInputModeManager.current
     val backPress = LocalBackPress.current
     val downKeys = remember { HashMap<Key, InputKey>() }
     val back: () -> Unit = {
         guide.onKeyDown(InputKey.BACK)
         guide.onKeyUp(InputKey.BACK)
-    }
-    val focusRequest by remember(state) { derivedStateOf { state.value.focusRequest } }
-    LaunchedEffect(focusRequest) {
-        if (focusRequest == handledRequest) return@LaunchedEffect
-        handledRequest = focusRequest
-        if (inputMode.inputMode != InputMode.Touch) focusRequester.requestFocus()
     }
     // Android 13's predictive back reaches the newest back handler before the key's release.
     val backEnabled by remember(state) { derivedStateOf { state.value.hasFocus && state.value.menu == null } }

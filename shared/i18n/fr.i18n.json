@@ -1672,7 +1672,6 @@
     "serverUnavailable": "Le serveur de TV en direct n’est pas disponible.",
     "serverNotConnected": "Le serveur de TV en direct n’est pas connecté.",
     "noPrograms": "Aucune donnée de programme disponible",
-    "liveStreamFailed": "Échec du direct",
     "unknownProgram": "Programme inconnu",
     "unknownHub": "Inconnu",
     "channelNumber": "Chaîne ${number}",

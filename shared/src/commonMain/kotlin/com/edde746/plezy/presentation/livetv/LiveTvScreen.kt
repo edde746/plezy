@@ -59,7 +59,7 @@ class LiveTvScreen(
 
     val guide = GuideStore(servers, scope, appForeground, isTv, use24HourClock)
     val whatsOn = WhatsOnStore(servers, serverSettings, play, openShowSchedule, use24HourClock, appForeground, scope)
-    val recordings = RecordingsStore(servers, serverSettings, use24HourClock, appForeground, scope)
+    val recordings = RecordingsStore(servers, serverSettings, use24HourClock, appForeground, scope, onChanged = { guide.reload() })
     val screen = LiveTvStore(servers, guide, whatsOn, recordings, favoritesOnly, loadFavoriteOrder, saveFavoriteOrder, scope, use24HourClock)
 
     private val mutableDetails = MutableStateFlow<ProgramDetailsStore?>(null)
@@ -94,7 +94,7 @@ class LiveTvScreen(
 
     private fun serversChanged() {
         screen.serversChanged()
-        guide.serversChanged()
+        guide.reload()
         whatsOn.reload()
         recordings.reload()
     }
@@ -112,8 +112,9 @@ class LiveTvScreen(
         screen.setUse24HourClock(value)
     }
 
+    /** Plays [channel] picked in the guide: up and down go through the channels it shows, favourites alone with the filter on. */
     override fun tune(channel: LiveTvChannel) {
-        when (val launch = liveTvLaunch(servers.entries, servers::client, channel, screen.state.value.channels)) {
+        when (val launch = liveTvLaunch(servers.entries, servers::client, channel, screen.displayedChannels())) {
             is LiveTvLaunchResult.Ready -> play(launch.launch)
             is LiveTvLaunchResult.Failed -> screen.showMessage(LiveTvMessage(launch.message, isError = true))
         }

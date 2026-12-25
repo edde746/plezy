@@ -571,6 +571,18 @@ class JellyfinBrowseTest {
     }
 
     @Test
+    fun severalItemsComeFromOneRequest() = runTest {
+        val (browse, _) = browse()
+        server.handler = { FakeResponse(200, """{"Items":[{"Id":"b","Name":"B","Type":"Audio"},{"Id":"a","Name":"A","Type":"Audio"}]}""") }
+
+        assertEquals(listOf("b", "a"), browse.fetchItems(listOf("a", "b")).map { it.id })
+        val request = server.requests.single()
+        assertEquals("/Items", request.path)
+        assertEquals("a,b", request.query["Ids"])
+        assertEquals(JellyfinCore.DETAIL_FIELDS, request.query["Fields"])
+    }
+
+    @Test
     fun twoPartMovieStoppedInTheSecondPartResumesThereOnTheWholeMovie() = runTest {
         val (browse, _) = browse()
         server.handler = { req ->

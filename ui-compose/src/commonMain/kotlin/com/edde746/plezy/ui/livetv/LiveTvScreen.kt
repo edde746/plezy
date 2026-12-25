@@ -47,6 +47,7 @@ import com.edde746.plezy.presentation.livetv.LiveTvStore
 import com.edde746.plezy.presentation.livetv.LiveTvTab
 import com.edde746.plezy.presentation.livetv.LiveTvUiState
 import com.edde746.plezy.presentation.livetv.guide.GuideTimeNavItem
+import com.edde746.plezy.presentation.livetv.recordings.RecordingsBody
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.ui.components.ButtonStyle
 import com.edde746.plezy.ui.components.EmptyState
@@ -219,14 +220,23 @@ internal fun LiveTvContent(stores: LiveTvStores, artwork: (serverId: String?, pa
 
     // Focus the store moves: into the tab (down from the chips or the actions), the chips (up from the content), the
     // actions (right from the last chip), the search's first result.
-    LaunchedEffect(ui.focus) {
+    val tabLoading = when (ui.selectedTab) {
+        LiveTvTab.GUIDE -> false
+        LiveTvTab.WHATS_ON -> whatsOn.loading
+        LiveTvTab.RECORDINGS -> recordings.body == RecordingsBody.Loading
+    }
+    LaunchedEffect(ui.focus, tabLoading) {
         val target = ui.focus ?: return@LaunchedEffect
         // A tab just selected composes its content first.
         withFrameNanos { }
         val current = store.state.value
         when (target) {
             LiveTvFocusTarget.CONTENT -> when {
-                current.selectedTab != LiveTvTab.GUIDE -> contentFocus.requestFocus()
+                current.selectedTab != LiveTvTab.GUIDE -> {
+                    // A tab still loading has nothing to focus yet: its content takes it as it shows.
+                    if (tabLoading) return@LaunchedEffect
+                    contentFocus.requestFocus()
+                }
                 current.favoritesEmpty != null -> showAllFocus.requestFocus()
                 else -> stores.guide.focusContent()
             }

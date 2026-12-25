@@ -116,7 +116,7 @@ internal object WebSocketWire {
 
     /**
      * The WebSocket over an upgraded [socket]; the socket closes when the session ends. A connection the other end
-     * resets or drops ends the session: Ktor's reader closes `incoming` with the I/O error, where the link reads the
+     * resets or drops ends the session (the receiver's end asks every 5 s and gives up 15 s later): Ktor's reader closes `incoming` with the I/O error, where the link reads the
      * end, then rethrows it from its coroutine, whose failure ends here rather than at [scope]'s handler, which takes
      * any other.
      */
@@ -128,8 +128,9 @@ internal object WebSocketWire {
         val connectionEnd = CoroutineExceptionHandler { context, e ->
             if (e is IOException) Log.d(TAG, e) { "A WebSocket's connection ended" } else (parent ?: throw e).handleException(context, e)
         }
-        val raw = RawWebSocket(input, output, masking = masking, coroutineContext = scope.coroutineContext + job + connectionEnd)
-        val session = DefaultWebSocketSession(raw, PINGER_DISABLED, CLOSE_TIMEOUT_MS)
+        val raw = RawWebSocket(input, output, maxFrameSize = MAX_HANDSHAKE_FRAME, masking = masking, coroutineContext = scope.coroutineContext + job + connectionEnd)
+        // The receiver asks whether a silent sender is still there; a sender hears the state every second.
+        val session = DefaultWebSocketSession(raw, if (masking) PINGER_DISABLED else PING_INTERVAL_MS, if (masking) CLOSE_TIMEOUT_MS else PONG_TIMEOUT_MS)
         session.start()
         session.coroutineContext[Job]?.invokeOnCompletion { job.cancel() }
         val outbox = Channel<Frame>(Channel.UNLIMITED)
@@ -144,6 +145,11 @@ internal object WebSocketWire {
      * (the session's own channel holds only a few).
      */
     class WebSocket(val session: DefaultWebSocketSession, private val outbox: SendChannel<Frame>) {
+        /** The other end proved who it is: its frames may be as large as a long queue of tracks. */
+        fun allowLargeFrames() {
+            session.maxFrameSize = MAX_FRAME
+        }
+
         fun send(frame: Frame): Boolean = outbox.trySend(frame).isSuccess
 
         /** Queues the closing handshake behind every frame already queued. */
@@ -168,4 +174,10 @@ internal object WebSocketWire {
     class UpgradeRefused(message: String) : Exception(message)
 
     private const val TAG = "WebSocketWire"
+
+    /** What a frame may hold before the other end proved who it is, and after. */
+    private const val MAX_HANDSHAKE_FRAME = 64L * 1024
+    private const val MAX_FRAME = 8L * 1024 * 1024
+    private const val PING_INTERVAL_MS = 5_000L
+    private const val PONG_TIMEOUT_MS = 15_000L
 }

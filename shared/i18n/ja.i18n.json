@@ -1619,7 +1619,6 @@
     "serverUnavailable": "ライブTVサーバーを利用できません。",
     "serverNotConnected": "ライブTVサーバーに接続されていません。",
     "noPrograms": "番組データがありません",
-    "liveStreamFailed": "ライブストリームに失敗しました",
     "unknownProgram": "不明な番組",
     "unknownHub": "不明",
     "channelNumber": "チャンネル ${number}",

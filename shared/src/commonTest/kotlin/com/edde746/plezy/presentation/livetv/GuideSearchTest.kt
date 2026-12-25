@@ -73,7 +73,7 @@ class GuideSearchTest {
     fun theSearchLoadsTheNextDayOnceFromEachServer() = runTest {
         val harness = open()
 
-        assertEquals(listOf<Pair<Instant?, Instant?>>(now - 1.hours to now + 24.hours), harness.requests)
+        assertEquals(listOf<Pair<Instant?, Instant?>>(now to now + 24.hours), harness.requests)
     }
 
     @Test

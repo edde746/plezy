@@ -1655,7 +1655,6 @@
     "serverUnavailable": "Server živé TV není dostupný.",
     "serverNotConnected": "Server živé TV není připojen.",
     "noPrograms": "Data o programu nejsou k dispozici",
-    "liveStreamFailed": "Živý přenos selhal",
     "unknownProgram": "Neznámý pořad",
     "unknownHub": "Neznámé",
     "channelNumber": "Kanál ${number}",

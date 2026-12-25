@@ -197,7 +197,7 @@ private struct CastSeekBar: View {
                     self.drag = nil
                 }
             }
-            .accessibilityLabel(T.shared.cast.title)
+            .accessibilityLabel(T.shared.videoControls.timelineSlider)
             .accessibilityValue(playing.position)
             .accessibilityIdentifier("cast.controls.seek")
             #endif
@@ -226,7 +226,7 @@ private struct CastVolume: View {
             Button { sender.setVolume(percent: Int32(max(0, volume - 10))) } label: {
                 Image(systemName: "speaker.minus.fill")
             }
-            .accessibilityLabel(T.shared.cast.controls.volume)
+            .accessibilityLabel(T.shared.hotkeys.actions.volumeDown)
             Text("\(volume)")
                 .font(.body.monospacedDigit())
                 .frame(minWidth: 60)
@@ -234,7 +234,7 @@ private struct CastVolume: View {
             Button { sender.setVolume(percent: Int32(min(100, volume + 10))) } label: {
                 Image(systemName: "speaker.plus.fill")
             }
-            .accessibilityLabel(T.shared.cast.controls.volume)
+            .accessibilityLabel(T.shared.hotkeys.actions.volumeUp)
         }
         .frame(maxWidth: .infinity)
         .focusSection()

@@ -44,7 +44,7 @@ class FakeLiveTv(
 
     override suspend fun isAvailable(): Boolean = record("isAvailable") { available() }
     override suspend fun fetchChannels(lineup: String?): List<LiveTvChannel> = record("fetchChannels($lineup)") { channels(lineup) }
-    override suspend fun fetchSchedule(from: Instant?, to: Instant?): List<LiveTvProgram> = record("fetchSchedule") { schedule(from, to) }
+    override suspend fun fetchSchedule(from: Instant?, to: Instant?, channelKey: String?): List<LiveTvProgram> = record("fetchSchedule${channelKey?.let { "($it)" }.orEmpty()}") { schedule(from, to) }
     override suspend fun startPlayback(channelKey: String, dvrKey: String?, quality: TranscodeQualityPreset): LiveTvPlaybackSession? =
         record("startPlayback($channelKey,$dvrKey)") { start(channelKey, dvrKey, quality) }
     override suspend fun buildFavoriteChannelSource(lineup: String?): String = record("buildFavoriteChannelSource($lineup)") { favoriteSource(lineup) }
