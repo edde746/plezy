@@ -65,10 +65,10 @@ data class AddMediaBrowserUiState(
  * Adds a Jellyfin or Emby user: probes the URLs typed (every candidate a host expands to, raced; the reachable one
  * with the lowest latency active; an address that answered on plain HTTP only goes into the field for the user to
  * confirm by probing again), signs in by password or Quick Connect, then stores the connection for the target
- * profile, else the active one, else (first run) a new local profile named after the user. On TV a server with Quick
- * Connect starts it right after the probe, unless its address is plain HTTP by a guess alone. Signing in again
- * ([Route.AddMediaBrowser.url]): the expired server's address and user are filled in and probed at once, without a LAN
- * search, so only the password is left.
+ * profile, else the one active as the screen opened, else (first run) a new local profile named after the user. On TV
+ * a server with Quick Connect starts it right after the probe, unless its address is plain HTTP by a guess alone.
+ * Signing in again ([Route.AddMediaBrowser.url]): the expired server's address and user are filled in and probed at
+ * once, without a LAN search, so only the password is left.
  */
 class AddMediaBrowserStore(
     private val route: Route.AddMediaBrowser,
@@ -82,6 +82,7 @@ class AddMediaBrowserStore(
 ) {
     private val scope = parentScope.childScope()
     private val dialect = route.dialect
+    private val targetId = route.profileId ?: profiles.active.value?.id
     private val mutableState = MutableStateFlow(
         AddMediaBrowserUiState(
             if (route.url != null) T.connections.signInAgain else T.addServer.addMediaBrowserTitle(dialect.productName),
@@ -244,7 +245,11 @@ class AddMediaBrowserStore(
 
     /** Stores [connection] for the profile it belongs to; the flow closes once it's bound. */
     private suspend fun persist(connection: JellyfinConnection) {
-        val target: Profile? = route.profileId?.let { id -> profiles.profiles.value.firstOrNull { it.id == id } }
+        val target: Profile? = targetId?.let { id -> profiles.profiles.value.firstOrNull { it.id == id } }
+        if (targetId != null && target == null) {
+            mutableState.value = mutableState.value.copy(error = T.messages.noProfilesAvailable)
+            return
+        }
         var result = profiles.addMediaBrowserConnection(connection, target)
         if (result == MediaBrowserAddResult.PickProfile) {
             if (!host.pickProfile()) {

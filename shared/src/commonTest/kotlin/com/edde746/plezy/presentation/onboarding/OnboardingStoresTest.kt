@@ -11,6 +11,7 @@ import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.profiles.BootRoute
 import com.edde746.plezy.profiles.LocalProfile
+import com.edde746.plezy.profiles.local
 import com.edde746.plezy.profiles.MediaBrowserAddResult
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileHarness
@@ -442,6 +443,27 @@ class AddMediaBrowserStoreTest {
         assertEquals(listOf<Pair<Route, Boolean>>(Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null) to false), host.added)
         assertEquals("maestro", h.services.active.value?.displayName)
         assertIs<LocalProfile>(h.services.active.value)
+    }
+
+    @Test
+    fun `a sign in finished after another profile took over adds the server to the profile it began as`() = profileTest { h ->
+        h.server(quickConnect = false)
+        for (id in listOf("local-b", "local-a")) h.data.profiles.upsert(local(id))
+        h.identity.setActiveProfileId("local-a")
+        h.startAndSettle()
+        val store = h.store(FakeHost())
+        store.setUrls("http://192.168.1.10:8096")
+        store.findServer()
+        advanceTimeBy(5_000)
+
+        h.services.switchProfile(h.services.profiles.value.single { it.id == "local-b" }, h.pinPrompt)
+        store.setUsername("maestro")
+        store.signIn()
+        advanceTimeBy(5_000)
+
+        assertEquals("local-b", h.services.active.value?.id)
+        assertEquals(1, h.bindings.listForProfile("local-a").size)
+        assertTrue(h.bindings.listForProfile("local-b").isEmpty())
     }
 
     @Test

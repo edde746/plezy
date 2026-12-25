@@ -394,7 +394,7 @@ class AppSession(
         graph.http,
         graph.secrets,
         scope,
-        plexToken = { activePlexToken()?.token },
+        plexToken = { profileId -> profiles.profiles.value.firstOrNull { it.id == profileId }?.let { plexToken(it)?.token } },
         language = { plexLanguageCode(T.locale) },
         dispatcher = graph.requestDispatcher,
         deletes = graph.secretDeletes,
@@ -936,12 +936,16 @@ class AppSession(
     )
 
     /** The Seerr connect screen's store, kept while its route is on a stack; null for a route on no stack. */
-    fun seerrConnect(route: Route.SeerrConnect): SeerrConnectStore? =
-        navigator.retain(route, { SeerrConnectStore(seerr, scope) }, SeerrConnectStore::release)
+    fun seerrConnect(route: Route.SeerrConnect): SeerrConnectStore? {
+        val profileId = profiles.active.value?.id ?: return null
+        return navigator.retain(route, { SeerrConnectStore(seerr, profileId, scope) }, SeerrConnectStore::release)
+    }
 
     /** The Seerr settings screen's store, kept while its route is on a stack; null for a route on no stack. */
-    fun seerrSettings(route: Route.SeerrSettings): SeerrSettingsStore? =
-        navigator.retain(route, { SeerrSettingsStore(seerr, scope) }, SeerrSettingsStore::release)
+    fun seerrSettings(route: Route.SeerrSettings): SeerrSettingsStore? {
+        val profileId = profiles.active.value?.id ?: return null
+        return navigator.retain(route, { SeerrSettingsStore(seerr, profileId, scope) }, SeerrSettingsStore::release)
+    }
 
     /**
      * External players ([ExternalPlayerService]): plays hand off to the selected one while `use_external_player` is on;
@@ -1941,16 +1945,15 @@ class AppSession(
         seerr.close()
     }
 
-    /** The active profile's Plex identity and token ([resolveActivePlexToken]); null when it holds none it may use. */
-    private suspend fun activePlexToken(): ActivePlexToken? {
-        val active = profiles.active.value
-        val bindings = active?.let { servers.bindings.listForProfile(it.id) }.orEmpty()
-        val identity = resolveActivePlexIdentity(active, bindings, servers.connections.list()) ?: return null
-        return resolveActivePlexToken(identity, active, bindings)?.takeIf { it.token.isNotEmpty() }
+    /** [profile]'s Plex identity and token ([resolveActivePlexToken]); null when it holds none it may use. */
+    private suspend fun plexToken(profile: Profile?): ActivePlexToken? {
+        val bindings = profile?.let { servers.bindings.listForProfile(it.id) }.orEmpty()
+        val identity = resolveActivePlexIdentity(profile, bindings, servers.connections.list()) ?: return null
+        return resolveActivePlexToken(identity, profile, bindings)?.takeIf { it.token.isNotEmpty() }
     }
 
     private suspend fun plexDiscoverSession(): PlexDiscoverSession? {
-        val token = activePlexToken() ?: return null
+        val token = plexToken(profiles.active.value) ?: return null
         return PlexDiscoverSession(token.token, servers.identity.getOrCreateClientIdentifier()).takeIf { it.isUsable }
     }
 

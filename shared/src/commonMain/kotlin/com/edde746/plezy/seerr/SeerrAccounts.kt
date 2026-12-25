@@ -36,8 +36,8 @@ import kotlinx.coroutines.withContext
  *
  * @param http the app's client.
  * @param scope where the background work runs: the refresh after a bind, the saves of a client's changes.
- * @param plexToken the active profile's Plex token (its Home user's own, never another's), for Plex sign-in and
- *   re-auth; null when there is none right now.
+ * @param plexToken a profile's Plex token (its Home user's own, never another's), for its Plex sign-in and re-auth;
+ *   null when there is none right now.
  * @param language the app's interface language as Seerr's `language` parameter ([SeerrClient]).
  * @param dispatcher where the account and its clients run, one coroutine at a time.
  * @param onSessionChange called with a stored session's key before it is saved or cleared ([SeerrSessionStore]).
@@ -46,7 +46,7 @@ class SeerrAccounts(
     http: HttpClient,
     secrets: SecretStore,
     private val scope: CoroutineScope,
-    private val plexToken: suspend () -> String?,
+    private val plexToken: suspend (profileId: String) -> String?,
     private val language: () -> String,
     clock: Clock = Clock.System,
     dispatcher: CoroutineDispatcher,
@@ -96,9 +96,9 @@ class SeerrAccounts(
     @Volatile
     private var closed = false
 
-    /** The token "Sign in with Plex" uses, the one a Plex re-auth would; null when there is none (or it failed). */
-    suspend fun resolvePlexToken(): String? = try {
-        plexToken()
+    /** The token [profileId]'s "Sign in with Plex" uses, the one a Plex re-auth would; null when there is none (or it failed). */
+    suspend fun resolvePlexToken(profileId: String): String? = try {
+        plexToken(profileId)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -155,17 +155,15 @@ class SeerrAccounts(
     }
 
     /**
-     * Keeps and binds a session the connect flow signed in, as the active profile's (its [SeerrSession.instanceLabel]
-     * and [SeerrSession.product] filled from the probe's settings). The old client is retired first, so its late
-     * changes can't be saved after this one.
+     * Keeps and binds a session [profileId]'s connect flow signed in (its [SeerrSession.instanceLabel] and
+     * [SeerrSession.product] filled from the probe's settings); nothing once another profile is active. The old client
+     * is retired first, so its late changes can't be saved after this one.
      *
-     * @throws IllegalStateException when no profile is active.
      * @throws Exception the secret store's failure to keep the session; nothing is bound then.
      */
-    suspend fun adoptSession(session: SeerrSession) {
+    suspend fun adoptSession(profileId: String, session: SeerrSession) {
         withContext(serial) {
-            if (closed) return@withContext
-            val profileId = checkNotNull(activeProfileId) { "No active profile to keep a Seerr session for" }
+            if (closed || profileId != activeProfileId) return@withContext
             val generation = ++binding
             rebind(profileId, generation, null)
             store.save(profileId, session)
@@ -174,14 +172,13 @@ class SeerrAccounts(
     }
 
     /**
-     * Forgets the active profile's session: unbinds it, clears it from the secret store, then signs out at the
-     * instance (best effort). It goes on to the end when the caller is cancelled: the screen that asks closes once the
-     * session is unbound.
+     * Forgets [profileId]'s session, nothing once another profile is active: unbinds it, clears it from the secret
+     * store, then signs out at the instance (best effort). It goes on to the end when the caller is cancelled: the
+     * screen that asks closes once the session is unbound.
      */
-    suspend fun disconnect() {
+    suspend fun disconnect(profileId: String) {
         withContext(serial + NonCancellable) {
-            if (closed) return@withContext
-            val profileId = activeProfileId ?: return@withContext
+            if (closed || profileId != activeProfileId) return@withContext
             val session = sessionState.value
             val generation = ++binding
             rebind(profileId, generation, null)
@@ -224,7 +221,7 @@ class SeerrAccounts(
         session,
         auth,
         serial,
-        plexToken = plexToken,
+        plexToken = { plexToken(profileId) },
         language = language,
         onSessionUpdated = { next -> sessionUpdated(profileId, generation, next) },
         onSessionInvalidated = { sessionInvalidated(profileId, generation) },
