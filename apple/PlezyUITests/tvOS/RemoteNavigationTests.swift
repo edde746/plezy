@@ -37,6 +37,35 @@ final class RemoteNavigationTests: PlezyUITestCase {
         shot("library row")
     }
 
+    /// Menu on a card shelves down Home brings focus back to Home's first card, shown at the top; Menu from there opens
+    /// the sidebar on Home, as Menu at the top does.
+    func testMenuFromALowerShelfGoesToTheFirstCardThenTheSidebar() {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 90, "Home")
+        let focusedCard = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH 'card.'")).firstMatch
+        if !waitUntil(60, { focusedCard.exists }) { return fail("no card of Home takes focus") }
+        settle()
+        guard let first = try? focusedCard.snapshot() else { return fail("Home's first card lost focus") }
+        // At a viewer's pace: each press once the last move has settled.
+        for _ in 0..<3 {
+            pressAndSettle(.down)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        let onFirst = { (try? focusedCard.snapshot()).map { $0.identifier == first.identifier && abs($0.frame.minY - first.frame.minY) < 2 } ?? false }
+        if !focusedCard.exists || onFirst() { return fail("three presses down leave focus on \(focusedId), not a card of a lower shelf") }
+        shot("home lower shelf")
+        XCUIRemote.shared.press(.menu)
+        _ = waitUntil(5, onFirst)
+        shot("home menu from a lower shelf")
+        if !onFirst() {
+            return fail("Menu from a lower shelf leaves focus on \(focusedId) at \(String(describing: (try? focusedElement.snapshot())?.frame)), not the first card at \(first.frame)")
+        }
+        settle()
+        XCUIRemote.shared.press(.menu)
+        expectFocus("nav.home", "Menu from the first card opens the sidebar, on Home")
+        if app.state != .runningForeground { fail("Menu from the first card left the app") }
+    }
+
     /// Lets the first focus land before the next press: a press while the screen still appears goes nowhere.
     private func settle() {
         Thread.sleep(forTimeInterval: 3)
