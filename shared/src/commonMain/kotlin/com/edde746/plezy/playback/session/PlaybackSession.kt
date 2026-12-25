@@ -384,7 +384,8 @@ class PlaybackSession(
 
     private suspend fun resolve(target: Target, offline: Boolean, downloadOutranksQuality: Boolean): PlaybackContext {
         val client = env.resolver.playbackClient(target.item.serverId?.let(::ServerId), offline)
-        return resolveSource(env, ids, target, client, offline, downloadOutranksQuality, audioPreference?.toPreference(), subtitlePreference?.toPreference())
+        val transcoded = current?.let { it.result.isTranscoding && it.target.quality.isOriginal && it.item.globalKey == target.item.globalKey } == true
+        return resolveSource(env, ids, target, client, offline, downloadOutranksQuality, audioPreference?.toPreference(), subtitlePreference?.toPreference(), transcoded)
     }
 
     // Opening
@@ -2437,6 +2438,11 @@ class PlaybackSession(
             return Prepared.Ready(target, startup, context)
         }
 
+        /**
+         * The source of [target]. Its server audio track goes along where the server encodes the audio: a quality below
+         * Original, a forced transcode, or the item [transcoded] at Original already, its file one the device can't play.
+         * A direct play picks its track in the engine.
+         */
         private suspend fun resolveSource(
             env: PlaybackEnvironment,
             ids: SessionIds,
@@ -2446,6 +2452,7 @@ class PlaybackSession(
             downloadOutranksQuality: Boolean,
             audio: AudioTrackPreference?,
             subtitle: SubtitlePreference?,
+            transcoded: Boolean = false,
         ): PlaybackContext {
             val options = PlaybackInitializationOptions(
                 metadata = target.item,
@@ -2453,7 +2460,7 @@ class PlaybackSession(
                 selectedMediaSourceId = target.mediaSourceId,
                 preferredVersionSignature = target.versionSignature,
                 qualityPreset = target.quality,
-                selectedAudioStreamId = target.audioStreamId.takeIf { !target.quality.isOriginal },
+                selectedAudioStreamId = target.audioStreamId.takeIf { !target.quality.isOriginal || target.forceTranscode || transcoded },
                 preferredAudioTrack = audio,
                 preferredSubtitleTrack = subtitle,
                 sessionIdentifier = ids.playback,

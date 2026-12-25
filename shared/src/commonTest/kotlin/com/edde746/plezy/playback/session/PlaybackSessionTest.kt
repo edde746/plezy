@@ -2493,6 +2493,19 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `an audio pick on a file the server transcodes at Original goes to the transcoder`() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            backend.initialize = { SessionBackend.streamOf(it).copy(isTranscoding = true) }
+            play(movie(backend = BackendKind.JELLYFIN))
+            open(600.0)
+            session.selectSourceTrack(TrackKind.AUDIO, 42)
+            idle()
+            assertEquals(TranscodeQualityPreset.ORIGINAL, backend.initializations.last().qualityPreset)
+            assertEquals(42, backend.initializations.last().selectedAudioStreamId)
+        }
+    }
+
+    @Test
     fun anOpenThatFailedReportsNothingUntilItsRetryShowsAFrame() = runTest {
         with(rig()) {
             play(movie())
