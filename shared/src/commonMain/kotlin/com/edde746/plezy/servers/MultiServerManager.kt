@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,8 +28,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.ComparableTimeMark
@@ -36,6 +39,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -104,6 +108,9 @@ class MultiServerManager(
 
     // The one optimize or reconnect task running per server.
     private val activeTasks = HashMap<ServerId, Job>()
+
+    /** The binds' connects in flight. One dropped here (its server removed, its account refused) brings no server online. */
+    private val connects = HashMap<ServerId, BindConnect>()
 
     private var profileRefreshEpoch = 0
     private val profileRefreshGenerations = HashMap<String, Int>()
@@ -294,6 +301,7 @@ class MultiServerManager(
         for (server in account.servers) {
             val id = server.serverId
             if (isRegisteredForOtherProfile(id, profileId)) forgetServer(id)?.let { closeLater(it) }
+            connects.remove(id)
             if (id !in plexServers) plexServers[id] = server
             serverStatus[id] = false
             refused[id] = HealthStatus.AUTH_ERROR
@@ -306,12 +314,12 @@ class MultiServerManager(
     /**
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
      * profile's Home user, or the account itself). A Plex client that is online or refused moves to the new
-     * token and scope in place; any other server gets a new client on the first of its endpoints to answer, however
-     * slowly, and fails once its race found none. One status snapshot
-     * follows. A bind superseded by a newer one for the same account, or by a disconnect, commits nothing and returns
-     * empty.
+     * token and scope in place; any other server gets a new client on the first of its endpoints to answer. A connect
+     * still running after [PER_SERVER_CONNECT] no longer holds the bind up: its server counts as offline and comes
+     * online by itself once it answers. One status snapshot follows the bind, another each such connect. A bind
+     * superseded by a newer one for the same account, or by a disconnect, commits nothing and returns empty.
      *
-     * @return the servers that ended up bound.
+     * @return the servers bound by then.
      */
     suspend fun refreshTokensForProfile(
         account: PlexAccountServers,
@@ -328,8 +336,14 @@ class MultiServerManager(
             return emptySet()
         }
         val bound = LinkedHashSet<ServerId>()
-        coroutineScope {
-            for (server in account.servers) launch { bindPlexServer(server, account, user, profileId, isStale, bound) }
+        try {
+            coroutineScope {
+                for (server in account.servers) launch { bindPlexServer(server, account, user, profileId, isStale, bound) }
+            }
+        } catch (e: CancellationException) {
+            // Left behind, it would hold the retries of every offline server off.
+            if (!isStale()) profileRefreshGenerations.remove(accountId)
+            throw e
         }
         if (isStale()) return emptySet()
         emitStatus()
@@ -355,11 +369,13 @@ class MultiServerManager(
             try {
                 val applied = existing.applyProfileUpdate(server.accessToken, profileScope)
                 if (!applied || isStale() || clients[serverId] !== existing) return
-                registerPlexServer(serverId, server, account, user, profileScope)
+                val relisted = plexServers[serverId] != server
+                val entry = registerPlexServer(serverId, server, account, user, profileScope)
                 refused.remove(serverId)
                 stopReChecks(serverId)
                 serverStatus[serverId] = true
                 bound += serverId
+                if (relisted) followNewEntry(entry, existing)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -372,10 +388,62 @@ class MultiServerManager(
             return
         }
 
-        registerForProfile(serverId, server, account, user, profileScope)
+        val entry = registerForProfile(serverId, server, account, user, profileScope)
+        // The same server asked for again (plex.tv's list came with nothing new) waits for the connect that runs.
+        val running = connects[serverId]?.takeIf { it.entry === entry && isRegisteredAs(entry, it.clientIdentifier, it.profileScope) }
+        val connect = running ?: startConnect(entry, account.clientIdentifier, profileScope)
+        val finished = try {
+            withTimeoutOrNull(PER_SERVER_CONNECT - connect.since.elapsedNow()) { connect.job.join() } != null
+        } catch (e: CancellationException) {
+            if (running == null) connect.job.cancel()
+            throw e
+        }
+        if (finished) {
+            if (isServerOnline(serverId)) bound += serverId
+        } else if (running == null) {
+            connectLate(connect)
+        }
+    }
+
+    /** A bind's connect of [entry], in flight. */
+    private class BindConnect(
+        val entry: PlexServerEntry,
+        val clientIdentifier: String,
+        val profileScope: PlexProfileScopeId,
+        val since: TimeMark,
+        val job: Job,
+    )
+
+    private fun startConnect(entry: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId): BindConnect {
+        val serverId = entry.serverId
+        val connect = BindConnect(entry, clientIdentifier, profileScope, timeSource.markNow(), work.launch(start = CoroutineStart.LAZY) { connectPlexServer(entry, clientIdentifier, profileScope) })
+        connects[serverId] = connect
+        connect.job.start()
+        connect.job.invokeOnCompletion { if (connects[serverId] === connect) connects.remove(serverId) }
+        return connect
+    }
+
+    /**
+     * Waits until one of [serverIds] whose connect outlasted its bind is online, or none of them connects any more: a
+     * profile with no server yet has nothing to go on with.
+     */
+    suspend fun awaitFirstConnect(serverIds: Set<ServerId>) {
+        val pending = connects.values.filterTo(mutableListOf()) { it.entry.serverId in serverIds }
+        while (pending.isNotEmpty() && serverIds.none(::isServerOnline)) {
+            pending.remove(select<BindConnect> { for (connect in pending) connect.job.onJoin { connect } })
+        }
+    }
+
+    /** Gives [server], registered under [clientIdentifier] and [profileScope], a new client and brings it online, if it answers. */
+    private suspend fun connectPlexServer(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId) {
+        val serverId = server.serverId
+        val existing = clients[serverId]
+        val job = currentCoroutineContext().job
+        fun stands() = connects[serverId]?.job === job && isRegisteredAs(server, clientIdentifier, profileScope)
         try {
-            val client = createClientForServer(server, account.clientIdentifier, profileScope)
-            if (isStale() || plexServers[serverId] !== server) {
+            val client = withTimeoutOrNull(RECONNECT_TIMEOUT) { createClientForServer(server, clientIdentifier, profileScope) }
+                ?: throw IllegalStateException("${server.name} didn't answer within $RECONNECT_TIMEOUT")
+            if (!stands()) {
                 closeLater(client)
                 return
             }
@@ -383,12 +451,11 @@ class MultiServerManager(
             setClient(serverId, client)
             serverStatus[serverId] = true
             refused.remove(serverId)
-            bound += serverId
             syncRelayEscape(serverId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (isStale() || plexServers[serverId] !== server) return
+            if (!stands() || clients[serverId] !== existing) return
             Log.e(TAG, e) { "Failed to connect ${server.name}" }
             serverStatus[serverId] = false
             markRefusal(serverId, e)
@@ -396,14 +463,51 @@ class MultiServerManager(
     }
 
     /**
+     * Lets [connect], which outlasted its bind, go on as its server's one task: retries leave the server to it. Its end
+     * is published.
+     */
+    private fun connectLate(connect: BindConnect) {
+        val serverId = connect.entry.serverId
+        if (!isRegisteredAs(connect.entry, connect.clientIdentifier, connect.profileScope)) return
+        Log.i(TAG) { "${connect.entry.name} is still connecting: going on without it" }
+        serverStatus[serverId] = false
+        runServerTask(serverId) { connect.job.join() }
+        work.launch {
+            connect.job.join()
+            if (isRegisteredAs(connect.entry, connect.clientIdentifier, connect.profileScope)) emitStatus()
+        }
+    }
+
+    /** Whether [server] is still registered under the device id and the profile scope a connect of it was started with. */
+    private fun isRegisteredAs(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId): Boolean {
+        val serverId = server.serverId
+        return plexServers[serverId] === server &&
+            clientIdByServer[serverId] == clientIdentifier &&
+            plexScopeByServer[serverId] == profileScope
+    }
+
+    /**
      * Registers [server] for the profile of [scope] before a client of its own answers. A client another profile left
      * here still carries that profile's token: it is dropped rather than kept as the fallback while this profile
      * connects, or a health probe could publish it as this profile's.
      */
-    private fun registerForProfile(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId) {
+    private fun registerForProfile(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId): PlexServerEntry {
         val existing = clients[serverId]
         if (existing is PlexServerClient && existing.cacheServerId != scope.value) forgetServer(serverId)?.let { closeLater(it) }
-        registerPlexServer(serverId, server, account, user, scope)
+        return registerPlexServer(serverId, server, account, user, scope)
+    }
+
+    /**
+     * [server]'s new entry took the place of the one [client] connected with, whose endpoint races end as they notice:
+     * the client fails over along the new entry's endpoints, and they are raced once the server's running task is over.
+     */
+    private fun followNewEntry(server: PlexServerEntry, client: PlexServerClient) {
+        val serverId = server.serverId
+        work.launch {
+            client.updateEndpointPreferences(server.prioritizedEndpointUrls(client.baseUrl), switchToFirst = false)
+            activeTasks[serverId]?.join()
+            if (isCurrentPlex(server, client)) runServerTask(serverId) { reoptimizeServer(serverId, server, "server list") }
+        }
     }
 
     // The re-checks are the client's: a new one starts its own.
@@ -413,12 +517,18 @@ class MultiServerManager(
     }
 
     // The single writer of a Plex server's registrations.
-    private fun registerPlexServer(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId) {
+    /**
+     * Returns the entry [serverId] is registered with: [server], or the one it has when they are equal, which the races
+     * and connects under way were started with and go on by.
+     */
+    private fun registerPlexServer(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId): PlexServerEntry {
         clientIdByServer[serverId] = account.clientIdentifier
         plexAccountByServer[serverId] = PlexAccountRef(account.accountId, user)
-        plexServers[serverId] = server
+        val entry = plexServers[serverId]?.takeIf { it == server } ?: server
+        plexServers[serverId] = entry
         plexScopeByServer[serverId] = scope
         (clients[serverId] as? PlexServerClient)?.bindPlexTvUser(user)
+        return entry
     }
 
     /**
@@ -975,10 +1085,7 @@ class MultiServerManager(
                 }
             } else {
                 val client = createClientForServer(server, clientIdentifier, profileScope)
-                if (plexServers[serverId] !== server ||
-                    clientIdByServer[serverId] != clientIdentifier ||
-                    plexScopeByServer[serverId] != profileScope
-                ) {
+                if (!isRegisteredAs(server, clientIdentifier, profileScope)) {
                     closeLater(client)
                     Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
                     return
@@ -1099,10 +1206,10 @@ class MultiServerManager(
     }
 
     /**
-     * Reconnects the offline Plex servers 2, 4, 8, 15 and 30 s after each attempt ends, then stops; a new call restarts
-     * the schedule. A server that sleeps to save power can be woken by a bind's probes yet answer only after they gave
-     * up, and nothing else retries it: a server whose connect failed has no client to report endpoint exhaustion, and a
-     * stable network reports no change.
+     * Reconnects the offline Plex servers 2, 4, 8, 15 and 30 s after each attempt ends, then every one to two minutes
+     * while one is re-checked ([setReCheckedServers]); a new call restarts the schedule. A server that sleeps to save
+     * power can be woken by a bind's probes yet answer only after they gave up, and nothing else retries it: a server
+     * whose connect failed has no client to report endpoint exhaustion, and a stable network reports no change.
      *
      * Every probe may wake such a server again, so only a profile bind pass and the app coming back start the schedule,
      * never [refreshTokensForProfile]: a failed reconnect fetches the server list again through it, which would renew
@@ -1113,9 +1220,10 @@ class MultiServerManager(
     fun retryOfflinePlexServers() {
         offlineRetries?.cancel()
         offlineRetries = work.launch {
-            for (wait in OFFLINE_RETRY_DELAYS) {
-                if (offlineRetryTargets().isEmpty()) return@launch
-                delay(wait)
+            var attempt = 0
+            while (offlineRetryTargets().isNotEmpty()) {
+                delay(OFFLINE_RETRY_DELAYS.getOrNull(attempt) ?: reCheckBackoff(attempt))
+                attempt++
                 if (profileRefreshGenerations.isNotEmpty()) continue
                 val targets = offlineRetryTargets()
                 Log.d(TAG) { "Retrying ${targets.size} offline Plex servers" }
@@ -1232,6 +1340,7 @@ class MultiServerManager(
     private fun forgetServer(serverId: ServerId): MediaBackend? {
         stopReChecks(serverId)
         stopRelayEscape(serverId)
+        connects.remove(serverId)
         val client = clients.remove(serverId)
         activeMediaBrowser.remove(serverId)
         plexServers.remove(serverId)
@@ -1262,6 +1371,7 @@ class MultiServerManager(
         offlineRetries = null
         activeHealthCheck = null
         activeReconnect = null
+        connects.clear()
         val detached = LinkedHashSet<MediaBackend>().apply {
             addAll(clients.values)
             addAll(mediaBrowserByScope.values)
@@ -1318,6 +1428,8 @@ class MultiServerManager(
         val RESUME_PROBE_COOLDOWN_MOBILE: Duration = 10.seconds
         val RESUME_PROBE_COOLDOWN_DESKTOP: Duration = 2.minutes
 
+        /** How long a bind waits for one server's connect. */
+        private val PER_SERVER_CONNECT = 6500.milliseconds
         private val RELAY_ESCAPE_BASE_DELAY = 30.seconds
         private val RELAY_ESCAPE_MAX_DELAY = 2.minutes
         private val EXHAUSTION_DEBOUNCE = 5.seconds

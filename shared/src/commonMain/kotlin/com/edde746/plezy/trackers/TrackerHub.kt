@@ -129,7 +129,11 @@ class TrackerHub internal constructor(
     }
 
     /** Each profile's marks, for work that outlives a profile switch: they reach that profile's coordinator only. */
-    val profileWatchMarks: ProfileTrackerWatchMarks = ProfileTrackerWatchMarks { profileId -> coordinator(profileId).watchMarks }
+    val profileWatchMarks: ProfileTrackerWatchMarks = object : ProfileTrackerWatchMarks {
+        override fun forProfile(profileId: String): TrackerWatchMarks = coordinator(profileId).watchMarks
+
+        override fun forServerChanges(profileId: String): TrackerWatchMarks = coordinator(profileId).serverChanges
+    }
 
     /**
      * The player's playback observer for the app's whole life: each video goes to the coordinator of the profile
@@ -166,13 +170,16 @@ class TrackerHub internal constructor(
     fun onNetworkRestored() = activeCoordinator()?.replayQueuedWrites()
 
     /**
-     * The app is shutting down: the open playback's stop goes out (waited for up to [SHUTDOWN_STOP_TIMEOUT]), then
-     * every coordinator's work still running is cancelled.
+     * The app is shutting down: the open playback's stop goes out (waited for up to [SHUTDOWN_STOP_TIMEOUT]; a watch
+     * still on its way then is queued for the next launch), then every coordinator's work still running is cancelled.
      */
     suspend fun shutdown() {
         val running = coordinators.values.toList()
         val stopped = withTimeoutOrNull(SHUTDOWN_STOP_TIMEOUT) { running.forEach { it.stopPlayback() } }
-        if (stopped == null) Log.w(TAG) { "tracker playback stop didn't complete within $SHUTDOWN_STOP_TIMEOUT" }
+        if (stopped == null) {
+            Log.w(TAG) { "tracker playback stop didn't complete within $SHUTDOWN_STOP_TIMEOUT" }
+            running.forEach { it.keepUnsent() }
+        }
         running.forEach { it.close() }
     }
 

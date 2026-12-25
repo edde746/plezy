@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.onboarding
 import com.edde746.plezy.backend.MediaServerAuthException
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.jellyfin.DiscoveredJellyfinServer
 import com.edde746.plezy.jellyfin.JellyfinConnection
@@ -62,10 +63,12 @@ data class AddMediaBrowserUiState(
 
 /**
  * Adds a Jellyfin or Emby user: probes the URLs typed (every candidate a host expands to, raced; the reachable one
- * with the lowest latency active), signs in by password or Quick Connect, then stores the connection for the target
+ * with the lowest latency active; an address that answered on plain HTTP only goes into the field for the user to
+ * confirm by probing again), signs in by password or Quick Connect, then stores the connection for the target
  * profile, else the active one, else (first run) a new local profile named after the user. On TV a server with Quick
- * Connect starts it right after the probe. Signing in again ([Route.AddMediaBrowser.url]): the expired server's address
- * and user are filled in and probed at once, without a LAN search, so only the password is left.
+ * Connect starts it right after the probe, unless its address is plain HTTP by a guess alone. Signing in again
+ * ([Route.AddMediaBrowser.url]): the expired server's address and user are filled in and probed at once, without a LAN
+ * search, so only the password is left.
  */
 class AddMediaBrowserStore(
     private val route: Route.AddMediaBrowser,
@@ -142,20 +145,27 @@ class AddMediaBrowserStore(
             (e as? MediaServerUrlException)?.display ?: T.addServer.couldNotReachServer(localizedErrorReason(e))
         }) {
             val auth = profiles.jellyfinAuth(dialect)
-            val raced = auth.raceUserInput(input)
+            val raced = try {
+                auth.raceUserInput(input)
+            } catch (e: MediaServerUrlException) {
+                plaintextAddressIn(e)?.let { mutableState.value = mutableState.value.copy(urls = JellyfinEndpointDiscovery.withGuessed(it, entered, dialect)) }
+                throw e
+            }
             val serverDialect = raced.serverInfo.dialect ?: dialect
             val quick = dialect.supportsQuickConnect && serverDialect.supportsQuickConnect && auth.isQuickConnectEnabled(raced.activeBaseUrl)
             endpoint = raced
             val now = mutableState.value
             val toPassword = route.url != null && now.username.isNotEmpty()
+            // A guessed plain HTTP address shows before anything secret goes to it: the user starts Quick Connect.
+            val quickNow = quick && host.tv && !JellyfinEndpointDiscovery.isGuessedPlaintext(raced.activeBaseUrl, input.explicitBaseUrls)
             mutableState.value = now.copy(
                 urls = raced.baseUrls.joinToString("\n"),
                 server = FoundServer(raced.serverInfo.serverName, "${dialect.productName} ${raced.serverInfo.version}"),
                 quickConnectAvailable = quick,
-                focusUsername = if ((quick && host.tv) || toPassword) now.focusUsername else now.focusUsername + 1,
-                focusPassword = if (toPassword && !(quick && host.tv)) now.focusPassword + 1 else now.focusPassword,
+                focusUsername = if (quickNow || toPassword) now.focusUsername else now.focusUsername + 1,
+                focusPassword = if (toPassword && !quickNow) now.focusPassword + 1 else now.focusPassword,
             )
-            if (quick && host.tv) startQuickConnectNow()
+            if (quickNow) startQuickConnectNow()
         }
     }
 

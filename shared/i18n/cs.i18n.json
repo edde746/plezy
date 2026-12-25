@@ -1406,7 +1406,10 @@
     "resetData": "Resetovat data aplikace",
     "resetConfirmTitle": "Resetovat data aplikace?",
     "resetExplanation": "Reset odstraní vaše přihlášené servery a profily, nastavení a stažený obsah včetně souborů. Soubory ve složce stahování, kterou jste zvolili sami, zůstanou zachovány. Poté se budete muset znovu přihlásit.",
-    "resetFailed": "Data aplikace se nepodařilo resetovat."
+    "resetFailed": "Data aplikace se nepodařilo resetovat.",
+    "skipImport": "Začít bez starých dat",
+    "skipImportConfirmTitle": "Začít bez starých dat?",
+    "skipImportExplanation": "Servery, profily, nastavení a stahování z dřívější verze Plezy se nepodařilo převzít. Můžete začít načisto a znovu se přihlásit; později už aplikace převzetí nezkusí. Stará data zůstanou v tomto zařízení."
   },
   "navigation": {
     "libraries": "Knihovny",
@@ -1455,6 +1458,7 @@
     "removedFromWatchlist": "Odebráno ze seznamu k zhlédnutí",
     "watchlistUpdateFailed": "Seznam k zhlédnutí se nepodařilo aktualizovat",
     "alreadyOnList": "Už je na vašem seznamu",
+    "entryInUse": "Neodstraněno: záznam obsahuje průběh nebo hodnocení, které by se s ním smazaly.",
     "watchlistNoMatch": "Tuto položku se nepodařilo přiřadit k seznamu k zhlédnutí",
     "watchlistLookupFailed": "Seznamy k zhlédnutí se nepodařilo zkontrolovat. Zkontrolujte připojení a zkuste to znovu.",
     "notInLibrary": "Není ve vaší knihovně",
@@ -1493,6 +1497,7 @@
       "seasonsAvailable": "${available}/${total} sezón",
       "nextEpisodeIn": "Ep. ${episode} za ${duration}",
       "nextAiringIn": "Další za ${duration}",
+      "nextAiringOn": "Další ${date}",
       "episodesShort": {
         "other": "${n} ep."
       },
@@ -2436,6 +2441,7 @@
     "requestFailed": "Žádost se nezdařila: ${error}",
     "requestsLoadFailed": "Možnosti žádosti se nepodařilo načíst",
     "nothingToRequest": "Vše je již dostupné nebo vyžádané.",
+    "seriesUnknown": "Seerr nedokáže určit, o který seriál jde. Požádejte o něj na svém webu Seerr.",
     "statusAvailable": "Dostupné",
     "statusPartiallyAvailable": "Částečně dostupné",
     "statusRequested": "Vyžádáno",
@@ -2550,6 +2556,7 @@
     "quickConnectPollRejected": "Server odmítl dotazování Quick Connect",
     "serverTimedOut": "Server neodpověděl včas",
     "untrustedCertificate": "${url} má certifikát, kterému toto zařízení nedůvěřuje. Opravte certifikát, nebo na začátek adresy napište http://, abyste se připojili bez šifrování.",
+    "onlyUnencrypted": "Tento server odpovídá jen bez šifrování, na adrese ${url}. Zkuste to znovu a použijte tuto adresu.",
     "responseNotJson": "Odpověď serveru nebyla platný JSON",
     "responseMissingIdentity": "V odpovědi chybí ID nebo název serveru — je to server ${product}?",
     "probeFailed": "Server se nepodařilo kontaktovat: ${error}",

@@ -172,6 +172,7 @@ class PlexProfileUpdateTest {
                 when (request.url.encodedPath) {
                     "/" -> jsonResponse(identity)
                     "/media/providers" -> jsonResponse(emptyProviders)
+                    "/:/prefs" -> jsonResponse("{}", 403)
                     else -> {
                         pages += request.token
                         if (pages.size == 1) firstPage.await()
@@ -203,6 +204,7 @@ class PlexProfileUpdateTest {
                 when (request.url.encodedPath) {
                     "/" -> jsonResponse(identity)
                     "/media/providers" -> jsonResponse(emptyProviders)
+                    "/:/prefs" -> jsonResponse("{}", 403)
                     // The failover's own probe: by then the primary is down.
                     "/identity" -> if (onPrimary) throw ConnectTimeoutException("primary down") else jsonResponse(identity)
                     else -> {
@@ -288,8 +290,37 @@ class PlexProfileUpdateTest {
 
         assertTrue(client.applyProfileUpdate("candidate", scope("b")))
 
-        assertEquals(listOf<Pair<String, String?>>("/" to "candidate", "/media/providers" to "candidate"), seen)
+        assertEquals(listOf<Pair<String, String?>>("/" to "candidate", "/media/providers" to "candidate"), seen.take(2))
         assertEquals(listOf("1"), client.providers.libraries.map { it.id })
+        client.close()
+    }
+
+    @Test
+    fun `preferences refused to one user are read for the next and then kept`() = runTest {
+        var reads = 0
+        val client = testPlexClient(
+            { request ->
+                when (request.url.encodedPath) {
+                    "/" -> jsonResponse(identity)
+                    "/:/prefs" -> {
+                        reads++
+                        if (request.token == "owner") jsonResponse("""{"MediaContainer":{"Setting":[{"id":"LibraryVideoPlayedThreshold","value":80}]}}""") else jsonResponse("{}", 403)
+                    }
+                    else -> jsonResponse(emptyProviders)
+                }
+            },
+            scope = this,
+        )
+        client.fetchServerPrefs()
+        assertFalse(client.hasServerPrefs)
+
+        assertTrue(client.applyProfileUpdate("owner", scope("owner")))
+        runCurrent()
+        assertTrue(client.hasServerPrefs)
+
+        assertTrue(client.applyProfileUpdate("guest", scope("guest")))
+        runCurrent()
+        assertEquals(2, reads)
         client.close()
     }
 

@@ -359,6 +359,55 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
+    fun anOfflinePositionOlderThanAPlayElsewhereIsDroppedACompletedWatchIsNot() = runTest {
+        for (backend in listOf(BackendKind.PLEX, BackendKind.JELLYFIN, BackendKind.EMBY)) {
+            val svc = service()
+            svc.setActiveProfileId("p1")
+            val id = "srv-${backend.id}"
+            val client = RecordingBackend(id, backend)
+            clients.register(client)
+            svc.queueProgressUpdate(ServerId(id), "older", viewOffsetMs = 500_000, durationMs = 1_000_000)
+            svc.queueProgressUpdate(ServerId(id), "newer", viewOffsetMs = 500_000, durationMs = 1_000_000)
+            svc.queueProgressUpdate(ServerId(id), "done", viewOffsetMs = 990_000, durationMs = 1_000_000)
+            val recorded = queue.latest("$id:older")!!.updatedAt / 1000
+            client.items = { item ->
+                val lastViewedAt = if (item == "newer") recorded - 60 else recorded + 60
+                MediaItem(id = item, backend = backend, kind = MediaKind.MOVIE, serverId = id, lastViewedAt = lastViewedAt)
+            }
+
+            svc.syncPendingItems()
+
+            val written = client.stopped.map { it.itemId } + client.playStates.map { it.itemId }
+            assertEquals(setOf("newer", "done"), written.toSet(), backend.id)
+            assertNull(queue.latest("$id:older"), backend.id)
+        }
+    }
+
+    /** The cached item can be older than a play on another device. */
+    @Test
+    fun anOfflinePositionWaitsWhileItsItemCannotBeReadFromTheServer() = runTest {
+        for (backend in listOf(BackendKind.PLEX, BackendKind.JELLYFIN, BackendKind.EMBY)) {
+            for (status in listOf(null, 503, 404)) {
+                val svc = service()
+                svc.setActiveProfileId("p1")
+                val id = "srv-${backend.id}-$status"
+                val client = RecordingBackend(id, backend)
+                clients.register(client)
+                client.serverItems = {
+                    if (status == 404) null else throw MediaServerHttpException(if (status == null) MediaServerHttpErrorType.CONNECTION_TIMEOUT else MediaServerHttpErrorType.UNKNOWN, "no answer", statusCode = status)
+                }
+                svc.queueProgressUpdate(ServerId(id), "42", viewOffsetMs = 500_000, durationMs = 1_000_000)
+
+                svc.syncPendingItems()
+
+                assertEquals(emptyList(), client.started + client.stopped, id)
+                assertEquals(emptyList(), client.playStates, id)
+                assertTrue(queue.latest("$id:42") != null, id)
+            }
+        }
+    }
+
+    @Test
     fun aMediaBrowserReplayWhoseWriteFailsStaysQueuedWithAnAttempt() = runTest {
         val svc = service()
         svc.setActiveProfileId("p1")
@@ -433,7 +482,13 @@ class OfflineWatchSyncServiceTest {
     fun aReplayInFlightAcrossAProfileSwitchNeverMarksTheNewProfilesTrackers() = runTest {
         // Each profile's trackers record what reaches them.
         val marked = mutableListOf<String>()
-        val svc = service(trackers = { profileId -> TrackerWatchMarks { item, _, watched -> marked += "$profileId ${item.id} $watched" } })
+        val svc = service(
+            trackers = object : ProfileTrackerWatchMarks {
+                override fun forProfile(profileId: String) = TrackerWatchMarks { item, _, watched -> marked += "$profileId ${item.id} $watched" }
+
+                override fun forServerChanges(profileId: String): TrackerWatchMarks = throw AssertionError("no pull here")
+            },
+        )
         svc.setActiveProfileId("profile-a")
         val client = jellyfinUser("user-a")
         val writing = CompletableDeferred<Unit>()
@@ -860,7 +915,8 @@ class OfflineWatchSyncServiceTest {
         assertTrue("fetchItem:item-1" in userB.calls)
         assertEquals("jf-machine/user-b", events.single().cacheServerId)
         assertTrue(events.single().serverAcknowledged)
-        assertEquals(listOf("item-1" to true), trackers.marks)
+        assertEquals(listOf("item-1" to true), trackers.serverChanges)
+        assertEquals(emptyList(), trackers.marks, "the device it was watched on told the history trackers")
     }
 
     @Test
@@ -925,7 +981,7 @@ class OfflineWatchSyncServiceTest {
         }
 
         assertEquals(emptyList(), events, "the server's older state is no change")
-        assertEquals(emptyList(), trackers.marks)
+        assertEquals(emptyList(), trackers.marks + trackers.serverChanges)
         assertEquals(emptyList(), (client.cache as FakeBackendCache).applied)
         assertFalse("fetchItem:movie-1" in client.calls, "the fetch would write the server's state over the mark")
         assertEquals(2, data.queuedWatchRows.size)
@@ -938,7 +994,7 @@ class OfflineWatchSyncServiceTest {
         val (_, events) = pullUnwatched(svc, duringFetch = { id -> svc.queueMarkWatched(jf, id) })
 
         assertEquals(emptyList(), events)
-        assertEquals(emptyList(), trackers.marks)
+        assertEquals(emptyList(), trackers.marks + trackers.serverChanges)
         assertEquals(setOf("movie-1", "ep-1"), data.queuedWatchRows.map { it.rating_key }.toSet(), "the marks still wait for the server")
     }
 
@@ -988,7 +1044,7 @@ class OfflineWatchSyncServiceTest {
         }
 
         assertEquals(setOf("movie-1", "ep-1"), events.map { it.itemId }.toSet())
-        assertEquals(setOf("movie-1" to false, "ep-1" to false), trackers.marks.toSet())
+        assertEquals(setOf("movie-1" to false, "ep-1" to false), trackers.serverChanges.toSet())
         assertEquals(listOf("jf-machine/user-b|ep-1|false"), (client.cache as FakeBackendCache).applied)
     }
 

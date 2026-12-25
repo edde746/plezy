@@ -98,6 +98,23 @@ class SeerrConnectStoreTest {
     }
 
     @Test
+    fun aMediaServerSeerrCannotReachIsNotARefusedSignIn() = runTest {
+        val connect = Connect(this) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/auth/jellyfin" -> json("""{"message":"INVALID_URL"}""", 404)
+                else -> throw IOException("unexpected ${request.path}")
+            }
+        }
+        connect.submitUrl("https://seerr.example")
+        connect.store.setIdentifier("sam")
+        connect.store.setPassword("secret")
+        connect.store.signIn()
+        assertEquals(T.cast.errors.serverUnreachable("Requests"), connect.until { !it.busy && it.error != null }.error)
+        connect.store.release()
+    }
+
+    @Test
     fun aSchemelessAddressReachesAPlainHttpInstanceOnTheDefaultPort() = runTest {
         val connect = plainHttpLanInstance()
         val step = connect.submitUrl("seerr.lan").signIn
@@ -114,6 +131,21 @@ class SeerrConnectStoreTest {
         connect.store.probe()
         assertEquals(T.addServer.required, connect.store.state.value.error)
         assertTrue(connect.server.requests.isEmpty())
+        connect.store.release()
+    }
+
+    @Test
+    fun anAddressAnsweringOnlyWithoutEncryptionIsFilledInAndUsedOnceTheUserContinues() = runTest {
+        val connect = Connect(this) { request -> json(if (request.url.protocol.name == "https") "<html></html>" else settings()) }
+
+        val refused = connect.submitUrl("seerr.lan:5055")
+        assertEquals("http://seerr.lan:5055", (refused.step as SeerrConnectStep.Url).url)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://seerr.lan:5055"), refused.error)
+
+        connect.store.probe()
+        val state = connect.until { !it.busy }
+        assertEquals("http://seerr.lan:5055", state.signIn.baseUrl)
+        assertEquals(null, state.error)
         connect.store.release()
     }
 

@@ -11,6 +11,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -157,10 +158,11 @@ class SeerrAccounts(
 
     /**
      * Forgets the active profile's session: unbinds it, clears it from the secret store, then signs out at the
-     * instance (best effort).
+     * instance (best effort). It goes on to the end when the caller is cancelled: the screen that asks closes once the
+     * session is unbound.
      */
     suspend fun disconnect() {
-        withContext(serial) {
+        withContext(serial + NonCancellable) {
             if (closed) return@withContext
             val profileId = activeProfileId ?: return@withContext
             val session = sessionState.value

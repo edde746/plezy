@@ -595,6 +595,7 @@ fun PlezyDropdownMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifi
         SideEffect { scope.invalidate() }
     }
     if (desktopApp && !expanded && !closing) return
+    if (hiddenByPicker()) return
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,

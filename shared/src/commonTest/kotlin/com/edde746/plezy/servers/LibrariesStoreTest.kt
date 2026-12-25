@@ -565,11 +565,25 @@ class LibrariesStoreTest {
     }
 
     @Test
-    fun `a settled zero success first load still commits loaded empty`() = runTest {
+    fun `a settled first load that failed on every server is an error the next load clears`() = runTest {
         val servers = FakeLibraryServers()
-        servers.add(server("A")).apply { error = IllegalStateException("connection refused") }
+        val a = servers.add(server("A", "1" to "Movies A")).apply { error = IllegalStateException("connection refused") }
         val p = store(servers)
 
+        p.loadLibraries()
+        assertEquals(LibrariesLoadState.ERROR, p.loadState)
+        assertFalse(p.errorMessage.isNullOrEmpty())
+
+        a.error = null
+        p.syncToOnlineServers(ids("A"))
+        assertTrue(p.hasLoaded)
+        assertNull(p.errorMessage)
+        assertEquals(listOf("Movies A"), p.titles())
+    }
+
+    @Test
+    fun `a first load without a server to ask commits loaded empty`() = runTest {
+        val p = store(FakeLibraryServers())
         p.loadLibraries()
         assertTrue(p.hasLoaded)
         assertTrue(p.libraries.isEmpty())

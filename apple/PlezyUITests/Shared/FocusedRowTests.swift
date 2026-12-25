@@ -12,8 +12,8 @@ final class FocusedRowTests: PlezyUITestCase {
     private lazy var steps = LibrarySteps(test: self)
 
     func testMetadataEditorRowsStayReadableFocused() throws {
-        guard let server = Self.value("PLEZY_DEV_SERVER"), let edit = Self.value("PLEZY_DEV_EDIT") else {
-            throw XCTSkip("needs PLEZY_DEV_SERVER and PLEZY_DEV_EDIT")
+        guard let edit = Self.value("PLEZY_DEV_EDIT") else {
+            throw XCTSkip("needs PLEZY_DEV_EDIT")
         }
         launchDev(arguments: ["--dev-server", Self.testServer, "--dev-edit", edit])
         let title = require("metadata.field.title", timeout: 90, "once the item's editor loads")

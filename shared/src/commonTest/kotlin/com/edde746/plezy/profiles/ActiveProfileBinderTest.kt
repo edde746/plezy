@@ -17,6 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** Lets the background work run until [condition] holds. */
@@ -56,6 +57,73 @@ class ActiveProfileBinderTest {
         data.profiles.upsert(local("local-a"))
         bindings.upsert(ProfileConnection("local-a", jf.id, jf.accessToken, jf.userId))
         identity.setActiveProfileId("local-a")
+    }
+
+    private val srv2 = ServerId("srv-2")
+
+    /** The Home user with two stored servers, the second answering after [slow]; plex.tv lists the same two. */
+    private suspend fun ProfileHarness.twoServersOneSlow(slow: Duration) {
+        activePlexHome(servers = listOf(plexServer("srv-1", "home-user-token"), plexServer("srv-2", "home-user-token")))
+        plex.answersAfter[srv2] = slow
+        plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson("srv-1", "home-user-token"), serverJson("srv-2", "home-user-token"))) }
+    }
+
+    @Test
+    fun aSlowServerIsWaitedForOnceAndConnectsOnce() = profileTest { h ->
+        h.twoServersOneSlow(12.seconds)
+        val started = testScheduler.currentTime
+
+        assertTrue(h.startAndSettle())
+        assertTrue(testScheduler.currentTime - started < 8_000, "settled after ${testScheduler.currentTime - started} ms")
+        assertEquals(setOf(srv1), h.manager.visibleServerIds)
+
+        advanceTimeBy(12.seconds)
+        runCurrent()
+        assertEquals(listOf(srv1, srv2), h.plex.raced, "plex.tv listing the same servers starts no connect anew")
+        assertTrue(h.manager.isServerOnline(srv2))
+        assertEquals(setOf(srv1, srv2), h.manager.visibleServerIds)
+    }
+
+    @Test
+    fun aServerOnlineWhileAnotherConnectionStillBindsShows() = profileTest { h ->
+        h.twoServersOneSlow(8.seconds)
+        val jf = jellyfin()
+        h.store(jf)
+        h.bindings.upsert(ProfileConnection(homeId, jf.id, jf.accessToken, jf.userId))
+        h.mediaBrowser.healthDelay[jf.id] = 9.seconds
+
+        assertTrue(h.startAndSettle())
+
+        assertEquals(setOf(srv1, srv2, ServerId("jf-machine")), h.manager.visibleServerIds)
+    }
+
+    @Test
+    fun serversThatNeverAnswerHoldTheStartForSecondsOnlyAndAreTriedAgain() = profileTest { h ->
+        h.twoServersOneSlow(Duration.INFINITE)
+        h.plex.answersAfter[srv1] = Duration.INFINITE
+        val started = testScheduler.currentTime
+
+        assertFalse(h.startAndSettle())
+        assertTrue(testScheduler.currentTime - started <= 16_000, "settled after ${testScheduler.currentTime - started} ms")
+
+        h.plex.answersAfter.clear()
+        advanceTimeBy(60.seconds)
+        runCurrent()
+        assertTrue(h.manager.isServerOnline(srv1) && h.manager.isServerOnline(srv2))
+    }
+
+    @Test
+    fun aRefusedAccountsLateServerStaysRefused() = profileTest { h ->
+        h.activePlexHome(servers = listOf(plexServer("srv-1", "home-user-token"), plexServer("srv-2", "home-user-token")))
+        h.plex.answersAfter[srv2] = 12.seconds
+        h.plexTv = { jsonResponse("""{"errors":[]}""", 401) }
+
+        h.startAndSettle()
+        advanceTimeBy(30.seconds)
+        runCurrent()
+
+        assertTrue(srv2 in h.manager.authErrorServerIds)
+        assertFalse(h.manager.isServerOnline(srv2))
     }
 
     @Test

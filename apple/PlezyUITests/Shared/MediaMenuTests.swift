@@ -354,7 +354,8 @@ final class MediaMenuTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    /// The editor's release date, typed on Apple TV, saves only a day the calendar has: a day of three digits dims Save.
+    /// The editor's release date, typed on Apple TV, saves only a day the calendar has: 28 February takes Save, 30
+    /// February dims it.
     func testAReleaseDateTheCalendarLacksCantBeSaved() throws {
         launchDev(arguments: ["--dev-server", Self.testServer])
         require("home.screen", timeout: 60, "after the launch")
@@ -364,17 +365,19 @@ final class MediaMenuTests: PlezyUITestCase {
         require("metadata.field.title", timeout: 30, "the editor that Edit... opens")
         XCTAssertTrue(focus("metadata.field.originallyAvailableAt"), "the release date's row focused")
         XCUIRemote.shared.press(.select)
-        require("metadata.date.field", timeout: 10, "the release date's sheet")
-        XCTAssertTrue(focus("metadata.date.field"), "the date's field focused")
-        XCUIRemote.shared.press(.select)
-        if !app.keyboards.firstMatch.exists(within: 5) { return fail("Select on the date's field opens no keyboard") }
-        // After the field's own day, where it has one, or as the whole of it.
-        app.typeText("2001-02-30")
-        XCUIRemote.shared.press(.menu)
-        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+        let field = require("metadata.date.field", timeout: 10, "the release date's sheet")
         let save = require("metadata.date.save", "the sheet's Save")
-        shot("release date the calendar lacks", settled: true)
-        XCTAssertFalse(save.isEnabled, "Save takes \(element("metadata.date.field").value ?? "nothing")")
+        for (day, saves) in [("2001-02-28", true), ("2001-02-30", false)] {
+            XCTAssertTrue(focus("metadata.date.field"), "the date's field focused")
+            XCUIRemote.shared.press(.select)
+            if !app.keyboards.firstMatch.exists(within: 5) { return fail("Select on the date's field opens no keyboard") }
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + day)
+            XCUIRemote.shared.press(.menu)
+            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+            XCTAssertTrue(waitUntil(5) { field.value as? String == day }, "the field holds \(field.value ?? "nothing"), not \(day)")
+            shot("release date \(day)", settled: true)
+            XCTAssertEqual(save.isEnabled, saves, "Save with \(day)")
+        }
     }
     #endif
 

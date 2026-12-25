@@ -8,13 +8,13 @@ class JellyfinLiveTvRoutesTest {
 
     @Test
     fun availabilityAsksForOneChannel() {
-        assertEquals("/LiveTv/Channels?limit=1&userId=user-1", JellyfinLiveTvRoutes.availability("user-1").url())
+        assertEquals("/LiveTv/Channels?limit=1&userId=user-1&addCurrentProgram=false", JellyfinLiveTvRoutes.availability("user-1").url())
     }
 
     @Test
     fun channelsSortByName() {
         assertEquals(
-            "/LiveTv/Channels?userId=user-1&enableImages=true&enableUserData=true&sortBy=SortName&sortOrder=Ascending",
+            "/LiveTv/Channels?userId=user-1&enableImages=true&enableUserData=true&addCurrentProgram=false&sortBy=SortName&sortOrder=Ascending",
             JellyfinLiveTvRoutes.channels("user-1").url(),
         )
     }

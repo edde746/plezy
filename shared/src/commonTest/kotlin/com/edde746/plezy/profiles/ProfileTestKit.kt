@@ -41,7 +41,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -109,8 +109,20 @@ internal class ProfilePlexConnector : PlexConnector {
         private set
     var offline: Set<ServerId> = emptySet()
 
-    override fun raceEndpoints(server: PlexServerEntry, preferredUrl: String?, clientIdentifier: String?): Flow<RacedEndpoint> =
-        if (server.serverId in offline) emptyFlow() else flowOf(RacedEndpoint((server as PlexServer).connections.first().uri, transcoderVideo = true))
+    /** How long a server takes to answer. */
+    val answersAfter = HashMap<ServerId, Duration>()
+
+    /** The servers raced, in order. */
+    val raced = mutableListOf<ServerId>()
+
+    override fun raceEndpoints(server: PlexServerEntry, preferredUrl: String?, clientIdentifier: String?): Flow<RacedEndpoint> {
+        raced += server.serverId
+        if (server.serverId in offline) return emptyFlow()
+        return flow {
+            answersAfter[server.serverId]?.let { delay(it) }
+            emit(RacedEndpoint((server as PlexServer).connections.first().uri, transcoderVideo = true))
+        }
+    }
 
     override suspend fun createClient(
         server: PlexServerEntry,

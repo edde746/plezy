@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,7 @@ const (
 	oauthBrowserStateBytes   = 18 // 144 bits, 24 base64url characters
 	oauthPollSecretBytes     = 18 // independent device capability
 	oauthPKCEVerifierLen     = 64
+	oauthMaxCodeBytes        = 4096 // a pending session keeps its code; AniList's is about 1 KB
 	oauthUpstreamTimeout     = 15 * time.Second
 )
 
@@ -69,8 +71,12 @@ type oauthSession struct {
 	createdAt    time.Time
 	done         chan struct{}
 
+	// code waits, from the provider's redirect, for the user to confirm the
+	// sign-in with confirm, a secret only that redirect's page carries.
 	// callbackClaimed makes the browser callback single-use before any
 	// upstream exchange. Guarded by oauthProxy.mu, not s.mu.
+	code            string
+	confirm         string
 	callbackClaimed bool
 
 	mu        sync.Mutex
@@ -307,9 +313,13 @@ func (p *oauthProxy) handleAuthorize(w http.ResponseWriter, r *http.Request, ser
 	http.Redirect(w, r, cfg.AuthorizeURL+"?"+q.Encode(), http.StatusFound)
 }
 
-// GET /auth/:service/callback exchanges the code and renders a result page.
+// handleCallback finishes a sign-in in two steps. GET, the provider's redirect,
+// keeps the code and asks the user to confirm: whoever started the sign-in gets
+// its tokens, and a provider that knows the app redirects without asking, so a
+// link somebody sent would otherwise hand them over. POST, the page's button,
+// exchanges the code and renders a result page.
 func (p *oauthProxy) handleCallback(w http.ResponseWriter, r *http.Request, service string) {
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -318,15 +328,29 @@ func (p *oauthProxy) handleCallback(w http.ResponseWriter, r *http.Request, serv
 		http.NotFound(w, r)
 		return
 	}
+	if r.Method == http.MethodPost {
+		p.confirmCallback(w, r, cfg, service)
+		return
+	}
 	q := r.URL.Query()
-	state := q.Get("state")
+	code := q.Get("code")
+	if len(code) > oauthMaxCodeBytes {
+		renderErrorPage(w, http.StatusBadRequest, "Sign-in failed. Please try again.")
+		return
+	}
+	confirming := code != "" && q.Get("error") == ""
 	p.mu.Lock()
-	sess := p.browserStates[state]
-	// Claim the callback before the upstream exchange: a replayed or
-	// concurrent duplicate callback must never reach the provider again.
-	// The poll entry stays live so the device still receives the result.
+	sess := p.browserStates[q.Get("state")]
 	valid := sess != nil && sess.service == service && !sess.callbackClaimed
-	if valid {
+	var confirm string
+	if valid && confirming {
+		if sess.code != code {
+			// A copy: the code is a slice of the whole request line.
+			sess.code = strings.Clone(code)
+			sess.confirm = randToken(oauthBrowserStateBytes)
+		}
+		confirm = sess.confirm
+	} else if valid {
 		sess.callbackClaimed = true
 	}
 	p.mu.Unlock()
@@ -335,6 +359,10 @@ func (p *oauthProxy) handleCallback(w http.ResponseWriter, r *http.Request, serv
 		return
 	}
 
+	if confirming {
+		renderConfirmPage(w, sess.browserState, confirm)
+		return
+	}
 	if upstreamErr := q.Get("error"); upstreamErr != "" {
 		publicError := "authorization_failed"
 		message := "Sign-in failed. Please try again."
@@ -349,13 +377,31 @@ func (p *oauthProxy) handleCallback(w http.ResponseWriter, r *http.Request, serv
 		renderErrorPage(w, http.StatusOK, message)
 		return
 	}
-	code := q.Get("code")
-	if code == "" {
-		if !p.completeSession(sess, oauthTokenResult{Error: "missing_code"}) {
-			renderErrorPage(w, http.StatusNotFound, "This sign-in link is no longer valid. Start again from Plezy.")
-			return
-		}
-		renderErrorPage(w, http.StatusBadRequest, "Sign-in response was incomplete. Please try again.")
+	if !p.completeSession(sess, oauthTokenResult{Error: "missing_code"}) {
+		renderErrorPage(w, http.StatusNotFound, "This sign-in link is no longer valid. Start again from Plezy.")
+		return
+	}
+	renderErrorPage(w, http.StatusBadRequest, "Sign-in response was incomplete. Please try again.")
+}
+
+func (p *oauthProxy) confirmCallback(w http.ResponseWriter, r *http.Request, cfg oauthServiceConfig, service string) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1024)
+	confirm := r.PostFormValue("confirm")
+	p.mu.Lock()
+	sess := p.browserStates[r.PostFormValue("state")]
+	// Claim the callback before the upstream exchange: a replayed or
+	// concurrent duplicate callback must never reach the provider again.
+	// The poll entry stays live so the device still receives the result.
+	valid := sess != nil && sess.service == service && !sess.callbackClaimed &&
+		sess.confirm != "" && subtle.ConstantTimeCompare([]byte(sess.confirm), []byte(confirm)) == 1
+	var code string
+	if valid {
+		sess.callbackClaimed = true
+		code = sess.code
+	}
+	p.mu.Unlock()
+	if !valid {
+		renderErrorPage(w, http.StatusNotFound, "This sign-in link is no longer valid. Start again from Plezy.")
 		return
 	}
 
@@ -577,10 +623,27 @@ const successPageHTML = `<!doctype html><meta charset="utf-8"><meta name="viewpo
 const errorPagePrefix = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign-in failed</title><style>html,body{margin:0;height:100%}body{display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;background:#fff;color:#1a1a1a;text-align:center;padding:1em;box-sizing:border-box}@media(prefers-color-scheme:dark){body{background:#0f0f0f;color:#f5f5f5}}.x{width:72px;height:72px;margin-bottom:20px}h2{margin:0 0 8px;font-weight:600;font-size:1.25rem}p{margin:0;opacity:.7;font-size:.95rem}</style><body><svg class="x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ef4444"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg><h2>Sign-in failed</h2><p>`
 const errorPageSuffix = `</p></body>`
 
+// The page a provider's redirect ends on (renderConfirmPage).
+const confirmPagePrefix = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finish signing in</title><style>html,body{margin:0;height:100%}body{display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:-apple-system,system-ui,sans-serif;background:#fff;color:#1a1a1a;text-align:center;padding:1em;box-sizing:border-box}@media(prefers-color-scheme:dark){body{background:#0f0f0f;color:#f5f5f5}}h2{margin:0 0 8px;font-weight:600;font-size:1.25rem}p{margin:0;max-width:26em;opacity:.7;font-size:.95rem}button{margin-top:24px;padding:12px 28px;border:0;border-radius:24px;background:#22c55e;color:#0f0f0f;font:inherit;font-weight:600;cursor:pointer}</style><body><h2>Finish signing in?</h2><p>Continue only if you started this sign-in in Plezy yourself. If someone sent you the link, close this page.</p><form method="post" action="callback"><input type="hidden" name="state" value="`
+const confirmPageMiddle = `"><input type="hidden" name="confirm" value="`
+const confirmPageSuffix = `"><button>Continue</button></form></body>`
+
 func renderSuccessPage(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	io.WriteString(w, successPageHTML)
+}
+
+// renderConfirmPage asks the user to finish the sign-in. No other page may frame
+// it: its button would be pressed for the user there.
+func renderConfirmPage(w http.ResponseWriter, state, confirm string) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Cache-Control", "no-store, private")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+	h.Set("Referrer-Policy", "no-referrer")
+	w.WriteHeader(http.StatusOK)
+	io.WriteString(w, confirmPagePrefix+html.EscapeString(state)+confirmPageMiddle+html.EscapeString(confirm)+confirmPageSuffix)
 }
 
 func renderErrorPage(w http.ResponseWriter, status int, message string) {

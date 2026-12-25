@@ -20,6 +20,7 @@ import com.edde746.plezy.catalog.CatalogSeasonInfo
 import com.edde746.plezy.catalog.CatalogSeasonName
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.parseCatalogInstant
 import com.edde746.plezy.catalog.weekdayFor
@@ -177,7 +178,7 @@ class SimklCatalogSource internal constructor(
         lock.withLock { allItemsCache }?.let { return it }
         return allItemsLoads.run(Unit) {
             val generation = lock.withLock { allItemsGeneration }
-            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH", "extended=full").body(api.service))
+            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH").body(api.service))
             lock.withLock { if (generation == allItemsGeneration) allItemsCache = items }
             items
         }
@@ -239,8 +240,8 @@ class SimklCatalogSource internal constructor(
     override suspend fun fetchWatchlistKeyPage(page: Int, limit: Int): WatchlistKeyPage =
         WatchlistKeyPage(plannedEntries(watchlistItems()).map { it.keys }, hasMore = false)
 
-    /** A Plan to Watch entry: its ids and membership keys. */
-    private class PlannedEntry(val ids: SimklIds, val keys: List<String>)
+    /** A Plan to Watch entry: its ids and membership keys; [inUse]: it holds a watch or a rating. */
+    private class PlannedEntry(val ids: SimklIds, val keys: List<String>, val inUse: Boolean)
 
     /**
      * An anime entry answers to both kinds, since Simkl's anime catalog holds films and series, but not by its TMDB and
@@ -251,7 +252,8 @@ class SimklCatalogSource internal constructor(
             val ids = entry.media?.ids ?: return
             val other = if (kind == MediaKind.MOVIE) MediaKind.SHOW else MediaKind.MOVIE
             val keys = membershipKeysFor(kind, ids.toCatalogItemIds())
-            add(PlannedEntry(ids, if (anime) keys + membershipKeysFor(other, ids.copy(tmdb = null, tvdb = null).toCatalogItemIds()) else keys))
+            val all = if (anime) keys + membershipKeysFor(other, ids.copy(tmdb = null, tvdb = null).toCatalogItemIds()) else keys
+            add(PlannedEntry(ids, all, inUse = entry.lastWatchedAt != null || (entry.watchedEpisodes ?: 0) > 0 || (entry.userRating ?: 0.0) > 0))
         }
         response.movies.forEach { add(it, MediaKind.MOVIE, anime = false) }
         response.shows.forEach { add(it, MediaKind.SHOW, anime = false) }
@@ -298,6 +300,7 @@ class SimklCatalogSource internal constructor(
                 reloadWatchlistSnapshot()
                 return
             }
+            if (planned.any { it.inUse }) throw EntryInUseException()
             val removed = planned.map { entry -> entry.ids.simkl?.let { SimklIds(simkl = it) } ?: entry.ids }
             api.post("/sync/history/remove", ApiBody.json(mutationBody(bucket, removed.map { buildJsonObject { put("ids", it.toJson()) } })))
         }
@@ -361,7 +364,7 @@ class SimklCatalogSource internal constructor(
             posterVariants = simklPosterVariants(item.poster),
             backdropVariants = simklFanartVariants(item.fanart),
             ratings = ratingsFor(item.ratings),
-            ranks = rankFor(item.rank, CatalogRankScope.TRENDING, allTime = false),
+            ranks = rankFor(item.rank, CatalogRankScope.POPULAR, allTime = true),
             audience = audienceFor(item.watched, CatalogAudiencePeriod.WEEK, item.planToWatch, item.dropRate),
             releaseDate = date(item.theater ?: item.releaseDate),
             physicalReleaseDate = date(item.dvdDate),
@@ -426,17 +429,12 @@ class SimklCatalogSource internal constructor(
             kind = kind,
             title = media.title.orEmpty(),
             year = media.year,
-            overview = media.overview,
-            runtimeMinutes = media.runtime,
-            genres = media.genres,
             airStatus = airStatusFor(media.status, kind),
             episodeCount = episodes(kind, entry.totalEpisodes),
             network = media.network,
             ids = media.ids.toCatalogItemIds(),
             posterUrl = simklPosterUrl(media.poster),
-            backdropUrl = simklFanartUrl(media.fanart),
             posterVariants = simklPosterVariants(media.poster),
-            backdropVariants = simklFanartVariants(media.fanart),
             addedAt = date(entry.addedAt),
             userRating = entry.userRating,
             format = formatFor(type, entry.animeType),

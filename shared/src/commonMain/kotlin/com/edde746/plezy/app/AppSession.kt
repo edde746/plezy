@@ -3,6 +3,7 @@ package com.edde746.plezy.app
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
 import com.edde746.plezy.importer.retireRefused
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.catalog.ConfinedCatalogSource
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.libraryCopyLookup
 import com.edde746.plezy.catalog.CatalogItem
@@ -567,7 +568,7 @@ class AppSession(
                 last = id
                 // One Plex Home user's cached answers never serve the next.
                 graph.data.apiCache.clearVolatile()
-                closeRatingSheet()
+                closePrompts()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
@@ -612,6 +613,21 @@ class AppSession(
             else -> return false
         }
         return true
+    }
+
+    /** Closes what the last profile's screens ask over the app, unanswered: nothing of it runs as the next profile. */
+    private fun closePrompts() {
+        closeRatingSheet()
+        mediaActions.dismiss()
+        mediaActions.menu.dismiss()
+        mediaActions.menu.closePrompt()
+        metadata.quickTagDone()
+        metadata.dismissUnmatch()
+        userMenu.dismissConfirm()
+        downloads?.let {
+            it.dialogs.abandon()
+            it.warning?.dismiss()
+        }
     }
 
     /** A same-profile rebind settled: cached answers, libraries, downloads' metadata and the content tabs load again. */
@@ -852,7 +868,7 @@ class AppSession(
     private fun trackerCatalogSource(binding: TrackerBinding): CatalogSource {
         val provider = binding.provider
         val fribb = FribbIndexSource { graph.animeMappings.indexes().fribb }
-        return when (provider) {
+        val source = when (provider) {
             is TraktProvider -> TraktCatalogSource(provider.client(binding.credentials))
             is SimklProvider -> SimklCatalogSource(provider.client(binding.credentials), provider::publicData)
             is MdblistProvider -> MdblistCatalogSource(provider.client(binding.credentials))
@@ -860,6 +876,7 @@ class AppSession(
             is AnilistProvider -> AnilistCatalogSource(provider.client(binding.credentials), fribb)
             else -> error("${binding.service.id} has no catalog source")
         }
+        return ConfinedCatalogSource(source, graph.requestDispatcher)
     }
 
     /** A catalog card's menu around [host]; an entry's work runs in the session, outliving the menu it was picked in. */
@@ -999,6 +1016,8 @@ class AppSession(
      */
     fun play(request: PlayRequest) {
         links.cancel()
+        // Asked for before the profile picker came up: nothing of it starts without the pick.
+        if (playbacks.heldForProfile.value) return
         if (cast.takes(request)) return
         playbacks.play(watch.roomOwned(request))
     }
@@ -1042,6 +1061,12 @@ class AppSession(
     init {
         val hub = graph.trackers
         scope.launch { profiles.activeId.collect(hub::onActiveProfileChanged) }
+        scope.launch {
+            hub.accounts.expired.collect { expired ->
+                if (profiles.active.value?.id?.let(::profileUserScope) != expired.scope) return@collect
+                notify(T.connections.sessionExpiredOne(TrackerServicesStore.name(expired.service)), isError = true)
+            }
+        }
         // Queued tracker writes replay when the app comes back to the front and when the network returns.
         scope.launch { graph.foreground.drop(1).filter { it }.collect { hub.onForeground() } }
         scope.launch { graph.network.map { it.online }.distinctUntilChanged().drop(1).filter { it }.collect { hub.onNetworkRestored() } }
@@ -1052,7 +1077,7 @@ class AppSession(
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
             beforeSwitch = ::leaveProfile,
             screensFor = ::awaitScreensFor,
-            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it == Route.ProfilePicker(required = true) } },
+            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it is Route.ProfilePicker && it.required } },
             enteredChanges = merge(mutablePrimed, navigator.backStack),
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
@@ -1484,6 +1509,7 @@ class AppSession(
         { appearance.value.tv },
         activeProfileId = { servers.profiles.active.value?.id },
         awaitEntry = ::awaitEntry,
+        awaitScreens = { profiles.active.value?.let { awaitScreensFor(it.id) } },
     )
 
     /** The profile menu's Reconnect. */
@@ -2044,13 +2070,13 @@ class AppSession(
                 val prompt = shouldPromptProfileOnResume(
                     resumedFromBackground = resume.prompt,
                     offline = offline,
-                    pickerShown = navigator.backStack.value.any { it is Route.ProfilePicker },
+                    pickerShown = navigator.gated || navigator.pickerCovers,
                     desktop = platform.formFactor == FormFactor.DESKTOP,
                     castReceiving = castReceiver.state.value.castingFrom != null,
                 )
-                // The picker shows over an open player, which stays paused until a profile is chosen.
+                // The picker covers the app; an open player stays paused under it until a profile is chosen.
                 if (prompt && !links.selectsProfile && profiles.requiresSelectionOnOpen()) {
-                    scope.launch { playbacks.holdForProfilePick { onboarding.pickProfile() } }
+                    scope.launch { playbacks.holdForProfilePick { onboarding.pickProfileOnReturn() } }
                 }
             }
         }

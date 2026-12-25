@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -47,7 +48,7 @@ const (
 	logRateInterval                = 1 * time.Minute
 	logLookupRateBurst             = 10
 	logLookupRateSustained         = 1
-	maxLogEntries                  = 500
+	maxLogEntries                  = 5000
 	maxLogEntriesPerSource         = 10
 	maxLogLookupSources            = 4096
 	maxConcurrentLogLookups        = 32
@@ -77,6 +78,7 @@ const (
 	maxGlobalConns                  = 100
 	maxRoomsPerIP                   = 3
 	maxRetainedRooms                = 2000
+	maxQueuedClientBytes            = 512 * 1024 // held in memory while the client stops reading
 	connRateBurst                   = 5
 	connRateSustained               = 1
 	roomLookupRateBurst             = 20
@@ -131,6 +133,7 @@ type Client struct {
 	send      chan outboundFrame
 	done      chan struct{}
 	closeOnce sync.Once
+	queued    atomic.Int64 // bytes of the frames enqueued and not written yet
 	// Admission metadata belongs to this live connection, never its reservation.
 	syncProtocolVersion int
 	hostTransfer        bool
@@ -174,6 +177,7 @@ func (c *Client) writePump() {
 				}
 				return
 			}
+			c.queued.Add(-int64(len(frame.data)))
 			if frame.written != nil {
 				frame.written <- true
 			}
@@ -198,6 +202,10 @@ func (c *Client) enqueueFrame(frame outboundFrame) bool {
 	default:
 	}
 
+	if c.queued.Add(int64(len(frame.data))) > maxQueuedClientBytes {
+		c.close()
+		return false
+	}
 	select {
 	case <-c.done:
 		return false

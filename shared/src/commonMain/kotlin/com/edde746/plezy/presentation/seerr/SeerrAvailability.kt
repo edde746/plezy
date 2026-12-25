@@ -102,7 +102,8 @@ internal data class SeerrRequestOffer(val offered: Boolean, val blocked: SeerrBl
  * What [client]'s user can request of the title [tmdbId] of [kind], as its request sheet would judge it: normal quality
  * and 4K, each where the user's permissions and the instance's settings allow it. A show counts by its seasons with
  * episodes (specials aside): once none can be requested it is [SeerrBlock.AVAILABLE] when every one is,
- * [SeerrBlock.FAILED] when only failed requests claim the rest, else [SeerrBlock.REQUESTED].
+ * [SeerrBlock.BLOCKLISTED] when one is on the blocklist, [SeerrBlock.FAILED] when only failed requests claim the rest,
+ * else [SeerrBlock.REQUESTED].
  */
 internal suspend fun seerrRequestOffer(client: SeerrClient, kind: MediaKind, tmdbId: Int): SeerrRequestOffer {
     val settings = client.getPublicSettings()
@@ -120,9 +121,10 @@ internal suspend fun seerrRequestOffer(client: SeerrClient, kind: MediaKind, tmd
     return SeerrRequestOffer(offered = true, blocked = if (blocks.any { it == null }) null else blocks.first())
 }
 
-private fun showBlock(seasons: List<SeerrBlock?>): SeerrBlock? = when {
+internal fun showBlock(seasons: List<SeerrBlock?>): SeerrBlock? = when {
     seasons.isEmpty() || seasons.any { it == null } -> null
     seasons.all { it == SeerrBlock.AVAILABLE } -> SeerrBlock.AVAILABLE
+    SeerrBlock.BLOCKLISTED in seasons -> SeerrBlock.BLOCKLISTED
     seasons.all { it == SeerrBlock.AVAILABLE || it == SeerrBlock.PARTIALLY_AVAILABLE || it == SeerrBlock.FAILED } && SeerrBlock.FAILED in seasons -> SeerrBlock.FAILED
     else -> SeerrBlock.REQUESTED
 }

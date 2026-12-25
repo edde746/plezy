@@ -30,8 +30,11 @@ class ThirdPartyNoticesTest {
         "Public Suffix List", "SLF4J", "JSpecify", "JetBrains Java Annotations", "Sentry Java SDK",
     )
 
-    /** Every platform's: the player stack with its fallback subtitle font, the shared core. */
-    private val common = setOf("mpv", "FFmpeg", "libass", "mpv-build", "Go Noto Current", "Kotlin", "Ktor", "SQLDelight", "Unicode data")
+    /** Every platform's: the player stack with its fallback subtitle font, the shared core, the anime mappings' sources. */
+    private val common = setOf(
+        "mpv", "FFmpeg", "libass", "mpv-build", "Go Noto Current", "Kotlin", "Ktor", "SQLDelight",
+        "Unicode data", "anime-offline-database", "Fribb anime-lists", "Anime-Lists",
+    )
 
     private fun names(platform: String) = ThirdPartyNotices.forPlatform(platform).map { it.name }
 

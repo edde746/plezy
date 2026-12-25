@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -60,6 +61,22 @@ class SeerrConnectScreenTest {
         onAllNodes(field).onFirst().assertIsEnabled()
     }
 
+    /** A remote's Continue that fills in another address leaves the focus on Continue, for the next press. */
+    @Test
+    fun continueKeepsTheFocusWhenTheProbeFillsInAnotherAddress() = runComposeUiTest {
+        var url by mutableStateOf("seerr.lan")
+        var busy by mutableStateOf(false)
+        screen(FormFactor.TV) { state(SeerrConnectStep.Url(url, "URL", "https://", "helper", "Continue"), busy) }
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Continue").assertIsFocused()
+        busy = true
+        waitForIdle()
+        url = "http://seerr.lan:5055"
+        busy = false
+        onNodeWithText("http://seerr.lan:5055").assertExists()
+        onNodeWithText("Continue").assertIsFocused()
+    }
+
     /** While signing in neither the identifier nor the password can be edited. */
     @Test
     fun theCredentialsAreLockedWhileSigningIn() = runComposeUiTest {
@@ -78,6 +95,16 @@ class SeerrConnectScreenTest {
         onAllNodesWithText("sam").assertCountEquals(1)
         step = signIn(form(SeerrCredentialKind.LOCAL, "", ""))
         onAllNodesWithText("sam").assertCountEquals(0)
+        onAllNodes(field)[0].assertIsFocused()
+    }
+
+    /** With no form open the first method has the focus, and opening its form moves it into the form. */
+    @Test
+    fun aMethodChosenOnATvLeadsIntoItsForm() = runComposeUiTest {
+        var step by mutableStateOf(signIn(null))
+        screen(FormFactor.TV) { state(step) }
+        onNodeWithText("Local account").assertIsFocused()
+        step = signIn(form(SeerrCredentialKind.LOCAL, "", ""))
         onAllNodes(field)[0].assertIsFocused()
     }
 
@@ -105,7 +132,7 @@ class SeerrConnectScreenTest {
     private fun state(step: SeerrConnectStep, busy: Boolean = false) =
         SeerrConnectUiState(title = "Connect Seerr", step = step, busy = busy, error = null, done = false)
 
-    private fun signIn(form: SeerrCredentialForm) = SeerrConnectStep.SignIn(
+    private fun signIn(form: SeerrCredentialForm?) = SeerrConnectStep.SignIn(
         instanceLabel = "Seerr",
         baseUrl = "https://seerr.local",
         changeLabel = "Change",

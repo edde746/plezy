@@ -274,6 +274,9 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
     lateinit var storage: DownloadStorageService
         private set
 
+    /** Every address the Jellyfin and Emby servers are known under. */
+    var serverAddresses = emptyList<String>()
+
     /**
      * The app's main thread for the managers and controllers: a manager keeps its state (the queue drain's guard, its
      * maps) unsynchronized on that thread, and two of its coroutines on a pool would race on it. A test that checks a
@@ -422,7 +425,9 @@ internal class DmsHarness private constructor(val root: StorageRoot, val data: L
             }
             val harness = DmsHarness(StorageRoot("plezy-dms-"), data)
             if (safBaseUri != null) harness.data.deviceSettings.setCustomDownloadPath(safBaseUri, DownloadStorageService.PATH_TYPE_SAF)
-            harness.storage = DownloadStorageService(harness.root.platform(supportsSaf = safBaseUri != null), harness.data.deviceSettings)
+            harness.storage = DownloadStorageService(
+                harness.root.platform(supportsSaf = safBaseUri != null), harness.data.deviceSettings, serverAddresses = { harness.serverAddresses },
+            )
             harness.storage.initialize()
             return harness
         }

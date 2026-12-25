@@ -14,8 +14,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -158,24 +156,8 @@ class DownloadStorageServiceTest {
         assertEquals(join(support, "artwork"), storage.getArtworkDirectory())
         assertEquals(
             join(support, "artwork", "${DownloadStorageService.md5Hex("srv:/library/metadata/1/thumb")}.jpg"),
-            storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/1/thumb"),
+            storage.getArtworkPathFromThumb(ServerId("srv"), "/library/metadata/1/thumb"),
         )
-    }
-
-    @Test
-    fun getArtworkPathSyncReturnsNullBeforeInitializeAndDeduplicatesAfter() = runTest {
-        val storage = storage()
-        assertNull(storage.artworkDirectoryPath)
-        assertNull(storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/1/thumb"))
-
-        storage.initialize()
-        val first = storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/1/thumb")
-        val again = storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/1/thumb")
-        val other = storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/2/thumb")
-        assertNotNull(first)
-        assertEquals(first, again)
-        assertNotEquals(first, other)
-        assertTrue(first.endsWith(".jpg"))
     }
 
     @Test
@@ -183,16 +165,7 @@ class DownloadStorageServiceTest {
         val storage = initialized()
         assertEquals(
             join(support, "artwork", "${DownloadStorageService.md5Hex("srv:/library/metadata/1/thumb")}.jpg"),
-            storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/1/thumb"),
-        )
-    }
-
-    @Test
-    fun asyncAndSyncArtworkPathsAgreeForTheSameInput() = runTest {
-        val storage = initialized()
-        assertEquals(
-            storage.getArtworkPathFromThumb(ServerId("srv"), "/library/metadata/9/thumb"),
-            storage.getArtworkPathSync(ServerId("srv"), "/library/metadata/9/thumb"),
+            storage.getArtworkPathFromThumb(ServerId("srv"), "/library/metadata/1/thumb"),
         )
     }
 

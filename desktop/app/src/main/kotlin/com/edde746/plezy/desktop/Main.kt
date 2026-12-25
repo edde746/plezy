@@ -273,7 +273,11 @@ private fun startCore(cli: Cli, test: TestLaunch?, instance: SingleInstance?, st
         }
     }
     // Online or not, for the offline states and the downloads; the shared core hears it on the UI thread.
-    val network = DesktopNetwork({ online -> uiThread.execute { boot.onNetworkChanged(online, metered = false) } }, desktopLog)
+    // Each report is another network: heard online twice in a row, the computer moved without a gap. The one it starts on
+    // has a name too, or the first move would only name it.
+    var networks = 0
+    uiThread.execute { boot.onNetworkChanged(online = true, metered = false, network = "0") }
+    val network = DesktopNetwork({ online -> uiThread.execute { boot.onNetworkChanged(online, metered = false, network = "${++networks}") } }, desktopLog)
     network.start()
 
     // The product's root prepares the app holding the UI thread step by step ([HeldUiThread]), and a step may read the

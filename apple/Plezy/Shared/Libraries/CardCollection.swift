@@ -126,7 +126,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private let fullRate = FullRateLink()
     #if os(iOS)
     /// The focused card's menu for a controller's X (`GamepadInput.cellMenu`).
-    private let cellMenu = ItemMenuOpener()
+    private var cellMenu: ItemMenuOpener?
+    /// The item `cellMenu` is for.
+    private var menuItem: String?
     #else
     /// The item whose card has focus.
     var focused: String? { focusedCell?.item }
@@ -489,7 +491,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     func stop() {
         fullRate.running = false
         #if os(iOS)
-        if GamepadInput.shared.cellMenu === cellMenu { GamepadInput.shared.cellMenu = nil }
+        focusMenu(on: nil)
         #endif
     }
 
@@ -869,17 +871,21 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     }
 
     /// The card of the item `id` has focus (a hosted card's button, a `PosterCell`'s artwork); nil: none has. The menu is
-    /// the item's wherever its cell has moved by the press; an item that left the grid has none.
+    /// the item's wherever its cell has moved by the press; an item that left the grid has none. Each item has an opener
+    /// of its own, gone with its focus, so a held Select never opens the next one's (`HeldSelect`).
     private func focusMenu(on id: String?) {
-        if let id {
-            cellMenu.open = { [weak self] in
+        guard id != menuItem else { return }
+        menuItem = id
+        cellMenu = id.map { id in
+            let opener = ItemMenuOpener()
+            opener.open = { [weak self] in
                 guard let self, let card = cards[.item(id)] else { return }
                 props?.onMenu(card)
             }
-            GamepadInput.shared.cellMenu = cellMenu
-        } else if GamepadInput.shared.cellMenu === cellMenu {
-            GamepadInput.shared.cellMenu = nil
+            return opener
         }
+        // Held weakly there: one let go of here is gone there too, and another grid's stays.
+        if let cellMenu { GamepadInput.shared.cellMenu = cellMenu }
     }
     #endif
 }

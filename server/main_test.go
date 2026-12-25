@@ -1763,6 +1763,42 @@ func TestClientQueueOverflowBroadcastKeepsHealthyRecipient(t *testing.T) {
 	}
 }
 
+// A peer that stops reading must not hold a full queue of the largest messages in the relay's memory.
+func TestClientQueueClosesPastItsBytes(t *testing.T) {
+	serverConn, peerConn := newWebSocketPair(t)
+	client := &Client{
+		conn: serverConn,
+		send: make(chan outboundFrame, 64),
+		done: make(chan struct{}),
+	}
+	frame := make([]byte, maxMessageSize)
+	for i := range maxQueuedClientBytes / maxMessageSize {
+		if !client.enqueue(frame) {
+			t.Fatalf("message %d of the largest size closed the client", i+1)
+		}
+	}
+	if client.enqueue([]byte("x")) {
+		t.Fatal("a byte past the limit was queued")
+	}
+	requireClientClosed(t, client)
+	requirePeerClosed(t, peerConn)
+}
+
+func TestClientWrittenFramesNoLongerCount(t *testing.T) {
+	serverConn, peerConn := newWebSocketPair(t)
+	client := newClient(serverConn)
+	t.Cleanup(client.close)
+	payload := `"` + strings.Repeat("x", maxMessageSize/2) + `"`
+	for i := range 3 * maxQueuedClientBytes / len(payload) {
+		if !client.enqueue([]byte(payload)) {
+			t.Fatalf("message %d closed a client that reads", i+1)
+		}
+		if _, _, err := peerConn.ReadMessage(); err != nil {
+			t.Fatalf("read %d: %v", i+1, err)
+		}
+	}
+}
+
 func TestClientQueueOverflowDirectedTargetStillExists(t *testing.T) {
 	serverConn, peerConn := newWebSocketPair(t)
 	target := &Client{

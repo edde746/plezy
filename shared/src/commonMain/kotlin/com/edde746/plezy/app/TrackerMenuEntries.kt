@@ -3,6 +3,7 @@ package com.edde746.plezy.app
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.catalog.AlreadyOnListException
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.matching.LibraryWatchlistCandidates
 import com.edde746.plezy.catalog.matching.WatchlistCandidate
@@ -168,7 +169,7 @@ internal class WatchlistMenuEntries(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Watchlist ${if (add) "add" else "removal"} on ${candidate.source.id.id} failed" }
-            return MenuMessage(watchlistFailureText(e), isError = e !is AlreadyOnListException)
+            return MenuMessage(watchlistFailureText(e), isError = e !is AlreadyOnListException && e !is EntryInUseException)
         }
         // The same change already running: nothing ran, nothing to say.
         if (!ran) return null

@@ -6,12 +6,9 @@ import PlezyKit
 /// Delete). Edits save on their own, debounced by the store, which writes what is pending as the page is left.
 /// Harness names: `settings.mpv.<text|line.i|line.i.number|line.i.remove|addLine|savePreset|preset.i|preset.i.delete>`.
 struct MpvConfigScreen: View {
-    let app: AppModel
-
     @State private var model: SettingsStoreModel<any MpvConfigStore, MpvConfigUiState>?
 
     init(app: AppModel, route: any Route) {
-        self.app = app
         _model = State(initialValue: .retained(
             app: app, route: route, key: "settings.mpv",
             create: { app.session.settings.mpvConfig() },
@@ -22,13 +19,12 @@ struct MpvConfigScreen: View {
 
     var body: some View {
         if let model {
-            MpvConfigContent(app: app, model: model)
+            MpvConfigContent(model: model)
         }
     }
 }
 
 private struct MpvConfigContent: View {
-    let app: AppModel
     let model: SettingsStoreModel<any MpvConfigStore, MpvConfigUiState>
 
     @State private var toast: SettingsEventMessage?

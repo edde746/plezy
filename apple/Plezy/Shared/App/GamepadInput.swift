@@ -448,9 +448,12 @@ private struct GamepadInputHost: ViewModifier {
     }
     #elseif os(iOS)
     /// A controller's B: closes the sheet or cover over the app, else the shell's Back short of its root, where iPhone and
-    /// iPad have no exit to arm.
+    /// iPad have no exit to arm. The cover the profile picker lies in stays: only what it presents (a PIN) closes.
     private static func back(_ app: AppModel) {
-        if let presented = GamepadInput.presented {
+        let layout = BackStackLayout.companion.of(backStack: app.backStack)
+        let pickerInCover = !layout.cover.isEmpty && (layout.screens.last is RoutePlayer || layout.screens.last is RouteNowPlaying)
+        let top = GamepadInput.presented
+        if let presented = pickerInCover ? top?.presentedViewController : top {
             presented.dismiss(animated: true)
             return
         }

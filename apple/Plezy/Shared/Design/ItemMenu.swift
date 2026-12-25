@@ -256,6 +256,9 @@ private struct EntriesDialog: ViewModifier {
     let identity: AnyHashable?
     let onCancel: () -> Void
 
+    @Environment(\.underPicker) private var underPicker
+    @State private var hold = PickerHold()
+
     #if os(macOS)
     /// The menu asked for last, which its own entries' changes reach while it is yet to show.
     @State private var asked = AskedMenu()
@@ -275,7 +278,7 @@ private struct EntriesDialog: ViewModifier {
     /// qualities) shows them anew, as the system has closed the dialog it was picked in. So does another `identity`: the
     /// same menu opened again before a view drew it closed.
     private var key: String? {
-        isPresented ? ([probe, title ?? "", identity.map { "\($0)" } ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
+        isPresented && !hold.now(underPicker) ? ([probe, title ?? "", identity.map { "\($0)" } ?? ""] + entries.map(\.label)).joined(separator: "\u{0}") : nil
     }
 
     func body(content: Content) -> some View {
@@ -323,7 +326,7 @@ private struct EntriesDialog: ViewModifier {
             // The system closes the dialog before or after it runs the picked button's action: past both.
             let closed = presented
             Task { @MainActor in
-                if picked != closed { onCancel() }
+                if picked != closed, !hold.held { onCancel() }
             }
         })
     }

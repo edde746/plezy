@@ -78,6 +78,9 @@ class SeerrRequestStore internal constructor(
     /** The show carries the TMDB anime keyword: Seerr routes it to the Sonarr instance's anime defaults. */
     private var isAnime = false
 
+    /** Seerr knows no TVDB id for the show: it drops such a request again unless its website asked which series it is. */
+    private var seriesUnknown = false
+
     private var allServers: List<SeerrServiceInstance> = emptyList()
     private var server: SeerrServiceInstance? = null
     private var serverDetail: SeerrServiceDetail? = null
@@ -207,6 +210,12 @@ class SeerrRequestStore internal constructor(
                 return@launch
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SeerrException.NothingToRequest) {
+                // Requested meanwhile, by someone else or elsewhere: show the title as it is now.
+                submitting = false
+                errorText = e.display
+                load()
+                return@launch
             } catch (e: SeerrException.Api) {
                 e.message
             } catch (e: SeerrException.Permission) {
@@ -253,11 +262,13 @@ class SeerrRequestStore internal constructor(
                 if (!movie) {
                     seasons = details.seasons.orEmpty().filter { it.requestable }
                     isAnime = details.isAnime
+                    seriesUnknown = details.externalIds != null && details.externalIds.tvdbId == null && details.mediaInfo?.tvdbId == null
                 }
                 val current = authority == authorityGeneration && serverList == serverListGeneration
                 allServers = if (current && advancedAllowed) servers else emptyList()
                 loading = false
-                is4k = permits(is4k = true) && !(permits(is4k = false) && (hasOpen(is4k = false) || !hasOpen(is4k = true)))
+                if (!permits(is4k) || !hasOpen(is4k)) is4k = permits(is4k = true) && (!permits(is4k = false) || hasOpen(is4k = true))
+                selectedSeasons.removeAll { seasonBlocked(it) }
                 selectDefaultServer()
                 if (advancedAllowed && !current) loadServers()
             } catch (e: CancellationException) {
@@ -453,7 +464,7 @@ class SeerrRequestStore internal constructor(
 
     private val canSubmit: Boolean
         get() {
-            if (closed != null || !connected || submitting || loading || loadFailed || !hasOpen(is4k)) return false
+            if (closed != null || !connected || submitting || loading || loadFailed || seriesUnknown || !hasOpen(is4k)) return false
             return movie || !partialSeasons || selectedSeasons.isNotEmpty()
         }
 
@@ -482,7 +493,13 @@ class SeerrRequestStore internal constructor(
         val body = when {
             loading -> SeerrRequestBody.Loading
             loadFailed -> SeerrRequestBody.LoadFailed(T.seerr.requestsLoadFailed, T.common.retry)
-            nothingToRequest -> SeerrRequestBody.NothingToRequest((if (movie) availability().movieBlock?.label else null) ?: T.seerr.nothingToRequest)
+            seriesUnknown -> SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown, refused = true)
+            nothingToRequest -> {
+                val availability = availability()
+                val block = if (movie) availability.movieBlock else showBlock(seasons.map { availability.seasonBlock(it.seasonNumber) })
+                val refused = block == SeerrBlock.FAILED || block == SeerrBlock.BLOCKLISTED
+                SeerrRequestBody.NothingToRequest(if (block != null && (movie || refused)) block.label else T.seerr.nothingToRequest, refused)
+            }
             else -> form()
         }
         val form = body as? SeerrRequestBody.Form

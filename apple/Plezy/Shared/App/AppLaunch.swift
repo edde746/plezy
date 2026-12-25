@@ -230,6 +230,9 @@ final class AppLaunch {
         #if DEBUG
         if let dev = options.dev, dev.dev { return await startDev(dev) }
         #endif
+        #if os(tvOS)
+        Task.detached(priority: .utility) { TopShelfPublisher.removeLegacyCredentials() }
+        #endif
         let version = ApplePlatform.appVersion
         let buildLabel = ApplePlatform.buildLabel
         // The product's start begins before the core, so the splash can name its steps.
@@ -327,13 +330,15 @@ final class AppLaunch {
         Task { await CrashReporting.follow(crashReports) }
     }
 
-    /// Tells the shared core how the network is (online, and whether the path is expensive or constrained) as it changes.
+    /// Tells the shared core how the network is (online, whether the path is expensive or constrained, and which one it
+    /// is: the interface it goes out on and its router) as it changes.
     private func watchNetwork() {
         network.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
             let metered = path.isExpensive || path.isConstrained
+            let route = "\(path.availableInterfaces.first?.name ?? "") \(path.gateways)"
             Task { @MainActor in
-                self?.boot?.onNetworkChanged(online: satisfied, metered: metered)
+                self?.boot?.onNetworkChanged(online: satisfied, metered: metered, network: route)
             }
         }
         network.start(queue: .main)

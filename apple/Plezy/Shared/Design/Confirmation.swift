@@ -45,7 +45,7 @@ extension View {
         onCancel: @escaping () -> Void
     ) -> some View {
         modifier(ConfirmationAlert(
-            confirmation: confirmation,
+            question: confirmation,
             onConfirm: onConfirm, onAlternative: onAlternative, onToggledConfirm: onToggledConfirm, onCancel: onCancel
         ))
     }
@@ -72,7 +72,7 @@ extension View {
 }
 
 private struct ConfirmationAlert: ViewModifier {
-    let confirmation: Confirmation?
+    let question: Confirmation?
     let onConfirm: () -> Void
     let onAlternative: () -> Void
     let onToggledConfirm: () -> Void
@@ -81,7 +81,11 @@ private struct ConfirmationAlert: ViewModifier {
     /// Answered since the alert showed (a button, or a cancel already reported): a later closing is no cancel.
     @State private var answered = false
 
+    @Environment(\.underPicker) private var underPicker
+    @State private var hold = PickerHold()
+
     func body(content: Content) -> some View {
+        let confirmation = hold.now(underPicker) ? nil : question
         content.alert(
             confirmation?.title ?? "",
             isPresented: Binding(get: { confirmation != nil }, set: { shown in
@@ -89,7 +93,7 @@ private struct ConfirmationAlert: ViewModifier {
                 // The system closes the alert before or after it runs the button's action, and may report its closing
                 // twice: past both, once.
                 Task { @MainActor in
-                    if !answered { answer(onCancel) }
+                    if !answered, !hold.held { answer(onCancel) }
                 }
             }),
             presenting: confirmation
@@ -149,14 +153,18 @@ private struct TextPrompt: ViewModifier {
     /// Submitted since the alert showed: its closing is no cancel.
     @State private var submitted = false
 
+    @Environment(\.underPicker) private var underPicker
+    @State private var hold = PickerHold()
+
     func body(content: Content) -> some View {
+        let underPicker = hold.now(underPicker)
         content
-            .alert(title, isPresented: Binding(get: { isPresented }, set: { shown in
+            .alert(title, isPresented: Binding(get: { isPresented && !underPicker }, set: { shown in
                 guard !shown else { return }
                 // The system closes the alert before or after it runs the button's action, and may close it twice (iPhone,
                 // Apple TV): past both.
                 Task { @MainActor in
-                    if !submitted { onCancel() }
+                    if !submitted, !hold.held { onCancel() }
                 }
             })) {
                 TextField(placeholder, text: $text)

@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.TestScope
@@ -210,7 +211,6 @@ class TrackerWriteQueueTest {
         val f = fixture(TRAKT)
         f.queue(TRAKT, episodeWrite(TRAKT, 1))
         val notVerdicts = listOf(
-            TrackerException.RateLimited(TRAKT, retryAfterSeconds = 1),
             TrackerException.Api(TRAKT, 502),
             TrackerException.Network(TRAKT, IOException("offline")),
             TrackerException.Auth(TRAKT, "refresh failed", status = 503, permanent = false),
@@ -223,7 +223,7 @@ class TrackerWriteQueueTest {
         f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 404))
         f.replay()
         assertEquals(listOf(1), f.attempts())
-        assertEquals(5, f.calls(TRAKT).size)
+        assertEquals(4, f.calls(TRAKT).size)
     }
 
     @Test
@@ -249,9 +249,63 @@ class TrackerWriteQueueTest {
         f.replay()
         assertEquals(1, f.calls(SIMKL).size)
         assertEquals(listOf(0, 0, 0), f.attempts())
+        // Sent on their own once the wait is over.
         f.advance(60.seconds)
-        f.replay()
         assertEquals(2, f.calls(SIMKL).size)
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aServiceThatKeepsLimitingIsAskedAgainOnceOnItsOwn() = runTest {
+        for (named in listOf(null, 0L)) {
+            val f = fixture(SIMKL, TRAKT)
+            f.queue(SIMKL, episodeWrite(SIMKL, 1))
+            repeat(4) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = named)) }
+            f.coordinator.replayQueuedWrites()
+            f.queue(TRAKT, episodeWrite(TRAKT, 1))
+            f.advance(9.seconds)
+            assertEquals(1, f.calls(SIMKL).size, "asked again while it waits: $named")
+            f.advance(1.hours)
+            assertEquals(2, f.calls(SIMKL).size, "$named")
+            assertEquals(emptyList(), f.calls(TRAKT), "another service's queue isn't its business")
+
+            // Asked for by the app, it gets another try and one more after its wait.
+            f.replay()
+            f.advance(1.hours)
+            assertEquals(4, f.calls(SIMKL).size, "$named")
+            assertEquals(1, f.calls(TRAKT).size)
+            f.replay()
+            assertEquals(5, f.calls(SIMKL).size)
+            assertEquals(emptyList(), f.queued())
+        }
+    }
+
+    /** The wait ends while another service's slow replay still runs. */
+    @Test
+    fun aLimitedServiceIsAskedAgainThoughAnothersReplayOutlastsItsWait() = runTest {
+        for ((failures, calls) in listOf(1 to 2, 4 to 2)) {
+            val f = fixture(SIMKL, TRAKT)
+            f.queue(SIMKL, episodeWrite(SIMKL, 1))
+            f.queue(TRAKT, episodeWrite(TRAKT, 1))
+            f.tracker(TRAKT).latency = 5.seconds
+            repeat(failures) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 1)) }
+            f.coordinator.replayQueuedWrites()
+            f.advance(1.hours)
+            assertEquals(calls, f.calls(SIMKL).size, "$failures failures")
+            assertEquals(failures - 1 > 0, f.queued().isNotEmpty(), "$failures failures")
+        }
+    }
+
+    @Test
+    fun aWriteThatGetsThroughBringsTheQueuedOnesAlong() = runTest {
+        val f = fixture(TRAKT)
+        f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 503))
+        f.mark(movieItem("tt1"))
+        assertEquals(1, f.queued().size)
+
+        f.mark(movieItem("tt2"))
+
+        assertEquals(listOf("watched tt1", "watched tt2", "watched tt1"), f.undated(TRAKT))
         assertEquals(emptyList(), f.queued())
     }
 
@@ -349,7 +403,8 @@ class TrackerWriteQueueTest {
 
         f.queue(MYANIMELIST, claim(7))
         f.mark(episodeItem(show, 1, 5))
-        assertEquals(listOf(7L), f.data.trackerWriteQueue.pending(f.profileId).map { it.progressClaim }, "still ahead of 5")
+        assertEquals(listOf("watched 21@5", "watched 21@5", "watched 21@7"), f.undated(MYANIMELIST), "still ahead of 5, and sent after it")
+        f.queue(MYANIMELIST, claim(7))
 
         // A lower claim failing doesn't replace a higher one queued.
         f.tracker(MYANIMELIST).failNext("watched", TrackerException.Api(MYANIMELIST, 500))

@@ -28,3 +28,5 @@ actual fun localToday(): com.edde746.plezy.model.CalendarDate =
     Calendar.getInstance().let {
         com.edde746.plezy.model.CalendarDate(it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH))
     }
+
+actual fun utcOffsetSeconds(zone: String, epochMillis: Long): Int = java.util.TimeZone.getTimeZone(zone).getOffset(epochMillis) / 1000

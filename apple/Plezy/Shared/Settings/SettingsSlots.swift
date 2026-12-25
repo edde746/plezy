@@ -59,7 +59,7 @@ enum SettingsSlots {
     static func openExternal(_ target: ExternalTarget, app: AppModel) {
         switch target {
         case .services: app.navigator.navigate(route: RouteServices.shared)
-        case .profiles: app.navigator.navigate(route: RouteProfilePicker(required: false, manage: true))
+        case .profiles: app.navigator.navigate(route: RouteProfilePicker(required: false, manage: true, covers: false))
         case .addConnection: app.session.onboarding.addConnection()
         case .donate: if let url = app.session.donationUrl { app.session.openUrl(url: url) }
         case .supporter: break

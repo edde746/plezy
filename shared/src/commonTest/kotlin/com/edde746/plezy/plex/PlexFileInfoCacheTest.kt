@@ -19,8 +19,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * `/library/metadata/{id}` is a shared cache row that lighter readers fill without streams or file checks. File info
- * must not serve such a lean row: it would show no stream table and no file-presence flags.
+ * `/library/metadata/{id}` is a cache row kept for good, which lighter readers also fill without streams or file checks:
+ * file info asks the server, whose file can be another by now, and takes the row only when it doesn't answer.
  */
 class PlexFileInfoCacheTest {
     private val endpoint = "/library/metadata/movie-1"
@@ -35,10 +35,6 @@ class PlexFileInfoCacheTest {
     private val lean = metadata("""{"id":10,"file":"/media/movie.mkv","size":100}""")
     private val full = metadata(
         """{"id":10,"file":"/media/movie.mkv","size":100,"exists":true,"accessible":true,"Stream":[{"id":1,"streamType":1,"codec":"h264"}]}""",
-    )
-    private val probedEmpty = metadata("""{"id":10,"file":"/media/movie.mkv","size":100,"exists":true,"accessible":true,"Stream":[]}""")
-    private val mixedParts = metadata(
-        """{"id":10,"file":"/media/movie-cd1.mkv","exists":true,"accessible":true,"Stream":[{"id":1,"streamType":1,"codec":"h264"}]},{"id":11,"file":"/media/movie-cd2.mkv"}""",
     )
 
     private fun json(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
@@ -70,39 +66,16 @@ class PlexFileInfoCacheTest {
     }
 
     @Test
-    fun `a complete cached row is served without the network`() = runTest {
-        store.put(scopeA.value, endpoint, json(full))
-        val requests = mutableListOf<HttpRequestData>()
+    fun `a file replaced since its complete row was cached shows as it is now`() = runTest {
+        store.put(scopeA.value, endpoint, json(full.replace("/media/movie.mkv", "/media/old.mkv")))
 
-        val info = recordingClient(requests).getFileInfo(movie)
+        val info = recordingClient(mutableListOf()).getFileInfo(movie)
 
-        assertTrue(requests.isEmpty())
-        assertEquals(1, info!!.versions.single().parts.single().streams.size)
+        assertEquals("/media/movie.mkv", info!!.versions.single().parts.single().filePath)
     }
 
     @Test
-    fun `a part probed as empty still counts as complete`() = runTest {
-        store.put(scopeA.value, endpoint, json(probedEmpty))
-        val requests = mutableListOf<HttpRequestData>()
-
-        val info = recordingClient(requests).getFileInfo(movie)
-
-        assertTrue(requests.isEmpty())
-        assertTrue(info!!.versions.single().parts.single().streams.isEmpty())
-    }
-
-    @Test
-    fun `one complete part does not excuse a lean sibling`() = runTest {
-        store.put(scopeA.value, endpoint, json(mixedParts))
-        val requests = mutableListOf<HttpRequestData>()
-
-        recordingClient(requests).getFileInfo(movie)
-
-        assertEquals(1, requests.size)
-    }
-
-    @Test
-    fun `a failed refetch falls back to the lean row`() = runTest {
+    fun `a failed fetch falls back to the cached row`() = runTest {
         store.put(scopeA.value, endpoint, json(lean))
         val requests = mutableListOf<HttpRequestData>()
 
@@ -124,33 +97,29 @@ class PlexFileInfoCacheTest {
     }
 
     @Test
-    fun `the refetch keeps the profile identity captured before the cache read`() = runTest {
-        store.put(scopeA.value, endpoint, json(lean))
+    fun `the answer is cached for the profile that asked`() = runTest {
         val tokens = mutableListOf<String?>()
+        // Holds the answer so the profile switch lands while the request is out.
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
         val client = testPlexClient(
             { request ->
                 when (request.url.encodedPath) {
                     "/" -> jsonResponse("""{"MediaContainer":{"machineIdentifier":"$TEST_SERVER_ID"}}""")
                     "/media/providers" -> jsonResponse("""{"MediaContainer":{"MediaProvider":[]}}""")
-                    else -> {
+                    endpoint -> {
                         tokens += request.headers["X-Plex-Token"]
+                        reached.complete(Unit)
+                        release.await()
                         jsonResponse(full)
                     }
+                    else -> jsonResponse("{}")
                 }
             },
             store,
             token = "token-a",
             profileScopeId = scopeA,
         )
-        // Hold the first cache read open so the profile switch lands between the cache lookup and the refetch.
-        val reached = CompletableDeferred<Unit>()
-        val release = CompletableDeferred<Unit>()
-        store.beforeGet = {
-            store.beforeGet = null
-            reached.complete(Unit)
-            release.await()
-        }
-
         val info = async { client.getFileInfo(movie) }
         reached.await()
         try {

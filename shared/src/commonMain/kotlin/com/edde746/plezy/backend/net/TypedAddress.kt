@@ -11,12 +11,12 @@ import kotlinx.coroutines.launch
  * of the input (the URL as typed when it has a scheme, else its guesses). Every candidate is probed at once.
  *
  * HTTPS first: an `https` answer wins at once. An `http` answer wins only once every `https` candidate failed to
- * connect at all ([couldNotConnect]: refused, unreachable, timed out, or a port that doesn't speak TLS). A certificate
- * the device rejects, or an answer from an `https` server, ends the search with that failure: plaintext is then only
- * used when the user types `http://`.
+ * connect at all ([couldNotConnect]: refused, unreachable, timed out, or a port that doesn't speak TLS). After a
+ * certificate the device rejects, or an answer from an `https` server, plaintext is only used when the user asks for
+ * it: an `http` answer is then a [PlaintextOnlyException] naming its address.
  *
- * @throws Exception the failure that says most: a rejected certificate, else an answer from a server, else the first
- *   candidate's.
+ * @throws Exception [PlaintextOnlyException], else the failure that says most: a rejected certificate, else an answer
+ *   from a server, else the first candidate's.
  */
 internal suspend fun <T> resolveTypedAddress(candidates: List<String>, probe: suspend (baseUrl: String) -> T): T {
     require(candidates.isNotEmpty()) { "No address to probe" }
@@ -38,7 +38,8 @@ internal suspend fun <T> resolveTypedAddress(candidates: List<String>, probe: su
         val failures = arrayOfNulls<Throwable>(candidates.size)
         var pending = candidates.size
         var pendingSecure = secure.count { it }
-        var plaintext: Result<T>? = null
+        var plaintext: Int? = null
+        var plaintextAnswer: Result<T>? = null
         var outcome: Result<T>? = null
         while (outcome == null) {
             val (index, result) = results.receive()
@@ -48,13 +49,20 @@ internal suspend fun <T> resolveTypedAddress(candidates: List<String>, probe: su
             when {
                 result.isFailure -> Unit
                 secure[index] -> outcome = result
-                plaintext == null -> plaintext = result
+                plaintext == null -> {
+                    plaintext = index
+                    plaintextAnswer = result
+                }
             }
             if (outcome != null || pendingSecure > 0) continue
             val secureFailures = failures.filterIndexed { i, failure -> secure[i] && failure != null }.filterNotNull()
             outcome = when {
-                secureFailures.any { !couldNotConnect(it) } -> Result.failure(mostTelling(secureFailures))
-                plaintext != null -> plaintext
+                secureFailures.any { !couldNotConnect(it) } -> when {
+                    plaintext != null -> Result.failure(PlaintextOnlyException(candidates[plaintext], mostTelling(secureFailures)))
+                    pending == 0 -> Result.failure(mostTelling(secureFailures))
+                    else -> null
+                }
+                plaintext != null -> plaintextAnswer
                 pending == 0 -> Result.failure(mostTelling(failures.filterNotNull()))
                 else -> null
             }
@@ -63,6 +71,13 @@ internal suspend fun <T> resolveTypedAddress(candidates: List<String>, probe: su
         outcome!!.getOrThrow()
     }
 }
+
+/** Only [address], a plain HTTP guess for what was typed, answered as the server; [cause] is why the HTTPS ones didn't. */
+internal class PlaintextOnlyException(val address: String, cause: Throwable) : Exception("Only plain HTTP answered: ${cause.message}", cause)
+
+/** The plain HTTP address that answered in place of what was typed, when [error] says so ([PlaintextOnlyException]). */
+internal fun plaintextAddressIn(error: Throwable): String? =
+    generateSequence(error) { it.cause }.firstNotNullOfOrNull { (it as? PlaintextOnlyException)?.address }
 
 /**
  * [error] never got as far as a server that speaks TLS: the connection was refused, unreachable or timed out, or the

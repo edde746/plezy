@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.seerr
 
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.seerr.SeerrAccounts
 import com.edde746.plezy.seerr.SeerrException
@@ -86,7 +87,8 @@ data class SeerrCredentialForm(
 
 /**
  * The Seerr connect flow: probe the address (schemeless input tries HTTPS first, plain HTTP only when HTTPS can't
- * connect at all), then sign in by a method the instance offers (Plex with the profile's token, Jellyfin or Emby
+ * connect at all; an address that answered on plain HTTP all the same goes into the field for the user to confirm by
+ * probing again), then sign in by a method the instance offers (Plex with the profile's token, Jellyfin or Emby
  * credentials, Jellyfin Quick Connect, a local account). The finished session takes the probed instance's label and
  * product and is kept as the active profile's ([SeerrAccounts.adoptSession]).
  *
@@ -138,7 +140,12 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
             return
         }
         perform {
-            val reached = accounts.auth.probeFirstReachable(input)
+            val reached = try {
+                accounts.auth.probeFirstReachable(input)
+            } catch (e: SeerrException.Url) {
+                plaintextAddressIn(e)?.let { url = it }
+                throw e
+            }
             val token = accounts.resolvePlexToken()
             instance = reached.settings
             baseUrl = reached.baseUrl
@@ -311,6 +318,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     private fun describe(e: Exception): String {
         (e as? SeerrException)?.display?.let { return it }
         Log.w(TAG, e) { "Seerr connect failed" }
+        if (e is SeerrException.Api && e.message in MEDIA_SERVER_UNREACHABLE) return T.cast.errors.serverUnreachable(instance?.instanceLabel ?: T.seerr.title)
         if (e is SeerrException.Api) {
             return T.addServer.signInFailed(if (e.statusCode >= 500) T.errors.reasonServerError else T.errors.reasonRefused)
         }
@@ -370,6 +378,9 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     }
 
     private companion object {
+        /** What Seerr's sign-in answers when the media server behind it doesn't. */
+        val MEDIA_SERVER_UNREACHABLE = setOf("INVALID_URL", "CONNECTION_ERROR")
+
         const val TAG = "seerr"
 
         /** An address example, the same in every language. */

@@ -8,6 +8,7 @@ import io.ktor.client.HttpClient
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.time.Duration
@@ -18,8 +19,9 @@ import kotlin.time.Duration.Companion.seconds
  *
  * Only GETs fail over by default; a POST does when its caller says replaying it is safe (`allowEndpointFailover`).
  * Failover triggers on a transient failure or a 5xx other than a busy answer ([busyRetryAfter]: the server is there,
- * and every endpoint of it would say the same), and only when no other failover is running and the endpoint list
- * hasn't changed since the request began. What happens then:
+ * and every endpoint of it would say the same). One failover runs at a time. A request that fails while another one's
+ * runs waits for it. When requests go to another endpoint by then than when it began, it is sent once more there; its
+ * own failure stands when they don't, or when the endpoint list changed. Otherwise:
  * - a connection error: when the current endpoint still [validateCandidate]s, the request is sent once more in place
  *   (a dead pooled socket, not a dead server); otherwise the cascade;
  * - a timeout: when the current endpoint still answers it is kept (the request is resent in place with
@@ -55,7 +57,7 @@ class FailoverHttpClient(
 ) : MediaServerHttpClient(http, baseUrl, defaultHeaders, connectTimeout, responseTimeout, receiveTimeout) {
     private val endpointManager: EndpointFailoverManager? =
         if (prioritizedEndpoints.isNotEmpty()) EndpointFailoverManager(prioritizedEndpoints) else null
-    // Held by the one failover running; requests failing meanwhile keep their own failure.
+    // Held by the one failover running; requests failing meanwhile wait for its outcome.
     private val failover = Mutex()
 
     val endpoints: List<String> get() = endpointManager?.endpoints ?: emptyList()
@@ -123,55 +125,74 @@ class FailoverHttpClient(
         retryTimeoutInPlace: Boolean,
         send: suspend () -> MediaServerResponse,
     ): MediaServerResponse {
-        val generation = endpointManager?.generation
+        val manager = endpointManager ?: return send()
+        val generation = manager.generation
+        val endpoint = manager.current
         val response = try {
             send()
         } catch (e: MediaServerHttpException) {
-            if (!allowEndpointFailover || !shouldAttemptFailover(e) || !canFailover(generation)) throw e
-            return failoverOnce(verb, send, e.type, retryTimeoutInPlace) ?: throw e
+            if (!allowEndpointFailover || !shouldAttemptFailover(e)) throw e
+            return recover(manager, verb, send, generation, endpoint, e.type, retryTimeoutInPlace) ?: throw e
         }
-        if (!allowEndpointFailover || !isFailoverStatus(response) || !canFailover(generation)) return response
-        return failoverOnce(verb, send, null, false) ?: response
+        if (!allowEndpointFailover || !isFailoverStatus(response)) return response
+        return recover(manager, verb, send, generation, endpoint, null, false) ?: response
     }
 
-    private fun canFailover(requestGeneration: Int?): Boolean {
-        val manager = endpointManager ?: return false
-        return !failover.isLocked && requestGeneration == manager.generation
+    /**
+     * The answer of a request that failed, sent at [requestGeneration] to [requestEndpoint]: from its own failover, or
+     * sent once more after another's moved requests to another endpoint. Null when its failure stands.
+     */
+    private suspend fun recover(
+        manager: EndpointFailoverManager,
+        verb: String,
+        send: suspend () -> MediaServerResponse,
+        requestGeneration: Int,
+        requestEndpoint: String,
+        failure: MediaServerHttpErrorType?,
+        retryTimeoutInPlace: Boolean,
+    ): MediaServerResponse? {
+        if (failover.tryLock()) {
+            try {
+                if (manager.generation == requestGeneration) return failoverOnce(manager, verb, send, failure, retryTimeoutInPlace)
+            } finally {
+                failover.unlock()
+            }
+        } else {
+            failover.withLock { }
+        }
+        if (manager.current == requestEndpoint) return null
+        Log.i(TAG) { "$logLabel endpoint changed under $verb, sending it once more" }
+        return send()
     }
 
     private suspend fun failoverOnce(
+        manager: EndpointFailoverManager,
         verb: String,
         send: suspend () -> MediaServerResponse,
         failure: MediaServerHttpErrorType?,
         retryTimeoutInPlace: Boolean,
     ): MediaServerResponse? {
-        val manager = endpointManager!!
-        if (!failover.tryLock()) return null
         val generation = manager.generation
-        try {
-            when (failure) {
-                MediaServerHttpErrorType.CONNECTION_ERROR -> {
-                    if (currentEndpointAnswers(manager)) {
-                        resendInPlace(manager, generation, verb, "connection error", send)?.let { return it }
-                    }
-                    if (manager.generation != generation) return null
+        when (failure) {
+            MediaServerHttpErrorType.CONNECTION_ERROR -> {
+                if (currentEndpointAnswers(manager)) {
+                    resendInPlace(manager, generation, verb, "connection error", send)?.let { return it }
                 }
-                MediaServerHttpErrorType.CONNECTION_TIMEOUT, MediaServerHttpErrorType.RECEIVE_TIMEOUT -> {
-                    if (currentEndpointAnswers(manager)) {
-                        if (retryTimeoutInPlace) return resendInPlace(manager, generation, verb, "timeout", send)
-                        Log.i(TAG) { "$logLabel endpoint still answers after $verb timeout, keeping it" }
-                        return null
-                    }
-                    if (manager.generation != generation) return null
-                }
-                else -> {
-                    if (currentEndpointAnswers(manager) || manager.generation != generation) return null
-                }
+                if (manager.generation != generation) return null
             }
-            return cascade(manager, verb, send)
-        } finally {
-            failover.unlock()
+            MediaServerHttpErrorType.CONNECTION_TIMEOUT, MediaServerHttpErrorType.RECEIVE_TIMEOUT -> {
+                if (currentEndpointAnswers(manager)) {
+                    if (retryTimeoutInPlace) return resendInPlace(manager, generation, verb, "timeout", send)
+                    Log.i(TAG) { "$logLabel endpoint still answers after $verb timeout, keeping it" }
+                    return null
+                }
+                if (manager.generation != generation) return null
+            }
+            else -> {
+                if (currentEndpointAnswers(manager) || manager.generation != generation) return null
+            }
         }
+        return cascade(manager, verb, send)
     }
 
     private suspend fun currentEndpointAnswers(manager: EndpointFailoverManager): Boolean = validate(manager.current)

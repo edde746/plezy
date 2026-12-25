@@ -25,6 +25,7 @@ class JellyfinSequentialLauncherTest {
         val episodes: List<MediaItem>? = emptyList(),
         val playlist: List<MediaItem> = emptyList(),
         val random: List<MediaItem> = emptyList(),
+        val collection: List<MediaItem>? = null,
         val gate: CompletableDeferred<Unit>? = null,
     ) {
         val playableCalls = mutableListOf<String>()
@@ -43,6 +44,11 @@ class JellyfinSequentialLauncherTest {
             fetchPlayableFolderDescendants = { folderCalls += it; gate?.await(); folder },
             fetchClientSideEpisodeQueue = { episodeCalls += it; gate?.await(); episodes },
             fetchRandomLibraryVideos = { id, limit -> randomCalls += id to limit; random },
+            fetchCollectionPage = if (collection == null) {
+                null
+            } else {
+                { _, start, size -> LibraryPage(collection.drop(start).take(size), collection.size, start) }
+            },
             random = Random(seed),
         )
     }
@@ -71,6 +77,17 @@ class JellyfinSequentialLauncherTest {
         assertEquals(0, launch.queue.currentIndex)
         assertFalse(launch.queue.shuffled)
         assertEquals("jellyfin:col-1", launch.queueId)
+    }
+
+    @Test
+    fun aCollectionPlaysInTheOrderItIsShown() = runTest {
+        fun episode(id: String) = ep(id).copy(parentId = "season-1", grandparentId = "show")
+        val byName = listOf(item("alien", MediaKind.MOVIE), item("alien-3", MediaKind.MOVIE), item("aliens", MediaKind.MOVIE), episode("e1"), episode("e2"), ep("nested"))
+        val shown = listOf(item("alien", MediaKind.MOVIE), item("show", MediaKind.SHOW), item("aliens", MediaKind.MOVIE), item("alien-3", MediaKind.MOVIE))
+
+        val launch = FakeSource(playable = byName, collection = shown).launcher().buildCollectionQueue(collection, shuffle = false)
+
+        assertEquals(listOf("alien", "e1", "e2", "aliens", "alien-3", "nested"), launch.queue.items.map { it.id })
     }
 
     @Test

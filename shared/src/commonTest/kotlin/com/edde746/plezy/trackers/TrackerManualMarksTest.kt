@@ -123,6 +123,18 @@ class TrackerManualMarksTest {
     }
 
     @Test
+    fun aFileWithTwoEpisodesMarksBothInHistory() = runTest {
+        val f = fixture(SIMKL)
+        val double = episodeItem(show, 1, 1).copy(indexEnd = 2)
+        f.mark(double)
+        assertEquals(listOf("watched $show:1:1", "watched $show:1:2"), f.calls(SIMKL))
+
+        f.descendants("season-1" to listOf(double, bareEpisode(3)))
+        f.mark(season)
+        assertEquals("watched $show:1:1, $show:1:2, $show:1:3", f.calls(SIMKL).last())
+    }
+
+    @Test
     fun aLongShowGoesToHistoryInCappedBatchesNeverOneRequestPerEpisode() = runTest {
         val f = fixture(SIMKL)
         val episodes = (1..TrackerCoordinator.HISTORY_BATCH * 2 + 5).map { episodeItem(show, (it - 1) / 25 + 1, it) }
@@ -209,6 +221,20 @@ class TrackerManualMarksTest {
         f.mark(movieItem("tt5"), watched = false)
         assertEquals("unwatched tt5", f.calls(TRAKT).last())
         assertEquals(listOf("watched 21@4", "unwatched 5"), f.calls(MYANIMELIST))
+    }
+
+    @Test
+    fun aChangeSeenOnTheServerLeavesTheHistoryTrackersAlone() = runTest {
+        val f = fixture(TRAKT, SIMKL, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
+        f.coordinator.serverChanges.mark(episodeItem(show, 1, 4), f.backend, true)
+        f.coordinator.serverChanges.mark(movieItem("tt1"), f.backend, true)
+        f.coordinator.serverChanges.mark(movieItem("tt1"), f.backend, false)
+        f.drain()
+
+        assertEquals(emptyList(), f.calls(TRAKT))
+        assertEquals(emptyList(), f.calls(SIMKL))
+        assertEquals("watched 21@4", f.calls(MYANIMELIST).first())
     }
 
     @Test

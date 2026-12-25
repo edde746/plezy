@@ -32,6 +32,7 @@ import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchQueue
 import com.edde746.plezy.servers.OfflineWatchSyncService
+import com.edde746.plezy.servers.ProfileTrackerWatchMarks
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.WatchActions
 import com.edde746.plezy.servers.WatchClients
@@ -157,7 +158,7 @@ internal class DetailFixture(
             downloads,
             clients,
             notifier,
-            { error("trackers are not part of these tests") },
+            unused<ProfileTrackerWatchMarks>(),
             unused<WatchedThresholdSource>(),
             offlineMode,
             scope,

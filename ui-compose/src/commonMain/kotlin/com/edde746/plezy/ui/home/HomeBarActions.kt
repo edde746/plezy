@@ -68,6 +68,7 @@ import com.edde746.plezy.ui.components.PlezyChip
 import com.edde746.plezy.ui.components.PlezyIconButton
 import com.edde746.plezy.ui.components.PlezySurface
 import com.edde746.plezy.ui.components.TimedToast
+import com.edde746.plezy.ui.components.hiddenByPicker
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
 import com.edde746.plezy.ui.theme.LocalPlezyDimens
@@ -108,6 +109,7 @@ internal fun ServerTasksPanel(
 ) {
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     val position = remember(gap) { BelowAtEnd(gap) }
+    if (hiddenByPicker()) return
     Popup(popupPositionProvider = position, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
         Surface(
             Modifier

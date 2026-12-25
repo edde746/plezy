@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -497,11 +498,9 @@ func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 				t.Fatalf("browser-state result status=%d want 410", browserClaim.status)
 			}
 
-			callback := fmt.Sprintf("%s/auth/%s/callback?code=CODE123&state=%s", h.base, service, url.QueryEscape(browserState))
-			resp := httpGet(t, callback)
-			resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				t.Fatalf("callback status=%d", resp.StatusCode)
+			callback := h.redirectBack(t, service, "CODE123", browserState)
+			if got := callback.post(); got.err != nil || got.status != http.StatusOK {
+				t.Fatalf("callback=%+v", got)
 			}
 
 			result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
@@ -676,10 +675,8 @@ func TestOAuthCallbackExchangeFailureIsOneShot(t *testing.T) {
 	h.upstream.setReply(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 	pollSecret, browserState, _ := h.startSession(t, "mal", "2.2.2.4")
 
-	resp := httpGet(t, fmt.Sprintf("%s/auth/mal/callback?code=CODE&state=%s", h.base, url.QueryEscape(browserState)))
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadGateway {
-		t.Fatalf("callback status=%d want 502", resp.StatusCode)
+	if got := h.redirectBack(t, "mal", "CODE", browserState).post(); got.err != nil || got.status != http.StatusBadGateway {
+		t.Fatalf("callback=%+v want 502", got)
 	}
 	result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
 	if result.status != http.StatusOK || result.body["error"] != "exchange_failed" {
@@ -709,14 +706,95 @@ type oauthCallbackResponse struct {
 	err    error
 }
 
-func requestOAuthCallback(rawURL string) oauthCallbackResponse {
-	resp, err := http.Get(rawURL)
+// oauthConfirmPage is the page the provider's redirect ended on.
+type oauthConfirmPage struct {
+	action string
+	form   url.Values
+}
+
+// redirectBack plays the provider's redirect with code and reads the page's form.
+func (h *oauthHarness) redirectBack(t *testing.T, service, code, state string) oauthConfirmPage {
+	t.Helper()
+	resp := httpGet(t, fmt.Sprintf("%s/auth/%s/callback?code=%s&state=%s", h.base, service, code, url.QueryEscape(state)))
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("redirect status=%d", resp.StatusCode)
+	}
+	if got := resp.Header.Get("Content-Security-Policy"); !strings.Contains(got, "frame-ancestors 'none'") {
+		t.Fatalf("Content-Security-Policy=%q lets other pages frame the button", got)
+	}
+	if got := resp.Header.Get("Cache-Control"); got != "no-store, private" {
+		t.Fatalf("Cache-Control=%q", got)
+	}
+	form := url.Values{}
+	for _, field := range regexp.MustCompile(`name="(\w+)" value="([^"]*)"`).FindAllStringSubmatch(string(body), -1) {
+		form.Set(field[1], field[2])
+	}
+	return oauthConfirmPage{action: fmt.Sprintf("%s/auth/%s/callback", h.base, service), form: form}
+}
+
+// post presses the page's button.
+func (c oauthConfirmPage) post() oauthCallbackResponse {
+	resp, err := http.PostForm(c.action, c.form)
 	if err != nil {
 		return oauthCallbackResponse{err: err}
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	return oauthCallbackResponse{status: resp.StatusCode, body: string(body)}
+}
+
+// Every pending session keeps its code until the user confirms, so what a
+// redirect can make the server keep is bounded.
+func TestOAuthCallbackKeepsNoOversizedCode(t *testing.T) {
+	h := newOAuthHarness(t)
+	_, browserState, _ := h.startSession(t, "anilist", "3.3.3.0")
+	resp := httpGet(t, fmt.Sprintf("%s/auth/anilist/callback?code=%s&state=%s",
+		h.base, strings.Repeat("c", oauthMaxCodeBytes+1), url.QueryEscape(browserState)))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("oversized code status=%d want 400", resp.StatusCode)
+	}
+
+	longest := strings.Repeat("c", oauthMaxCodeBytes)
+	if got := h.redirectBack(t, "anilist", longest, browserState).post(); got.err != nil || got.status != http.StatusOK {
+		t.Fatalf("longest code=%+v want 200", got)
+	}
+}
+
+// Whoever started a sign-in receives its tokens, and a provider that knows the
+// app redirects at once: opening a link somebody sent must not be enough.
+func TestOAuthCallbackAsksTheUserBeforeTheExchange(t *testing.T) {
+	h := newOAuthHarness(t)
+	pollSecret, browserState, _ := h.startSession(t, "anilist", "3.3.3.0")
+	page := h.redirectBack(t, "anilist", "CODE123", browserState)
+	if got := h.upstream.exchangeCalls(); got != 0 {
+		t.Fatalf("the redirect alone made %d exchanges", got)
+	}
+
+	// The state is in the link, so whoever sent it knows it.
+	forged := page
+	forged.form = url.Values{"state": {browserState}, "confirm": {browserState}}
+	if got := forged.post(); got.err != nil || got.status != http.StatusNotFound {
+		t.Fatalf("forged confirmation=%+v want 404", got)
+	}
+	forged.form.Del("confirm")
+	if got := forged.post(); got.err != nil || got.status != http.StatusNotFound {
+		t.Fatalf("confirmation without a value=%+v want 404", got)
+	}
+	if got := h.upstream.exchangeCalls(); got != 0 {
+		t.Fatalf("forged confirmations made %d exchanges", got)
+	}
+
+	// The page reloaded, then its button pressed.
+	if got := h.redirectBack(t, "anilist", "CODE123", browserState).post(); got.err != nil || got.status != http.StatusOK {
+		t.Fatalf("confirmation=%+v want 200", got)
+	}
+	result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
+	if result.err != nil || result.status != http.StatusOK || result.body["accessToken"] != "tok-abc" {
+		t.Fatalf("result=%+v", result)
+	}
 }
 
 // A callback that arrives while the first one is still mid-exchange must be
@@ -735,10 +813,10 @@ func TestOAuthCallbackDuplicateWhileExchangeInFlightIsRejectedWithoutUpstream(t 
 		<-releaseExchange
 	})
 	pollSecret, browserState, _ := h.startSession(t, "mal", "3.3.3.1")
-	callbackURL := fmt.Sprintf("%s/auth/mal/callback?code=CODE123&state=%s", h.base, url.QueryEscape(browserState))
+	callback := h.redirectBack(t, "mal", "CODE123", browserState)
 
 	first := make(chan oauthCallbackResponse, 1)
-	go func() { first <- requestOAuthCallback(callbackURL) }()
+	go func() { first <- callback.post() }()
 	select {
 	case <-exchangeStarted:
 	case <-time.After(3 * time.Second):
@@ -746,7 +824,7 @@ func TestOAuthCallbackDuplicateWhileExchangeInFlightIsRejectedWithoutUpstream(t 
 	}
 
 	second := make(chan oauthCallbackResponse, 1)
-	go func() { second <- requestOAuthCallback(callbackURL) }()
+	go func() { second <- callback.post() }()
 	var replay oauthCallbackResponse
 	select {
 	case replay = <-second:
@@ -793,7 +871,7 @@ func TestOAuthCallbackDuplicateWhileExchangeInFlightIsRejectedWithoutUpstream(t 
 func TestOAuthCallbackConcurrentDuplicatesExchangeOnce(t *testing.T) {
 	h := newOAuthHarness(t)
 	_, browserState, _ := h.startSession(t, "mal", "3.3.3.2")
-	callbackURL := fmt.Sprintf("%s/auth/mal/callback?code=CODE123&state=%s", h.base, url.QueryEscape(browserState))
+	callback := h.redirectBack(t, "mal", "CODE123", browserState)
 
 	const callbacks = 8
 	results := make(chan oauthCallbackResponse, callbacks)
@@ -802,7 +880,7 @@ func TestOAuthCallbackConcurrentDuplicatesExchangeOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results <- requestOAuthCallback(callbackURL)
+			results <- callback.post()
 		}()
 	}
 	wg.Wait()

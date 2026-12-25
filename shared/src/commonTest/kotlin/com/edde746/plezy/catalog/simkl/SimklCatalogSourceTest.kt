@@ -7,6 +7,7 @@ import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.CatalogRankScope
 import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import dev.edde746.trackers.TrackerException
@@ -138,8 +139,8 @@ class SimklCatalogSourceTest {
         assertEquals(CatalogAudiencePeriod.WEEK, item.audience?.viewersPeriod)
         assertEquals(654, item.audience?.planning)
         assertEquals(0.025, item.audience?.dropRate)
-        assertEquals(CatalogRankScope.TRENDING, item.ranks?.single()?.scope)
-        assertEquals(false, item.ranks?.single()?.allTime)
+        assertEquals(CatalogRankScope.POPULAR, item.ranks?.single()?.scope)
+        assertEquals(true, item.ranks?.single()?.allTime)
         assertEquals(Instant.parse("2010-07-15T00:00:00Z"), item.releaseDate)
         assertEquals(Instant.parse("2010-12-03T00:00:00Z"), item.physicalReleaseDate)
         assertEquals(listOf("US"), item.countries)
@@ -248,14 +249,14 @@ class SimklCatalogSourceTest {
 
         val request = service.requests.single()
         assertEquals("/sync/all-items/all/plantowatch", request.path)
-        assertEquals("full", request.url.parameters["extended"])
+        // The full form brings every episode of every show and nothing the row shows but a runtime.
+        assertNull(request.url.parameters["extended"])
         assertEquals("Bearer access", request.headers["Authorization"])
         assertEquals(3, first.items.size)
         val movie = first.items.first()
         assertEquals(MediaKind.MOVIE, movie.kind)
         assertEquals(1, movie.ids.simkl)
         assertEquals(27205, movie.ids.tmdb)
-        assertEquals(148, movie.runtimeMinutes)
         assertEquals(MediaKind.MOVIE, first.items.last().kind)
         assertEquals(21519, first.items.last().ids.anilist)
         val show = first.items[1]
@@ -355,6 +356,27 @@ class SimklCatalogSourceTest {
 
         assertEquals(parse("""{"shows":[{"ids":{"simkl":11}},{"ids":{"simkl":12}}]}"""), service.to("/sync/history/remove").single().json())
         assertEquals(false, source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(imdb = "tt9", tvdb = 90)))
+    }
+
+    @Test
+    fun removeLeavesAnEntryWithProgressOrARatingAlone() = runTest {
+        for (use in listOf("\"watched_episodes_count\":3", "\"user_rating\":9")) {
+            val (service, source) = source { json("""{"shows":[{"status":"plantowatch",$use,"show":{"title":"Show","ids":{"simkl":2}}}]}""") }
+
+            assertFailsWith<EntryInUseException>(use) { source.removeFromWatchlist(MediaKind.SHOW, CatalogItemIds(simkl = 2)) }
+
+            assertTrue(service.to("/sync/history/remove").isEmpty(), use)
+            assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(simkl = 2)), use)
+        }
+    }
+
+    @Test
+    fun removeLeavesAFilmSeenBeforeAlone() = runTest {
+        val (service, source) = source {
+            json("""{"movies":[{"status":"plantowatch","last_watched_at":"2026-01-02T03:04:05Z","movie":{"title":"Film","ids":{"simkl":2}}}]}""")
+        }
+        assertFailsWith<EntryInUseException> { source.removeFromWatchlist(MediaKind.MOVIE, CatalogItemIds(simkl = 2)) }
+        assertTrue(service.to("/sync/history/remove").isEmpty())
     }
 
     @Test
@@ -623,7 +645,7 @@ class SimklCatalogSourceTest {
             """{"title":"Best $simkl","year":2020${watched?.let { ""","watched":$it""" }.orEmpty()},"ids":{"simkl":$simkl}}"""
 
         const val MOVIES = """
-            "movies":[{"status":"plantowatch","movie":{"title":"Inception","year":2010,"poster":"12/posterhash","runtime":148,
+            "movies":[{"status":"plantowatch","movie":{"title":"Inception","year":2010,"poster":"12/posterhash",
               "ids":{"simkl":1,"imdb":"tt1375666","tmdb":"27205"}}}]"""
 
         const val REST = """

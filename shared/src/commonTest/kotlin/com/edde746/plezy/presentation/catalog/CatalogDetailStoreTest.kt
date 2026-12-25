@@ -116,6 +116,20 @@ class CatalogDetailStoreTest {
     }
 
     @Test
+    fun aTitleWithoutAnIdToLookUpDoesNotBlameTheServers() = runTest {
+        val anime = ITEM.copy(source = CatalogSourceId.ANILIST, ids = CatalogItemIds(anilist = 5))
+        val harness = DetailHarness(
+            this,
+            FakeCatalogSource(detail = { throw IllegalStateException("detail unavailable") }),
+            item = anime,
+            match = { LibraryLookupResult(emptyList(), emptySet(), emptySet(), emptySet(), unqueriedServerIds = setOf(ServerId("s1"))) },
+        )
+        runCurrent()
+
+        assertEquals(CatalogLibrarySection.SaidByStatus, harness.state.library)
+    }
+
+    @Test
     fun aFailedDetailKeepsTheCastTheRowBrought() = runTest {
         val source = FakeCatalogSource(detail = { throw IllegalStateException("detail unavailable") })
         val harness = DetailHarness(this, source, item = ITEM.copy(cast = listOf(CatalogCastMember("First Actor", "Lead"))))
