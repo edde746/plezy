@@ -1937,6 +1937,64 @@ class MediaMenuTest {
         assertEquals(listOf(0, 100), pages)
     }
 
+    /** The list asks for more as its last row comes in: a page of rows already shown brings none in, so the next loads too. */
+    @Test
+    fun aPageOfRowsAlreadyShownLoadsTheNextOne() = runTest {
+        val rows = (1..250).mapTo(mutableListOf()) { PickerRow("r$it", "List $it", null, MenuIcon.PLAYLIST) }
+        val pages = mutableListOf<Int>()
+        val picker = ContainerPicker("Pick", "Search", "None", { start, size ->
+            pages += start
+            LibraryPage(rows.drop(start).take(size), rows.size, start)
+        }, foreground())
+        runCurrent()
+        // A whole page made meanwhile, before the others.
+        rows.addAll(0, (1..100).map { PickerRow("new$it", "New $it", null, MenuIcon.PLAYLIST) })
+        picker.loadMore()
+        runCurrent()
+        assertEquals(listOf(0, 100, 200), pages)
+        assertEquals((1..200).map { "r$it" }, picker.state.value.rows.map { it.id })
+        assertFalse(picker.state.value.loading)
+    }
+
+    /** A server that counts more rows than it sends isn't asked over and over. */
+    @Test
+    fun anEmptyPageEndsTheLoad() = runTest {
+        val rows = (1..100).map { PickerRow("r$it", "List $it", null, MenuIcon.PLAYLIST) }
+        val pages = mutableListOf<Int>()
+        val picker = ContainerPicker("Pick", "Search", "None", { start, size ->
+            pages += start
+            LibraryPage(rows.drop(start).take(size), 150, start)
+        }, foreground())
+        runCurrent()
+        picker.loadMore()
+        runCurrent()
+        picker.loadMore()
+        runCurrent()
+        assertEquals(listOf(0, 100), pages)
+        assertFalse(picker.state.value.loading)
+        assertFalse(picker.state.value.hasMore)
+    }
+
+    /** A server that ignores the start and counts no total: its first page comes back each time. */
+    @Test
+    fun aServerThatAlwaysSendsTheSamePageIsNotAskedForEver() = runTest {
+        for (filter in listOf("", "nothing")) {
+            val pages = mutableListOf<Int>()
+            val picker = ContainerPicker("Pick", "Search", "None", { start, size ->
+                pages += start
+                check(pages.size < 10) { "asked for ever" }
+                LibraryPage((1..size).map { PickerRow("r$it", "List $it", null, MenuIcon.PLAYLIST) }, start + size + 1, start)
+            }, foreground())
+            runCurrent()
+            if (filter.isEmpty()) picker.loadMore() else picker.filter(filter)
+            runCurrent()
+            assertEquals(listOf(0, 100, 200), pages, "filter: $filter")
+            assertFalse(picker.state.value.loading)
+            assertFalse(picker.state.value.hasMore)
+            assertNull(picker.state.value.error)
+        }
+    }
+
     @Test
     fun thePickerWaitsOnlyForItsFirstPage() = runTest {
         val firstPage = CompletableDeferred<Unit>()

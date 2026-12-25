@@ -150,14 +150,20 @@ class ContainerPicker internal constructor(
         job = scope.launch {
             publish(loading = true, error = null)
             try {
+                var repeats = 0
                 while (hasMore()) {
                     val page = loadPage(read, PAGE_SIZE)
+                    val before = all.size
                     val shown = all.mapTo(HashSet()) { it.id }
                     page.items.filterTo(all) { shown.add(it.id) }
                     read += page.rowCount
-                    total = page.totalCount
+                    repeats = if (all.size > before) 0 else repeats + 1
+                    // An empty page is the end, whatever the server counts, and so is a second one in a row without a
+                    // new row: a server that sends the same page whatever start it is asked for.
+                    total = if (page.rowCount == 0 || repeats == 2) read else page.totalCount
                     publish(loading = true, error = null)
-                    if (mutableState.value.filter.isEmpty() || page.rowCount == 0) break
+                    // The list asks for the next page as a new row comes in: a page without one loads on by itself.
+                    if (mutableState.value.filter.isEmpty() && repeats == 0) break
                 }
                 publish(loading = false, error = null)
             } catch (e: CancellationException) {
