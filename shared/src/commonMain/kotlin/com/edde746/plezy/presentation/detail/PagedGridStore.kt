@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.downloads.DownloadFeedback
+import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.format.DateLength
 import com.edde746.plezy.format.formatCount
@@ -261,6 +262,9 @@ class CollectionStore(
     private var message: String? = null
     private val scope = parentScope.childScope()
     private var collection: MediaItem? = null
+
+    /** The server's collection itself couldn't be read: the page says so, with Retry, rather than show nameless items. */
+    private var collectionError: String? = null
     private var launching: PlayQueueLaunch? = null
     private val removed = RemovedItems { event, item ->
         when (event.from) {
@@ -300,14 +304,21 @@ class CollectionStore(
     }
 
     private suspend fun loadCollection() {
+        var failure = T.messages.errorLoading(error = T.errors.reasonNotConnected)
         collection = try {
-            if (offlineSource != null) offlineSource.metadata(route.serverId, route.collectionId) else client()?.fetchItem(route.collectionId)
+            if (offlineSource != null) {
+                offlineSource.metadata(route.serverId, route.collectionId)
+            } else {
+                client()?.let { it.fetchItem(route.collectionId).also { failure = T.messages.mediaUnavailable } }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("Collection", e) { "collection ${route.collectionId} failed" }
+            failure = T.messages.errorLoading(error = localizedErrorReason(e))
             null
         }
+        collectionError = failure.takeIf { offlineSource == null && collection == null }
         render()
     }
 
@@ -454,7 +465,8 @@ class CollectionStore(
             summary = c?.summary?.takeIf { it.isNotBlank() },
             canPlay = offlineSource == null && c != null && items.isNotEmpty(),
             launching = launching?.title,
-            grid = PagedGridUi(pages.load, pages.error, items.map { card(it, client, options) }, pages.total, pages.moreError),
+            grid = collectionError?.let { PagedGridUi(SectionLoad.ERROR, it, emptyList(), 0) }
+                ?: PagedGridUi(pages.load, pages.error, items.map { card(it, client, options) }, pages.total, pages.moreError),
             offline = offlineSource?.let { OfflineCollectionUi(allWatched(), confirmingDelete) },
             settled = pages.settled,
             message = message,

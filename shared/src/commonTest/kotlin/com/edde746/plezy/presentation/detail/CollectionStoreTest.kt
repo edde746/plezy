@@ -34,6 +34,9 @@ class CollectionStoreTest {
 
     private var failing = false
     private var connected = true
+
+    /** The collection itself can't be read, though its items can. */
+    private var recordFails = false
     private val marks = WatchStateNotifier()
 
     private inner class Backend : FakeMediaBackend("srv") {
@@ -47,7 +50,12 @@ class CollectionStoreTest {
     }
 
     private fun TestScope.store(): CollectionStore {
-        val backend = Backend().apply { items = { MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, title = "Box", childCount = 3) } }
+        val backend = Backend().apply {
+            items = {
+                check(!recordFails) { "down" }
+                MediaItem(id = it, backend = BackendKind.PLEX, kind = MediaKind.COLLECTION, title = "Box", childCount = 3)
+            }
+        }
         return CollectionStore(
             Route.CollectionDetail(ServerId("srv"), "c"),
             { backend.takeIf { connected } },
@@ -170,6 +178,21 @@ class CollectionStoreTest {
         store.retry()
         runCurrent()
         assertEquals(listOf("m1", "m2"), store.state.value.grid.items.map { it.title })
+    }
+
+    @Test
+    fun `a collection that could not be read says so until Retry brings it`() = runTest {
+        recordFails = true
+        val store = store()
+        runCurrent()
+        assertEquals(SectionLoad.ERROR, store.state.value.grid.load)
+        assertTrue(!store.state.value.grid.error.isNullOrEmpty())
+        recordFails = false
+        store.retry()
+        runCurrent()
+        assertEquals("Box", store.state.value.title)
+        assertEquals(listOf("m1", "m2"), store.state.value.grid.items.map { it.title })
+        assertTrue(store.state.value.canPlay)
     }
 
     @Test
