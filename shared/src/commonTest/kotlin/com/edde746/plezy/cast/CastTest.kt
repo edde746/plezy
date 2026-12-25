@@ -177,18 +177,32 @@ class CastTest {
         val phone = net.sender()
         phone.pair(tv)
 
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+
+        fun assertPlaysHere() {
+            assertEquals(CastLinkStatus.CONNECTING, phone.sender.state.value.status)
+            assertNull(phone.sender.state.value.nowPlaying)
+            assertFalse(phone.sender.cast(SERVER, CastItem.Video("movie-2")))
+        }
         net.reachable = false
         net.failsAfterMs = 8_000
+        net.answersAfterMs = 5_000
         net.breakLinks()
+        runCurrent()
+        assertPlaysHere()
         delay(500)
         phone.online.value = false
         delay(3_000)
         phone.online.value = true
         net.reachable = true
+        assertPlaysHere()
         delay(6_000)
-        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-1")))
-        phone.sender.state.first { it.nowPlaying?.title == "movie-1" }
+        assertPlaysHere()
+        delay(6_000)
+        assertEquals("movie-1", phone.sender.state.value.nowPlaying?.title)
         assertNull(phone.sender.state.value.notice)
+        assertEquals(1, tv.playback.loaded.size)
     }
 
     @Test
@@ -222,7 +236,7 @@ class CastTest {
         net.reachable = false
         net.breakLinks()
         runCurrent()
-        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-3")), "the loss isn't known yet")
+        assertFalse(phone.sender.cast(SERVER, CastItem.Video("movie-3")), "nothing waits to be sent")
         phone.online.value = false
         delay(1_000)
         net.reachable = true
@@ -255,10 +269,11 @@ class CastTest {
         runCurrent()
         assertEquals(TV.id, phone.sender.state.value.target?.id)
         assertNull(phone.sender.state.value.notice)
-        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-2")), "it goes to the receiver once linked")
 
         net.reachable = true
         phone.foreground.value = true
+        phone.sender.state.first { it.nowPlaying?.title == "movie-1" }
+        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-2")))
         phone.sender.state.first { it.nowPlaying?.title == "movie-2" }
         assertEquals(TV.id, phone.sender.state.value.target?.id)
     }
@@ -669,6 +684,9 @@ class CastTest {
         /** How long a connection to what isn't reachable takes to fail. */
         var failsAfterMs = 0L
 
+        /** How long a connection to what is reachable takes to open. */
+        var answersAfterMs = 0L
+
         /** Every new connection breaks half a second in. */
         var greetsOnly = false
 
@@ -775,6 +793,7 @@ class CastTest {
                     delay(net.failsAfterMs)
                     throw IllegalStateException("unreachable")
                 }
+                delay(net.answersAfterMs)
                 net.connect(device.id, port)
             },
             source = object : CastSource {

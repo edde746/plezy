@@ -124,9 +124,6 @@ class CastSender internal constructor(
     private var connectJob: Job? = null
     private var linkJob: Job? = null
 
-    /** What was cast while the target's link was down, sent once it is back. */
-    private var waiting: CastMessage.Load? = null
-
     private var remote: CastState? = null
 
     /** The position and the volume the controls asked for at [asked], not in the receiver's state yet. */
@@ -313,8 +310,7 @@ class CastSender internal constructor(
         val access = source.access(serverId) ?: return false
         val id = Uuid.random().toHexString()
         val load = CastMessage.Load(access, item, id)
-        val open = link
-        if (open == null) waiting = load else if (!open.send(load)) return false
+        if (link?.send(load) != true) return false
         source.castBegins(serverId, id)
         return true
     }
@@ -405,10 +401,14 @@ class CastSender internal constructor(
         while (follow(open, device) || open === first) {
             if (link !== open) return
             link = null
+            // Until it is linked again Play plays here, and nothing waits to be sent: the receiver may play something else by then.
+            status = CastLinkStatus.CONNECTING
+            remote = null
+            publish()
             open = relink(service, device) ?: break
             link = open
-            waiting?.let(open::send)
-            waiting = null
+            status = CastLinkStatus.CONNECTED
+            publish()
         }
         if (link === open || link == null) drop(notice(CastNoticeKind.RECEIVER_UNREACHABLE, device.name))
     }
@@ -437,20 +437,14 @@ class CastSender internal constructor(
 
     /**
      * Waits until the app is in view with a network; false when it stays in view without one for
-     * [SenderLimits.offlineMs]. Meanwhile it shows as linking, so Play plays here, and what was cast as the link broke is
-     * dropped: the receiver may play something else by then.
+     * [SenderLimits.offlineMs].
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun comesBack(): Boolean {
-        waiting = null
-        return combine(foreground, online, ::Pair).transformLatest { (shown, connected) ->
-            status = if (shown && !connected) CastLinkStatus.CONNECTING else CastLinkStatus.CONNECTED
-            publish()
-            if (!shown) return@transformLatest
-            if (!connected) delay(limits.offlineMs)
-            emit(connected)
-        }.first()
-    }
+    private suspend fun comesBack(): Boolean = combine(foreground, online, ::Pair).transformLatest { (shown, connected) ->
+        if (!shown) return@transformLatest
+        if (!connected) delay(limits.offlineMs)
+        emit(connected)
+    }.first()
 
     /** Follows the target's link until it ends; whether the receiver was heard on it for [SenderLimits.steadyMs]. */
     private suspend fun follow(open: CastLink, device: CastDevice): Boolean {
@@ -512,7 +506,6 @@ class CastSender internal constructor(
         open?.close()
         target = null
         status = CastLinkStatus.IDLE
-        waiting = null
         source.onCast(null)
         remote = null
         soughtMs = null
