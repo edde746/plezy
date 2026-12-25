@@ -328,17 +328,20 @@ internal class JellyfinLiveTvSupport(
         val id = json.str("Id")
         val timerId = json.str("TimerId")?.takeIf { it.isNotEmpty() }
         val seriesTimerId = json.str("SeriesTimerId")?.takeIf { it.isNotEmpty() }
+        val name = json.str("Name")
+        val episodeTitle = json.str("EpisodeTitle")?.takeIf { it.isNotEmpty() }
         return LiveTvProgram(
             key = id,
             ratingKey = id,
             guid = id,
-            title = json.str("Name") ?: T.liveTv.unknownProgram,
+            title = episodeTitle ?: name ?: T.liveTv.unknownProgram,
             summary = json.str("Overview"),
             type = "episode",
             year = json.int("ProductionYear"),
             beginsAt = JellyfinTime.isoToEpochSeconds(json.str("StartDate")),
             endsAt = JellyfinTime.isoToEpochSeconds(json.str("EndDate")),
-            grandparentTitle = json.str("SeriesName"),
+            // An airing is named after its show, the episode apart from it.
+            grandparentTitle = if (episodeTitle != null) name else json.str("SeriesName"),
             parentTitle = json.str("SeasonName"),
             index = json.int("IndexNumber"),
             parentIndex = json.int("ParentIndexNumber"),

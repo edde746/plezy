@@ -134,9 +134,9 @@ class JellyfinLiveTvSupportTest {
             val server = JellyfinTestServer { request ->
                 val overview = if (request.query["fields"]?.split(',')?.contains("Overview") == true) ""","Overview":"Headlines."""" else ""
                 FakeResponse(
-                    body = """{"Items":[{"Id":"p-1","Name":"News at Six","StartDate":"2026-08-20T18:00:00.0000000Z",
+                    body = """{"Items":[{"Id":"p-1","Name":"News","EpisodeTitle":"News at Six","StartDate":"2026-08-20T18:00:00.0000000Z",
                         "EndDate":"2026-08-20T19:00:00.0000000Z","ChannelId":"ch-1","ChannelName":"NWS","IsLive":true,"IsPremiere":false,
-                        "SeriesName":"News","IndexNumber":3,"ParentIndexNumber":1,"ProductionYear":2026,"ImageTags":{"Primary":"pt"}$overview}]}""",
+                        "IndexNumber":3,"ParentIndexNumber":1,"ProductionYear":2026,"ImageTags":{"Primary":"pt"}$overview}]}""",
                 )
             }
             val program = server.liveTv(this, dialect).fetchSchedule(Instant.parse("2026-08-20T18:00:00Z"), Instant.parse("2026-08-20T20:00:00Z")).single()

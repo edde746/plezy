@@ -117,9 +117,9 @@ class JellyfinLiveTvDvrTest {
         val server = JellyfinTestServer {
             FakeResponse(
                 body = """{"Items":[
-                    {"Id":"t-new","Name":"Pilot","Overview":"First","ProgramId":"prog-1","ChannelId":"chan-1","ChannelName":"HBO",
+                    {"Id":"t-new","Name":"The Show","Overview":"First","ProgramId":"prog-1","ChannelId":"chan-1","ChannelName":"HBO",
                      "SeriesTimerId":"s-1","Status":"New","StartDate":"2026-08-23T20:00:00.0000000Z","EndDate":"2026-08-23T21:00:00.0000000Z",
-                     "ProgramInfo":{"SeriesName":"The Show","IndexNumber":1,"ParentIndexNumber":2}},
+                     "ProgramInfo":{"EpisodeTitle":"Pilot","IndexNumber":1,"ParentIndexNumber":2}},
                     {"Id":"t-live","Name":"Live","Status":"InProgress"},
                     {"Id":"t-bad","Name":"Broken","Status":"Error"},
                     {"Id":"t-conflict","Name":"Clash","Status":"ConflictedNotOk"},
