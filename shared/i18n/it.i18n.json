@@ -367,7 +367,7 @@
     "downloadLocation": "Posizione di download",
     "downloadLocationAppStorage": "Archivio dell'app",
     "selectFolder": "Seleziona cartella",
-    "resetToDefault": "Ripristina posizione predefinita",
+    "resetToDefault": "Ripristina predefinito",
     "currentPath": "Attuale: ${path}",
     "downloadLocationChanged": "Posizione di download modificata",
     "downloadLocationReset": "Posizione di download ripristinata a predefinita",
