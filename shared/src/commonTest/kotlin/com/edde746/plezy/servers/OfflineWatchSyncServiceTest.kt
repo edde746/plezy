@@ -569,6 +569,26 @@ class OfflineWatchSyncServiceTest {
         assertEquals(emptyList(), userA.writes(), "the maker's account hears nothing of it")
     }
 
+    @Test
+    fun withItsShareRemovedAProfilesRowsReplayOnlyAsItsOwnUser() = runTest {
+        val svc = service()
+        // The other profile's copy went; the maker's record remains.
+        downloads.clientScopes[buildGlobalKey(jf, "42")] = "jf-machine/user-a"
+        downloads.notOwned += "p2" to buildGlobalKey(jf, "42")
+        queue.upsertProgress("p2", jf, "jf-machine/user-a", "42", 990_000, 1_000_000, shouldMarkWatched = true)
+        queue.upsertProgress("p2", jf, "jf-machine/user-b", "43", 990_000, 1_000_000, shouldMarkWatched = true)
+        svc.setActiveProfileId("p2")
+        val userA = jellyfinUser("user-a")
+        val userB = jellyfinUser("user-b")
+        clients.register(userA)
+        clients.register(userB)
+
+        svc.syncPendingItems()
+
+        assertEquals(emptyList(), userA.writes())
+        assertEquals(listOf("watched 43"), userB.writes())
+    }
+
     /** Playbacks from before scopes reach the same Plex user as the ones after. */
     @Test
     fun aRefusedPlexActionWithoutAScopeHoldsBackTheItemsLaterScopedOne() = runTest {

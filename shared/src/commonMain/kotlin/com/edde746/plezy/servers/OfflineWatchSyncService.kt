@@ -330,7 +330,7 @@ class OfflineWatchSyncService(
                 continue
             }
             if (queuedAsAnotherUser(action)) {
-                Log.w(TAG) { "keeping action ${action.rowId} queued: it names another user than the one its profile owns the download as" }
+                Log.w(TAG) { "keeping action ${action.rowId} queued: it names another user than its profile's own" }
                 continue
             }
             if (action.serverId in unreachable || target == null || !clients.isClientOnline(action.serverId, target.clientScopeId)) {
@@ -780,14 +780,18 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * Whether [action] was queued (by an earlier release) as the user whose metadata a shared download holds rather than
-     * as the user its profile owns the download as: replayed, it would reach that other user's account.
+     * Whether [action]'s user may be another's than its profile's (an earlier release queued a shared download's
+     * progress as the user whose metadata it holds): replayed, it would reach that other user's account. Its profile's
+     * own user is the one it owns the download as; for a download it owns no copy of any more, the server's active
+     * client's, which only the active profile's bind puts there. A row of an item never downloaded keeps its own user.
      */
     private suspend fun queuedAsAnotherUser(action: OfflineWatchAction): Boolean {
         val scope = action.clientScopeId ?: return false
         if (isPlexProfileScopeId(scope)) return false
-        val own = downloads.downloadedClientScopeId(action.profileId, action.globalKey) ?: return false
-        return resolveActiveClientScopeId(action.serverId, own) != scope
+        val own = downloads.downloadedClientScopeId(action.profileId, action.globalKey)
+        if (own != null) return resolveActiveClientScopeId(action.serverId, own) != scope
+        if (downloads.downloadedClientScopeId(null, action.globalKey) == null) return false
+        return activeScopeForServer(action.serverId) != scope
     }
 
     /**

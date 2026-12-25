@@ -96,7 +96,11 @@ internal class FakeOfflineWatchDownloads : OfflineWatchDownloads {
     /** The scope a profile owns a download as, where it isn't the download's own ([clientScopes]). */
     val ownerScopes = mutableMapOf<Pair<String?, String>, String>()
 
-    override suspend fun downloadedClientScopeId(profileId: String?, globalKey: String): String? = ownerScopes[profileId to globalKey] ?: clientScopes[globalKey]
+    /** Downloads a profile owns no copy of any more, though their record remains. */
+    val notOwned = mutableSetOf<Pair<String?, String>>()
+
+    override suspend fun downloadedClientScopeId(profileId: String?, globalKey: String): String? =
+        if (profileId to globalKey in notOwned) null else ownerScopes[profileId to globalKey] ?: clientScopes[globalKey]
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = owned[profileId].orEmpty()
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = episodesByShow[showGlobalKey].orEmpty()
     override suspend fun metadata(globalKey: String): MediaItem? = metadataByKey[globalKey]

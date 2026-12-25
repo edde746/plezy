@@ -886,7 +886,7 @@ class DownloadsControllerTest {
         assertEquals(listOf("e1"), owned.map { it.itemId })
         assertEquals(MediaKind.EPISODE, owned.single().kind)
         assertEquals("season", owned.single().parentId)
-        assertEquals("scope", items.downloadedClientScopeId("test-profile", "srv:e1"))
+        assertEquals("scope", items.downloadedClientScopeId(null, "srv:e1"))
         items.deleteWatchedDownload("srv:show")
         assertEquals(setOf("srv:e1", "srv:e2"), h.dms.library.getAllDownloads().map { it.global_key }.toSet())
     }
@@ -903,6 +903,9 @@ class DownloadsControllerTest {
 
         assertEquals("srv/user-b", items.downloadedClientScopeId("profile-b", "srv:m1"))
         assertEquals("srv/user-a", items.downloadedClientScopeId("profile-a", "srv:m1"))
+        // A profile that owns no copy of it is no user of it.
+        h.dms.profile("profile-c")
+        assertNull(items.downloadedClientScopeId("profile-c", "srv:m1"))
     }
 
     @Test
