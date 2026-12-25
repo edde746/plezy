@@ -625,7 +625,7 @@ private fun PlayPause(p: Pieces) {
     }
 }
 
-/** Lyrics on or off; turned on from a remote or keyboard, the lyrics pane takes the focus once it has lines. */
+/** Lyrics on or off; turned on from a remote or keyboard, the lyrics pane takes the focus, its lines still loading. */
 @Composable
 private fun LyricsToggle(p: Pieces) {
     val keyboard = isFocusVisible()
@@ -635,7 +635,7 @@ private fun LyricsToggle(p: Pieces) {
     }
 }
 
-/** The lyrics pane's focus: [pending] while a toggle from a remote or keyboard waits for the lines to take it. */
+/** The lyrics pane's focus: [pending] from a toggle by remote or keyboard until the pane shows and takes it. */
 private class LyricsFocus {
     val requester = FocusRequester()
     var pending by mutableStateOf(false)
@@ -769,7 +769,8 @@ private fun MusicSlider(
  * The lyrics: a spinner, "No lyrics available", or the lines (the playing one bold and kept in view; a tap seeks). The
  * pane is one focus stop for a remote or keyboard, kept while the next track's lyrics load: synced, Up and Down move a
  * highlighted line (from the playing one), Select seeks to it and Down past the last leaves; unsynced, Up and Down
- * scroll 64 dp. Back leaves ([onExit]), Left and Right stay.
+ * scroll 64 dp. Back leaves ([onExit]), Left and Right stay. A track without lyrics holds no arrow: each moves on from
+ * the pane.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -816,6 +817,7 @@ private fun LyricsPane(lyrics: LyricsUi, store: NowPlayingStore, focus: LyricsFo
             }
             .onPreviewKeyEvent { event ->
                 val down = event.type == KeyEventType.KeyDown
+                val holdsArrows = lyrics != LyricsUi.None
                 when (event.key) {
                     Key.Back, Key.Escape -> {
                         if (event.type == KeyEventType.KeyUp) onExit()
@@ -823,18 +825,18 @@ private fun LyricsPane(lyrics: LyricsUi, store: NowPlayingStore, focus: LyricsFo
                     }
                     Key.DirectionUp -> {
                         if (down) move(-1)
-                        true
+                        holdsArrows
                     }
                     Key.DirectionDown -> {
                         if (down) move(1)
-                        true
+                        holdsArrows
                     }
                     Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
                         val lines = lyrics as? LyricsUi.Lines
                         if (down && lines != null && lines.synced && focusedLine in lines.lines.indices) store.seekToLyric(focusedLine)
                         true
                     }
-                    Key.DirectionLeft, Key.DirectionRight -> true
+                    Key.DirectionLeft, Key.DirectionRight -> holdsArrows
                     else -> false
                 }
             }
