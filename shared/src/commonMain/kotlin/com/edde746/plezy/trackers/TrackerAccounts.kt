@@ -483,9 +483,12 @@ class TrackerAccounts internal constructor(
         return binding
     }
 
-    /** Whether [account]'s sign-in is still the profile's connection to its service (not reconnected or signed out). */
+    /**
+     * Whether [account]'s sign-in is still the profile's connection to its service (not reconnected or signed out),
+     * once a sign-in or disconnect in progress is done.
+     */
     internal suspend fun isCurrent(profileId: String, account: TrackerAccount): Boolean =
-        repository.account(profileId, account.service)?.connectedAt == account.connectedAt
+        mutations.withLock { repository.account(profileId, account.service)?.connectedAt == account.connectedAt }
 
     private fun nowSeconds(): Long = clock.now().epochSeconds
 
