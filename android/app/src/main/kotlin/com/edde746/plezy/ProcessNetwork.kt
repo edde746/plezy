@@ -31,7 +31,7 @@ internal class ProcessNetwork(context: Context, private val boots: () -> List<Ap
     // thread and moves to the main thread.
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-            val state = capabilities.state()
+            val state = capabilities.state(network)
             main.post {
                 current = network
                 report(state)
@@ -53,24 +53,25 @@ internal class ProcessNetwork(context: Context, private val boots: () -> List<Ap
         val connectivity = connectivity ?: return
         val active = connectivity.activeNetwork
         current = active
-        state = active?.let(connectivity::getNetworkCapabilities)?.state() ?: NetworkState.OFFLINE
+        state = active?.let { connectivity.getNetworkCapabilities(it)?.state(it) } ?: NetworkState.OFFLINE
         connectivity.registerDefaultNetworkCallback(callback)
     }
 
     /** [boot] was just built: it learns the network as it is. */
     fun tell(boot: AppBootstrap) {
-        boot.onNetworkChanged(state.online, state.metered)
+        boot.onNetworkChanged(state.online, state.metered, state.network)
     }
 
     private fun report(state: NetworkState) {
         if (state == this.state) return
         this.state = state
-        boots().forEach { it.onNetworkChanged(state.online, state.metered) }
+        boots().forEach { it.onNetworkChanged(state.online, state.metered, state.network) }
     }
 
-    private fun NetworkCapabilities.state() = NetworkState(
+    private fun NetworkCapabilities.state(network: Network) = NetworkState(
         online = hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
         metered = metered(link(), if (hasTransport(NetworkCapabilities.TRANSPORT_VPN)) others() else emptyList()),
+        network = network.toString(),
     )
 
     // The device's networks besides the default; allNetworks is deprecated for callbacks, which a one-off read doesn't need.

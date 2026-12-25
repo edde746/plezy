@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -173,6 +174,19 @@ class ConnectivityProbeTest {
         val wifi = Connectivity.of(ConnectivityLink.WIFI)
         assertTrue(wifi.hasWifiOrEthernet)
         assertFalse(wifi.isCellularOnly)
+    }
+
+    @Test
+    fun anotherNetworkIsAChangeThoughItIsJustAsOnline() = runTest {
+        val network = MutableStateFlow(NetworkState(online = true, metered = false, network = "wifi"))
+        val received = mutableListOf<Connectivity>()
+        val probe = ConnectivityProbe(NetworkStateConnectivitySource(network))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { probe.changes.collect { received += it } }
+
+        network.value = NetworkState(online = true, metered = false, network = "vpn")
+        network.value = NetworkState(online = true, metered = false, network = "vpn")
+
+        assertEquals(listOf(Connectivity.of(ConnectivityLink.WIFI)), received)
     }
 
     @Test
