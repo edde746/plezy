@@ -900,7 +900,7 @@
     "sleepTimerSet": "スリープタイマーを${label}に設定しました",
     "noItemsAvailable": "アイテムがありません",
     "failedToCreatePlayQueueNoItems": "再生キューを作成できませんでした — アイテムがありません",
-    "failedPlayback": "${action}に失敗しました: ${error}",
+    "failedPlayback": "再生を開始できませんでした: ${error}",
     "serverLimitTitle": "再生に失敗しました",
     "serverLimitBody": "サーバーエラー（HTTP 500）。帯域幅/トランスコード制限により拒否された可能性があります。所有者に調整を依頼してください。",
     "serverLimitTranscode": "トランスコードを試す",

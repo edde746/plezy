@@ -906,7 +906,7 @@
     "sleepTimerSet": "Ұйқы таймері ${label} уақытына орнатылды",
     "noItemsAvailable": "Элементтер жоқ",
     "failedToCreatePlayQueueNoItems": "Ойнату кезегін жасау мүмкін болмады — элементтер жоқ",
-    "failedPlayback": "${action} сәтсіз аяқталды: ${error}",
+    "failedPlayback": "Ойнатуды бастау мүмкін болмады: ${error}",
     "serverLimitTitle": "Ойнату қатесі",
     "serverLimitBody": "Сервер қатесі (HTTP 500). Шектеу бұл сеансты қабылдамады.",
     "serverLimitTranscode": "Транскодтауды байқап көріңіз",

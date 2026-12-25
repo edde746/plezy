@@ -906,7 +906,7 @@
     "sleepTimerSet": "Yuxu taymeri ${label} üçün təyin edildi",
     "noItemsAvailable": "Element yoxdur",
     "failedToCreatePlayQueueNoItems": "Oynatma növbəsi yaradıla bilmədi — element yoxdur",
-    "failedPlayback": "${action} uğursuz oldu: ${error}",
+    "failedPlayback": "Oynatma başladıla bilmədi: ${error}",
     "serverLimitTitle": "Oynatma uğursuz oldu",
     "serverLimitBody": "Server xətası (HTTP 500). Məhdudiyyət bu seansı rədd etdi.",
     "serverLimitTranscode": "Transkod ilə cəhd et",

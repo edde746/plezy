@@ -900,7 +900,7 @@
     "sleepTimerSet": "睡眠定时器已设置为 ${label}",
     "noItemsAvailable": "没有可用的项目",
     "failedToCreatePlayQueueNoItems": "创建播放队列失败：没有可用项目",
-    "failedPlayback": "无法执行“${action}”：${error}",
+    "failedPlayback": "无法开始播放：${error}",
     "serverLimitTitle": "播放失败",
     "serverLimitBody": "服务器错误（HTTP 500）。此次会话可能因带宽或转码限制而被拒绝。请联系服务器所有者调整限制。",
     "serverLimitTranscode": "尝试转码",

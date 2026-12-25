@@ -908,7 +908,7 @@
     "sleepTimerSet": "Minuterie de mise en veille réglée sur ${label}",
     "noItemsAvailable": "Aucun élément disponible",
     "failedToCreatePlayQueueNoItems": "Impossible de créer la file d’attente de lecture : aucun élément",
-    "failedPlayback": "Échec de ${action} : ${error}",
+    "failedPlayback": "Impossible de démarrer la lecture : ${error}",
     "serverLimitTitle": "Échec de la lecture",
     "serverLimitBody": "Erreur serveur (HTTP 500). Une limite de bande passante/transcodage a probablement rejeté cette session. Demandez au propriétaire de l'ajuster.",
     "serverLimitTranscode": "Essayer le transcodage",

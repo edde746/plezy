@@ -908,7 +908,7 @@
     "sleepTimerSet": "Temporizador de suspensão definido como ${label}",
     "noItemsAvailable": "Nenhum item disponível",
     "failedToCreatePlayQueueNoItems": "Falha ao criar a fila de reprodução — nenhum item",
-    "failedPlayback": "Falha ao ${action}: ${error}",
+    "failedPlayback": "Não foi possível iniciar a reprodução: ${error}",
     "serverLimitTitle": "Falha na reprodução",
     "serverLimitBody": "Erro do servidor (HTTP 500). Um limite de largura de banda ou transcodificação provavelmente rejeitou esta sessão. Peça ao proprietário do servidor para ajustá-lo.",
     "serverLimitTranscode": "Tentar transcodificar",

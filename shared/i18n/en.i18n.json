@@ -906,7 +906,7 @@
     "sleepTimerSet": "Sleep timer set for ${label}",
     "noItemsAvailable": "No items available",
     "failedToCreatePlayQueueNoItems": "Failed to create a play queue — no items",
-    "failedPlayback": "Failed to ${action}: ${error}",
+    "failedPlayback": "Couldn't start playback: ${error}",
     "serverLimitTitle": "Playback failed",
     "serverLimitBody": "Server error (HTTP 500). A bandwidth/transcoding limit likely rejected this session. Ask the owner to adjust it.",
     "serverLimitTranscode": "Try transcoding",

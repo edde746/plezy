@@ -906,7 +906,7 @@
     "sleepTimerSet": "Schlaftimer auf ${label} eingestellt",
     "noItemsAvailable": "Keine Elemente verfügbar",
     "failedToCreatePlayQueueNoItems": "Wiedergabewarteschlange konnte nicht erstellt werden – keine Elemente",
-    "failedPlayback": "Wiedergabe für ${action} fehlgeschlagen: ${error}",
+    "failedPlayback": "Die Wiedergabe konnte nicht gestartet werden: ${error}",
     "serverLimitTitle": "Wiedergabe fehlgeschlagen",
     "serverLimitBody": "Serverfehler (HTTP 500). Vermutlich hat ein Bandbreiten- oder Transkodierungslimit diese Sitzung abgelehnt. Bitte den Besitzer, das Limit anzupassen.",
     "serverLimitTranscode": "Transkodierung versuchen",

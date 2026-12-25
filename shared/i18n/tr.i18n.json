@@ -906,7 +906,7 @@
     "sleepTimerSet": "Uyku zamanlayıcısı ${label} için ayarlandı",
     "noItemsAvailable": "Öge bulunmuyor",
     "failedToCreatePlayQueueNoItems": "Oynatma kuyruğu oluşturulamadı — öge yok",
-    "failedPlayback": "${action} başarısız oldu: ${error}",
+    "failedPlayback": "Oynatma başlatılamadı: ${error}",
     "serverLimitTitle": "Oynatma başarısız oldu",
     "serverLimitBody": "Sunucu hatası (HTTP 500). Muhtemelen bir bant genişliği/kod dönüştürme sınırı bu oturumu reddetti. Sunucu sahibinden bunu ayarlamasını isteyin.",
     "serverLimitTranscode": "Kod dönüştürmeyi dene",

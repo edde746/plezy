@@ -906,7 +906,7 @@
     "sleepTimerSet": "Innsovningstimer satt til ${label}",
     "noItemsAvailable": "Ingen elementer tilgjengelig",
     "failedToCreatePlayQueueNoItems": "Kunne ikke opprette avspillingskø – ingen elementer",
-    "failedPlayback": "Kunne ikke ${action}: ${error}",
+    "failedPlayback": "Kunne ikke starte avspillingen: ${error}",
     "serverLimitTitle": "Avspilling mislyktes",
     "serverLimitBody": "Serverfeil (HTTP 500). En båndbredde-/transkodingsgrense avviste trolig økten. Be eieren justere den.",
     "serverLimitTranscode": "Prøv transkoding",

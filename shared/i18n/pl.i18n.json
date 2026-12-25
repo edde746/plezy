@@ -918,7 +918,7 @@
     "sleepTimerSet": "Wyłącznik czasowy ustawiony na ${label}",
     "noItemsAvailable": "Brak dostępnych elementów",
     "failedToCreatePlayQueueNoItems": "Nie udało się utworzyć kolejki odtwarzania — brak elementów",
-    "failedPlayback": "Nie udało się ${action}: ${error}",
+    "failedPlayback": "Nie udało się rozpocząć odtwarzania: ${error}",
     "serverLimitTitle": "Odtwarzanie nie powiodło się",
     "serverLimitBody": "Błąd serwera (HTTP 500). Limit przepustowości/transkodowania prawdopodobnie odrzucił tę sesję. Poproś właściciela o zmianę.",
     "serverLimitTranscode": "Spróbuj transkodowania",

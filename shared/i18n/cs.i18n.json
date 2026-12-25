@@ -912,7 +912,7 @@
     "sleepTimerSet": "Časovač vypnutí nastaven na ${label}",
     "noItemsAvailable": "Žádné položky nejsou k dispozici",
     "failedToCreatePlayQueueNoItems": "Frontu přehrávání se nepodařilo vytvořit — žádné položky",
-    "failedPlayback": "Akce „${action}“ se nezdařila: ${error}",
+    "failedPlayback": "Přehrávání se nepodařilo spustit: ${error}",
     "serverLimitTitle": "Přehrávání se nezdařilo",
     "serverLimitBody": "Chyba serveru (HTTP 500). Toto sezení pravděpodobně odmítl limit přenosové kapacity nebo překódování. Požádejte vlastníka o jeho úpravu.",
     "serverLimitTranscode": "Zkusit překódování",

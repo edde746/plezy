@@ -906,7 +906,7 @@
     "sleepTimerSet": "Sovtimer inställd för ${label}",
     "noItemsAvailable": "Inga objekt tillgängliga",
     "failedToCreatePlayQueueNoItems": "Det gick inte att skapa en uppspelningskö – inga objekt",
-    "failedPlayback": "Det gick inte att ${action}: ${error}",
+    "failedPlayback": "Det gick inte att starta uppspelningen: ${error}",
     "serverLimitTitle": "Uppspelningen misslyckades",
     "serverLimitBody": "Serverfel (HTTP 500). En bandbredds-/transkodningsgräns avvisade troligen sessionen. Be ägaren justera den.",
     "serverLimitTranscode": "Prova transkodning",

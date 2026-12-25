@@ -906,7 +906,7 @@
     "sleepTimerSet": "Slaaptimer ingesteld op ${label}",
     "noItemsAvailable": "Geen items beschikbaar",
     "failedToCreatePlayQueueNoItems": "Afspeelwachtrij maken mislukt — geen items",
-    "failedPlayback": "Afspelen van ${action} mislukt: ${error}",
+    "failedPlayback": "Het afspelen kon niet worden gestart: ${error}",
     "serverLimitTitle": "Afspelen mislukt",
     "serverLimitBody": "Serverfout (HTTP 500). Waarschijnlijk weigerde een bandbreedte-/transcodeerlimiet deze sessie. Vraag de eigenaar dit aan te passen.",
     "serverLimitTranscode": "Probeer transcoderen",

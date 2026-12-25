@@ -906,7 +906,7 @@
     "sleepTimerSet": "Uyqu taymeri ${label} vaqtiga oʻrnatildi",
     "noItemsAvailable": "Elementlar yoʻq",
     "failedToCreatePlayQueueNoItems": "Ijro navbatini yaratib boʻlmadi — elementlar yoʻq",
-    "failedPlayback": "${action} muvaffaqiyatsiz tugadi: ${error}",
+    "failedPlayback": "Ijroni boshlab boʻlmadi: ${error}",
     "serverLimitTitle": "Ijro etishda xatolik",
     "serverLimitBody": "Server xatoligi (HTTP 500). Cheklov ushbu seansni rad etdi.",
     "serverLimitTranscode": "Transkodlashni sinab koʻring",

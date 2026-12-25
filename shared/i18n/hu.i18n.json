@@ -906,7 +906,7 @@
     "sleepTimerSet": "Elalvási időzítő beállítva: ${label}",
     "noItemsAvailable": "Nincsenek elérhető elemek",
     "failedToCreatePlayQueueNoItems": "Nem sikerült létrehozni a lejátszási sort — nincsenek elemek",
-    "failedPlayback": "Nem sikerült a művelet (${action}): ${error}",
+    "failedPlayback": "Nem sikerült elindítani a lejátszást: ${error}",
     "serverLimitTitle": "A lejátszás nem sikerült",
     "serverLimitBody": "Szerverhiba (HTTP 500). A munkamenetet valószínűleg egy sávszélességi vagy átkódolási korlát utasította el. Kérd meg a tulajdonost a korlát módosítására.",
     "serverLimitTranscode": "Átkódolás kipróbálása",

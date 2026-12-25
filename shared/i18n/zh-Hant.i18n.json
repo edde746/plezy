@@ -900,7 +900,7 @@
     "sleepTimerSet": "睡眠計時器已設定為 ${label}",
     "noItemsAvailable": "沒有可用的項目",
     "failedToCreatePlayQueueNoItems": "無法建立播放佇列 — 沒有項目",
-    "failedPlayback": "無法${action}：${error}",
+    "failedPlayback": "無法開始播放：${error}",
     "serverLimitTitle": "播放失敗",
     "serverLimitBody": "伺服器錯誤（HTTP 500）。伺服器的頻寬或轉碼限制可能拒絕此播放要求。請聯絡伺服器擁有者調整設定。",
     "serverLimitTranscode": "嘗試轉碼",

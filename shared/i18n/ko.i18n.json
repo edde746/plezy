@@ -900,7 +900,7 @@
     "sleepTimerSet": "취침 타이머가 ${label}(으)로 설정되었습니다",
     "noItemsAvailable": "사용 가능한 항목이 없습니다",
     "failedToCreatePlayQueueNoItems": "재생 대기열을 만들지 못했습니다 — 항목이 없습니다",
-    "failedPlayback": "${action}을(를) 수행할 수 없습니다: ${error}",
+    "failedPlayback": "재생을 시작할 수 없습니다: ${error}",
     "serverLimitTitle": "재생 실패",
     "serverLimitBody": "서버 오류(HTTP 500). 대역폭/트랜스코딩 제한으로 세션이 거부된 것 같습니다. 소유자에게 조정을 요청하세요.",
     "serverLimitTranscode": "트랜스코딩 시도",
