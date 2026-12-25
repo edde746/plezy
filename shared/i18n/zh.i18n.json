@@ -1671,7 +1671,7 @@
     "alreadyScheduled": "此节目已安排录制",
     "dvrAdminRequired": "DVR 设置需要管理员账户",
     "recordingFailed": "无法安排录制",
-    "recordingTargetMissing": "无法确定录制库",
+    "recordingTargetMissing": "无法确定录制媒体库",
     "recordNotAvailable": "此节目无法录制",
     "recordingCancelled": "录制已取消",
     "recordingRuleDeleted": "录制规则已删除",

@@ -275,7 +275,7 @@
     "rememberTrackSelectionsDescription": "記住每部影片的音軌與字幕",
     "rememberTrackSelectionsBackendRule": "儲存在伺服器上；不適用於 Emby",
     "followServerTrackSelections": "使用伺服器為每集選擇的軌道",
-    "followServerTrackSelectionsDescription": "新劇集使用伺服器選擇的音訊與字幕",
+    "followServerTrackSelectionsDescription": "新單集使用伺服器選擇的音訊與字幕",
     "resumeMusicOnLaunch": "記住音樂工作階段",
     "resumeMusicOnLaunchDescription": "應用程式啟動時，將上次播放的歌曲在停止處以暫停狀態開啟",
     "showChapterMarkersOnTimeline": "在進度條上顯示章節標記",
