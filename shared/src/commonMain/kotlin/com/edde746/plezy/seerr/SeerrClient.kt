@@ -6,6 +6,7 @@ import com.edde746.plezy.seerr.SeerrAuthService.Companion.SETTINGS_PATH
 import com.edde746.plezy.servers.KeyedLoads
 import com.edde746.plezy.strings.T
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -174,10 +175,10 @@ class SeerrClient(
 
     /** @throws SeerrException.NothingToRequest when every season asked for is taken by now. */
     suspend fun createRequest(payload: SeerrRequestPayload): SeerrRequest = confined {
-        val answer = requireObject(request(HttpMethod.Post, "/request", body = payload.toJson()), "/request")
-        // A 202, with a message in place of the request.
-        if (answer["id"] == null) throw SeerrException.NothingToRequest("Seerr made no request", T.seerr.nothingToRequest)
-        SeerrRequest.fromJson(answer)
+        val answer = exchange(HttpMethod.Post, "/request", body = payload.toJson())
+        // With a message in place of the request.
+        if (answer.status == HttpStatusCode.Accepted.value) throw SeerrException.NothingToRequest("Seerr made no request", T.seerr.nothingToRequest)
+        SeerrRequest.fromJson(requireObject(answer.data, "/request"))
     }
 
     // ---- Radarr and Sonarr options (the request sheet's advanced choices) ----
@@ -208,7 +209,7 @@ class SeerrClient(
      * authority and throws [SeerrException.Permission]. A route's own denial refreshes authority (best effort) and
      * throws Seerr's message. Anything an intermediary answered throws [SeerrException.Proxy] and leaves the session be.
      */
-    private suspend fun request(method: HttpMethod, path: String, query: Map<String, Any?>? = null, body: JsonObject? = null): JsonElement? {
+    private suspend fun exchange(method: HttpMethod, path: String, query: Map<String, Any?>? = null, body: JsonObject? = null): SeerrResponse {
         var attempt = 0
         while (true) {
             ensureActive()
@@ -259,9 +260,13 @@ class SeerrClient(
             SeerrHttp.throwForStatus(res, path)
             ensureActive()
             if (authorityRead != null) adoptUser(parseUser(res.data), generation, authorityRead)
-            return res.data
+            return res
         }
     }
+
+    /** The body of [exchange]'s answer. */
+    private suspend fun request(method: HttpMethod, path: String, query: Map<String, Any?>? = null, body: JsonObject? = null): JsonElement? =
+        exchange(method, path, query, body).data
 
     /** What `GET /auth/me` said about a cookie the middleware refused. */
     private enum class SessionVerdict {
