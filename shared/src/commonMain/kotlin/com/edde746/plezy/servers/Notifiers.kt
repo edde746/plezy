@@ -235,6 +235,7 @@ class LibraryRefreshNotifier {
     val events: SharedFlow<LibraryRefreshType> = _events.asSharedFlow()
 
     val collectionsChanged: Flow<LibraryRefreshType> get() = events.filter { it == LibraryRefreshType.COLLECTIONS }
+    val playlistsChanged: Flow<LibraryRefreshType> get() = events.filter { it == LibraryRefreshType.PLAYLISTS }
 
     fun notifyCollectionsChanged() {
         _events.tryEmit(LibraryRefreshType.COLLECTIONS)

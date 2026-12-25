@@ -12,6 +12,7 @@ import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.LibraryRefreshNotifier
 import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
@@ -33,7 +34,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 class PlaylistDetailStoreTest {
     private val server = PlaylistBackend()
@@ -463,6 +466,23 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun anItemAddedToThePlaylistElsewhereShowsUp() = runTest {
+        server.entries = entries(3)
+        val refreshes = LibraryRefreshNotifier()
+        val store = store(playlistsChanged = refreshes.playlistsChanged)
+        advanceUntilIdle()
+
+        server.entries = entries(4)
+        refreshes.notifyCollectionsChanged()
+        advanceUntilIdle()
+        assertEquals(3, store.state.value.rows.size)
+
+        refreshes.notifyPlaylistsChanged()
+        advanceUntilIdle()
+        assertEquals(listOf("e-1", "e-2", "e-3", "e-4"), ids(store))
+    }
+
+    @Test
     fun anItemAnotherAppDeletedLeavesTheRowsOnceAChangeOnItsWayIsDone() = runTest {
         server.entries = entries(3)
         val store = store()
@@ -494,7 +514,7 @@ class PlaylistDetailStoreTest {
         assertEquals(listOf("e-1", "e-2"), ids(store))
     }
 
-    private fun TestScope.store(watchState: WatchStateStore? = null) = PlaylistDetailStore(
+    private fun TestScope.store(watchState: WatchStateStore? = null, playlistsChanged: Flow<Any?> = emptyFlow()) = PlaylistDetailStore(
         client = { server },
         serverId = ServerId("plex"),
         playlistId = "pl-1",
@@ -510,6 +530,7 @@ class PlaylistDetailStoreTest {
         removals = removals.events,
         edited = edits,
         deletions = deletions.events,
+        playlistsChanged = playlistsChanged,
     )
 
     private fun ids(store: PlaylistDetailStore) = store.state.value.rows.map { it.card.id.removePrefix("p:").let { key -> "e-$key" } }

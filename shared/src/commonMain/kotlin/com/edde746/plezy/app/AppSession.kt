@@ -1342,6 +1342,7 @@ class AppSession(
                 removals = servers.removals.events,
                 edited = metadata.edited,
                 deletions = servers.deletions.events,
+                playlistsChanged = servers.libraryRefresh.playlistsChanged,
             )
         }, PlaylistDetailStore::close)
     }

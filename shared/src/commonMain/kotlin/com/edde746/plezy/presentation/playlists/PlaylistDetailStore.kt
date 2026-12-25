@@ -109,6 +109,8 @@ class PlaylistDetailStore(
     edited: Flow<EditedItem> = emptyFlow(),
     /** The items deleted, here or by another app. */
     deletions: Flow<DeletionEvent> = emptyFlow(),
+    /** Emits when playlists change (an item added to one): the rows are read again in place. */
+    playlistsChanged: Flow<Any?> = emptyFlow(),
 ) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(PlaylistDetailState())
@@ -159,6 +161,12 @@ class PlaylistDetailStore(
         }
         scope.launch {
             pages.followEdits(edited, serverId, { client()?.fetchItem(it) }) { items.value = pages.items }
+        }
+        scope.launch {
+            playlistsChanged.collect {
+                cancelMove()
+                refresh()
+            }
         }
         load()
     }
