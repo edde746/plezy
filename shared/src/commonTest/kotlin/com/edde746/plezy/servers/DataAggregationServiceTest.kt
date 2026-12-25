@@ -510,6 +510,26 @@ class DataAggregationServiceTest {
         assertEquals(listOf("movie-uhd"), result.items.map { it.id })
     }
 
+    @Test
+    fun getOnDeckFromAllServersMergesCopiesThatMatchOnlyThroughAThird() = runTest {
+        continueWatchingServer(
+            "plex-1",
+            listOf("by-tmdb", "by-both", "by-imdb").mapIndexed { index, id ->
+                item(id, "plex-1", title = "Shared Movie", libraryId = "$index", lastViewedAt = 300L - index)
+            },
+        ) { id ->
+            when (id) {
+                "by-tmdb" -> ExternalIds(tmdb = 777)
+                "by-both" -> ExternalIds(tmdb = 777, imdb = "tt777")
+                else -> ExternalIds(imdb = "tt777")
+            }
+        }
+
+        val result = service.getOnDeckFromAllServers(limit = 10)
+
+        assertEquals(listOf("by-tmdb"), result.items.map { it.id })
+    }
+
     /** A 1080p and a 4K library holding the same movie (tmdb 777), plus an unrelated movie that stands alone. */
     private fun registerDuplicateMovieLibraries() {
         continueWatchingServer(

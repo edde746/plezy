@@ -260,6 +260,7 @@ class DataAggregationService(
             val joined = keys.firstNotNullOfOrNull { keyToGroup[it] }
             if (joined != null) {
                 groups[joined].add(item)
+                for (key in keys) keyToGroup.getOrPut(key) { joined }
                 continue
             }
             val groupIndex = groups.size
