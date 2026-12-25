@@ -67,6 +67,30 @@ class TrackerManualMarksTest {
     }
 
     @Test
+    fun aPartlyWatchedSeasonSendsOnlyTheEpisodesNotWatchedBeforeTheMark() = runTest {
+        val f = fixture(SIMKL)
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 1), bareEpisode(2)))
+        val marks = f.hub.watchMarks { f.profileId }
+        val tell = marks.prepare(season, f.backend, true)
+        // The server has them all watched now.
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 2), bareEpisode(2).copy(viewCount = 1)))
+        tell()
+        f.drain()
+        assertEquals(listOf("watched $show:1:2"), f.calls(SIMKL))
+    }
+
+    @Test
+    fun aSeasonWhoseEpisodesCouldntBeReadBeforeTheMarkIsSentWhole() = runTest {
+        val f = fixture(SIMKL)
+        f.backend.playableDescendants = { error("server busy") }
+        val tell = f.coordinator.watchMarks.prepare(season, f.backend, true)
+        f.descendants("season-1" to listOf(bareEpisode(1), bareEpisode(2)))
+        tell()
+        f.drain()
+        assertEquals(listOf("watched $show:1:1, $show:1:2"), f.calls(SIMKL))
+    }
+
+    @Test
     fun aLongShowGoesToHistoryInCappedBatchesNeverOneRequestPerEpisode() = runTest {
         val f = fixture(SIMKL)
         val episodes = (1..TrackerCoordinator.HISTORY_BATCH * 2 + 5).map { episodeItem(show, (it - 1) / 25 + 1, it) }

@@ -67,11 +67,11 @@ internal fun TestScope.watchActions(
     notifier: WatchStateNotifier,
     clients: WatchClients = FakeWatchClients(),
     offlineMode: OfflineModeSource = ToggleOfflineMode(),
-    trackers: RecordingTrackers = RecordingTrackers(),
+    trackers: TrackerWatchMarks = RecordingTrackers(),
     queue: OfflineWatchQueue = offlineWatchQueue(),
 ): WatchActions {
     val downloads = FakeOfflineWatchDownloads()
-    val sync = offlineWatchSync(notifier, clients, offlineMode, trackers, queue, downloads)
+    val sync = offlineWatchSync(notifier, clients, offlineMode, { trackers }, queue, downloads)
     val offlineWatch = OfflineWatchProvider(sync, downloads, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { false })
     return WatchActions(clients, offlineMode, offlineWatch, notifier, trackers, backgroundScope)
 }

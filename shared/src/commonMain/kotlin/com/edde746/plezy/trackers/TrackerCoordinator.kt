@@ -142,7 +142,16 @@ class TrackerCoordinator internal constructor(
      * The user's manual marks (and offline replays, download syncs, a player app's completion), after the media
      * server recorded them: a movie, an episode, a season or a show. Returns at once; never throws.
      */
-    val watchMarks: TrackerWatchMarks = TrackerWatchMarks { item, backend, watched -> pendingMarks.trySend(WatchedMark(item, backend, watched)) }
+    val watchMarks: TrackerWatchMarks = object : TrackerWatchMarks {
+        override suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean) {
+            pendingMarks.trySend(WatchedMark(item, client, watched))
+        }
+
+        override suspend fun prepare(item: MediaItem, client: MediaBackend, watched: Boolean): suspend () -> Unit {
+            val episodes = if (watched) unwatchedEpisodes(item, client) else null
+            return { pendingMarks.trySend(WatchedMark(item, client, watched, episodes)) }
+        }
+    }
 
     init {
         scope.launch {
@@ -413,6 +422,23 @@ class TrackerCoordinator internal constructor(
     // Manual marks
 
     private suspend fun applyMark(mark: WatchedMark) {
+    /** The episodes of the season or show [item] not watched yet; `null` for anything else, or when no tracker or answer is there. */
+    private suspend fun unwatchedEpisodes(item: MediaItem, backend: MediaBackend): List<MediaItem>? {
+        if (item.kind != MediaKind.SEASON && item.kind != MediaKind.SHOW) return null
+        return try {
+            loaded.await()
+            if (bound.none { canWrite(it, item.libraryGlobalKey) }) null else episodes(item, backend, unwatchedOnly = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "the unwatched episodes of ${item.id} didn't load, the trackers get them all" }
+            null
+        }
+    }
+
+    private suspend fun episodes(item: MediaItem, backend: MediaBackend, unwatchedOnly: Boolean): List<MediaItem> =
+        collectEpisodes(backend, item.id, unwatchedOnly, SpecialsOrdering.RESPECT_SERVER, fallback = item)
+
         val item = mark.item
         if (item.kind !in MARKABLE) return
         val library = item.libraryGlobalKey
@@ -424,7 +450,7 @@ class TrackerCoordinator internal constructor(
         when (item.kind) {
             MediaKind.MOVIE, MediaKind.EPISODE -> single(item, resolver, kindOf(item)!!, mark.watched)
             else -> {
-                val episodes = collectEpisodes(mark.backend, item.id, unwatchedOnly = false, ordering = SpecialsOrdering.RESPECT_SERVER, fallback = item)
+                val episodes = mark.episodes ?: episodes(item, mark.backend, unwatchedOnly = false)
                 if (generation != started) return
                 Log.d(TAG) { "manual ${item.kind.name.lowercase()} ${item.id} expanded to ${episodes.size} episodes" }
                 container(episodes, resolver, mark.watched, started)

@@ -59,7 +59,9 @@ class WatchActions(
         // The marks show at once; each server's answer settles its mark or takes it back.
         val shown = targets.map { (copy, copyClient) -> notifier.notifyPendingWatched(copy, watched, copyClient.cacheServerId) }
         val marked = BooleanArray(targets.size)
+        val tellTrackers: suspend () -> Unit
         try {
+            tellTrackers = trackers.prepare(item, client, watched)
             mark(client, item, watched)
             marked[0] = true
             for (i in 1 until targets.size) {
@@ -84,7 +86,7 @@ class WatchActions(
                 }
             }
         }
-        scope.launch { trackers.mark(item, client, watched) }
+        scope.launch { tellTrackers() }
         return WatchMarkOutcome.MARKED
     }
 
