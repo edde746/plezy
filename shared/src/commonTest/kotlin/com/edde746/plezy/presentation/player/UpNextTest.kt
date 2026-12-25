@@ -9,6 +9,8 @@ import com.edde746.plezy.playback.session.NextEpisode
 import com.edde746.plezy.strings.Locales
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.strings.isolate
+import dev.edde746.mpv.engine.SkipKind
+import dev.edde746.mpv.engine.SkipSegment
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -66,6 +68,28 @@ class UpNextTest {
         assertEquals(0, session.nextEpisodes)
         engineState { it.copy(positionSeconds = 600.0, eof = true) }
         assertEquals(1, session.nextEpisodes)
+    }
+
+    /** Played on from a pause in the credits, the controls hide on their timer: the countdown stays in sight. */
+    @Test
+    fun theCountdownStaysAsTheControlsHide() = playerTest(InputProfile.TV) {
+        sessionInfo { it.copy(nextEpisode = next, segments = listOf(SkipSegment(SkipKind.CREDITS, 75.0, 90.0, toEnd = true))) }
+        playing(position = 20.0, duration = 90.0)
+        dispatch(PlayerCommand.Pause)
+        engineState { it.copy(paused = true) }
+        dispatch(PlayerCommand.SeekTo(75.0))
+        position(75.0)
+        advance(4.seconds)
+        assertNotNull(state.prompt, "in the credits, paused")
+        dispatch(PlayerCommand.Play)
+        engineState { it.copy(paused = false) }
+        for (quarter in 1..58) {
+            advance(250.milliseconds)
+            position(75.0 + quarter / 4.0)
+            val prompt = assertNotNull(state.prompt, "at ${75.0 + quarter / 4.0}, controls ${state.controlsVisible}")
+            assertEquals(quarter >= 20, prompt.progress != null, "counting at ${75.0 + quarter / 4.0}")
+        }
+        assertEquals(false, state.controlsVisible)
     }
 
     @Test
