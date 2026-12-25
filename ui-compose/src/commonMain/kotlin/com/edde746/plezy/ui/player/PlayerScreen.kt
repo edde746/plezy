@@ -803,10 +803,11 @@ private fun PlayPauseMessage(flash: TransportFlash?, hdr: Boolean, modifier: Mod
 
 /**
  * The locked screen ([ScreenLockState]): a shield over the whole player that takes every touch and gives it to the
- * store as it is ([playerTouch]), which makes a tap show or hide the unlock button and a second finger hide it. The
- * unlock button sits at the top centre, inside the safe area: a finger, or a mouse's or pen's press, that goes down on
- * it is [PlayerCommand.UnlockHold] until it lifts, which unlocks once held long enough. TalkBack reaches the button as a
- * button, which unlocks at once ([PlayerCommand.UnlockPress]). Harness names: `player.lockShield`, `player.unlock`.
+ * store as it is ([playerTouch]), and a mouse's or pen's click ([videoClicks]), which makes a tap show or hide the
+ * unlock button and a second finger hide it. The unlock button sits at the top centre, inside the safe area: a finger,
+ * or a mouse's or pen's press, that goes down on it is [PlayerCommand.UnlockHold] until it lifts, which unlocks once
+ * held long enough. TalkBack reaches the button as a button, which unlocks at once ([PlayerCommand.UnlockPress]).
+ * Harness names: `player.lockShield`, `player.unlock`.
  */
 @Composable
 private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCommand: (PlayerCommand) -> Unit, onInput: (InputEvent) -> Boolean) {
@@ -816,6 +817,7 @@ private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCom
     val shown by rememberUpdatedState(lock.unlock != null)
     val command by rememberUpdatedState(onCommand)
     val input by rememberUpdatedState(onInput)
+    val holdArea = { if (shown) button.translate(-shield.topLeft) else null }
     Box(
         Modifier
             .fillMaxSize()
@@ -825,9 +827,10 @@ private fun BoxScope.ScreenLockShield(lock: ScreenLockState, hdr: Boolean, onCom
             .playerTouch(
                 { input(it) },
                 PointerEventPass.Initial,
-                holdArea = { if (shown) button.translate(-shield.topLeft) else null },
+                holdArea = holdArea,
                 onHold = { command(PlayerCommand.UnlockHold(it)) },
-            ),
+            )
+            .videoClicks(holdArea) { input(it) },
     ) {
         val lastUnlock = remember { arrayOfNulls<UnlockButton>(1) }
         lock.unlock?.let { lastUnlock[0] = it }

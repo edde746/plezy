@@ -98,12 +98,12 @@ internal fun Modifier.playerTouch(
  * A mouse's or a pen's click on the video: [onInput] gets [InputEvent.Click] as it lifts where it went down (a drag
  * is nothing). A press held still past the long-press time is a hold instead:
  * [InputEvent.Hold] as it passes that time, and again (not held) as it lifts or is cancelled; no click follows it.
- * Touches are [playerTouch]'s.
+ * Touches are [playerTouch]'s, and a press in its [holdArea] too.
  */
-internal fun Modifier.videoClicks(onInput: (InputEvent) -> Boolean): Modifier = pointerInput(Unit) {
+internal fun Modifier.videoClicks(holdArea: () -> Rect? = { null }, onInput: (InputEvent) -> Boolean): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
-        if (down.type == PointerType.Touch) return@awaitEachGesture
+        if (down.type == PointerType.Touch || holdArea()?.contains(down.position) == true) return@awaitEachGesture
         if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
         var last = down
         // Lifted where it went down (true), moved away or gone (false), or still held past the long-press time (null).
