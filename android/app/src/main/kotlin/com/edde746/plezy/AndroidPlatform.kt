@@ -383,7 +383,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
      * with no app at all it returns false, and the app shows the link as a QR code for a phone. Anything but an
      * `http`/`https` link is refused ([WebUrl.isWeb]).
      */
-    override fun openUrl(url: String): Boolean {
+    override suspend fun openUrl(url: String): Boolean {
         if (!WebUrl.isWeb(url)) {
             Log.w(TAG) { "Not opening a link with scheme ${WebUrl.scheme(url)}" }
             return false
@@ -409,7 +409,7 @@ internal class AndroidPlatform(context: Context, override val downloads: Android
      * app's own, full screen over the activity, [BrowserMode.EXTERNAL] as [openUrl] does. False with no browser (a
      * Custom Tab) or no system web view.
      */
-    override fun openUrl(url: String, mode: BrowserMode): Boolean {
+    override suspend fun openUrl(url: String, mode: BrowserMode): Boolean {
         if (mode == BrowserMode.EXTERNAL) return openUrl(url)
         if (!WebUrl.isWeb(url)) {
             Log.w(TAG) { "Not opening a link with scheme ${WebUrl.scheme(url)}" }

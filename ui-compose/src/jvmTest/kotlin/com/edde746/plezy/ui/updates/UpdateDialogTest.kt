@@ -222,7 +222,7 @@ class UpdateDialogTest {
         /** Written on the UI thread, read on the test's. */
         val opened = CopyOnWriteArrayList<String>()
 
-        override fun openUrl(url: String): Boolean {
+        override suspend fun openUrl(url: String): Boolean {
             opened += url
             return true
         }

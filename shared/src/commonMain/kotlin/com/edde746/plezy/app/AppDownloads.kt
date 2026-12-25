@@ -75,7 +75,7 @@ class AppDownloads internal constructor(
     private val notificationPermission: NotificationPermission,
     private val servers: AppServers,
     private val playingItemKey: () -> String?,
-    private val openUrl: (String) -> Boolean,
+    private val openUrl: suspend (String) -> Boolean,
 ) {
     private val scope = graph.scope.childScope()
     private val data = graph.data
@@ -174,7 +174,7 @@ class AppDownloads internal constructor(
     val dialogs = DownloadDialogs()
 
     /** The background-restriction pre-flight and banner. */
-    val warning = BackgroundDownloadWarning(diagnostics, data.deviceSettings, notificationPermission, { openUrl(it) }, scope)
+    val warning = BackgroundDownloadWarning(diagnostics, data.deviceSettings, notificationPermission, openUrl, scope)
 
     /** Deleting with a progress dialog. */
     val deletion = SmartDeletion(controller)

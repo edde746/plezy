@@ -35,15 +35,14 @@ final class AppleCatalogHost: CatalogDetailHost, @unchecked Sendable {
         #endif
     }
 
-    func openUrl(url: String) -> Bool {
+    func __openUrl(url: String) async throws -> KotlinBoolean {
         #if os(tvOS)
-        guard let target = URL(string: url), target.scheme == "youtube" else { return false }
-        DispatchQueue.main.async { UIApplication.shared.open(target) }
+        guard let target = URL(string: url), target.scheme == "youtube" else { return KotlinBoolean(bool: false) }
+        await MainActor.run { UIApplication.shared.open(target) }
+        return KotlinBoolean(bool: true)
         #else
-        guard WebUrl.shared.isWeb(url: url) else { return false }
-        DispatchQueue.main.async { ApplePlatform.openURL(url) }
+        return KotlinBoolean(bool: await ApplePlatform.openURL(url))
         #endif
-        return true
     }
 
     func playTrailer(trailer: MediaItem) -> Bool {

@@ -40,7 +40,7 @@ private class MenuHost : AccountsHost {
     override fun pickRequired() = Unit
     override suspend fun pickProfile(): Boolean = false
     override suspend fun borrowInto(profileId: String): Boolean = false
-    override fun openUrl(url: String, mode: BrowserMode): Boolean = false
+    override suspend fun openUrl(url: String, mode: BrowserMode): Boolean = false
     override fun closeBrowser() = Unit
     override fun exit() = Unit
 }

@@ -79,7 +79,7 @@ interface CatalogDetailHost {
      * Opens [url] in another app: a web link in the browser or the app handling it, or without a browser the YouTube
      * app's `youtube://` link. False when nothing opened it.
      */
-    fun openUrl(url: String): Boolean
+    suspend fun openUrl(url: String): Boolean
 
     /** Plays a library copy's own [trailer] in the player (it carries its server's id); false when it can't play here. */
     fun playTrailer(trailer: MediaItem): Boolean
@@ -257,18 +257,22 @@ class CatalogDetailStore internal constructor(
     fun playTrailer() {
         if (libraryTrailer?.let(host::playTrailer) == true) return
         val url = externalTrailerUrl()
-        if (url != null && host.openUrl(url)) return
-        Log.d(TAG) { "Catalog trailer could not be played or opened: $url" }
-        message = T.explore.detail.trailerUnavailable
-        publish()
+        scope.launch {
+            if (url != null && host.openUrl(url)) return@launch
+            Log.d(TAG) { "Catalog trailer could not be played or opened: $url" }
+            message = T.explore.detail.trailerUnavailable
+            publish()
+        }
     }
 
     /** Opens an outbound link ([CatalogDetailLink.url]); says so when nothing opened it. */
     fun openLink(url: String) {
-        if (hasScheme(url) && host.openUrl(url)) return
-        Log.d(TAG) { "Catalog external URL could not be opened: $url" }
-        message = T.explore.detail.linkUnavailable
-        publish()
+        scope.launch {
+            if (hasScheme(url) && host.openUrl(url)) return@launch
+            Log.d(TAG) { "Catalog external URL could not be opened: $url" }
+            message = T.explore.detail.linkUnavailable
+            publish()
+        }
     }
 
     /** Shows the spoiler tags. */

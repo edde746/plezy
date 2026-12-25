@@ -105,9 +105,10 @@ interface AppPlatform {
      * Opens the `http`/`https` [url] outside the app: the browser, or the app that handles it. False when nothing on
      * this device opens it (an Apple TV has no browser, an Android TV may have none). [AppSession.openUrl] only passes
      * web links, and each platform's opener refuses (false) any other
-     * ([com.edde746.plezy.net.WebUrl.isWeb]) on its own too.
+     * ([com.edde746.plezy.net.WebUrl.isWeb]) on its own too. Called on the main thread, which it never holds: it waits
+     * for the system's opener where that can take its time (the desktop).
      */
-    fun openUrl(url: String): Boolean
+    suspend fun openUrl(url: String): Boolean
 
     /**
      * Opens the `http`/`https` [url] as [mode] asks: [BrowserMode.EXTERNAL] is [openUrl]; an in-app mode shows it over
@@ -115,7 +116,7 @@ interface AppPlatform {
      * iPad). False where it has none (the desktop, the Mac, Apple TV) or nothing opened: the caller tries
      * [BrowserMode.EXTERNAL] then.
      */
-    fun openUrl(url: String, mode: BrowserMode): Boolean = mode == BrowserMode.EXTERNAL && openUrl(url)
+    suspend fun openUrl(url: String, mode: BrowserMode): Boolean = mode == BrowserMode.EXTERNAL && openUrl(url)
 
     /** Closes the view an in-app [openUrl] showed, if it still shows; nothing otherwise. */
     fun closeInAppBrowser() {}

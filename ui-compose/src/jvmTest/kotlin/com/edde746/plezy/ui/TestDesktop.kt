@@ -50,7 +50,7 @@ internal class TestDesktop(directory: String, folderPicker: FolderPicker = NoFol
 
     override fun setFullscreen(fullscreen: Boolean) = Unit
 
-    override fun openUrl(url: String) = false
+    override suspend fun openUrl(url: String) = false
 
     override fun setClipboardText(text: String, sensitive: Boolean) = Unit
 

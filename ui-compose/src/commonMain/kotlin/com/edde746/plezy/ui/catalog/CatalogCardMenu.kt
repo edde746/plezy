@@ -79,7 +79,7 @@ fun rememberCatalogDetailHost(app: AppSession): CatalogDetailHost {
 
             override suspend fun youTubeAppInstalled() = false
 
-            override fun openUrl(url: String) = platform.openUrl(url)
+            override suspend fun openUrl(url: String) = platform.openUrl(url)
 
             override fun playTrailer(trailer: MediaItem) = app.playLibraryTrailer(trailer)
         }

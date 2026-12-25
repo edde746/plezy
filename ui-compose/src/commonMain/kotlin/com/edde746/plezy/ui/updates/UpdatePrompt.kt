@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -214,6 +215,7 @@ internal fun UpdateDialog(updates: PlatformUpdates) {
 @Composable
 private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates) {
     val platform = LocalPlezyPlatform.current
+    val scope = rememberCoroutineScope()
     val update = offer.update
     val primary = remember { FocusRequester() }
     ModalOverlay(title = T.update.available, onDismiss = updates::dismiss, initialFocus = primary) {
@@ -229,8 +231,10 @@ private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates) 
             PlezyButton(
                 T.update.viewRelease,
                 {
-                    platform.openUrl(update.releaseUrl)
-                    updates.dismiss()
+                    scope.launch {
+                        platform.openUrl(update.releaseUrl)
+                        updates.dismiss()
+                    }
                 },
                 Modifier.focusRequester(primary).layoutProbe("update.view"),
                 style = ButtonStyle.PRIMARY,
@@ -242,13 +246,14 @@ private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates) 
 @Composable
 private fun InstallerDialog(offer: UpdateOffer.Installer, updates: PlatformUpdates) {
     val platform = LocalPlezyPlatform.current
+    val scope = rememberCoroutineScope()
     val primary = remember { FocusRequester() }
     ModalOverlay(title = T.update.available, onDismiss = updates::dismiss, initialFocus = primary) {
         Versions(offer.update.version, offer.currentVersion)
         when (val step = offer.step) {
             InstallStep.Offered -> OverlayActions(primary = primary) {
                 offer.update.notesUrl?.let { notes ->
-                    PlezyButton(T.update.viewRelease, { platform.openUrl(notes) }, Modifier.layoutProbe("update.view"), style = ButtonStyle.TEXT)
+                    PlezyButton(T.update.viewRelease, { scope.launch { platform.openUrl(notes) } }, Modifier.layoutProbe("update.view"), style = ButtonStyle.TEXT)
                 }
                 PlezyButton(T.common.later, updates::dismiss, Modifier.layoutProbe("update.later"), style = ButtonStyle.TEXT)
                 PlezyButton(T.update.skipVersion, { updates.skip(offer) }, Modifier.layoutProbe("update.skip"), style = ButtonStyle.TEXT)

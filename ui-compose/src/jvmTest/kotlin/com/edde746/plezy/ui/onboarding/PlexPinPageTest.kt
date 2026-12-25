@@ -134,7 +134,7 @@ internal object NoHost : AccountsHost {
     override fun pickRequired() = Unit
     override suspend fun pickProfile() = false
     override suspend fun borrowInto(profileId: String) = false
-    override fun openUrl(url: String, mode: BrowserMode) = false
+    override suspend fun openUrl(url: String, mode: BrowserMode) = false
     override fun closeBrowser() = Unit
     override fun exit() = Unit
 }
