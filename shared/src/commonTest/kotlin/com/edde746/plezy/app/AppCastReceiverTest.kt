@@ -182,6 +182,21 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `a player still starting goes when the cast after it can not start`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        sender.send(CastMessage.Load(access("a"), CastItem.Video("movie-1")))
+        runCurrent()
+        assertNotNull(app.playbacks.active.value, "its player is up and still loads")
+
+        sender.send(CastMessage.Load(access("a"), CastItem.Live("jellyfin", "gone")))
+        sender.incoming.first { it is CastMessage.Failed }
+        runCurrent()
+        assertNull(app.playbacks.active.value)
+        app.close()
+    }
+
+    @Test
     fun `a late answer to a cast another cast took over is never stored`() = runTest {
         val graph = testGraph(http = server.http)
         val app = AppSession(graph, platform)

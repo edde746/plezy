@@ -24,6 +24,7 @@ import com.edde746.plezy.livetv.liveTvServerEntries
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
 import dev.edde746.mpv.engine.TrackKind
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.flowOf
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -82,6 +83,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -353,21 +355,23 @@ internal class AppCast(
          * player. A play that doesn't open in time opens nothing: the sender is told it failed.
          */
         private suspend fun followVideo(request: PlayRequest, senderName: String, load: String?) {
-            var active: ActivePlayback? = null
-            try {
-                active = withTimeoutOrNull(OPEN_TIMEOUT) { playbacks.active.first { it?.request === request } }
-            } finally {
-                if (active == null) playbacks.cancelOpening(request)
-            }
-            if (active == null) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The player didn't open")
-            replace()
-            val started = withTimeoutOrNull(START_TIMEOUT) {
-                combine(playbacks.active, active.store.state) { now, ui -> if (now !== active) null else ui.status }
-                    .first { it == null || it == PlaybackStatus.PLAYING || it == PlaybackStatus.PAUSED || it == PlaybackStatus.FAILED || it == PlaybackStatus.ENDED }
-            }
-            if (started != PlaybackStatus.PLAYING && started != PlaybackStatus.PAUSED) {
-                if (playbacks.active.value === active) navigator.pop(Route.Player)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The video didn't start: $started")
+            val active = try {
+                val opened = withTimeoutOrNull(OPEN_TIMEOUT) { playbacks.active.first { it?.request === request } }
+                    ?: throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The player didn't open")
+                replace()
+                val started = withTimeoutOrNull(START_TIMEOUT) {
+                    combine(playbacks.active, opened.store.state) { now, ui -> if (now !== opened) null else ui.status }
+                        .first { it == null || it == PlaybackStatus.PLAYING || it == PlaybackStatus.PAUSED || it == PlaybackStatus.FAILED || it == PlaybackStatus.ENDED }
+                }
+                if (started != PlaybackStatus.PLAYING && started != PlaybackStatus.PAUSED) {
+                    throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The video didn't start: $started")
+                }
+                opened
+            } catch (e: Exception) {
+                // Failed, or a later cast took over: its player goes, opened or not.
+                playbacks.cancelOpening(request)
+                if (playbacks.active.value?.request === request) navigator.pop(Route.Player)
+                throw e
             }
             video = active
             mutableState.value = videoState(active, active.store.state.value, active.store.timeline.value, senderName, load)
@@ -434,13 +438,20 @@ internal class AppCast(
             val start = fetched.getOrNull(item.startIndex)?.let { fetched.subList(0, item.startIndex).count { it != null } }
             replace()
             setMusicServer(server)
-            music.playFromList(
-                tracks,
-                start,
-                MusicPlayContext(item.title, item.context),
-                item.shuffle,
-                initialPosition = item.startMs?.milliseconds,
-            )
+            try {
+                music.playFromList(
+                    tracks,
+                    start,
+                    MusicPlayContext(item.title, item.context),
+                    item.shuffle,
+                    initialPosition = item.startMs?.milliseconds,
+                )
+            } catch (e: CancellationException) {
+                // A later cast took over.
+                withContext(NonCancellable) { music.stop() }
+                setMusicServer(null)
+                throw e
+            }
             val revision = music.queueSessionRevision
             if (music.state.value.currentTrack == null) {
                 setMusicServer(null)

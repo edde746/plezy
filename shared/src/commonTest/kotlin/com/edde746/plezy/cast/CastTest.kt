@@ -315,6 +315,22 @@ class CastTest {
     }
 
     @Test
+    fun `a cast plays on and is followed when the next one fails`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+        tv.serverReachable = false
+        phone.sender.cast(SERVER, CastItem.Video("movie-2"))
+        phone.sender.state.first { it.notice != null }
+        delay(2_000)
+        assertEquals("movie-1", phone.sender.state.value.nowPlaying?.title)
+        assertEquals("movie-1", phone.cast.last())
+    }
+
+    @Test
     fun `the receiver keeps playing when the sender leaves`() = runTest {
         val net = Net(this)
         val tv = net.receiver()
