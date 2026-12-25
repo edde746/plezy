@@ -4,7 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -19,6 +23,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.FinishComposingTextCommand
+import androidx.compose.ui.text.input.SetComposingTextCommand
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.watch.WatchScreenContent
 import com.edde746.plezy.presentation.watch.WatchTogetherUiState
@@ -32,7 +38,7 @@ import kotlin.test.assertEquals
  * or Join, shows why a code can't join under it, and is off while a join or a create runs; the connecting view's Cancel
  * stops the join.
  */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 class JoinFieldTest {
     private val actions = RecordingActions()
 
@@ -57,6 +63,31 @@ class JoinFieldTest {
         field.performTextInput("xzz")
         assertEquals("K7M-Q2X", fieldText(field))
         runOnIdle { assertEquals("edit:K7M-Q2X", actions.calls.last()) }
+    }
+
+    @Test
+    fun `a keyboard composing the code as one word ends with the whole code`() = runComposeUiTest {
+        // Android TV's keyboard sends what is typed as one growing word until it is done with it.
+        var keyboard: PlatformTextInputMethodRequest? = null
+        val interceptor = PlatformTextInputInterceptor { request, next ->
+            keyboard = request
+            next.startInputMethod(request)
+        }
+        setContent {
+            InterceptPlatformTextInput(interceptor) {
+                WatchFrame(FormFactor.DESKTOP, SystemBack(), null, TestClipboard()) {
+                    WatchTogetherScreen(lobbyState(), actions, remember { WatchToasts() }, onBack = {})
+                }
+            }
+        }
+        val field = onNode(hasSetTextAction())
+        field.performClick()
+        waitForIdle()
+        val word = "q2xk7m"
+        for (end in 1..word.length) runOnIdle { keyboard!!.onEditCommand(listOf(SetComposingTextCommand(word.take(end), 1))) }
+        runOnIdle { keyboard!!.onEditCommand(listOf(FinishComposingTextCommand())) }
+        assertEquals("Q2X-K7M", fieldText(field))
+        runOnIdle { assertEquals("edit:Q2X-K7M", actions.calls.last()) }
     }
 
     @Test

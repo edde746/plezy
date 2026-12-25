@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -286,20 +287,43 @@ private fun Lobby(lobby: WatchLobbyUi, join: JoinRoomUi?, actions: WatchScreenAc
 }
 
 /**
- * A room code as it is typed: upper case, letters and digits, 6 at most, `K7M-Q2X`, the caret after the same symbols.
- * A selection alone (select all, a drag) is no edit and stays.
+ * A room code as it is typed: letters and digits, 6 at most, the caret after the same symbols; the rest is dropped. The
+ * text the keyboard typed stays as it is, so a keyboard composing it (Android TV's) keeps its word: [RoomCodeOutput]
+ * shows it upper case as `K7M-Q2X`. A selection alone (select all, a drag) is no edit and stays.
  */
 private object RoomCodeInput : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
         if (changes.changeCount == 0) return
-        val typed = WatchPartyRelays.typedRoomCode(asCharSequence().toString(), selection.end)
-        if (typed.text != asCharSequence().toString()) replace(0, length, typed.text)
-        selection = TextRange(typed.caret)
+        val text = asCharSequence()
+        val kept = text.filter(::isCodeSymbol).take(CODE_SYMBOLS)
+        if (kept.length == text.length) return
+        val caret = text.subSequence(0, selection.end).count(::isCodeSymbol).coerceAtMost(kept.length)
+        replace(0, length, kept)
+        selection = TextRange(caret)
     }
 }
 
+/** The room code's symbols ([RoomCodeInput]) as shown: upper case, `-` after the third. */
+private object RoomCodeOutput : OutputTransformation {
+    override fun TextFieldBuffer.transformOutput() {
+        for (i in 0 until length) {
+            val c = asCharSequence()[i]
+            if (c.isLowerCase()) replace(i, i + 1, c.uppercase())
+        }
+        if (length > 3) replace(3, 3, "-")
+    }
+}
+
+private fun isCodeSymbol(c: Char) = c.uppercaseChar().let { it in 'A'..'Z' || it in '0'..'9' }
+
+private const val CODE_SYMBOLS = 6
+
+/** The field's text for the store's [code] (`K7M-Q2X`): its symbols alone ([RoomCodeInput]). */
+private fun fieldText(code: String) = code.replace("-", "")
+
 /**
- * Join a Room inline: what to enter, then the code field ([field], a pill, `K7M-Q2X` as it is typed) and Join beside
+ * Join a Room inline: what to enter, then the code field ([field], a pill, `K7M-Q2X` as it is typed: it holds the
+ * symbols, [RoomCodeOutput] draws the rest; the store holds the code as shown) and Join beside
  * it, as tall as the field; why it can't join under it. Enter (the keyboard's, or the soft keyboard's Go) joins; Down
  * leaves the field for what is under it, and on TV Right at the text's end goes on to Join ([remoteLeavesField]). The
  * join itself shows as the connecting view, whose Cancel stops it; while it or a create runs the field and Join are
@@ -311,18 +335,19 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
     val tv = LocalWindowLayout.current.formFactor == FormFactor.TV
     val keyboard = rememberKeyboardOnSelect()
     val focusManager = LocalFocusManager.current
-    val text = rememberTextFieldState(join.text)
-    // The edits sent to the store, its echoes still to come: fast typing runs ahead of them, so an echo is never set
-    // back. What the store set itself replaces what is shown.
+    val text = rememberTextFieldState(fieldText(join.text))
+    // The edits sent to the store (as shown, `K7M-Q2X`), its echoes still to come: fast typing runs ahead of them, so an
+    // echo is never set back. What the store set itself replaces what is shown.
     val sent = remember { ArrayDeque<String>() }
     LaunchedEffect(join.text) {
         val echo = sent.indexOf(join.text)
         if (echo >= 0) {
             repeat(echo + 1) { sent.removeFirst() }
-        } else if (text.text.toString() != join.text) {
+        } else if (WatchPartyRelays.typedRoomCode(text.text.toString()).text != join.text) {
+            val symbols = fieldText(join.text)
             text.edit {
-                replace(0, length, join.text)
-                selection = TextRange(join.caret.coerceIn(0, join.text.length))
+                replace(0, length, symbols)
+                selection = TextRange((join.caret - if (join.caret > 3) 1 else 0).coerceIn(0, symbols.length))
             }
         }
     }
@@ -331,8 +356,9 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
     // Each change of the text, not the text it comes back with (after a join the relay refused): that would clear the
     // refusal shown under it.
     OnTextChange(text) { value ->
-        if (value != shown) sent.addLast(value)
-        current.editJoin(value, text.selection.end)
+        val typed = WatchPartyRelays.typedRoomCode(value, text.selection.end)
+        if (typed.text != shown) sent.addLast(typed.text)
+        current.editJoin(typed.text, typed.caret)
     }
     val enabled = !join.joining && !busy
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,6 +373,7 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
                 isError = join.error != null,
                 placeholder = { Text(join.hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 inputTransformation = RoomCodeInput,
+                outputTransformation = RoomCodeOutput,
                 shape = CircleShape,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = PlezyColors.Primary,
