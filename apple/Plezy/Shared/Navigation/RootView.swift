@@ -16,7 +16,11 @@ struct RootView: View {
             case .starting:
                 StartingView(startup: root.startup)
             case .failed(let failed):
-                StartupFailureView(failure: failed.record) { root.root.retry() }
+                StartupFailureView(
+                    failure: failed.record,
+                    onRetry: { root.root.retry() },
+                    onSkipImport: { root.root.startWithoutEarlierRelease() }
+                )
             case .main(let main):
                 let app = root.model(for: main.app)
                 SessionShell(app: app)

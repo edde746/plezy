@@ -1401,7 +1401,10 @@
     "resetData": "Reset app data",
     "resetConfirmTitle": "Reset app data?",
     "resetExplanation": "Resetting removes your signed-in servers and profiles, your settings, and your downloads with their files. Files in a download folder you chose yourself are kept. You'll sign in again afterwards.",
-    "resetFailed": "The app data couldn't be reset."
+    "resetFailed": "The app data couldn't be reset.",
+    "skipImport": "Start without the old data",
+    "skipImportConfirmTitle": "Start without the old data?",
+    "skipImportExplanation": "Plezy couldn't bring over the servers, profiles, settings and downloads of its earlier version. You can start as new and sign in again; it won't try to bring them over later. The old files stay on this device."
   },
   "navigation": {
     "libraries": "Libraries",

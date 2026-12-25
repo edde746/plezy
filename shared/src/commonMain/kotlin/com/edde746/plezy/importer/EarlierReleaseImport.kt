@@ -96,6 +96,12 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
         return importFound(found, plexUser)
     }
 
+    /** Leaves the earlier releases' data where it is, for good: this start is a first run. */
+    suspend fun skip() {
+        data.db.write { mark(EarlierReleaseOutcome.NOTHING) }
+        Log.i(TAG) { "the app starts without the earlier release's data" }
+    }
+
     private suspend fun done(): Boolean = data.db.read { deviceSettingQueries.selectByKey(MARKER.key).executeAsOneOrNull() } != null
 
     /** Imports [found] (null: nothing was found), whether or not an import ran before. */

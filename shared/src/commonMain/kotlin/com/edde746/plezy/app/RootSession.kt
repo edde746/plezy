@@ -71,9 +71,8 @@ sealed interface RootScreen {
  * [AppBootstrap.product]). On an install's first start, the data of Plezy's earlier releases ([AppGraph.earlierRelease])
  * is imported before the app shows, the splash naming the migration ([EarlierReleaseImport]); then, at every start, the
  * stored settings are upgraded ([SettingsMigrations.applyStartupMigrations]). A database that can't open shows
- * [RootScreen.Failed]; so does a failed import, until a [retry] or a later start imports, as the earlier releases' own
- * start stopped at their failure screen when their database couldn't be read: there is no way into the app without
- * that data. A failed upgrade goes to the graph's failure boundary; the app starts without it and the next start tries
+ * [RootScreen.Failed]; so does a failed import, until a [retry] or a later start imports, or the user chooses to start
+ * without that data ([startWithoutEarlierRelease]). A failed upgrade goes to the graph's failure boundary; the app starts without it and the next start tries
  * again. Any other failure until the app is built (a stored setting that can't be read) shows [RootScreen.Failed] too.
  *
  * @param startup the start the platform began before the bootstrap: the splash draws its status line, and it is done
@@ -131,9 +130,21 @@ class RootSession(
         start()
     }
 
-    private fun start() {
+    /**
+     * The startup failure screen's Start without the old data, after a failed import, once the user confirmed it: the
+     * start runs again as a first run, and no later start imports. The earlier release's files stay as they are.
+     */
+    fun startWithoutEarlierRelease() {
+        val failed = mutableScreen.value as? RootScreen.Failed
+        if (closed || failed?.record?.phase != StartupPhase.EARLIER_RELEASE_IMPORT) return
+        mutableScreen.value = RootScreen.Starting
+        start(skipImport = true)
+    }
+
+    private fun start(skipImport: Boolean = false) {
         scope.launch(preparation) {
-            val (session, lost) = prepare(EarlierReleaseImport(graph.data, graph.secrets, graph.filesDirectory)) ?: return@launch
+            val import = EarlierReleaseImport(graph.data, graph.secrets, graph.filesDirectory)
+            val (session, lost) = prepare(import, skipImport) ?: return@launch
             withContext(main) {
                 // The links handed over while the app was built, oldest first, ahead of its profiles' start looking
                 // for a profile one names.
@@ -188,7 +199,7 @@ class RootSession(
      * The start until the app exists: the database opened, the earlier releases' data imported, the settings upgraded,
      * the stored language applied, then the app built. Null when the start failed ([RootScreen.Failed] shows).
      */
-    private suspend fun prepare(earlierRelease: EarlierReleaseImport): Prepared? {
+    private suspend fun prepare(earlierRelease: EarlierReleaseImport, skipImport: Boolean): Prepared? {
         try {
             openLocalDataWithDownloadRecovery(
                 openDatabase = { graph.data.also { it.open() } },
@@ -214,7 +225,7 @@ class RootSession(
             try {
                 // Online, plex.tv names a legacy Plex account; offline it's named at a later start online.
                 val plexUser = if (graph.network.value.online) graph.plexUserLookup(platform.device) else null
-                earlierRelease.run(locations, plexUser) { startup.begin(StartupStep.MIGRATION) }
+                if (skipImport) earlierRelease.skip() else earlierRelease.run(locations, plexUser) { startup.begin(StartupStep.MIGRATION) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

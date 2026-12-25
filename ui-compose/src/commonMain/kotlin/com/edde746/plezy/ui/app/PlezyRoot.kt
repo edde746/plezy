@@ -58,7 +58,7 @@ fun PlezyRoot(
                 val startup by root.startup.state.collectAsState()
                 StartingScreen(startup.status, transparent = loading)
             }
-            is RootScreen.Failed -> StartupFailureScreen(shown.record, root::retry, onResetData)
+            is RootScreen.Failed -> StartupFailureScreen(shown.record, root::retry, onResetData, root::startWithoutEarlierRelease)
             is RootScreen.Main -> key(shown.app) { AppContent(shown.app) }
         }
         platform.updates?.let { updates ->
