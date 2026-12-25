@@ -355,11 +355,13 @@ class MultiServerManager(
             try {
                 val applied = existing.applyProfileUpdate(server.accessToken, profileScope)
                 if (!applied || isStale() || clients[serverId] !== existing) return
+                val relisted = plexServers[serverId] != server
                 registerPlexServer(serverId, server, account, user, profileScope)
                 refused.remove(serverId)
                 stopReChecks(serverId)
                 serverStatus[serverId] = true
                 bound += serverId
+                if (relisted) followNewEntry(server, existing)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -447,6 +449,19 @@ class MultiServerManager(
         val existing = clients[serverId]
         if (existing is PlexServerClient && existing.cacheServerId != scope.value) forgetServer(serverId)?.let { closeLater(it) }
         registerPlexServer(serverId, server, account, user, scope)
+    }
+
+    /**
+     * [server]'s new entry took the place of the one [client] connected with, whose endpoint races end as they notice:
+     * the client fails over along the new entry's endpoints, and they are raced once the server's running task is over.
+     */
+    private fun followNewEntry(server: PlexServerEntry, client: PlexServerClient) {
+        val serverId = server.serverId
+        work.launch {
+            client.updateEndpointPreferences(server.prioritizedEndpointUrls(client.baseUrl), switchToFirst = false)
+            activeTasks[serverId]?.join()
+            if (isCurrentPlex(server, client)) runServerTask(serverId) { reoptimizeServer(serverId, server, "server list") }
+        }
     }
 
     // The re-checks are the client's: a new one starts its own.

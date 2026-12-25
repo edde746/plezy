@@ -562,6 +562,42 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aNewServerListEntryIsRacedAndFailedOverAlong() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("server-1")
+        val remote = remoteEndpoint("server-1")
+        val local = localEndpoint("server-1")
+        val first = FakePlexServer("server-1", mapOf(remote to EndpointNetworkClass.REMOTE), races = listOf(raceOf(remote)))
+        m.refreshTokensForProfile(FakePlexAccount("account", listOf(first)), "profile-a")
+        val client = h.plex.clients.getValue(id)
+
+        val gate = CompletableDeferred<Unit>()
+        val relisted = FakePlexServer(
+            "server-1",
+            mapOf(remote to EndpointNetworkClass.REMOTE, local to EndpointNetworkClass.LOCAL),
+            races = listOf({
+                flow {
+                    gate.await()
+                    emit(RacedEndpoint(local))
+                }
+            }),
+        )
+        assertEquals(setOf(id), m.refreshTokensForProfile(FakePlexAccount("account", listOf(relisted)), "profile-a"), "the bind doesn't wait for the race")
+        runCurrent()
+        assertEquals(listOf(remote, local), client.endpoints)
+        assertEquals(remote, client.baseUrl)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(local, client.baseUrl)
+
+        m.refreshTokensForProfile(FakePlexAccount("account", listOf(relisted)), "profile-a")
+        runCurrent()
+        assertEquals(1, relisted.raceCalls, "the same entry is not raced again")
+    }
+
+    @Test
     fun theNewestOverlappingRefreshOwnsTheClient() = runTest {
         val h = ManagerHarness(this)
         val m = h.manager
