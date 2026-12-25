@@ -35,6 +35,8 @@ final class DetailTvLoadingTests: PlezyUITestCase {
         }
         addTeardownBlock { proxy.stop() }
         for path in ["/Seasons", "/Episodes"] { proxy.respondNotFound(pathContaining: path) }
+        // The show's children, asked for where it has no seasons.
+        proxy.respondNotFound(path: "/Items")
         launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open-item", "Maestro_Show"])
         let retries = app.descendants(matching: .button).matching(NSPredicate(format: "label == 'Retry'"))
         XCTAssertTrue(retries.firstMatch.exists(within: 60), "the seasons' Retry")

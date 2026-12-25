@@ -1032,13 +1032,15 @@ final class HomeLibrariesTests: PlezyUITestCase {
         XCTAssertTrue(anyCard.firstMatch.exists(within: 30), "the collections")
         // Lets what the tab still loads end, so a request after the pull is the pull's.
         sleep(5)
-        let before = proxy.log.components(separatedBy: "\n").count
+        // The lists asked for, not the artwork.
+        let lists = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
+        let before = lists()
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
         start.press(
             forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)), withVelocity: .default,
             thenHoldForDuration: 0.5
         )
-        XCTAssertTrue(waitUntil(5) { proxy.log.components(separatedBy: "\n").count > before }, "pulled down, Collections asks the server for nothing")
+        XCTAssertTrue(waitUntil(5) { lists() > before }, "pulled down, Collections asks the server for nothing")
         XCTAssertTrue(anyCard.firstMatch.exists(within: 30), "the collections again")
         shot("collections pulled down", settled: true)
     }
