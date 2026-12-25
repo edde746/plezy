@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -334,6 +335,15 @@ class MediaServerHttpClientTest {
         runCurrent()
 
         answer.await().failure().assertType(MediaServerHttpErrorType.CONNECTION_TIMEOUT)
+    }
+
+    @Test
+    fun aDeadlineOfTheCallersEndsTheCallerNotTheRequest() = runTest {
+        val silent = MockServer(this) { awaitCancellation() }.client()
+        assertNull(withTimeoutOrNull(3.seconds) { silent.get("/Items") })
+
+        val stalled = MockServer(this) { respond(ByteChannel(), HttpStatusCode.OK) }.client()
+        assertNull(withTimeoutOrNull(3.seconds) { stalled.getBytes("/index.bif") })
     }
 
     @Test

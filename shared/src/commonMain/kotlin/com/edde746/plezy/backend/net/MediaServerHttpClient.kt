@@ -285,6 +285,8 @@ open class MediaServerHttpClient(
                         probe?.cancel()
                     } catch (e: TimeoutCancellationException) {
                         work.cancel()
+                        // A deadline of the caller's ends the caller, not this request alone.
+                        currentCoroutineContext().ensureActive()
                         throw MediaServerHttpException(
                             MediaServerHttpErrorType.CONNECTION_TIMEOUT,
                             "$operation ${uri.encodedPath} response timed out",
@@ -317,6 +319,7 @@ open class MediaServerHttpClient(
     private suspend fun <T> receive(uri: Url, timeout: Duration?, block: suspend () -> T): T = try {
         withTimeout(timeout ?: receiveTimeout) { block() }
     } catch (e: TimeoutCancellationException) {
+        currentCoroutineContext().ensureActive()
         throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_TIMEOUT, "${uri.encodedPath} receive timed out", requestUri = uri, cause = e)
     }
 
