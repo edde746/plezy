@@ -112,6 +112,17 @@ internal fun sdlState(pressed: (Int) -> Boolean, x: Short, y: Short): XInputStat
     return XInputState(buttons, x, (-y).coerceAtMost(Short.MAX_VALUE.toInt()).toShort())
 }
 
+/**
+ * Whether XInput reads the SDL gamepad at [path] of type [realType] (`SDL_GetRealGamepadTypeForID`): one SDL reads
+ * through its XInput driver (`XInput#<slot>`, whatever type its name gives it: a PlayStation-style pad in XInput mode,
+ * Steam Input's virtual pad), or an Xbox controller SDL reaches another way.
+ */
+internal fun readByXInput(path: String?, realType: Int): Boolean =
+    path?.startsWith("XInput#") == true || realType == SDL_TYPE_XBOX360 || realType == SDL_TYPE_XBOXONE
+
+private const val SDL_TYPE_XBOX360 = 2
+private const val SDL_TYPE_XBOXONE = 3
+
 /** `SDL_GAMEPAD_BUTTON_*` to the `XINPUT_GAMEPAD_*` button at the same place. */
 private val SDL_BUTTONS = listOf(
     0 to 0x1000, // SOUTH: A
@@ -127,8 +138,9 @@ private val SDL_BUTTONS = listOf(
 
 /**
  * SDL3.dll at [path] (the app's resources' `sdl/`), started for gamepads only ([load]). A PlayStation or Switch
- * controller stays in the report mode other apps read (no enhanced reports, which only rumble and motion need), and the
- * system's timer resolution stays as it is.
+ * controller stays in the report mode other apps read (no enhanced reports, which only rumble and motion need), the
+ * system's timer resolution stays as it is, and GameInput is left out (its raw driver, on by default in an SDL built
+ * with GameInput 3, reads Xbox devices XInput reads).
  */
 internal class SdlLibrary private constructor(path: Path) : SdlApi {
     private val lookup = SymbolLookup.libraryLookup(path, Arena.global())
@@ -136,6 +148,7 @@ internal class SdlLibrary private constructor(path: Path) : SdlApi {
     private val updateGamepads = lookup.bind("SDL_UpdateGamepads", FunctionDescriptor.ofVoid())
     private val getGamepads = lookup.bind("SDL_GetGamepads", FunctionDescriptor.of(ADDRESS, ADDRESS))
     private val getRealType = lookup.bind("SDL_GetRealGamepadTypeForID", FunctionDescriptor.of(JAVA_INT, JAVA_INT))
+    private val getPath = lookup.bind("SDL_GetGamepadPathForID", FunctionDescriptor.of(ADDRESS, JAVA_INT))
     private val openGamepad = lookup.bind("SDL_OpenGamepad", FunctionDescriptor.of(ADDRESS, JAVA_INT))
     private val getButton = lookup.bind("SDL_GetGamepadButton", FunctionDescriptor.of(JAVA_BOOLEAN, ADDRESS, JAVA_INT))
     private val getAxis = lookup.bind("SDL_GetGamepadAxis", FunctionDescriptor.of(JAVA_SHORT, ADDRESS, JAVA_INT))
@@ -146,8 +159,9 @@ internal class SdlLibrary private constructor(path: Path) : SdlApi {
     init {
         Arena.ofConfined().use { a ->
             val setHint = lookup.bind("SDL_SetHint", FunctionDescriptor.of(JAVA_BOOLEAN, ADDRESS, ADDRESS))
-            for ((name, value) in listOf("SDL_JOYSTICK_ENHANCED_REPORTS" to "0", "SDL_TIMER_RESOLUTION" to "0")) {
-                check(setHint.bool(a.allocateFrom(name), a.allocateFrom(value))) { "SDL_SetHint($name) failed: ${error()}" }
+            val hints = listOf("SDL_JOYSTICK_ENHANCED_REPORTS", "SDL_TIMER_RESOLUTION", "SDL_JOYSTICK_GAMEINPUT", "SDL_JOYSTICK_GAMEINPUT_RAW")
+            for (name in hints) {
+                check(setHint.bool(a.allocateFrom(name), a.allocateFrom("0"))) { "SDL_SetHint($name) failed: ${error()}" }
             }
         }
         check(lookup.bind("SDL_Init", FunctionDescriptor.of(JAVA_BOOLEAN, JAVA_INT)).bool(INIT_GAMEPAD)) { "SDL_Init failed: ${error()}" }
@@ -167,7 +181,7 @@ internal class SdlLibrary private constructor(path: Path) : SdlApi {
         try {
             val n = count.get(JAVA_INT, 0)
             val all = ids.reinterpret(n * JAVA_INT.byteSize())
-            return (0 until n).map { all.getAtIndex(JAVA_INT, it.toLong()) }.filter { getRealType.int(it) !in XINPUT_TYPES }
+            return (0 until n).map { all.getAtIndex(JAVA_INT, it.toLong()) }.filterNot { readByXInput(path(it), getRealType.int(it)) }
         } finally {
             free.invokeWithArguments(ids)
         }
@@ -195,6 +209,9 @@ internal class SdlLibrary private constructor(path: Path) : SdlApi {
         closeGamepad.invokeWithArguments(MemorySegment.ofAddress(pad))
     }
 
+    private fun path(id: Int): String? =
+        (getPath.invokeWithArguments(id) as MemorySegment).takeIf { it != MemorySegment.NULL }?.reinterpret(Long.MAX_VALUE)?.getString(0)
+
     private fun error(): String = (getError.invokeWithArguments() as MemorySegment).reinterpret(Long.MAX_VALUE).getString(0)
 
     private fun MethodHandle.bool(vararg args: Any?): Boolean = invokeWithArguments(*args) as Boolean
@@ -204,9 +221,6 @@ internal class SdlLibrary private constructor(path: Path) : SdlApi {
         private const val INIT_GAMEPAD = 0x00002000
         private const val AXIS_LEFTX = 0
         private const val AXIS_LEFTY = 1
-
-        /** `SDL_GAMEPAD_TYPE_XBOX360` and `_XBOXONE`: also what SDL calls a pad it reads through XInput. */
-        private val XINPUT_TYPES = setOf(2, 3)
 
         private var loaded: Result<SdlLibrary>? = null
 
