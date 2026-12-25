@@ -25,6 +25,8 @@ import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.childScope
 import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.flowOf
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -438,29 +440,31 @@ internal class AppCast(
             val start = fetched.getOrNull(item.startIndex)?.let { fetched.subList(0, item.startIndex).count { it != null } }
             replace()
             setMusicServer(server)
+            // The queue is this cast's from the call on, until something else plays here.
+            var revision = music.queueSessionRevision
+            fun ours() = music.queueSessionRevision == revision
             try {
-                music.playFromList(
-                    tracks,
-                    start,
-                    MusicPlayContext(item.title, item.context),
-                    item.shuffle,
-                    initialPosition = item.startMs?.milliseconds,
-                )
-            } catch (e: CancellationException) {
-                // A later cast took over.
-                withContext(NonCancellable) { music.stop() }
+                coroutineScope {
+                    val starting = async(start = CoroutineStart.UNDISPATCHED) {
+                        music.playFromList(
+                            tracks,
+                            start,
+                            MusicPlayContext(item.title, item.context),
+                            item.shuffle,
+                            initialPosition = item.startMs?.milliseconds,
+                        )
+                    }
+                    revision = music.queueSessionRevision
+                    starting.await()
+                }
+                if (!ours() || music.state.value.currentTrack == null || music.state.value.status == MusicPlaybackStatus.ERROR) {
+                    throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
+                }
+            } catch (e: Exception) {
+                // Failed, or a later cast took over: its queue goes.
+                if (ours()) withContext(NonCancellable) { music.stop() }
                 setMusicServer(null)
                 throw e
-            }
-            val revision = music.queueSessionRevision
-            if (music.state.value.currentTrack == null) {
-                setMusicServer(null)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
-            }
-            if (music.state.value.status == MusicPlaybackStatus.ERROR) {
-                music.stop()
-                setMusicServer(null)
-                throw CastLoadException(CastFailure.PLAYBACK_FAILED, "The music didn't start")
             }
             musicRevision = revision
             fun now(state: com.edde746.plezy.music.MusicState, position: kotlin.time.Duration): CastState? {

@@ -18,6 +18,9 @@ import com.edde746.plezy.jellyfin.JellyfinTestServer
 import com.edde746.plezy.jellyfin.RecordedRequest
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.music.MusicPlayContext
 import com.edde746.plezy.music.MusicPlayContextKind
 import com.edde746.plezy.music.MusicPlaybackStatus
 import com.edde746.plezy.net.NetworkState
@@ -193,6 +196,26 @@ class AppCastReceiverTest {
         sender.incoming.first { it is CastMessage.Failed }
         runCurrent()
         assertNull(app.playbacks.active.value)
+        app.close()
+    }
+
+    @Test
+    fun `music started here while a cast track still loads plays on when the next cast fails`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val answer = CompletableDeferred<Unit>().also { held["a.test/Items/track-2/PlaybackInfo"] = it }
+        sender.send(CastMessage.Load(access("a"), CastItem.Music(listOf("track-2"), 0, "Mix", MusicPlayContextKind.TRACKS)))
+        runCurrent()
+        assertEquals("track-2", app.music.state.value.currentTrack?.id)
+
+        val here = MediaItem("here", BackendKind.JELLYFIN, MediaKind.TRACK, title = "Here", serverId = "machine-here")
+        backgroundScope.launch { app.music.playFromList(listOf(here), null, MusicPlayContext("Here", MusicPlayContextKind.TRACKS)) }
+        runCurrent()
+        sender.send(CastMessage.Load(access("a"), CastItem.Live("jellyfin", "gone")))
+        sender.incoming.first { it is CastMessage.Failed }
+        answer.complete(Unit)
+        runCurrent()
+        assertEquals("here", app.music.state.value.currentTrack?.id)
         app.close()
     }
 
