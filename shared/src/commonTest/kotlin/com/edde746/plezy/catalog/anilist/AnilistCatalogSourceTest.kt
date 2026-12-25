@@ -463,6 +463,13 @@ class AnilistCatalogSourceTest {
     }
 
     @Test
+    fun resolveItemIdsPrefersTheSeriesOverASpecialFiledAsSeasonOne() = runTest {
+        val special = FribbRow(type = "ONA", anilist = 1, tvdb = 316842, tvdbSeason = 0, tmdbSeason = 1)
+        val h = harness(rows = listOf(special, FribbRow(type = "TV", anilist = 2, tvdb = 316842, tvdbSeason = 1, tmdbSeason = 1)))
+        assertEquals(2, h.source.resolveItemIds(MediaKind.SHOW, ExternalIds(tvdb = 316842))?.anilist)
+    }
+
+    @Test
     fun resolveItemIdsIsNullWhenTheMatchingRowLacksAnAniListId() = runTest {
         val h = harness(rows = listOf(FribbRow(mal = 1, tvdb = 2)))
         assertNull(h.source.resolveItemIds(MediaKind.SHOW, ExternalIds(tvdb = 2)))

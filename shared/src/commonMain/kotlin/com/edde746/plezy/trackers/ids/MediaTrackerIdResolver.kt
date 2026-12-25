@@ -206,7 +206,8 @@ internal class MediaTrackerIdResolver(
         if (anidb != null) rows.firstOrNull { it.anidb == anidb }?.let { return it }
         var candidates = rows
         if (season != null) {
-            rows.firstOrNull { it.tvdbSeason == season || it.tmdbSeason == season }?.let { return it }
+            val mapped = rows.filter { it.tvdbSeason == season || it.tmdbSeason == season }
+            (mapped.firstOrNull { it.isRegularSeries } ?: mapped.firstOrNull())?.let { return it }
             if (season <= 0) return null
             candidates = rows.filter { !it.hasSeasonMapping }
             if (candidates.isEmpty()) return null
