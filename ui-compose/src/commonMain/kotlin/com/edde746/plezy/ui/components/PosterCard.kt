@@ -1,7 +1,6 @@
 package com.edde746.plezy.ui.components
 
 import dev.edde746.focus.overlayOpener
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.material3.LocalContentColor
@@ -122,8 +121,8 @@ val CardShape.aspectRatio: Float get() = aspect.toFloat()
  * (a tap, a click, Select), [onLongClick] is its menu: a long press, a held Select, a right click or the Menu key
  * ([menuGestures]). Screen readers take that element alone: named by the title, its state the caption, the progress or
  * "watched", the unwatched count and the quality labels ([cardState]), then [position] (where it sits in a grid: "Row 2
- * of 5, column 3 of 4"); the text under it is hidden from them. Under a remote or a keyboard, the focused card's title
- * scrolls when it is cut short ([CardLabel]).
+ * of 5, column 3 of 4"); the text under it is hidden from them, and takes the card's tap, long press and right click
+ * outside its links. Under a remote or a keyboard, the focused card's title scrolls when it is cut short ([CardLabel]).
  */
 @Composable
 fun PosterCard(
@@ -184,18 +183,30 @@ fun PosterCard(
         val captionStyle = cardText.captionStyle
         val captionText = item.caption.orEmpty()
         val links = item.titleLink != null || item.captionLink?.let { captionText.startsWith(it.prefix) } == true
-        if (links && LocalOpenRoute.current != null && !isFocusVisible()) {
+        val pointed = !isFocusVisible()
+        // One node hidden from screen readers for the whole text; nothing under a remote or a keyboard.
+        val gestures = if (pointed && onClick != null) {
+            Modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics {}
+                .then(if (onLongClick != null) Modifier.menuGestures(onLongClick) else Modifier)
+                .focusProperties { canFocus = false }
+                .combinedClickable(interactionSource = null, indication = null, onLongClick = onLongClick, onClick = onClick)
+        } else {
+            Modifier
+        }
+        if (links && LocalOpenRoute.current != null && pointed) {
             // Links under a pointer or a touch; the text under the artwork is hidden from screen readers: one cleared
             // node, not one per line.
             // The title's reserved lines as room under the caption (a one-line title keeps its caption close), behind.
-            Box(Modifier.clearAndSetSemantics {}) {
+            Box(gestures.clearAndSetSemantics {}) {
                 Column(Modifier.alpha(0f)) {
                     Text("", style = titleStyle, minLines = maxOf(lines, titleLines))
                     Text("", style = captionStyle, minLines = lines)
                 }
                 Column {
-                    DetailLinkText(item.title, item.titleLink, titleStyle, LocalContentColor.current, maxLines = maxOf(lines, titleLines), minLines = lines)
-                    LinkedLine(captionText, item.captionLink, captionStyle, PlezyColors.TextMuted, maxLines = lines)
+                    DetailLinkText(item.title, item.titleLink, titleStyle, LocalContentColor.current, maxLines = maxOf(lines, titleLines), minLines = lines, onLongClick = onLongClick)
+                    LinkedLine(captionText, item.captionLink, captionStyle, PlezyColors.TextMuted, maxLines = lines, onLongClick = onLongClick)
                 }
             }
         } else {
@@ -204,6 +215,7 @@ fun PosterCard(
                     LabelLine(item.title, titleStyle, LocalContentColor.current, maxOf(lines, titleLines)),
                     LabelLine(captionText, captionStyle, PlezyColors.TextMuted, lines, item.captionLink?.prefix),
                 ),
+                gestures,
                 focused = { focus.value },
             )
         }
@@ -298,7 +310,7 @@ internal data class LabelLine(val text: String, val style: TextStyle, val color:
  * until the marquee actually starts avoids tearing down and re-measuring the label on every focus move.
  */
 @Composable
-internal fun CardLabel(lines: List<LabelLine>, focused: () -> Boolean = { false }) {
+internal fun CardLabel(lines: List<LabelLine>, modifier: Modifier = Modifier, focused: () -> Boolean = { false }) {
     val text = LocalCardText.current ?: rememberCardText()
     val overflows = remember { mutableStateOf(false) }
     val canScroll = lines.first().lines == 1 && focused() && isFocusVisible() && overflows.value
@@ -312,9 +324,9 @@ internal fun CardLabel(lines: List<LabelLine>, focused: () -> Boolean = { false 
     }
     val scrolls = if (waited) !LocalPlezyPlatform.current.reducedMotion else false
     if (!scrolls) {
-        Spacer(CardLabelElement(lines, text, overflows))
+        Spacer(modifier.then(CardLabelElement(lines, text, overflows)))
     } else {
-        Box(Modifier.clearAndSetSemantics {}) {
+        Box(modifier.clearAndSetSemantics {}) {
             Spacer(CardLabelElement(lines, text, overflows, hidesTitle = true))
             val title = lines.first()
             Text(
@@ -593,11 +605,20 @@ val LocalOpenRoute = staticCompositionLocalOf<((Route) -> Unit)?> { null }
 
 /**
  * [text] in at most [maxLines] lines (as many reserved) that opens [route]'s detail on a click or a tap ([LocalOpenRoute]):
- * the hand pointer and an underline on hover, announced as "View details". Under a keyboard or a remote (or without a
- * route) plain text: the card itself is what takes focus.
+ * the hand pointer and an underline on hover, announced as "View details". A long press is the item's ([onLongClick]:
+ * its menu). Under a keyboard or a remote (or without a route) plain text: the card itself is what takes focus.
  */
 @Composable
-internal fun DetailLinkText(text: String, route: Route?, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = 1, minLines: Int = maxLines) {
+internal fun DetailLinkText(
+    text: String,
+    route: Route?,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    minLines: Int = maxLines,
+    onLongClick: (() -> Unit)? = null,
+) {
     val open = LocalOpenRoute.current
     if (route == null || open == null || isFocusVisible()) {
         Text(text, modifier, color = color, style = style, maxLines = maxLines, minLines = minLines, overflow = TextOverflow.Ellipsis)
@@ -610,7 +631,7 @@ internal fun DetailLinkText(text: String, route: Route?, style: TextStyle, color
         modifier
             .pointerHoverIcon(PointerIcon.Hand)
             .focusProperties { canFocus = false }
-            .clickable(hover, indication = null, onClickLabel = T.mediaMenu.viewDetails) { open(route) },
+            .combinedClickable(hover, indication = null, onClickLabel = T.mediaMenu.viewDetails, onLongClick = onLongClick) { open(route) },
         color = color,
         style = if (hovered) style.copy(textDecoration = TextDecoration.Underline) else style,
         maxLines = maxLines,
@@ -621,13 +642,22 @@ internal fun DetailLinkText(text: String, route: Route?, style: TextStyle, color
 
 /** [text] in [maxLines] lines, its leading [CardLink.prefix] a [DetailLinkText] when [link] has one ("S2" of "S2 E5 · Title"). */
 @Composable
-internal fun LinkedLine(text: String, link: CardLink?, style: TextStyle, color: Color, modifier: Modifier = Modifier, maxLines: Int = 1, minLines: Int = maxLines) {
+internal fun LinkedLine(
+    text: String,
+    link: CardLink?,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    minLines: Int = maxLines,
+    onLongClick: (() -> Unit)? = null,
+) {
     if (link == null || !text.startsWith(link.prefix)) {
         Text(text, modifier, style = style, color = color, maxLines = maxLines, minLines = minLines, overflow = TextOverflow.Ellipsis)
         return
     }
     Row(modifier) {
-        DetailLinkText(link.prefix, link.route, style, color, maxLines = 1, minLines = 1)
+        DetailLinkText(link.prefix, link.route, style, color, maxLines = 1, minLines = 1, onLongClick = onLongClick)
         Text(text.removePrefix(link.prefix), style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
