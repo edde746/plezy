@@ -132,6 +132,18 @@ class PlayerKeysTest {
         assertNull(keys.binding(ShortcutAction.PLAY_PAUSE))
     }
 
+    /** The punctuation, Insert and Delete earlier releases could store. */
+    @Test
+    fun aShortcutStoredOnPunctuationInsertOrDeleteTriggersItsAction() {
+        val usages = mapOf(
+            "00070031" to InputKey.BACKSLASH, "00070033" to InputKey.SEMICOLON, "00070034" to InputKey.APOSTROPHE, "00070035" to InputKey.BACKQUOTE,
+            "00070038" to InputKey.SLASH, "00070054" to InputKey.SLASH, "00070049" to InputKey.INSERT, "0007004c" to InputKey.FORWARD_DELETE,
+        )
+        for ((usage, key) in usages) {
+            assertEquals(ShortcutAction.PLAY_PAUSE, decode("""{"play_pause":{"key":"$usage","modifiers":[]}}""").actionFor(key, bare), usage)
+        }
+    }
+
     @Test
     fun hidUsagesRoundTrip() {
         for (key in listOf(InputKey.SPACE, InputKey.A, InputKey.Z, InputKey.DIGIT_1, InputKey.DIGIT_0, InputKey.F12, InputKey.UP, InputKey.MEDIA_PLAY_PAUSE)) {
