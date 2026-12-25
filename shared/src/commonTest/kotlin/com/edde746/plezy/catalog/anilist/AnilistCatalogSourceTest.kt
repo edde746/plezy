@@ -18,8 +18,6 @@ import com.edde746.plezy.catalog.FixedAnimeMappings
 import com.edde746.plezy.catalog.aotSeason1
 import com.edde746.plezy.catalog.aotSeason3
 import com.edde746.plezy.catalog.yourNameMovie
-import com.edde746.plezy.data.TestClock
-import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.ExternalSeasonRef
 import com.edde746.plezy.model.MediaKind
@@ -195,7 +193,6 @@ class AnilistCatalogSourceTest {
         val source = AnilistCatalogSource(
             AnilistProvider(service.setup()).client(FakeCredentials(TrackerService.ANILIST)),
             mappings,
-            TestClock(Instant.parse("2026-04-15T12:00:00Z").toEpochMilliseconds()),
         )
         val requests get() = service.requests
     }
@@ -312,27 +309,15 @@ class AnilistCatalogSourceTest {
     }
 
     @Test
-    fun airingRowSendsTheCurrentSeasonAndYear() = runTest {
+    fun airingRowAsksForWhatIsReleasingNow() = runTest {
         val h = harness()
 
         h.source.fetchRow(CatalogRowId.AIRING_ANIME)
 
         val variables = h.requests.single().variables
-        assertEquals("SPRING", variables["season"]?.jsonPrimitive?.content)
-        assertEquals("2026", variables["seasonYear"]?.jsonPrimitive?.content)
+        assertTrue("status: \$status" in h.requests.single().query)
+        assertEquals("RELEASING", variables["status"]?.jsonPrimitive?.content)
         assertEquals("""["POPULARITY_DESC"]""", variables["sort"].toString())
-    }
-
-    @Test
-    fun currentAnimeSeasonHandlesTheDecemberRolloverAndSeasonBoundaries() {
-        fun season(date: String) = AnilistCatalogSource.currentAnimeSeason(checkNotNull(CalendarDate.parse(date)))
-        assertEquals(AnimeSeason("WINTER", 2026), season("2025-12-01"))
-        assertEquals(AnimeSeason("WINTER", 2026), season("2026-01-01"))
-        assertEquals(AnimeSeason("WINTER", 2026), season("2026-02-28"))
-        assertEquals(AnimeSeason("SPRING", 2026), season("2026-04-01"))
-        assertEquals(AnimeSeason("SUMMER", 2026), season("2026-07-01"))
-        assertEquals(AnimeSeason("FALL", 2026), season("2026-10-01"))
-        assertEquals(AnimeSeason("FALL", 2026), season("2026-11-30"))
     }
 
     @Test

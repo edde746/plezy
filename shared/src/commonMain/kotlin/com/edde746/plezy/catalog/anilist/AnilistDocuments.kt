@@ -194,8 +194,7 @@ query(
   $perPage: Int
   $sort: [MediaSort!]
   $search: String
-  $season: MediaSeason
-  $seasonYear: Int
+  $status: MediaStatus
 ) {
   Page(page: $page, perPage: $perPage) {
     pageInfo {
@@ -206,8 +205,7 @@ query(
       isAdult: false
       sort: $sort
       search: $search
-      season: $season
-      seasonYear: $seasonYear
+      status: $status
     ) {
 $${if (includeRowCast) ROW_MEDIA_FIELDS else CATALOG_MEDIA_FIELDS}
     }

@@ -31,7 +31,6 @@ import com.edde746.plezy.catalog.rowByMal
 import com.edde746.plezy.catalog.rowsByMal
 import com.edde746.plezy.catalog.seasonRef
 import com.edde746.plezy.catalog.tmdbIdFor
-import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.CountryCodes
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
@@ -43,7 +42,6 @@ import com.edde746.plezy.catalog.objects
 import com.edde746.plezy.catalog.string
 import com.edde746.plezy.trackers.ids.FribbRow
 import kotlin.concurrent.Volatile
-import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,22 +51,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** An AniList broadcast season (`WINTER`, `SPRING`, `SUMMER`, `FALL`) of [year]. */
-internal data class AnimeSeason(val season: String, val year: Int)
-
 /** One page of AniList media. */
 internal data class AnilistPage(val items: List<AnilistMedia>, val hasMore: Boolean)
 
 /**
  * The Explore catalog of the user's AniList account, over its GraphQL API. Its watchlist is the Planning list. The Fribb
  * mapping ([mappings]) bridges AniList/MAL identities to media-server ids.
- *
- * @param clock today's date for the airing row's broadcast season (UTC).
  */
 internal class AnilistCatalogSource(
     private val api: AnilistApiClient,
     private val mappings: FribbIndexSource,
-    private val clock: Clock = Clock.System,
 ) : CatalogWatchlistMachinery() {
     private val viewerLock = Mutex()
 
@@ -92,11 +84,7 @@ internal class AnilistCatalogSource(
         val result = when (row) {
             CatalogRowId.WATCHLIST -> planningPage(viewerId(), page, limit, idsOnly = false)
             CatalogRowId.TRENDING_ANIME -> animePage("TRENDING_DESC", page, limit, includeRowCast = true)
-            CatalogRowId.AIRING_ANIME -> {
-                val today = CalendarDate.parse(clock.now().toString().take(10))
-                    ?: throw IllegalStateException("the clock's date is out of range")
-                animePage("POPULARITY_DESC", page, limit, includeRowCast = true, season = currentAnimeSeason(today))
-            }
+            CatalogRowId.AIRING_ANIME -> animePage("POPULARITY_DESC", page, limit, includeRowCast = true, status = "RELEASING")
             CatalogRowId.POPULAR_ANIME -> animePage("POPULARITY_DESC", page, limit, includeRowCast = true)
             else -> throw IllegalArgumentException("AniList does not serve ${row.id}")
         }
@@ -239,17 +227,14 @@ internal class AnilistCatalogSource(
         limit: Int,
         includeRowCast: Boolean,
         search: String? = null,
-        season: AnimeSeason? = null,
+        status: String? = null,
     ): AnilistPage {
         val variables = buildJsonObject {
             put("page", page.coerceAtLeast(1))
             put("perPage", limit.coerceIn(1, 50))
             put("sort", JsonArray(listOf(JsonPrimitive(sort))))
             if (search != null) put("search", search)
-            if (season != null) {
-                put("season", season.season)
-                put("seasonYear", season.year)
-            }
+            if (status != null) put("status", status)
         }
         val result = api.query(AnilistDocuments.animePage(includeRowCast), variables)["Page"].obj
             ?: return AnilistPage(emptyList(), hasMore = false)
@@ -344,15 +329,6 @@ internal class AnilistCatalogSource(
         private const val PLANNING = "PLANNING"
 
         private val ACCENT_COLOR = Regex("^#[0-9a-fA-F]{6}$")
-
-        /** The broadcast season airing on [date]: December already counts as the next year's winter. */
-        fun currentAnimeSeason(date: CalendarDate): AnimeSeason = when (date.month) {
-            12 -> AnimeSeason("WINTER", date.year + 1)
-            1, 2 -> AnimeSeason("WINTER", date.year)
-            in 3..5 -> AnimeSeason("SPRING", date.year)
-            in 6..8 -> AnimeSeason("SUMMER", date.year)
-            else -> AnimeSeason("FALL", date.year)
-        }
 
         fun airStatusFor(anime: AnilistMedia): CatalogAirStatus? = when (anime.status) {
             "RELEASING" -> CatalogAirStatus.AIRING
