@@ -106,6 +106,8 @@ struct HubDetailView: View {
             footer: AnyView(VStack(spacing: 0) { pageEnd(state: state, store: store) }), onOpen: open, onMenu: menu
         )
         #else
+        let cards = state.cards
+        let last = cards.last?.id
         return GeometryReader { proxy in
             let cells = dimens.grid(width: proxy.size.width - sides.leading - sides.trailing, shape: shape, appearance: appearance)
             ScrollView(.vertical) {
@@ -115,14 +117,18 @@ struct HubDetailView: View {
                     // The library's view mode: its list's rows, else its grid.
                     Group {
                         if appearance.viewMode == .list {
-                            MediaList(items: state.cards, shape: shape, density: appearance.libraryDensity, onOpen: open, onMenu: menu)
+                            MediaList(
+                                items: cards, shape: shape, density: appearance.libraryDensity, onOpen: open, onMenu: menu,
+                                onEnd: store.nearEnd
+                            )
                         } else {
                             CardGrid(cells: cells) {
-                                ForEach(state.cards, id: \.id) { card in
+                                ForEach(cards, id: \.id) { card in
                                     PosterCard(
                                         card: card, shape: shape, width: cells.cell, focus: CardFocus(binding: $focus, key: card.id),
                                         onOpen: { open(card) }, onMenu: { menu(card) }
                                     )
+                                    .asksAtEnd(card.id == last ? cards.count : nil, store.nearEnd)
                                 }
                             }
                         }
@@ -138,11 +144,15 @@ struct HubDetailView: View {
         #endif
     }
 
-    /// Under the items: the grid's end coming into view asks for the next page, where the hub pages lazily; its spinner
-    /// while it loads, Retry where it failed.
+    /// Under the items: the next page's spinner while it loads, Retry where it failed. On iPhone and iPad it is the
+    /// collection's footer, made as it scrolls in, and asks for the next page where the hub pages lazily; elsewhere it is
+    /// made with the page, and the last card asks.
     @ViewBuilder
     private func pageEnd(state: HubDetailState, store: HubDetailStore) -> some View {
-        Color.clear.frame(height: 1).onAppear { store.nearEnd() }
+        Color.clear.frame(height: 1)
+            #if os(iOS)
+            .onAppear { store.nearEnd() }
+            #endif
         if state.pageLoading {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 16)
         } else if state.pageFailed {

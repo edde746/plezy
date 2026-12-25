@@ -471,6 +471,86 @@ final class OnboardingTests: PlezyUITestCase {
     }
     #endif
 
+    #if !os(tvOS)
+    #if os(macOS)
+    /// A server's address keeps its hyphens and quotes as typed; a name typed after it in the same window (one field
+    /// editor for both) reads as one typed before it.
+    func testAnAddressStaysAsTypedAndANameAsBefore() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        let typed = "it's--it "
+        func goBack() {
+            // Lets the page before come in, whose Back answers only then.
+            sleep(1)
+            app.buttons.matching(identifier: "chevron.backward").firstMatch.click()
+        }
+        let nameTyped = { () -> String in
+            self.openProfiles()
+            self.activate("picker.add", "Add profile")
+            self.type(typed, into: "addprofile.name", "the new profile's name")
+            let name = self.element("addprofile.name").value as? String ?? "nothing"
+            self.activate("addprofile.cancel", "Cancel")
+            self.requireGone("addprofile.screen", "the new profile's page closes")
+            goBack()
+            self.require("settings.screen", "Settings again")
+            return name
+        }
+        let before = nameTyped()
+        activate("settings.row.add_connection", "Settings → Add connection")
+        activate("addconnection.option.1", "Connect to Jellyfin")
+        type(typed, into: "addserver.url", "the server's URL")
+        XCTAssertEqual(element("addserver.url").value as? String, typed, "the address as typed")
+        goBack()
+        requireGone("addserver.url", "Back leaves the server's page")
+        goBack()
+        require("settings.screen", "Settings after Add connection")
+        XCTAssertEqual(nameTyped(), before, "a name typed after the address")
+    }
+    #endif
+
+    /// The PIN's pad takes a keyboard's digits with nothing clicked first, twice to confirm it, and on the Mac Delete and
+    /// Escape, which closes it. Digits typed at once, as the pad comes in, never go into the name being typed before.
+    func testPinTypedOnAKeyboard() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        openProfiles()
+        activate("picker.add", "Add profile")
+        type("Kid", into: "addprofile.name", "the new profile's name")
+        let name = element("addprofile.name")
+        activate("profile.pin.set", "Set PIN")
+        for digit in ["1", "2", "3"] { app.typeKey(digit, modifierFlags: []) }
+        require("pin.dialog", "the PIN dialog")
+        #if os(macOS)
+        // XCUITest sends no Escape or Delete press on iPhone and iPad.
+        app.typeKey(.escape, modifierFlags: [])
+        #else
+        activate("pin.cancel", "the pad's Cancel")
+        #endif
+        requireGone("pin.dialog", "the PIN dialog closes")
+        XCTAssertEqual(name.value as? String, "Kid", "digits typed as the pad came in went into the name")
+
+        activate("profile.pin.set", "Set PIN again")
+        require("pin.dialog", "the PIN dialog again")
+        let entered = require("pin.entered", "the PIN's dots")
+        // Lets the pad come in, which takes no key before.
+        sleep(1)
+        for digit in ["1", "2", "3"] { app.typeKey(digit, modifierFlags: []) }
+        if !waitUntil(5, { entered.label == "3/4" }) { fail("after 1, 2 and 3 typed the pad holds \(entered.label)") }
+        shot("pin typed")
+        #if os(macOS)
+        app.typeKey(.delete, modifierFlags: [])
+        if !waitUntil(5, { entered.label == "2/4" }) { fail("after Delete the pad holds \(entered.label)") }
+        app.typeKey("3", modifierFlags: [])
+        #endif
+        app.typeKey("4", modifierFlags: [])
+        if !waitUntil(5, { entered.label == "0/4" }) { fail("four digits typed ask for no confirmation: \(entered.label)") }
+        for digit in ["1", "2", "3", "4"] { app.typeKey(digit, modifierFlags: []) }
+        requireGone("pin.dialog", "the PIN confirmed closes the dialog")
+        require("profile.pin.change", "the PIN set")
+        XCTAssertEqual(name.value as? String, "Kid", "the confirmation's digits went into the name")
+    }
+    #endif
+
     #if os(tvOS)
     /// Set PIN on a new profile opens the PIN's keypad, focus on its 1, which shows it; Menu closes it.
     func testPinKeypad() {
@@ -486,6 +566,42 @@ final class OnboardingTests: PlezyUITestCase {
         shot("pin keypad")
         pressAndSettle(.menu)
         requireGone("pin.dialog", "Menu closes the PIN dialog")
+    }
+
+    /// Menu goes back from a pushed page that has nothing to focus, a server being looked for whose answer the test's proxy
+    /// holds, instead of leaving the app: from the sign-in and from Settings.
+    func testMenuGoesBackWhileAServerIsLookedFor() {
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
+        }
+        addTeardownBlock { proxy.stop() }
+        proxy.hold(path: "/System/Info/Public")
+
+        launchDev(arguments: ["--dev-entry", "boot"])
+        require("signin.jellyfin", timeout: 60, "the sign-in")
+        activate("signin.jellyfin", "Connect to Jellyfin")
+        requireMenuGoesBackWhileSearching(proxy.url, to: "signin.jellyfin")
+
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        activate("settings.row.add_connection", "Settings → Add connection")
+        activate("addconnection.option.1", "Connect to Jellyfin")
+        requireMenuGoesBackWhileSearching(proxy.url, to: "addconnection.option.1")
+    }
+
+    /// On Connect to Jellyfin: Find server at `url`, whose answer is held, then Menu while it looks shows `previous`
+    /// again, the app still in front.
+    private func requireMenuGoesBackWhileSearching(_ url: String, to previous: String) {
+        type(url, into: "addserver.url", "the server's URL")
+        activate("addserver.find", "Find server")
+        require("addserver.busy", timeout: 5, "the search under way")
+        // Focus settles where it goes once the pressed row has gone.
+        sleep(1)
+        shot("looking for a server, focus on \(focusedId)")
+        XCUIRemote.shared.press(.menu)
+        _ = waitUntil(5) { element(previous).exists || app.state != .runningForeground }
+        if app.state != .runningForeground { return fail("Menu while a server is looked for left the app") }
+        require(previous, timeout: 5, "the page before, once Menu went back")
     }
 
     /// A new profile's PIN set with the remote, twice to confirm it: once the pad closes, focus is on the PIN row's

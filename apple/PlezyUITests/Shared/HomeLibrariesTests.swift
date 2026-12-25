@@ -200,6 +200,93 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("view all loaded", settled: true)
     }
 
+    /// A Recently Added's View all goes on page by page as its end comes into view: with pages of 20 (the test's proxy asks
+    /// the server for that many), scrolling to its end reads page after page, the first two not the last.
+    func testViewAllLoadsPageAfterPage() throws {
+        let spec = Self.testServer
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "home"])
+        require("home.screen", timeout: 60, "Home")
+        require("home.rail", timeout: 30, "the shelves")
+        // Lets the shelves settle (focus on Apple TV) before moving through them.
+        sleep(3)
+        proxy.rewriteQuery(path: "/Items", "Limit=200", to: "Limit=20")
+        let pages = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
+        let before = pages()
+        openViewAll()
+        XCTAssertTrue(anyCard.firstMatch.exists(within: 30), "View all's items")
+        shot("view all first page", settled: true)
+        // Not every page at once: a page more than the window holds.
+        XCTAssertLessThanOrEqual(pages() - before, 4, "View all read \(pages() - before) pages before any scroll")
+        for _ in 0..<30 where pages() - before < 5 {
+            #if os(tvOS)
+            XCUIRemote.shared.press(.down)
+            #elseif os(macOS)
+            element("hubDetail").scroll(byDeltaX: 0, deltaY: -600)
+            #else
+            app.windows.firstMatch.swipeUp()
+            #endif
+            // Paces the presses and lets a page asked for land.
+            usleep(600_000)
+        }
+        shot("view all further down")
+        XCTAssertGreaterThanOrEqual(pages() - before, 5, "View all stopped after \(pages() - before) pages of 20")
+    }
+
+    #if !os(iOS)
+    /// View all sorted oldest first goes on loading while its last card, the newest, stays last and in view: each page
+    /// lands before it. With pages of one (the test's proxy asks for that many), going to the end twice reads more than a
+    /// page each time.
+    func testViewAllLoadsOnUnderALastCardThatStays() throws {
+        let spec = Self.testServer
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "home"])
+        require("home.screen", timeout: 60, "Home")
+        require("home.rail", timeout: 30, "the shelves")
+        // Lets the shelves settle (focus on Apple TV) before moving through them.
+        sleep(3)
+        proxy.rewriteQuery(path: "/Items", "Limit=200", to: "Limit=1")
+        openViewAll()
+        require("hubDetail.sort", timeout: 60, "View all's sort")
+        steps.openFilterMenu("hubDetail.sort")
+        let ascending = require("hubDetail.sort.option.0", "Ascending")
+        #if os(tvOS)
+        steps.tvSelect(ascending)
+        #else
+        steps.pressOption(ascending)
+        #endif
+        let pages = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
+        // Until the window is full.
+        var before = -1
+        _ = waitUntil(30, every: 2) {
+            defer { before = pages() }
+            return pages() == before
+        }
+        for _ in 0..<2 {
+            #if os(tvOS)
+            for _ in 0..<12 {
+                XCUIRemote.shared.press(.down)
+                // Paces the presses: the focus engine drops presses that come too close together.
+                usleep(400_000)
+            }
+            #else
+            element("hubDetail").scroll(byDeltaX: 0, deltaY: -20_000)
+            #endif
+            // The pages one by one, as long as the last card shows.
+            sleep(5)
+        }
+        shot("view all oldest first")
+        let read = pages() - before
+        XCTAssertGreaterThanOrEqual(read, 5, "View all read \(read) pages of one on reaching its end twice")
+    }
+    #endif
+
     /// A library shows its spinner alone until its items are in (the test's proxy holds them), then its grid.
     func testLibraryShowsASpinnerUntilItsItems() throws {
         let spec = Self.testServer

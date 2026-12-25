@@ -72,6 +72,7 @@ private struct MpvConfigContent: View {
                                     }
                                 }
                                 .accessibilityIdentifier("settings.mpv.text")
+                                .keepsTypedQuotes()
                         }
                     }
                     #endif

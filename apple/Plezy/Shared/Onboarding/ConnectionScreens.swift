@@ -169,6 +169,7 @@ private struct UrlsField: View {
             .submitLabel(.go)
             .onSubmit(onSubmit)
             .accessibilityIdentifier(id)
+            .keepsTypedQuotes()
             .formFieldRow()
     }
 }
@@ -279,6 +280,7 @@ struct AddMediaBrowserScreen: View {
                             .disabled(state.busy)
                             .accessibilityIdentifier("addserver.username")
                             .accessibilityHint(usernameError ?? "")
+                            .keepsTypedQuotes()
                             .formFieldRow()
                     }
                     if let usernameError {

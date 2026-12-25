@@ -433,6 +433,7 @@ struct SettingTextSheet: View {
                         .focused($focus, equals: "settings.text.field")
                         .onSubmit(save.action)
                         .accessibilityIdentifier("settings.text.field")
+                        .keepsTypedQuotes()
                         .formFieldRow()
                 } header: {
                     Text(row.fieldLabel)

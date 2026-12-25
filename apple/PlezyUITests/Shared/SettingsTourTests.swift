@@ -470,6 +470,33 @@ final class SettingsTourTests: PlezyUITestCase {
         XCTAssertEqual(editor.value as? String, typed, "the editor keeps every key")
     }
 
+    /// mpv.conf's editor keeps straight quotes and double hyphens as typed, which mpv alone reads as such.
+    func testMpvEditorKeepsQuotesAndHyphens() throws {
+        #if os(iOS)
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom != .pad, "an iPhone's keyboard shows neither key among its letters")
+        #endif
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        // The text view, not the empty editor's placeholder, which has its identifier.
+        let editor = app.textViews["settings.mpv.text"]
+        if !editor.exists(within: 20) { return fail("no mpv.conf editor") }
+        press(editor)
+        #if os(iOS)
+        // The on-screen keyboard's keys, tapped: the text XCUITest types goes in past what the keyboard makes of it.
+        let keys = app.keyboards.keys
+        if !keys["'"].firstMatch.exists(within: 5) { return fail("no on-screen keyboard") }
+        let typed = "it's--it"
+        for key in typed { keys[String(key)].firstMatch.tap() }
+        #else
+        let typed = "sub-font=\"Arial Black\" # it's -- plain "
+        editor.typeText(typed)
+        #endif
+        _ = waitUntil(5) { (editor.value as? String)?.count == typed.count }
+        shot("mpv config quotes")
+        XCTAssertEqual(editor.value as? String, typed, "the editor keeps the quotes and hyphens typed")
+    }
+
     #if os(macOS)
     /// A letter typed and deleted in a burst, then a preset of that very letter loaded: the editor shows the preset.
     func testMpvEditorShowsAPresetLikeADeletedEdit() {

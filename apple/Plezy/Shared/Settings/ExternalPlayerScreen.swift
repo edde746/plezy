@@ -161,6 +161,7 @@ private struct AddCustomPlayerSheet: View {
                         #endif
                         .onSubmit(save.action)
                         .accessibilityIdentifier("settings.external.value")
+                        .keepsTypedQuotes()
                         .formFieldRow()
                 }
                 SheetActionsSection(actions: [save, cancel])
