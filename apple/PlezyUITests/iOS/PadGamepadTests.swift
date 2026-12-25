@@ -13,7 +13,8 @@ final class PadGamepadTests: PlezyUITestCase {
         steps.pickLibrary("Movies")
         require("libraries.grid", timeout: 30, "the grid")
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'menu.'")).firstMatch
-        // The first press gives the window its focus; the next ones reach the grid.
+        // A keyboard's key wakes the focus system, which an iPad has with a keyboard alone; the presses then reach the grid.
+        app.typeKey(.tab, modifierFlags: [])
         for _ in 0..<6 where !entry.exists {
             gamepad("press=dpadDown")
             gamepad("press=x")
