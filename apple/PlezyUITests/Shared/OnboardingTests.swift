@@ -472,28 +472,77 @@ final class OnboardingTests: PlezyUITestCase {
     #endif
 
     #if !os(tvOS)
-    /// The PIN's pad takes a keyboard's digits with nothing clicked first, and on the Mac Delete and Escape, which closes it.
+    #if os(macOS)
+    /// A server's address keeps its hyphens and quotes as typed; a name typed after it in the same window (one field
+    /// editor for both) reads as one typed before it.
+    func testAnAddressStaysAsTypedAndANameAsBefore() {
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        let typed = "it's--it "
+        let nameTyped = { () -> String in
+            self.openProfiles()
+            self.activate("picker.add", "Add profile")
+            self.type(typed, into: "addprofile.name", "the new profile's name")
+            let name = self.element("addprofile.name").value as? String ?? "nothing"
+            self.activate("addprofile.cancel", "Cancel")
+            self.requireGone("addprofile.screen", "the new profile's page closes")
+            self.app.typeKey("[", modifierFlags: .command)
+            self.require("settings.screen", "Settings again")
+            return name
+        }
+        let before = nameTyped()
+        activate("settings.row.add_connection", "Settings → Add connection")
+        activate("addconnection.option.1", "Connect to Jellyfin")
+        type(typed, into: "addserver.url", "the server's URL")
+        XCTAssertEqual(element("addserver.url").value as? String, typed, "the address as typed")
+        app.typeKey("[", modifierFlags: .command)
+        requireGone("addserver.url", "Back leaves the server's page")
+        app.typeKey("[", modifierFlags: .command)
+        require("settings.screen", "Settings after Add connection")
+        XCTAssertEqual(nameTyped(), before, "a name typed after the address")
+    }
+    #endif
+
+    /// The PIN's pad takes a keyboard's digits with nothing clicked first, twice to confirm it, and on the Mac Delete and
+    /// Escape, which closes it. Digits typed at once, as the pad comes in, never go into the name being typed before.
     func testPinTypedOnAKeyboard() {
         launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
         require("settings.screen", timeout: 60, "Settings")
         openProfiles()
         activate("picker.add", "Add profile")
         type("Kid", into: "addprofile.name", "the new profile's name")
+        let name = element("addprofile.name")
         activate("profile.pin.set", "Set PIN")
+        for digit in ["1", "2", "3"] { app.typeKey(digit, modifierFlags: []) }
         require("pin.dialog", "the PIN dialog")
+        #if os(macOS)
+        // XCUITest sends no Escape or Delete press on iPhone and iPad.
+        app.typeKey(.escape, modifierFlags: [])
+        #else
+        activate("pin.cancel", "the pad's Cancel")
+        #endif
+        requireGone("pin.dialog", "the PIN dialog closes")
+        XCTAssertEqual(name.value as? String, "Kid", "digits typed as the pad came in went into the name")
+
+        activate("profile.pin.set", "Set PIN again")
+        require("pin.dialog", "the PIN dialog again")
         let entered = require("pin.entered", "the PIN's dots")
-        // Lets the sheet come in: a key pressed while it moves goes to the screen under it.
+        // Lets the pad come in, which takes no key before.
         sleep(1)
         for digit in ["1", "2", "3"] { app.typeKey(digit, modifierFlags: []) }
         if !waitUntil(5, { entered.label == "3/4" }) { fail("after 1, 2 and 3 typed the pad holds \(entered.label)") }
         shot("pin typed")
         #if os(macOS)
-        // XCUITest sends neither key's press on iPhone and iPad.
         app.typeKey(.delete, modifierFlags: [])
         if !waitUntil(5, { entered.label == "2/4" }) { fail("after Delete the pad holds \(entered.label)") }
-        app.typeKey(.escape, modifierFlags: [])
-        requireGone("pin.dialog", "Escape closes the PIN dialog")
+        app.typeKey("3", modifierFlags: [])
         #endif
+        app.typeKey("4", modifierFlags: [])
+        if !waitUntil(5, { entered.label == "0/4" }) { fail("four digits typed ask for no confirmation: \(entered.label)") }
+        for digit in ["1", "2", "3", "4"] { app.typeKey(digit, modifierFlags: []) }
+        requireGone("pin.dialog", "the PIN confirmed closes the dialog")
+        require("profile.pin.change", "the PIN set")
+        XCTAssertEqual(name.value as? String, "Kid", "the confirmation's digits went into the name")
     }
     #endif
 

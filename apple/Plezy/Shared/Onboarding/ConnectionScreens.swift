@@ -156,6 +156,7 @@ private struct UrlsField: View {
             .labelsHidden()
             .lineLimit(multiline ? 1...4 : 1...1)
             .autocorrectionDisabled()
+            .keepsTypedQuotes()
             #if !os(macOS)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
@@ -261,6 +262,7 @@ struct AddMediaBrowserScreen: View {
                             .labelsHidden()
                             .textContentType(.username)
                             .autocorrectionDisabled()
+                            .keepsTypedQuotes()
                             #if !os(macOS)
                             .textInputAutocapitalization(.never)
                             #endif

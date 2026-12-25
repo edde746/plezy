@@ -219,6 +219,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
         openViewAll()
         XCTAssertTrue(anyCard.firstMatch.exists(within: 30), "View all's items")
         shot("view all first page", settled: true)
+        // Not every page at once: a page more than the window holds.
+        XCTAssertLessThanOrEqual(pages() - before, 4, "View all read \(pages() - before) pages before any scroll")
         for _ in 0..<30 where pages() - before < 5 {
             #if os(tvOS)
             XCUIRemote.shared.press(.down)
@@ -233,6 +235,41 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("view all further down")
         XCTAssertGreaterThanOrEqual(pages() - before, 5, "View all stopped after \(pages() - before) pages of 20")
     }
+
+    #if !os(iOS)
+    /// View all sorted oldest first goes on loading while its last card, the newest, stays last and in view: each page
+    /// lands before it. Pages of three, each held 12 s by the test's proxy, so the order is picked before the second.
+    func testViewAllLoadsOnUnderALastCardThatStays() throws {
+        let spec = Self.testServer
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "home"])
+        require("home.screen", timeout: 60, "Home")
+        require("home.rail", timeout: 30, "the shelves")
+        // Lets the shelves settle (focus on Apple TV) before moving through them.
+        sleep(3)
+        proxy.rewriteQuery(path: "/Items", "Limit=200", to: "Limit=3")
+        proxy.delay(path: "/Items", by: 12)
+        let pages = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
+        let before = pages()
+        openViewAll()
+        require("hubDetail.sort", timeout: 30, "View all's sort")
+        steps.openFilterMenu("hubDetail.sort")
+        let ascending = require("hubDetail.sort.option.0", "Ascending")
+        #if os(tvOS)
+        steps.tvSelect(ascending)
+        #else
+        steps.pressOption(ascending)
+        #endif
+        let picked = pages() - before
+        if picked > 2 { return fail("the order was picked after \(picked) pages were asked for: too late to tell") }
+        _ = waitUntil(60) { pages() - before >= 5 }
+        shot("view all oldest first")
+        XCTAssertGreaterThanOrEqual(pages() - before, 5, "View all stopped after \(pages() - before) pages of three")
+    }
+    #endif
 
     /// A library shows its spinner alone until its items are in (the test's proxy holds them), then its grid.
     func testLibraryShowsASpinnerUntilItsItems() throws {

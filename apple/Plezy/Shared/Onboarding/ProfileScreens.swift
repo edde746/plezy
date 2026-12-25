@@ -93,12 +93,18 @@ private struct PinRow: View {
     let set: () -> Void
     let clear: () -> Void
 
+    /// Opens the pad, the name's field left first: what is typed before the pad takes the keys would go on into the name.
+    private func open() {
+        if focus.wrappedValue == .name { focus.wrappedValue = nil }
+        set()
+    }
+
     var body: some View {
         let profiles = T.shared.profiles
         if pinSet {
             LabeledContent {
                 HStack(spacing: 12) {
-                    Button(profiles.changePin, action: set)
+                    Button(profiles.changePin, action: open)
                         .focused(focus, equals: .pin)
                         .accessibilityIdentifier("profile.pin.change")
                     Button(role: destructiveRole(pill: true), action: clear) { Text(profiles.removePin).destructiveLabel(pill: true) }
@@ -114,7 +120,7 @@ private struct PinRow: View {
             }
 
         } else {
-            Button(action: set) {
+            Button(action: open) {
                 Label(profiles.setPin, systemImage: "lock")
             }
             .formRowButtonStyle()

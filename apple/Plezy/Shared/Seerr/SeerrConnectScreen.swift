@@ -39,6 +39,7 @@ struct SeerrConnectScreen: View {
                             .textInputAutocapitalization(.never)
                             #endif
                             .autocorrectionDisabled()
+                            .keepsTypedQuotes()
                             .focused($field, equals: "url")
                             .onSubmit(store.probe)
                             .accessibilityIdentifier("seerrConnect.url")
@@ -134,6 +135,7 @@ struct SeerrConnectScreen: View {
                 .textInputAutocapitalization(.never)
                 #endif
                 .autocorrectionDisabled()
+                .keepsTypedQuotes()
                 .focused($field, equals: "identifier")
                 .onSubmit { field = "password" }
                 .accessibilityIdentifier("seerrConnect.identifier")
