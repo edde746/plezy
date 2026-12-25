@@ -280,6 +280,9 @@ class MediaDetailStore(
     private var launching: PlayQueueLaunch? = null
     private var focusedEpisodeId: String? = null
     private var episodeDownloadsJob: Job? = null
+
+    /** Waits for the season chosen on TV to stay chosen. */
+    private var seasonRest: Job? = null
     private var reloadJob: Job? = null
 
     /**
@@ -782,6 +785,16 @@ class MediaDetailStore(
         pagingToInitialEpisode = false
         val season = seasons[index]
         render()
+        seasonRest?.cancel()
+        if (!deps.tv || offline) return loadSelected(season)
+        // On TV the focus selects: the seasons it only passes load nothing.
+        seasonRest = scope.launch {
+            delay(SEASON_REST_MS)
+            loadSelected(season)
+        }
+    }
+
+    private fun loadSelected(season: MediaItem) {
         val pager = pagers[season.id]
         // Without the server the page fails, to be retried.
         if (pager == null || pager.load == SectionLoad.ERROR) scope.launch { loadFirstPage(season) }
@@ -1585,6 +1598,9 @@ class MediaDetailStore(
         val TRACK_PROBE_DELAY = 350.milliseconds
         private const val FLAT_KEY = "\u0000flat"
         private const val TAG = "MediaDetail"
+
+        /** How long a season stays chosen on TV before it loads. */
+        private const val SEASON_REST_MS = 150L
     }
 }
 

@@ -712,10 +712,35 @@ class MediaDetailStoreTest {
         val store = store("show", tv = true)
         runCurrent()
         store.selectSeason(3)
-        runCurrent()
+        advanceTimeBy(151)
         store.selectSeason(0)
-        runCurrent()
+        advanceTimeBy(151)
         assertEquals(2, fetches["s1"], "season 1 fell out of the window and loads again")
+    }
+
+    @Test
+    fun `on tv the seasons focus only passes load nothing`() = runTest {
+        val seasons = (1..8).map { n -> item("s$n", MediaKind.SEASON) { copy(index = n, parentId = "show") } }
+        val fetched = mutableListOf<String>()
+        backend.detail = { _, _ -> ItemWithOnDeck(show, null) }
+        backend.children = { seasons }
+        backend.childrenPage = { id, _, _ ->
+            fetched += id
+            val rows = episodes(seasons.first { it.id == id }, 2)
+            LibraryPage(rows, rows.size, 0)
+        }
+        val store = store("show", tv = true)
+        runCurrent()
+        fetched.clear()
+        for (index in 1..6) {
+            store.selectSeason(index)
+            advanceTimeBy(100)
+        }
+        assertEquals(6, store.state.value.selectedSeason)
+        assertEquals(emptyList(), fetched)
+        advanceTimeBy(100)
+        assertEquals(setOf("s6", "s7", "s8"), fetched.toSet(), "the season it rests on and its neighbours")
+        assertEquals(listOf("s7e1", "s7e2"), store.state.value.episodes!!.rows.map { it.id })
     }
 
     @Test
