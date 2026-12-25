@@ -115,29 +115,37 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
             return EarlierReleaseOutcome.NOTHING
         }
         val plan = planImport(found, data.db.wallClock(), plexUser)
-        val refused = plan.secrets.filterNot { (key, value) -> stored(key) { secrets.put(key, value) } }.keys.toMutableList()
-        val (trackerSessions, refusedSessions) = plan.trackerSessions.partition { stored(it) }
-        refusedSessions.mapTo(refused) { it.key }
-        try {
-            data.db.write {
-                plan.writeRows(this)
-                writeTrackerAccounts(trackerSessions)
-                SettingsMigrations.applyLegacyMigrations(this)
-                SettingsMigrations.applyStartupMigrations(this)
-                writeSetting(
-                    MARKER,
-                    EarlierReleaseImportMarker(now(), found.outcome, plan.unidentifiedPlexAccount, refused, plan.legacyPlexAccount),
-                )
-            }
-        } catch (e: Exception) {
-            // A credential without its row could reach another sign-in: a Seerr session goes by its profile alone.
-            withContext(NonCancellable) { forget(plan) }
-            throw e
-        }
+        val (refused, trackerSessions) = store(plan, found.outcome)
         Log.i(TAG) { "earlier release imported (${found.outcome}): ${plan.summary()}, ${trackerSessions.size} tracker accounts" }
         if (refused.isNotEmpty()) Log.w(TAG) { "${refused.size} credentials weren't stored: the next start tries again" }
         return found.outcome
     }
+
+    /**
+     * Stores [plan]'s credentials, then its rows and the done marker, or nothing of either: a cancellation waits, since
+     * it can't tell whether the rows were committed. Returns the keys the secret store refused and the tracker sessions
+     * it took.
+     */
+    private suspend fun store(plan: ImportPlan, outcome: EarlierReleaseOutcome): Pair<List<String>, List<ImportedTrackerSession>> =
+        withContext(NonCancellable) {
+            val refused = plan.secrets.filterNot { (key, value) -> stored(key) { secrets.put(key, value) } }.keys.toMutableList()
+            val (trackerSessions, refusedSessions) = plan.trackerSessions.partition { stored(it) }
+            refusedSessions.mapTo(refused) { it.key }
+            try {
+                data.db.write {
+                    plan.writeRows(this)
+                    writeTrackerAccounts(trackerSessions)
+                    SettingsMigrations.applyLegacyMigrations(this)
+                    SettingsMigrations.applyStartupMigrations(this)
+                    writeSetting(MARKER, EarlierReleaseImportMarker(now(), outcome, plan.unidentifiedPlexAccount, refused, plan.legacyPlexAccount))
+                }
+            } catch (e: Exception) {
+                // A credential without its row could reach another sign-in: a Seerr session goes by its profile alone.
+                forget(plan)
+                throw e
+            }
+            refused to trackerSessions
+        }
 
     /** Takes the credentials of a [plan] whose rows weren't written out of the secret store; one it won't delete is logged. */
     private suspend fun forget(plan: ImportPlan) {
