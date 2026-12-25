@@ -328,8 +328,14 @@ class MultiServerManager(
             return emptySet()
         }
         val bound = LinkedHashSet<ServerId>()
-        coroutineScope {
-            for (server in account.servers) launch { bindPlexServer(server, account, user, profileId, isStale, bound) }
+        try {
+            coroutineScope {
+                for (server in account.servers) launch { bindPlexServer(server, account, user, profileId, isStale, bound) }
+            }
+        } catch (e: CancellationException) {
+            // Left behind, it would hold the retries of every offline server off.
+            if (!isStale()) profileRefreshGenerations.remove(accountId)
+            throw e
         }
         if (isStale()) return emptySet()
         emitStatus()
@@ -1154,10 +1160,10 @@ class MultiServerManager(
     }
 
     /**
-     * Reconnects the offline Plex servers 2, 4, 8, 15 and 30 s after each attempt ends, then stops; a new call restarts
-     * the schedule. A server that sleeps to save power can be woken by a bind's probes yet answer only after they gave
-     * up, and nothing else retries it: a server whose connect failed has no client to report endpoint exhaustion, and a
-     * stable network reports no change.
+     * Reconnects the offline Plex servers 2, 4, 8, 15 and 30 s after each attempt ends, then every one to two minutes
+     * while one is re-checked ([setReCheckedServers]); a new call restarts the schedule. A server that sleeps to save
+     * power can be woken by a bind's probes yet answer only after they gave up, and nothing else retries it: a server
+     * whose connect failed has no client to report endpoint exhaustion, and a stable network reports no change.
      *
      * Every probe may wake such a server again, so only a profile bind pass and the app coming back start the schedule,
      * never [refreshTokensForProfile]: a failed reconnect fetches the server list again through it, which would renew
@@ -1168,9 +1174,10 @@ class MultiServerManager(
     fun retryOfflinePlexServers() {
         offlineRetries?.cancel()
         offlineRetries = work.launch {
-            for (wait in OFFLINE_RETRY_DELAYS) {
-                if (offlineRetryTargets().isEmpty()) return@launch
-                delay(wait)
+            var attempt = 0
+            while (offlineRetryTargets().isNotEmpty()) {
+                delay(OFFLINE_RETRY_DELAYS.getOrNull(attempt) ?: reCheckBackoff(attempt))
+                attempt++
                 if (profileRefreshGenerations.isNotEmpty()) continue
                 val targets = offlineRetryTargets()
                 Log.d(TAG) { "Retrying ${targets.size} offline Plex servers" }

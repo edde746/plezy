@@ -1483,7 +1483,7 @@ class MultiServerManagerTest {
         FakePlexServer(id, mapOf(localEndpoint(id) to EndpointNetworkClass.LOCAL), races = listOf(race))
 
     @Test
-    fun anUnreachableServerIsRetriedFiveTimesOnAGrowingBackoffThenLeftAlone() = runTest {
+    fun anUnreachableServerIsRetriedOnAGrowingBackoffUntilItIsNoLongerReChecked() = runTest {
         val h = ManagerHarness(this)
         val attempts = mutableListOf<Long>()
         val server = unreachableServer("sleepy") {
@@ -1493,9 +1493,18 @@ class MultiServerManagerTest {
         h.manager.refreshTokensForProfile(FakePlexAccount("account", listOf(server)), "profile-a")
 
         h.manager.retryOfflinePlexServers()
-        advanceTimeBy(10.minutes)
+        advanceTimeBy(20.minutes)
 
-        assertEquals(listOf(0L, 2_000L, 6_000L, 14_000L, 29_000L, 59_000L), attempts, "the bind, then 2, 4, 8, 15 and 30 s after each attempt")
+        assertEquals(listOf(0L, 2_000L, 6_000L, 14_000L, 29_000L, 59_000L), attempts.take(6), "the bind, then 2, 4, 8, 15 and 30 s after each attempt")
+        val later = attempts.drop(5).zipWithNext { a, b -> b - a }
+        assertTrue(later.size >= 9 && later.all { it in 60_000L..120_000L }, "then every one to two minutes: $later")
+
+        // In the background nothing needs the server.
+        h.manager.setReCheckedServers(emptySet())
+        advanceTimeBy(3.minutes)
+        val before = attempts.size
+        advanceTimeBy(20.minutes)
+        assertEquals(before, attempts.size)
     }
 
     @Test
