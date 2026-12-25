@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -65,6 +66,16 @@ class DesktopPlayerAppsTest {
         assertEquals(listOf<Pair<ExternalPlayerAttempt?, ExternalLaunchStatus>>(null to ExternalLaunchStatus.NOT_INSTALLED), observed)
         assertEquals(ExternalLaunchStatus.LAUNCHED, launch(linux, "system_default"))
         assertEquals(listOf("open $url"), linux.did)
+    }
+
+    @Test
+    fun aPlayersOwnLinkReachesTheSystemAsItIsAndAFileOrPathDoesNot() {
+        val opened = mutableListOf<String>()
+        val system = DesktopSystem.Real(windows = true) { opened += it; true }
+        assertTrue(system.open("potplayer://http://[::1]:32400/v.mkv?X-Plex-Token=t"))
+        assertEquals(listOf("potplayer://http://[::1]:32400/v.mkv?X-Plex-Token=t"), opened)
+        for (path in listOf("file:///C:/setup.exe", "C:\\setup.exe", "\\\\host\\share\\setup.exe")) assertFalse(system.open(path), path)
+        assertEquals(1, opened.size)
     }
 
     @Test

@@ -1,8 +1,10 @@
 package com.edde746.plezy.desktop.players
 
 import com.edde746.plezy.desktop.browse
+import com.edde746.plezy.desktop.handOver
 import com.edde746.plezy.desktop.windows.WindowsRegistry
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.net.WebUrl
 import com.edde746.plezy.playback.players.ExternalLaunchStatus
 import com.edde746.plezy.playback.players.ExternalPlaybackResult
 import com.edde746.plezy.playback.players.ExternalPlayerAttempt
@@ -70,8 +72,11 @@ internal interface DesktopSystem : PlayerInstallProbe {
 
     override suspend fun schemeHasHandler(scheme: String): Boolean = handles(scheme.substringBefore(':'))
 
-    /** This computer: Windows, else Linux. */
-    class Real(windows: Boolean = System.getProperty("os.name").startsWith("Windows")) : DesktopSystem {
+    /** This computer: Windows, else Linux. [handOver] gives a player's own link to the system. */
+    class Real(
+        windows: Boolean = System.getProperty("os.name").startsWith("Windows"),
+        private val handOver: (url: String) -> Boolean = ::handOver,
+    ) : DesktopSystem {
         override val platform: ExternalPlayerPlatform = if (windows) ExternalPlayerPlatform.WINDOWS else ExternalPlayerPlatform.LINUX
         private val windows = platform == ExternalPlayerPlatform.WINDOWS
 
@@ -120,7 +125,19 @@ internal interface DesktopSystem : PlayerInstallProbe {
             }
         }
 
-        override fun open(url: String): Boolean = browse(url)
+        /**
+         * A web link in the browser; a player's own (`potplayer://http://…`) as it is, with the app registered for its
+         * scheme. A file or a path (`file:`, a drive's letter) opens nothing.
+         */
+        override fun open(url: String): Boolean {
+            if (WebUrl.isWeb(url)) return browse(url)
+            val scheme = WebUrl.scheme(url)
+            if (scheme == null || scheme.length == 1 || scheme == "file") {
+                Log.w(TAG) { "Not opening a player's link with scheme $scheme" }
+                return false
+            }
+            return handOver(url)
+        }
 
         private companion object {
             const val TAG = "ExternalPlayers"
