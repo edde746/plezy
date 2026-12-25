@@ -152,8 +152,8 @@ class TrackerManualMarksTest {
         val f = fixture(MYANIMELIST, ANILIST, SIMKL)
         f.descendants("show" to listOf(kitsuEpisode(101, 14), kitsuEpisode(101, 13), kitsuEpisode(102, 1)))
         f.mark(showItem("show"), watched = false)
-        assertEquals(listOf("unwatched 101@13", "unwatched 102@1"), f.calls(MYANIMELIST))
-        assertEquals(listOf("unwatched 101@13", "unwatched 102@1"), f.calls(ANILIST))
+        assertEquals(listOf("unwatched 102@1", "unwatched 101@13"), f.calls(MYANIMELIST))
+        assertEquals(listOf("unwatched 102@1", "unwatched 101@13"), f.calls(ANILIST))
     }
 
     @Test
