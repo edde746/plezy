@@ -777,8 +777,9 @@ private fun AlbumHeader(album: MediaItem, artworkPath: String?, actions: Downloa
 }
 
 /**
- * A downloaded track: its number, its title over its artist (and album), its length. At a large font scale it stays
- * one row, its texts wrapping whole.
+ * A downloaded track: its number, its title over its artist, its length. With [showAlbum] (the flat list) its album
+ * follows the artist, and the number, which counts within the album, stays out. At a large font scale it stays one row,
+ * its texts wrapping whole.
  */
 @Composable
 private fun TrackRow(track: MediaItem, onClick: () -> Unit, showAlbum: Boolean = false) {
@@ -791,7 +792,7 @@ private fun TrackRow(track: MediaItem, onClick: () -> Unit, showAlbum: Boolean =
     ) {
         val lines = if (largeFontScale()) Int.MAX_VALUE else 1
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(track.trackNumber?.toString().orEmpty(), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, modifier = Modifier.widthIn(min = 24.dp))
+            Text(track.trackNumber?.toString().takeUnless { showAlbum }.orEmpty(), style = MaterialTheme.typography.bodySmall, color = PlezyColors.TextMuted, maxLines = 1, modifier = Modifier.widthIn(min = 24.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.displayTitle, style = MaterialTheme.typography.bodyMedium, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 val detail = if (showAlbum) listOfNotNull(track.trackArtistTitle, track.albumTitle).joinToString(" · ") else track.trackArtistTitle
