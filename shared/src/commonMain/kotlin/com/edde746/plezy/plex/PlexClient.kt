@@ -245,7 +245,7 @@ class PlexClient internal constructor(
     init {
         // Before any request: the first probe's URL and token never reach a log line verbatim.
         LogRedaction.registerServer(config.baseUrl, config.token)
-        prioritizedEndpoints.forEach(LogRedaction::registerServerUrl)
+        registerServerHosts(prioritizedEndpoints)
     }
 
     internal val http: FailoverHttpClient = FailoverHttpClient(
