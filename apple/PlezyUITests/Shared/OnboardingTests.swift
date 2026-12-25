@@ -514,6 +514,42 @@ final class OnboardingTests: PlezyUITestCase {
         requireGone("pin.dialog", "Menu closes the PIN dialog")
     }
 
+    /// Menu goes back from a pushed page that has nothing to focus, a server being looked for whose answer the test's proxy
+    /// holds, instead of leaving the app: from the sign-in and from Settings.
+    func testMenuGoesBackWhileAServerIsLookedFor() {
+        guard let upstream = ServerProxy.upstream(of: Self.testServer), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(Self.testServer)")
+        }
+        addTeardownBlock { proxy.stop() }
+        proxy.hold(path: "/System/Info/Public")
+
+        launchDev(arguments: ["--dev-entry", "boot"])
+        require("signin.jellyfin", timeout: 60, "the sign-in")
+        activate("signin.jellyfin", "Connect to Jellyfin")
+        requireMenuGoesBackWhileSearching(proxy.url, to: "signin.jellyfin")
+
+        launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        activate("settings.row.add_connection", "Settings → Add connection")
+        activate("addconnection.option.1", "Connect to Jellyfin")
+        requireMenuGoesBackWhileSearching(proxy.url, to: "addconnection.option.1")
+    }
+
+    /// On Connect to Jellyfin: Find server at `url`, whose answer is held, then Menu while it looks shows `previous`
+    /// again, the app still in front.
+    private func requireMenuGoesBackWhileSearching(_ url: String, to previous: String) {
+        type(url, into: "addserver.url", "the server's URL")
+        activate("addserver.find", "Find server")
+        require("addserver.busy", timeout: 5, "the search under way")
+        // Focus settles where it goes once the pressed row has gone.
+        sleep(1)
+        shot("looking for a server, focus on \(focusedId)")
+        XCUIRemote.shared.press(.menu)
+        _ = waitUntil(5) { element(previous).exists || app.state != .runningForeground }
+        if app.state != .runningForeground { return fail("Menu while a server is looked for left the app") }
+        require(previous, timeout: 5, "the page before, once Menu went back")
+    }
+
     /// A new profile's PIN set with the remote, twice to confirm it: once the pad closes, focus is on the PIN row's
     /// Change (where Set PIN was), drawn focused beside Remove, as Remove is beside Change once Right moves there; Down
     /// from the row reaches Continue, and Select there goes on to the connection's choice.
