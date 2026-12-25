@@ -109,6 +109,7 @@ class LiveTvFocusTest {
         favoritesOnly = false,
         loadFavoriteOrder = { emptyList() },
         saveFavoriteOrder = {},
+        isCurrent = { true },
         isTv = false,
         use24HourClock = true,
         parentScope = CoroutineScope(Dispatchers.Unconfined),

@@ -160,6 +160,6 @@ interface OfflineWatchDownloads {
     /** The downloaded metadata of [globalKey], parents filled; null when not downloaded. */
     suspend fun metadata(globalKey: String): MediaItem?
 
-    /** Deletes the download of [globalKey] if it may go once watched, telling the user it went. */
-    suspend fun deleteWatchedDownload(globalKey: String)
+    /** Deletes the download of [globalKey] if it may go once [profileId], still the active one, watched it, telling the user it went. */
+    suspend fun deleteWatchedDownload(globalKey: String, profileId: String?)
 }

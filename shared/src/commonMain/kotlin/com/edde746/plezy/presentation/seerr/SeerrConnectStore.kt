@@ -90,11 +90,11 @@ data class SeerrCredentialForm(
  * connect at all; an address that answered on plain HTTP all the same goes into the field for the user to confirm by
  * probing again), then sign in by a method the instance offers (Plex with the profile's token, Jellyfin or Emby
  * credentials, Jellyfin Quick Connect, a local account). The finished session takes the probed instance's label and
- * product and is kept as the active profile's ([SeerrAccounts.adoptSession]).
+ * product and is kept as [profileId]'s, whose screen this is ([SeerrAccounts.adoptSession]).
  *
  * One action runs at a time; Quick Connect's wait is cancellable. Call everything on the main thread; [release] ends it.
  */
-class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts, parentScope: CoroutineScope) {
+class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts, private val profileId: String, parentScope: CoroutineScope) {
     private val scope = parentScope.childScope()
 
     private var url = ""
@@ -146,7 +146,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
                 plaintextAddressIn(e)?.let { url = it }
                 throw e
             }
-            val token = accounts.resolvePlexToken()
+            val token = accounts.resolvePlexToken(profileId)
             instance = reached.settings
             baseUrl = reached.baseUrl
             plexTokenAvailable = !token.isNullOrEmpty()
@@ -180,7 +180,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     fun signInWithPlex() {
         if (!offersPlex) return
         perform {
-            val token = accounts.resolvePlexToken()
+            val token = accounts.resolvePlexToken(profileId)
             if (token.isNullOrEmpty()) throw SeerrException.Auth("No Plex token available", T.seerr.noPlexTokenForReauth)
             finish(accounts.auth.signInWithPlex(baseUrl, token))
         }
@@ -309,6 +309,7 @@ class SeerrConnectStore internal constructor(private val accounts: SeerrAccounts
     private suspend fun finish(session: SeerrSession) {
         val settings = instance
         accounts.adoptSession(
+            profileId,
             if (settings == null) session else session.copy(instanceLabel = settings.instanceLabel, product = settings.product),
         )
         done = true

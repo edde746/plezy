@@ -16,6 +16,7 @@ import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.ConnectivityLink
 import com.edde746.plezy.servers.DeletionNotifier
+import com.edde746.plezy.servers.FakeOwnServers
 import com.edde746.plezy.servers.WatchStateNotifier
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
@@ -47,6 +48,10 @@ internal class FakeDownloadServers : DownloadServers {
     override fun client(serverId: ServerId): MediaBackend? = clients[serverId]
 
     override fun isServerOnline(serverId: ServerId): Boolean = serverId in clients && serverId !in offline
+
+    val own = FakeOwnServers()
+
+    override suspend fun awaitOf(profileId: String): Boolean = own.awaitOf(profileId)
 }
 
 /** Counts how often the notification permission was asked for; [gate] holds the ask while set. */

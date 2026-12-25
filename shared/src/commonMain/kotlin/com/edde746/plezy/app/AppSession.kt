@@ -394,7 +394,7 @@ class AppSession(
         graph.http,
         graph.secrets,
         scope,
-        plexToken = { activePlexToken()?.token },
+        plexToken = { profileId -> profiles.profiles.value.firstOrNull { it.id == profileId }?.let { plexToken(it)?.token } },
         language = { plexLanguageCode(T.locale) },
         dispatcher = graph.requestDispatcher,
         deletes = graph.secretDeletes,
@@ -564,6 +564,16 @@ class AppSession(
         screensProfile.first { it == profileId }
     }
 
+    /** Counts the profile switches ([sameProfile]). */
+    private var switches = 0
+
+    /** Whether the profile active now has been the active one ever since: a screen made for it asks before it saves. */
+    private fun sameProfile(): () -> Boolean {
+        val profileId = profiles.active.value?.id
+        val since = switches
+        return { switches == since && profiles.active.value?.id == profileId }
+    }
+
     init {
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch. A switch from
@@ -575,11 +585,12 @@ class AppSession(
             profiles.activeId.drop(1).collect { id ->
                 val fromNone = last == null
                 last = id
-                // One Plex Home user's cached answers never serve the next.
-                graph.data.apiCache.clearVolatile()
+                switches++
                 closePrompts()
                 // A play still opening was the last profile's: it opens nothing in this one's screens.
                 if (!fromNone) playbacks.stop()
+                // One Plex Home user's cached answers never serve the next.
+                graph.data.apiCache.clearVolatile()
                 // The new profile's chrome shows once its destinations are decided and its Home's chip row is known:
                 // the screens restart for it then. The sign-in's or required picker's flow belongs to no profile: it
                 // stays, to enter the app ([Onboarding]).
@@ -633,6 +644,7 @@ class AppSession(
         metadata.quickTagDone()
         metadata.dismissUnmatch()
         userMenu.dismissConfirm()
+        castSender.closePicker()
         downloads?.let {
             it.dialogs.abandon()
             it.warning.dismiss()
@@ -703,6 +715,7 @@ class AppSession(
                 saveFavoriteOrder = { order ->
                     profileScope?.let { graph.data.profileSettings.set(it, ProfileSettings.liveTvFavoriteOrder, order) }
                 },
+                isCurrent = sameProfile(),
                 isTv = appearance.value.tv || platform.appleTv,
                 use24HourClock = use24HourClock,
                 parentScope = scope,
@@ -936,12 +949,16 @@ class AppSession(
     )
 
     /** The Seerr connect screen's store, kept while its route is on a stack; null for a route on no stack. */
-    fun seerrConnect(route: Route.SeerrConnect): SeerrConnectStore? =
-        navigator.retain(route, { SeerrConnectStore(seerr, scope) }, SeerrConnectStore::release)
+    fun seerrConnect(route: Route.SeerrConnect): SeerrConnectStore? {
+        val profileId = profiles.active.value?.id ?: return null
+        return navigator.retain(route, { SeerrConnectStore(seerr, profileId, scope) }, SeerrConnectStore::release)
+    }
 
     /** The Seerr settings screen's store, kept while its route is on a stack; null for a route on no stack. */
-    fun seerrSettings(route: Route.SeerrSettings): SeerrSettingsStore? =
-        navigator.retain(route, { SeerrSettingsStore(seerr, scope) }, SeerrSettingsStore::release)
+    fun seerrSettings(route: Route.SeerrSettings): SeerrSettingsStore? {
+        val profileId = profiles.active.value?.id ?: return null
+        return navigator.retain(route, { SeerrSettingsStore(seerr, profileId, scope) }, SeerrSettingsStore::release)
+    }
 
     /**
      * External players ([ExternalPlayerService]): plays hand off to the selected one while `use_external_player` is on;
@@ -952,8 +969,8 @@ class AppSession(
         val online: suspend (String, String?) -> MediaBackend? = { id, profileId ->
             ServerId.tryParse(id)?.let { serverId ->
                 // Once that profile's own bind settled: until then the server's client may be the last profile's.
-                combine(servers.profiles.active, servers.store.state, servers.profiles.bindState) { profile, state, bind ->
-                    (profileId == null || profile?.id == profileId && !bind.unsettled && bind.profileId == profileId) && serverId in state.onlineServerIds
+                combine(servers.profiles.active, servers.store.state, servers.profiles.bindState) { _, state, _ ->
+                    (profileId == null || servers.profiles.areOf(profileId)) && serverId in state.onlineServerIds
                 }.first { it }
                 servers.store.client(serverId)
             }
@@ -1024,7 +1041,7 @@ class AppSession(
         val accounts = resolution.accounts.map { account ->
             val source = when (val connection = account.connection) {
                 is PlexAccountConnection -> PlexAccountPreferencesSource(servers.profiles.plexAuth(), checkNotNull(account.plexToken))
-                is JellyfinConnection -> (servers.manager.client(connection.serverId) as? JellyfinClient)?.let(::JellyfinAccountPreferencesSource)
+                is JellyfinConnection -> (servers.manager.mediaBrowserClient(connection.id) as? JellyfinClient)?.let(::JellyfinAccountPreferencesSource)
                 else -> null
             }
             AccountPreferenceAccount(account.target, source)
@@ -1941,16 +1958,15 @@ class AppSession(
         seerr.close()
     }
 
-    /** The active profile's Plex identity and token ([resolveActivePlexToken]); null when it holds none it may use. */
-    private suspend fun activePlexToken(): ActivePlexToken? {
-        val active = profiles.active.value
-        val bindings = active?.let { servers.bindings.listForProfile(it.id) }.orEmpty()
-        val identity = resolveActivePlexIdentity(active, bindings, servers.connections.list()) ?: return null
-        return resolveActivePlexToken(identity, active, bindings)?.takeIf { it.token.isNotEmpty() }
+    /** [profile]'s Plex identity and token ([resolveActivePlexToken]); null when it holds none it may use. */
+    private suspend fun plexToken(profile: Profile?): ActivePlexToken? {
+        val bindings = profile?.let { servers.bindings.listForProfile(it.id) }.orEmpty()
+        val identity = resolveActivePlexIdentity(profile, bindings, servers.connections.list()) ?: return null
+        return resolveActivePlexToken(identity, profile, bindings)?.takeIf { it.token.isNotEmpty() }
     }
 
     private suspend fun plexDiscoverSession(): PlexDiscoverSession? {
-        val token = activePlexToken() ?: return null
+        val token = plexToken(profiles.active.value) ?: return null
         return PlexDiscoverSession(token.token, servers.identity.getOrCreateClientIdentifier()).takeIf { it.isUsable }
     }
 
@@ -2026,7 +2042,7 @@ class AppSession(
                 playQueues::launchCollection,
                 servers.libraryRefresh.collectionsChanged,
                 scope,
-                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions) { servers.offlineMode.isOffline.value } },
+                offline = downloads?.let { DownloadsOfflineCollection(it.controller, servers.watchActions, sameProfile()) { servers.offlineMode.isOffline.value } },
                 removals = servers.removals.events,
                 watchState = servers.watchState,
                 edited = metadata.edited,
@@ -2185,7 +2201,7 @@ internal object NothingDownloaded : OfflineWatchDownloads {
 
     override suspend fun metadata(globalKey: String): MediaItem? = null
 
-    override suspend fun deleteWatchedDownload(globalKey: String) = Unit
+    override suspend fun deleteWatchedDownload(globalKey: String, profileId: String?) = Unit
 }
 
 private const val TAG = "AppSession"

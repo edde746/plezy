@@ -134,7 +134,11 @@ internal class ProfilePlexConnector : PlexConnector {
         events: PlexClientEvents,
     ): PlexServerClient {
         created++
-        return FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken).also { clients[server.serverId] = it }
+        return FakePlexClient(server.serverId.value, profileScopeId, endpoint.url, server.accessToken, events, ::made).also(::made)
+    }
+
+    private fun made(client: FakePlexClient) {
+        clients[client.serverId] = client
     }
 
     override suspend fun refreshServerList(accountId: String) = Unit

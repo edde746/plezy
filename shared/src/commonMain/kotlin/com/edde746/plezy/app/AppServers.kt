@@ -263,6 +263,7 @@ class AppServers internal constructor(
             trackers = profileTrackers,
             thresholds = thresholds,
             offlineMode = offlineMode,
+            ownServers = profiles,
             scope = scope,
             minSyncInterval = if (formFactor == FormFactor.HANDHELD) Duration.ZERO else OfflineWatchSyncService.DESKTOP_MIN_SYNC_INTERVAL,
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
@@ -349,9 +350,10 @@ class AppServers internal constructor(
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch.
             profiles.hydrated.first { it }
-            hiddenLibraries.refresh()
-            profiles.activeId.drop(1).collect {
-                libraries.clear()
+            var first = true
+            profiles.activeId.collect {
+                if (!first) libraries.clear()
+                first = false
                 hiddenLibraries.refresh()
             }
         }

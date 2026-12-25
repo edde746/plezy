@@ -19,6 +19,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -32,6 +33,7 @@ class OfflineWatchSyncServiceTest {
     private val notifier = WatchStateNotifier()
     private val trackers = RecordingTrackers()
     private val offlineMode = ToggleOfflineMode()
+    private val ownServers = FakeOwnServers()
     private var cachedThresholdPercent: Int? = null
 
     /** The connections bound to a profile; one not here is bound to every user its rows name. */
@@ -50,7 +52,7 @@ class OfflineWatchSyncServiceTest {
         forceSyncOnResume: Boolean = false,
         trackers: ProfileTrackerWatchMarks = this@OfflineWatchSyncServiceTest.trackers,
     ) = offlineWatchSync(
-        notifier, clients, offlineMode, trackers, queue, downloads, { cachedThresholdPercent }, minSyncInterval, forceSyncOnResume,
+        notifier, clients, offlineMode, trackers, queue, downloads, { cachedThresholdPercent }, minSyncInterval, forceSyncOnResume, ownServers,
         boundConnections = { profileId -> bound[profileId] ?: queue.pendingActions(profileId).mapNotNullTo(mutableSetOf()) { it.clientScopeId } },
     )
 
@@ -246,7 +248,7 @@ class OfflineWatchSyncServiceTest {
         useUpAttempts("srv:42")
         svc.queueMarkWatched(srv, "43")
 
-        svc.discardUnsynced()
+        svc.discardUnsynced("p1")
         runCurrent()
 
         assertNull(queue.latest("srv:42"))
@@ -1495,6 +1497,121 @@ class OfflineWatchSyncServiceTest {
         svc.onServersConnected()
         runCurrent()
         assertEquals(2, userA.pulls)
+    }
+
+    @Test
+    fun aPassReachesNoServerBeforeItIsTheProfilesOwn() = runTest {
+        val svc = service()
+        val userA = jellyfinUser("user-a")
+        val userB = jellyfinUser("user-b")
+        val pushing = CompletableDeferred<Unit>()
+        userA.markWatchedHandler = { pushing.await() }
+        for (profileId in listOf("profile-a", "profile-b")) downloads.own(profileId, DownloadedWatchItem(jf, "item-1", MediaKind.MOVIE, parentId = null))
+        clients.register(userA)
+        svc.setActiveProfileId("profile-a")
+        svc.queueMarkWatched(jf, "item-2")
+        svc.onServersConnected()
+        runCurrent()
+
+        // The next profile binds: its server still answers as the last one's user.
+        ownServers.binding = CompletableDeferred()
+        svc.setActiveProfileId("profile-b")
+        svc.onServersConnected()
+        pushing.complete(Unit)
+        runCurrent()
+        assertEquals(0, userA.pulls)
+
+        clients.unregister(userA)
+        clients.register(userB)
+        ownServers.binding?.complete(Unit)
+        runCurrent()
+        assertEquals(0 to 1, userA.pulls to userB.pulls)
+    }
+
+    @Test
+    fun aPlaybackThatEndsWhileItsProfileBindsAgainStaysItsClientsUsers() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        ownServers.binding = CompletableDeferred()
+        // Streamed, not downloaded: only its client names the user.
+        val owner = svc.owner(jf, "p1", jellyfinUser("user-a"))
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 10_000, durationMs = 1_000_000, owner = owner)
+
+        clients.register(jellyfinUser("user-b"))
+        ownServers.binding?.complete(Unit)
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 20_000, durationMs = 1_000_000, owner = owner)
+
+        assertEquals(listOf(20_000L to "jf-machine/user-a"), queue.pendingActions("p1").map { it.viewOffsetMs to it.clientScopeId })
+    }
+
+    @Test
+    fun aRowWithoutAUserWaitsOutTheLastProfilesClient() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("profile-b")
+        svc.queueMarkWatched(srv, "42")
+        svc.queueMarkWatched(srv, "43")
+        useUpAttempts("srv:43")
+        assertEquals(setOf<String?>(null), data.queuedWatchRows.map { it.client_scope_id }.toSet())
+
+        // The profile binds: the last one's client is still the server's.
+        val clientA = RecordingBackend("srv", BackendKind.PLEX)
+        val clientB = RecordingBackend("srv", BackendKind.PLEX)
+        ownServers.binding = CompletableDeferred()
+        clients.register(clientA)
+        svc.onServersConnected()
+        val retry = async { svc.retryUnsynced() }
+        runCurrent()
+        assertEquals(emptyList(), clientA.watched)
+
+        clients.unregister(clientA)
+        clients.register(clientB)
+        ownServers.binding?.complete(Unit)
+        assertNull(retry.await())
+        runCurrent()
+        assertEquals(emptyList(), clientA.watched)
+        assertEquals(setOf("42", "43"), clientB.watched.toSet())
+    }
+
+    @Test
+    fun aDiscardOrRetryStillWaitingAsAnotherProfileTakesOverLeavesItsActions() = runTest {
+        val svc = service()
+        for (profileId in listOf("p2", "p1")) {
+            svc.setActiveProfileId(profileId)
+            svc.queueMarkWatched(srv, "42")
+            useUpAttempts("srv:42")
+        }
+        svc.queueMarkWatched(srv, "43")
+        val pushing = CompletableDeferred<Unit>()
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        client.markWatchedHandler = { if (it.id == "43") pushing.await() else client.watched += it.id }
+        clients.register(client)
+        svc.onServersConnected()
+        runCurrent()
+
+        val discard = async { svc.discardUnsynced("p1") }
+        val retry = async { svc.retryUnsynced() }
+        runCurrent()
+        svc.setActiveProfileId("p2")
+        pushing.complete(Unit)
+        discard.await()
+        retry.await()
+
+        assertEquals(emptyList(), client.watched)
+        assertEquals(setOf<String?>("p1", "p2"), data.queuedWatchRows.filter { it.rating_key == "42" }.map { it.profile_id }.toSet())
+    }
+
+    @Test
+    fun aMarkMadeWhileTheProfileBindsIsQueuedAsItsOwnUser() = runTest {
+        val svc = service()
+        clients.register(jellyfinUser("user-a"))
+        downloads.clientScopes["jf-machine:item-1"] = "jf-machine/user-b"
+        ownServers.binding = CompletableDeferred()
+        svc.setActiveProfileId("profile-b")
+
+        assertEquals("jf-machine/user-b", svc.queueMarkWatched(jf, "item-1").clientScopeId)
+        svc.queueProgressUpdate(jf, "item-1", viewOffsetMs = 5_000, durationMs = 90_000)
+
+        assertEquals(listOf<String?>("jf-machine/user-b"), data.queuedWatchRows.map { it.client_scope_id }.distinct())
     }
 
     @Test

@@ -300,7 +300,7 @@ class MultiServerManager(
     fun markPlexConnectionAuthError(account: PlexAccountServers, profileId: String) {
         for (server in account.servers) {
             val id = server.serverId
-            if (isRegisteredForOtherProfile(id, profileId)) forgetServer(id)?.let { closeLater(it) }
+            if (isRegisteredForOtherProfile(id, profileId)) forgetServer(id)
             connects.remove(id)
             if (id !in plexServers) plexServers[id] = server
             serverStatus[id] = false
@@ -313,11 +313,12 @@ class MultiServerManager(
 
     /**
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
-     * profile's Home user, or the account itself). A Plex client that is online or refused moves to the new
-     * token and scope in place; any other server is connected on the first of its endpoints to answer. A connect
-     * still running after [PER_SERVER_CONNECT] no longer holds the bind up: its server counts as offline and comes
-     * online by itself once it answers. One status snapshot follows the bind, another each such connect. A bind
-     * superseded by a newer one for the same account, or by a disconnect, commits nothing and returns empty.
+     * profile's Home user, or the account itself). A Plex client that is online or refused moves to its user's new
+     * token in place; another profile's or user's makes way for one of [user]'s own on the same endpoint. Any other server
+     * is connected on the first of its endpoints to answer. A connect still running after [PER_SERVER_CONNECT] no
+     * longer holds the bind up: its server counts as offline and comes online by itself once it answers. One status
+     * snapshot follows the bind, another each such connect. A bind superseded by a newer one for the same account, or
+     * by a disconnect, commits nothing and returns empty.
      *
      * @return the servers bound by then.
      */
@@ -367,15 +368,24 @@ class MultiServerManager(
         val existing = clients[serverId]
         if (existing is PlexServerClient && (serverStatus[serverId] == true || serverId in refused)) {
             try {
-                val applied = existing.applyProfileUpdate(server.accessToken, profileScope)
-                if (!applied || isStale() || clients[serverId] !== existing) return
+                val client = if (isOf(existing, serverId, account, user, profileScope)) {
+                    if (existing.applyToken(server.accessToken)) existing else return
+                } else {
+                    var created: PlexServerClient? = null
+                    existing.forProfile(server.accessToken, profileScope, eventsOf(server) { created }).also { created = it }
+                }
+                if (isStale() || clients[serverId] !== existing) {
+                    if (client !== existing) closeLater(client)
+                    return
+                }
                 val relisted = plexServers[serverId] != server
+                setClient(serverId, client)
                 val entry = registerPlexServer(serverId, server, account, user, profileScope)
                 refused.remove(serverId)
                 stopReChecks(serverId)
                 serverStatus[serverId] = true
                 bound += serverId
-                if (relisted) followNewEntry(entry, existing)
+                if (relisted || client !== existing) followNewEntry(entry, client)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -510,14 +520,21 @@ class MultiServerManager(
     }
 
     /**
-     * Registers [server] for the profile of [scope] before a client of its own answers. A client another profile left
-     * here still carries that profile's token: it is dropped rather than kept as the fallback while this profile
-     * connects, or a health probe could publish it as this profile's.
+     * Registers [server] for the profile of [scope] before a client of its own answers. A client another profile or user
+     * left here still carries that one's token: it is dropped rather than kept as the fallback while this one connects,
+     * or a health probe could publish it as this one's. It isn't closed: the last playback reports of its own go out
+     * through it.
      */
     private fun registerForProfile(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId): PlexServerEntry {
         val existing = clients[serverId]
-        if (existing is PlexServerClient && existing.cacheServerId != scope.value) forgetServer(serverId)?.let { closeLater(it) }
+        if (existing is PlexServerClient && !isOf(existing, serverId, account, user, scope)) forgetServer(serverId)
         return registerPlexServer(serverId, server, account, user, scope)
+    }
+
+    /** Whether [client], [serverId]'s, acts for [scope]'s profile as [user] of [account]: a profile can use a server through two accounts. */
+    private fun isOf(client: PlexServerClient, serverId: ServerId, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId): Boolean {
+        val bound = plexAccountByServer[serverId]
+        return client.cacheServerId == scope.value && bound?.id == account.accountId && bound.user.id == user.id
     }
 
     /**
@@ -554,6 +571,28 @@ class MultiServerManager(
         return entry
     }
 
+    /** What the client of [server] reports counts while it is the registered one. */
+    private fun eventsOf(server: PlexServerEntry, client: () -> PlexServerClient?): PlexClientEvents = object : PlexClientEvents {
+        private val serverId = server.serverId
+
+        private fun isRegistered() = client().let { it != null && clients[serverId] === it }
+
+        override fun onAllEndpointsExhausted() {
+            work.launch { if (isRegistered()) onServerEndpointsExhausted(serverId) }
+        }
+
+        override fun onRequestRefused() {
+            work.launch { if (isRegistered()) onServerRequestRefused(serverId) }
+        }
+
+        override suspend fun onEndpointChanged(newUrl: String) = withContext(managerThread) {
+            if (!isRegistered()) return@withContext
+            Log.i(TAG) { "Endpoint changed for ${server.name} after failover: $newUrl" }
+            savePreferredEndpoint(serverId, newUrl, server)
+            syncRelayEscape(serverId)
+        }
+    }
+
     /**
      * Races [server]'s endpoints from the stored preferred one, builds the client on the first that answers, and keeps
      * draining the race in the background, promoting each better endpoint while the client is still the registered one.
@@ -569,31 +608,16 @@ class MultiServerManager(
         var handedOver = false
         try {
             val first = race.first(server)
-            val events = object : PlexClientEvents {
-                override fun onAllEndpointsExhausted() {
-                    work.launch { onServerEndpointsExhausted(serverId) }
-                }
-
-                override fun onRequestRefused() {
-                    work.launch { onServerRequestRefused(serverId) }
-                }
-
-                override suspend fun onEndpointChanged(newUrl: String) {
-                    withContext(managerThread) {
-                        Log.i(TAG) { "Endpoint changed for ${server.name} after failover: $newUrl" }
-                        savePreferredEndpoint(serverId, newUrl, server)
-                        syncRelayEscape(serverId)
-                    }
-                }
-            }
+            var created: PlexServerClient? = null
             val client = plexConnector.createClient(
                 server = server,
                 endpoint = first,
                 failoverEndpoints = server.prioritizedEndpointUrls(first.url),
                 clientIdentifier = clientIdentifier,
                 profileScopeId = profileScope,
-                events = events,
+                events = eventsOf(server) { created },
             )
+            created = client
             try {
                 plexAccountByServer[serverId]?.let { client.bindPlexTvUser(it.user) }
                 savePreferredEndpoint(serverId, first.url, server)

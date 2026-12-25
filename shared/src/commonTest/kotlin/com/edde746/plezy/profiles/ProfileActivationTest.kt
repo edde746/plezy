@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.tv.jsonResponse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -61,6 +62,44 @@ class ProfileActivationTest {
         assertEquals("local-c", h.services.active.value?.id)
         assertEquals(setOf(ServerId("srv-1")), h.manager.visibleServerIds)
         assertEquals(listOf(ServerId("srv-1")), h.plex.raced)
+    }
+
+    @Test
+    fun aServerThatDoesNotAnswerHoldsTheSwitchAndWhatWaitsForItForSecondsOnly() = profileTest { h ->
+        h.twoLocals(HealthStatus.ONLINE)
+        h.store(plexAccount(servers = listOf(plexServer(accessToken = "home-user-token"))))
+        h.bindings.upsert(ProfileConnection("local-b", "plex.account", "home-user-token", homeUser().uuid))
+        h.plex.answersAfter[ServerId("srv-1")] = 1.hours
+        h.plexTv = { plexTvAnswer(it, resourcesBody = resources(serverJson(accessToken = "home-user-token"))) }
+        val started = testScheduler.currentTime
+        val waiting = async(start = CoroutineStart.LAZY) { h.services.awaitOf("local-b") to testScheduler.currentTime - started }
+        val switch = async { h.services.switchProfile(h.profile("local-b"), h.pinPrompt) }
+        h.services.active.first { it?.id == "local-b" }
+        waiting.start()
+
+        assertEquals(ProfileSwitchResult.SWITCHED, switch.await())
+        val (own, waited) = waiting.await()
+        assertTrue(own)
+        assertTrue(waited in 1..6_500, "waited $waited ms")
+        assertFalse(h.services.awaitOf("local-a"), "not the active profile")
+    }
+
+    @Test
+    fun aBindThatFailsOrIsSupersededEndsTheWaitForItsServers() = profileTest { h ->
+        h.twoLocals(HealthStatus.OFFLINE)
+        h.mediaBrowser.healthDelay[jellyfin().id] = 10.seconds
+        for (superseded in listOf(false, true)) {
+            val switch = async { h.services.switchProfile(h.profile("local-b"), h.pinPrompt) }
+            h.services.active.first { it?.id == "local-b" }
+            val started = testScheduler.currentTime
+            val waiting = async { h.services.awaitOf("local-b") to testScheduler.currentTime - started }
+            if (superseded) h.services.switchProfile(h.profile("local-a"), h.pinPrompt)
+
+            val (own, waited) = waiting.await()
+            assertTrue(waited <= 10_000, "waited $waited ms")
+            if (superseded) assertFalse(own)
+            assertEquals(if (superseded) ProfileSwitchResult.CANCELLED else ProfileSwitchResult.FAILED, switch.await())
+        }
     }
 
     @Test

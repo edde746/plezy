@@ -98,6 +98,24 @@ class DetailDownloadTest {
     }
 
     @Test
+    fun aDeletionConfirmedAfterAnotherProfileTookOverLeavesThatProfilesDownload() = runTest {
+        val h = queueingHarness()
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv")
+        h.seed(mapOf(movie.globalKey to DownloadProgress(movie.globalKey, DownloadedMediaStatus.COMPLETED)), mapOf(movie.globalKey to movie))
+        h.dms.library.addDownloadOwner(ControllerHarness.OTHER_PROFILE, movie.globalKey)
+        val dialogs = DownloadDialogs()
+        val deleting = async { runCatching { detailOf(h.controller, dialogs).perform(movie, DownloadMenuEntry.DELETE_DOWNLOAD, client = null) } }
+        dialogs.dialog.filterIsInstance<DownloadDialog.Confirm>().first()
+
+        h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+        until { movie.globalKey in h.controller.downloads }
+        dialogs.confirm()
+
+        assertTrue(deleting.await().isFailure)
+        for (profileId in listOf("test-profile", ControllerHarness.OTHER_PROFILE)) assertNotNull(h.dms.library.getDownloadOwner(profileId, movie.globalKey))
+    }
+
+    @Test
     fun aFailedShowRetriesItsFailedEpisodesAlone() = runTest {
         val h = queueingHarness()
         val c = h.controller

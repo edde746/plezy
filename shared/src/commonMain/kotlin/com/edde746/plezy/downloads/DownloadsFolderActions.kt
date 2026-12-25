@@ -10,7 +10,8 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * Marks every downloaded title of the collection folder [folder] watched or unwatched (only the titles that change);
- * offline, the marks queue for the next sync. The feedback to show: an error when a server was unreachable.
+ * offline, the marks queue for the next sync. The feedback to show: an error when a server was unreachable. Another
+ * profile taking over leaves the rest unmarked.
  */
 suspend fun setDownloadsFolderWatched(
     controller: DownloadsController,
@@ -23,8 +24,11 @@ suspend fun setDownloadsFolderWatched(
         if (watched) !title.isWatched else title.isWatched || title.isPartiallyWatched || title.hasActiveProgress
     }
     var reachedServer = true
-    for (title in titles) {
-        if (watchActions.setWatched(title, watched, offline) == WatchMarkOutcome.SKIPPED) reachedServer = false
+    controller.asOneProfile {
+        for (title in titles) {
+            val outcome = controller.asOneProfile { watchActions.setWatched(title, watched, offline) }
+            if (outcome == WatchMarkOutcome.SKIPPED) reachedServer = false
+        }
     }
     when {
         !reachedServer -> DownloadFeedback(T.messages.errorLoading(error = T.errors.reasonUnreachable), isError = true)

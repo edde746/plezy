@@ -32,6 +32,7 @@ import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.servers.OfflineWatchProvider
 import com.edde746.plezy.servers.OfflineWatchQueue
 import com.edde746.plezy.servers.OfflineWatchSyncService
+import com.edde746.plezy.servers.OwnServers
 import com.edde746.plezy.servers.ProfileTrackerWatchMarks
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.WatchActions
@@ -161,6 +162,7 @@ internal class DetailFixture(
             unused<ProfileTrackerWatchMarks>(),
             unused<WatchedThresholdSource>(),
             offlineMode,
+            unused<OwnServers>(),
             scope,
             minSyncInterval = Duration.ZERO,
             forceSyncOnResume = false,

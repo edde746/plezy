@@ -18,6 +18,7 @@ import com.edde746.plezy.plex.tv.switchPlexHomeUserWithPin
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.servers.MultiServerStore
+import com.edde746.plezy.servers.OwnServers
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -28,7 +29,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
@@ -109,7 +112,7 @@ class ProfileServices(
     val jellyfinAuth: suspend (MediaBrowserDialect) -> JellyfinAuthService,
     scope: CoroutineScope,
     private val clock: Clock,
-) {
+) : OwnServers {
     private val work = scope.childScope()
 
     private val plexHome = PlexHomeService(
@@ -152,6 +155,14 @@ class ProfileServices(
     val hydrated: StateFlow<Boolean> get() = provider.hydrated
 
     val bindState: StateFlow<ProfileBindState> get() = binder.bindState
+
+    override fun areOf(profileId: String): Boolean =
+        active.value?.id == profileId && bindState.value.let { !it.unsettled && it.profileId == profileId }
+
+    override suspend fun awaitOf(profileId: String): Boolean {
+        combine(active, bindState) { profile, _ -> profile?.id != profileId || areOf(profileId) }.first { it }
+        return areOf(profileId)
+    }
 
     private val mutableSwitching = MutableStateFlow(false)
     private var verifiedSwitches = 0

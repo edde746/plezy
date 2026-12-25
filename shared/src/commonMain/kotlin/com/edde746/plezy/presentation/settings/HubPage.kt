@@ -56,6 +56,9 @@ internal class HubPage(
     private var accountsRead: Job? = null
     private var castSenders: List<CastPeerInfo> = emptyList()
 
+    /** The profile that asked for the settings file being picked. */
+    private var importingFor: String? = null
+
     init {
         follow(facts) {}
         follow(session.hasLibraries) { hasLibraries = it }
@@ -331,6 +334,7 @@ internal class HubPage(
         rows.link(EXPORT_SETTINGS, T.settings.exportSettings, T.settings.exportSettingsDescription, SettingIcon.UPLOAD) { export() },
         rows.link(IMPORT_SETTINGS, T.settings.importSettings, T.settings.importSettingsDescription, SettingIcon.DOWNLOAD) {
             confirmFirst(IMPORT_SETTINGS, T.settings.importSettings, T.settings.importSettingsConfirm, T.settings.importSettings, destructive = false) {
+                importingFor = active?.id
                 emit(SettingsEvent.OpenFile)
             }
         },
@@ -361,11 +365,16 @@ internal class HubPage(
         }
     }
 
-    /** Import: the picked file replaces the settings it carries; the libraries are read again after. */
+    /**
+     * Import: the picked file replaces the settings it carries, unless another profile took over since it was asked for;
+     * the libraries are read again after.
+     */
     override fun imported(bytes: ByteArray?) {
         if (bytes == null) return
         scope.launch {
-            val profile = active?.id?.let(::profileUserScope)
+            val profileId = session.activeProfile.value?.id
+            if (importingFor.let { it != null && it != profileId }) return@launch
+            val profile = profileId?.let(::profileUserScope)
             val failure = try {
                 graph.data.settingsBackup.import(bytes, profile)
                 null

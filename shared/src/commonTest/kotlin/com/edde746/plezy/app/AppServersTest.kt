@@ -303,7 +303,7 @@ class AppServersTest {
         assertFalse(explore())
 
         app.awaitAccounts("profile-1")
-        app.seerr.adoptSession(session())
+        app.seerr.adoptSession("profile-1", session())
         app.catalogSources.first { it.hasAnySource }
         runCurrent()
         assertTrue(explore())
@@ -315,7 +315,7 @@ class AppServersTest {
         runCurrent()
         assertTrue(explore())
 
-        app.seerr.disconnect()
+        app.seerr.disconnect("profile-1")
         app.catalogSources.first { !it.hasAnySource }
         runCurrent()
         assertFalse(explore())

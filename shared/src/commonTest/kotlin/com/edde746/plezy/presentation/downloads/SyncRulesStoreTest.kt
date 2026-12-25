@@ -9,6 +9,7 @@ import com.edde746.plezy.downloads.FakeBackgroundWorkProbe
 import com.edde746.plezy.downloads.diagnostics
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.MultiServerState
+import com.edde746.plezy.servers.OfflineWatchSyncService
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.offlineWatchSync
 import com.edde746.plezy.strings.T
@@ -31,15 +32,18 @@ class SyncRulesStoreTest {
         harness?.close()
     }
 
-    private fun TestScope.store(h: ControllerHarness): SyncRulesStore {
+    private fun TestScope.store(
+        h: ControllerHarness,
+        dialogs: DownloadDialogs = DownloadDialogs(),
+        watchSync: OfflineWatchSyncService = offlineWatchSync(WatchStateNotifier()),
+    ): SyncRulesStore {
         val settings = testData().deviceSettings
-        val dialogs = DownloadDialogs()
         val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
         return SyncRulesStore(
             controller = h.controller,
             actions = DownloadActions(h.controller, dialogs, warning, settings),
             dialogs = dialogs,
-            watchSync = offlineWatchSync(WatchStateNotifier()),
+            watchSync = watchSync,
             servers = MutableStateFlow(MultiServerState()),
             offline = MutableStateFlow(false),
             activeServerName = { null },
@@ -54,6 +58,30 @@ class SyncRulesStoreTest {
         val rule = h.controller.createSyncRule(ServerId("srv"), "show", SyncRuleTarget.SHOW, 5)
 
         assertEquals(listOf(rule.globalKey), store(h).state.value.rules.map { it.globalKey })
+    }
+
+    @Test
+    fun aDiscardConfirmedAfterAnotherProfileTookOverLeavesItsWatchChanges() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val queue = testData().offlineWatch
+        val watchSync = offlineWatchSync(WatchStateNotifier(), queue = queue)
+        val dialogs = DownloadDialogs()
+        val store = store(h, dialogs, watchSync)
+        watchSync.setActiveProfileId("profile-b")
+        watchSync.queueMarkWatched(ServerId("srv"), "42")
+        repeat(OfflineWatchSyncService.MAX_SYNC_ATTEMPTS) {
+            val action = queue.pendingActions("profile-b").single()
+            queue.recordFailedAttemptIfUnchanged(action.rowId, action.updatedAt, "refused")
+        }
+        watchSync.setActiveProfileId("profile-a")
+        store.discardUnsynced()
+        dialogs.dialog.first { it != null }
+
+        watchSync.setActiveProfileId("profile-b")
+        dialogs.confirm()
+        store.state.first { it.message != null }
+
+        assertEquals(1, queue.pendingActions("profile-b").size)
     }
 
     @Test

@@ -26,8 +26,8 @@ class LiveTvScreenTest {
         val servers = FakeLiveTvServers(entries.value, listOf(home.client, remote.client))
         val screen = LiveTvScreen(
             servers = servers, serverEntries = entries, serverSettings = testData().serverSettings, play = {}, openShowSchedule = { _, _ -> },
-            appForeground = MutableStateFlow(true), favoritesOnly = false, loadFavoriteOrder = { emptyList() }, saveFavoriteOrder = {}, isTv = true,
-            use24HourClock = true, parentScope = backgroundScope,
+            appForeground = MutableStateFlow(true), favoritesOnly = false, loadFavoriteOrder = { emptyList() }, saveFavoriteOrder = {},
+            isCurrent = { true }, isTv = true, use24HourClock = true, parentScope = backgroundScope,
         )
         runCurrent()
         assertEquals(listOf("server-a"), screen.screen.state.value.channels.map { it.serverId })
@@ -56,8 +56,8 @@ class LiveTvScreenTest {
         val launches = mutableListOf<LiveTvLaunch>()
         val screen = LiveTvScreen(
             servers = servers, serverEntries = entries, serverSettings = testData().serverSettings, play = { launches += it }, openShowSchedule = { _, _ -> },
-            appForeground = MutableStateFlow(true), favoritesOnly = true, loadFavoriteOrder = { emptyList() }, saveFavoriteOrder = {}, isTv = true,
-            use24HourClock = true, parentScope = backgroundScope,
+            appForeground = MutableStateFlow(true), favoritesOnly = true, loadFavoriteOrder = { emptyList() }, saveFavoriteOrder = {},
+            isCurrent = { true }, isTv = true, use24HourClock = true, parentScope = backgroundScope,
         )
         runCurrent()
         home.favorites.complete(listOf("a", "c").map { FavoriteChannel(source = "server://server-a/default", id = it, title = it) })

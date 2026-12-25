@@ -811,16 +811,17 @@ class PlexExternalIdsFetchTest {
         val client = homeUsersClient(reads)
 
         assertEquals(1, client.fetchExternalIds("7").tmdb)
-        assertTrue(client.applyProfileUpdate("token-b", scopeB))
-        assertEquals(2, client.fetchExternalIds("7").tmdb)
-        assertTrue(client.applyProfileUpdate("token-b", scopeB), "the same user again")
-        assertEquals(2, client.fetchExternalIds("7").tmdb)
+        val other = client.forProfile("token-b", scopeB, RecordingPlexClientEvents())
+        assertEquals(2, other.fetchExternalIds("7").tmdb)
+        assertTrue(other.applyToken("token-b"), "the same user again")
+        assertEquals(2, other.fetchExternalIds("7").tmdb)
+        assertEquals(1, client.fetchExternalIds("7").tmdb)
 
         assertEquals(listOf<Pair<String?, String>>("token-a" to "/library/metadata/7", "token-b" to "/library/metadata/7"), reads)
     }
 
     @Test
-    fun readsRunningOrQueuedAsTheHomeUserSwitchesStayThatUsers() = runTest {
+    fun readsRunningOrQueuedAsAnotherTokenIsAppliedStayUnderTheOldOne() = runTest {
         val reads = mutableListOf<Pair<String?, String>>()
         val gate = CompletableDeferred<Unit>()
         val client = homeUsersClient(reads, mapOf("1" to gate))
@@ -829,14 +830,14 @@ class PlexExternalIdsFetchTest {
         runCurrent()
         val queued = async { client.fetchExternalIds("7") }
         runCurrent()
-        assertTrue(client.applyProfileUpdate("token-b", scopeB))
-        val switched = async { client.fetchExternalIds("1") }
+        assertTrue(client.applyToken("token-b"))
+        val later = async { client.fetchExternalIds("1") }
         runCurrent()
         gate.complete(Unit)
 
         assertEquals(1, running.await().tmdb)
-        assertEquals(1, queued.await().tmdb, "asked before the switch, read as the first user")
-        assertEquals(2, switched.await().tmdb, "asked after it, never joining the first user's read")
+        assertEquals(1, queued.await().tmdb, "asked before it")
+        assertEquals(2, later.await().tmdb, "asked after it, never joining the read under the old token")
         assertEquals(
             setOf<Pair<String?, String>>("token-a" to "/library/metadata/1", "token-a" to "/library/metadata/7", "token-b" to "/library/metadata/1"),
             reads.toSet(),
