@@ -82,17 +82,18 @@ private struct ConfirmationAlert: ViewModifier {
     @State private var answered = false
 
     @Environment(\.underPicker) private var underPicker
-    private var confirmation: Confirmation? { underPicker ? nil : question }
+    @State private var hold = PickerHold()
 
     func body(content: Content) -> some View {
+        let confirmation = hold.now(underPicker) ? nil : question
         content.alert(
             confirmation?.title ?? "",
             isPresented: Binding(get: { confirmation != nil }, set: { shown in
-                guard !shown, !underPicker else { return }
+                guard !shown else { return }
                 // The system closes the alert before or after it runs the button's action, and may report its closing
                 // twice: past both, once.
                 Task { @MainActor in
-                    if !answered { answer(onCancel) }
+                    if !answered, !hold.held { answer(onCancel) }
                 }
             }),
             presenting: confirmation
@@ -153,15 +154,17 @@ private struct TextPrompt: ViewModifier {
     @State private var submitted = false
 
     @Environment(\.underPicker) private var underPicker
+    @State private var hold = PickerHold()
 
     func body(content: Content) -> some View {
+        let underPicker = hold.now(underPicker)
         content
             .alert(title, isPresented: Binding(get: { isPresented && !underPicker }, set: { shown in
-                guard !shown, !underPicker else { return }
+                guard !shown else { return }
                 // The system closes the alert before or after it runs the button's action, and may close it twice (iPhone,
                 // Apple TV): past both.
                 Task { @MainActor in
-                    if !submitted { onCancel() }
+                    if !submitted, !hold.held { onCancel() }
                 }
             })) {
                 TextField(placeholder, text: $text)
