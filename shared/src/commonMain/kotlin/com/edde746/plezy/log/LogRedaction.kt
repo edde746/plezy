@@ -46,7 +46,10 @@ object LogRedaction {
     private val IPV4 = Regex("""\b(\d{1,3})([.-])(\d{1,3})\2(\d{1,3})\2(\d{1,3})\b""")
     /** Every run of colon-separated hex groups; [redactIpv6] tells an address from a time or a hardware address. */
     private val IPV6 = Regex("""(?<![\w:.])[0-9a-fA-F]{0,4}(?:::?[0-9a-fA-F]{1,4}){1,7}(?:::)?(?:%\w+)?(?![\w:])""")
-    private val DASHED_IPV6_HOST = Regex("""(?<![\w-])([0-9a-fA-F]{0,4})(?:-[0-9a-fA-F]{0,4}){2,7}(?=\.[0-9a-fA-F]{32}\.plex\.direct)""", RegexOption.IGNORE_CASE)
+    private val DASHED_IPV6_HOST = Regex("""(?<![\w-])([0-9a-fA-F]{0,4})(?:-[0-9a-fA-F]{0,4}){2,7}(?=\.(?:[0-9a-fA-F]{32}|$MARK)\.plex\.direct)""", RegexOption.IGNORE_CASE)
+
+    /** mpv's `\:`-escaped echo of a URL's IPv6 host. */
+    private val ESCAPED_IPV6_HOST = Regex("""\[([0-9a-fA-F]{0,4})(?:\\:[0-9a-fA-F]{0,4}){2,7}(?:%\w+)?\]""")
     private val IPV4_HOST = Regex("""^\d{1,3}([.-]\d{1,3}){3}$""")
     private val PLEX_DIRECT_HASH = Regex("""\.[0-9a-fA-F]{32}\.plex\.direct""", RegexOption.IGNORE_CASE)
     private val MEDIA_BROWSER_TOKEN = Regex("""Token="[^"]+"""", RegexOption.IGNORE_CASE)
@@ -124,6 +127,7 @@ object LogRedaction {
             "${m.groupValues[1]}${separator}x${separator}x$separator${m.groupValues[5]}"
         }
         out = IPV6.replace(out) { redactIpv6(it.value) }
+        out = ESCAPED_IPV6_HOST.replace(out) { "[${it.groupValues[1]}\\:$MARK]" }
         out = PLEX_DIRECT_HASH.replace(out, ".$MARK.plex.direct")
         out = MEDIA_BROWSER_TOKEN.replace(out, "Token=\"$MARK\"")
         out = redactSensitiveFields(out)
