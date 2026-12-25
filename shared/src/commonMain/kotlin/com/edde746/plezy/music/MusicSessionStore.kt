@@ -102,6 +102,9 @@ class MusicSessionStore(
         )
     }
 
+    /** Returns once every write asked for before is done: another store of this profile may load what they left. */
+    suspend fun settle() = lock.withLock {}
+
     suspend fun clear() = lock.withLock {
         stored = null
         repository.deleteForProfile(profileId)

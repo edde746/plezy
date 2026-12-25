@@ -174,7 +174,7 @@ class MusicSessionStoreTest {
         session.save(MusicSessionSnapshot(state(items), null, Duration.ZERO))
         // Each row's own text shows whether it was written again.
         data.db.write { for (i in 0L..3L) q.musicSessionQueries.upsertTrack("p1", i, "${i}") }
-        suspend fun rows() = data.db.read { musicSessionQueries.selectTracks("p1").executeAsList() }
+        suspend fun rows() = data.db.read { musicSessionQueries.selectTracks(1_000_000, "p1").executeAsList().map { it.item_json } }
 
         val changed = listOf(items[0], track("new"), items[2], items[3], track("last"))
         session.save(MusicSessionSnapshot(state(changed), null, Duration.ZERO))

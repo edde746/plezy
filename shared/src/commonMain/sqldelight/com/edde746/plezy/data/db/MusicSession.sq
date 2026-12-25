@@ -43,8 +43,13 @@ selectByProfile:
 SELECT profile_id, order_json, cursor, shuffled, repeat_mode, context_title, context_kind, position_ms, updated_at
 FROM music_sessions WHERE profile_id = ?;
 
+-- A track of more than :characters comes empty, to be read in pieces (selectTrackPiece).
 selectTracks:
-SELECT item_json FROM music_session_tracks WHERE profile_id = ? ORDER BY position;
+SELECT position, CASE WHEN length(item_json) <= :characters THEN item_json ELSE '' END AS item_json
+FROM music_session_tracks WHERE profile_id = :profile ORDER BY position;
+
+selectTrackPiece:
+SELECT substr(item_json, :start, :length) FROM music_session_tracks WHERE profile_id = :profile AND position = :position;
 
 deleteForProfile:
 DELETE FROM music_sessions WHERE profile_id = ?;

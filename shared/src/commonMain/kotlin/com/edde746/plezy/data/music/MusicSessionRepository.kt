@@ -4,6 +4,7 @@ import com.edde746.plezy.data.Db
 import com.edde746.plezy.data.Tx
 import com.edde746.plezy.data.db.Music_sessions
 import com.edde746.plezy.data.db.SelectByProfile
+import com.edde746.plezy.data.PIECE_CHARACTERS
 import com.edde746.plezy.data.readInPieces
 
 /** A profile's last music session but its queue's tracks, restored paused on the next launch. */
@@ -32,7 +33,14 @@ class MusicSessionRepository internal constructor(private val db: Db) {
     /** The profile's session and its queue's tracks, each as [track] reads its JSON. */
     suspend fun <T> load(profileId: String, track: (String) -> T): Pair<MusicSession, List<T>>? = db.read {
         musicSessionQueries.selectByProfile(profileId).executeAsOneOrNull()?.let { session ->
-            session.toModel() to musicSessionQueries.selectTracks(profileId).executeAsList().map(track)
+            session.toModel() to musicSessionQueries.selectTracks(PIECE_CHARACTERS, profileId).executeAsList().map { row ->
+                val json = row.item_json.ifEmpty {
+                    readInPieces { start, length ->
+                        musicSessionQueries.selectTrackPiece("$start", "$length", profileId, row.position).executeAsOne()
+                    }
+                }
+                track(json)
+            }
         }
     }
 

@@ -1209,6 +1209,8 @@ class MusicPlaybackService(
         if (disposed || store === sessionStore) return
         persistSessionProgress()
         stopSession(forgetSaved = false)
+        // Switching back reads what this one leaves: a write still running would land under the next store.
+        sessionStore?.settle()
         sessionStore = store
         if (store != null) restoreSession(store)
     }

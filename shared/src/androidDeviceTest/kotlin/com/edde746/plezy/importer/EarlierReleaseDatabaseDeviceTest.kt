@@ -62,18 +62,19 @@ class EarlierReleaseDatabaseDeviceTest {
         val pinned = "INSERT INTO api_cache (cache_key, data, cached_at, pinned) VALUES (?, ?, 1700000000, 1)"
         val session = "INSERT INTO music_sessions VALUES (?, ?, ?, 0, 0, 'off', NULL, NULL, 0, 1700000000)"
         val track = """{"id":"t","title":"${"é😀".repeat(700)}"}"""
+        val largeTrack = """{"id":"t2","title":"${"x".repeat(3 * 1024 * 1024)}"}"""
         openEarlierReleaseSqlite(file.path).use { db ->
             createEarlierReleaseSchema(db)
             db.execute(pinned, listOf("jf-machine/user-1:/Users/user-1/Items/ep-7", """{"Id":"ep-7"}"""))
             db.execute(session, listOf("local-aaa", List(800) { track }.joinToString(",", "[", "]"), List(800) { it }.joinToString(",", "[", "]")))
-            db.execute(session, listOf("local-bbb", "[$track]", "[0]"))
+            db.execute(session, listOf("local-bbb", "[$track,$largeTrack]", "[0,1]"))
         }
 
         assertEquals(EarlierReleaseOutcome.IMPORTED, EarlierReleaseImport(data, MemorySecretStore()).run(install()))
         MusicSessionStore.splitWholeQueues(data.musicSessions)
 
         assertEquals(List(800) { track }, data.musicSessions.load("local-aaa") { it }?.second)
-        assertEquals(listOf(track), data.musicSessions.load("local-bbb") { it }?.second)
+        assertEquals(listOf(track, largeTrack), data.musicSessions.load("local-bbb") { it }?.second)
         assertEquals(1, data.db.read { apiCacheQueries.selectByPrefix("").executeAsList() }.size)
     }
 

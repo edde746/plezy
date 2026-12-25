@@ -5,6 +5,8 @@ import com.edde746.plezy.backend.TranscodeQualityPreset
 import com.edde746.plezy.data.db.PlezyDatabase
 import com.edde746.plezy.data.downloads.SyncRuleFilter
 import com.edde746.plezy.data.downloads.SyncRuleTarget
+import com.edde746.plezy.data.music.MusicSession
+import com.edde746.plezy.music.MusicSessionStore
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.nio.file.Path
@@ -75,6 +77,33 @@ class ReleasedSchemaMigrationTest {
         assertEquals(2000L, rule.lastExecutedAt)
         assertEquals(true, rule.downloadLinksInitialized)
         assertNull(rule.versionSignature)
+    }
+
+    @Test
+    fun aQueueAnEarlierVersionSavedWholeComesBackAfterTheMigration() {
+        for (from in 1L..2L) {
+            val file = released(1)
+            val tracks = List(700) { """{"id":"t$it","title":"${"é".repeat(2_000)}"}""" }
+            JdbcSqliteDriver("jdbc:sqlite:$file", Properties()).use { driver ->
+                if (from > 1) {
+                    PlezyDatabase.Schema.migrate(driver, 1, from)
+                    driver.execute(null, "PRAGMA user_version = $from", 0)
+                }
+                driver.execute(null, "INSERT INTO music_sessions VALUES ('p1', ?, '[0]', 5, 1, 'all', 'Album', 'album', 42, 7)", 1) {
+                    bindString(0, tracks.joinToString(",", "[", "]"))
+                }
+            }
+
+            LocalData(DatabaseFactory(file)).use { data ->
+                runBlocking {
+                    data.open()
+                    MusicSessionStore.splitWholeQueues(data.musicSessions)
+                    val (session, queue) = assertNotNull(data.musicSessions.load("p1") { it }, "from version $from")
+                    assertEquals(MusicSession("p1", "[0]", 5, true, "all", "Album", "album", 42, 7), session)
+                    assertEquals(tracks, queue)
+                }
+            }
+        }
     }
 
     /** A copy of the released schema [version] at the version its release opens it at (the snapshot holds the schema only). */

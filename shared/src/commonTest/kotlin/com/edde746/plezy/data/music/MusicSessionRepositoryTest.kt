@@ -45,7 +45,14 @@ class MusicSessionRepositoryTest {
         assertEquals(session("p2") to listOf("2"), load("p2"))
         sessions.clearAll()
         assertNull(load("p2"))
-        assertEquals(0, data.db.read { musicSessionQueries.selectTracks("p2").executeAsList() }.size)
+        assertEquals(0, data.db.read { musicSessionQueries.selectTracks(1, "p2").executeAsList() }.size)
+    }
+
+    @Test
+    fun aTrackOfAnySizeComesBackWhole() = runTest {
+        val large = "é😀x".repeat(400_000)
+        save(session("p1"), "1", large, "3")
+        assertEquals(listOf("1", large, "3"), load("p1")?.second)
     }
 
     @Test

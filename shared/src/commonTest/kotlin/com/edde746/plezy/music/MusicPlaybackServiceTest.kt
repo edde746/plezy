@@ -1630,6 +1630,28 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun switchingBackToAProfileBringsBackEverythingItsQueueWasStillWriting() = musicTest {
+        val data = restoreData()
+        val h = MusicHarness(this, data = data, sessionStore = store(data))
+        h.playTracks(listOf(t1, t2))
+        h.pump()
+        // Ten writes wait for the database as the profile goes.
+        val added = List(10) { track("a$it") }
+        added.forEach { h.service.addToEnd(listOf(it)) }
+
+        h.service.switchProfile(null)
+        h.service.switchProfile(store(data))
+        h.pump()
+        val whole = listOf("t1", "t2") + added.ids()
+        assertEquals(whole, h.state.queue.ids())
+
+        // The next change is written against what the database has.
+        h.service.addToEnd(listOf(t3))
+        h.pump()
+        assertEquals(whole + "t3", store(data).load()?.queue?.items?.ids())
+    }
+
+    @Test
     fun `a profile switch after a downloads only queue plays the other profiles saved queue online`() = musicTest {
         val data = restoreData()
         val other = MusicSessionStore(data.musicSessions, "profile-2")
