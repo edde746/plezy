@@ -172,6 +172,36 @@ class SeerrRequestStoreTest {
     }
 
     @Test
+    fun aSeasonTakenMeanwhileSaysSoAndShowsTheTitleAsItIsNow() = runTest {
+        var seasons = "[]"
+        val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.SHOW, 1396) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/tv/1396" -> json(
+                    """{"id":1396,"name":"Breaking Bad","seasons":[
+                    {"seasonNumber":1,"episodeCount":7,"name":"Season 1"},{"seasonNumber":2,"episodeCount":13,"name":"Season 2"}],
+                    "mediaInfo":{"status":4,"status4k":1,"seasons":$seasons,"requests":[]}}""",
+                )
+                "/api/v1/request" -> json("""{"message":"No seasons available to request"}""", 202)
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        sheet.ready()
+        sheet.store.setSeasonSelected(2, true)
+        seasons = """[{"seasonNumber":2,"status":3,"status4k":1}]"""
+
+        sheet.store.submit()
+
+        val form = sheet.until { state -> (state.body as? SeerrRequestBody.Form)?.error != null }.form
+        assertEquals(T.seerr.nothingToRequest, form.error)
+        assertFalse(form.seasons!!.rows[1].checked)
+        assertFalse(form.seasons.rows[1].enabled)
+        assertTrue(form.seasons.rows[0].enabled)
+        assertEquals(0, sheet.submitted)
+        sheet.store.release()
+    }
+
+    @Test
     fun aMovieThatIsAlreadyAvailableOffersNothingToRequest() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.MOVIE, 603) { request ->
             when (request.path) {

@@ -172,8 +172,12 @@ class SeerrClient(
 
     // ---- Requests ----
 
+    /** @throws SeerrException.NothingToRequest when every season asked for is taken by now. */
     suspend fun createRequest(payload: SeerrRequestPayload): SeerrRequest = confined {
-        SeerrRequest.fromJson(requireObject(request(HttpMethod.Post, "/request", body = payload.toJson()), "/request"))
+        val answer = requireObject(request(HttpMethod.Post, "/request", body = payload.toJson()), "/request")
+        // A 202, with a message in place of the request.
+        if (answer["id"] == null) throw SeerrException.NothingToRequest("Seerr made no request", T.seerr.nothingToRequest)
+        SeerrRequest.fromJson(answer)
     }
 
     // ---- Radarr and Sonarr options (the request sheet's advanced choices) ----

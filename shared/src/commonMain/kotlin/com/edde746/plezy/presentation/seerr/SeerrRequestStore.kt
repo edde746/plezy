@@ -207,6 +207,12 @@ class SeerrRequestStore internal constructor(
                 return@launch
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SeerrException.NothingToRequest) {
+                // Requested meanwhile, by someone else or elsewhere: show the title as it is now.
+                submitting = false
+                errorText = e.display
+                load()
+                return@launch
             } catch (e: SeerrException.Api) {
                 e.message
             } catch (e: SeerrException.Permission) {
@@ -257,7 +263,8 @@ class SeerrRequestStore internal constructor(
                 val current = authority == authorityGeneration && serverList == serverListGeneration
                 allServers = if (current && advancedAllowed) servers else emptyList()
                 loading = false
-                is4k = permits(is4k = true) && !(permits(is4k = false) && (hasOpen(is4k = false) || !hasOpen(is4k = true)))
+                if (!permits(is4k) || !hasOpen(is4k)) is4k = permits(is4k = true) && (!permits(is4k = false) || hasOpen(is4k = true))
+                selectedSeasons.removeAll { seasonBlocked(it) }
                 selectDefaultServer()
                 if (advancedAllowed && !current) loadServers()
             } catch (e: CancellationException) {
