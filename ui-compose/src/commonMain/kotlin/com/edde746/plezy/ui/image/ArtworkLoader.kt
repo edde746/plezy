@@ -120,8 +120,9 @@ private val reducedDecoding by lazy {
 /**
  * Coil's disk cache in [directory], which is created readable by its owner alone, once this process holds
  * `<directory>.lock` beside it: the entries [ArtworkCache.evictions] names go first ([sweepArtworkCache]). Null while
- * another loader holds it, in this process or another (a second Plezy running at once): that loader keeps its artwork
- * in memory only. The hold ends when the disk cache shuts down.
+ * another loader holds it, in this process or another (a second Plezy running at once), and where the folder can't be
+ * used (one another user owns, a disk without locks): that loader keeps its artwork in memory only. The hold ends when
+ * the disk cache shuts down.
  */
 internal fun openArtworkDiskCache(directory: File): DiskCache? {
     directory.mkdirs()
@@ -131,11 +132,20 @@ internal fun openArtworkDiskCache(directory: File): DiskCache? {
     directory.setReadable(true, true)
     directory.setWritable(true, true)
     directory.setExecutable(true, true)
-    val channel = RandomAccessFile(File(directory.parentFile, "${directory.name}.lock"), "rw").channel
+    val channel = try {
+        RandomAccessFile(File(directory.parentFile, "${directory.name}.lock"), "rw").channel
+    } catch (e: IOException) {
+        Log.w(TAG, e) { "the artwork disk cache can't be opened: artwork stays in memory" }
+        return null
+    }
     val lock = try {
         channel.tryLock()
     } catch (e: OverlappingFileLockException) {
         null
+    } catch (e: IOException) {
+        channel.close()
+        Log.w(TAG, e) { "the artwork disk cache can't be locked: artwork stays in memory" }
+        return null
     }
     if (lock == null) {
         channel.close()
@@ -269,15 +279,19 @@ internal class CountedMemoryCache(private val delegate: MemoryCache, private val
 /**
  * Deletes [ArtworkCache.evictions] from Coil's disk cache in [directory], which must not be open: an entry is
  * `<hash>.0` (its response's metadata) and `<hash>.1` (the image), the image's last-modified time when it was written.
- * Coil drops an entry from its journal once it finds the entry's files gone.
+ * Coil drops an entry from its journal once it finds the entry's files gone. A file that can't be deleted stays.
  */
 internal fun sweepArtworkCache(fileSystem: FileSystem, directory: Path, nowMillis: Long) {
     val images = fileSystem.listOrNull(directory)?.filter { it.name.endsWith(".1") } ?: return
     val written = images.map { fileSystem.metadataOrNull(it)?.lastModifiedAtMillis ?: 0L }
     for (index in ArtworkCache.evictions(written, nowMillis)) {
         val image = images[index]
-        fileSystem.delete(directory / (image.name.removeSuffix(".1") + ".0"))
-        fileSystem.delete(image)
+        try {
+            fileSystem.delete(directory / (image.name.removeSuffix(".1") + ".0"))
+            fileSystem.delete(image)
+        } catch (e: IOException) {
+            Log.w(TAG, e) { "an old image can't be deleted from the artwork disk cache" }
+        }
     }
 }
 
