@@ -5,6 +5,7 @@ import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.strings.InterfaceLocale
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -240,6 +241,39 @@ class DeepLinksTest {
         runCurrent()
         assertTrue(session.launched.isEmpty())
         assertFalse(links.selectsProfile)
+    }
+
+    @Test
+    fun `a pick left to a link is due again when its switch fails or is backed out of`() = runTest {
+        for (result in listOf(ProfileSwitchResult.CANCELLED, ProfileSwitchResult.FAILED, ProfileSwitchResult.SWITCHED)) {
+            val links = links()
+            val host = host("parents")
+            links.host = host
+            links.attach(Session("parents").session)
+            assertFalse(links.choosesProfile())
+
+            links.receive("plezy://open?profile=kids")
+            val chosen = async { links.choosesProfile() }
+            runCurrent()
+            assertFalse(chosen.isCompleted, "the switch still asks")
+
+            host.finishSwitch(result)
+            assertEquals(result == ProfileSwitchResult.SWITCHED, chosen.await(), "$result")
+        }
+    }
+
+    @Test
+    fun `a newer link naming no profile leaves the pick due`() = runTest {
+        val links = links()
+        links.host = host("parents")
+        links.attach(Session("parents").session)
+        links.receive("plezy://open?profile=kids")
+        val chosen = async { links.choosesProfile() }
+        runCurrent()
+
+        links.receive("plezy://play?server=s1&id=2")
+
+        assertFalse(chosen.await())
     }
 
     @Test

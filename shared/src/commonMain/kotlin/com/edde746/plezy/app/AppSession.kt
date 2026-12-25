@@ -2046,9 +2046,10 @@ class AppSession(
                     desktop = platform.formFactor == FormFactor.DESKTOP,
                     castReceiving = castReceiver.state.value.castingFrom != null,
                 )
-                // The picker covers the app; an open player stays paused under it until a profile is chosen.
-                if (prompt && !links.selectsProfile && profiles.requiresSelectionOnOpen()) {
-                    scope.launch { playbacks.holdForProfilePick { onboarding.pickProfileOnReturn() } }
+                // The picker covers the app; an open player stays paused under it until a profile is chosen. A link that
+                // chooses one stands in for it, unless its switch fails or the viewer backs out of its PIN.
+                if (prompt && profiles.requiresSelectionOnOpen()) {
+                    scope.launch { playbacks.holdForProfilePick { if (!links.choosesProfile()) onboarding.pickProfileOnReturn() } }
                 }
             }
         }
