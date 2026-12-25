@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -232,12 +233,14 @@ class PlezyActivity : ComponentActivity() {
     /**
      * A hardware media key reaches the window while the app is in front (a HID remote's, a keyboard's): a music
      * session's key handler takes it first ([com.edde746.plezy.media.AndroidMusicSystem.dispatch]), and what it consumes
-     * goes nowhere else (not the focused item, not the system's media-button fallback). This overrides Activity's
-     * public method; lint resolves it to androidx.core's ComponentActivity override, which is restricted to AndroidX.
+     * goes nowhere else (not the focused item, not the system's media-button fallback). A held key's repeat that waited
+     * behind slow frames goes nowhere at all ([isLateRepeat]). This overrides Activity's public method; lint resolves it
+     * to androidx.core's ComponentActivity override, which is restricted to AndroidX.
      */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        plezy.platform.musicSystem.dispatch(event) || super.dispatchKeyEvent(event)
+        isLateRepeat(event.action, event.repeatCount, event.eventTime, SystemClock.uptimeMillis()) ||
+            plezy.platform.musicSystem.dispatch(event) || super.dispatchKeyEvent(event)
 
     /**
      * A car covers the app for driving without stopping it (the system's blocking activity pauses it): there, a pause is
@@ -332,3 +335,14 @@ class PlezyActivity : ComponentActivity() {
         const val PENDING_LINK = "plezy.pendingLink"
     }
 }
+
+/**
+ * A held key's repeat (a key down after the first) that reaches the window more than [LATE_REPEAT_MS] after the system
+ * made it ([eventTime] and [now] in uptime milliseconds): repeats queue up behind frames slower than their 50 ms pace (a
+ * large grid scrolling), and handled late they keep moving focus after the key is let go. Dropped, the screen moves as
+ * fast as it can and stops at the release. The press and the release always pass.
+ */
+internal fun isLateRepeat(action: Int, repeatCount: Int, eventTime: Long, now: Long): Boolean =
+    action == KeyEvent.ACTION_DOWN && repeatCount > 0 && now - eventTime > LATE_REPEAT_MS
+
+internal const val LATE_REPEAT_MS = 150L
