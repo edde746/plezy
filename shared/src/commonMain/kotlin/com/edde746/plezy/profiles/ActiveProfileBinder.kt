@@ -13,6 +13,7 @@ import com.edde746.plezy.plex.tv.PlexHomeSwitchResult
 import com.edde746.plezy.plex.tv.PlexHomeSwitchStatus
 import com.edde746.plezy.plex.tv.switchPlexHomeUserWithPin
 import com.edde746.plezy.servers.childScope
+import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.servers.MultiServerStore
@@ -24,12 +25,16 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * How binding the active profile's servers stands. [binding] while a bind runs; [bound] once a bind has finished (false
@@ -79,6 +84,7 @@ class ActiveProfileBinder(
     private val servers: MultiServerStore,
     private val plexAuth: suspend () -> PlexAuthService,
     private val shouldDeferInitialBind: suspend (Profile) -> Boolean,
+    private val connectivityChanges: Flow<Connectivity>,
     scope: CoroutineScope,
     private val clock: Clock,
 ) {
@@ -132,6 +138,23 @@ class ActiveProfileBinder(
         markBindingStarted()
         provider.onActiveChanged = ::onActiveChanged
         work.launch { rebind() }
+        work.launch {
+            connectivityChanges.collectLatest {
+                delay(NETWORK_SETTLES)
+                if (it.hasNetwork) work.launch { rebindUnregistered() }
+            }
+        }
+    }
+
+    /**
+     * Binds the active profile again when its last bind failed offline before registering every server (a Plex token
+     * plex.tv couldn't be asked for): the manager reconnects only registered ones.
+     */
+    private suspend fun rebindUnregistered() {
+        val bind = state.value
+        if (bind.binding || !bind.connectivityOnlyFailure) return
+        val registered = manager.registeredServerIds.toSet()
+        if (servers.state.value.expectedServerIds.any { it !in registered }) rebindActive()
     }
 
     /** The outcome of the bind running now, or of the last one. */
@@ -329,9 +352,8 @@ class ActiveProfileBinder(
                 lastBoundProfileId = attemptedProfileId
                 lastFailedProfileId = null
             } else {
-                // A pass that stopped before its sweep may have connected servers of its own: none are the last bound
-                // profile's alone any more.
-                if (lastBoundProfileId == attemptedProfileId || !swept) lastBoundProfileId = null
+                // The pass left its own servers, or none: going back to the profile bound before takes a bind.
+                lastBoundProfileId = null
                 lastFailedProfileId = attemptedProfileId
             }
             Log.i(TAG) { "Bind of $attemptedProfileId settled: success=$success" }
@@ -819,6 +841,9 @@ class ActiveProfileBinder(
 
     private companion object {
         const val TAG = "ProfileBinder"
+
+        /** From a network coming up until it is asked: it may still be finding its way. */
+        val NETWORK_SETTLES = 2.seconds
     }
 }
 

@@ -19,6 +19,7 @@ import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretDeletes
 import com.edde746.plezy.secrets.SecretStore
 import com.edde746.plezy.seerr.SeerrAccounts
+import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.FakeMediaBrowserClient
 import com.edde746.plezy.servers.FakePlexClient
 import com.edde746.plezy.servers.MediaBrowserClientEvents
@@ -179,11 +180,12 @@ internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
     val identity = ProfileIdentity(data)
     val plex = ProfilePlexConnector()
     val mediaBrowser = ProfileMediaBrowserConnector(connections)
+    val connectivity = MutableSharedFlow<Connectivity>()
     val manager = MultiServerManager(
         plexConnector = plex,
         mediaBrowserConnector = mediaBrowser,
         preferredEndpoints = MemoryPreferredEndpoints(),
-        connectivityChanges = MutableSharedFlow(),
+        connectivityChanges = connectivity,
         scope = test.backgroundScope,
         resumeProbeCooldown = MultiServerManager.RESUME_PROBE_COOLDOWN_MOBILE,
         timeSource = test.testTimeSource,
@@ -216,6 +218,7 @@ internal class ProfileHarness(val test: TestScope, store: SecretStore? = null) {
         servers,
         plexAuth = { PlexAuthService(http.client, "client-id", "1.0", "1", "Test") },
         jellyfinAuth = { dialect -> JellyfinAuthService(jellyfinHttp.client, JellyfinDeviceIdentity("Plezy Test", "Test", "1.0", "device-1"), dialect) },
+        connectivityChanges = connectivity,
         scope = test.backgroundScope,
         clock = clock,
     )

@@ -1,8 +1,12 @@
 package com.edde746.plezy.profiles
 
 import com.edde746.plezy.backend.HealthStatus
+import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.tv.jsonResponse
+import com.edde746.plezy.servers.Connectivity
+import com.edde746.plezy.servers.ConnectivityLink
+import com.edde746.plezy.servers.MediaBrowserServerClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -11,9 +15,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -254,6 +260,133 @@ class ProfileActivationTest {
 
         assertEquals("local-b", h.services.active.value?.id)
         assertEquals("local-b", h.identity.activeProfileId())
+    }
+
+    private val jfA = jellyfin("user-a")
+    private val jfB = jellyfin("user-b")
+
+    /** local-a, active and bound, and local-b, each its own user of one Jellyfin server, each owning a download. */
+    private suspend fun ProfileHarness.twoUsersOfOneServer() {
+        for ((id, jf) in listOf("local-a" to jfA, "local-b" to jfB)) {
+            store(jf)
+            data.profiles.upsert(local(id))
+            bindings.upsert(ProfileConnection(id, jf.id, jf.accessToken, jf.userId))
+            data.downloadLibrary.addDownloadOwner(id, "jf-machine:item-$id")
+        }
+        identity.setActiveProfileId("local-a")
+        assertTrue(startAndSettle())
+    }
+
+    /** The active profile is [id], bound, and its server answers as [jf]'s user. */
+    private fun ProfileHarness.assertRunsAs(id: String, jf: JellyfinConnection) {
+        assertEquals(id, services.active.value?.id)
+        assertTrue(services.areOf(id))
+        assertEquals(jf.id, assertIs<MediaBrowserServerClient>(manager.client(jf.serverId)).connection.id)
+    }
+
+    @Test
+    fun goingBackFromAProfileKeptOfflineBindsTheFirstOnesOwnUserAgain() = profileTest { h ->
+        h.twoUsersOfOneServer()
+        h.mediaBrowser.health += mapOf(jfA.id to HealthStatus.OFFLINE, jfB.id to HealthStatus.OFFLINE)
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+        h.mediaBrowser.health.clear()
+        h.manager.reconnectOfflineServers()
+        h.assertRunsAs("local-b", jfB)
+
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-a"), h.pinPrompt))
+
+        h.assertRunsAs("local-a", jfA)
+        assertTrue(h.manager.isServerOnline(jfA.serverId))
+    }
+
+    @Test
+    fun goingBackWhileStillOfflineReconnectsTheFirstOnesOwnUser() = profileTest { h ->
+        h.twoUsersOfOneServer()
+        h.mediaBrowser.health += mapOf(jfA.id to HealthStatus.OFFLINE, jfB.id to HealthStatus.OFFLINE)
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-a"), h.pinPrompt))
+        h.mediaBrowser.health.clear()
+        h.manager.reconnectOfflineServers()
+
+        h.assertRunsAs("local-a", jfA)
+        assertTrue(h.manager.isServerOnline(jfA.serverId))
+    }
+
+    @Test
+    fun aServerThatAnswersOnlyTheOtherUserIsNeverTheOtherUsers() = profileTest { h ->
+        h.twoUsersOfOneServer()
+        h.mediaBrowser.health[jfB.id] = HealthStatus.OFFLINE
+
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+        h.assertRunsAs("local-b", jfB)
+        assertFalse(h.manager.isServerOnline(jfB.serverId))
+
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-a"), h.pinPrompt))
+        h.assertRunsAs("local-a", jfA)
+        assertTrue(h.manager.isServerOnline(jfA.serverId))
+    }
+
+    @Test
+    fun anAppStartedOfflineComesOnlineAsItsOwnUser() = profileTest { h ->
+        h.mediaBrowser.health += mapOf(jfA.id to HealthStatus.OFFLINE, jfB.id to HealthStatus.OFFLINE)
+        h.store(jfA)
+        h.store(jfB)
+        h.data.profiles.upsert(local("local-a"))
+        h.bindings.upsert(ProfileConnection("local-a", jfA.id, jfA.accessToken, jfA.userId))
+        h.identity.setActiveProfileId("local-a")
+        assertFalse(h.startAndSettle())
+
+        h.mediaBrowser.health.clear()
+        h.manager.reconnectOfflineServers()
+
+        h.assertRunsAs("local-a", jfA)
+        assertTrue(h.manager.isServerOnline(jfA.serverId))
+    }
+
+    /** local-b, a Plex Home user without a kept token whose account has a stored server; plex.tv answers while [online]. */
+    private suspend fun ProfileHarness.plexUserWithoutToken(online: () -> Boolean) {
+        plexTv = { request ->
+            if (online()) plexTvAnswer(request, switchToken = "b-token", resourcesBody = resources(serverJson(accessToken = "b-token"))) else jsonResponse("{}", 503)
+        }
+        store(plexAccount())
+        data.profiles.upsert(local("local-b"))
+        bindings.upsert(ProfileConnection("local-b", "plex.account", null, homeUser().uuid))
+        data.downloadLibrary.addDownloadOwner("local-b", "srv-1:item-1")
+    }
+
+    @Test
+    fun aPlexProfileKeptOfflineBindsItsServersOnceTheNetworkIsBack() = profileTest { h ->
+        var online = false
+        h.plexUserWithoutToken { online }
+        h.data.profiles.upsert(local("local-a"))
+        h.identity.setActiveProfileId("local-a")
+        assertTrue(h.startAndSettle())
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+        assertEquals(emptyList(), h.manager.onlineServerIds)
+
+        online = true
+        h.connectivity.emit(Connectivity.of(ConnectivityLink.WIFI))
+        advanceTimeBy(5.seconds)
+
+        assertTrue(h.settled().succeeded)
+        assertEquals(listOf(ServerId("srv-1")), h.manager.onlineServerIds)
+        assertFalse(h.manager.isRegisteredForOtherProfile(ServerId("srv-1"), "local-b"))
+    }
+
+    @Test
+    fun aPlexProfileTheAppStartedWithOfflineBindsOnceTheNetworkIsBack() = profileTest { h ->
+        var online = false
+        h.plexUserWithoutToken { online }
+        h.identity.setActiveProfileId("local-b")
+        assertFalse(h.startAndSettle())
+
+        online = true
+        h.connectivity.emit(Connectivity.of(ConnectivityLink.WIFI))
+        advanceTimeBy(5.seconds)
+
+        assertTrue(h.settled().succeeded)
+        assertEquals(listOf(ServerId("srv-1")), h.manager.onlineServerIds)
     }
 
     @Test

@@ -16,6 +16,7 @@ import com.edde746.plezy.plex.tv.PlexHomeSwitchStatus
 import com.edde746.plezy.plex.tv.buildPlexAccountConnection
 import com.edde746.plezy.plex.tv.switchPlexHomeUserWithPin
 import com.edde746.plezy.servers.childScope
+import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.servers.MultiServerStore
 import com.edde746.plezy.servers.OwnServers
@@ -110,6 +111,7 @@ class ProfileServices(
     servers: MultiServerStore,
     val plexAuth: suspend () -> PlexAuthService,
     val jellyfinAuth: suspend (MediaBrowserDialect) -> JellyfinAuthService,
+    connectivityChanges: Flow<Connectivity>,
     scope: CoroutineScope,
     private val clock: Clock,
 ) : OwnServers {
@@ -131,6 +133,7 @@ class ProfileServices(
         servers,
         plexAuth,
         shouldDeferInitialBind = { !startupClaimed && requiresSelectionOnOpen() },
+        connectivityChanges = connectivityChanges,
         scope = scope,
         clock = clock,
     )
