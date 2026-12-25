@@ -72,7 +72,7 @@ extension View {
 
 /// An item's context menu (none without entries: an empty one would stand in front of the shared menu's), and the same
 /// entries for a game controller's X while the item has focus (`itemMenuOpener`), which no context menu opens from code:
-/// in an `entriesDialog` until a pick or a cancel. Apple TV's menus are the system's alone.
+/// in an `entriesDialog` until a pick or a cancel.
 private struct ItemMenuTrigger: ViewModifier {
     let entries: [ItemMenuEntry]
     let probe: String
@@ -83,14 +83,10 @@ private struct ItemMenuTrigger: ViewModifier {
         if entries.isEmpty {
             content
         } else {
-            #if os(tvOS)
-            content.contextMenu { ItemMenuEntries(entries: entries, probe: probe) }
-            #else
             content
                 .contextMenu { ItemMenuEntries(entries: entries, probe: probe) }
                 .entriesDialog(nil, isPresented: open, entries: entries.map { $0.wrapped { action in open = false; action() } }, probe: probe) { open = false }
                 .itemMenuOpener { open = true }
-            #endif
         }
     }
 }

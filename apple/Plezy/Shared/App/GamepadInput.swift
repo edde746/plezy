@@ -33,7 +33,7 @@ final class GamepadInput {
     /// The focused item's menu, which X opens: the latest focused value of the app's root (`gamepadInput`).
     weak var menu: ItemMenuOpener?
 
-    #if os(iOS)
+    #if !os(macOS)
     /// The menu of the focused cell of a collection that opens its items' menus itself (the library grid,
     /// `CardCollectionModel`), whose cards publish no focused value: kept while focus is on one of its cells.
     weak var cellMenu: ItemMenuOpener?
@@ -41,6 +41,14 @@ final class GamepadInput {
     private var focusedMenu: ItemMenuOpener? { menu ?? cellMenu }
     #else
     private var focusedMenu: ItemMenuOpener? { menu }
+    #endif
+
+    #if os(tvOS)
+    /// A controller's X is down on an item with a menu: the system makes a Play/Pause of the press too, which the menu
+    /// takes the place of.
+    var xOpensMenu: Bool {
+        focusedMenu != nil && GCController.controllers().contains { $0.extendedGamepad?.buttonX.isPressed == true }
+    }
     #endif
 
     #if os(iOS)
