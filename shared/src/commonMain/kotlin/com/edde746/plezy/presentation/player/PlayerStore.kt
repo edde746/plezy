@@ -828,12 +828,16 @@ class PlayerStore internal constructor(
     /**
      * The app went to the background where video pauses there ([PlayerLifecycle]): a video that plays pauses here
      * alone (a room this device is in stops waiting for it rather than pausing for everyone), and up next's countdown
-     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused. True when it
-     * played, or was about to.
+     * holds until [resumeAfterBackground]: nobody is there to answer it. A video still opening opens paused, and a scan
+     * ends where it reached. True when it played, scanned or was about to play.
      */
     internal fun pauseForBackground(): Boolean {
         if (released) return false
         update { backgrounded = true }
+        if (scan.active) {
+            endScan(play = false)
+            return true
+        }
         val plays = engineState.loaded && !engineState.eof && !paused.resolve(engineState.paused)
         if (!plays && !session.opensPlaying()) return false
         setPaused(true)
@@ -1270,9 +1274,9 @@ class PlayerStore internal constructor(
             return
         }
         if (info.live && command.seeks && (rewindWindow() == null || !command.seeksLive)) return
-        // Play/Pause during a scan plays on from where it reached (Pause holds it there), and during a scrub from the
-        // preview, as Apple TV's player does.
-        if (scan.active && !system && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play || command == PlayerCommand.Pause)) {
+        // Play/Pause during a scan plays on from where it reached (Pause, the system's too, holds it there), and during
+        // a scrub from the preview, as Apple TV's player does.
+        if (scan.active && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play || command == PlayerCommand.Pause)) {
             return endScan(play = command != PlayerCommand.Pause)
         }
         if (scrubber.active && !system && (command == PlayerCommand.TogglePause || command == PlayerCommand.Play)) {
