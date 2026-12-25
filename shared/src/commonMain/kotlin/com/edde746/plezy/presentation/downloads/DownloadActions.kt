@@ -40,6 +40,9 @@ import kotlinx.coroutines.withContext
 /** Whether [rule] mirrors a collection or playlist (its filter is edited) rather than a show or season (its count). */
 val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST
 
+/** What a show's or season's rule keeps: that many unwatched episodes, or for 0 all of them. */
+internal val SyncRule.keepLabel: String get() = if (episodeCount > 0) T.downloads.keepNUnwatched(episodeCount) else T.downloads.syncUnwatchedItems
+
 /**
  * Asks whether to delete [title]'s downloads; false when cancelled. With a rule of its own ([ruleKey]), which would
  * download them again, the question offers to remove it too, on unless turned off.

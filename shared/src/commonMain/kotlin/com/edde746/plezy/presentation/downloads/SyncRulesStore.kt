@@ -173,7 +173,7 @@ class SyncRulesStore(
             icon = syncRuleIcon(rule.target, meta),
             title = meta?.title ?: rule.ratingKey,
             subtitle = when {
-                !rule.isListRule -> T.downloads.keepNUnwatched(rule.episodeCount)
+                !rule.isListRule -> rule.keepLabel
                 rule.downloadFilter == SyncRuleFilter.ALL -> T.downloads.syncAllItems
                 else -> T.downloads.syncUnwatchedItems
             },

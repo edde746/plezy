@@ -57,7 +57,7 @@ fun downloadButtonSpec(controller: DownloadsController, item: MediaItem): Downlo
     fun syncRuleSpec(complete: Boolean): DownloadButtonSpec {
         val rule = controller.getSyncRule(ruleKey)
         val enabled = rule?.enabled ?: true
-        val keep = rule?.let { T.downloads.keepNUnwatched(it.episodeCount) } ?: T.downloads.keepSynced
+        val keep = rule?.keepLabel ?: T.downloads.keepSynced
         val tooltip = when {
             complete -> keep
             currentFile != null -> T.downloads.syncingFile(file = currentFile, status = keep)
