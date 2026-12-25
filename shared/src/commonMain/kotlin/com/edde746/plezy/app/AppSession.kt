@@ -1407,6 +1407,8 @@ class AppSession(
         scope.launch {
             graph.foreground.drop(1).filter { it }.collect { mutableDiscover.value.onAppResumed(platform.formFactor != FormFactor.DESKTOP) }
         }
+        // The servers took what was watched offline: Home read them as they came back, before that.
+        scope.launch { servers.offlineWatchSync.replayed.collect { mutableDiscover.value.onWatchStateReplayed() } }
         // The player closed while the app is away (a TV leaving a video past its credits): Continue Watching refreshes
         // (once the playback's last reports are in), so the TV's home screen moves on before the app is back.
         scope.launch {

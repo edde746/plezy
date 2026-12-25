@@ -22,6 +22,7 @@ import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.servers.OfflineWatchActionType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -56,6 +57,7 @@ class AppVideoReportsTest {
                     FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
                 }
                 request.path.startsWith("/Sessions/Playing") -> FakeResponse(204, "")
+                request.path == "/UserPlayedItems/movie-1" -> FakeResponse(200, """{"Played":true,"PlaybackPositionTicks":0}""")
                 else -> FakeResponse(404)
             }
         },
@@ -102,6 +104,17 @@ class AppVideoReportsTest {
         val stopped = server.requests.single { it.path == "/Sessions/Playing/Stopped" }
         assertTrue("\"PositionTicks\":6000000000" in stopped.body, "reported at its end: ${stopped.body}")
         assertTrue(resumeReads() > before, "continue watching refreshed: ${server.requests.map { it.path }}")
+        app.close()
+    }
+
+    @Test
+    fun `continue watching is read again once the server took what was watched offline`() = runTest {
+        val app = appWithJellyfin(queuedWatched = "movie-1")
+        runCurrent()
+        val paths = server.requests.map { it.path }
+        val replayed = paths.indexOf("/UserPlayedItems/movie-1")
+        assertTrue(replayed >= 0, "$paths")
+        assertTrue(paths.drop(replayed).any { it == "/UserItems/Resume" }, "$paths")
         app.close()
     }
 
@@ -153,8 +166,11 @@ class AppVideoReportsTest {
     private val tv = FakeAppPlatform(formFactor = FormFactor.TV)
 
     /** The app on [platform] with [server]'s Jellyfin connection bound to the active profile, its libraries loaded. */
-    private suspend fun TestScope.appWithJellyfin(platform: FakeAppPlatform = this@AppVideoReportsTest.platform): AppSession {
+    private suspend fun TestScope.appWithJellyfin(platform: FakeAppPlatform = this@AppVideoReportsTest.platform, queuedWatched: String? = null): AppSession {
         val data = testData()
+        if (queuedWatched != null) {
+            data.offlineWatch.insertMark("profile-1", ServerId("machine-1"), "machine-1/user-1", queuedWatched, OfflineWatchActionType.WATCHED)
+        }
         val secrets = MemorySecretStore()
         val connection = server.connection()
         ConnectionStore(data, secrets).upsert(StoredConnection(connection.id, connection.kind, connection.toConfigJson(), connection.createdAt))

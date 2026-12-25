@@ -979,6 +979,31 @@ class DiscoverStoreTest {
         assertEquals(listOf("d", "a", "b", "c"), f.onDeckIds)
     }
 
+    /** A server back online is read at once, before it took what was watched offline. */
+    @Test
+    fun continueWatchingFollowsTheReplayedWatchStateAfterAReadUnderWay() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("a").copy(lastViewedAt = 300), item("c").copy(lastViewedAt = 100)) }
+        f.server.hubs = { listOf(hub("hub-1")) }
+        f.store.load().await()
+
+        val back = f.add("server_2")
+        back.onDeck = { listOf(item("ep-1", "server_2").copy(lastViewedAt = 200)) }
+        back.hubGate = CompletableDeferred()
+        backgroundScope.launch { f.store.syncToOnlineServers(setOf(ServerId("server_1"), ServerId("server_2"))) }
+        runCurrent()
+        val reads = back.onDeckCalls
+
+        back.onDeck = { listOf(item("ep-2", "server_2").copy(lastViewedAt = 400)) }
+        f.store.onWatchStateReplayed()
+        runCurrent()
+        assertEquals(reads, back.onDeckCalls)
+
+        back.hubGate!!.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("ep-2", "a", "c"), f.onDeckIds)
+    }
+
     /** Returning to the app shows Home anew: Continue Watching takes the servers' order. */
     @Test
     fun returningToTheAppOrdersContinueWatchingAnew() = runTest {
