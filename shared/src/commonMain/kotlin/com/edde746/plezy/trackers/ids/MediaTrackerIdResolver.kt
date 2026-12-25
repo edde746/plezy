@@ -159,7 +159,8 @@ internal class MediaTrackerIdResolver(
 
     private suspend fun build(ids: ExternalIds, season: Int?, episode: Int?, isMovie: Boolean): Resolution? {
         if (!ids.hasAny) return null
-        if (!needsAnimeIds()) return withoutAnimeIds(ids)
+        // An AniDB-only item has no other name a tracker takes: Simkl's own entry is in the mapping too.
+        if (!needsAnimeIds() && ids.hasCatalogIds) return withoutAnimeIds(ids)
         val anidb = usableAnidb(ids, if (isMovie) null else season)
         val rows = fribb.lookup(isMovie, anidb, ids.tvdb, ids.tmdb, ids.imdb)
         val match = if (isMovie || season == null || episode == null) null else episodeMatch(ids, season, episode)

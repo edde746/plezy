@@ -396,12 +396,11 @@ class MediaTrackerIdResolverTest {
     }
 
     @Test
-    fun trackersThatNeverMapAnimeGetNothingFromAnAnidbOnlyItem() = runTest {
+    fun anAnidbOnlyItemIsMappedForSimklThoughNoAnimeTrackerAsks() = runTest {
         val fribb = FakeFribb(listOf(hamaRow))
         val r = resolver(fribb.rows, FakeProgress(null), fribb, showIds = ExternalIds(anidb = 11905), needsAnimeIds = { false })
 
-        assertNull(r.resolveForEpisode(episode(season = 1, number = 4)), "Trakt and Simkl can't address an AniDB id")
-        assertEquals(0, fribb.lookups)
+        assertEquals(40, r.resolveForEpisode(episode(season = 1, number = 4))?.anime?.simkl, "Simkl names it by its own entry")
     }
 
     @Test
