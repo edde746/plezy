@@ -51,7 +51,13 @@ data class ObservedRow(val item: MediaItem, val clientScope: String?)
  * An acknowledged patch yields once an authoritative read that started after it returns the item
  * ([observationWatermark], [recordObservations]); a patch still owed to the server never does.
  */
-class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, private val clock: Clock = Clock.System) {
+class WatchStateStore(
+    notifier: WatchStateNotifier,
+    scope: CoroutineScope,
+    private val clock: Clock = Clock.System,
+    /** Marks shown before their server answers, which it may refuse, land here too. */
+    followsPending: Boolean = true,
+) {
     private val state = MutableStateFlow(State())
 
     /**
@@ -65,7 +71,7 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.events.collect(::onEvent) }
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.pending.collect(::onEvent) }
+        if (followsPending) scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.pending.collect(::onEvent) }
         scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.promotions.collect { onPromotion(it.patchId) } }
         scope.launch(start = CoroutineStart.UNDISPATCHED) { notifier.reverts.collect(::onRevert) }
     }

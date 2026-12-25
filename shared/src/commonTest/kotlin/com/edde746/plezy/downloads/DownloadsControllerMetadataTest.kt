@@ -15,10 +15,12 @@ import com.edde746.plezy.servers.PlexTransferScopeId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.AfterTest
+import com.edde746.plezy.servers.WatchStateNotifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -433,6 +435,43 @@ class DownloadsControllerMetadataTest {
 
         assertEquals(true, h.controller.lookupOfflineMetadata(srv, "123")?.isWatched)
         assertEquals(plexScope("test-profile"), h.watchScopes[srv], "the app's overlay resolves the marks to come by it")
+    }
+
+    @Test
+    fun aMarkItsServerMayStillRefuseStaysOutOfTheOfflineItem() = runTest {
+        val dms = dms()
+        val marks = WatchStateNotifier()
+        val store = DownloadMetadataStore(dms.manager(), dms.data.offlineWatch, { dms.caches[it] }, marks, backgroundScope, null, onChanged = {}, onScopes = {})
+        val film = testMediaItem("1", MediaKind.MOVIE, "srv").copy(viewOffsetMs = 60_000)
+
+        marks.notifyPendingWatched(film, true, null)
+        runCurrent()
+        assertEquals(film, store.applyWatchState(film))
+
+        marks.notifyWatched(film, true)
+        runCurrent()
+        assertEquals(true, store.applyWatchState(film).isWatched, "a mark queued for the server is the download's")
+    }
+
+    @Test
+    fun aProfileSwitchDuringTheOverlaysReadsKeepsTheOldProfilesScopesOutOfTheApps() = runTest {
+        val dms = dms()
+        var switch: () -> Unit = {}
+        val scopes = mutableMapOf<ServerId, String?>()
+        val store = DownloadMetadataStore(
+            dms.manager(clientResolver = { _, _ -> switch(); FakeMediaBackend("srv") }),
+            dms.data.offlineWatch, { dms.caches[it] }, WatchStateNotifier(), backgroundScope, "profile-a", onChanged = {}, onScopes = { scopes += it },
+        )
+        val item = testMediaItem("1", MediaKind.MOVIE, "srv")
+        store.items[item.globalKey] = item
+        store.hydrateOfflineWatchOverlay()
+        assertEquals(plexScope("profile-a"), scopes[srv])
+
+        scopes.clear()
+        switch = { store.setActiveProfileId("profile-b") }
+        store.hydrateOfflineWatchOverlay()
+
+        assertEquals(emptyMap(), scopes)
     }
 
     @Test
