@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -142,7 +143,10 @@ fun ExploreContent(state: ExploreUiState, intents: ExploreIntents, actions: Cata
     val shelfItems = remember(rows) { rows.flatMap { it.hub.items } }
     val open = { items: List<MediaItem>, id: String -> items.catalogItemOf(id)?.let(actions.open) }
     val openMenu = { items: List<MediaItem>, id: String -> items.catalogItemOf(id)?.let { menu.open(it, id) } }
-    val list = rememberLazyListState()
+    // Each source's shelves start at the top, and a search's results leave the shelves where they were.
+    val shelves = key(state.sources.firstOrNull { it.selected }?.id) { rememberLazyListState() }
+    val results = rememberLazyListState()
+    val list = if (state.search != null) results else shelves
     val first = hubs.firstOrNull()?.let { hub -> hub.items.firstOrNull()?.let { cardKey(hub, it.id) } }
     CatalogMenuHost(
         menu,
