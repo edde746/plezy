@@ -629,6 +629,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             #if !os(tvOS)
             if let hwdec = lifecycle.state.hwdec, hwdec != "no" {
                 let answer = UncheckedBox(onResult)
+                let directory = userConfig.get(name: "screenshot-directory") ?? Self.screenshotDirectory
                 return DispatchQueue.main.async { [surface] in
                     let image = MainActor.assumeIsolated { UncheckedBox(Self.capture(surface.renderLayer)) }
                     DispatchQueue.global(qos: .userInitiated).async {
@@ -636,8 +637,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                             log.error("screenshot: no frame on the display layer")
                             return answer.value(false)
                         }
-                        let saved = FrameCapture.write(frame, to: Self.screenshotDirectory)
-                        if !saved { log.error("screenshot: couldn't write it to \(Self.screenshotDirectory)") }
+                        let saved = FrameCapture.write(frame, to: directory)
+                        if !saved { log.error("screenshot: couldn't write it to \(directory)") }
                         answer.value(KotlinBoolean(value: saved))
                     }
                 }
@@ -658,9 +659,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     #endif
 
     #if !os(tvOS)
-    /// Where screenshots go: the user's Pictures on the Mac, as on the desktops; on iPhone and iPad the app's Documents,
-    /// which the Files app shows (`UIFileSharingEnabled`). Debug builds started with `-screenshotDirectory <path>` (the
-    /// UI tests on a Mac someone works at) write there instead.
+    /// Where screenshots go unless the user's mpv.conf says (`screenshot-directory`): the user's Pictures on the Mac, as
+    /// on the desktops; on iPhone and iPad the app's Documents, which the Files app shows (`UIFileSharingEnabled`).
+    /// Debug builds started with `-screenshotDirectory <path>` (the UI tests on a Mac someone works at) write there
+    /// instead.
     private static let screenshotDirectory: String = {
         #if DEBUG
         if let path = UserDefaults.standard.string(forKey: "screenshotDirectory") { return path }
