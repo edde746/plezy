@@ -287,10 +287,10 @@ class CastReceiver internal constructor(
         loadJob?.cancel()
         loadJob = scope.launch {
             loading = true
-            // The access the cast before was handed over with goes now: this one replaces it.
-            handedOver = null
             try {
                 val server = access.connect(message.access)
+                // The access the cast before was handed over with goes now: this one replaces it.
+                handedOver = null
                 playback.load(message.item, server, link.peer.name)
                 handedOver = server
             } catch (e: CastLoadException) {

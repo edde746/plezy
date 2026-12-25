@@ -407,7 +407,9 @@ class CastSender internal constructor(
                             CastFailure.SERVER_UNREACHABLE -> CastNoticeKind.SERVER_UNREACHABLE
                             CastFailure.PLAYBACK_FAILED -> CastNoticeKind.PLAYBACK_FAILED
                         }
-                        return@collect drop(notice(kind, device.name))
+                        // Another cast still plays there: the target stays with it.
+                        if (remote == null) return@collect drop(notice(kind, device.name))
+                        notice = notice(kind, device.name)
                     }
                     else -> Unit
                 }
