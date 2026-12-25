@@ -99,9 +99,15 @@ class JellyfinEndpointDiscovery(
 
     private class Probed(val serverInfo: JellyfinServerInfo, val effectiveBaseUrl: String)
 
-    /** The server at [baseUrl], without authenticating. Every failure, a Jellyfin below 10.9 included, is a [MediaServerUrlException]. */
-    suspend fun probe(baseUrl: String, timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE): JellyfinServerInfo =
-        probeServer(baseUrl, MediaServerTimeouts.CONNECT, timeout).serverInfo.also(::requireSupportedVersion)
+    /**
+     * The server at [baseUrl], without authenticating; [connectTimeout] bounds reaching it, [timeout] the whole probe.
+     * Every failure, a Jellyfin below 10.9 included, is a [MediaServerUrlException].
+     */
+    suspend fun probe(
+        baseUrl: String,
+        timeout: Duration = MediaServerTimeouts.JELLYFIN_PROBE,
+        connectTimeout: Duration = MediaServerTimeouts.CONNECT,
+    ): JellyfinServerInfo = probeServer(baseUrl, connectTimeout, timeout).serverInfo.also(::requireSupportedVersion)
 
     /** Jellyfin before 10.9 lacks the `/UserItems`, `/UserPlayedItems`, `/UserFavoriteItems` and `/UserViews` routes. */
     private fun requireSupportedVersion(info: JellyfinServerInfo) {

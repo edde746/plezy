@@ -3,6 +3,7 @@ package com.edde746.plezy.jellyfin
 import com.edde746.plezy.backend.ApiCacheStore
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.net.FailoverHttpClient
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogRedaction
@@ -100,7 +101,10 @@ class JellyfinCore(
         onEndpointSwitch = { url, persist -> switchEndpoint(url, persist) },
         onAllEndpointsExhausted = onAllEndpointsExhausted,
         onRequestRefused = onRequestRefused,
-        validateCandidate = { url -> JellyfinEndpointDiscovery(http, connection.dialect).probe(url).machineId == connection.serverMachineId },
+        validateCandidate = { url ->
+            JellyfinEndpointDiscovery(http, connection.dialect).probe(url, connectTimeout = MediaServerTimeouts.CONNECTION_RACE).machineId ==
+                connection.serverMachineId
+        },
     )
 
     /**
