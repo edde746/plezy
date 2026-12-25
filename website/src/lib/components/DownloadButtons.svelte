@@ -89,7 +89,7 @@
       </div>
     </div>
   </div>
-  <p>One-time purchase on the App Store and Google Play. Free on <a href="https://github.com/edde746/plezy/releases/latest" target="_blank" rel="noopener noreferrer">GitHub</a>.</p>
+  <p>One-time purchase on the App Store, Google Play, and Microsoft Store. Free on <a href="https://github.com/edde746/plezy/releases/latest" target="_blank" rel="noopener noreferrer">GitHub</a>, also as a <a href={releaseAsset('plezy-windows-installer.exe')}>Windows installer</a>.</p>
 </section>
 
 <style>
