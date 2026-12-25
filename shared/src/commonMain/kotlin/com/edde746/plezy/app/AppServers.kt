@@ -350,9 +350,10 @@ class AppServers internal constructor(
         scope.launch {
             // The first hydrated profile is the one the session starts with; each later one is a switch.
             profiles.hydrated.first { it }
-            hiddenLibraries.refresh()
-            profiles.activeId.drop(1).collect {
-                libraries.clear()
+            var first = true
+            profiles.activeId.collect {
+                if (!first) libraries.clear()
+                first = false
                 hiddenLibraries.refresh()
             }
         }
