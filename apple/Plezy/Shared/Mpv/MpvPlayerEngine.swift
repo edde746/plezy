@@ -151,13 +151,17 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// The audio options, the AudioPassthrough setting and the speed, applied in an order that never hands a bitstream
     /// to the filter, a fold or another speed (on `queue`). Passthrough names `passthroughCodecs` and leaves
     /// `audio-exclusive` alone: on the Mac it would open every CoreAudio output, PCM included, in hog mode, and on iOS
-    /// and tvOS it is on from the start (`options`). mpv answers the writes later (`completeIfRejected` logs a
-    /// refusal), so none is rolled back here.
+    /// and tvOS it is on from the start (`options`). The user's mpv.conf keeps the options it sets; the speed is the
+    /// player's own. mpv answers the writes later (`completeIfRejected` logs a refusal), so none is rolled back here.
     private lazy var audio = AudioStateReconciler(
         normalizationFilter: AudioOptionsKt.LOUDNESS_NORMALIZATION_FILTER,
-        codecs: { MpvAppleOutput.passthroughCodecs.joined(separator: ",") },
+        // None where mpv.conf lists its own, which stay: the app's passthrough is then never in effect.
+        codecs: { [unowned self] in
+            userConfig.appWrites(name: "audio-spdif") ? MpvAppleOutput.passthroughCodecs.joined(separator: ",") : ""
+        },
         warn: { [log] message, _ in log.error("mpv \(message)") },
         writer: AudioPropertyWriter { [unowned self] name, value in
+            guard name == "speed" || userConfig.appWrites(name: name) else { return }
             setProperty(name, value)
             if name == "audio-spdif" { log.notice("audio-spdif = \(value.isEmpty ? "(none)" : value)") }
         }
