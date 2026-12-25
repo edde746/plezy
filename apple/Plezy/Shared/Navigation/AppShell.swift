@@ -75,6 +75,8 @@ struct AppShell: View {
     @State private var coverShown = false
     /// The player's cover waiting for a sheet over the shell to go (`showCover`).
     @State private var coverWait: Task<Void, Never>?
+    /// The window this shell is in, once it is in one.
+    @State private var scene: UIWindowScene?
     #endif
     #if os(iOS)
     /// The tabs show as iPad's sidebar (not as a tab bar).
@@ -282,13 +284,14 @@ struct AppShell: View {
                 // safe area (the iPhone Duo's screens) and push the controls off the screen's centre.
                 .verticalBarDisabled()
             }
+            .background { SceneReader(scene: $scene).accessibilityHidden(true) }
             .onChange(of: playerShown, initial: true) { _, shown in
                 #if os(iOS)
                 // Here, not in the player's screen, which a playback replacing another makes anew.
                 PlayerOrientation.playerShown(shown)
                 #endif
                 coverWait?.cancel()
-                if shown, Self.sheetUp {
+                if shown, sheetUp {
                     coverWait = Task { await showCoverAfterSheets() }
                 } else if shown {
                     showCover()
@@ -918,18 +921,15 @@ struct AppShell: View {
     /// already presenting, and SwiftUI drops it rather than waiting (the play queue's loading sheet is still up as its
     /// playback starts).
     private func showCoverAfterSheets() async {
-        while Self.sheetUp {
+        while sheetUp {
             try? await Task.sleep(for: .milliseconds(50))
             if Task.isCancelled { return }
         }
         showCover()
     }
 
-    /// A sheet, alert or cover is presented over the app's window.
-    private static var sheetUp: Bool {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
-            .contains { $0.rootViewController?.presentedViewController != nil }
-    }
+    /// A sheet, alert or cover is presented over this shell's window; the player's in another window doesn't count.
+    private var sheetUp: Bool { scene?.keyWindow?.rootViewController?.presentedViewController != nil }
     #endif
 }
 
