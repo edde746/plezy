@@ -7,6 +7,7 @@ import com.edde746.plezy.catalog.CatalogItemIds
 import com.edde746.plezy.catalog.CatalogRankScope
 import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import dev.edde746.trackers.TrackerException
@@ -355,6 +356,18 @@ class SimklCatalogSourceTest {
 
         assertEquals(parse("""{"shows":[{"ids":{"simkl":11}},{"ids":{"simkl":12}}]}"""), service.to("/sync/history/remove").single().json())
         assertEquals(false, source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(imdb = "tt9", tvdb = 90)))
+    }
+
+    @Test
+    fun removeLeavesAnEntryWithProgressOrARatingAlone() = runTest {
+        for (use in listOf("\"watched_episodes_count\":3", "\"user_rating\":9")) {
+            val (service, source) = source { json("""{"shows":[{"status":"plantowatch",$use,"show":{"title":"Show","ids":{"simkl":2}}}]}""") }
+
+            assertFailsWith<EntryInUseException>(use) { source.removeFromWatchlist(MediaKind.SHOW, CatalogItemIds(simkl = 2)) }
+
+            assertTrue(service.to("/sync/history/remove").isEmpty(), use)
+            assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(simkl = 2)), use)
+        }
     }
 
     @Test

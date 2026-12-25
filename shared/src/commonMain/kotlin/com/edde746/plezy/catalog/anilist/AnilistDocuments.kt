@@ -288,6 +288,9 @@ query($mediaId: Int) {
     mediaListEntry {
       id
       status
+      progress
+      repeat
+      score
     }
   }
 }

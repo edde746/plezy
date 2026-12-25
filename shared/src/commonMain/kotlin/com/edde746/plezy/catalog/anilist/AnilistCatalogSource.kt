@@ -24,6 +24,7 @@ import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogSourceMaterial
 import com.edde746.plezy.catalog.CatalogTag
 import com.edde746.plezy.catalog.CatalogWatchlistMachinery
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.FribbIndexSource
 import com.edde746.plezy.catalog.WatchlistKeyPage
 import com.edde746.plezy.catalog.pickRow
@@ -36,6 +37,7 @@ import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaRatingSource
 import dev.edde746.trackers.AnilistApiClient
+import com.edde746.plezy.catalog.flexibleDouble
 import com.edde746.plezy.catalog.flexibleInt
 import com.edde746.plezy.catalog.obj
 import com.edde746.plezy.catalog.objects
@@ -192,11 +194,13 @@ internal class AnilistCatalogSource(
 
     /**
      * Deletes the viewer's entry for [mediaId] if it is still on Planning. AniList deletes the whole entry (progress,
-     * score, dates, rewatches), so one that moved on to another status is left alone. Whether an entry was deleted.
+     * score, dates, rewatches), so one that moved on to another status is left alone, and one that holds any of them
+     * fails ([EntryInUseException]). Whether an entry was deleted.
      */
     private suspend fun deletePlanningEntry(mediaId: Int): Boolean {
         val entry = listEntry(mediaId) ?: return false
         if (entry["status"].string != PLANNING) return false
+        if (listOf("progress", "repeat", "score").any { (entry[it].flexibleDouble ?: 0.0) > 0 }) throw EntryInUseException()
         val entryId = entry["id"].flexibleInt ?: return false
         api.query(AnilistDocuments.DELETE_ENTRY, buildJsonObject { put("id", entryId) })
         return true

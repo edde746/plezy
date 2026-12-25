@@ -14,6 +14,7 @@ import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSeasonName
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogSourceMaterial
+import com.edde746.plezy.catalog.EntryInUseException
 import com.edde746.plezy.catalog.FixedAnimeMappings
 import com.edde746.plezy.catalog.aotSeason1
 import com.edde746.plezy.catalog.aotSeason3
@@ -560,6 +561,19 @@ class AnilistCatalogSourceTest {
         assertTrue("mediaListEntry" in h.requests[0].query)
         assertTrue("MediaListCollection" in h.requests[1].query)
         assertEquals(false, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)))
+    }
+
+    @Test
+    fun removeLeavesAnEntryWithProgressOrAScoreAlone() = runTest {
+        for (use in listOf("\"progress\":3", "\"repeat\":1", "\"score\":7.5")) {
+            val h = harness()
+            h.respond = listResponder(planned = listOf(16498), entry = """{"id":99,"status":"PLANNING",$use}""")
+            h.source.ensureWatchlistLoaded()
+
+            assertFailsWith<EntryInUseException>(use) { h.source.removeFromWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)) }
+
+            assertEquals(true, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(anilist = 16498)), use)
+        }
     }
 
     @Test

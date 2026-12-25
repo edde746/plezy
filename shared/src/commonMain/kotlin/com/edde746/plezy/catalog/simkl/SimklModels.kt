@@ -378,6 +378,7 @@ internal data class SimklAllItemsEntry(
     val animeType: String? = null,
     val totalEpisodes: Int? = null,
     val notAiredEpisodes: Int? = null,
+    val watchedEpisodes: Int? = null,
 ) {
     val media: SimklAllItemsMedia? get() = movie ?: show
 
@@ -390,6 +391,7 @@ internal data class SimklAllItemsEntry(
             animeType = json["anime_type"].string,
             totalEpisodes = json["total_episodes_count"].flexibleInt,
             notAiredEpisodes = json["not_aired_episodes_count"].flexibleInt,
+            watchedEpisodes = json["watched_episodes_count"].flexibleInt,
         )
     }
 }
