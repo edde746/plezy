@@ -86,8 +86,8 @@ kotlinx-atomicfu's licence file is a header naming Apache-2.0, so the Apache tex
 The player's video shaders ship as GLSL files (`android/app/src/main/assets/shaders/`, which Android's assets, the
 desktop app's resources and the Apple apps' bundles take), each with its licence as a comment at its top. NVIDIA Image
 Scaling's mpv port is a gist without a licence file: its folder holds NVIDIA's MIT notice from the top of
-`NVScaler.glsl` at the pinned gist revision. The shipped `NVScaler.glsl` is that revision with one change, which its
-header states: its two coefficient tables are declared rgba16f rather than rgba32f (the same 32-bit float data, kept
+`NVScaler.glsl` at the pinned gist revision. The shipped `NVScaler.glsl` is that revision with two changes, which its
+header states: its `kEps` is 1/255, as in NVIDIA's own v1.0.2, rather than 1.0, and its two coefficient tables are declared rgba16f rather than rgba32f (the same 32-bit float data, kept
 as half floats on the GPU), as mpv's OpenGL ES renderer (Android's GPU output) has no rgba32f textures. ArtCNN's and Anime4K's folders hold their repository's `LICENSE` and the
 comments whose copyright lines differ from it (ArtCNN's names a second author, Anime4K's carry later years), and for
 Anime4K's downscale step, `Anime4K_AutoDownscalePre_x2.glsl`, its Unlicense dedication.

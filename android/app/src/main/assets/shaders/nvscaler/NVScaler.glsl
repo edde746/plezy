@@ -25,6 +25,7 @@
 // Changed for OpenGL ES: the coefficient tables coef_scaler and coef_usm at the end are rgba16f textures (their
 // data, 32-bit floats, is unchanged; the GPU keeps them as half floats, at most 0.0005 off) where agyild's port
 // declares rgba32f, a texture format mpv's OpenGL ES renderer doesn't offer (the shader then fails to load).
+// Changed kEps from 1.0 to 1/255, as NVIDIA's v1.0.2 has it: with 1.0 the anti-ringing never took effect.
 
 // Changelog
 // Made it directly operate on LUMA plane, since the original shader was operating
@@ -78,7 +79,7 @@ const float kSharpScaleY = 1.0f / (kSharpEndY - kSharpStartY);
 const float kSharpStrengthScale = kSharpStrengthMax - kSharpStrengthMin;
 const float kSharpLimitScale = kSharpLimitMax - kSharpLimitMin;
 const float kContrastBoost = 1.0f;
-const float kEps = 1.0f;
+const float kEps = 1.0f / 255.0f;
 #define kScaleX (HOOKED_size.x / target_size.x)
 #define kScaleY (HOOKED_size.y / target_size.y)
 #define kSrcNormX HOOKED_pt.x
