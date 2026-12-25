@@ -200,7 +200,9 @@ class PlaybackSession(
         // While a reload runs the old file stays paused: a pause or play then is for the file that opens.
         override fun setPaused(paused: Boolean) {
             pauseAsked = paused
-            if (reloading == null) output.setPaused(paused)
+            if (reloading != null) return
+            file?.viewerPlaying = !paused
+            output.setPaused(paused)
         }
     }
 
@@ -500,7 +502,8 @@ class PlaybackSession(
             pauseAsked = null
         }
         if (!env.playbackAllowed()) pauseAsked = true
-        output.setPaused(!(pauseAsked?.not() ?: target.autoStart))
+        newFile.viewerPlaying = pauseAsked?.not() ?: target.autoStart
+        output.setPaused(!newFile.viewerPlaying)
         addSidecars(newFile, sidecars)
 
         if (rollback == null) trackManager?.dispose()
@@ -651,7 +654,6 @@ class PlaybackSession(
         // A transcode whose server session is gone plays nothing more of the video: its skips, end and errors aren't the
         // video's, which stays where it was until it reopens.
         if (file.transcodeLost) return
-        if (!reported.eof) file.viewerPlaying = !reported.paused
         followOpen(file, reported)
         val error = reported.error
         if (error != null) {
@@ -1773,6 +1775,7 @@ class PlaybackSession(
             val plays = pauseAsked?.not() ?: back.wasPlaying
             if (fileBefore.rendered) back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = plays) }
             if (!fileBefore.rendered || plays && !mutableEngineState.value.eof) fileBefore.startsPlaying = plays
+            fileBefore.viewerPlaying = plays
             output.setPaused(!plays)
         }
         if (fileBefore?.nextPartAt != null) return fail(failure)
@@ -2221,7 +2224,10 @@ class PlaybackSession(
         var failure: PlaybackFailure? = null
         var wasPlaying = false
 
-        /** Whether the viewer had it playing before its end: what a recovery of a dying stream keeps. */
+        /**
+         * Whether the viewer has it playing, which a recovery of a dying stream keeps: as it was opened or asked since,
+         * since the engine pauses a file on its own as it ends, and may say so before it says that it ended.
+         */
         var viewerPlaying = playing.target.autoStart
         var restarts = 0
         var lastRead: Double? = null

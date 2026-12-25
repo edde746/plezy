@@ -410,6 +410,24 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun `a dying stream whose engine pauses before it ends plays on unless the viewer paused it`() = runTest {
+        for (viewerPauses in listOf(false, true)) {
+            with(rig()) {
+                play(movie()) { it.copy(qualityPreset = TranscodeQualityPreset.P720_2MBPS) }
+                open(600.0)
+                at(300.0)
+                if (viewerPauses) session.engine.setPaused(true)
+                engine.report { it.copy(paused = true) }
+                engine.report { it.copy(eof = true) }
+                idle()
+                assertEquals(2, engine.loads.size)
+                open(600.0)
+                assertEquals(viewerPauses, engine.state.paused)
+            }
+        }
+    }
+
+    @Test
     fun `a file that reaches its end while a failed switch resolved has ended`() = runTest {
         with(rig()) {
             play(movie())
