@@ -64,7 +64,7 @@ class DownloadActions(
 ) {
     /** The show/season/item flow; null when the user cancelled or picked Delete (which runs [onDelete]). */
     suspend fun showDownloadOptionsAndQueue(item: MediaItem, client: MediaBackend, onDelete: (suspend () -> Unit)? = null): DownloadResult? {
-        if (!warning.confirmBeforeDownload()) return null
+        if (!dialogs.lookup(warning::confirmBeforeDownload)) return null
         val kind = item.kind
         var filter = DownloadFilter.ALL
         var maxCount: Int? = null
@@ -143,7 +143,7 @@ class DownloadActions(
      * versions don't match the pick asks again. Null when cancelled.
      */
     suspend fun resolveDownloadVersion(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>? = null): DownloadVersionConfig? {
-        val versions = downloadVersions(item, client, fallbackVersions)
+        val versions = dialogs.lookup { downloadVersions(item, client, fallbackVersions) }
         val config = if (versions != null && versions.size > 1) {
             val selected = pickVersion(versions, T.downloads.selectVersion) ?: return null
             downloadVersionConfigFor(item, versions, selected) { episode, episodeVersions ->
@@ -167,7 +167,7 @@ class DownloadActions(
      */
     private suspend fun resolveListDownloadVersion(items: List<MediaItem>, client: MediaBackend): DownloadVersionConfig? {
         val sample = items.firstOrNull { it.kind in LIST_VIDEO_KINDS } ?: return DownloadVersionConfig()
-        val versions = downloadVersions(sample, client)
+        val versions = dialogs.lookup { downloadVersions(sample, client) }
         val config = if (versions != null && versions.size > 1) {
             val index = pickVersion(versions, T.downloads.selectVersion) ?: return null
             DownloadVersionConfig(index, setOf(versions[index].signature))
@@ -245,11 +245,11 @@ class DownloadActions(
         fetchItems: suspend () -> List<MediaItem>,
     ): DownloadResult? {
         require(target == SyncRuleTarget.COLLECTION || target == SyncRuleTarget.PLAYLIST) { "$target is not a list" }
-        if (!warning.confirmBeforeDownload()) return null
+        if (!dialogs.lookup(warning::confirmBeforeDownload)) return null
         val filter = pickFilter(T.downloads.downloadNow) ?: return null
         val keepSynced = askSyncChoice() ?: return null
         return controller.whileQueueing(root.globalKey) {
-            val items = fetchItems()
+            val items = dialogs.lookup(fetchItems)
             val versionConfig = resolveListDownloadVersion(items, client) ?: return@whileQueueing null
             val serverId = ServerId(root.serverId ?: client.serverId.value)
             val ruleFilter = if (filter == DownloadFilter.UNWATCHED) SyncRuleFilter.UNWATCHED else SyncRuleFilter.ALL

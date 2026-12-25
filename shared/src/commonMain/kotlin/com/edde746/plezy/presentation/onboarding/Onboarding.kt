@@ -27,6 +27,8 @@ class Onboarding(
     private val isTv: () -> Boolean,
     private val activeProfileId: () -> String? = { null },
     private val awaitEntry: suspend () -> Unit = {},
+    /** Waits until the active profile's screens have taken the last one's place. */
+    private val awaitScreens: suspend () -> Unit = {},
 ) : AccountsHost {
     /** Asks for profile PINs: the picker's, a profile's own and the binder's ([com.edde746.plezy.profiles.ProfileServices.pinPrompt]). */
     val pin = PinPrompter()
@@ -98,6 +100,8 @@ class Onboarding(
     }
 
     override suspend fun profileChosen(from: Route) {
+        // The picker covers the last profile's screens until the picked one's are there.
+        if (from is Route.ProfilePicker && from.covers) awaitScreens()
         pendingPick?.let {
             pendingPick = null
             it.complete(true)

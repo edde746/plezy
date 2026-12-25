@@ -8,7 +8,9 @@ import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.settings.AppSettings
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -110,6 +112,21 @@ class AppProfileHoldTest {
         app.engine.open(600.0)
         runCurrent()
         assertEquals(listOf(false), app.engine.pauses, "the cast plays")
+        app.session.close()
+    }
+
+    @Test
+    fun `the picker stays until the picked profiles screens are there`() = runTest {
+        val app = app()
+        away(app)
+        val seen = mutableListOf<Boolean>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            app.session.navigator.backStack.collect { stack -> if (PICKER !in stack) seen += app.session.profileSession.value > 0 }
+        }
+        app.session.profiles.switchProfile(app.session.profiles.profiles.value.single { it.id == "b" }, pinPrompt = { _, _ -> null })
+        app.session.onboarding.profileChosen(PICKER)
+        runCurrent()
+        assertEquals(listOf(true), seen.distinct())
         app.session.close()
     }
 
