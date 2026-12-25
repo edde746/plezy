@@ -264,6 +264,8 @@ class PlayerStore internal constructor(
     private var controlsHeight = 0.0
     private var subtitleLift = 0.0
 
+    /** The video played as the scrub under way began. */
+    private var scrubbedPlaying = false
     // The video seeks along a drag ([Scrubber]) as it would with a release there, but tells nothing: no progress report,
     // no room; the release's seek does.
     private val scrubber = Scrubber(scope, seek = { engine.seek(it, exact = true) }, commit = ::onScrubCommitted)
@@ -2342,12 +2344,22 @@ class PlayerStore internal constructor(
         val duration = seekDuration()
         if (!engineState.loaded || duration <= 0) return@update
         val follow = rewindWindow() == null && !info.live && watch?.routesControls != true
+        if (!scrubber.active) scrubbedPlaying = !engineState.eof && !paused.resolve(engineState.paused)
         scrubber.dragTo(fraction.coerceIn(0.0, 1.0) * duration, duration, from = displayPosition(), follow = follow)
     }
 
     private fun commitScrub() = update { scrubber.commitNow() }
 
-    private fun cancelScrub() = update { scrubber.cancel()?.let(::awaitSeek) }
+    private fun cancelScrub() = update {
+        val back = scrubber.cancel() ?: return@update
+        awaitSeek(back)
+        playOnFromEnd()
+    }
+
+    /** A video that played as the scrub began and reached its end under the finger, where mpv pauses it, plays on. */
+    private fun playOnFromEnd() {
+        if (scrubbedPlaying && engineState.eof && endWaits() && host.playbackAllowed) setPaused(false)
+    }
 
     /**
      * The end of the video leads nowhere yet: a scrub is under way (its release says where the video goes on), or a
@@ -2359,6 +2371,7 @@ class PlayerStore internal constructor(
     private fun onScrubCommitted(seconds: Double, alreadyThere: Boolean) {
         val target = seekTo(seconds, engineSeek = !alreadyThere)
         watch?.onLocalSeek(target)
+        playOnFromEnd()
         show()
     }
 

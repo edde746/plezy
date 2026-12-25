@@ -280,9 +280,12 @@ class ScrubTest {
         assertEquals(1, session.nextEpisodes, "released at the end, it ended")
     }
 
-    /** Dragged back from the end, or cancelled there: the video goes on where it went, though the engine still says ended. */
+    /**
+     * Dragged back from the end, or cancelled there: the video plays on where it went, though it had ended under the
+     * finger, which pauses it, and the engine still says so.
+     */
     @Test
-    fun aDragBackFromTheEndLeavesThePlayerOpen() = playerTest {
+    fun aDragBackFromTheEndLeavesThePlayerOpenAndPlaying() = playerTest {
         sessionInfo { it.copy(ended = true) }
         playing(position = 100.0, duration = 600.0)
         engine.echo = false
@@ -292,6 +295,8 @@ class ScrubTest {
             dispatch(PlayerCommand.ScrubTo(0.5))
             dispatch(release)
             assertEquals(0, host.closed, "$release")
+            assertEquals(listOf(false), engine.paused, "$release")
+            engine.paused.clear()
             playing(position = if (release == PlayerCommand.CommitScrub) 300.0 else 100.0, duration = 600.0)
         }
         assertEquals(0, host.closed)
