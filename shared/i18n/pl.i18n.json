@@ -2295,7 +2295,7 @@
     "audioOutput": "Wyjście audio",
     "audioOutputDolbyAtmos": "Dolby Atmos",
     "audioOutputDolbyAudio": "Dolby Audio",
-    "audioOutputSurround": "Przestrzenny",
+    "audioOutputSurround": "Surround",
     "audioOutputSpatial": "Dźwięk przestrzenny",
     "audioOutputStereo": "Stereo",
     "audioNormalization": "Normalizacja głośności"

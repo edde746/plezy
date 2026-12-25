@@ -1301,7 +1301,7 @@
       "dateAdded": "Tillagd",
       "releaseDate": "Releasedatum",
       "rating": "Betyg",
-      "communityRating": "Användarbetyg",
+      "communityRating": "Communitybetyg",
       "criticRating": "Kritikerbetyg",
       "userRating": "Användarbetyg",
       "datePlayed": "Speldatum",
@@ -2730,7 +2730,7 @@
       }
     },
     "options": {
-      "title": "Fler reglage",
+      "title": "Alternativ",
       "videoFit": "Bildformat",
       "fit": {
         "contain": "Anpassa",

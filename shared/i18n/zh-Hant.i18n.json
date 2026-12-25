@@ -1522,7 +1522,7 @@
       "spring": "春季",
       "summer": "夏季",
       "fall": "秋季",
-      "withYear": "${season} ${year} 年"
+      "withYear": "${year} 年${season}"
     },
     "format": {
       "tv": "TV",

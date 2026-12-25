@@ -2714,7 +2714,7 @@
     "skip": {
       "intro": "Hopp over intro",
       "recap": "Hopp over sammendrag",
-      "credits": "Hopp over slutttekster"
+      "credits": "Hopp over rulletekst"
     },
     "prompt": {
       "playNext": "Spill av neste episode: ${episode}",
