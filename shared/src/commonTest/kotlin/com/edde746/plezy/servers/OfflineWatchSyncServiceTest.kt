@@ -359,6 +359,31 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
+    fun anOfflinePositionOlderThanAPlayElsewhereIsDroppedACompletedWatchIsNot() = runTest {
+        for (backend in listOf(BackendKind.PLEX, BackendKind.JELLYFIN, BackendKind.EMBY)) {
+            val svc = service()
+            svc.setActiveProfileId("p1")
+            val id = "srv-${backend.id}"
+            val client = RecordingBackend(id, backend)
+            clients.register(client)
+            svc.queueProgressUpdate(ServerId(id), "older", viewOffsetMs = 500_000, durationMs = 1_000_000)
+            svc.queueProgressUpdate(ServerId(id), "newer", viewOffsetMs = 500_000, durationMs = 1_000_000)
+            svc.queueProgressUpdate(ServerId(id), "done", viewOffsetMs = 990_000, durationMs = 1_000_000)
+            val recorded = queue.latest("$id:older")!!.updatedAt / 1000
+            client.items = { item ->
+                val lastViewedAt = if (item == "newer") recorded - 60 else recorded + 60
+                MediaItem(id = item, backend = backend, kind = MediaKind.MOVIE, serverId = id, lastViewedAt = lastViewedAt)
+            }
+
+            svc.syncPendingItems()
+
+            val written = client.stopped.map { it.itemId } + client.playStates.map { it.itemId }
+            assertEquals(setOf("newer", "done"), written.toSet(), backend.id)
+            assertNull(queue.latest("$id:older"), backend.id)
+        }
+    }
+
+    @Test
     fun aMediaBrowserReplayWhoseWriteFailsStaysQueuedWithAnAttempt() = runTest {
         val svc = service()
         svc.setActiveProfileId("p1")
