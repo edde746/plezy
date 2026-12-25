@@ -1,10 +1,54 @@
 import SQLite3
 import XCTest
 
-/// The product's start over a database an unreleased build changed in place (a column this version has, gone): the
+/// The product's starts that fail. Over a database an unreleased build changed in place (a column this version has, gone): the
 /// startup failure screen says the saved data can't be read and offers Reset app data; confirmed, the app starts over
 /// at the sign-in.
 final class DataResetTests: PlezyUITestCase {
+    /// The earlier releases' database on this device is damaged: the failure screen opens on Retry and offers to start
+    /// without that data, which asks first; the question closes again, and confirmed, the app starts at the sign-in.
+    func testAFailedImportCanBeLeftBehind() throws {
+        #if os(macOS)
+        throw XCTSkip("the Mac's earlier releases kept their data outside what the runner may write")
+        #else
+        launchProduct()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60))
+        app.terminate()
+        #if os(tvOS)
+        let earlier = "Library/Caches/Documents/plezy_downloads.db"
+        #else
+        let earlier = "Documents/plezy_downloads.db"
+        #endif
+        let database = try databasePath()
+        for suffix in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: database + suffix) }
+        let damaged = URL(fileURLWithPath: try containerPath(earlier))
+        try FileManager.default.createDirectory(at: damaged.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(repeating: 0x55, count: 4096).write(to: damaged)
+        defer { try? FileManager.default.removeItem(at: damaged) }
+
+        launchProduct()
+        let skip = require("startup.skipImport", timeout: 60, "the start over the damaged database")
+        #if os(tvOS)
+        let retry = require("startup.retry", "Retry")
+        XCTAssertTrue(waitUntil(3) { retry.hasFocus || self.focusedElement.frame == retry.frame }, "the screen opens on Retry")
+        #endif
+        shot("failed-import")
+        activate(skip)
+        let cancel = require("startup.skipImportConfirm.cancel", "the question")
+        shot("skip-question")
+        #if os(tvOS)
+        XCUIRemote.shared.press(.menu)
+        #else
+        cancel.tap()
+        #endif
+        XCTAssertTrue(waitUntil(5) { !cancel.exists }, "the question closes")
+        XCTAssertTrue(skip.exists, "the failure screen stays")
+        activate(skip)
+        activate(require("startup.skipImportConfirm.confirm", "the question again"))
+        require("signin.screen", timeout: 60, "the start without the old data")
+        #endif
+    }
+
     func testUnreadableDataOffersAResetThatStartsOver() throws {
         let database = try databasePath()
         // A first start: the app's own database, whatever an earlier run left.
@@ -59,6 +103,13 @@ final class DataResetTests: PlezyUITestCase {
         #else
         let relative = "Library/Application Support/databases/plezy.db"
         #endif
+        return try containerPath(relative)
+        #endif
+    }
+
+    #if !os(macOS)
+    /// `relative` in the app's data container, which stands beside the runner's in the simulator.
+    private func containerPath(_ relative: String) throws -> String {
         let containers = URL(fileURLWithPath: NSHomeDirectory()).deletingLastPathComponent()
         for container in try FileManager.default.contentsOfDirectory(at: containers, includingPropertiesForKeys: nil) {
             let metadata = NSDictionary(contentsOf: container.appending(path: ".com.apple.mobile_container_manager.metadata.plist"))
@@ -66,8 +117,8 @@ final class DataResetTests: PlezyUITestCase {
         }
         // Not installed yet: no database to remove.
         return containers.appending(path: "none/\(relative)").path
-        #endif
     }
+    #endif
 
     private func execute(_ sql: String, in path: String) throws {
         var db: OpaquePointer?

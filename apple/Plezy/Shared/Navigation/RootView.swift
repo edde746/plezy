@@ -19,7 +19,7 @@ struct RootView: View {
                 StartupFailureView(
                     failure: failed.record,
                     onRetry: { root.root.retry() },
-                    onSkipImport: { root.root.startWithoutEarlierRelease() }
+                    onSkipImport: failed.canSkipImport ? { root.root.startWithoutEarlierRelease() } : nil
                 )
             case .main(let main):
                 let app = root.model(for: main.app)
