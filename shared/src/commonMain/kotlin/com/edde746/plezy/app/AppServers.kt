@@ -248,6 +248,7 @@ class AppServers internal constructor(
             servers = store,
             plexAuth = ::plexAuth,
             jellyfinAuth = ::jellyfinAuth,
+            connectivityChanges = connectivity.changes,
             scope = scope,
             clock = graph.clock,
         )

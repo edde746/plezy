@@ -1,6 +1,7 @@
 package com.edde746.plezy.presentation.home
 
 import com.edde746.plezy.app.BrowserMode
+import com.edde746.plezy.backend.HealthStatus
 import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.onboarding.AccountsHost
 import com.edde746.plezy.presentation.onboarding.ProfilePickerStore
@@ -126,6 +127,23 @@ class UserMenuStoreTest {
         assertFalse(state.switching)
         assertEquals("Kids", state.active?.name)
         assertEquals(listOf("User user-a", "Guest"), state.profiles.map { it.name })
+    }
+
+    @Test
+    fun `a failed switch ends once the old profile is back and says so`() = profileTest { h ->
+        val menu = menu(h)
+        val active = h.services.active.value?.id
+        h.mediaBrowser.health[jellyfin(userId = "user-c").id] = HealthStatus.OFFLINE
+        h.mediaBrowser.healthDelay[jellyfin().id] = 3.seconds
+
+        menu.store.switchTo(menu.store.state.value.profiles.first { it.name == "Guest" }.id)
+        advanceTimeBy(1_000)
+        assertTrue(menu.store.state.value.switching)
+
+        advanceTimeBy(5_000)
+        assertEquals(active, h.services.active.value?.id)
+        assertFalse(menu.store.state.value.switching)
+        assertEquals(T.errors.failedToSwitchProfile("Guest"), menu.store.state.value.message)
     }
 
     @Test
