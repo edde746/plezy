@@ -317,7 +317,7 @@ class SeerrCatalogSource(val client: SeerrClient) : CatalogSource {
         /**
          * The request state of one variant. A request's PENDING waits for approval; the media's PENDING is an approved
          * request queued in the pipeline. A failed request with no approved one beside it outranks a Processing or
-         * Pending media status the failure left behind, so re-requesting stays open. Completed requests are settled.
+         * Pending media status the failure left behind. Completed requests are settled.
          */
         fun requestState(info: SeerrMediaInfo, is4k: Boolean, mediaStatus: SeerrMediaStatus): CatalogRequestState? {
             val statuses = info.requests.orEmpty().filter { (it.is4k ?: false) == is4k }.map { it.status }.toSet()

@@ -87,9 +87,8 @@ class SeerrAccounts(
     }
 
     /**
-     * Binds [profileId]'s stored session (none: null), then re-reads its user in the background.
-     *
-     * @throws Exception the secret store's failure to read the session.
+     * Binds [profileId]'s stored session (none: null), then re-reads its user in the background. A session the secret
+     * store fails to read stays there, unbound until the profile is bound again.
      */
     suspend fun onActiveProfileChanged(profileId: String?) {
         withContext(serial) {
@@ -98,7 +97,14 @@ class SeerrAccounts(
             activeProfileId = profileId
             rebind(profileId, generation, null)
             if (profileId == null) return@withContext
-            val loaded = store.load(profileId)
+            val loaded = try {
+                store.load(profileId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "stored Seerr session not read" }
+                return@withContext
+            }
             rebind(profileId, generation, loaded)
             if (isCurrent(profileId, generation)) {
                 scope.launch(serial, CoroutineStart.UNDISPATCHED) { refreshUser() }

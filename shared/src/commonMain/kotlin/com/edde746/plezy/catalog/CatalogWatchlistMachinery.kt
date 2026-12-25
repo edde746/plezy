@@ -51,6 +51,12 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
      */
     protected open suspend fun resolveWatchlistMutationIds(kind: MediaKind, ids: CatalogItemIds): CatalogItemIds = ids
 
+    /**
+     * Whether the entry of [group] is the title [keys] (its [membershipKeysFor]) name, given that they share one. For a
+     * source whose entries can share ids and still be different titles.
+     */
+    protected open fun isEntryOf(group: Set<String>, keys: List<String>): Boolean = true
+
     override val supportsWatchlist: Boolean get() = true
 
     /** A loaded snapshot; [generation] changes only when a load replaces it, never on a mutation. */
@@ -118,7 +124,8 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
 
     override fun isOnWatchlist(kind: MediaKind, ids: CatalogItemIds): Boolean? {
         val groups = snapshot?.groups ?: return null
-        return membershipKeysFor(kind, ids).any(groups::containsKey)
+        val keys = membershipKeysFor(kind, ids)
+        return keys.any { key -> groups[key]?.let { isEntryOf(it, keys) } == true }
     }
 
     override suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds) = mutateWatchlist(kind, ids, add = true)
@@ -149,8 +156,9 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
                 for (key in group) groups[key] = group
                 addedGroup = group
             } else {
-                removedGroups = takeGroups(groups, keys)
+                removedGroups = groups.values.distinct().filter { group -> keys.any(group::contains) && isEntryOf(group, keys) }
                 if (removedGroups.isEmpty()) return@withLock
+                dropGroups(groups, removedGroups)
             }
             snapshot = Snapshot(current.generation, groups)
             generation = current.generation
@@ -180,7 +188,7 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
             snapshotLock.withLock {
                 val current = snapshot?.takeIf { it.generation == generation } ?: return@withLock false
                 val groups = current.groups.toMutableMap()
-                if (addedGroup != null) for (key in addedGroup) if (groups[key] === addedGroup) groups.remove(key)
+                if (addedGroup != null) dropGroups(groups, listOf(addedGroup))
                 for (group in removedGroups) for (key in group) groups[key] = group
                 snapshot = Snapshot(current.generation, groups)
                 true
@@ -195,15 +203,13 @@ abstract class CatalogWatchlistMachinery : CatalogSource {
     private companion object {
         const val TAG = "CatalogWatchlist"
 
-        /** Removes every entry group any of [keys] hits from [groups], returning them for a revert. */
-        fun takeGroups(groups: MutableMap<String, Set<String>>, keys: List<String>): List<Set<String>> {
-            val hit = ArrayList<Set<String>>()
-            for (key in keys) {
-                val group = groups[key] ?: continue
-                if (hit.none { it === group }) hit += group
+        /** Takes the entry groups [dropped] out of [groups]; a key another entry holds too is that one's from now on. */
+        fun dropGroups(groups: MutableMap<String, Set<String>>, dropped: List<Set<String>>) {
+            val kept = groups.values.distinct().filter { group -> dropped.none { it == group } }
+            for (key in dropped.flatten()) {
+                val other = kept.lastOrNull { key in it }
+                if (other != null) groups[key] = other else groups.remove(key)
             }
-            for (group in hit) for (key in group) groups.remove(key)
-            return hit
         }
     }
 }

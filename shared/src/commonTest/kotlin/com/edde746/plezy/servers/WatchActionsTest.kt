@@ -1,5 +1,6 @@
 package com.edde746.plezy.servers
 
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.ServerUnavailableException
 import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.model.BackendKind
@@ -73,6 +74,31 @@ class WatchActionsTest {
         assertEquals("1", event.librarySectionId)
         assertEquals(listOf("42" to false), trackers.marks)
         assertTrue(data.queuedWatchRows.isEmpty())
+    }
+
+    @Test
+    fun theTrackersReadAMarkBeforeTheServerRecordsItAndHearOfItAfter() = runTest {
+        val client = RecordingBackend("srv", BackendKind.PLEX)
+        clients.register(client)
+        val seen = mutableListOf<String>()
+        val marks = object : TrackerWatchMarks {
+            override suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean) = error("prepared instead")
+
+            override suspend fun prepare(item: MediaItem, client: MediaBackend, watched: Boolean): suspend () -> Unit {
+                seen += "read, server ${(client as RecordingBackend).watched}"
+                return { seen += "told, server ${client.watched}" }
+            }
+        }
+        val actions = watchActions(notifier, clients, offlineMode, marks, data.offlineWatch)
+
+        actions.setWatched(movie, watched = true)
+        runCurrent()
+        assertEquals(listOf("read, server []", "told, server [42]"), seen)
+
+        client.markWatchedHandler = { error("down") }
+        assertFailsWith<IllegalStateException> { actions.setWatched(movie, watched = true) }
+        runCurrent()
+        assertEquals("read, server [42]", seen.last(), "a mark the server refused reaches no tracker")
     }
 
     @Test

@@ -81,6 +81,8 @@ class SeerrRequestStoreTest {
     private fun settings(extra: String = "") =
         """{"initialized":true,"localLogin":true,"mediaServerLogin":true,"movie4kEnabled":false,"series4kEnabled":false,"partialRequestsEnabled":true$extra}"""
 
+    private val settings4k = settings().replace(""""movie4kEnabled":false""", """"movie4kEnabled":true""")
+
     private fun radarrServer(id: Int, name: String, profileId: Int = 6, folder: String = "/movies") =
         """{"id":$id,"name":"$name","is4k":false,"isDefault":${id == 0},"activeProfileId":$profileId,"activeDirectory":"$folder"}"""
 
@@ -183,11 +185,11 @@ class SeerrRequestStoreTest {
     }
 
     @Test
-    fun failedAndCompletedRequestsDoNotBlockRequestingAMovieAgain() = runTest {
+    fun declinedAndCompletedRequestsDoNotBlockRequestingAMovieAgain() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.MOVIE, 603) { request ->
             when (request.path) {
                 "/api/v1/settings/public" -> json(settings())
-                "/api/v1/movie/603" -> json(movieWith("""{"status":1,"requests":[{"id":1,"status":4,"is4k":false},{"id":2,"status":5,"is4k":false}]}"""))
+                "/api/v1/movie/603" -> json(movieWith("""{"status":1,"requests":[{"id":1,"status":3,"is4k":false},{"id":2,"status":5,"is4k":false}]}"""))
                 else -> fail("unexpected request ${request.path}")
             }
         }
@@ -220,7 +222,7 @@ class SeerrRequestStoreTest {
     }
 
     @Test
-    fun aFailedRequestUnblocksAStaleProcessingStatusWhenNothingLiveBacksIt() = runTest {
+    fun aFailedRequestSaysSoOverAStaleProcessingStatus() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.MOVIE, 603) { request ->
             when (request.path) {
                 "/api/v1/settings/public" -> json(settings())
@@ -228,7 +230,52 @@ class SeerrRequestStoreTest {
                 else -> fail("unexpected request ${request.path}")
             }
         }
-        assertTrue(sheet.ready().form.canSubmit)
+        assertEquals(SeerrRequestBody.NothingToRequest(T.explore.badge.requestFailed), sheet.ready().body)
+        sheet.store.release()
+    }
+
+    @Test
+    fun aMovieAvailableInNormalQualityOpensOn4kAndSaysSoWhenSwitchedBack() = runTest {
+        var posted: JsonObject? = null
+        val sheet = Sheet(this, SeerrPermission.REQUEST or SeerrPermission.REQUEST_4K, MediaKind.MOVIE, 603) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings4k)
+                "/api/v1/movie/603" -> json(movieWith("""{"status":5,"status4k":1}"""))
+                "/api/v1/request" -> {
+                    posted = request.bodyJson()
+                    json("""{"id":11,"status":2}""", 201)
+                }
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        val form = sheet.ready().form
+        assertEquals(true, form.request4k)
+        assertTrue(form.canSubmit)
+
+        sheet.store.set4k(false)
+        val normal = sheet.store.state.value.form
+        assertFalse(normal.canSubmit)
+        assertEquals(T.seerr.statusAvailable, normal.submitLabel)
+
+        sheet.store.set4k(true)
+        sheet.submitAndClose()
+        assertEquals(jsonObject("""{"mediaType":"movie","mediaId":603,"is4k":true}"""), posted)
+        sheet.store.release()
+    }
+
+    @Test
+    fun aUserWhoMayOnlyRequest4kGetsThatWithoutASwitch() = runTest {
+        val sheet = Sheet(this, SeerrPermission.REQUEST_4K, MediaKind.MOVIE, 550) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings4k)
+                "/api/v1/movie/550" -> json(fightClub)
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        val form = sheet.ready().form
+        assertNull(form.request4k)
+        assertTrue(form.canSubmit)
+        assertEquals(T.seerr.request4k, form.submitLabel)
         sheet.store.release()
     }
 

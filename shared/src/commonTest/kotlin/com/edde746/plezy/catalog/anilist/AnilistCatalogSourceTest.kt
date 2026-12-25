@@ -18,8 +18,6 @@ import com.edde746.plezy.catalog.FixedAnimeMappings
 import com.edde746.plezy.catalog.aotSeason1
 import com.edde746.plezy.catalog.aotSeason3
 import com.edde746.plezy.catalog.yourNameMovie
-import com.edde746.plezy.data.TestClock
-import com.edde746.plezy.model.CalendarDate
 import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.ExternalSeasonRef
 import com.edde746.plezy.model.MediaKind
@@ -195,7 +193,6 @@ class AnilistCatalogSourceTest {
         val source = AnilistCatalogSource(
             AnilistProvider(service.setup()).client(FakeCredentials(TrackerService.ANILIST)),
             mappings,
-            TestClock(Instant.parse("2026-04-15T12:00:00Z").toEpochMilliseconds()),
         )
         val requests get() = service.requests
     }
@@ -312,27 +309,15 @@ class AnilistCatalogSourceTest {
     }
 
     @Test
-    fun airingRowSendsTheCurrentSeasonAndYear() = runTest {
+    fun airingRowAsksForWhatIsReleasingNow() = runTest {
         val h = harness()
 
         h.source.fetchRow(CatalogRowId.AIRING_ANIME)
 
         val variables = h.requests.single().variables
-        assertEquals("SPRING", variables["season"]?.jsonPrimitive?.content)
-        assertEquals("2026", variables["seasonYear"]?.jsonPrimitive?.content)
+        assertTrue("status: \$status" in h.requests.single().query)
+        assertEquals("RELEASING", variables["status"]?.jsonPrimitive?.content)
         assertEquals("""["POPULARITY_DESC"]""", variables["sort"].toString())
-    }
-
-    @Test
-    fun currentAnimeSeasonHandlesTheDecemberRolloverAndSeasonBoundaries() {
-        fun season(date: String) = AnilistCatalogSource.currentAnimeSeason(checkNotNull(CalendarDate.parse(date)))
-        assertEquals(AnimeSeason("WINTER", 2026), season("2025-12-01"))
-        assertEquals(AnimeSeason("WINTER", 2026), season("2026-01-01"))
-        assertEquals(AnimeSeason("WINTER", 2026), season("2026-02-28"))
-        assertEquals(AnimeSeason("SPRING", 2026), season("2026-04-01"))
-        assertEquals(AnimeSeason("SUMMER", 2026), season("2026-07-01"))
-        assertEquals(AnimeSeason("FALL", 2026), season("2026-10-01"))
-        assertEquals(AnimeSeason("FALL", 2026), season("2026-11-30"))
     }
 
     @Test
@@ -418,12 +403,13 @@ class AnilistCatalogSourceTest {
                 "staff(page: 1, perPage: \$staffPerPage)",
                 "characters(page: 1, perPage: \$castPerPage, sort: [ROLE, RELEVANCE])",
                 "recommendations(page: 1, perPage: \$relatedPerPage)",
-                "relations(page: 1, perPage: \$relatedPerPage)",
+                "relations {",
                 "relationType(version: 2)",
             )
         ) {
             assertTrue(expected in detail.query, expected)
         }
+        assertFalse("relations(" in detail.query, "AniList refuses a query that pages the relations")
         assertEquals("50", detail.variables["castPerPage"]?.jsonPrimitive?.content)
         assertEquals("1", detail.variables["relatedPerPage"]?.jsonPrimitive?.content)
         assertEquals("8", detail.variables["staffPerPage"]?.jsonPrimitive?.content)
@@ -637,8 +623,9 @@ class AnilistCatalogSourceTest {
                     put(
                         "nodes",
                         buildJsonArray {
-                            add(buildJsonObject { put("mediaRecommendation", media(21519, idMal = 32281, title = "Your Name.", format = "MOVIE")) })
-                            add(buildJsonObject { put("mediaRecommendation", media(999, title = "Adult", isAdult = true)) })
+                            add(buildJsonObject { put("mediaRecommendation", media(21519, idMal = 32281, title = "Your Name.", format = "MOVIE").with("type" to "ANIME")) })
+                            add(buildJsonObject { put("mediaRecommendation", media(999, title = "Adult", isAdult = true).with("type" to "ANIME")) })
+                            add(buildJsonObject { put("mediaRecommendation", media(1001, title = "A manga", format = "MANGA").with("type" to "MANGA")) })
                         },
                     )
                 },
@@ -646,8 +633,9 @@ class AnilistCatalogSourceTest {
                     put(
                         "edges",
                         buildJsonArray {
-                            add(buildJsonObject { put("relationType", "SEQUEL"); put("node", media(35760, idMal = 35760, title = "Attack on Titan Season 3")) })
-                            add(buildJsonObject { put("relationType", "SOURCE"); put("node", media(1000, title = "Attack on Titan Manga")) })
+                            add(buildJsonObject { put("relationType", "SEQUEL"); put("node", media(35760, idMal = 35760, title = "Attack on Titan Season 3").with("type" to "ANIME")) })
+                            add(buildJsonObject { put("relationType", "SOURCE"); put("node", media(1000, title = "Attack on Titan Manga", format = "MANGA").with("type" to "MANGA")) })
+                            add(buildJsonObject { put("relationType", "CHARACTER"); put("node", media(1002, title = "A crossover").with("type" to "ANIME")) })
                         },
                     )
                 },
@@ -679,7 +667,7 @@ class AnilistCatalogSourceTest {
         assertEquals(CatalogRelationType.SEQUEL, detail.relations[0].type)
         assertEquals(35760, detail.relations[0].items.single().ids.anilist)
         assertEquals(CatalogRelationType.OTHER, detail.relations[1].type)
-        assertEquals(1000, detail.relations[1].items.single().ids.anilist)
+        assertEquals(1002, detail.relations[1].items.single().ids.anilist)
         assertEquals(
             listOf(CatalogCreditRole.DIRECTOR, CatalogCreditRole.WRITER, CatalogCreditRole.COMPOSER),
             detail.item.credits?.map { it.role },

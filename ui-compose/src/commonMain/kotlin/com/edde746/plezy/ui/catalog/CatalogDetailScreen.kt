@@ -533,6 +533,7 @@ private fun requestIcon(blocked: SeerrBlock?): ImageVector = when (blocked) {
     null -> PlezyIcons.Add
     SeerrBlock.AVAILABLE, SeerrBlock.PARTIALLY_AVAILABLE -> PlezyIcons.CheckCircle
     SeerrBlock.PROCESSING, SeerrBlock.REQUESTED -> PlezyIcons.Schedule
+    SeerrBlock.FAILED -> PlezyIcons.ErrorOutline
     SeerrBlock.BLOCKLISTED -> PlezyIcons.Block
 }
 

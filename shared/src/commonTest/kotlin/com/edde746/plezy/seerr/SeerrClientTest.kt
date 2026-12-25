@@ -80,7 +80,7 @@ class SeerrClientTest {
     @Test
     fun reauthWithoutStoredCredentialsInvalidatesTheSession() = runTest {
         var invalidated = false
-        val client = seerrClient(MockServer(this) { sessionGone() }, session(secret = ""), onSessionInvalidated = { invalidated = true })
+        val client = seerrClient(MockServer(this) { sessionGone() }, session(SeerrAuthMethod.LOCAL, secret = ""), onSessionInvalidated = { invalidated = true })
         assertFailsWith<SeerrException.Auth> { client.getMe() }
         assertTrue(invalidated)
     }
