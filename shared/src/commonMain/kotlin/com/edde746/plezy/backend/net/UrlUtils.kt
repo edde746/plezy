@@ -28,7 +28,7 @@ data class BaseUrlGuess(val scheme: String, val port: Int?)
 
 /**
  * The base URLs a user's [input] may mean: as typed when it has a scheme, else one per [guesses] (a port the user typed
- * wins over a guess's), deduplicated; empty when there is no host.
+ * wins over a guess's), deduplicated; empty when there is no host. A user and password typed go to HTTPS guesses only.
  */
 fun expandBaseUrlCandidates(input: String, guesses: List<BaseUrlGuess>): List<String> {
     val trimmed = canonicalizeBaseUrl(input)
@@ -43,8 +43,10 @@ fun expandBaseUrlCandidates(input: String, guesses: List<BaseUrlGuess>): List<St
     for (guess in guesses) {
         val candidate = URLBuilder().apply {
             protocol = URLProtocol.createOrDefault(guess.scheme)
-            user = parsed.user
-            password = parsed.password
+            if (guess.scheme == "https") {
+                user = parsed.user
+                password = parsed.password
+            }
             host = parsed.host
             port = typedPort ?: guess.port ?: 0
             pathSegments = parsed.rawSegments

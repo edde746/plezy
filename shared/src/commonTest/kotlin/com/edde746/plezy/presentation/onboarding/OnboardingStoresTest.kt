@@ -22,6 +22,7 @@ import com.edde746.plezy.profiles.resources
 import com.edde746.plezy.profiles.serverJson
 import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -364,6 +365,23 @@ class AddMediaBrowserStoreTest {
         assertEquals(0, state.focusUsername)
         assertFalse(state.discovering)
         assertTrue(state.localServers.isEmpty())
+    }
+
+    @Test
+    fun `on TV Quick Connect waits for the user at a plain address nobody typed`() = profileTest { h ->
+        h.server(quickConnect = true)
+        val answer = h.jellyfinServer
+        h.jellyfinServer = { req -> if (req.url.protocol.name == "https") throw ConnectTimeoutException("down") else answer(req) }
+        val store = h.store(FakeHost(tv = true))
+        store.setUrls("192.168.1.10")
+
+        store.findServer()
+        advanceTimeBy(20_000)
+
+        assertEquals("http://192.168.1.10:8096", store.state.value.urls)
+        assertTrue(store.state.value.quickConnectAvailable)
+        assertNull(store.state.value.quickConnectCode)
+        assertEquals(1, store.state.value.focusUsername)
     }
 
     @Test
@@ -882,6 +900,36 @@ class EditConnectionStoreTest {
         probe.complete(Unit)
         advanceTimeBy(30_000)
 
+        assertEquals(1, host.backs)
+    }
+
+    @Test
+    fun `a plain address nobody typed is stored only after a second save`() = profileTest { h ->
+        h.store(jellyfin())
+        val http = FakeHttp(this) { req ->
+            when {
+                req.url.protocol.name == "https" -> throw ConnectTimeoutException("down")
+                req.url.encodedPath == "/System/Info/Public" ->
+                    jsonResponse("""{"Id":"jf-machine","ServerName":"Jellyfin","Version":"10.10.7","ProductName":"Jellyfin Server"}""")
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }
+        val host = FakeHost()
+        val store = EditConnectionStore(Route.EditConnection(jellyfin().id), h.services, h.connections, http.client, host, backgroundScope)
+        runCurrent()
+        val before = h.connections.get(jellyfin().id)
+        store.setUrls("https://away.example.com\nnas.lan")
+
+        store.save()
+        advanceTimeBy(60_000)
+        assertEquals(0, host.backs)
+        assertEquals(before, h.connections.get(jellyfin().id))
+        assertEquals("https://away.example.com\nhttp://nas.lan:8096", store.state.value.urls)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://nas.lan:8096"), store.state.value.error)
+        assertFalse(store.state.value.busy)
+
+        store.save()
+        advanceTimeBy(60_000)
         assertEquals(1, host.backs)
     }
 }
