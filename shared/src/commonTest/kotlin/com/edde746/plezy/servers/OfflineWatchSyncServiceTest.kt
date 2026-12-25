@@ -400,18 +400,18 @@ class OfflineWatchSyncServiceTest {
         assertEquals(listOf("watched 43", "watched 42", "42 at 20000"), client.writes())
     }
 
-    /** Plex stamps a replay as played now, which a later pass can't tell from a play on another device. */
+    /** Plex stamps a replay as played now, as it does a play on another device. */
     @Test
-    fun aPositionThatReachesTheServerAPassAfterItsFinishIsStillWritten() = runTest {
-        for (backend in everyBackend) {
+    fun aPositionAPassAfterItsFinishIsWrittenUnlessPlayedElsewhereSinceThen() = runTest {
+        for (backend in everyBackend) for (playedElsewhere in listOf(false, true)) {
             val svc = service()
             svc.setActiveProfileId("p1")
-            val client = RecordingBackend("srv-${backend.id}", backend)
+            val client = RecordingBackend("srv-${backend.id}-$playedElsewhere", backend)
             clients.register(client)
             var lastViewedAt: Long? = null
             client.markWatchedHandler = {
                 client.watched += it.id
-                lastViewedAt = 4_000_000_000
+                lastViewedAt = queue.latest("${client.serverId}:42")!!.updatedAt / 1000 + 5
             }
             client.serverItems = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "busy", statusCode = 500) }
             svc.queueProgressUpdate(client.serverId, "42", viewOffsetMs = 950_000, durationMs = 1_000_000)
@@ -420,9 +420,42 @@ class OfflineWatchSyncServiceTest {
             svc.syncPendingItems()
             assertEquals(listOf("watched 42"), client.writes(), backend.id)
 
+            if (playedElsewhere) lastViewedAt = lastViewedAt!! + 3600
             client.serverItems = { MediaItem(id = it, backend = backend, kind = MediaKind.MOVIE, serverId = client.serverId.value, viewCount = 1, lastViewedAt = lastViewedAt) }
             svc.syncPendingItems()
-            assertEquals(listOf("watched 42", "42 at 400000"), client.writes(), backend.id)
+            assertEquals(if (playedElsewhere) listOf("watched 42") else listOf("watched 42", "42 at 400000"), client.writes(), backend.id)
+            assertEquals(0, svc.getPendingSyncCount(), backend.id)
+        }
+    }
+
+    /** The server comes back while the playback goes on, with a rule that counts an earlier position than offline's. */
+    @Test
+    fun aPlaybackCountedWhileItGoesOnCountsNoSecondTimeAsItEnds() = runTest {
+        for (backend in everyBackend) for (duringTheMark in listOf(false, true)) {
+            val svc = service()
+            svc.setActiveProfileId("p1")
+            val server = ServerId("srv-${backend.id}-$duringTheMark")
+            val playback = svc.owner(server)
+            svc.queueProgressUpdate(server, "clip", viewOffsetMs = 102_000, durationMs = 120_000, owner = playback)
+            val client = RecordingBackend(server.value, backend)
+            client.rule = if (backend.usesMediaBrowserApi) WatchedRule.MediaBrowser.JELLYFIN else WatchedRule.Plex(thresholdPercent = 80)
+            clients.register(client)
+            if (duringTheMark) {
+                client.markWatchedHandler = {
+                    client.watched += it.id
+                    svc.queueProgressUpdate(server, "clip", viewOffsetMs = 118_000, durationMs = 120_000, owner = playback)
+                }
+            }
+            svc.syncPendingItems()
+
+            svc.queueProgressUpdate(server, "clip", viewOffsetMs = 104_000, durationMs = 120_000, owner = playback)
+            svc.queueProgressUpdate(server, "clip", viewOffsetMs = 120_000, durationMs = 120_000, owner = playback)
+            svc.syncPendingItems()
+            assertEquals(listOf("watched clip"), client.writes(), server.value)
+
+            svc.queueProgressUpdate(server, "clip", viewOffsetMs = 120_000, durationMs = 120_000)
+            svc.syncPendingItems()
+            assertEquals(listOf("watched clip", "watched clip"), client.writes(), "another playback")
         }
     }
 
@@ -676,7 +709,7 @@ class OfflineWatchSyncServiceTest {
         svc.syncPendingItems()
 
         assertEquals(1, client.watched.size)
-        assertEquals(emptyList(), trackers.marks, "the switch came before the trackers heard of it")
+        assertEquals(listOf("item-1" to true), trackers.marks)
         assertEquals(listOf("item-2"), queue.pendingActions("p1").map { it.itemId }, "the server took the first: again, it would count twice")
     }
 
@@ -709,12 +742,12 @@ class OfflineWatchSyncServiceTest {
         release.complete(Unit)
         sync.join()
 
-        assertEquals(emptyList(), marked, "no tracker hears of profile A's mark after the switch")
         assertEquals(0, pendingCount("profile-a"), "the server took it")
 
         svc.setActiveProfileId("profile-a")
         svc.syncPendingItems()
         assertEquals(listOf("item-1"), client.watched)
+        assertEquals(listOf("profile-a item-1 true"), marked)
     }
 
     @Test
@@ -837,19 +870,34 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
-    fun anOfflineMarkDropsOnlyProgressOlderThanItsRevision() = runTest {
+    fun aPositionQueuedAfterAnOfflineMarkStaysWhenTheMarkIsAnnounced() = runTest {
         val svc = service()
+        svc.queueProgressUpdate(srv, "42", viewOffsetMs = 9000, durationMs = 100_000)
+        val mark = svc.queueMarkWatched(srv, "42")
         svc.queueProgressUpdate(srv, "42", viewOffsetMs = 5000, durationMs = 100_000)
-        val older = queue.latest("srv:42")!!.updatedAt
-        val mark = WatchPatchId.offlineAction(null, rowId = 99, revision = older)
 
-        notifier.notifyWatched(movie("42"), patchId = mark)
+        notifier.notifyWatched(movie("42"), patchId = WatchPatchId.offlineAction(null, mark.rowId, mark.revision))
         runCurrent()
-        assertEquals(5000L, queue.latest("srv:42")?.viewOffsetMs, "progress at the mark's revision is a concurrent rewatch")
+        assertEquals(listOf(5000L, null), queue.actionsForKeys(setOf("srv:42"), profileId = null).getValue("srv:42").map { it.viewOffsetMs })
+    }
 
-        notifier.notifyWatched(movie("42"), patchId = WatchPatchId.offlineAction(null, rowId = 99, revision = older + 1))
+    /** An online mark can answer after the profile changed. */
+    @Test
+    fun aMarkThatAnswersAfterAProfileSwitchLeavesTheNewProfilesActions() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        clients.register(jellyfinUser("user-a"))
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 990_000, durationMs = 1_000_000)
+        svc.setActiveProfileId("p2")
+        clients.register(jellyfinUser("user-b"))
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 990_000, durationMs = 1_000_000)
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 300_000, durationMs = 1_000_000)
+
+        notifier.notifyWatched(movie("42", "jf-machine"), isNowWatched = false, cacheServerId = "jf-machine/user-a", serverAcknowledged = true)
         runCurrent()
-        assertNull(queue.latest("srv:42"))
+
+        assertEquals(emptyList(), queue.pendingActions("p1"), "one would mark the item watched again")
+        assertEquals(listOf<Long?>(990_000, 300_000), queue.pendingActions("p2").map { it.viewOffsetMs })
     }
 
     @Test

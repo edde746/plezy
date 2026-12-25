@@ -123,7 +123,7 @@ internal data class OfflineWatchRecord(
     // Missing from an image an earlier version wrote.
     val trackersTold: Boolean = false,
     val watchCounted: Boolean = false,
-    val followsReplay: Boolean = false,
+    val replayedAt: Long? = null,
 )
 
 /** The image's format version; another one is rejected. 2 added the rows' secret versions, 3 the settings group. */
@@ -183,7 +183,7 @@ internal fun PlezyDatabase.pendingRows(): PendingRows = PendingRows(
         OfflineWatchRecord(
             it.id, it.profile_id, it.server_id, it.client_scope_id, it.rating_key, it.global_key, it.action_type, it.view_offset,
             it.duration, it.should_mark_watched, it.created_at, it.updated_at, it.sync_attempts, it.last_error, it.trackers_told,
-            it.watch_counted, it.follows_replay,
+            it.watch_counted, it.replayed_at,
         )
     },
 )
@@ -222,7 +222,7 @@ internal fun PlezyDatabase.replaceCriticalRows(identity: IdentityRows, settings:
             Offline_watch_progress(
                 row.id, row.profileId, row.serverId, row.clientScopeId, row.ratingKey, row.globalKey, row.actionType, row.viewOffset,
                 row.duration, row.shouldMarkWatched, row.createdAt, row.updatedAt, row.syncAttempts, row.lastError, row.trackersTold,
-                row.watchCounted, row.followsReplay,
+                row.watchCounted, row.replayedAt,
             ),
         )
     }

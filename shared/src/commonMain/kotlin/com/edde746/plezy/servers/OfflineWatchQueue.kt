@@ -39,8 +39,8 @@ data class OfflineWatchAction(
     val trackersTold: Boolean = false,
     /** A position reached after its playback's watch was queued or its server had it: it counts no play. */
     val watchCounted: Boolean = false,
-    /** An earlier action of the item was replayed since: the server's last play of the item is that replay's. */
-    val followsReplay: Boolean = false,
+    /** When an earlier action of the item was replayed since: the server's last play up to then can be that replay's. */
+    val replayedAt: Long? = null,
 ) {
     val globalKey: String get() = buildGlobalKey(serverId, itemId)
 }
@@ -60,8 +60,8 @@ interface OfflineWatchQueue {
      * Merges into the item's progress row that isn't watched yet, or inserts one (revision = now). A row queued with
      * [shouldMarkWatched] is one finished playback and never changes. A merge overwrites offset, duration,
      * [shouldMarkWatched], [trackersTold], [watchCounted], profile and scope, resets the attempts, the error and
-     * [OfflineWatchAction.followsReplay], and advances the revision to `max(now, previous + 1)`; duplicate unfinished rows
-     * of the item are deleted.
+     * [OfflineWatchAction.replayedAt], and advances the revision to `max(now, previous + 1)`; duplicate unfinished rows of
+     * the item are deleted.
      */
     suspend fun upsertProgress(
         profileId: String?,
@@ -75,7 +75,11 @@ interface OfflineWatchQueue {
         watchCounted: Boolean = false,
     ): OfflineWatchRevision
 
-    /** Deletes every action of the same item (opposite mark and progress alike), then inserts [type] (revision = now). */
+    /**
+     * Deletes every action of the same item (opposite mark and progress alike), then inserts [type] (revision = now). A
+     * watched mark leaves the item's finished playbacks, each a play of its own, and adds nothing to them: the answer is
+     * the last one's row.
+     */
     suspend fun insertMark(
         profileId: String?,
         serverId: ServerId,
@@ -85,16 +89,18 @@ interface OfflineWatchQueue {
     ): OfflineWatchRevision
 
     /**
-     * Deletes the same item's progress rows that aren't a finished playback, only those with a revision below
-     * [beforeRevision] when given. Returns how many were deleted.
+     * Deletes the item's position, a later watch state of it superseding that, and with [marks] and [finished] its marks
+     * and finished playbacks too. They are the user's of [clientScopeId], whichever profile queued them; without a scope
+     * [profileId]'s unscoped ones. Returns how many were deleted.
      */
-    suspend fun deleteProgress(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String, beforeRevision: Long?): Int
-
-    /**
-     * Deletes every action of the same item, marks and progress alike, but its finished playbacks with [keepFinished].
-     * Returns how many were deleted.
-     */
-    suspend fun deleteActions(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String, keepFinished: Boolean): Int
+    suspend fun deleteSuperseded(
+        profileId: String?,
+        serverId: ServerId,
+        clientScopeId: String?,
+        itemId: String,
+        marks: Boolean = false,
+        finished: Boolean = false,
+    ): Int
 
     /** Whether the same item has any action, mark or progress. */
     suspend fun hasActions(profileId: String?, serverId: ServerId, clientScopeId: String?, itemId: String): Boolean
@@ -117,10 +123,11 @@ interface OfflineWatchQueue {
     suspend fun deleteIfUnchanged(rowId: Long, revision: Long): Boolean
 
     /**
-     * The row's action reached its server: as [deleteIfUnchanged], and the profile's other actions of the item now follow
-     * a replay ([OfflineWatchAction.followsReplay]).
+     * The row's action reached its server: as [deleteIfUnchanged], and the profile's other actions of the item follow a
+     * replay made now ([OfflineWatchAction.replayedAt]). With [counted] the server counted a position as a play: a merge
+     * made meanwhile counts none ([OfflineWatchAction.watchCounted]), and a finish made of it goes.
      */
-    suspend fun acknowledge(rowId: Long, revision: Long): Boolean
+    suspend fun acknowledge(rowId: Long, revision: Long, counted: Boolean = false): Boolean
 
     /** Counts one failed attempt with [error] if the row still has [revision]; whether it did. */
     suspend fun recordFailedAttemptIfUnchanged(rowId: Long, revision: Long, error: String?): Boolean

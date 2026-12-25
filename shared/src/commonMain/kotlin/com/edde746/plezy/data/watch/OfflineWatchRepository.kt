@@ -61,7 +61,8 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
 
     /**
      * Queues a manual watched or unwatched mark ([type] is not [OfflineWatchActionType.PROGRESS]), replacing every
-     * action queued for the item in the same profile and client scope.
+     * action queued for the item in the same profile and client scope. A watched one leaves the finished playbacks there
+     * and adds nothing to them, which mark the item watched as they are replayed: the answer is the last one's.
      */
     override suspend fun insertMark(
         profileId: String?,
@@ -73,45 +74,41 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
         require(type != OfflineWatchActionType.PROGRESS) { "A mark is watched or unwatched" }
         val globalKey = buildGlobalKey(serverId, itemId)
         return db.write {
-            val conflicting = itemActions(globalKey, profileId, clientScopeId).map { it.id }
-            if (conflicting.isNotEmpty()) q.offlineWatchQueries.deleteByIds(conflicting)
+            val (finished, conflicting) = itemActions(globalKey, profileId, clientScopeId)
+                .partition { type == OfflineWatchActionType.WATCHED && it.should_mark_watched }
+            if (conflicting.isNotEmpty()) q.offlineWatchQueries.deleteByIds(conflicting.map { it.id })
+            finished.lastOrNull()?.let { return@write OfflineWatchRevision(it.id, it.updated_at) }
             insert(profileId, serverId, clientScopeId, itemId, globalKey, type, null, null, false, now())
         }
     }
 
     /**
-     * Drops the item's queued position in the profile and client scope, leaving finished playbacks and marks alone, and
-     * returns how many rows went: a later watched or unwatched state supersedes it, and replaying it would move the
-     * resume point that state cleared. With [beforeRevision] (settling a queued mark), only one older than that revision
-     * goes: one as new or newer is a rewatch.
+     * Drops the item's queued position of the user of [clientScopeId] (without a scope [profileId]'s unscoped one), and
+     * with [marks] and [finished] the marks and finished playbacks too; returns how many rows went. A later watch state
+     * supersedes them: replaying a position would move the resume point that state cleared.
      */
-    override suspend fun deleteProgress(
+    override suspend fun deleteSuperseded(
         profileId: String?,
         serverId: ServerId,
         clientScopeId: String?,
         itemId: String,
-        beforeRevision: Long?,
+        marks: Boolean,
+        finished: Boolean,
     ): Int = db.write {
-        val stale = positions(buildGlobalKey(serverId, itemId), profileId, clientScopeId)
-            .filter { beforeRevision == null || it.updated_at < beforeRevision }
-            .map { it.id }
-        if (stale.isNotEmpty()) q.offlineWatchQueries.deleteByIds(stale)
-        stale.size
-    }
-
-    /**
-     * Drops the item's queued actions in the profile and client scope, but its finished playbacks with [keepFinished]: a
-     * mark the server acknowledged directly is newer than all of them, and replaying one could undo it.
-     */
-    override suspend fun deleteActions(
-        profileId: String?,
-        serverId: ServerId,
-        clientScopeId: String?,
-        itemId: String,
-        keepFinished: Boolean,
-    ): Int = db.write {
-        val stale = itemActions(buildGlobalKey(serverId, itemId), profileId, clientScopeId)
-            .filterNot { keepFinished && it.should_mark_watched }
+        val globalKey = buildGlobalKey(serverId, itemId)
+        val rows = if (clientScopeId == null) {
+            itemActions(globalKey, profileId, null)
+        } else {
+            q.offlineWatchQueries.selectForScope(globalKey, clientScopeId).executeAsList()
+        }
+        val stale = rows
+            .filter {
+                when {
+                    it.should_mark_watched -> finished
+                    it.action_type == OfflineWatchActionType.PROGRESS.id -> true
+                    else -> marks
+                }
+            }
             .map { it.id }
         if (stale.isNotEmpty()) q.offlineWatchQueries.deleteByIds(stale)
         stale.size
@@ -159,14 +156,19 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
     }
 
     /**
-     * Settles an action its server took: deletes it if it still has [revision] (returns whether it did), and notes on
-     * the profile's other actions of the item that they follow a replay.
+     * Settles an action its server took: deletes it if it still has [revision] (returns whether it did), and notes the
+     * replay on the profile's other actions of the item. With [counted] (a position the server counted as a play) what
+     * its playback queued meanwhile counts none: a later position is marked so, a finish goes.
      */
-    override suspend fun acknowledge(rowId: Long, revision: Long): Boolean = db.write {
+    override suspend fun acknowledge(rowId: Long, revision: Long, counted: Boolean): Boolean = db.write {
         val row = q.offlineWatchQueries.selectById(rowId).executeAsOneOrNull() ?: return@write false
         val unchanged = row.updated_at == revision
-        if (unchanged) q.offlineWatchQueries.deleteByIds(listOf(rowId))
-        q.offlineWatchQueries.followReplay(row.global_key, row.profile_id)
+        if (unchanged || (counted && row.should_mark_watched)) {
+            q.offlineWatchQueries.deleteByIds(listOf(rowId))
+        } else if (counted) {
+            q.offlineWatchQueries.setCounted(rowId)
+        }
+        q.offlineWatchQueries.followReplay(now(), row.global_key, row.profile_id)
         unchanged
     }
 
@@ -248,5 +250,5 @@ private fun Offline_watch_progress.toModel() = OfflineWatchAction(
     lastError = last_error,
     trackersTold = trackers_told,
     watchCounted = watch_counted,
-    followsReplay = follows_replay,
+    replayedAt = replayed_at,
 )

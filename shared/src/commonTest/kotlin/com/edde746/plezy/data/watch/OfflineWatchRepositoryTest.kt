@@ -103,8 +103,8 @@ class OfflineWatchRepositoryTest {
         progress(1000)
         progress(1000, profileId = "p2")
         mark(UNWATCHED, itemId = "43")
-        watch.deleteProgress(p, srv, null, "42", beforeRevision = null)
-        watch.deleteProgress(p, srv, null, "43", beforeRevision = null)
+        watch.deleteSuperseded(p, srv, null, "42")
+        watch.deleteSuperseded(p, srv, null, "43")
         assertEquals(listOf(PROGRESS, UNWATCHED), watch.pendingActions(p).map { it.type })
         assertTrue(watch.pendingActions(p).first().shouldMarkWatched)
         assertEquals(1, watch.pendingActions("p2").size)
@@ -117,11 +117,24 @@ class OfflineWatchRepositoryTest {
         progress(1000, itemId = "43")
         progress(1000, profileId = "p2")
         assertTrue(watch.acknowledge(finished.rowId, finished.revision))
-        assertEquals(listOf(true, false), watch.pendingActions(p).map { it.followsReplay })
-        assertEquals(listOf(false), watch.pendingActions("p2").map { it.followsReplay })
+        assertEquals(listOf(true, false), watch.pendingActions(p).map { it.replayedAt != null })
+        assertEquals(listOf(null), watch.pendingActions("p2").map { it.replayedAt })
 
         progress(2000)
-        assertFalse(watch.pendingActions(p).first().followsReplay, "newer than the replay")
+        assertEquals(null, watch.pendingActions(p).first().replayedAt, "newer than the replay")
+    }
+
+    @Test
+    fun whatAPlaybackQueuedWhileItsPositionWasCountedCountsNothing() = runTest {
+        val position = progress(8500)
+        progress(3000)
+        assertFalse(watch.acknowledge(position.rowId, position.revision, counted = true))
+        assertEquals(listOf(3000L to true), watch.pendingActions(p).map { it.viewOffsetMs to it.watchCounted })
+
+        val later = progress(8500)
+        progress(9500, shouldMarkWatched = true)
+        assertFalse(watch.acknowledge(later.rowId, later.revision, counted = true))
+        assertEquals(emptyList(), watch.pendingActions(p))
     }
 
     @Test
@@ -179,18 +192,32 @@ class OfflineWatchRepositoryTest {
     }
 
     @Test
-    fun aMarkThatReachedTheServerDropsOnlyOlderQueuedProgress() = runTest {
-        progress(5000, clientScopeId = "srv/user-a")
-        progress(5000, clientScopeId = "srv/user-b")
-        mark(UNWATCHED, itemId = "43", clientScopeId = "srv/user-a")
-        assertEquals(1, watch.deleteProgress(p, srv, "srv/user-a", "42", beforeRevision = null))
-        assertEquals(0, watch.deleteProgress(p, srv, "srv/user-a", "43", beforeRevision = null), "marks stay")
-        assertEquals(listOf("srv/user-b" to PROGRESS, "srv/user-a" to UNWATCHED), watch.pendingActions(p).map { it.clientScopeId to it.type })
+    fun aWatchedMarkAddsNothingToQueuedFinishedPlaybacks() = runTest {
+        progress(9500, shouldMarkWatched = true)
+        val last = progress(9600, shouldMarkWatched = true)
+        progress(1000)
+        assertEquals(last, mark(WATCHED))
+        assertEquals(listOf(9500L, 9600L), watch.pendingActions(p).map { it.viewOffsetMs })
 
-        // Settling a queued mark: progress as new as the mark or newer is a rewatch.
-        val rewatch = progress(1000, clientScopeId = "srv/user-b")
-        assertEquals(0, watch.deleteProgress(p, srv, "srv/user-b", "42", beforeRevision = rewatch.revision))
-        assertEquals(1, watch.deleteProgress(p, srv, "srv/user-b", "42", beforeRevision = rewatch.revision + 1))
+        mark(UNWATCHED)
+        assertEquals(listOf(UNWATCHED), watch.pendingActions(p).map { it.type })
+    }
+
+    @Test
+    fun whatALaterStateSupersedesIsItsUsersWhicheverProfileQueuedIt() = runTest {
+        suspend fun left() = (watch.pendingActions(p) + watch.pendingActions("p2")).map { Triple(it.profileId, it.itemId, it.type) }
+        progress(9500, shouldMarkWatched = true, clientScopeId = "srv/user-a")
+        progress(5000, clientScopeId = "srv/user-a")
+        progress(5000, clientScopeId = "srv/user-a", profileId = "p2")
+        progress(5000, clientScopeId = "srv/user-b", profileId = "p2")
+        mark(UNWATCHED, itemId = "43", clientScopeId = "srv/user-a")
+        assertEquals(2, watch.deleteSuperseded("p2", srv, "srv/user-a", "42"))
+        assertEquals(0, watch.deleteSuperseded("p2", srv, "srv/user-a", "43"), "marks stay")
+        assertEquals(listOf(Triple(p, "42", PROGRESS), Triple(p, "43", UNWATCHED), Triple("p2", "42", PROGRESS)), left())
+
+        assertEquals(1, watch.deleteSuperseded("p2", srv, "srv/user-a", "43", marks = true))
+        assertEquals(1, watch.deleteSuperseded("p2", srv, "srv/user-a", "42", marks = true, finished = true))
+        assertEquals(listOf(Triple("p2", "42", PROGRESS)), left(), "another user's")
     }
 
     @Test
