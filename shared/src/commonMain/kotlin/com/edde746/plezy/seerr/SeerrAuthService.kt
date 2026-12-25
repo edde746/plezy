@@ -5,6 +5,8 @@ import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.net.BaseUrlGuess
 import com.edde746.plezy.backend.net.expandBaseUrlCandidates
 import com.edde746.plezy.backend.net.isCertificateFailure
+import com.edde746.plezy.backend.net.PlaintextOnlyException
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.backend.net.resolveTypedAddress
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogRedaction
@@ -46,16 +48,20 @@ class SeerrAuthService(http: HttpClient, private val clock: Clock = Clock.System
     /**
      * The Seerr instance [input] leads to: the URL as typed when it has a scheme, else the guess
      * [resolveTypedAddress] accepts (HTTPS first; plain HTTP only when no HTTPS guess could connect at all), because the
-     * sign-in that follows posts a password or a Plex token to it. When none answers, a rejected certificate is
-     * reported first, then a failure that came back from a server, then the first guess's, so "finish Seerr's setup"
-     * isn't hidden behind a guess the user never typed.
+     * sign-in that follows posts a password or a Plex token to it. When none is accepted, one that answered on plain
+     * HTTP is named first ([plaintextAddressIn]), then a rejected certificate is reported, then a failure that came back
+     * from a server, then the first guess's, so "finish Seerr's setup" isn't hidden behind a guess the user never typed.
      *
      * @throws SeerrException.Url for input with no host (no probe is sent), or the failure described above.
      */
     suspend fun probeFirstReachable(input: String): SeerrReachableInstance {
         val candidates = expandUrlCandidates(input)
         if (candidates.isEmpty()) throw SeerrException.Url("Not a usable Seerr instance URL: \"$input\"", T.seerr.invalidUrl)
-        return resolveTypedAddress(candidates) { SeerrReachableInstance(it, probe(it)) }
+        return try {
+            resolveTypedAddress(candidates) { SeerrReachableInstance(it, probe(it)) }
+        } catch (e: PlaintextOnlyException) {
+            throw SeerrException.Url("Seerr answered on plain HTTP only", T.addServer.onlyUnencrypted(url = e.address), cause = e)
+        }
     }
 
     /**

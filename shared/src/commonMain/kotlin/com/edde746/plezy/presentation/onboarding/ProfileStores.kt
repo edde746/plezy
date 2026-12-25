@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.onboarding
 
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.JellyfinEndpointDiscovery
@@ -881,7 +882,8 @@ class EditConnectionStore(
             } catch (e: Exception) {
                 Log.w("EditConnection", e) { "Saving ${route.connectionId}'s URLs failed" }
                 val error = (e as? MediaServerUrlException)?.display ?: T.addServer.couldNotReachServer(localizedErrorReason(e))
-                mutableState.value = mutableState.value.copy(busy = false, error = error)
+                val now = mutableState.value
+                mutableState.value = now.copy(busy = false, error = error, urls = plaintextAddressIn(e)?.takeIf { urls.size == 1 } ?: now.urls)
             }
         }
     }

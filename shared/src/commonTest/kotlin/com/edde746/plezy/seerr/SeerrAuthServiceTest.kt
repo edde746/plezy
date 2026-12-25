@@ -117,15 +117,14 @@ class SeerrAuthServiceTest {
     }
 
     @Test
-    fun anHttpsServerThatIsNoSeerrIsReportedInsteadOfFallingBackToPlainHttp() = runTest {
-        // HTTPS connected: plain HTTP is used only when the user types it.
+    fun anHttpsServerThatIsNoSeerrLeavesPlainHttpToTheUser() = runTest {
         val auth = authService(
             MockServer(this) { request ->
                 if (request.url.protocol.name == "https") json("<html></html>") else json("""{"initialized":true,"mediaServerType":2}""")
             },
         )
         val error = assertFailsWith<SeerrException.Url> { auth.probeFirstReachable("seerr.example.com") }
-        assertEquals(T.seerr.noInstanceAtUrl(url = BASE_URL, status = "200"), error.display)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://seerr.example.com"), error.display)
     }
 
     @Test

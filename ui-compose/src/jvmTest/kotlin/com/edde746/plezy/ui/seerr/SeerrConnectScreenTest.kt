@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -58,6 +59,22 @@ class SeerrConnectScreenTest {
         onAllNodes(field).onFirst().assertIsNotEnabled()
         busy = false
         onAllNodes(field).onFirst().assertIsEnabled()
+    }
+
+    /** A remote's Continue that fills in another address leaves the focus on Continue, for the next press. */
+    @Test
+    fun continueKeepsTheFocusWhenTheProbeFillsInAnotherAddress() = runComposeUiTest {
+        var url by mutableStateOf("seerr.lan")
+        var busy by mutableStateOf(false)
+        screen(FormFactor.TV) { state(SeerrConnectStep.Url(url, "URL", "https://", "helper", "Continue"), busy) }
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Continue").assertIsFocused()
+        busy = true
+        waitForIdle()
+        url = "http://seerr.lan:5055"
+        busy = false
+        onNodeWithText("http://seerr.lan:5055").assertExists()
+        onNodeWithText("Continue").assertIsFocused()
     }
 
     /** While signing in neither the identifier nor the password can be edited. */

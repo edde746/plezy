@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.onboarding
 import com.edde746.plezy.backend.MediaServerAuthException
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.jellyfin.DiscoveredJellyfinServer
 import com.edde746.plezy.jellyfin.JellyfinConnection
@@ -62,7 +63,8 @@ data class AddMediaBrowserUiState(
 
 /**
  * Adds a Jellyfin or Emby user: probes the URLs typed (every candidate a host expands to, raced; the reachable one
- * with the lowest latency active), signs in by password or Quick Connect, then stores the connection for the target
+ * with the lowest latency active; a lone address that answered on plain HTTP only goes into the field for the user to
+ * confirm by probing again), signs in by password or Quick Connect, then stores the connection for the target
  * profile, else the active one, else (first run) a new local profile named after the user. On TV a server with Quick
  * Connect starts it right after the probe. Signing in again ([Route.AddMediaBrowser.url]): the expired server's address
  * and user are filled in and probed at once, without a LAN search, so only the password is left.
@@ -142,7 +144,13 @@ class AddMediaBrowserStore(
             (e as? MediaServerUrlException)?.display ?: T.addServer.couldNotReachServer(localizedErrorReason(e))
         }) {
             val auth = profiles.jellyfinAuth(dialect)
-            val raced = auth.raceUserInput(input)
+            val raced = try {
+                auth.raceUserInput(input)
+            } catch (e: MediaServerUrlException) {
+                val plain = plaintextAddressIn(e)
+                if (plain != null && entered.size == 1) mutableState.value = mutableState.value.copy(urls = plain)
+                throw e
+            }
             val serverDialect = raced.serverInfo.dialect ?: dialect
             val quick = dialect.supportsQuickConnect && serverDialect.supportsQuickConnect && auth.isQuickConnectEnabled(raced.activeBaseUrl)
             endpoint = raced

@@ -330,6 +330,27 @@ class AddMediaBrowserStoreTest {
     }
 
     @Test
+    fun `an address answering only without encryption is filled in and used once the user continues`() = profileTest { h ->
+        h.server(quickConnect = false)
+        val answer = h.jellyfinServer
+        h.jellyfinServer = { req -> if (req.url.protocol.name == "https") respond("<html></html>") else answer(req) }
+        val store = h.store(FakeHost())
+        advanceTimeBy(5_000)
+        store.setUrls("192.168.1.10:8096")
+
+        store.findServer()
+        advanceTimeBy(20_000)
+        assertEquals("http://192.168.1.10:8096", store.state.value.urls)
+        assertEquals(T.addServer.onlyUnencrypted(url = "http://192.168.1.10:8096"), store.state.value.error)
+        assertNull(store.state.value.server)
+
+        store.findServer()
+        advanceTimeBy(20_000)
+        assertEquals(FoundServer("Home", "Jellyfin 10.10.7"), store.state.value.server)
+        assertNull(store.state.value.error)
+    }
+
+    @Test
     fun `signing in again probes the expired server at once and focuses the password`() = profileTest { h ->
         h.server(quickConnect = false)
         val route = Route.AddMediaBrowser(MediaBrowserDialect.JELLYFIN, null, url = "http://192.168.1.10:8096", username = "maestro")

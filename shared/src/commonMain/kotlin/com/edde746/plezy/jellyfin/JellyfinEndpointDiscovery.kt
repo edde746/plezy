@@ -13,6 +13,7 @@ import com.edde746.plezy.backend.net.hasUrlScheme
 import com.edde746.plezy.backend.net.isCertificateFailure
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.raceEndpointCandidates
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.backend.net.resolveTypedAddress
 import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.model.MediaBrowserDialect
@@ -179,8 +180,8 @@ class JellyfinEndpointDiscovery(
      * typed URLs are kept, besides the active one. A bare entry none of whose guesses is accepted is left out; the
      * entries left must all reach one server.
      *
-     * @throws MediaServerUrlException a bare entry's certificate failure when nothing is left to race, else as
-     *   [raceEndpoints] does.
+     * @throws MediaServerUrlException when nothing is left to race: a bare entry's address that answered only on plain
+     *   HTTP ([plaintextAddressIn]), else its certificate failure; else as [raceEndpoints] does.
      */
     suspend fun raceUserInput(
         input: JellyfinEndpointUserInputCandidates,
@@ -204,7 +205,10 @@ class JellyfinEndpointDiscovery(
         val urls = input.explicitBaseUrls + resolved.mapNotNull { it.getOrNull() }
         if (urls.isEmpty()) {
             val product = dialect.productName
-            throw resolved.firstNotNullOfOrNull { result -> result.exceptionOrNull()?.takeIf(::isCertificateFailure) }
+            val failures = resolved.mapNotNull { it.exceptionOrNull() }
+            throw failures.firstNotNullOfOrNull { failure ->
+                plaintextAddressIn(failure)?.let { MediaServerUrlException("$product answered on plain HTTP only", T.addServer.onlyUnencrypted(url = it), failure) }
+            } ?: failures.firstOrNull(::isCertificateFailure)
                 ?: MediaServerUrlException("No reachable $product server found", T.addServer.noReachableServer(product = product))
         }
         val separateEntries = if (urls.size > 1) urls else emptyList()
