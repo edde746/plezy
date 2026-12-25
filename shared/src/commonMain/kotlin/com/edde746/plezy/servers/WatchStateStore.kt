@@ -27,6 +27,12 @@ data class HydratedWatchStatePatch(
     val patchId: WatchPatchId? = null,
 )
 
+/** Goes over the items of one read as they land ([WatchStateStore.landing]). */
+typealias WatchLanding = (List<MediaItem>) -> List<MediaItem>
+
+/** The one [item] of a read as it lands. */
+fun WatchLanding.one(item: MediaItem): MediaItem = this(listOf(item)).single()
+
 /** An item an authoritative response returned, with the cache scope of the client that fetched it. */
 data class ObservedRow(val item: MediaItem, val clientScope: String?)
 
@@ -124,19 +130,47 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
         }
     }
 
-    /** A different profile clears every patch and observation. */
-    fun setActiveProfileId(profileId: String?) {
-        state.update { s ->
-            if (s.activeProfileId == profileId) s else State(activeProfileId = profileId, scopes = s.scopes, sequence = s.sequence)
+    /**
+     * Call right before a read; its items go through the result as they land, in the same step. What the server took of
+     * the watch state since the read went out is written into them: the answer may be older, and another read may retire
+     * those patches before this one lands or after ([settled] only reaches items already held).
+     */
+    fun landing(): WatchLanding {
+        val watermark = observationWatermark
+        return { items -> takenSince(items, watermark) }
+    }
+
+    /** [landing] of an authoritative read, whose items are recorded too ([recordObservations]) under [clientScope]. */
+    fun observing(clientScope: String?): WatchLanding {
+        val watermark = observationWatermark
+        return { items ->
+            recordObservations(items.map { ObservedRow(it, clientScope) }, watermark, observationEpoch)
+            takenSince(items, watermark)
         }
     }
 
-    /** Each server's active client scope; null, empty and the server's own id mean unscoped. */
+    private fun takenSince(items: List<MediaItem>, watermark: Long): List<MediaItem> {
+        val current = state.value
+        if (current.patches.isEmpty() || current.sequence <= watermark) return items
+        return items.map { applyPatch(it, current.takenSince(it, watermark)?.patch) }
+    }
+
+    /** A different profile clears every patch, observation and scope. */
+    fun setActiveProfileId(profileId: String?) {
+        state.update { s ->
+            if (s.activeProfileId == profileId) s else State(activeProfileId = profileId, sequence = s.sequence)
+        }
+    }
+
+    /**
+     * The active client scope of each of these servers; null, empty and the server's own id mean unscoped. The others
+     * keep theirs: the connected servers and the downloads each know their own, a download's server may never answer.
+     */
     fun setActiveClientScopesByServer(scopes: Map<ServerId, String?>) {
         val normalized = buildMap {
             for ((serverId, scope) in scopes) if (!scope.isNullOrEmpty() && scope != serverId.value) put(serverId, scope)
         }
-        state.update { it.copy(scopes = normalized) }
+        state.update { it.copy(scopes = it.scopes - scopes.keys + normalized) }
     }
 
     /** Replaces the persisted-queue layer wholesale; session events stay. */
@@ -273,6 +307,18 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
         }
 
         fun patchForItem(item: MediaItem): WatchStateSnapshot? = entryForItem(item)?.patch
+
+        /** The newest patch of [item] or what holds it that the server took after [watermark], observed since or not. */
+        fun takenSince(item: MediaItem, watermark: Long): PatchEntry? {
+            val serverId = ServerId.tryParse(item.serverId)
+            val keys = listOf(item.globalKey) + item.parentChain.map { parentId -> serverId?.let { buildGlobalKey(it, parentId) } ?: parentId }
+            var best: PatchEntry? = null
+            for (key in keys) {
+                val entry = candidateKeys(key).firstNotNullOfOrNull(patches::get)?.takeIf { it.serverAcknowledged && it.sequence > watermark } ?: continue
+                if (best == null || entry.isNewerThan(best)) best = entry
+            }
+            return best
+        }
 
         fun hasSuppressibleEntry(item: MediaItem): Boolean {
             if (candidateKeys(item.globalKey).any { patches[it]?.serverAcknowledged == true }) return true

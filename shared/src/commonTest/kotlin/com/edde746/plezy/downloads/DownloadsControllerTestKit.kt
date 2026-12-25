@@ -74,6 +74,7 @@ internal class ControllerHarness(
 ) {
     val servers = FakeDownloadServers()
     val watchNotifier = WatchStateNotifier()
+    val watchScopes = mutableMapOf<ServerId, String?>()
     val deletionNotifier = DeletionNotifier()
     val permission = RecordingNotificationPermission()
     var connectivity: Connectivity = Connectivity.of(ConnectivityLink.WIFI)
@@ -108,6 +109,7 @@ internal class ControllerHarness(
         activeProfileId = activeProfileId,
         loadOnStart = loadOnStart,
         retryOnManager = retryOnManager ?: manager::retryDownload,
+        onWatchScopes = { watchScopes += it },
     )
 
     private fun work(): List<Job> = controllerParent.children.flatMap { it.children }.toList()

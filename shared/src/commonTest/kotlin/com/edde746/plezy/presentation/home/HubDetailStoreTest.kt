@@ -8,16 +8,19 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.SortMenu
-import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +32,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.launch
 
@@ -69,7 +73,7 @@ private class HubServer(var all: List<MediaItem>, backend: BackendKind, private 
 private fun TestScope.storeScope() = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
 
 private fun TestScope.store(hub: MediaHub, server: HubServer?, loadItems: (suspend () -> List<MediaItem>)? = null) =
-    HubDetailStore(hub, { server }, loadItems, { it.toCardUi(server) }, storeScope())
+    HubDetailStore(hub, { server }, loadItems, { CardOptions() }, storeScope())
 
 class HubDetailStoreTest {
     @Test
@@ -103,6 +107,19 @@ class HubDetailStoreTest {
         assertEquals(listOf<Int?>(0, 200, 400), server.starts)
         assertEquals(listOf<Int?>(200, 200, 200), server.sizes)
         assertEquals("Item 449", store.state.value.items.last().title)
+    }
+
+    @Test
+    fun aPageThatLandsKeepsTheCardsMadeBeforeIt() = runTest {
+        val items = List(450) { item(it, BackendKind.JELLYFIN) }
+        val server = HubServer(items, BackendKind.JELLYFIN)
+        val store = store(MediaHub("home.recent", "Recently Added", "mixed", items.take(20), size = items.size, more = true, serverId = "server_1"), server)
+        val first = store.state.value.cards
+
+        store.nearEnd()
+
+        assertEquals(400, store.state.value.cards.size)
+        first.forEachIndexed { index, card -> assertSame(card, store.state.value.cards[index]) }
     }
 
     @Test
@@ -237,7 +254,7 @@ class HubDetailStoreTest {
             MediaHub("continueWatching", "Continue Watching", "mixed", items, size = 3),
             client = { null },
             loadItems = { loads++; remaining },
-            toCard = { it.toCardUi(null) },
+            cardOptions = { CardOptions() },
             parentScope = storeScope(),
             watchStates = events,
         )
@@ -259,7 +276,7 @@ class HubDetailStoreTest {
             MediaHub("continueWatching", "Continue Watching", "mixed", items, size = 3, more = true),
             client = { null },
             loadItems = { gate.await(); items.drop(1) },
-            toCard = { it.toCardUi(null) },
+            cardOptions = { CardOptions() },
             parentScope = storeScope(),
             watchStates = events,
         )
@@ -289,7 +306,7 @@ class HubDetailStoreTest {
         val server = HubServer(items, BackendKind.PLEX)
         server.items = { id -> items.first { it.id == id }.copy(title = "Edited") }
         val edits = MutableSharedFlow<EditedItem>(extraBufferCapacity = 4)
-        val store = HubDetailStore(MediaHub("home.recent", "Recent", "movie", items, size = 2, serverId = "server_1"), { server }, null, { it.toCardUi(server) }, storeScope(), edited = edits)
+        val store = HubDetailStore(MediaHub("home.recent", "Recent", "movie", items, size = 2, serverId = "server_1"), { server }, null, { CardOptions() }, storeScope(), edited = edits)
 
         edits.emit(EditedItem(ServerId("server_1"), "item_1"))
 
@@ -302,7 +319,7 @@ class HubDetailStoreTest {
         val server = HubServer(items, BackendKind.PLEX)
         server.items = { id -> items.first { it.id == id }.copy(title = "Fetched") }
         val events = MutableSharedFlow<WatchStateEvent>(extraBufferCapacity = 4)
-        val store = HubDetailStore(MediaHub("home.recent", "Recent", "movie", items, size = 2, serverId = "server_1"), { server }, null, { it.toCardUi(server) }, storeScope(), watchStates = events)
+        val store = HubDetailStore(MediaHub("home.recent", "Recent", "movie", items, size = 2, serverId = "server_1"), { server }, null, { CardOptions() }, storeScope(), watchStates = events)
 
         events.emit(WatchStateEvent("item_1", ServerId("server_1"), WatchStateChangeType.WATCHED, emptyList()))
 
@@ -315,7 +332,7 @@ class HubDetailStoreTest {
         val server = HubServer(items, BackendKind.PLEX)
         server.items = { id -> items.first { it.id == id }.copy(title = "Fetched") }
         val events = MutableSharedFlow<WatchStateEvent>(extraBufferCapacity = 4)
-        val store = HubDetailStore(MediaHub("home.recent", "Recent", "show", items, size = 2, serverId = "server_1"), { server }, null, { it.toCardUi(server) }, storeScope(), watchStates = events)
+        val store = HubDetailStore(MediaHub("home.recent", "Recent", "show", items, size = 2, serverId = "server_1"), { server }, null, { CardOptions() }, storeScope(), watchStates = events)
 
         events.emit(WatchStateEvent("episode_9", ServerId("server_1"), WatchStateChangeType.WATCHED, listOf("season_3", "item_1")))
         events.emit(WatchStateEvent("episode_9", ServerId("server_2"), WatchStateChangeType.WATCHED, listOf("season_3", "item_0")))
@@ -328,7 +345,7 @@ class HubDetailStoreTest {
         val items = List(450) { item(it, BackendKind.JELLYFIN) }
         val hub = MediaHub("home.recent", "Recent", "movie", items.take(2), size = 2, more = true, serverId = "server_1")
         var server: HubServer? = null
-        val store = HubDetailStore(hub, { server }, null, { it.toCardUi(server) }, storeScope())
+        val store = HubDetailStore(hub, { server }, null, { CardOptions() }, storeScope())
         assertNotNull(store.state.value.error)
 
         server = HubServer(items, BackendKind.JELLYFIN)
@@ -349,7 +366,7 @@ class HubDetailStoreTest {
         val server = HubServer(items, BackendKind.JELLYFIN)
         val deletions = DeletionNotifier()
         val hub = MediaHub("home.recent", "Recent", "movie", items.take(2), size = 2, more = true, serverId = "server_1")
-        val store = HubDetailStore(hub, { server }, null, { it.toCardUi(server) }, storeScope(), deletions = deletions.events)
+        val store = HubDetailStore(hub, { server }, null, { CardOptions() }, storeScope(), deletions = deletions.events)
 
         server.all = items.drop(1)
         deletions.notify(DeletionEvent("item_0", ServerId("server_1"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
@@ -365,7 +382,7 @@ class HubDetailStoreTest {
         val items = List(2) { item(it, BackendKind.PLEX) }
         val server = HubServer(items, BackendKind.PLEX)
         val removals = RemovalNotifier()
-        val store = HubDetailStore(MediaHub("hub", "Hub", "movie", items, size = 2, serverId = "server_1"), { server }, null, { it.toCardUi(server) }, storeScope(), removals = removals.events)
+        val store = HubDetailStore(MediaHub("hub", "Hub", "movie", items, size = 2, serverId = "server_1"), { server }, null, { CardOptions() }, storeScope(), removals = removals.events)
         val answer = CompletableDeferred<Boolean>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { removals.remove(items[0], RemovedFrom.Server) { answer.await() } }
         assertEquals(listOf("Item 1"), store.state.value.items.map { it.title })
@@ -379,7 +396,7 @@ class HubDetailStoreTest {
         val server = HubServer(items, BackendKind.PLEX).apply { failAt = 200 }
         val deletions = DeletionNotifier()
         val hub = MediaHub("hub", "Hub", "movie", items.take(2), size = 2, more = true, serverId = "server_1")
-        val store = HubDetailStore(hub, { server }, null, { it.toCardUi(server) }, storeScope(), deletions = deletions.events)
+        val store = HubDetailStore(hub, { server }, null, { CardOptions() }, storeScope(), deletions = deletions.events)
         assertTrue(store.state.value.pageFailed)
 
         server.failAt = null
@@ -404,6 +421,29 @@ class HubDetailStoreTest {
     }
 
     @Test
+    fun aCardShowsAndKeepsTheProgressMadeSinceTheHubWasRead() = runTest {
+        val film = item(0, BackendKind.PLEX).copy(durationMs = 100_000)
+        val server = HubServer(listOf(film), BackendKind.PLEX)
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, storeScope())
+        val hub = MediaHub("hub", "Hub", "movie", listOf(film), size = 1, more = true, serverId = "server_1")
+        val store = HubDetailStore(hub, { server }, null, { CardOptions() }, storeScope(), watchState = known)
+
+        marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        assertEquals(0.25, store.state.value.cards.single().progress)
+        assertEquals(25_000, store.item(store.state.value.cards.single().id)?.viewOffsetMs)
+
+        // Another screen reads the title: the overlay leaves its say to that answer.
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        assertEquals(0.25, store.state.value.cards.single().progress)
+
+        // Watched on from another app since.
+        server.all = listOf(film.copy(viewOffsetMs = 75_000))
+        store.retry()
+        assertEquals(0.75, store.state.value.cards.single().progress)
+    }
+
+    @Test
     fun aTitleDeletedWhileTheFirstPageLoadsLeavesNoGap() = runTest {
         for (backend in listOf(BackendKind.JELLYFIN, BackendKind.PLEX)) {
             val items = List(450) { item(it, backend) }
@@ -415,7 +455,7 @@ class HubDetailStoreTest {
                     server.fetchMoreHubItemsPage(hubId, start, size).also { landing.await() }
             }
             val hub = MediaHub("home.recent", "Recent", "movie", items.take(2), size = 2, more = true, serverId = "server_1")
-            val store = HubDetailStore(hub, { held }, null, { it.toCardUi(held) }, storeScope(), deletions = deletions.events)
+            val store = HubDetailStore(hub, { held }, null, { CardOptions() }, storeScope(), deletions = deletions.events)
 
             // The page read holds the title; the preview doesn't.
             server.all = items - items[100]
@@ -433,7 +473,7 @@ class HubDetailStoreTest {
         val server = HubServer(items, BackendKind.JELLYFIN)
         val deletions = DeletionNotifier()
         val hub = MediaHub("home.recent", "Recent", "mixed", items.take(2), size = 2, more = true, serverId = "server_1")
-        val store = HubDetailStore(hub, { server }, null, { it.toCardUi(server) }, storeScope(), deletions = deletions.events)
+        val store = HubDetailStore(hub, { server }, null, { CardOptions() }, storeScope(), deletions = deletions.events)
         assertEquals(200, store.state.value.items.size)
 
         server.all = items.drop(200)

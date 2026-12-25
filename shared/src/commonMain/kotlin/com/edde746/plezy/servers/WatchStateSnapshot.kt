@@ -9,12 +9,16 @@ import com.edde746.plezy.model.MediaItem
 data class WatchStateSnapshot(val isWatched: Boolean? = null, val hasViewOffsetMs: Boolean = false, val viewOffsetMs: Long? = null) {
     val isEmpty: Boolean get() = isWatched == null && !hasViewOffsetMs
 
-    /** [item] with this patch applied; a container's leaf counts follow the watched flag. */
+    /**
+     * [item] with this patch applied; a container's leaf counts follow the watched flag. [item] itself when it says so
+     * already, so what was made of it can be kept.
+     */
     fun apply(item: MediaItem): MediaItem {
         var updated = item
         if (isWatched != null) updated = updated.withWatchedFlag(isWatched)
         if (hasViewOffsetMs) updated = updated.copy(viewOffsetMs = viewOffsetMs)
-        return updated
+        val same = updated.viewCount == item.viewCount && updated.viewedLeafCount == item.viewedLeafCount && updated.viewOffsetMs == item.viewOffsetMs
+        return if (same) item else updated
     }
 
     companion object {

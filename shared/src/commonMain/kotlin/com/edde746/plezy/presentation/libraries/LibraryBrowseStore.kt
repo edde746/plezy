@@ -31,6 +31,7 @@ import com.edde746.plezy.servers.HierarchicalEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.settings.LibraryPrefs
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -157,7 +158,7 @@ class LibraryBrowseStore(
     val jumps: SharedFlow<Int> = mutableJumps.asSharedFlow()
 
     private val backend = context.library.backend
-    private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish)
+    private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish, landing = context::landing)
     private val madeCards = PagedCards<MediaItem, MediaCardUi>()
     private var loading: Job? = null
     private var cachedValues: Map<String, List<MediaFilterValue>> = emptyMap()
@@ -195,7 +196,9 @@ class LibraryBrowseStore(
                 scope.launch { refetch { it.id in parents } }
             }
         }
-        context.watchState?.let { known -> scope.launch { known.changes.collect { folderTree?.onMarks(known) } } }
+        context.watchState?.let { known ->
+            scope.launch { known.changes.collect { folderTree?.onMarks(known) ?: pages.update(known::settled) } }
+        }
         followRemovals { event ->
             if (event.from != RemovedFrom.Server || pages.items.values.none { event.isOrHolds(it) || it.id in event.parentChain }) return@followRemovals false
             drop(event)
@@ -592,7 +595,7 @@ class LibraryBrowseStore(
     fun valueId(filter: MediaFilter, value: MediaFilterValue): String = libraryFilterValueId(value.key, filter.filter)
 
     /** The item behind a card. */
-    fun item(cardId: String): MediaItem? = pages.items.values.firstOrNull { it.globalKey == cardId } ?: folderTree?.item(cardId)
+    fun item(cardId: String): MediaItem? = pages.items.values.firstOrNull { it.globalKey == cardId }?.let(context::known) ?: folderTree?.item(cardId)
 
     /** The folder tree, while grouping by folders. */
     val folders: FolderTree? get() = folderTree
@@ -638,6 +641,7 @@ class LibraryBrowseStore(
         // Pairs, not the map's entries: on Native an entry reads the live map and throws once it changed.
         for ((index, item) in pages.items.toList()) {
             if (!affected(item)) continue
+            val land = context.landing()
             val fresh = try {
                 requireClient().fetchItem(item.id)
             } catch (e: CancellationException) {
@@ -647,7 +651,8 @@ class LibraryBrowseStore(
                 null
             } ?: continue
             // A reload, re-sort or deletion meanwhile may have put another title in this slot.
-            if (fresh.leafCount == 0 && pages.items[index] === item) pages.removeAndShift(index) else pages.replace(index, item, fresh)
+            val held = pages.items[index]?.takeIf { it.globalKey == item.globalKey } ?: continue
+            if (fresh.leafCount == 0) pages.removeAndShift(index) else pages.replace(index, held, land?.one(fresh) ?: fresh)
         }
     }
 
@@ -672,7 +677,8 @@ class LibraryBrowseStore(
         val options = context.cardOptions()
         val shape = gridShape(state.grouping, options.episodePosterMode)
         val client = context.client()
-        val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
+        val items = pages.items.mapValues { context.known(it.value) }
+        val cards = madeCards.cards(items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
         val total = pages.total
         var next = state.copy(
             total = total,

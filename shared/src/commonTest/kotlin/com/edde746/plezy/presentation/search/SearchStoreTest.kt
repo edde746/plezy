@@ -13,11 +13,14 @@ import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -58,7 +61,7 @@ class SearchStoreTest {
             items, people, setOf(server), emptySet(), failed,
         )
 
-    private fun TestScope.store() = SearchStore(
+    private fun TestScope.store(watchState: WatchStateStore? = null) = SearchStore(
         SearchDeps(
             search = { q, keys ->
                 queries += q
@@ -78,6 +81,7 @@ class SearchStoreTest {
             open = { opened += it },
             menu = { menus += it },
             watchStates = watchStates,
+            watchState = watchState,
             edited = edits,
             removals = removals.events,
             deletions = deletions.events,
@@ -532,6 +536,50 @@ class SearchStoreTest {
         store.selectFilter(SearchFilter.All)
         assertTrue(store.state.value.results.any { (it as SearchResultUi.Media).card.title == "Dune Watched" })
         assertEquals(listOf("dune"), queries)
+    }
+
+    @Test
+    fun anAnswerOnItsWayWhileATitleIsPlayedLandsWithTheProgress() = runTest {
+        val film = movie("1", "Dune").copy(durationMs = 100_000)
+        val gate = CompletableDeferred<Unit>()
+        answer = { gate.await(); ok(it, listOf(film)) }
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        gate.complete(Unit)
+        runCurrent()
+
+        store.open((store.state.value.results.single() as SearchResultUi.Media).card.id)
+        assertEquals(25_000, opened.single().viewOffsetMs)
+    }
+
+    @Test
+    fun aResultShowsAndKeepsTheProgressMadeSinceTheSearch() = runTest {
+        val film = movie("1", "Dune").copy(durationMs = 100_000)
+        answer = { ok(it, listOf(film)) }
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        fun result() = (store.state.value.results.single() as SearchResultUi.Media).card
+
+        marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        assertEquals(0.25, result().progress)
+
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        runCurrent()
+        assertEquals(0.25, result().progress)
+        store.open(result().id)
+        assertEquals(25_000, opened.single().viewOffsetMs)
     }
 
     @Test

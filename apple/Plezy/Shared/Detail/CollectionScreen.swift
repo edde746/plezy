@@ -88,7 +88,7 @@ struct CollectionScreen: View {
                             if let item = model.store.item(cardId: card.id) {
                                 app.session.mediaActions.menu.open(
                                     item: item,
-                                    place: MenuPlace(continueWatching: false, collectionId: collectionId, seriesId: nil, albumId: nil, artistId: nil)
+                                    place: MenuPlace(continueWatching: false, collectionId: collectionId, seriesId: nil, albumId: nil, artistId: nil, offline: false)
                                 )
                             }
                         },

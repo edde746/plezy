@@ -342,6 +342,13 @@ class MediaMenuTest {
     }
 
     @Test
+    fun anEpisodeOfAServerThatIsDownOffersNothingOnlyTheServerCanDo() = runTest {
+        val server = plex()
+        online -= server.serverId
+        assertEquals(listOf(WATCH, SERIES, SHOW_LINK), ids(menu().opened(episode)))
+    }
+
+    @Test
     fun playTrailerFollowsGoToSeriesOnlyWhenTheDetailPassesIt() = runTest {
         plex()
         val inProgress = episode.copy(viewOffsetMs = 600_000, durationMs = 2_700_000)
@@ -857,6 +864,8 @@ class MediaMenuTest {
     fun anItemWhoseServerHasNoClientIsNeverSentToAnotherServer() = runTest {
         val other = plex("other")
         admins += other.serverId
+        // It answered as the menu opened.
+        online += ServerId("gone")
         val menu = menu()
         menu.opened(episode.copy(serverId = "gone", kind = MediaKind.MOVIE))
 
@@ -1214,6 +1223,18 @@ class MediaMenuTest {
     }
 
     @Test
+    fun playFromBeginningOnADownloadsDetailPlaysTheFileWithItsServerDown() = runTest {
+        online -= plex().serverId
+        val menu = menu()
+        menu.opened(episode.copy(viewOffsetMs = 600_000, durationMs = 2_700_000), MenuPlace(seriesId = "show-1", offline = true))
+
+        menu.select(PLAY_FROM_BEGINNING)
+        advanceUntilIdle()
+
+        assertTrue(plays.single().offline)
+    }
+
+    @Test
     fun playVersionPlaysThePickedVersionStrictly() = runTest {
         val server = plex()
         server.capabilities = server.capabilities.copy(videoTranscoding = false)
@@ -1479,7 +1500,7 @@ class MediaMenuTest {
         val movie = MediaItem("m-1", BackendKind.PLEX, MediaKind.MOVIE, title = "Heat", serverId = "plex")
         assertEquals(
             listOf(listOf(WATCH), listOf(ADD_TO), listOf(FILE_INFO, SHOW_LINK)),
-            groups(movie, MenuPlace(), MenuGates(), emptyMap()),
+            groups(movie, MenuPlace(), MenuGates(serverOnline = true), emptyMap()),
         )
         val album = MediaItem("al-1", BackendKind.PLEX, MediaKind.ALBUM, title = "Album", serverId = "plex")
         assertEquals(listOf("music"), groups(album, MenuPlace(), MenuGates(), provided).first())
@@ -1766,6 +1787,16 @@ class MediaMenuTest {
         advanceUntilIdle()
         assertEquals(MenuMessage(T.messages.markedAsWatchedOffline), menu.message.value)
         assertTrue(server.calls.none { it.startsWith("markWatched") }, "${server.calls}")
+    }
+
+    @Test
+    fun aDownloadsDetailQueuesTheMarkWhileItsServerIsDownAndAnotherAnswers() = runTest {
+        jellyfin(permission = { true })
+        val menu = menu()
+        menu.opened(episode, MenuPlace(seriesId = "show-1", offline = true))
+        menu.select(WATCH)
+        advanceUntilIdle()
+        assertEquals(MenuMessage(T.messages.markedAsWatchedOffline), menu.message.value)
     }
 
     // Collections and playlists.

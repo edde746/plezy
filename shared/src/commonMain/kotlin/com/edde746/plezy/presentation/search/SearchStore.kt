@@ -26,8 +26,11 @@ import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.SearchAggregationResult
+import com.edde746.plezy.servers.WatchLanding
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -149,6 +152,8 @@ class SearchDeps(
     val menu: (MediaItem) -> Unit,
     /** Watch-state changes: a shown title they touch (other than its progress) is fetched again from its server. */
     val watchStates: Flow<WatchStateEvent>,
+    /** The watch state the app knows over the servers': the titles show it. */
+    val watchState: WatchStateStore? = null,
     /** Titles whose metadata was edited: a shown one is fetched again from its server. */
     val edited: Flow<EditedItem> = emptyFlow(),
     /** The removals the user makes: a title being deleted leaves the results at once. */
@@ -214,6 +219,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
 
     init {
         scope.launch { deps.watchStates.collect(::onWatchState) }
+        deps.watchState?.let { known -> scope.launch { known.changes.collect { onMarks(known) } } }
         scope.launch { deps.edited.collect { edit -> refetch(edit.serverId) { it.id == edit.itemId } } }
         scope.launch {
             deps.removals.collect {
@@ -309,8 +315,13 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         item(key)?.let(deps.menu)
     }
 
-    private fun item(key: String): MediaItem? = result?.candidates?.firstOrNull { it.globalKey == key }
-        ?: result?.hits?.firstNotNullOfOrNull { (it as? SearchHit.Media)?.item?.takeIf { item -> item.globalKey == key } }
+    private fun item(key: String): MediaItem? = (
+        result?.candidates?.firstOrNull { it.globalKey == key }
+            ?: result?.hits?.firstNotNullOfOrNull { (it as? SearchHit.Media)?.item?.takeIf { item -> item.globalKey == key } }
+        )?.let(::known)
+
+    /** [item] with the watch state the app knows. */
+    private fun known(item: MediaItem): MediaItem = deps.watchState?.apply(item) ?: item
 
     fun selectFilter(filter: SearchFilter) {
         if (filter !in mutableState.value.filters) return
@@ -334,6 +345,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         searchJob = scope.launch {
             deps.hiddenLibrariesReady()
             watchHiddenLibraries()
+            val land = deps.watchState?.landing()
             val answer = try {
                 deps.search(query, deps.hiddenLibraryKeys())
             } catch (e: CancellationException) {
@@ -348,7 +360,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
             }
             if (runGeneration != generation) return@launch
             inFlightQuery = null
-            land(query, answer)
+            land(query, if (land == null) answer else answer.through(land))
         }
     }
 
@@ -391,10 +403,24 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         refetch(event.serverId) { event.affectsItem(it.id) }
     }
 
+    /** What the app knows of the titles' watch state changed: what the servers took of it stays in the titles. */
+    private fun onMarks(known: WatchStateStore) {
+        val shown = result ?: return
+        result = shown.through(known::settled)
+        publish(searching = mutableState.value.searching)
+    }
+
+    /** The answer with its titles gone through [land]. */
+    private fun SearchAggregationResult.through(land: WatchLanding): SearchAggregationResult = copy(
+        hits = hits.map { if (it is SearchHit.Media) SearchHit.Media(land.one(it.item)) else it },
+        candidates = land(candidates),
+    )
+
     private suspend fun refetch(serverId: ServerId, affects: (MediaItem) -> Boolean) {
         val shown = result ?: return
         val touched = shown.candidates.filter { it.serverId == serverId.value && affects(it) }
         for (stale in touched) {
+            val land = deps.watchState?.landing()
             val fetched = try {
                 deps.fetchItem(serverId, stale.id)
             } catch (e: CancellationException) {
@@ -403,7 +429,8 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
                 Log.w(TAG, e) { "Refreshing ${stale.globalKey} failed" }
                 null
             } ?: continue
-            replace(stale.globalKey, mergeFetchedMediaItem(fetched, serverId, stale))
+            val fresh = mergeFetchedMediaItem(fetched, serverId, stale)
+            replace(stale.globalKey, land?.one(fresh) ?: fresh)
         }
     }
 
@@ -476,7 +503,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
     }
 
     private fun row(hit: SearchHit): SearchResultUi = when (hit) {
-        is SearchHit.Media -> mediaRow(hit.item)
+        is SearchHit.Media -> mediaRow(known(hit.item))
         is SearchHit.Person -> personRow(hit.person)
     }
 

@@ -421,6 +421,21 @@ class DownloadsControllerMetadataTest {
     }
 
     @Test
+    fun anOfflineDetailOfAServerThatNeverAnsweredShowsTheMarkQueuedForIt() = runTest {
+        val dms = dms()
+        dms.connection("srv", "plex")
+        dms.data.insertDownload("srv", "123", status = COMPLETED, clientScopeId = plexScope("test-profile"))
+        dms.library.addDownloadOwner("test-profile", "srv:123", BackendKind.PLEX.id, plexScope("test-profile"))
+        dms.pinPlex(plexScope("test-profile"), "Film", viewCount = 0, viewOffset = 0)
+        dms.data.offlineWatch.insertMark("test-profile", srv, plexScope("test-profile"), "123", OfflineWatchActionType.WATCHED)
+        val h = controller(dms, "test-profile")
+        h.load()
+
+        assertEquals(true, h.controller.lookupOfflineMetadata(srv, "123")?.isWatched)
+        assertEquals(plexScope("test-profile"), h.watchScopes[srv], "the app's overlay resolves the marks to come by it")
+    }
+
+    @Test
     fun aMissingEpisodeLeafDoesNotEvictParentsLoadedForADownloadedSibling() = runTest {
         val dms = dms()
         dms.connection("srv", "plex")

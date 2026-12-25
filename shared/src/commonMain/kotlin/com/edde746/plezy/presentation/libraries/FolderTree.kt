@@ -82,13 +82,14 @@ class FolderTree internal constructor(
             publish()
             return false
         }
+        val land = context.watchState?.landing()
         return try {
             val items = client.fetchLibraryFolders(library.id) { page ->
-                root = page
+                root = land?.invoke(page) ?: page
                 if (load == LoadState.LOADING) load = LoadState.CONTENT
                 publish()
             }
-            root = items
+            root = land?.invoke(items) ?: items
             load = if (items.isEmpty()) LoadState.EMPTY else LoadState.CONTENT
             error = null
             publish()
@@ -139,11 +140,12 @@ class FolderTree internal constructor(
         loading[id] = scope.launch {
             try {
                 val client = checkNotNull(context.client()) { T.errors.noClientAvailable }
+                val land = context.watchState?.landing()
                 val list = client.fetchFolderChildren(item, library.id, library.title) { page ->
-                    children[id] = page
+                    children[id] = land?.invoke(page) ?: page
                     publish()
                 }
-                children[id] = list
+                children[id] = land?.invoke(list) ?: list
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -171,10 +173,7 @@ class FolderTree internal constructor(
     /** Whether a plain folder offers Play and Shuffle: always on Plex, outside music libraries on Jellyfin and Emby. */
     val canPlayFolders: Boolean get() = library.backend == BackendKind.PLEX || library.kind != MediaKind.ARTIST
 
-    fun item(id: String): MediaItem? = find(root, id)?.let(::known)
-
-    /** [item] with the watch state the app knows. */
-    private fun known(item: MediaItem): MediaItem = context.watchState?.apply(item) ?: item
+    fun item(id: String): MediaItem? = find(root, id)?.let(context::known)
 
     private fun find(items: List<MediaItem>, id: String): MediaItem? {
         for (item in items) {
@@ -209,7 +208,7 @@ class FolderTree internal constructor(
             for (item in items) {
                 val id = item.globalKey
                 val open = id in expanded
-                rows += row(known(item), depth, open, id in loading, options)
+                rows += row(context.known(item), depth, open, id in loading, options)
                 if (open) children[id]?.let { add(it, depth + 1) }
             }
         }
