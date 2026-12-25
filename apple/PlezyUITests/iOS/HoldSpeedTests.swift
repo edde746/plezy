@@ -49,8 +49,9 @@ final class HoldSpeedTests: PlezyUITestCase {
         func position() -> Double { field("position", engine).flatMap(Double.init) ?? 0 }
         if !waitUntil(60, { position() >= 3 }) { return fail("the video never played: \(reading(engine))") }
 
-        // The controls up from the start hide any moment; raised anew they stay for the seek.
-        _ = waitUntil(10) { !self.element("player.playPause").isHittable }
+        // Paused for the seek: a tap in the middle pauses once the controls are down, and brings them up to stay, where
+        // over a playing video they hide within seconds.
+        if !waitUntil(15, { field("controls", element("player.state")) == "false" }) { return fail("the controls never hid") }
         element("player.video").tap()
         let scrub = require("player.scrub", timeout: 5, "the timeline")
         let total = (scrub.value as? String ?? "").split(separator: "/").last.map(Self.seconds) ?? 0
@@ -60,6 +61,7 @@ final class HoldSpeedTests: PlezyUITestCase {
             .press(forDuration: 0.4, thenDragTo: scrub.coordinate(withNormalizedOffset: CGVector(dx: target / total, dy: 0.5)))
         if !waitUntil(30, { abs(position() - target) <= 10 }) { return fail("the seek never landed near \(target) s: \(reading(engine))") }
         let landed = position()
+        require("player.playPause", timeout: 5, "Play").tap()
         if !waitUntil(30, { position() >= landed + 8 }) { return fail("the video never played on after the seek: \(reading(engine))") }
         _ = waitUntil(10) { !self.element("player.playPause").isHittable }
         let before = position()
