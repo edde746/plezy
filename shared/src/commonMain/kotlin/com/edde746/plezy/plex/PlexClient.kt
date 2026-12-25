@@ -418,6 +418,8 @@ class PlexClient internal constructor(
             val changed = config.token != token || this.profileScopeId != profileScopeId
             state = PlexClientState(config.copy(token = token), profileScopeId, newProviders, if (changed) Any() else state.authSession)
             http.defaultHeaders = config.headers
+            // A user the server keeps its preferences from can have been the one they were first asked under.
+            if (!hasServerPrefs) scope.launch { fetchServerPrefs() }
             return true
         } catch (e: CancellationException) {
             throw e
