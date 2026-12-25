@@ -102,6 +102,9 @@ class TrackerCoordinator internal constructor(
 
     /** The services whose queued writes a replay is still to take. */
     private val toReplay = mutableSetOf<TrackerService>()
+
+    /** The services a replay under way asks nothing more of: one just failed there. A rate limit's wait ending lifts it. */
+    private val deferred = mutableSetOf<TrackerService>()
     private var imported = false
 
     /** Moves on with [cancelInFlight]: work begun before it (a container mark, a replay) stops. */
@@ -225,12 +228,12 @@ class TrackerCoordinator internal constructor(
             loaded.await()
             importEarlierRelease()
             // Spans the whole burst: a service that just asked for quiet isn't asked again by the re-run.
-            val deferred = mutableSetOf<TrackerService>()
+            deferred.clear()
             while (toReplay.isNotEmpty()) {
                 val services = toReplay.toSet()
                 toReplay.clear()
                 try {
-                    replayOnce(services, deferred)
+                    replayOnce(services)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -730,7 +733,7 @@ class TrackerCoordinator internal constructor(
         }
     }
 
-    private suspend fun replayOnce(services: Set<TrackerService>, deferred: MutableSet<TrackerService>) {
+    private suspend fun replayOnce(services: Set<TrackerService>) {
         restoreUnsaved()
         val started = generation
         val (exhausted, live) = queue.pending(profileId).filter { it.service in services }.partition { it.attempts >= TrackerWriteQueue.MAX_ATTEMPTS }
@@ -741,7 +744,7 @@ class TrackerCoordinator internal constructor(
         for (unit in replayUnits(live) { service -> trackers.firstOrNull { it.service == service }?.tracker is EpisodeHistory }) {
             // A service with no connection keeps its rows for later.
             val b = trackers.firstOrNull { it.service == unit.first().service } ?: continue
-            sends += submit(b.service, null, b.tracker.writeSpacing) { replayUnit(b.tracker, unit, deferred, started) }
+            sends += submit(b.service, null, b.tracker.writeSpacing) { replayUnit(b.tracker, unit, started) }
         }
         sends.awaitAll()
     }
@@ -753,7 +756,7 @@ class TrackerCoordinator internal constructor(
      * their attempts and defers the service for the rest of the burst; any other counts an attempt each. A row whose
      * item the service answers it doesn't know is dropped as done: no retry can succeed.
      */
-    private suspend fun replayUnit(tracker: Tracker, rows: List<QueuedTrackerWrite>, deferred: MutableSet<TrackerService>, started: Int): SendResult {
+    private suspend fun replayUnit(tracker: Tracker, rows: List<QueuedTrackerWrite>, started: Int): SendResult {
         val service = tracker.service
         if (generation != started || service in deferred || held(service) || current(tracker) == null) return SendResult.NOT_SENT
         if (!gates.writesWatched(service)) return SendResult.NOT_SENT
@@ -888,6 +891,7 @@ class TrackerCoordinator internal constructor(
             holds[service] = timeSource.markNow() + hold
             if (service !in resumes) resumes[service] = scope.launch {
                 delay(hold)
+                deferred -= service
                 replayQueued(listOf(service))
             }
         }

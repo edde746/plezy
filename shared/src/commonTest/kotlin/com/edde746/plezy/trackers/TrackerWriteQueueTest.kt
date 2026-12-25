@@ -280,6 +280,22 @@ class TrackerWriteQueueTest {
         }
     }
 
+    /** The wait ends while another service's slow replay still runs. */
+    @Test
+    fun aLimitedServiceIsAskedAgainThoughAnothersReplayOutlastsItsWait() = runTest {
+        for ((failures, calls) in listOf(1 to 2, 4 to 2)) {
+            val f = fixture(SIMKL, TRAKT)
+            f.queue(SIMKL, episodeWrite(SIMKL, 1))
+            f.queue(TRAKT, episodeWrite(TRAKT, 1))
+            f.tracker(TRAKT).latency = 5.seconds
+            repeat(failures) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 1)) }
+            f.coordinator.replayQueuedWrites()
+            f.advance(1.hours)
+            assertEquals(calls, f.calls(SIMKL).size, "$failures failures")
+            assertEquals(failures - 1 > 0, f.queued().isNotEmpty(), "$failures failures")
+        }
+    }
+
     @Test
     fun aWriteThatGetsThroughBringsTheQueuedOnesAlong() = runTest {
         val f = fixture(TRAKT)
