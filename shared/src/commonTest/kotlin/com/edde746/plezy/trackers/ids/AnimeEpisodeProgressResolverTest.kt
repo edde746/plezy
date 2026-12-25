@@ -61,6 +61,8 @@ class AnimeEpisodeProgressResolverTest {
         assertEquals(3, resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SEASON))
         seasons["show-1"] = listOf(season(1, watched = 0), season(2, watched = 0, total = 12))
         assertNull(resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SHOW), "a season of unknown length lies before it")
+        seasons["show-1"] = listOf(season(2, watched = 0, total = 12))
+        assertNull(resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SHOW), "the season before it isn't on the server")
     }
 
     @Test
@@ -197,6 +199,7 @@ class AnimeEpisodeProgressResolverTest {
         server.playableDescendants = { throw IllegalStateException("offline") }
         val target = match(anidbId = 2, serverEpisode = 14, animeEpisode = 2)
         assertEquals(2, resolver.resolve(episode(season = 1, number = 14), AnimeProgressScope.MAPPED, target, { target }))
-        assertNull(resolver.resolve(episode(season = 1, number = 14), AnimeProgressScope.MAPPED, target, { target }, includeCurrentEpisode = false))
+        // Marked by hand: the tracker would else take the 14 of its own season.
+        assertEquals(2, resolver.resolve(episode(season = 1, number = 14), AnimeProgressScope.MAPPED, target, { target }, includeCurrentEpisode = false))
     }
 }

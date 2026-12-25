@@ -30,15 +30,16 @@ internal class AnimeListsIndex(entries: List<AnimeListEntry>) {
      * disagree resolve to `null`: no guess.
      *
      * A default season names no end, so of several entries sharing one the episode is the one's that begins last before
-     * it. A default match past its entry's known last episode counts only when neither provider has a better one: the
+     * it; of several known to hold it (a film's entry begins inside a season), the one TMDB agrees on, if any. A default match past its entry's known last episode counts only when neither provider has a better one: the
      * library numbers the show as TMDB does, whose seasons are longer or shorter than TVDB's.
      */
     fun lookupEpisode(tvdbId: Int?, tmdbId: Int?, season: Int?, episode: Int?): AnimeEpisodeMatch? {
         if (season == null || episode == null || episode <= 0) return null
-        val tvdb = tvdbId?.let { selectMatch(matches(byTvdb[it], AnimeListProvider.TVDB, season, episode)) }
-        if (tvdb != null && !tvdb.pastEnd) return tvdb
-        val tmdb = tmdbId?.let { selectMatch(matches(byTmdbTv[it], AnimeListProvider.TMDB, season, episode)) }
-        return if (tvdb == null || tmdb != null && !tmdb.pastEnd) tmdb else tvdb
+        val tmdbMatches = tmdbId?.let { matches(byTmdbTv[it], AnimeListProvider.TMDB, season, episode) }.orEmpty()
+        val tvdb = tvdbId?.let { selectMatch(matches(byTvdb[it], AnimeListProvider.TVDB, season, episode), tmdbMatches) }
+        if (tvdb != null && tvdb.pastEnd != true) return tvdb
+        val tmdb = selectMatch(tmdbMatches)
+        return if (tvdb == null || tmdb != null && tmdb.pastEnd != true) tmdb else tvdb
     }
 
     /** The AniDB entries mapping [season] of the series: by default season or by a mapping of it. TVDB first. */
@@ -60,12 +61,18 @@ internal class AnimeListsIndex(entries: List<AnimeListEntry>) {
     private fun matches(entries: List<AnimeListEntry>?, provider: AnimeListProvider, season: Int, episode: Int): List<AnimeEpisodeMatch> =
         entries.orEmpty().flatMap { it.resolveEpisode(provider, season, episode) }
 
-    private fun selectMatch(matches: List<AnimeEpisodeMatch>): AnimeEpisodeMatch? {
+    /** The one best of [matches]; [others] are the other provider's for the same episode. */
+    private fun selectMatch(matches: List<AnimeEpisodeMatch>, others: List<AnimeEpisodeMatch> = emptyList()): AnimeEpisodeMatch? {
         if (matches.isEmpty()) return null
         val best = matches.minOf { it.kind.ordinal }
         var candidates = matches.filter { it.kind.ordinal == best }
         if (best == AnimeListMatchKind.DEFAULT_MAPPING.ordinal) {
-            candidates = candidates.filterNot { it.pastEnd }.ifEmpty { candidates }
+            candidates = candidates.filterNot { it.pastEnd == true }.ifEmpty { candidates }
+            val holding = candidates.filter { it.pastEnd == false }
+            if (holding.size > 1) {
+                val agreed = holding.filter { match -> others.any { it.sameEntry(match) && it.anidbEpisode == match.anidbEpisode } }
+                candidates = agreed.ifEmpty { candidates }
+            }
             val latest = candidates.minOf { it.anidbEpisode }
             candidates = candidates.filter { it.anidbEpisode == latest }
         }
@@ -211,7 +218,7 @@ internal class AnimeListEntry(
         if (default == null || default.isAbsolute || default.number != season) return emptyList()
         val anidbEpisode = episode - defaultOffset(provider)
         if (anidbEpisode <= 0) return emptyList()
-        val pastEnd = episodes != null && anidbEpisode > episodes
+        val pastEnd = episodes?.let { anidbEpisode > it }
         return listOf(AnimeEpisodeMatch(anidbId, 1, anidbEpisode, provider, season, episode, AnimeListMatchKind.DEFAULT_MAPPING, pastEnd))
     }
 
@@ -252,7 +259,10 @@ internal class AnimeListEpisodeMapping(
 /** `anidb-e1+e2`: one AniDB episode as one or more external episodes. */
 internal class AnimeListExplicitEpisode(val anidbEpisode: Int, val externalEpisodes: List<Int>)
 
-/** An external episode matched to an AniDB entry's episode; [pastEnd]: a default match after the entry's last one. */
+/**
+ * An external episode matched to an AniDB entry's episode; [pastEnd]: whether a default match lies after the entry's last
+ * one, `null` when its length isn't known.
+ */
 internal data class AnimeEpisodeMatch(
     val anidbId: Int,
     val anidbSeason: Int,
@@ -261,7 +271,7 @@ internal data class AnimeEpisodeMatch(
     val externalSeason: Int,
     val externalEpisode: Int,
     val kind: AnimeListMatchKind,
-    val pastEnd: Boolean = false,
+    val pastEnd: Boolean? = null,
 ) {
     fun sameEntry(other: AnimeEpisodeMatch) = anidbId == other.anidbId && anidbSeason == other.anidbSeason
 

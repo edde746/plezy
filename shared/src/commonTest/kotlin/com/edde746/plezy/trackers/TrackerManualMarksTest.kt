@@ -40,7 +40,7 @@ class TrackerManualMarksTest {
     }
 
     private suspend fun TrackerFixture.mark(item: MediaItem, watched: Boolean = true) {
-        coordinator.watchMarks.mark(item, backend, watched)
+        coordinator.watchMarks.prepare(item, backend, watched)()
         drain()
     }
 
@@ -80,14 +80,46 @@ class TrackerManualMarksTest {
     }
 
     @Test
-    fun aSeasonWhoseEpisodesCouldntBeReadBeforeTheMarkIsSentWhole() = runTest {
-        val f = fixture(SIMKL)
+    fun aSeasonWhoseEpisodesCouldntBeReadBeforeTheMarkReachesOnlyTheProgressTrackers() = runTest {
+        val f = fixture(SIMKL, MYANIMELIST)
+        f.resolver.animeTt[show] = 21
         f.backend.playableDescendants = { error("server busy") }
         val tell = f.coordinator.watchMarks.prepare(season, f.backend, true)
         f.descendants("season-1" to listOf(bareEpisode(1), bareEpisode(2)))
         tell()
         f.drain()
-        assertEquals(listOf("watched $show:1:1, $show:1:2"), f.calls(SIMKL))
+        assertEquals(emptyList(), f.calls(SIMKL), "the ones watched before would count twice")
+        assertEquals(listOf("watched 21@2"), f.calls(MYANIMELIST))
+    }
+
+    @Test
+    fun anEpisodeBeingWatchedAgainIsNotSentAsNew() = runTest {
+        val f = fixture(SIMKL)
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 1, viewOffsetMs = 60_000, durationMs = 1_400_000), bareEpisode(2)))
+        f.mark(season)
+        assertEquals(listOf("watched $show:1:2"), f.calls(SIMKL))
+    }
+
+    @Test
+    fun aServiceConnectedBetweenTheReadAndTheMarkGetsNoHistory() = runTest {
+        val f = TrackerFixture(this, services = listOf(SIMKL)).also { fixtures += it }
+        f.settle()
+        f.descendants("season-1" to listOf(bareEpisode(1).copy(viewCount = 1), bareEpisode(2)))
+        val tell = f.coordinator.watchMarks.prepare(season, f.backend, true)
+        f.connect(SIMKL)
+        tell()
+        f.drain()
+        assertEquals(emptyList(), f.calls(SIMKL))
+    }
+
+    @Test
+    fun anUnwatchedSeasonWithoutAKnownPlaceLeavesTheEntryAlone() = runTest {
+        val f = fixture(MYANIMELIST, idResolver = unmapped)
+        f.descendants("season-1" to listOf(bareEpisode(1)), "show" to episodeItems("show", 3))
+        f.mark(season, watched = false)
+        assertEquals(emptyList(), f.calls(MYANIMELIST), "it may hold an earlier season's progress")
+        f.mark(showItem("show"), watched = false)
+        assertEquals(listOf("unwatched 21@1"), f.calls(MYANIMELIST))
     }
 
     @Test
@@ -129,20 +161,22 @@ class TrackerManualMarksTest {
         assertEquals(listOf("watched 101@2", "watched 102@2"), f.calls(ANILIST))
     }
 
+    /** Every episode is on one entry, whose progress and places can't be told. */
+    private val unmapped = object : TrackerIdResolver {
+        override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = null
+
+        override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean) =
+            ResolvedIds(ExternalIds(anidb = 11905), AnimeIds(mal = 21, anilist = 30), episode.parentIndex, episode.index)
+
+        override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = null
+
+        override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null
+
+        override fun clearCache() = Unit
+    }
+
     @Test
     fun anEntryWithoutMappedProgressGetsTheNumberOfEpisodesMarked() = runTest {
-        val unmapped = object : TrackerIdResolver {
-            override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = null
-
-            override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean) =
-                ResolvedIds(ExternalIds(anidb = 11905), AnimeIds(mal = 21, anilist = 30), episode.parentIndex, episode.index)
-
-            override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = null
-
-            override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null
-
-            override fun clearCache() = Unit
-        }
         val f = fixture(MYANIMELIST, idResolver = unmapped)
         f.descendants("show" to episodeItems("show", 3))
         f.mark(showItem("show"))
@@ -227,7 +261,7 @@ class TrackerManualMarksTest {
         val f = fixture(SIMKL)
         f.descendants(show to episodeItems(show, 3))
         repeat(3) { f.resolver.latencies += 1.seconds }
-        f.coordinator.watchMarks.mark(showItem(show), f.backend, true)
+        f.coordinator.watchMarks.prepare(showItem(show), f.backend, true)()
         f.advance(1.seconds)
         f.hub.onActiveProfileChanged("p2")
         f.drain()
