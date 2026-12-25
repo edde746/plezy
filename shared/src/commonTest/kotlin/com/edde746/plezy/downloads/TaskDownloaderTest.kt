@@ -161,10 +161,10 @@ class TaskDownloaderTest {
         assertEquals("\"e1\"", second.validator)
         assertEquals(size, second.expectedSize)
 
-        h.fakeTransport.finish("film", TransferResult.Http(503))
+        h.fakeTransport.finish("film", TransferResult.Http(500))
         h.advance(4.seconds)
         assertEquals(3, h.fakeTransport.started.size, "the second retry waits 4 s")
-        h.fakeTransport.finish("film", TransferResult.Http(503))
+        h.fakeTransport.finish("film", TransferResult.Http(500))
         h.advance(60.seconds)
 
         assertEquals(3, h.fakeTransport.started.size, "no retries left")
@@ -276,6 +276,24 @@ class TaskDownloaderTest {
     }
 
     @Test
+    fun aProxyAnsweringForAServerThatIsAwayMakesTheTaskWaitForIt() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(task(retries = 1))
+        h.settle()
+        h.fakeTransport.finish("film", TransferResult.Http(502))
+        h.advance(2.seconds)
+        h.fakeTransport.finish("film", TransferResult.Http(523))
+        h.settle()
+
+        assertEquals(TaskStatus.ENQUEUED, h.callbacks.statuses.last().status)
+        assertTrue(h.callbacks.statuses.last().waitingForServer)
+
+        downloader.retryUnreachable()
+        h.settle()
+        assertEquals(3, h.fakeTransport.started.size)
+    }
+
+    @Test
     fun aFailedTaskEnqueuedAgainContinuesFromTheBytesItKeptWithRange() = downloadsTest(fake = false) { h ->
         var answered = 0
         h.routes["cdn.example"] = { request ->
@@ -285,7 +303,7 @@ class TaskDownloaderTest {
                     HttpStatusCode.PartialContent,
                     headers(HttpHeaders.ContentRange to "bytes 0-${size - 1}/$size", HttpHeaders.ETag to "\"v1\""),
                 )
-                1 -> respond("", HttpStatusCode.ServiceUnavailable)
+                1 -> respond("", HttpStatusCode.InternalServerError)
                 else -> serveVideo(request, bytes)
             }
         }
@@ -314,7 +332,7 @@ class TaskDownloaderTest {
         downloader.enqueue(task(retries = 0))
         h.settle()
         writePart(h.fakeTransport.started.single(), 1000)
-        h.fakeTransport.finish("film", TransferResult.Http(503))
+        h.fakeTransport.finish("film", TransferResult.Http(500))
         h.settle()
         assertTrue(SystemFileSystem.exists(h.temp("film")))
 

@@ -509,7 +509,8 @@ class TaskDownloader internal constructor(
                         stored = startOver(stored, part)
                         run.began = null
                     }
-                    else -> return Outcome.Failed(TaskException.HttpResponse(result.status, "HTTP ${result.status}"), retryable = true)
+                    // A proxy in front of a server that is away answers for it.
+                    else -> return Outcome.Failed(TaskException.HttpResponse(result.status, "HTTP ${result.status}"), retryable = true, unanswered = result.status in GATEWAY)
                 }
                 TransferResult.Changed -> {
                     Log.i(TAG) { "task $id: the server's file changed; starting over" }
@@ -813,7 +814,7 @@ class TaskDownloader internal constructor(
     private sealed interface Outcome {
         data class Complete(val bytes: Long) : Outcome
 
-        /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network]), or wasn't asked for want of credentials. */
+        /** [unanswered]: the server gave no answer while the network allowed the task (a [TransferResult.Network], or a proxy's for it), or wasn't asked for want of credentials. */
         data class Failed(val exception: TaskException, val retryable: Boolean, val unanswered: Boolean = false) : Outcome
 
         data object NotFound : Outcome
@@ -841,6 +842,9 @@ class TaskDownloader internal constructor(
         private const val MAX_RESTARTS = 3
         private const val NOT_FOUND = 404
         private const val RANGE_NOT_SATISFIABLE = 416
+
+        /** What a proxy (Cloudflare's own among them) answers while the server behind it is away. */
+        private val GATEWAY = setOf(502, 503, 504) + (520..524)
         private const val DISPLAY_NAME = "{displayName}"
         private const val TAG = "downloads"
 
