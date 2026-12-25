@@ -782,6 +782,7 @@ class AppSession(
             libraries = servers.libraries,
             hidden = servers.hiddenLibraries,
             prefs = graph.data.libraryPrefs,
+            profileId = profiles.active.value?.id,
             settings = graph.data.deviceSettings,
             clientFor = { library -> ServerId.tryParse(library.serverId)?.let(servers.manager::client)?.let(libraryClient) },
             libraryEvents = servers.libraryContent.events,
@@ -1288,6 +1289,8 @@ class AppSession(
         mediaSourceId: String? = null,
         strictVersion: Boolean = false,
     ): ExternalLaunchOutcome {
+        // The launch is the profile's the user asked as: the download's file and the stream resolve before it starts.
+        val profileId = profiles.active.value?.id
         val serverId = ServerId.tryParse(item.serverId)
         val client = serverId?.let(servers.manager::client)
         if (serverId != null && downloads != null && downloads.controller.getCompletedDownload(buildGlobalKey(serverId, item.id)) != null) {
@@ -1299,12 +1302,12 @@ class AppSession(
             if (download != null) {
                 val video = download.video
                 return players.launch(
-                    item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), download.subtitles.map { it.track }, download.partTimeline,
+                    item, client, video.mediaIndex, video.mediaSourceId, fileUrl(video.path), download.subtitles.map { it.track }, download.partTimeline, profileId,
                 )
             }
         }
         if (client == null) return ExternalLaunchOutcome.NotLaunched(T.messages.errorLoading(error = T.errors.reasonUnreachable))
-        return players.launch(item, client, mediaIndex, mediaSourceId)
+        return players.launch(item, client, mediaIndex, mediaSourceId, profileId = profileId)
     }
 
     private val mutableRatingSheet = MutableStateFlow<OpenRatingSheet?>(null)

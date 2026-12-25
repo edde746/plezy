@@ -202,7 +202,7 @@ class ExternalPlayerService(
      * Plays [item] in the selected external player: a download's file [videoUrl] (with the [downloadedSubtitles] saved
      * beside it, handed to Android players, and for one file of several the [videoTimeline] placing it on the item), or
      * else the stream [backend] resolves for it. The player starts at the resume point, on the handed-over file's clock
-     * for an item stacked across files.
+     * for an item stacked across files. The launch is [profileId]'s, the profile active as the user asked for it.
      */
     suspend fun launch(
         item: MediaItem,
@@ -212,6 +212,7 @@ class ExternalPlayerService(
         videoUrl: String? = null,
         downloadedSubtitles: List<SubtitleSidecar> = emptyList(),
         videoTimeline: MediaPartTimeline? = null,
+        profileId: String? = activeProfileId(),
     ): ExternalLaunchOutcome {
         try {
             val resume = item.viewOffsetMs?.takeIf { it > 0 }?.milliseconds
@@ -248,8 +249,7 @@ class ExternalPlayerService(
                     subtitles = subtitles.mapNotNull(::subtitleArgument),
                 )
                 val id = launchId()
-                val profileId = activeProfileId()
-                persist(id, choice.id, item, mediaSourceId, partTimeline)
+                persist(id, choice.id, item, mediaSourceId, partTimeline, profileId)
                 val status = launcher.launch(launch) { result -> report(id, ExternalPlaybackEnded(item, backend, mediaSourceId, partTimeline, result, profileId)) }
                 if (status != ExternalLaunchStatus.LAUNCHED) forget(id)
                 return when (status) {
@@ -260,8 +260,8 @@ class ExternalPlayerService(
             }
 
             val status = if (!choice.isCustom && KnownPlayers.launchesWithCallback(choice.id, platform)) {
-                val session = beginCallbackSession(choice.id, item, backend, mediaSourceId, partTimeline)
-                persist(session, choice.id, item, mediaSourceId, partTimeline)
+                val session = beginCallbackSession(choice.id, item, backend, mediaSourceId, partTimeline, profileId)
+                persist(session, choice.id, item, mediaSourceId, partTimeline, profileId)
                 val options = ExternalPlayerLaunchOptions(
                     startPositionMs = start?.inWholeMilliseconds,
                     returnLinks = returnLinks(session),
@@ -301,9 +301,10 @@ class ExternalPlayerService(
         backend: MediaBackend?,
         mediaSourceId: String? = null,
         partTimeline: MediaPartTimeline? = null,
+        profileId: String? = activeProfileId(),
     ): String {
         val id = launchId()
-        callbackSession = CallbackSession(id, playerId, item, backend, mediaSourceId, partTimeline, activeProfileId())
+        callbackSession = CallbackSession(id, playerId, item, backend, mediaSourceId, partTimeline, profileId)
         return id
     }
 
@@ -313,11 +314,11 @@ class ExternalPlayerService(
         return (now.epochSeconds * 1_000_000 + now.nanosecondsOfSecond / 1_000).toString(36)
     }
 
-    private suspend fun persist(id: String, playerId: String, item: MediaItem, mediaSourceId: String?, partTimeline: MediaPartTimeline?) {
+    private suspend fun persist(id: String, playerId: String, item: MediaItem, mediaSourceId: String?, partTimeline: MediaPartTimeline?, profileId: String?) {
         val parts = partTimeline?.parts?.map { PendingExternalPart(it.partId, it.duration.inWholeMilliseconds) }.orEmpty()
         val launch = PendingExternalLaunch(
             id, playerId, item.id, item.serverId, item.backend.id, item.kind.id, item.durationMs, mediaSourceId, parts,
-            partTimeline?.currentIndex ?: 0, clock.now().toEpochMilliseconds(), profileId = activeProfileId(),
+            partTimeline?.currentIndex ?: 0, clock.now().toEpochMilliseconds(), profileId = profileId,
         )
         settings.set(DeviceSetting.PendingExternalPlayerLaunch, launch)
     }
