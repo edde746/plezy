@@ -312,6 +312,7 @@ class BumpPhaseTest(unittest.TestCase):
         args = SimpleNamespace(version="3.0.0", build_number=None, fresh=False, dry_run=True)
         with mock.patch.object(deploy, "STATE_PATH", self.root / "build" / "state.json"):
             self.assertEqual(deploy.initialize_state(args).build_number, 213)
+        self.assertEqual(self.git("tag", "--list"), "")
 
     def test_preflight_refuses_a_build_a_released_beta_already_reached(self) -> None:
         self.release_beta(161)
@@ -319,6 +320,27 @@ class BumpPhaseTest(unittest.TestCase):
         self.assertIn("build 161 is not above 161", "\n".join(deploy.preflight_problems(ctx)))
         self.state.build_number = 162
         self.assertEqual(deploy.preflight_problems(ctx), [])
+
+    def test_the_farm_without_bump_needs_the_releases_build_committed(self) -> None:
+        committed = bump_version_text(XCCONFIG, "2.27.0", 161)
+        (self.root / "version.xcconfig").write_text(committed, encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "bump")
+        ctx = self.context(["preflight", "farm_start"])
+        self.assertNotIn("is committed as", "\n".join(deploy.preflight_problems(ctx)))
+        self.state.build_number = 213
+        # Written but not committed: the farm wouldn't build it.
+        (self.root / "version.xcconfig").write_text(bump_version_text(committed, "2.27.0", 213), encoding="utf-8")
+        self.assertIn("is committed as ('2.27.0', 161)", "\n".join(deploy.preflight_problems(ctx)))
+
+    def test_a_build_main_already_has_is_refused_for_the_farm_but_not_for_a_store_push(self) -> None:
+        self.release_beta(212)
+        (self.root / "version.xcconfig").write_text(bump_version_text(XCCONFIG, "2.27.0", 161), encoding="utf-8")
+        self.git("commit", "-q", "-a", "-m", "bump")
+        for phases in (["preflight", "bump", "farm_start"], ["preflight", "farm_start"]):
+            with self.subTest(phases=phases):
+                problems = "\n".join(deploy.preflight_problems(self.context(phases)))
+                self.assertIn("build 161 is not above 212", problems)
+        self.assertNotIn("is not above", "\n".join(deploy.preflight_problems(self.context(["preflight", "bump", "asc"]))))
 
 
 class AndroidBuildTest(unittest.TestCase):
@@ -903,6 +925,16 @@ class InitializeStateTest(unittest.TestCase):
         self.assertEqual((state.version, state.build_number), ("2.15.0", 131))
         self.assertFalse(old_note.exists())
         self.assertEqual(State.load(), state)
+
+    def test_a_fresh_release_keeps_the_previous_one_until_its_number_is_known(self) -> None:
+        old_note = self._write_previous_release()
+        with (
+            mock.patch.object(deploy, "highest_released_build", side_effect=DeployError("offline")),
+            self.assertRaises(DeployError),
+        ):
+            deploy.initialize_state(self._args(dry_run=False))
+        self.assertTrue(old_note.exists())
+        self.assertEqual(State.load().version, "2.14.0")
 
     def test_dry_run_fresh_release_preserves_existing_outputs(self) -> None:
         old_note = self._write_previous_release()

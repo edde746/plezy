@@ -649,11 +649,12 @@ def current_version() -> tuple[str, int]:
 
 def highest_released_build() -> int:
     """The highest CURRENT_PROJECT_VERSION any tag on origin was released with, 0 without one. A pre-release's tag may
-    lie on a branch of its own, whose numbers this tree's version.xcconfig doesn't know."""
-    run(["git", "fetch", "--quiet", "--tags", "origin"], capture=True, echo=False)
-    tags = git_output(["tag", "--list"]).split()
+    lie on a branch of its own, whose numbers this tree's version.xcconfig doesn't know. The tags' objects are fetched,
+    the checkout's refs stay as they are."""
+    tags = [line.split()[0] for line in git_output(["ls-remote", "--refs", "--tags", "origin"]).splitlines()]
     if not tags:
         return 0
+    run(["git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", *tags], capture=True, echo=False)
     # Exit 1: no tag has the file (the releases before it was added).
     found = run(
         ["git", "grep", "-h", "^CURRENT_PROJECT_VERSION = ", *tags, "--", VERSION_FILE],
@@ -726,13 +727,18 @@ def preflight_problems(ctx: Context) -> list[str]:
             not dirty,
             "tracked files have uncommitted changes; commit or stash before releasing:\n  " + "\n  ".join(dirty),
         )
-        if parse_version_text(head_text(VERSION_FILE)) != (ctx.version, ctx.build_number):
-            released = highest_released_build()
-            check(
-                ctx.build_number > released,
-                f"build {ctx.build_number} is not above {released}, the highest already released: "
-                "an install of that release would never get this one",
-            )
+
+    # A new release, whether bump still has to write its number or main has it already. Only a store push of a build
+    # main has, without the farm, may repeat a released number.
+    if "farm_start" in pending or (
+        "bump" in pending and parse_version_text(head_text(VERSION_FILE)) != (ctx.version, ctx.build_number)
+    ):
+        released = highest_released_build()
+        check(
+            ctx.build_number > released,
+            f"build {ctx.build_number} is not above {released}, the highest already released: "
+            "an install of that release would never get this one",
+        )
 
     try:
         semver(ctx.version)
@@ -748,6 +754,13 @@ def preflight_problems(ctx: Context) -> list[str]:
     if pending & {"bump", "farm_start"}:
         check(not head_is_prerelease(),
               f"{VERSION_FILE} sets VERSION_PRERELEASE, which build.yml refuses a release tag with; empty and commit it")
+    if "bump" not in pending and "farm_start" in pending:
+        committed = parse_version_text(head_text(VERSION_FILE))
+        check(
+            committed == (ctx.version, ctx.build_number),
+            f"{VERSION_FILE} is committed as {committed}, not ({ctx.version!r}, {ctx.build_number}); "
+            "the build farm builds the commit, so run bump first",
+        )
     if "bump" not in pending and pending & {"play", "amazon", "ios", "tvos"}:
         check(
             current_version() == (ctx.version, ctx.build_number),
@@ -2031,12 +2044,7 @@ PHASE_FUNCTIONS = {
 
 
 def initialize_state(args: argparse.Namespace) -> State:
-    if args.fresh:
-        state = None
-        if DEPLOY_DIR.exists() and not getattr(args, "dry_run", False):
-            shutil.rmtree(DEPLOY_DIR)
-    else:
-        state = State.load()
+    state = None if args.fresh else State.load()
     if state:
         if args.version and args.version != state.version:
             raise DeployError(
@@ -2057,6 +2065,8 @@ def initialize_state(args: argparse.Namespace) -> State:
     build_number = args.build_number or max(current_build, highest_released_build()) + 1
     state = State(version=args.version, build_number=build_number)
     if not getattr(args, "dry_run", False):
+        if args.fresh and DEPLOY_DIR.exists():
+            shutil.rmtree(DEPLOY_DIR)
         state.save()
     return state
 
