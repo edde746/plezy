@@ -31,6 +31,7 @@ private class MenuHost : AccountsHost {
         opened += route
     }
     override fun back() = Unit
+    override fun leave(from: Route) = Unit
     override suspend fun connectionAdded(from: Route, pickProfile: Boolean) = Unit
     override suspend fun profileChosen(from: Route) = Unit
     override fun leavePicker(from: Route) = Unit
