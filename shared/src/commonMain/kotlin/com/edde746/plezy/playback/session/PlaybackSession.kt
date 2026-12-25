@@ -295,6 +295,9 @@ class PlaybackSession(
     /** Plex audio picks are stored in the order they were made, and only the last one ([audioPicks]) reloads. */
     private val audioPickSaves = Mutex()
     private var audioPicks = 0
+
+    /** The last Plex audio pick while it waits to be stored. */
+    private var pendingAudioPick: Int? = null
     private var transcodeFallbackUsed = false
 
     /** The server's probe of the stream waiting for data ([followStall]); null while it doesn't wait. */
@@ -1203,26 +1206,30 @@ class PlaybackSession(
         when (kind) {
             TrackKind.AUDIO -> {
                 val streamId = id ?: return
-                if (reloading == null && streamId == playing.target.audioStreamId) return
+                if (reloading == null && streamId == (pendingAudioPick ?: playing.target.audioStreamId)) return
                 playing.result.mediaInfo?.audioTracks?.firstOrNull { it.id == streamId }?.let { row ->
                     audioPreference = PlaybackSubtitleResolver.audioTrackForSource(row)
                 }
                 val base = switchBase(playing)
-                val manager = trackManager
                 when {
                     // Another item opening: it takes the audio preference the pick set.
                     base.item.globalKey != playing.item.globalKey -> reload(base, "audio switch")
-                    playing.backend !is PlexClient || manager == null -> reloadAudio(playing, base, streamId)
+                    playing.backend !is PlexClient || trackManager == null -> reloadAudio(playing, base, streamId)
                     // As Plex's own players: the pick is stored first, the server re-picks the subtitle for the new
                     // audio, and the transcode restarts with both.
                     else -> scope.launch {
                         val pick = ++audioPicks
-                        val subtitle = audioPickSaves.withLock { if (manager.onSourceAudioSelectedByUser(streamId)) serverSubtitle(playing) else null }
+                        pendingAudioPick = streamId
+                        // Another reload may open the part again meanwhile: the pick is stored and goes on from there.
+                        val subtitle = audioPickSaves.withLock {
+                            val stored = samePartNow(playing) != null && trackManager?.onSourceAudioSelectedByUser(streamId) == true
+                            if (stored) serverSubtitle(playing) else null
+                        }
                         if (pick != audioPicks) return@launch
-                        // Another reload may have opened the part again meanwhile: this pick goes from there.
-                        val now = current
-                        if (closed || now == null || now.item.globalKey != playing.item.globalKey) return@launch
-                        if (now.result.mediaInfo?.partId != playing.result.mediaInfo?.partId) return@launch
+                        pendingAudioPick = null
+                        val now = samePartNow(playing) ?: return@launch
+                        // Taken back to what plays before the pick between was stored.
+                        if (reloading == null && now.target.audioStreamId == streamId) return@launch
                         val from = switchBase(now)
                         if (from.item.globalKey == now.item.globalKey) reloadAudio(now, from, streamId, subtitle)
                     }
@@ -1231,6 +1238,11 @@ class PlaybackSession(
             TrackKind.SUBTITLE -> scope.launch { switchSourceSubtitle(id?.let { SourceSubtitleChoice.Source(it) } ?: SourceSubtitleChoice.Off) }
             TrackKind.VIDEO -> {}
         }
+    }
+
+    /** What plays now, while that is still the part of [playing]'s item. */
+    private fun samePartNow(playing: Playing): Playing? = current?.takeIf {
+        !closed && it.item.globalKey == playing.item.globalKey && it.result.mediaInfo?.partId == playing.result.mediaInfo?.partId
     }
 
     /**

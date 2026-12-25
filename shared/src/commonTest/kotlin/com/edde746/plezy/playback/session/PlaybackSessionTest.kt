@@ -2395,12 +2395,93 @@ class PlaybackSessionTest {
 
     @Test
     fun `the last of two quick audio picks on a Plex transcode plays`() = runTest {
-        for (slow in listOf("302", "303")) lastAudioPickPlays(slow)
+        for (slow in listOf("302", "303")) withPlexAudioPicks { session, held, picks ->
+            val stored = CompletableDeferred<Unit>()
+            held[slow] = stored
+            session.selectSourceTrack(TrackKind.AUDIO, 302)
+            session.selectSourceTrack(TrackKind.AUDIO, 303)
+            idle()
+            stored.complete(Unit)
+            idle()
+            open(600.0)
+            assertEquals(303, session.pickedAudio(), "slow $slow")
+            assertEquals(2, engine.loads.size, "slow $slow")
+            assertEquals(listOf("302", "303"), picks, "the server keeps the last one, slow $slow")
+        }
     }
 
-    /** Picks 302, then 303, the server slow to store [slow]. */
-    private suspend fun TestScope.lastAudioPickPlays(slow: String) {
-        val stored = CompletableDeferred<Unit>()
+    @Test
+    fun `an audio pick stored while the one before it opens plays after it`() = runTest {
+        withPlexAudioPicks { session, held, _ ->
+            val decided = CompletableDeferred<Unit>()
+            val stored = CompletableDeferred<Unit>()
+            held["decision"] = decided
+            held["303"] = stored
+            session.selectSourceTrack(TrackKind.AUDIO, 302)
+            idle()
+            session.selectSourceTrack(TrackKind.AUDIO, 303)
+            idle()
+            decided.complete(Unit)
+            idle()
+            open(600.0)
+            assertEquals(302, session.pickedAudio())
+            stored.complete(Unit)
+            idle()
+            open(600.0)
+            assertEquals(303, session.pickedAudio())
+            assertEquals(3, engine.loads.size)
+        }
+    }
+
+    @Test
+    fun `an audio pick that waits to be stored is stored after a quality switch opened the video again`() = runTest {
+        withPlexAudioPicks { session, held, picks ->
+            val stored = CompletableDeferred<Unit>()
+            held["302"] = stored
+            session.selectSourceTrack(TrackKind.AUDIO, 302)
+            session.selectSourceTrack(TrackKind.AUDIO, 303)
+            idle()
+            session.selectQuality(TranscodeQualityPreset.P1080_8MBPS)
+            idle()
+            open(600.0)
+            stored.complete(Unit)
+            idle()
+            open(600.0)
+            assertEquals(303, session.pickedAudio())
+            assertEquals(listOf("302", "303"), picks)
+        }
+    }
+
+    @Test
+    fun `an audio pick taken back while it is stored leaves the track before it`() = runTest {
+        withPlexAudioPicks { session, held, picks ->
+            session.selectSourceTrack(TrackKind.AUDIO, 302)
+            idle()
+            open(600.0)
+            val stored = CompletableDeferred<Unit>()
+            held["303"] = stored
+            session.selectSourceTrack(TrackKind.AUDIO, 303)
+            idle()
+            session.selectSourceTrack(TrackKind.AUDIO, 302)
+            idle()
+            stored.complete(Unit)
+            idle()
+            assertEquals(302, session.pickedAudio())
+            assertEquals(2, engine.loads.size, "it plays already")
+            assertEquals(listOf("302", "303", "302"), picks)
+        }
+    }
+
+    private fun PlaybackSession.pickedAudio() = info.value.sourceAudio.singleOrNull { it.selected }?.id
+
+    /**
+     * A Plex transcode with the audio streams 301 to 303 playing. The server holds what `held` names, the storing of a
+     * stream's pick or the next `decision`; `picks` are the picks stored, in their order.
+     */
+    private suspend fun TestScope.withPlexAudioPicks(
+        test: suspend SessionRig.(session: PlaybackSession, held: MutableMap<String, CompletableDeferred<Unit>>, picks: List<String>) -> Unit,
+    ) {
+        val held = mutableMapOf<String, CompletableDeferred<Unit>>()
         val picks = mutableListOf<String>()
         val streams = (301..303).joinToString(",") { """{"streamType":2,"id":$it,"index":${it - 300},"codec":"aac","title":"Track $it","selected":${it == 301}}""" }
         val plex = testPlexClient({ request ->
@@ -2409,13 +2490,16 @@ class PlaybackSessionTest {
                     """{"MediaContainer":{"Metadata":[{"ratingKey":"m1","type":"movie","title":"Movie","Media":[{"id":1,"bitrate":20000,""" +
                         """"videoResolution":"1080","Part":[{"id":9,"key":"/library/parts/9/file.mkv","Stream":[$streams]}]}]}]}}""",
                 )
-                request.url.encodedPath == "/video/:/transcode/universal/decision" -> jsonResponse(
-                    """{"MediaContainer":{"generalDecisionCode":1001,"transcodeDecisionCode":1001,""" +
-                        """"Metadata":[{"Media":[{"container":"mp4","protocol":"hls","selected":true}]}]}}""",
-                )
+                request.url.encodedPath == "/video/:/transcode/universal/decision" -> {
+                    held["decision"]?.await()
+                    jsonResponse(
+                        """{"MediaContainer":{"generalDecisionCode":1001,"transcodeDecisionCode":1001,""" +
+                            """"Metadata":[{"Media":[{"container":"mp4","protocol":"hls","selected":true}]}]}}""",
+                    )
+                }
                 else -> {
                     val pick = request.url.parameters["audioStreamID"]
-                    if (pick == slow) stored.await()
+                    held[pick]?.await()
                     if (pick != null && "/parts/" in request.url.encodedPath) picks += pick
                     jsonResponse("{}")
                 }
@@ -2443,17 +2527,7 @@ class PlaybackSessionTest {
             session.start(PlayRequest.Item(ServerId(TEST_SERVER_ID), "m1", item = item, qualityPreset = TranscodeQualityPreset.P720_2MBPS))
             idle()
             open(600.0)
-            fun picked() = session.info.value.sourceAudio.singleOrNull { it.selected }?.id
-
-            session.selectSourceTrack(TrackKind.AUDIO, 302)
-            session.selectSourceTrack(TrackKind.AUDIO, 303)
-            idle()
-            stored.complete(Unit)
-            idle()
-            open(600.0)
-            assertEquals(303, picked(), "slow $slow")
-            assertEquals(2, engine.loads.size, "slow $slow")
-            assertEquals(listOf("302", "303"), picks, "the server keeps the last one, slow $slow")
+            test(session, held, picks)
         }
     }
 
