@@ -266,6 +266,7 @@ class AppServers internal constructor(
             scope = scope,
             minSyncInterval = if (formFactor == FormFactor.HANDHELD) Duration.ZERO else OfflineWatchSyncService.DESKTOP_MIN_SYNC_INTERVAL,
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
+            boundConnections = { profileId -> bindings.bindingsForProfile(profileId).mapTo(mutableSetOf()) { it.connectionId } },
             timeSource = graph.timeSource,
         )
         offlineProgress = object : OfflineProgressQueue {

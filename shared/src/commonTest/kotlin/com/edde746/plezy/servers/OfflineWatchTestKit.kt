@@ -49,6 +49,7 @@ internal fun TestScope.offlineWatchSync(
     cachedThresholdPercent: () -> Int? = { null },
     minSyncInterval: Duration = Duration.ZERO,
     forceSyncOnResume: Boolean = false,
+    boundConnections: (suspend (String) -> Set<String>)? = null,
 ) = OfflineWatchSyncService(
     queue, downloads, clients, notifier, trackers,
     thresholds = object : WatchedThresholdSource {
@@ -59,6 +60,8 @@ internal fun TestScope.offlineWatchSync(
     scope = backgroundScope,
     minSyncInterval = minSyncInterval,
     forceSyncOnResume = forceSyncOnResume,
+    // Unless given, every user a profile's rows name is a connection of its.
+    boundConnections = boundConnections ?: { profileId -> queue.pendingActions(profileId).mapNotNullTo(mutableSetOf()) { it.clientScopeId } },
     timeSource = testScheduler.timeSource,
 )
 
