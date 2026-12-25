@@ -470,7 +470,7 @@ class TrackerWriteQueueTest {
         unmarkFrom(5)
         unmarkFrom(13)
         f.replay()
-        assertEquals(listOf("unwatched 101@5", "unwatched 101@13", "unwatched 101@5"), f.calls(MYANIMELIST))
+        assertEquals(listOf("unwatched 101@5", "unwatched 101@13", "unwatched 101@5"), f.undated(MYANIMELIST))
 
         f.tracker(MYANIMELIST).failNext("unwatched", TrackerException.Api(MYANIMELIST, 500))
         unmarkFrom(13)
