@@ -141,7 +141,7 @@ import com.edde746.plezy.ui.components.SectionedItemMenu
 import com.edde746.plezy.ui.components.PlezySheet
 import dev.edde746.focus.overlayOpener
 import com.edde746.plezy.ui.components.scaleDownToFit
-import dev.edde746.focus.focusRing
+import dev.edde746.focus.focusGrowth
 import dev.edde746.focus.isFocusVisible
 import dev.edde746.focus.sliderKeys
 import com.edde746.plezy.ui.icons.PlezyIcons
@@ -841,8 +841,8 @@ private fun LyricsPane(lyrics: LyricsUi, store: NowPlayingStore, focus: LyricsFo
                     else -> false
                 }
             }
-            // Unsynced lines have no line to highlight: the pane takes the ring a text the remote only scrolls has.
-            .then(if (lyrics is LyricsUi.Lines && !lyrics.synced) Modifier.focusRing(RoundedCornerShape(12.dp)) else Modifier)
+            // Unsynced lines have no line to highlight: a ring round the pane, which neither grows nor moves its lines.
+            .then(if (lyrics is LyricsUi.Lines && !lyrics.synced) Modifier.focusGrowth(RoundedCornerShape(12.dp), ring = true, grows = false) else Modifier)
             .focusable()
             .layoutProbe("music.np.lyricsPane"),
         contentAlignment = Alignment.Center,

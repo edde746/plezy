@@ -29,6 +29,11 @@ import com.edde746.plezy.presentation.libraries.FolderRowUi
 import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 
 /**
  * A folder row in Browse by folders tells a screen reader whether it is open, and opens or closes on its actions; a
@@ -56,15 +61,28 @@ class FolderRowSemanticsTest {
         runOnIdle { assertEquals(2, toggles) }
     }
 
-    /** On TV Right from a folder that plays reaches its Play, then its Shuffle, and Select on them plays. */
+    /**
+     * On TV Right from a folder that plays reaches its Play, then its Shuffle, and Select on them plays; Left from Play
+     * goes back to the row. The focused row's fill still reaches under them to its end.
+     */
     @Test
     fun onTvRightFromAPlayableFolderReachesPlayAndShuffle() = runComposeUiTest {
         val played = mutableListOf<Boolean>()
         setContent { TvFrame { FolderRow(folder(false), playable = true, Modifier, onClick = {}, onMenu = {}, onPlay = { played += it }) } }
         waitForIdle()
-        onNode(hasText("Holiday 2026") and hasClickAction()).requestFocus().assertIsFocused()
+        val row = onNode(hasText("Holiday 2026") and hasClickAction())
+        row.requestFocus().assertIsFocused()
+        val shuffle = onNode(hasContentDescription(T.common.shuffle) and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        // Past Shuffle, inside the row's end: the row's fill while the row has focus.
+        val endX = (shuffle.right + with(density) { 4.dp.toPx() }).roundToInt()
+        val endY = shuffle.center.y.roundToInt()
+        val filled = onRoot().captureToImage().toPixelMap()[endX, endY]
         key(Key.DirectionRight)
         onNode(hasContentDescription(T.common.play) and hasClickAction()).assertIsFocused()
+        assertNotEquals(onRoot().captureToImage().toPixelMap()[endX, endY], filled, "the focused row's fill under its end")
+        key(Key.DirectionLeft)
+        row.assertIsFocused()
+        key(Key.DirectionRight)
         key(Key.DirectionCenter)
         key(Key.DirectionRight)
         onNode(hasContentDescription(T.common.shuffle) and hasClickAction()).assertIsFocused()

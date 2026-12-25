@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.math.roundToInt
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
@@ -44,7 +45,10 @@ import kotlin.time.Duration
 class LyricsFocusTest {
     private val track = MediaItem(id = "t1", backend = BackendKind.JELLYFIN, kind = MediaKind.TRACK, title = "Track 1", serverId = SERVER)
 
-    /** Focus on a pane of untimed lyrics, which highlight no line, still shows: the pane looks different with it. */
+    /**
+     * Focus on a pane of untimed lyrics, which highlight no line, still shows: a ring at the pane's edge. The lines stay
+     * as they are: the pane neither grows nor moves them.
+     */
     @Test
     fun focusOnUntimedLyricsShows() = runComposeUiTest {
         val bounds = HashMap<String, Rect>()
@@ -59,13 +63,16 @@ class LyricsFocusTest {
         onNode(hasContentDescription(T.common.play) and hasClickAction()).assertIsFocused()
         val rest = onRoot().captureToImage().toPixelMap()
         val reach = with(density) { 12.dp.toPx() }
-        var changed = 0
+        var edge = 0
+        var inside = 0
         for (x in (pane.left - reach).roundToInt().coerceAtLeast(0) until (pane.right + reach).roundToInt().coerceAtMost(rest.width)) {
             for (y in (pane.top - reach).roundToInt().coerceAtLeast(0) until (pane.bottom + reach).roundToInt().coerceAtMost(rest.height)) {
-                if (focused[x, y] != rest[x, y]) changed++
+                if (focused[x, y] == rest[x, y]) continue
+                if (x > pane.left + reach && x < pane.right - reach && y > pane.top + reach && y < pane.bottom - reach) inside++ else edge++
             }
         }
-        assertTrue(changed > 200, "$changed pixels of the pane changed with focus")
+        assertTrue(edge > 200, "$edge pixels at the pane's edge changed with focus")
+        assertEquals(0, inside, "pixels of the lines that changed with focus")
     }
 
     private fun ComposeUiTest.page(lyrics: Lyrics, probe: LayoutProbe) {
