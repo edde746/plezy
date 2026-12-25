@@ -15,6 +15,7 @@ import platform.CoreFoundation.CFDataGetBytePtr
 import platform.CoreFoundation.CFDataGetLength
 import platform.CoreFoundation.CFRelease
 import platform.Foundation.NSBundle
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSLock
 import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
@@ -47,9 +48,11 @@ import platform.posix.QOS_CLASS_UTILITY
  * - the certificate authorities, roots and intermediates, of every server chain the app's HTTP client (URLSession)
  *   accepted in this process ([takeTrustedRoots]): a server under a CA in a profile the user trusts plays too.
  *
- * The second set starts over with each process, so a CA the user removed counts from the next start.
+ * The second set starts over with each process, so a CA the user removed counts from the next start. The system clears old
+ * files out of the temporary directory while the app runs (the Mac's nightly cleaning): a file that is gone is written
+ * again, so a video always opens with one.
  */
-fun trustedRootsFile(): String = TrustedRoots.path
+fun trustedRootsFile(): String = TrustedRoots.file()
 
 /**
  * The Darwin engine's challenge handler: a server certificate the system trusts for its host has its authorities taken
@@ -93,7 +96,7 @@ private fun authorities(trust: SecTrustRef): List<ByteArray> {
 private object TrustedRoots {
     private const val TAG = "TrustedRoots"
 
-    val path: String = "${NSTemporaryDirectory().trimEnd('/')}/${NSBundle.mainBundle.bundleIdentifier ?: "plezy"}.mpv-ca.pem"
+    private val path: String = "${NSTemporaryDirectory().trimEnd('/')}/${NSBundle.mainBundle.bundleIdentifier ?: "plezy"}.mpv-ca.pem"
     private val lock = NSLock()
     private val bundled: String = NSBundle.mainBundle.pathForResource("cacert", "pem")
         ?.let { NSString.stringWithContentsOfFile(it, NSUTF8StringEncoding, null) }
@@ -104,11 +107,20 @@ private object TrustedRoots {
         write()
     }
 
-    fun add(chain: List<ByteArray>) {
+    fun file(): String = locked {
+        if (!NSFileManager.defaultManager.fileExistsAtPath(path)) write()
+        path
+    }
+
+    fun add(chain: List<ByteArray>) = locked {
+        val added = chain.count { certificates.put(Base64.encode(it), it) == null }
+        if (added > 0) write()
+    }
+
+    private inline fun <T> locked(block: () -> T): T {
         lock.lock()
         try {
-            val added = chain.count { certificates.put(Base64.encode(it), it) == null }
-            if (added > 0) write()
+            return block()
         } finally {
             lock.unlock()
         }
