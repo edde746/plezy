@@ -49,6 +49,7 @@ import okio.Path
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import coil3.network.CacheStrategy
+import coil3.network.DeDupeConcurrentRequestStrategy
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.UrlTokens
 import java.io.File
@@ -82,6 +83,8 @@ internal fun artworkImageLoader(
     val network = NetworkFetcher.Factory(
         networkClient = { LimitedNetworkClient(http.asNetworkClient(), ArtworkCache.downloadConcurrency(reduced)) },
         cacheStrategy = { ImagesOnlyCacheStrategy },
+        // A poster asked for while it is being fetched ahead waits for that download.
+        concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() },
     )
     return ImageLoader.Builder(context)
         .components {
