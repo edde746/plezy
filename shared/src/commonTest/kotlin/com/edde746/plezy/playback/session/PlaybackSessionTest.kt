@@ -45,6 +45,7 @@ import com.edde746.plezy.plex.PlexClientEnvironment
 import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
 import com.edde746.plezy.plex.testPlexClient
+import com.edde746.plezy.servers.ServerPlayQueue
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.PlayerSettingScope
 import com.edde746.plezy.settings.ScopedPlayerPrefs
@@ -2270,6 +2271,26 @@ class PlaybackSessionTest {
             playbackState.setPlaybackFromLocalQueue(LocalPlayQueue(listOf(episode("e1", 1), episode("e2", 2)), currentIndex = 0, shuffled = true))
             play(movie(viewOffsetMs = 60_000))
             assertEquals(60.seconds, backend.initializations.single().startPosition)
+        }
+    }
+
+    @Test
+    fun `a pick of the same video further down the playlist goes on from there`() = runTest {
+        with(rig()) {
+            val items = listOf(movie(), movie(), movie("m2")).mapIndexed { i, item -> item.copy(playQueueItemId = 900 + i) }
+            playbackState.setPlaybackFromPlayQueue(ServerPlayQueue(id = 7, selectedItemId = 900, totalCount = 3, items = items), "playlist-9")
+            play(items.first())
+            open(600.0)
+            idle()
+            assertFalse(session.info.value.hasPreviousEpisode)
+
+            session.playQueueItem(session.info.value.queue[1].key)
+            idle()
+            open(600.0)
+            val info = session.info.value
+            assertEquals(listOf(false, true, false), info.queue.map { it.current })
+            assertEquals("Movie m2", info.nextEpisode?.title)
+            assertTrue(info.hasPreviousEpisode)
         }
     }
 

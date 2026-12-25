@@ -583,10 +583,9 @@ class PlaybackSession(
                 queue = if (sameItem) it.queue else it.queue.map { e -> e.copy(current = queueItems[e.key]?.globalKey == context.item.globalKey) },
             )
         }
-        if (!sameItem) {
-            scope.launch { loadExtras(playing) }
-            adjacentLoad = scope.launch { loadAdjacent(playing) }
-        }
+        if (!sameItem) scope.launch { loadExtras(playing) }
+        // A queue may list the item twice: another entry of it has neighbours of its own.
+        if (!sameItem || target.itemChanged) adjacentLoad = scope.launch { loadAdjacent(playing) }
     }
 
     private fun progressTracker(playing: Playing, file: EngineFile): PlaybackProgressTracker {
