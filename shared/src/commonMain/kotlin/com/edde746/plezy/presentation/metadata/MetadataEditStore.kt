@@ -101,14 +101,17 @@ class MetadataEditStore(
         render()
     }
 
-    /** The text dialog's value, untrimmed. */
-    fun submitText(value: String) = submit<EditorDialog.Text> { value }
+    /** The text dialog's value, untrimmed; an item keeps its title where it is left empty. */
+    fun submitText(value: String) = submit<EditorDialog.Text> { if (it.fieldId == TITLE && value.isBlank()) draft?.text(TITLE) else value }
 
     /** The date picker's day, stored `YYYY-MM-DD`. */
     fun submitDate(year: Int, month: Int, day: Int) = submit<EditorDialog.Date> { metadataDate(year, month, day) }
 
-    /** The tag dialog's Save: its list. */
-    fun submitTags() = submit<EditorDialog.Tags> { it.store.tags }
+    /** The tag dialog's Save: its list, with the tag still typed. */
+    fun submitTags() = submit<EditorDialog.Tags> {
+        it.store.add()
+        it.store.tags
+    }
 
     /** A choice's Select: a draft choice only changes; an immediate one saves now and rolls back if that fails. */
     fun choose(value: String) {
@@ -290,6 +293,7 @@ class MetadataEditStore(
 
     private companion object {
         const val TAG = "MetadataEdit"
+        const val TITLE = "title"
     }
 }
 

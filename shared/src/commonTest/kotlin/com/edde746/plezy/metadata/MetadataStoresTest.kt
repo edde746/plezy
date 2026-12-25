@@ -142,6 +142,29 @@ class MetadataEditStoreTest {
     }
 
     @Test
+    fun `the tag still typed is saved with the others`() = runTest {
+        val server = FakePlexEditServer()
+        val store = editor(server)
+        store.edit("label")
+        assertIs<EditorDialog.Tags>(store.state.value.dialog).store.setQuery("horror")
+        store.submitTags()
+        assertEquals("kids, Action, Adventure, horror", store.state.value.sections[1].fields.first { it.id == "label" }.value)
+    }
+
+    @Test
+    fun `an emptied title keeps the one the item has`() = runTest {
+        val store = editor(FakePlexEditServer())
+        store.edit("title")
+        store.submitText("  ")
+        assertNull(store.state.value.dialog)
+        assertEquals("Old Title", store.state.value.sections[0].fields.first { it.id == "title" }.value)
+        assertFalse(store.state.value.canSave)
+        store.edit("summary")
+        store.submitText("")
+        assertTrue(store.state.value.canSave, "any other field can be emptied")
+    }
+
+    @Test
     fun `the label field offers server tag suggestions as chips`() = runTest {
         val server = FakePlexEditServer(labels = listOf("kids"))
         val store = editor(server, RecordingDeps(server.client, recent = listOf("Recent", "KIDS")))
@@ -570,6 +593,30 @@ class MetadataMenuEntriesTest {
         assertTrue(server.puts.isEmpty())
         metadata.quickTagDone()
         assertNull(metadata.quickTag.value)
+    }
+
+    @Test
+    fun `quick tag saves the label still typed`() = runTest {
+        val server = FakePlexEditServer()
+        val metadata = editing(server, RecordingDeps(server.client))
+        MetadataMenuEntries { metadata }.perform(target, place, "quick_tag")
+        val store = assertNotNull(metadata.quickTag.value)
+        advanceUntilIdle()
+        store.state.value.tags.setQuery("horror")
+        store.save()
+        advanceUntilIdle()
+        assertTrue("horror" in server.puts.single().url.parameters.entries().flatMap { it.value })
+    }
+
+    @Test
+    fun `a quick tag cancelled while it loads says nothing about the load`() = runTest {
+        val server = FakePlexEditServer(itemStatus = 500)
+        val deps = RecordingDeps(server.client)
+        val metadata = editing(server, deps)
+        MetadataMenuEntries { metadata }.perform(target, place, "quick_tag")
+        assertNotNull(metadata.quickTag.value).cancel()
+        advanceUntilIdle()
+        assertEquals(emptyList(), deps.notices)
     }
 
     @Test
