@@ -258,8 +258,8 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         // The chip holds focus as the tab's items land.
         if (!touch) memory.place(chipKey(tab))
     }
-    // L1 and R1: the previous or next tab, focus on its chip (a music library shows its own browse instead of tabs).
-    val tabsShown = state.load == LibrariesLoad.CONTENT && state.selected.let { it != null && !(it.kind == MediaKind.ARTIST && it.serverId != null) }
+    // L1 and R1: the previous or next tab, focus on its chip.
+    val tabsShown = state.load == LibrariesLoad.CONTENT && state.selected != null
     TabNavigationEffect(state.tabs, state.tab, enabled = tabsShown) { tab ->
         store.selectTab(tab)
         focus.chip(tab)
