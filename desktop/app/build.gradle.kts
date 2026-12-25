@@ -222,6 +222,16 @@ val dcompHost = configurations.create("dcompHost") {
     isTransitive = false
 }
 dependencies { dcompHost(libs.compose.dcomp.host) }
+// SDL's release zip for Windows on this architecture, for its SDL3.dll (the app image's resources, below).
+val sdlZip = configurations.create("sdlZip") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+if (isWindows) {
+    dependencies {
+        sdlZip(variantOf(libs.sdl) { classifier(if (mpvVariant == "aarch64") "win32-arm64" else "win32-x64"); artifactType("zip") })
+    }
+}
 val shimmedClasses = Attribute.of("com.edde746.plezy.shimmed-classes", String::class.java)
 dependencies {
     attributesSchema { attribute(shimmedClasses) }
@@ -268,7 +278,8 @@ val licenseGroups = listOf("linux", "windows").associateWith { os -> (licenseApp
 // per component, which mpv-build collects from the sources it built; and in licenses/ the licence texts of what else the
 // app ships (licenses/README.md). About shows both: the groups both desktops take in common/, the others in their OS's.
 // compose-dcomp's native library for this OS and architecture is in dcomp/ (AppWindow loads it from there), so the
-// packaged app never unpacks it from its jar.
+// packaged app never unpacks it from its jar. On Windows SDL3.dll, from SDL's release zip for this architecture, is in
+// sdl/ (the game controllers XInput doesn't read, SdlGamepads).
 // Two groups never hold the same folder: the copy fails on a duplicate. An artifact without licence texts fails it too.
 // mpv-build's Linux libmpv carries its DWARF (about 33 MB); the copy here loses it (strip --strip-debug, which keeps the
 // build ID that matches it to the symbols zip tools/upload_symbols.sh uploads), so the packages ship it stripped.
@@ -291,6 +302,10 @@ val packagedResources = tasks.register<Sync>("packagedResources") {
     from(dcompHost.elements.map { jars -> jars.map { archives.zipTree(it.asFile) } }) {
         include("natives/$dcompArch/*")
         eachFile { path = "common/dcomp/$name" }
+    }
+    from(sdlZip.elements.map { zips -> zips.map { archives.zipTree(it.asFile) } }) {
+        include("SDL3.dll")
+        into("windows/sdl")
     }
     // The player's bundled shaders (one copy in the repository, which the Android app ships as assets).
     from(rootProject.file("android/app/src/main/assets/shaders")) { into("common/shaders") }

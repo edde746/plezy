@@ -35,6 +35,8 @@ import com.edde746.plezy.desktop.linux.PipeWirePassthrough
 import com.edde746.plezy.desktop.players.DesktopPlayerApps
 import com.edde746.plezy.desktop.players.DesktopSystem
 import com.edde746.plezy.desktop.updates.desktopUpdates
+import com.edde746.plezy.desktop.windows.SdlGamepads
+import com.edde746.plezy.desktop.windows.SdlLibrary
 import com.edde746.plezy.desktop.windows.WindowsAccessibility
 import com.edde746.plezy.desktop.windows.WindowsDisplayMatching
 import com.edde746.plezy.desktop.windows.WindowsWindowPlacement
@@ -357,11 +359,15 @@ private class DesktopApp(
     }
 
     /**
-     * The game controllers ([DesktopGamepad]): XInput's on Windows, the joystick devices on Linux, a test launch's
-     * stand-ins instead where it has them. Read from [show] on, while the window has focus.
+     * The game controllers ([DesktopGamepad]): on Windows XInput's, and the others through the SDL in the app's
+     * resources; the joystick devices on Linux; a test launch's stand-ins instead where it has them. Read from [show]
+     * on, while the window has focus.
      */
     private val gamepad: DesktopGamepad? = test?.gamepadStates?.let { states -> DesktopGamepad(window) { XInputGamepads(it, states) } } ?: when {
-        isWindows -> DesktopGamepad(window) { XInputGamepads(it) }
+        isWindows -> {
+            val sdl = System.getProperty("compose.application.resources.dir")?.let { Path.of(it, "sdl", "SDL3.dll") }
+            DesktopGamepad(window) { events -> GamepadSources(XInputGamepads(events), SdlGamepads(events) { sdl?.let(SdlLibrary::load) }) }
+        }
         isLinux -> DesktopGamepad(window) { LinuxJoysticks(it) }
         else -> null
     }

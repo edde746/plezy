@@ -18,7 +18,7 @@ class ThirdPartyNoticesTest {
         "Skiko", "Android Open Source Project", "Skia", "ICU", "libpng", "libjpeg-turbo", "libwebp", "zlib", "Expat", "Wuffs",
         "SQLite JDBC", "SQLite", "kotlinx-datetime", "JetBrains Runtime API", "OpenJDK",
     )
-    private val windows = setOf("SPIRV-Cross", "D3D12 Memory Allocator", "PartitionAlloc")
+    private val windows = setOf("SPIRV-Cross", "D3D12 Memory Allocator", "PartitionAlloc", "SDL")
     private val linux = setOf(
         "dbus-java", "wayland-protocols", "Noto Sans", "Lua", "MuJS", "libdisplay-info", "bzip2", "piex", "DNG SDK",
         "Vulkan Memory Allocator",
