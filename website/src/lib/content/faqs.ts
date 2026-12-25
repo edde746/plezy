@@ -17,15 +17,15 @@ export const faqs: Faq[] = [
   },
   {
     id: "jellyfin",
-    question: "Does Plezy support Jellyfin?",
+    question: "Does Plezy support Jellyfin and Emby?",
     answer:
-      "Yes! Plezy works with Jellyfin servers alongside Plex. You can sign in with either your Jellyfin username and password or use Quick Connect for a one-tap login from another device. Most of Plezy's features — direct play, HDR, subtitles, offline downloads — work the same way on both.",
+      "Yes! Plezy works with Jellyfin and Emby servers alongside Plex. Sign in with your username and password, or on Jellyfin use Quick Connect for a one-tap login from another device. Most of Plezy's features — direct play, HDR, subtitles, offline downloads — work the same way on all three.",
   },
   {
     id: "free",
     question: "Is Plezy free?",
     answer:
-      "Plezy is open-source and free to download from GitHub. The App Store and Play Store versions are a paid, one-time purchase (price varies by region), which helps cover developer account fees, test devices, and the time spent developing and maintaining the app.<br><br>On the App Store and Play Store, the optional one-time Theme & Icon Pack adds cosmetic extras: preset themes, a custom theme, and alternate app icons. It doesn't unlock any features. The Microsoft Store, Amazon Appstore, macOS, and Linux versions include the themes at no extra charge.<br><br>There's no free trial because the app stores don't natively support trials for paid apps. If you'd like to try before you buy, you can sideload the binaries from GitHub or try it on desktop first.",
+      "Plezy is open-source and free to download from GitHub. The App Store, Play Store, and Microsoft Store versions are a paid, one-time purchase (price varies by region), which helps cover developer account fees, test devices, and the time spent developing and maintaining the app.<br><br>On the App Store and Play Store, the optional one-time Theme & Icon Pack adds cosmetic extras: preset themes, a custom theme, and alternate app icons. It doesn't unlock any features. The Microsoft Store, Amazon Appstore, macOS, and Linux versions include the themes at no extra charge.<br><br>There's no free trial because the app stores don't natively support trials for paid apps. If you'd like to try before you buy, you can sideload the binaries from GitHub or try it on desktop first.",
   },
   {
     id: "apple-tv",
@@ -52,13 +52,13 @@ export const faqs: Faq[] = [
   {
     id: "plex-block",
     question: "Will Plex block this app?",
-    answer: "Unlikely. We use the officially documented Plex API with their recommended authentication method.",
+    answer: "Unlikely. We use Plex's documented API and sign-in.",
   },
   {
     id: "screen-readers",
     question: "Does Plezy work with screen readers?",
     answer:
-      "On iPhone, iPad, Mac, and Apple TV with VoiceOver, on Android and Android TV with TalkBack, and on Windows with NVDA or JAWS. Narrator can't read the Windows app, and no Linux screen reader can read the Linux app yet: Compose Multiplatform, the UI toolkit of both, doesn't support them.",
+      "On iPhone, iPad, Mac, and Apple TV with VoiceOver, and on Android and Android TV with TalkBack. No screen reader can read the Windows or Linux app yet.",
   },
 ];
 
