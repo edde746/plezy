@@ -52,7 +52,7 @@ export const faqs: Faq[] = [
   {
     id: "plex-block",
     question: "Will Plex block this app?",
-    answer: "Unlikely. We use the officially documented Plex API with their recommended authentication method.",
+    answer: "Unlikely. We use Plex's documented API and sign-in.",
   },
   {
     id: "screen-readers",
