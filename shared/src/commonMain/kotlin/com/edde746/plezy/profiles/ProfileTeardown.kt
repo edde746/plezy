@@ -166,8 +166,8 @@ class ProfileTeardown(
     /**
      * Logs out of everything: the client identifier and library preferences, download owners (the downloads stay for
      * the next profile), every binding, profile, connection (a Jellyfin/Emby one signed out at its server), cached Home
-     * user list, the active profile, recency, every profile's settings, queued watch actions, the external player launch
-     * awaiting its result, sync rules, download collections, every server's remembered endpoint, the earlier releases'
+     * user list, the active profile, recency, every profile's settings, queued watch actions, music sessions, the external
+     * player launch awaiting its result, sync rules, download collections, every server's remembered endpoint, the earlier releases'
      * server order and the cached server answers that aren't pinned for downloads. The device's other settings stay.
      */
     suspend fun logOutAll() {
@@ -184,6 +184,7 @@ class ProfileTeardown(
         identity.clearAllProfileLastUsed()
         localData.profileSettings.removeAllScopes()
         localData.offlineWatch.clearAll()
+        localData.musicSessions.clearAll()
         localData.deviceSettings.set(DeviceSetting.PendingExternalPlayerLaunch, null)
         localData.syncRules.clearAll()
         localData.downloadCollections.clearAll()

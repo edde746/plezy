@@ -469,8 +469,7 @@ class ProfileTeardownTest {
         assertNull(data.deviceSettings.value(AppSettings.clientIdentifier))
         assertNull(data.storedJson("hidden_libraries"))
         assertEquals(emptySet(), data.libraryPrefs.hiddenLibraries("local-1"))
-        // Music sessions are left as the earlier releases left them.
-        for (profileId in listOf(home, "local-1")) assertEquals(rows(false) + ("music session" to true), rowsOf(profileId), profileId)
+        for (profileId in listOf(home, "local-1")) assertEquals(rows(false), rowsOf(profileId), profileId)
         assertEquals(30, data.deviceSettings.value(AppSettings.seekTimeSmall), "the device's settings stay")
     }
 }
