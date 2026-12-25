@@ -573,7 +573,7 @@ class MultiServerManagerTest {
         val client = h.plex.clients.getValue(id)
 
         val gate = CompletableDeferred<Unit>()
-        val relisted = FakePlexServer(
+        fun listing() = FakePlexServer(
             "server-1",
             mapOf(remote to EndpointNetworkClass.REMOTE, local to EndpointNetworkClass.LOCAL),
             races = listOf({
@@ -582,19 +582,20 @@ class MultiServerManagerTest {
                     emit(RacedEndpoint(local))
                 }
             }),
+            listed = "with a local address",
         )
+        val relisted = listing()
         assertEquals(setOf(id), m.refreshTokensForProfile(FakePlexAccount("account", listOf(relisted)), "profile-a"), "the bind doesn't wait for the race")
         runCurrent()
         assertEquals(listOf(remote, local), client.endpoints)
         assertEquals(remote, client.baseUrl)
 
+        val again = listing()
+        m.refreshTokensForProfile(FakePlexAccount("account", listOf(again)), "profile-a")
         gate.complete(Unit)
         runCurrent()
-        assertEquals(local, client.baseUrl)
-
-        m.refreshTokensForProfile(FakePlexAccount("account", listOf(relisted)), "profile-a")
-        runCurrent()
-        assertEquals(1, relisted.raceCalls, "the same entry is not raced again")
+        assertEquals(local, client.baseUrl, "the same list read again leaves the race be")
+        assertEquals(1 to 0, relisted.raceCalls to again.raceCalls)
     }
 
     @Test
