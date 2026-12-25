@@ -26,7 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.coroutines.test.TestScope
@@ -256,16 +256,26 @@ class TrackerWriteQueueTest {
     }
 
     @Test
-    fun aRateLimitThatNamesNoWaitIsRidedOutOnTheUsualOne() = runTest {
+    fun aServiceThatKeepsLimitingIsAskedAgainOnceOnItsOwn() = runTest {
         for (named in listOf(null, 0L)) {
-            val f = fixture(SIMKL)
+            val f = fixture(SIMKL, TRAKT)
             f.queue(SIMKL, episodeWrite(SIMKL, 1))
-            repeat(3) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = named)) }
+            repeat(4) { f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = named)) }
             f.coordinator.replayQueuedWrites()
+            f.queue(TRAKT, episodeWrite(TRAKT, 1))
             f.advance(9.seconds)
             assertEquals(1, f.calls(SIMKL).size, "asked again while it waits: $named")
-            f.advance(1.minutes)
+            f.advance(1.hours)
+            assertEquals(2, f.calls(SIMKL).size, "$named")
+            assertEquals(emptyList(), f.calls(TRAKT), "another service's queue isn't its business")
+
+            // Asked for by the app, it gets another try and one more after its wait.
+            f.replay()
+            f.advance(1.hours)
             assertEquals(4, f.calls(SIMKL).size, "$named")
+            assertEquals(1, f.calls(TRAKT).size)
+            f.replay()
+            assertEquals(5, f.calls(SIMKL).size)
             assertEquals(emptyList(), f.queued())
         }
     }

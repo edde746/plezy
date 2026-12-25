@@ -99,7 +99,9 @@ class TrackerCoordinator internal constructor(
     /** The observer whose playback started last ([observer]); every other observer's events are dropped. */
     private var source: TrackedPlayback? = null
     private var replay: Job? = null
-    private var replayAgain = false
+
+    /** The services whose queued writes a replay is still to take. */
+    private val toReplay = mutableSetOf<TrackerService>()
     private var imported = false
 
     /** Moves on with [cancelInFlight]: work begun before it (a container mark, a replay) stops. */
@@ -115,7 +117,10 @@ class TrackerCoordinator internal constructor(
     /** Per service, when the wait its last rate limit asked for ends. */
     private val holds = mutableMapOf<TrackerService, ComparableTimeMark>()
 
-    /** Per service, the replay waiting for its [holds] to end. */
+    /**
+     * Per service, the replay waiting for its [holds] to end; once it ran it stays, so a service that keeps limiting is
+     * asked again only once on its own, until it answers or something else asks for a replay.
+     */
     private val resumes = mutableMapOf<TrackerService, Job>()
 
     /** Per service, what its channel was given last. */
@@ -204,30 +209,34 @@ class TrackerCoordinator internal constructor(
     }
 
     /**
-     * Replays the profile's queued writes, as the coordinator does itself once a service answers again or its rate
-     * limit's wait is over. Safe to call any time: a call while a replay runs makes it run once more;
-     * rows of a service that isn't connected, or that its switches keep from writing, wait untouched. Never throws.
+     * Replays the profile's queued writes, as the coordinator does itself for one service once it answers again or its
+     * rate limit's wait is over. Safe to call any time: a call while a replay runs makes it run once more; rows of a
+     * service that isn't connected, or that its switches keep from writing, wait untouched. Never throws.
      */
     fun replayQueuedWrites() {
-        if (replay?.isActive == true) {
-            replayAgain = true
-            return
-        }
+        resumes.values.removeAll { !it.isActive }
+        replayQueued(TrackerService.entries)
+    }
+
+    private fun replayQueued(services: List<TrackerService>) {
+        toReplay += services
+        if (replay?.isActive == true) return
         replay = scope.launch {
             loaded.await()
             importEarlierRelease()
             // Spans the whole burst: a service that just asked for quiet isn't asked again by the re-run.
             val deferred = mutableSetOf<TrackerService>()
-            do {
-                replayAgain = false
+            while (toReplay.isNotEmpty()) {
+                val services = toReplay.toSet()
+                toReplay.clear()
                 try {
-                    replayOnce(deferred)
+                    replayOnce(services, deferred)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, e) { "write queue replay failed" }
                 }
-            } while (replayAgain)
+            }
         }
     }
 
@@ -623,6 +632,7 @@ class TrackerCoordinator internal constructor(
             retryLater(tracker, b, items, watched)
             return SendResult.SENT
         }
+        answered(b.service)
         val applied = items.map { it.context }.filter { it !in rejected }.mapNotNull { context ->
             coalesceKey(tracker, context)?.let {
                 it to if (watched) AppliedTrackerWrite(progress = progressClaim(tracker, context)) else AppliedTrackerWrite(removedFrom = context.animeEpisode)
@@ -631,7 +641,7 @@ class TrackerCoordinator internal constructor(
         try {
             queue.invalidate(profileId, b.service, applied)
             // The service answers again: what an outage left queued goes out now. A row it refused has its attempts.
-            if (queue.pending(profileId).any { it.service == b.service && it.attempts == 0 }) replayQueuedWrites()
+            if (queue.pending(profileId).any { it.service == b.service && it.attempts == 0 }) replayQueued(listOf(b.service))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -720,10 +730,10 @@ class TrackerCoordinator internal constructor(
         }
     }
 
-    private suspend fun replayOnce(deferred: MutableSet<TrackerService>) {
+    private suspend fun replayOnce(services: Set<TrackerService>, deferred: MutableSet<TrackerService>) {
         restoreUnsaved()
         val started = generation
-        val (exhausted, live) = queue.pending(profileId).partition { it.attempts >= TrackerWriteQueue.MAX_ATTEMPTS }
+        val (exhausted, live) = queue.pending(profileId).filter { it.service in services }.partition { it.attempts >= TrackerWriteQueue.MAX_ATTEMPTS }
         for (row in exhausted) Log.w(TAG) { "${row.service.id}: queued write ${row.item.context.logName} dropped after ${row.attempts} attempts" }
         queue.complete(exhausted.map { it.id })
         val sends = mutableListOf<Deferred<Boolean>>()
@@ -773,6 +783,7 @@ class TrackerCoordinator internal constructor(
             }
             return SendResult.SENT
         }
+        answered(service)
         queue.complete(replaying.map { it.id })
         val unknown = replaying.count { it.item.context in rejected }
         if (unknown > 0) Log.w(TAG) { "${service.id}: $unknown queued write(s) dropped, the service doesn't know the item" }
@@ -875,13 +886,17 @@ class TrackerCoordinator internal constructor(
         if (e is TrackerException.RateLimited) {
             val hold = e.retryAfterSeconds?.seconds?.takeIf { it.isPositive() } ?: RATE_LIMIT_HOLD
             holds[service] = timeSource.markNow() + hold
-            resumes.remove(service)?.cancel()
-            resumes[service] = scope.launch {
+            if (service !in resumes) resumes[service] = scope.launch {
                 delay(hold)
-                replayQueuedWrites()
+                replayQueued(listOf(service))
             }
         }
         if (e is TrackerException) Log.d(TAG) { "${service.id}: $what failed: ${e.message}" } else Log.d(TAG, e) { "${service.id}: $what failed" }
+    }
+
+    /** [service] took a write: its next rate limit is waited out again. */
+    private fun answered(service: TrackerService) {
+        if (resumes[service]?.isActive == false) resumes.remove(service)
     }
 
     /** Whether [service] is waiting out a rate limit. */
