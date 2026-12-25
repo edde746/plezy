@@ -29,6 +29,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,6 +117,11 @@ class TrackerAccounts internal constructor(
 
     /** The services this build can connect (those with a client registration), in [TrackerService] order. */
     val services: List<TrackerService> = TrackerService.entries.filter { it in this.providers }
+
+    private val expiredEvents = MutableSharedFlow<ExpiredTracker>(extraBufferCapacity = TrackerService.entries.size)
+
+    /** The connections dropped while in use because their service ended the session. */
+    val expired: SharedFlow<ExpiredTracker> = expiredEvents.asSharedFlow()
 
     /** The sign-in in flight, or `null`. */
     val connecting: StateFlow<TrackerConnecting?> = connectingState.asStateFlow()
@@ -553,6 +561,7 @@ class TrackerAccounts internal constructor(
                 if (repository.disconnect(scope, service, connectedAt)) {
                     tokens.clear(scope, service)
                     Log.w(TAG) { "${service.id} session dead, disconnected" }
+                    expiredEvents.tryEmit(ExpiredTracker(scope, service))
                 }
                 val key = scope to service
                 if (bindings[key]?.credentials === this) bindings.remove(key)
@@ -564,6 +573,9 @@ class TrackerAccounts internal constructor(
         const val TAG = "trackers"
     }
 }
+
+/** A connection of the profile scope [scope] ([profileUserScope]) to [service] whose session ended. */
+data class ExpiredTracker(val scope: String, val service: TrackerService)
 
 /** A connection and the tracker bound to its sign-in. */
 internal class BoundTracker(val account: TrackerAccount, val tracker: Tracker) {

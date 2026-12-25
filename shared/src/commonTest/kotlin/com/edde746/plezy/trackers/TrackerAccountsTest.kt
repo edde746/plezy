@@ -188,9 +188,12 @@ class TrackerAccountsTest {
         f.queueWrite(TRAKT)
         f.queueWrite(SIMKL)
         val credentials = f.tracker(TRAKT).credentials
+        val expired = async { f.hub.accounts.expired.first() }
+        f.settle()
         val refused = assertFailsWith<TrackerException.Auth> { credentials.refreshAfterUnauthorized("a0") }
         assertTrue(refused.permanent)
         f.settle()
+        assertEquals(ExpiredTracker(f.profileId, TRAKT), expired.await(), "the app can say so")
         assertEquals(listOf(SIMKL), f.hub.accounts.accounts(f.profileId).map { it.service })
         assertNull(f.stored(TRAKT))
         assertEquals(listOf("simkl simkl|movie|imdb=tt1 watched=true attempts=0"), f.queued(), "the next account can't replay them")

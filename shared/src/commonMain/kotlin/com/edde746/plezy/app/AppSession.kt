@@ -1040,6 +1040,12 @@ class AppSession(
     init {
         val hub = graph.trackers
         scope.launch { profiles.activeId.collect(hub::onActiveProfileChanged) }
+        scope.launch {
+            hub.accounts.expired.collect { expired ->
+                if (profiles.active.value?.id?.let(::profileUserScope) != expired.scope) return@collect
+                notify(T.connections.sessionExpiredOne(TrackerServicesStore.name(expired.service)), isError = true)
+            }
+        }
         // Queued tracker writes replay when the app comes back to the front and when the network returns.
         scope.launch { graph.foreground.drop(1).filter { it }.collect { hub.onForeground() } }
         scope.launch { graph.network.map { it.online }.distinctUntilChanged().drop(1).filter { it }.collect { hub.onNetworkRestored() } }
