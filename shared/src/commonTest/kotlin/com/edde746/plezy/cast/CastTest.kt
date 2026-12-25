@@ -142,6 +142,29 @@ class CastTest {
     }
 
     @Test
+    fun `a phone whose network drops in view links again once it is back`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+
+        net.reachable = false
+        net.breakLinks()
+        delay(500)
+        phone.inReach.value = false
+        delay(20_000)
+        assertNull(phone.sender.state.value.notice)
+        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-2")), "it goes to the receiver once linked")
+
+        net.reachable = true
+        phone.inReach.value = true
+        phone.sender.state.first { it.nowPlaying?.title == "movie-2" }
+        assertEquals(TV.id, phone.sender.state.value.target?.id)
+    }
+
+    @Test
     fun `a phone that lost the receiver out of sight links again on its return`() = runTest {
         val net = Net(this)
         val tv = net.receiver()
@@ -151,7 +174,7 @@ class CastTest {
         phone.sender.state.first { it.nowPlaying != null }
 
         // Locked: its network goes, and the link with it.
-        phone.foreground.value = false
+        phone.inReach.value = false
         net.reachable = false
         net.breakLinks()
         runCurrent()
@@ -160,7 +183,7 @@ class CastTest {
         assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-2")), "it goes to the receiver once linked")
 
         net.reachable = true
-        phone.foreground.value = true
+        phone.inReach.value = true
         phone.sender.state.first { it.nowPlaying?.title == "movie-2" }
         assertEquals(TV.id, phone.sender.state.value.target?.id)
     }
@@ -655,7 +678,7 @@ class CastTest {
 
     private class Phone(net: Net, device: CastPeerInfo, known: suspend () -> Unit) {
         val secrets = MemorySecretStore()
-        val foreground = MutableStateFlow(true)
+        val inReach = MutableStateFlow(true)
 
         /** What the sender told of its own cast, its position left out. */
         val cast = mutableListOf<String?>()
@@ -687,7 +710,7 @@ class CastTest {
 
                 override fun artworkUrl(serverId: String, thumb: String): String? = null
             },
-            foreground = foreground,
+            inReach = inReach,
             timeSource = net.test.testScheduler.timeSource,
         )
 

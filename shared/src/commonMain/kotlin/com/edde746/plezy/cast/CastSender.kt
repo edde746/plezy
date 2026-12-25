@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.time.TimeSource
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a sender casts from: its own server access, what plays here and the artwork of its servers. Main thread. */
 internal interface CastSource {
@@ -58,6 +59,8 @@ internal data class SenderLimits(
     val searchingMs: Long = 5_000,
     /** A link opened again that breaks before the receiver was heard on it for this long isn't opened once more. */
     val steadyMs: Long = 2_000,
+    /** How long after a link broke the system may take to say that the network went. */
+    val networkGoneMs: Long = 3_000,
     val handshake: HandshakeLimits = HandshakeLimits(),
 )
 
@@ -66,7 +69,7 @@ internal data class SenderLimits(
  * state and its controls. A receiver this device paired with ([receivers]) links without asking; another pairs first,
  * both devices showing the code, and links once both users say it matches. While the picker is open, the remembered receivers are linked to read what they play,
  * so choosing one picks up control without restarting it. A target whose link breaks (a phone locked, its app suspended)
- * is linked again at once, else as the app returns to the [foreground]. Every other failure shows a notice and leaves the
+ * is linked again at once, else once the app is back in view and on a network ([inReach]). Every other failure shows a notice and leaves the
  * target: Play plays on this device again. One per app session ([com.edde746.plezy.app.AppSession.castSender]). Main thread.
  */
 class CastSender internal constructor(
@@ -76,7 +79,7 @@ class CastSender internal constructor(
     private val discovery: CastDiscovery?,
     private val connect: suspend (host: String, port: Int) -> FrameTransport,
     private val source: CastSource,
-    private val foreground: StateFlow<Boolean> = MutableStateFlow(true),
+    private val inReach: StateFlow<Boolean> = MutableStateFlow(true),
     private val limits: SenderLimits = SenderLimits(),
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
@@ -397,7 +400,10 @@ class CastSender internal constructor(
         if (link === open || link == null) drop(notice(CastNoticeKind.RECEIVER_UNREACHABLE, device.name))
     }
 
-    /** A new link to the target, tried at once and, for an app out of sight, whose network may be off, again on its return. */
+    /**
+     * A new link to the target, tried at once and, where the app was out of sight or the network gone ([inReach]), again
+     * once it is back.
+     */
     private suspend fun relink(service: CastService, device: CastDevice): CastLink? {
         suspend fun link(): CastLink? = try {
             open(service, pair = false)
@@ -407,10 +413,11 @@ class CastSender internal constructor(
             Log.w(TAG, e) { "Couldn't link to ${device.name} again" }
             null
         }
-        val shown = foreground.value
+        val before = inReach.value
         link()?.let { return it }
-        if (shown && foreground.value) return null
-        foreground.first { it }
+        // The connection breaks before the system says that the network went.
+        if (before) withTimeoutOrNull(limits.networkGoneMs) { inReach.first { !it } } ?: return null
+        inReach.first { it }
         return link()
     }
 
