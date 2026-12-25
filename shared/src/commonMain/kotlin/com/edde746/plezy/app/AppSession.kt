@@ -2,6 +2,7 @@ package com.edde746.plezy.app
 
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.catalog.ConfinedCatalogSource
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.libraryCopyLookup
 import com.edde746.plezy.catalog.CatalogItem
@@ -850,7 +851,7 @@ class AppSession(
     private fun trackerCatalogSource(binding: TrackerBinding): CatalogSource {
         val provider = binding.provider
         val fribb = FribbIndexSource { graph.animeMappings.indexes().fribb }
-        return when (provider) {
+        val source = when (provider) {
             is TraktProvider -> TraktCatalogSource(provider.client(binding.credentials))
             is SimklProvider -> SimklCatalogSource(provider.client(binding.credentials), provider::publicData)
             is MdblistProvider -> MdblistCatalogSource(provider.client(binding.credentials))
@@ -858,6 +859,7 @@ class AppSession(
             is AnilistProvider -> AnilistCatalogSource(provider.client(binding.credentials), fribb)
             else -> error("${binding.service.id} has no catalog source")
         }
+        return ConfinedCatalogSource(source, graph.requestDispatcher)
     }
 
     /** A catalog card's menu around [host]; an entry's work runs in the session, outliving the menu it was picked in. */

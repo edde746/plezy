@@ -18,6 +18,7 @@ import dev.edde746.trackers.TrackerProvider
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import dev.edde746.trackers.TrackerSignIn
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.TimeSource
@@ -451,9 +452,11 @@ class TrackerAccounts internal constructor(
         private val refreshing = Mutex()
 
         /** [session] was refreshed but the store failed to keep it: kept before the next use or look-up ([keepUnsaved]). */
+        @Volatile
         private var unsaved = false
 
         /** The sign-in ended: signed out, reconnected, or its session found dead. */
+        @Volatile
         var gone = false
 
         override suspend fun accessToken(): String = refreshing.withLock {
