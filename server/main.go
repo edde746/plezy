@@ -1614,8 +1614,16 @@ func (s *Server) handlePostLogs(w http.ResponseWriter, r *http.Request) {
 	s.logs.rateLimit[ip] = time.Now()
 	s.logs.mu.Unlock()
 
+	// An upload that failed here is not the one a minute allows.
+	allowRetry := func() {
+		s.logs.mu.Lock()
+		delete(s.logs.rateLimit, ip)
+		s.logs.mu.Unlock()
+	}
+
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxLogSize+1))
 	if err != nil {
+		allowRetry()
 		http.Error(w, "Failed to read body", http.StatusBadRequest)
 		return
 	}
@@ -1631,6 +1639,7 @@ func (s *Server) handlePostLogs(w http.ResponseWriter, r *http.Request) {
 	id, entry, err := s.logs.store(ip, body, time.Now())
 	if err != nil {
 		if errors.Is(err, errLogStoreFull) {
+			allowRetry()
 			http.Error(w, "Log store full", http.StatusServiceUnavailable)
 			return
 		}
@@ -1638,6 +1647,7 @@ func (s *Server) handlePostLogs(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "Too many stored logs from this address", http.StatusTooManyRequests)
 			return
 		}
+		allowRetry()
 		var removalErr *artifactRemovalError
 		if errors.As(err, &removalErr) {
 			s.logRemovalError("logs", "store", err)
@@ -1663,7 +1673,7 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 
 	type lookupResult struct {
 		entry   artifactEntry
-		data    []byte
+		file    *os.File
 		status  int
 		message string
 	}
@@ -1704,11 +1714,11 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Read the entry's own file: the request may use a look-alike spelling.
-		data, err := os.ReadFile(s.logs.artifactStore.filePath(entry.Filename))
+		file, err := os.Open(s.logs.artifactStore.filePath(entry.Filename))
 		if err != nil {
 			return lookupResult{status: http.StatusNotFound, message: "Not found"}
 		}
-		return lookupResult{entry: entry, data: data}
+		return lookupResult{entry: entry, file: file}
 	}()
 
 	controller := http.NewResponseController(w)
@@ -1724,7 +1734,9 @@ func (s *Server) handleGetLogs(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Length", strconv.FormatInt(lookup.entry.Size, 10))
-	if written, err := w.Write(lookup.data); err != nil || written != len(lookup.data) {
+	defer lookup.file.Close()
+	// Streamed: a slow reader holds a buffer, not the log.
+	if written, err := io.Copy(w, lookup.file); err != nil || written != lookup.entry.Size {
 		log.Printf("logs: response write failed")
 	}
 }

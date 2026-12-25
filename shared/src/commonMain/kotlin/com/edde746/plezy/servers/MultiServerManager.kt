@@ -314,7 +314,7 @@ class MultiServerManager(
     /**
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
      * profile's Home user, or the account itself). A Plex client that is online or refused moves to the new
-     * token and scope in place; any other server gets a new client on the first of its endpoints to answer. A connect
+     * token and scope in place; any other server is connected on the first of its endpoints to answer. A connect
      * still running after [PER_SERVER_CONNECT] no longer holds the bind up: its server counts as offline and comes
      * online by itself once it answers. One status snapshot follows the bind, another each such connect. A bind
      * superseded by a newer one for the same account, or by a disconnect, commits nothing and returns empty.
@@ -405,6 +405,34 @@ class MultiServerManager(
         }
     }
 
+    /**
+     * Puts [server], registered under [clientIdentifier] and [profileScope], on the first of its endpoints that answers.
+     * A registered client whose token and profile scope still apply is kept and pointed there: playback reports, scrobbles
+     * and downloads hold that instance, and closing it would fail their later requests. Any other client is replaced by a
+     * new one. False, with nothing changed, once [stands] no longer holds: by default, that the server is registered so.
+     */
+    private suspend fun connectClient(
+        server: PlexServerEntry,
+        clientIdentifier: String,
+        profileScope: PlexProfileScopeId,
+        stands: () -> Boolean = { isRegisteredAs(server, clientIdentifier, profileScope) },
+    ): Boolean {
+        val serverId = server.serverId
+        val existing = clients[serverId] as? PlexServerClient
+        if (existing != null && existing.cacheServerId == profileScope.value && existing.token == server.accessToken) {
+            return reconnectClient(server, existing, clientIdentifier, stands)
+        }
+        val client = createClientForServer(server, clientIdentifier, profileScope)
+        if (!stands()) {
+            closeLater(client)
+            return false
+        }
+        clients[serverId]?.let { closeLater(it) }
+        setClient(serverId, client)
+        syncRelayEscape(serverId)
+        return true
+    }
+
     /** A bind's connect of [entry], in flight. */
     private class BindConnect(
         val entry: PlexServerEntry,
@@ -434,24 +462,19 @@ class MultiServerManager(
         }
     }
 
-    /** Gives [server], registered under [clientIdentifier] and [profileScope], a new client and brings it online, if it answers. */
+    /** Gives [server], registered under [clientIdentifier] and [profileScope], a client ([connectClient]) and brings it online, if it answers. */
     private suspend fun connectPlexServer(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId) {
         val serverId = server.serverId
         val existing = clients[serverId]
         val job = currentCoroutineContext().job
         fun stands() = connects[serverId]?.job === job && isRegisteredAs(server, clientIdentifier, profileScope)
         try {
-            val client = withTimeoutOrNull(RECONNECT_TIMEOUT) { createClientForServer(server, clientIdentifier, profileScope) }
+            val connected = withTimeoutOrNull(RECONNECT_TIMEOUT) { connectClient(server, clientIdentifier, profileScope, ::stands) }
                 ?: throw IllegalStateException("${server.name} didn't answer within $RECONNECT_TIMEOUT")
-            if (!stands()) {
-                closeLater(client)
-                return
-            }
-            clients[serverId]?.let { closeLater(it) }
-            setClient(serverId, client)
+            if (!connected) return
+            stopReChecks(serverId)
             serverStatus[serverId] = true
             refused.remove(serverId)
-            syncRelayEscape(serverId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -591,25 +614,21 @@ class MultiServerManager(
 
     /**
      * Points [client], the registered client of [server], at the first of [server]'s endpoints that answers and keeps
-     * draining the race in the background like [createClientForServer]. False, with nothing changed, when [server],
-     * [client], or the device id or profile scope they were registered under, was replaced meanwhile.
+     * draining the race in the background like [createClientForServer]. False, with nothing changed, when [client]
+     * was replaced meanwhile or its registration no longer [stands].
      */
     private suspend fun reconnectClient(
         server: PlexServerEntry,
         client: PlexServerClient,
         clientIdentifier: String,
-        profileScope: PlexProfileScopeId,
+        stands: () -> Boolean,
     ): Boolean {
         val serverId = server.serverId
         val race = startEndpointRace(server, clientIdentifier)
         var handedOver = false
         try {
             val first = race.first(server)
-            val stale = clients[serverId] !== client ||
-                clientIdByServer[serverId] != clientIdentifier ||
-                plexScopeByServer[serverId] != profileScope ||
-                !promoteEndpoint(client, server, first.url)
-            if (stale) return false
+            if (clients[serverId] !== client || !stands() || !promoteEndpoint(client, server, first.url)) return false
             handedOver = true
             work.launch { drainOptimizations(race, client, server) }
             return true
@@ -712,11 +731,11 @@ class MultiServerManager(
             val connectionId = connection.id
             var created: MediaBrowserServerClient? = null
             val events = object : MediaBrowserClientEvents {
-                // Only the machine's active user speaks for it.
+                // Only the machine's active user speaks for it, through the client it has now.
                 private fun fromActiveUser(report: String, handle: suspend (ServerId) -> Unit) {
                     work.launch {
-                        if (!isActiveMediaBrowser(machineId, connectionId)) {
-                            Log.d(TAG) { "Ignoring $report from an inactive MediaBrowser client $connectionId" }
+                        if (!isActiveMediaBrowser(machineId, connectionId) || mediaBrowserByScope[connectionId] !== created) {
+                            Log.d(TAG) { "Ignoring $report from an inactive or replaced MediaBrowser client $connectionId" }
                             return@launch
                         }
                         handle(machineId)
@@ -785,12 +804,14 @@ class MultiServerManager(
         activeMediaBrowser[machineId] = connectionId
 
         val health = client.checkHealth()
-        mediaBrowserHealth[connectionId] = health
+        // Replaced while the probe ran: its answer says nothing about the new client.
+        val current = mediaBrowserByScope[connectionId] === client
+        if (current) mediaBrowserHealth[connectionId] = health
         if (!isActiveMediaBrowser(machineId, connectionId)) {
             Log.d(TAG) { "Ignoring a stale reuse result for ${client.connection.serverName}" }
             return health == HealthStatus.ONLINE
         }
-        applyHealth(machineId, health)
+        if (current) applyHealth(machineId, health)
         // The machine's active user changed even when its status did not: client-map readers must see the swap.
         if (rebound) emitStatus()
         return health == HealthStatus.ONLINE
@@ -880,7 +901,7 @@ class MultiServerManager(
                 val session = client.authenticationSessionId
                 val status = client.checkHealth()
                 if (connectionId != null) {
-                    mediaBrowserHealth[connectionId] = status
+                    if (mediaBrowserByScope[connectionId] === client) mediaBrowserHealth[connectionId] = status
                     if (!isActiveMediaBrowser(serverId, connectionId)) {
                         Log.d(TAG) { "Ignoring a stale health result for $connectionId" }
                         return@launch
@@ -1061,11 +1082,7 @@ class MultiServerManager(
 
     // Reconnects.
 
-    /**
-     * Brings offline [server] back. A registered client whose token and profile scope still apply is kept and pointed
-     * at the endpoint that answers: playback reports, scrobbles and downloads hold that instance, and closing it would
-     * fail their later requests. Any other client is replaced by a new one.
-     */
+    /** Brings offline [server] back ([connectClient]). */
     private suspend fun reconnectServer(serverId: ServerId, server: PlexServerEntry) {
         val clientIdentifier = clientIdByServer[serverId] ?: run {
             Log.w(TAG) { "Cannot reconnect ${server.name}: no client identifier" }
@@ -1077,22 +1094,9 @@ class MultiServerManager(
         }
         try {
             Log.d(TAG) { "Reconnecting ${server.name}" }
-            val existing = clients[serverId] as? PlexServerClient
-            if (existing != null && existing.cacheServerId == profileScope.value && existing.token == server.accessToken) {
-                if (!reconnectClient(server, existing, clientIdentifier, profileScope)) {
-                    Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
-                    return
-                }
-            } else {
-                val client = createClientForServer(server, clientIdentifier, profileScope)
-                if (!isRegisteredAs(server, clientIdentifier, profileScope)) {
-                    closeLater(client)
-                    Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
-                    return
-                }
-                clients[serverId]?.let { closeLater(it) }
-                setClient(serverId, client)
-                syncRelayEscape(serverId)
+            if (!connectClient(server, clientIdentifier, profileScope)) {
+                Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
+                return
             }
             updateServerStatus(serverId, online = true)
             Log.i(TAG) { "Reconnected ${server.name}" }

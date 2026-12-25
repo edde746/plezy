@@ -27,7 +27,9 @@ import (
 const (
 	oauthSessionTTL         = 10 * time.Minute
 	oauthResultWait         = 50 * time.Second
+	oauthResultKept         = time.Minute
 	oauthMaxSessions        = 5000
+	oauthMaxSessionsPerIP   = 20
 	oauthStartBurst         = 3
 	oauthStartRateSustained = 1
 	// /auth/result gets its own per-IP budget: an honest device polls about
@@ -67,6 +69,7 @@ type oauthSession struct {
 	browserState string
 	pollDigest   [sha256.Size]byte
 	service      string
+	ip           string // who started it
 	codeVerifier string // MAL PKCE; empty for AniList. Cleared after token exchange.
 	createdAt    time.Time
 	done         chan struct{}
@@ -78,6 +81,10 @@ type oauthSession struct {
 	code            string
 	confirm         string
 	callbackClaimed bool
+
+	// delivered: the result went out once, and goes resultKept later.
+	// Guarded by oauthProxy.mu.
+	delivered bool
 
 	mu        sync.Mutex
 	completed bool
@@ -124,6 +131,9 @@ type oauthProxy struct {
 	services  map[string]oauthServiceConfig
 	client    *http.Client
 	clientIPs clientIPResolver
+	// resultKept is how long a delivered result can be asked for again: the
+	// connection may drop with it on the way.
+	resultKept time.Duration
 
 	mu            sync.Mutex
 	browserStates map[string]*oauthSession
@@ -139,6 +149,7 @@ func newOAuthProxy(baseURL string, services map[string]oauthServiceConfig, clien
 		baseURL:       strings.TrimRight(baseURL, "/"),
 		services:      services,
 		client:        &http.Client{Timeout: oauthUpstreamTimeout},
+		resultKept:    oauthResultKept,
 		clientIPs:     clientIPs,
 		browserStates: make(map[string]*oauthSession),
 		pollDigests:   make(map[[sha256.Size]byte]*oauthSession),
@@ -163,10 +174,10 @@ func oauthConfigFromEnv(clientIPs clientIPResolver) (*oauthProxy, bool) {
 			PKCEMethod:   "plain", // MAL rejects S256 despite RFC 7636
 		}
 	}
-	if id := os.Getenv("ANILIST_CLIENT_ID"); id != "" {
+	if id, secret := os.Getenv("ANILIST_CLIENT_ID"), os.Getenv("ANILIST_CLIENT_SECRET"); id != "" && secret != "" {
 		services["anilist"] = oauthServiceConfig{
 			ClientID:     id,
-			ClientSecret: os.Getenv("ANILIST_CLIENT_SECRET"),
+			ClientSecret: secret,
 			AuthorizeURL: "https://anilist.co/api/v2/oauth/authorize",
 			TokenURL:     "https://anilist.co/api/v2/oauth/token",
 		}
@@ -247,6 +258,7 @@ func (p *oauthProxy) handleStart(w http.ResponseWriter, r *http.Request) {
 			browserState: randToken(oauthBrowserStateBytes),
 			pollDigest:   digestPollSecret(pollSecret),
 			service:      body.Service,
+			ip:           ip,
 			createdAt:    time.Now(),
 			done:         make(chan struct{}),
 		}
@@ -258,6 +270,11 @@ func (p *oauthProxy) handleStart(w http.ResponseWriter, r *http.Request) {
 		if len(p.browserStates) >= oauthMaxSessions {
 			p.mu.Unlock()
 			http.Error(w, "Server busy", http.StatusServiceUnavailable)
+			return
+		}
+		if p.openSessionsLocked(ip) >= oauthMaxSessionsPerIP {
+			p.mu.Unlock()
+			http.Error(w, "Too many open sign-ins", http.StatusTooManyRequests)
 			return
 		}
 		if p.browserStates[sess.browserState] != nil || p.pollDigests[sess.pollDigest] != nil {
@@ -405,7 +422,8 @@ func (p *oauthProxy) confirmCallback(w http.ResponseWriter, r *http.Request, cfg
 		return
 	}
 
-	tok, err := p.exchangeCode(r.Context(), cfg, service, sess, code)
+	// The code is spent once sent: a browser closed now must not lose the tokens.
+	tok, err := p.exchangeCode(context.WithoutCancel(r.Context()), cfg, service, sess, code)
 	if err != nil {
 		log.Printf("oauth: %s token exchange failed: %v", service, err)
 		if !p.completeSession(sess, oauthTokenResult{Error: "exchange_failed"}) {
@@ -539,6 +557,17 @@ func (p *oauthProxy) addSessionLocked(sess *oauthSession) {
 	p.pollDigests[sess.pollDigest] = sess
 }
 
+// openSessionsLocked counts the sign-ins ip started that aren't over.
+func (p *oauthProxy) openSessionsLocked(ip string) int {
+	open := 0
+	for _, sess := range p.browserStates {
+		if sess.ip == ip {
+			open++
+		}
+	}
+	return open
+}
+
 // removeSessionLocked removes only entries still owned by sess.
 func (p *oauthProxy) removeSessionLocked(sess *oauthSession) {
 	if p.browserStates[sess.browserState] == sess {
@@ -560,10 +589,11 @@ func (p *oauthProxy) completeSession(sess *oauthSession, result oauthTokenResult
 	return sess.completeLocked(result)
 }
 
+// claimResult ends the sign-in and returns its result, again for resultKept.
 func (p *oauthProxy) claimResult(digest [sha256.Size]byte, sess *oauthSession) (oauthTokenResult, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.pollDigests[digest] != sess || p.browserStates[sess.browserState] != sess {
+	if p.pollDigests[digest] != sess {
 		return oauthTokenResult{}, false
 	}
 	sess.mu.Lock()
@@ -571,10 +601,23 @@ func (p *oauthProxy) claimResult(digest [sha256.Size]byte, sess *oauthSession) (
 	if sess.result == nil {
 		return oauthTokenResult{}, false
 	}
-	result := *sess.result
+	if !sess.delivered {
+		sess.delivered = true
+		delete(p.browserStates, sess.browserState)
+		time.AfterFunc(p.resultKept, func() { p.forgetResult(digest, sess) })
+	}
+	return *sess.result, true
+}
+
+func (p *oauthProxy) forgetResult(digest [sha256.Size]byte, sess *oauthSession) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pollDigests[digest] == sess {
+		delete(p.pollDigests, digest)
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
 	sess.result = nil
-	p.removeSessionLocked(sess)
-	return result, true
 }
 
 // cleanup drops sessions past oauthSessionTTL.

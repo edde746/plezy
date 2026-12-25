@@ -7543,6 +7543,28 @@ func TestLogStorePersistsAcrossRestartAndAvoidsIDCollisions(t *testing.T) {
 	}
 }
 
+func TestLogStoreReportsADiskErrorInsteadOfHanging(t *testing.T) {
+	store := newLogStore(t.TempDir())
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store.artifactStore.dir = notADir
+	stored := make(chan error, 1)
+	go func() {
+		_, _, err := store.store("", []byte("log"), time.Now())
+		stored <- err
+	}()
+	select {
+	case err := <-stored:
+		if err == nil {
+			t.Fatal("stored a log in a file")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the store still looks for a free name")
+	}
+}
+
 func TestLogsUploadRateLimitedPerIP(t *testing.T) {
 	h := newRelayHarness(t)
 	r1 := postLog(t, h.baseURL, "7.0.0.2", []byte("first"))
@@ -7554,6 +7576,23 @@ func TestLogsUploadRateLimitedPerIP(t *testing.T) {
 	r2.Body.Close()
 	if r2.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("second post status=%d want 429", r2.StatusCode)
+	}
+}
+
+func TestLogsUploadThatFailedDoesNotUseUpTheMinute(t *testing.T) {
+	h := newRelayHarness(t)
+	dir := h.srv.logs.artifactStore.dir
+	h.srv.logs.artifactStore.dir = filepath.Join(dir, "missing")
+	failed := postLog(t, h.baseURL, "7.0.0.5", []byte("log"))
+	failed.Body.Close()
+	if failed.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status=%d want 500", failed.StatusCode)
+	}
+	h.srv.logs.artifactStore.dir = dir
+	again := postLog(t, h.baseURL, "7.0.0.5", []byte("log"))
+	again.Body.Close()
+	if again.StatusCode != http.StatusOK {
+		t.Fatalf("upload after a failed one: status=%d want 200", again.StatusCode)
 	}
 }
 

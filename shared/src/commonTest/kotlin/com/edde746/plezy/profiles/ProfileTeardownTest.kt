@@ -14,6 +14,7 @@ import com.edde746.plezy.jellyfin.fakeHttp
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.players.PendingExternalLaunch
+import com.edde746.plezy.plex.tv.PlexAuthService
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.servers.OfflineWatchActionType
 import com.edde746.plezy.settings.AppSettings
@@ -24,6 +25,7 @@ import com.edde746.plezy.settings.storedJson
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -58,9 +60,17 @@ class ProfileTeardownTest {
         data,
         connections,
         bindings,
+        plexAuth = { PlexAuthService(http, "client-1", "1.0", "1", "Test") },
         jellyfinAuth = { dialect -> JellyfinAuthService(http, JellyfinDeviceIdentity("Plezy Test", "Test", "1.0", "device-1"), dialect) },
         scope = revokes,
     )
+
+    /** The tokens signed out at plex.tv so far, with the client identifier each went out under. */
+    private fun plexSignOuts(): List<Pair<String?, String?>> {
+        revokes.advanceUntilIdle()
+        return serverRequests.filter { it.url.host == "plex.tv" && it.method == HttpMethod.Delete && it.url.encodedPath == "/api/v2/users/signout" }
+            .map { it.headers["X-Plex-Token"] to it.headers["X-Plex-Client-Identifier"] }
+    }
 
     /** The tokens signed out at their servers so far. */
     private fun loggedOutTokens(): List<String> {
@@ -92,6 +102,15 @@ class ProfileTeardownTest {
 
     private suspend fun bind(profileId: String, connection: StoredConnection, user: String = "user") =
         bindings.upsert(ProfileConnection(profileId, connection.id, "t", user))
+
+    @Test
+    fun aRemovedPlexAccountIsSignedOutAtPlexTv() = runTest {
+        val account = plex()
+        connections.upsert(account)
+
+        teardown.signOutPlexAccount(account)
+        assertEquals(listOf<Pair<String?, String?>>("account-token" to "client-1"), plexSignOuts())
+    }
 
     @Test
     fun removingTheLastLinkToAJellyfinConnectionRemovesIt() = runTest {
@@ -314,7 +333,7 @@ class ProfileTeardownTest {
     }
 
     @Test
-    fun loggingOutSignsEveryJellyfinConnectionOutAtItsServer() = runTest {
+    fun loggingOutSignsEveryConnectionOut() = runTest {
         connections.upsert(jellyfin("user-a"))
         connections.upsert(jellyfin("user-b"))
         connections.upsert(plex())
@@ -322,7 +341,8 @@ class ProfileTeardownTest {
         teardown.logOutAll()
 
         assertEquals(listOf("token-user-a", "token-user-b"), loggedOutTokens().sorted())
-        assertEquals(2, serverRequests.size)
+        assertEquals(listOf<Pair<String?, String?>>("account-token" to "client-1"), plexSignOuts())
+        assertEquals(3, serverRequests.size)
     }
 
     /** A sync rule, a download collection, a queued watch action, a music session and a profile setting of [profileId]. */
@@ -469,8 +489,7 @@ class ProfileTeardownTest {
         assertNull(data.deviceSettings.value(AppSettings.clientIdentifier))
         assertNull(data.storedJson("hidden_libraries"))
         assertEquals(emptySet(), data.libraryPrefs.hiddenLibraries("local-1"))
-        // Music sessions are left as the earlier releases left them.
-        for (profileId in listOf(home, "local-1")) assertEquals(rows(false) + ("music session" to true), rowsOf(profileId), profileId)
+        for (profileId in listOf(home, "local-1")) assertEquals(rows(false), rowsOf(profileId), profileId)
         assertEquals(30, data.deviceSettings.value(AppSettings.seekTimeSmall), "the device's settings stay")
     }
 }

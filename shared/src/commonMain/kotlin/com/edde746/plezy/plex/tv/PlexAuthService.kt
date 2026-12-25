@@ -9,6 +9,7 @@ import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.encodeQueryParameters
 import com.edde746.plezy.backend.net.throwIfHttpError
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.log.LogRedaction
 import com.edde746.plezy.model.AccountPreferences
 import com.edde746.plezy.model.AccountPreferencesCapabilities
 import com.edde746.plezy.model.AccountPreferencesPatch
@@ -20,6 +21,7 @@ import com.edde746.plezy.plex.flexInt
 import com.edde746.plezy.plex.parsePlexSwitchAuthToken
 import com.edde746.plezy.plex.stringOrNull
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
@@ -65,7 +67,10 @@ class PlexAuthService(
         put("X-Plex-Client-Identifier", clientIdentifier)
         put("X-Plex-Platform", platform)
         deviceName?.let { put("X-Plex-Device-Name", it) }
-        authToken?.let { put("X-Plex-Token", it) }
+        authToken?.let {
+            LogRedaction.registerToken(it)
+            put("X-Plex-Token", it)
+        }
     }
 
     private suspend fun getUser(authToken: String): MediaServerResponse =
@@ -221,6 +226,7 @@ class PlexAuthService(
      * query only (the headers carry nothing but `Accept`), [pin] included when given; there is no plex.tv fallback.
      */
     suspend fun switchToUser(userUuid: String, currentToken: String, pin: String? = null): String {
+        LogRedaction.registerToken(currentToken)
         val query = mapOf(
             "includeSubscriptions" to "1",
             "includeProviders" to "1",
@@ -242,6 +248,21 @@ class PlexAuthService(
         )
         throwIfHttpError(response)
         return parsePlexSwitchAuthToken(response.data as? JsonObject ?: throw IllegalArgumentException("Plex /switch response is not an object"))
+            .also(LogRedaction::registerToken)
+    }
+
+    /**
+     * `DELETE /users/signout`: plex.tv revokes [authToken] and takes the device off the account's list. Best effort, for
+     * an account being removed: a failure is only logged.
+     */
+    suspend fun signOut(authToken: String) {
+        try {
+            throwIfHttpError(client.delete("$PLEX_API/users/signout", headers = commonHeaders(authToken), timeout = MediaServerTimeouts.PLEX_TV_RECEIVE))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, e) { "sign-out failed (best effort)" }
+        }
     }
 
     private companion object {

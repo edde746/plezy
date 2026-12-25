@@ -31,7 +31,7 @@ services:
     volumes:
       - bugs_data:/data
     environment:
-      BUGS_AUTH__ADMIN_TOKEN: ${BUGS_AUTH__ADMIN_TOKEN}
+      BUGS_AUTH__ADMIN_TOKEN: ${BUGS_AUTH__ADMIN_TOKEN:?Set BUGS_AUTH__ADMIN_TOKEN, without which anyone administers the crash tracker}
       BUGS_PUBLIC_URL: https://bugs.plezy.app
       BUGS_RETENTION_DAYS: 90
       BUGS_SYMBOLICATION__NATIVE_SYMCACHE_CACHE_BYTES_MB: 128

@@ -585,8 +585,8 @@ class AppSession(
         scope.launch {
             // A rebind of the profile already bound settling: the screens load again.
             val settles = RebindSettles()
-            combine(profiles.activeId, profiles.bindState.map { it.binding }, ::Pair).distinctUntilChanged().collect { (id, binding) ->
-                if (settles.onState(id, binding)) invalidateScreens()
+            combine(profiles.activeId, profiles.bindState, ::Pair).collect { (id, bind) ->
+                if (settles.onState(id, bind.binding, bind.awaitsPick)) invalidateScreens()
             }
         }
     }

@@ -345,6 +345,41 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aReplacedClientsLateAnswerIsNotTheNewOnes() = runTest {
+        val h = ManagerHarness(this)
+        val old = h.addJellyfin("user-a")
+        val connectionId = mediaBrowserScopeId(jf, "user-a")
+        val held = CompletableDeferred<HealthStatus>()
+        old.health = { held.await() }
+        val check = launch { h.manager.checkServerHealth() }
+        runCurrent()
+
+        h.addJellyfin("user-a", accessToken = "new-token")
+        assertTrue(h.manager.isClientOnline(jf, connectionId))
+        held.complete(HealthStatus.AUTH_ERROR)
+        check.join()
+
+        assertTrue(h.manager.isClientOnline(jf, connectionId))
+    }
+
+    @Test
+    fun aReAddsLateAnswerIsNotTheNewClients() = runTest {
+        val h = ManagerHarness(this)
+        val old = h.addJellyfin("user-a")
+        val held = CompletableDeferred<HealthStatus>()
+        old.health = { held.await() }
+        val readd = launch { h.addJellyfin("user-a") }
+        runCurrent()
+
+        h.addJellyfin("user-a", accessToken = "new-token")
+        held.complete(HealthStatus.AUTH_ERROR)
+        readd.join()
+
+        assertTrue(h.manager.isServerOnline(jf))
+        assertTrue(h.manager.isClientOnline(jf, mediaBrowserScopeId(jf, "user-a")))
+    }
+
+    @Test
     fun aServerThatStaysDownIsReCheckedLessOftenUntilTheNetworkChangesOrTheUserRetries() = runTest {
         val h = ManagerHarness(this)
         var up = false
@@ -1450,6 +1485,24 @@ class MultiServerManagerTest {
         assertTrue(m.isServerOnline(id))
         assertEquals(remote, client.baseUrl, "on the endpoint that answered")
         assertEquals(remote, h.endpoints.saved[id])
+    }
+
+    @Test
+    fun aBindKeepsAnOfflineClientWhoseTokenAndScopeStillApply() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("server-1")
+        val account = FakePlexAccount("account", listOf(plexServer("server-1")))
+        m.refreshTokensForProfile(account, "profile-a")
+        val client = h.plex.clients.getValue(id)
+        m.updateServerStatus(id, false)
+
+        assertEquals(setOf(id), m.refreshTokensForProfile(account, "profile-a"))
+        runCurrent()
+
+        assertSame(client, m.client(id), "a playback's reports still go through it")
+        assertEquals(0, client.closed)
+        assertTrue(m.isServerOnline(id))
     }
 
     @Test

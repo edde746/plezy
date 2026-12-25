@@ -207,8 +207,10 @@ class ActiveProfileBinderTest {
         assertEquals(BootRoute.PICK_PROFILE, h.services.bootRoute())
         assertTrue(h.services.awaitBindingSettle())
         assertEquals(emptyList(), h.manager.registeredServerIds)
+        assertTrue(h.services.bindState.value.awaitsPick)
 
         assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.services.active.value!!, h.pinPrompt))
+        assertFalse(h.services.bindState.value.awaitsPick)
         assertEquals(setOf(ServerId("jf-machine")), h.manager.visibleServerIds)
     }
 

@@ -67,15 +67,19 @@ internal fun shouldPromptProfileOnResume(
 /**
  * Whether a bind settling invalidates the screens: a rebind of the profile already bound settling (a borrowed or
  * removed connection rebinds it). The start's bind and the first bind after a switch don't: the screens were made for
- * them ([AppSession.profileSession]). Feed it every (active id, binding) change.
+ * them ([AppSession.profileSession]), nor does one that connected nothing, waiting for the profile picker. Feed it
+ * every change of the active id and the bind.
  */
 internal class RebindSettles {
     private var settledId: String? = null
     private var wasBinding = false
 
-    /** The active profile is [id] and [binding]; true when this settles a rebind of the profile bound before. */
-    fun onState(id: String?, binding: Boolean): Boolean {
-        val settled = wasBinding && !binding
+    /**
+     * The active profile is [id] and [binding], its servers waiting for a pick when it [awaitsPick]; true when this
+     * settles a rebind of the profile bound before.
+     */
+    fun onState(id: String?, binding: Boolean, awaitsPick: Boolean = false): Boolean {
+        val settled = wasBinding && !binding && !awaitsPick
         wasBinding = binding
         if (!settled) return false
         val rebind = id != null && id == settledId

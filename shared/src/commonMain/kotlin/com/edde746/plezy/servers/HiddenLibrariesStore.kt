@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class HiddenLibrariesState(
     /** Global keys of the hidden libraries. */
@@ -26,6 +28,9 @@ class HiddenLibrariesStore(
 
     private var closed = false
 
+    /** One read or change of the stored set at a time: each change is made to what the one before it left. */
+    private val storage = Mutex()
+
     private val initJob = scope.launch { refresh() }
 
     val isInitialized: Boolean get() = _state.value.isInitialized
@@ -46,22 +51,26 @@ class HiddenLibrariesStore(
      */
     suspend fun setLibraryHidden(libraryKey: String, hidden: Boolean, checkCurrent: (() -> Unit)? = null) {
         ensureInitialized()
-        if (closed) return
-        checkCurrent?.invoke()
-        val current = hiddenLibraryKeys
-        if ((libraryKey in current) == hidden) return
-        val next = if (hidden) current + libraryKey else current - libraryKey
-        preferences.setHiddenLibraries(next, profileId)
-        if (closed) return
-        checkCurrent?.invoke()
-        _state.value = HiddenLibrariesState(next, isInitialized = true)
+        storage.withLock {
+            if (closed) return
+            checkCurrent?.invoke()
+            val current = hiddenLibraryKeys
+            if ((libraryKey in current) == hidden) return
+            val next = if (hidden) current + libraryKey else current - libraryKey
+            preferences.setHiddenLibraries(next, profileId)
+            if (closed) return
+            checkCurrent?.invoke()
+            _state.value = HiddenLibrariesState(next, isInitialized = true)
+        }
     }
 
     /** Re-reads the hidden set from storage. */
     suspend fun refresh() {
-        val keys = preferences.hiddenLibraries(profileId)
-        if (closed) return
-        _state.value = HiddenLibrariesState(keys, isInitialized = true)
+        storage.withLock {
+            val keys = preferences.hiddenLibraries(profileId)
+            if (closed) return
+            _state.value = HiddenLibrariesState(keys, isInitialized = true)
+        }
     }
 
     /** Stops publishing; later calls are no-ops. */

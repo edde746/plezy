@@ -6,6 +6,7 @@ import com.edde746.plezy.backend.net.EndpointRacePhase
 import com.edde746.plezy.backend.net.MediaServerHttpClient
 import com.edde746.plezy.backend.net.busyRetryAfter
 import com.edde746.plezy.backend.net.raceEndpointCandidates
+import com.edde746.plezy.log.LogRedaction
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -36,6 +37,7 @@ fun PlexServer.findBestWorkingConnection(
     onFirstSuccess: ((ConnectionTestResult) -> Unit)? = null,
 ): Flow<PlexConnection> = flow {
     val all = prioritizedCandidates()
+    registerServerHosts(all.map { it.url })
     val candidates = all.filter { !it.isInsecureFallback }
     if (candidates.isEmpty()) return@flow
     val insecureFallbacks = all.filter { it.isInsecureFallback }.associateBy { it.connection }
@@ -88,6 +90,14 @@ fun PlexServer.findBestWorkingConnection(
             if (best.uri != firstConnection?.uri) emit(best)
         }
     }
+}
+
+/**
+ * Registers [urls]' hosts for redaction before a request can name one in the log. A `plex.direct` host isn't: its shape
+ * goes wherever it shows, and a few servers' dozens of them would push other servers' names off the list.
+ */
+internal fun registerServerHosts(urls: List<String>) {
+    for (url in urls) if (SimpleUri.parse(url)?.host?.endsWith(".plex.direct", ignoreCase = true) != true) LogRedaction.registerServerUrl(url)
 }
 
 private fun PlexConnectionCandidate.toConnection(): PlexConnection = if (url == connection.uri) connection else connection.copy(uri = url)

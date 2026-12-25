@@ -43,6 +43,8 @@ data class ProfileBindState(
     val succeeded: Boolean = true,
     val connectivityOnlyFailure: Boolean = false,
     val bound: Boolean = false,
+    /** The last bind connected nothing: the servers wait for the profile picker. */
+    val awaitsPick: Boolean = false,
 ) {
     /** A bind runs or none has finished yet: the servers may still answer as no profile or the previous one. */
     val unsettled: Boolean get() = binding || !bound
@@ -93,6 +95,7 @@ class ActiveProfileBinder(
     // The profile whose last bind failed: a passive change never retries it, as that could ask for a PIN unprompted.
     private var lastFailedProfileId: String? = null
     private var lastFailureConnectivityOnly = false
+    private var awaitsPick = false
     private var pendingRebind = false
     private var pendingSameIdRebind = false
     private var bindGeneration = 0
@@ -194,7 +197,9 @@ class ActiveProfileBinder(
     }
 
     private fun markBindingFinished(success: Boolean) {
-        state.value = ProfileBindState(binding = false, succeeded = success, connectivityOnlyFailure = !success && lastFailureConnectivityOnly, bound = true)
+        state.value = ProfileBindState(
+            binding = false, succeeded = success, connectivityOnlyFailure = !success && lastFailureConnectivityOnly, bound = true, awaitsPick = awaitsPick,
+        )
     }
 
     private suspend fun rebind() {
@@ -222,6 +227,7 @@ class ActiveProfileBinder(
         plexBindTokens.clear()
         var success = false
         lastFailureConnectivityOnly = false
+        awaitsPick = false
         var attemptedProfileId: String? = null
         try {
             val profile = provider.active.value
@@ -236,6 +242,7 @@ class ActiveProfileBinder(
             if (!userInitiated && !hasBoundOnce && deferInitialBind(profile)) {
                 Log.i(TAG) { "Deferring the first bind of ${profile.displayName} until a profile is picked" }
                 clearBoundServers()
+                awaitsPick = true
                 attemptedProfileId = null
                 success = true
                 return true

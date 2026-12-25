@@ -245,7 +245,7 @@ class PlexClient internal constructor(
     init {
         // Before any request: the first probe's URL and token never reach a log line verbatim.
         LogRedaction.registerServer(config.baseUrl, config.token)
-        prioritizedEndpoints.forEach(LogRedaction::registerServerUrl)
+        registerServerHosts(prioritizedEndpoints)
     }
 
     internal val http: FailoverHttpClient = FailoverHttpClient(
@@ -371,11 +371,14 @@ class PlexClient internal constructor(
             PlexIdentityProbe.Match
 
     /** Replaces the failover list; with [switchToFirst], moves (and persists) to its first endpoint. */
-    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) = onRequests {
-        if (http.endpoints.isEmpty() || endpoints.isEmpty()) return@onRequests
-        val target = if (switchToFirst) endpoints.first() else config.baseUrl
-        http.resetEndpoints(endpoints, currentBaseUrl = target)
-        if (switchToFirst && target != config.baseUrl) handleEndpointSwitch(target, persist = true)
+    override suspend fun updateEndpointPreferences(endpoints: List<String>, switchToFirst: Boolean) {
+        registerServerHosts(endpoints)
+        onRequests {
+            if (http.endpoints.isEmpty() || endpoints.isEmpty()) return@onRequests
+            val target = if (switchToFirst) endpoints.first() else config.baseUrl
+            http.resetEndpoints(endpoints, currentBaseUrl = target)
+            if (switchToFirst && target != config.baseUrl) handleEndpointSwitch(target, persist = true)
+        }
     }
 
     /** The app language changed: hub titles and generic names come back localized. No-op when unchanged. */
