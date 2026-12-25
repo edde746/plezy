@@ -1949,7 +1949,8 @@ class PlaybackSession(
             val serverId = request?.serverId
             val was = serverId?.let { serverStatus[it] }
             serverStatus = status
-            if (serverId == null || was != false || status[serverId] != true) return@collect
+            // A video given back in the background opens again as the viewer returns ([restoreAfterBackground]).
+            if (suspended != null || serverId == null || was != false || status[serverId] != true) return@collect
             val state = mutableEngineState.value
             when {
                 eofRecovery.parked -> {
