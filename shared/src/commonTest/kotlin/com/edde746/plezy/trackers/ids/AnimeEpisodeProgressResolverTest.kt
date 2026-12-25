@@ -61,6 +61,8 @@ class AnimeEpisodeProgressResolverTest {
         assertEquals(3, resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SEASON))
         seasons["show-1"] = listOf(season(1, watched = 0), season(2, watched = 0, total = 12))
         assertNull(resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SHOW), "a season of unknown length lies before it")
+        seasons["show-1"] = listOf(season(2, watched = 0, total = 12))
+        assertNull(resolver.position(episode(season = 2, number = 3), AnimeProgressScope.SHOW), "the season before it isn't on the server")
     }
 
     @Test

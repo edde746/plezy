@@ -71,6 +71,7 @@ internal class MediaTrackerIdResolver(
         return scoped.distinctBy { (episode, r) -> r.scope to episode.parentIndex.takeIf { r.scope == AnimeProgressScope.SEASON } }
             .mapNotNull { (episode, r) -> progress(episode, r, includeCurrentEpisode = false) }
             .maxOrNull()
+            ?: scoped.mapNotNull { (_, r) -> r.match?.anidbEpisode }.maxOrNull()
     }
 
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = when (item.kind) {

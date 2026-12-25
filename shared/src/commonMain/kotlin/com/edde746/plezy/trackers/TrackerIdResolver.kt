@@ -47,8 +47,8 @@ interface TrackerIdResolver {
 
     /**
      * Where the one anime list entry [episodes] share stands after they were all marked on the server: [watched], the
-     * progress their watched state gives it; else the position on it of the first of them. `null` when neither can be
-     * told. One read of the show's watched state, not one per episode.
+     * progress their watched state gives it, or when that can't be read the highest place they are mapped to on it; else
+     * the position on it of the first of them. `null` when neither can be told. One read of the show's watched state, not one per episode.
      */
     suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int?
 
