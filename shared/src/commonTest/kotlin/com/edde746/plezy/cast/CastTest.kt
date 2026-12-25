@@ -229,6 +229,7 @@ class CastTest {
         assertEquals(30.0, phone.sender.state.first { it.nowPlaying?.positionSeconds == 30.0 }.nowPlaying!!.positionSeconds)
         phone.sender.setVolume(40)
         phone.sender.state.first { it.nowPlaying?.volume == 40 }
+        runCurrent()
         assertEquals(
             listOf(CastCommand.TogglePause, CastCommand.SeekTo(30_000), CastCommand.Volume(40)),
             tv.playback.commands,
@@ -372,6 +373,59 @@ class CastTest {
         assertEquals(CastNoticeKind.SERVER_UNREACHABLE, failed.notice?.kind)
         assertNull(failed.target)
         assertNull(tv.receiver.handedOver)
+    }
+
+    @Test
+    fun `a cast that cant start leaves the one that plays and its sender in place`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+        val playing = tv.receiver.handedOver
+        tv.serverReachable = false
+
+        phone.sender.cast(SERVER, CastItem.Video("movie-2"))
+        val failed = phone.sender.state.first { it.notice != null }
+        assertEquals(CastNoticeKind.SERVER_UNREACHABLE, failed.notice?.kind)
+        assertEquals("movie-1", failed.nowPlaying?.title)
+        assertEquals(TV.id, failed.target?.id)
+        assertSame(playing, tv.receiver.handedOver)
+    }
+
+    @Test
+    fun `a sender forgotten while it is linked leaves`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+
+        tv.senders.forget(PHONE.id)
+
+        assertNull(phone.sender.state.first { it.status == CastLinkStatus.IDLE }.target)
+    }
+
+    @Test
+    fun `the controls keep what was asked for while the receiver still says what was before`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+        tv.playback.deaf = true
+
+        phone.sender.seekTo(120.0)
+        phone.sender.setVolume(30)
+        assertEquals(120.0, phone.sender.state.value.nowPlaying?.positionSeconds)
+        assertEquals(30, phone.sender.state.value.nowPlaying?.volume)
+        delay(2_500.milliseconds)
+        assertEquals(120.0, phone.sender.state.value.nowPlaying?.positionSeconds)
+        assertEquals(30, phone.sender.state.value.nowPlaying?.volume)
+        delay(2.seconds)
+        assertEquals(0.0, phone.sender.state.value.nowPlaying?.positionSeconds, "a receiver that never takes it shows as it is")
+        assertEquals(100, phone.sender.state.value.nowPlaying?.volume)
     }
 
     @Test
@@ -578,6 +632,9 @@ class CastTest {
         val commands = mutableListOf<CastCommand>()
         var fails = false
 
+        /** Takes no command. */
+        var deaf = false
+
         override suspend fun load(item: CastItem, server: MediaBackend, senderName: String) {
             if (fails) throw CastLoadException(CastFailure.PLAYBACK_FAILED, "no")
             loaded += item
@@ -587,6 +644,7 @@ class CastTest {
 
         override fun control(command: CastCommand) {
             commands += command
+            if (deaf) return
             mutableState.update { state ->
                 when (command) {
                     CastCommand.TogglePause -> state?.copy(paused = !state.paused)

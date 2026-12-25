@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.time.TimeSource
 
 /** What a sender casts from: its own server access, what plays here and the artwork of its servers. Main thread. */
@@ -108,6 +109,11 @@ class CastSender internal constructor(
     /** The target plays what this device cast. */
     private var castHere = false
     private var remote: CastState? = null
+
+    /** The position and the volume the controls asked for at [asked], not in the receiver's state yet. */
+    private var soughtMs: Long? = null
+    private var askedVolume: Int? = null
+    private var asked = timeSource.markNow()
     private var controlsOpen = false
     private var notice: CastNotice? = null
 
@@ -224,7 +230,12 @@ class CastSender internal constructor(
 
     fun togglePause() = control(CastCommand.TogglePause)
 
-    fun seekTo(seconds: Double) = control(CastCommand.SeekTo((seconds * 1000).toLong()))
+    fun seekTo(seconds: Double) {
+        val ms = (seconds * 1000).toLong()
+        control(CastCommand.SeekTo(ms))
+        soughtMs = ms
+        askedNow()
+    }
 
     /** ±10 s from the controls. */
     fun seekBy(seconds: Double) = control(CastCommand.SeekBy((seconds * 1000).toLong()))
@@ -242,7 +253,31 @@ class CastSender internal constructor(
     /** Stops playback on the target; the target stays chosen. */
     fun stop() = control(CastCommand.Stop)
 
-    fun setVolume(percent: Int) = control(CastCommand.Volume(percent.coerceIn(0, 100)))
+    fun setVolume(percent: Int) {
+        val wanted = percent.coerceIn(0, 100)
+        control(CastCommand.Volume(wanted))
+        askedVolume = wanted
+        askedNow()
+    }
+
+    /** Shows what was just asked for at once: the receiver's next states still say what was before. */
+    private fun askedNow() {
+        asked = timeSource.markNow()
+        remote = remote?.let { state -> state.copy(positionMs = soughtMs ?: state.positionMs, volume = state.volume?.let { askedVolume ?: it }) }
+        publish()
+    }
+
+    /** [state] with the position and the volume just asked for, until the receiver has them or [ASKED_MS] passed. */
+    private fun withAsked(state: CastState): CastState {
+        if (asked.elapsedNow().inWholeMilliseconds >= ASKED_MS) {
+            soughtMs = null
+            askedVolume = null
+        }
+        val sought = soughtMs
+        if (sought != null && abs(state.positionMs - sought) < ASKED_NEAR_MS) soughtMs = null
+        if (askedVolume == state.volume) askedVolume = null
+        return state.copy(positionMs = soughtMs ?: state.positionMs, volume = state.volume?.let { askedVolume ?: it })
+    }
 
     fun dismissNotice() {
         notice = null
@@ -268,6 +303,8 @@ class CastSender internal constructor(
     internal val casting: Boolean get() = status == CastLinkStatus.CONNECTED
 
     private fun control(command: CastCommand) {
+        // Only a pause leaves the position asked for before as it is.
+        if (command !is CastCommand.Volume && command != CastCommand.TogglePause) soughtMs = null
         link?.takeIf { status == CastLinkStatus.CONNECTED }?.send(CastMessage.Control(command))
     }
 
@@ -391,7 +428,7 @@ class CastSender internal constructor(
                 answered = true
                 when (message) {
                     is CastMessage.State -> {
-                        remote = message.state
+                        remote = message.state?.let(::withAsked)
                         // Another sender's cast took this one's place.
                         if (castHere && message.state != null && message.state.from != me) endCast()
                         if (castHere) source.onCast(message.state)
@@ -441,6 +478,8 @@ class CastSender internal constructor(
         waiting = null
         endCast()
         remote = null
+        soughtMs = null
+        askedVolume = null
         controlsOpen = false
         pairing = null
         confirmed = null
@@ -525,6 +564,8 @@ class CastSender internal constructor(
 
     private companion object {
         const val TAG = "CastSender"
+        const val ASKED_MS = 3_000L
+        const val ASKED_NEAR_MS = 2_000L
 
         /** An IP literal as compared: without an IPv6 scope (`%en0`), lower case. */
         fun hostKey(host: String): String = host.substringBefore('%').lowercase()
