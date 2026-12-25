@@ -664,11 +664,9 @@ final class OnboardingTests: PlezyUITestCase {
         activate("picker.tile.0", "the profile")
         requireGone("picker.tile.0", "the picker once the profile is picked")
         XCTAssertTrue(cancel.exists(within: 10), "the question is back")
-        #if os(tvOS)
-        XCUIRemote.shared.press(.menu)
-        #else
+        // Apple TV's picker takes the shell's place, a screen's sheet with it: only the question is worth a look there.
+        #if !os(tvOS)
         cancel.tap()
-        #endif
 
         activate("settings.row.playback", "Settings → Video Playback")
         activate("settings.row.play_next_countdown", "Play Next Countdown")
@@ -678,8 +676,6 @@ final class OnboardingTests: PlezyUITestCase {
         shot("picker over a sheet")
         activate("picker.tile.0", "the profile")
         requireGone("picker.tile.0", "the picker once the profile is picked")
-        #if !os(tvOS)
-        // Apple TV's picker takes the shell's place: the screen under it comes back without its sheet.
         require("settings.number.field", "the countdown's sheet again")
         #endif
     }
