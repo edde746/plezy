@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.edde746.plezy.presentation.metadata.EditorDialog
 import com.edde746.plezy.presentation.metadata.TagEditStore
+import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.ui.TvFrame
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.theme.PlezyTheme
@@ -100,6 +101,17 @@ class MetadataDialogsTest {
         save.performScrollTo()
         val node = save.fetchSemanticsNode()
         assertTrue(node.boundsInRoot.height >= node.size.height && node.size.height > 0, "Save shows ${node.boundsInRoot.height} of ${node.size.height}")
+    }
+
+    @Test
+    fun theDatePickerNamesItsMonthsInTheAppsLanguage() = runComposeUiTest {
+        InterfaceLocale.show("de")
+        try {
+            phone(411.dp, 800.dp) { DateDialog(EditorDialog.Date("releaseDate", "Release Date", 2026, 3, 14), onSave = { _, _, _ -> }, onCancel = {}) }
+            onNode(hasText("März 2026")).assertExists()
+        } finally {
+            InterfaceLocale.show("en")
+        }
     }
 
     @Test

@@ -27,7 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.DatePickerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +71,8 @@ import com.edde746.plezy.ui.focus.rememberKeyboardOnSelect
 import dev.edde746.focus.remoteLeavesField
 import com.edde746.plezy.ui.icons.PlezyIcons
 import com.edde746.plezy.ui.probe.layoutProbe
+import com.edde746.plezy.strings.InterfaceLocale
+import java.util.Locale
 import kotlin.math.floor
 
 /**
@@ -86,7 +88,8 @@ internal fun DateDialog(dialog: EditorDialog.Date, onSave: (Int, Int, Int) -> Un
     } else {
         null
     }
-    val picker = rememberDatePickerState(initialSelectedDateMillis = initial, yearRange = 1800..2200)
+    // In the app's language, not the device's.
+    val picker = remember { DatePickerState(Locale.forLanguageTag(InterfaceLocale.tag.value), initial, yearRange = 1800..2200) }
     val saveFocus = remember { FocusRequester() }
     // TV's panel keeps its own margin. The remote can't leave the picker's month for the buttons under it (Down pages
     // to the next month): there the dialog opens on Save, the panel scrolled to it, and Up goes into the month.
