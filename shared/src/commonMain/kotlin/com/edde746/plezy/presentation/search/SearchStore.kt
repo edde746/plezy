@@ -253,14 +253,14 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         if (inFlightQuery != null && inFlightQuery != query) cancelSearch()
         debounceJob?.cancel()
         if (query == lastSearched && inFlightQuery == null && result != null) {
-            publish(searching = false)
+            publishQuery(searching = false)
             return
         }
         if (query == inFlightQuery) {
-            publish(searching = true)
+            publishQuery(searching = true)
             return
         }
-        publish(searching = mutableState.value.searching)
+        publishQuery(searching = mutableState.value.searching)
         debounceJob = scope.launch {
             delay(deps.debounce)
             run(query)
@@ -339,7 +339,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
         cancelSearch()
         val runGeneration = ++generation
         inFlightQuery = query
-        publish(searching = true)
+        publishQuery(searching = true)
         searchJob = scope.launch {
             deps.hiddenLibrariesReady()
             watchHiddenLibraries()
@@ -451,6 +451,12 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
                 if (inFlight != null) run(inFlight) else if (lastSearched != null && text.isNotBlank()) refresh()
             }
         }
+    }
+
+    /** The text or the search under way changed, not the results: those shown stay as they are. */
+    private fun publishQuery(searching: Boolean) {
+        val current = mutableState.value
+        if (current.phase == SearchPhase.RESULTS) mutableState.value = current.copy(query = text, searching = searching) else publish(searching)
     }
 
     private fun publish(searching: Boolean) {
