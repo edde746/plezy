@@ -33,6 +33,9 @@ import kotlinx.io.readByteArray
 
 /** Fribb rows by a library item's external ids ([FribbIndex.lookup]). */
 internal fun interface FribbLookup {
+    /** The rows are there to look in; `false` when they couldn't be loaded, and every lookup answers empty. */
+    val available: Boolean get() = true
+
     suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow>
 }
 
@@ -95,6 +98,8 @@ internal class AnimeMappings(
     private val refreshing = Mutex()
 
     private val file = Path(directory, FILE_NAME)
+
+    override val available: Boolean get() = index != null
 
     override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow> =
         indexes().fribb.lookup(movie, anidb, tvdb, tmdb, imdb)

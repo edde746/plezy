@@ -21,6 +21,7 @@ class MediaTrackerIdResolverTest {
         var lookups = 0
         var lastAnidb: Int? = null
         var lastMovie: Boolean? = null
+        override var available = true
 
         override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow> {
             lookups++
@@ -404,6 +405,30 @@ class MediaTrackerIdResolverTest {
         assertEquals(81797, ids?.ids?.tvdb)
         assertNull(ids?.anime)
         assertEquals(0, fribb.lookups)
+    }
+
+    @Test
+    fun anAnimeTrackerConnectedLaterGetsTheIdsOfAnEpisodeAlreadyLookedUp() = runTest {
+        var wanted = false
+        val r = resolver(listOf(FribbRow(type = "TV", tvdb = 81797, mal = 21)), FakeProgress(null), needsAnimeIds = { wanted })
+        assertNull(r.resolveForEpisode(episode(season = 1, number = 4))?.anime)
+
+        wanted = true
+
+        assertEquals(21, r.resolveForEpisode(episode(season = 1, number = 4))?.anime?.mal)
+    }
+
+    @Test
+    fun anEpisodeLookedUpWhileTheMappingsWereMissingIsLookedUpAgain() = runTest {
+        val rows = mutableListOf<FribbRow>()
+        val fribb = FakeFribb(rows).apply { available = false }
+        val r = resolver(rows, FakeProgress(null), fribb)
+        assertNull(r.resolveForEpisode(episode(season = 1, number = 4))?.anime)
+
+        rows += FribbRow(type = "TV", tvdb = 81797, mal = 21)
+        fribb.available = true
+
+        assertEquals(21, r.resolveForEpisode(episode(season = 1, number = 4))?.anime?.mal)
     }
 
     // Id namespaces.

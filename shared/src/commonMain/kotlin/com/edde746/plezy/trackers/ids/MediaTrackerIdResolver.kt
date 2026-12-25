@@ -42,7 +42,8 @@ internal class MediaTrackerIdResolver(
     private val animeLists: AnimeListsLookup,
     private val animeProgress: AnimeEpisodeProgressLookup = AnimeEpisodeProgressResolver(backend),
 ) : TrackerIdResolver {
-    private val cache = MutableStateFlow<Map<String, Resolution?>>(emptyMap())
+    /** By key and whether anime ids were wanted: a tracker connected later may want them. */
+    private val cache = MutableStateFlow<Map<Pair<String, Boolean>, Resolution?>>(emptyMap())
     private val externalIdLoads = KeyedLoads<String, ExternalIds>(memoize = true)
 
     /** What the ids say about an item before its anime progress is read. */
@@ -130,11 +131,13 @@ internal class MediaTrackerIdResolver(
         )
     }
 
-    /** The cached resolution of [key], else [build]'s, cached (`null` too). */
+    /** The cached resolution of [key], else [build]'s, cached (`null` too) unless it lacked the mappings it wanted. */
     private suspend fun cached(key: String, build: suspend () -> Resolution?): Resolution? {
-        cache.value.let { if (key in it) return it[key] }
+        val anime = needsAnimeIds()
+        val slot = key to anime
+        cache.value.let { if (slot in it) return it[slot] }
         val resolution = build()
-        cache.update { it + (key to resolution) }
+        if (!anime || fribb.available) cache.update { it + (slot to resolution) }
         return resolution
     }
 
