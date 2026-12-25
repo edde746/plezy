@@ -138,6 +138,28 @@ class DownloadsStoreTest {
     }
 
     @Test
+    fun aRowsActionTakesTheDownloadsAsTheyStandAtThePress() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val episodes = listOf("e1", "e2").map { testMediaItem(it, MediaKind.EPISODE, "srv", title = it, grandparentId = "show", grandparentTitle = "The Show", parentId = "season") }
+        h.seed(
+            downloads = mapOf(
+                episodes[0].globalKey to DownloadProgress(episodes[0].globalKey, FAILED),
+                episodes[1].globalKey to DownloadProgress(episodes[1].globalKey, DOWNLOADING),
+            ),
+            metadata = episodes.associateBy { it.globalKey },
+        )
+        val store = store(h)
+        // The open menu holds the row as it was when it opened; the second episode fails meanwhile.
+        val held = store.state.value.tree.first().node
+        h.controller.onProgressUpdate(DownloadProgress(episodes[1].globalKey, FAILED))
+
+        store.perform(held, DownloadRowAction.RETRY_ALL)
+        runCurrent()
+
+        assertEquals(DownloadFeedback(T.downloads.serverUnreachableCount(n = 2), isError = true), store.state.value.message)
+    }
+
+    @Test
     fun retryAndResumeOnADownloadWhoseServerIsUnreachableSaySo() = runTest {
         val h = ControllerHarness.create().also { harness = it }
         val failed = testMediaItem("f1", MediaKind.MOVIE, "srv", title = "Failed Movie")

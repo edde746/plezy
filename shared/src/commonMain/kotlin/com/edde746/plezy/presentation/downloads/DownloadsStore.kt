@@ -158,10 +158,14 @@ class DownloadsStore(
         publish()
     }
 
-    /** Runs [action] on [node]; deleting asks first. */
-    fun perform(node: DownloadTreeNode, action: DownloadRowAction) {
+    /**
+     * Runs [action] on the row [shown], as the downloads stand now (a menu keeps the row it opened on, and a question
+     * waits for its answer); nothing when it is gone. Deleting asks first.
+     */
+    fun perform(shown: DownloadTreeNode, action: DownloadRowAction) {
         scope.launch {
-            if (action.confirms && !confirmDelete(node.title)) return@launch
+            if (action.confirms && !confirmDelete(shown.title)) return@launch
+            val node = buildDownloadTree(controller.downloads, controller.metadata).find(shown.key) ?: return@launch
             when (action) {
                 DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
                 DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)

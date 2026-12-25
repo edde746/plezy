@@ -230,6 +230,9 @@ private fun container(key: String, title: String, type: DownloadNodeType, childr
 /** The downloads in and below these nodes, in tree order. */
 private fun List<DownloadTreeNode>.leaves(): List<DownloadTreeNode> = flatMap { if (it.hasChildren) it.children.leaves() else listOf(it) }
 
+/** The row [key] in this tree, however deep; null when it has none. */
+internal fun List<DownloadTreeNode>.find(key: String): DownloadTreeNode? = firstNotNullOfOrNull { if (it.key == key) it else it.children.find(key) }
+
 private const val UNKNOWN = "unknown"
 
 private val statusOrder = listOf(DOWNLOADING, QUEUED, PAUSED, PARTIAL, COMPLETED, FAILED, CANCELLED)

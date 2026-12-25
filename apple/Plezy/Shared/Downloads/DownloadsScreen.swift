@@ -46,7 +46,7 @@ struct DownloadsScreen: View {
                     DownloadsTabContent(tab: tab, store: store, app: app) { app.session.openDownloaded(item: $0) }
                 } else {
                     DownloadTreeView(rows: state.tree, empty: state.emptyTree, onToggle: { store.toggle(key: $0) }, onOpen: { app.session.openDownloaded(item: $0) }) { node, action in
-                        store.perform(node: node, action: action)
+                        store.perform(shown: node, action: action)
                     }
                 }
             }
