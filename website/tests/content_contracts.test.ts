@@ -71,7 +71,7 @@ describe('mobile store selection', () => {
 });
 
 describe('Linux download inventory', () => {
-	test('keeps a unique four-format artifact matrix for x64 and ARM64', () => {
+	test('keeps a unique six-format artifact matrix for x64 and ARM64', () => {
 		const artifactNames = linuxArchitectures.map((architecture) =>
 			architecture.formats.map(({ url }) => url.slice(url.lastIndexOf('/') + 1))
 		);
@@ -82,12 +82,16 @@ describe('Linux download inventory', () => {
 				'plezy-linux-x64.deb',
 				'plezy-linux-x64.rpm',
 				'plezy-linux-x64.pkg.tar.zst',
+				'plezy-linux-x64.flatpak',
+				'plezy-linux-x64.AppImage',
 				'plezy-linux-x64.tar.gz'
 			],
 			[
 				'plezy-linux-arm64.deb',
 				'plezy-linux-arm64.rpm',
 				'plezy-linux-arm64.pkg.tar.zst',
+				'plezy-linux-arm64.flatpak',
+				'plezy-linux-arm64.AppImage',
 				'plezy-linux-arm64.tar.gz'
 			]
 		]);
@@ -95,7 +99,7 @@ describe('Linux download inventory', () => {
 		const urls = linuxArchitectures.flatMap((architecture) =>
 			architecture.formats.map(({ url }) => url)
 		);
-		expect(new Set(urls).size).toBe(8);
+		expect(new Set(urls).size).toBe(12);
 		expect(
 			urls.every((url) =>
 				url.startsWith('https://github.com/edde746/plezy/releases/latest/download/')

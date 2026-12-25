@@ -20,8 +20,9 @@ internal object ThirdPartyNotices {
     /**
      * What the app on [platform] (one of [DevicePlatform]: the device the graph runs on) ships, for every platform the
      * mpv player stack ([mpvStack]: mpv-build's GPL build, whose `versions.json` lists every native library per
-     * platform), the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K) and the shared core's libraries,
-     * then per platform:
+     * platform), the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K), Go Noto Current (the subtitle font
+     * libass falls back to, with its Hangul companion, the same family) and the shared core's libraries, then per
+     * platform:
      * - Android and desktop: Compose Multiplatform with the AndroidX libraries it builds on, Coil, ZXing (QR codes),
      *   Sentry's Java SDK (crash reports), and OkHttp (Ktor's engine there) with the libraries the JVM builds pull in;
      * - Android: AndroidX Core, Activity and Browser, Guava's ListenableFuture (AndroidX Core's), Accompanist (Coil's),
@@ -33,17 +34,14 @@ internal object ThirdPartyNotices {
      *   the UI font, and the Ubuntu libraries libmpv links there (Lua, MuJS, libdisplay-info, bzip2);
      * - Apple: SKIE's runtime in the framework, SQLDelight's native driver SQLiter, Sentry's Cocoa SDK, Nuke (image
      *   loading) and Mozilla's root certificates (the player's trusted roots, curl's `cacert.pem`); on the Mac, Sparkle
-     *   (updates);
-     * - Android and Apple: Go Noto Current, the subtitle font libass falls back to (on Android with its Hangul
-     *   companion, the same family).
+     *   (updates).
      */
-    fun forPlatform(platform: String): List<ThirdPartyNotice> = mpvStack(platform) + common + when (platform) {
-        DevicePlatform.IOS, DevicePlatform.IPADOS -> apple + subtitleFont
-        DevicePlatform.MACOS -> apple + subtitleFont + listOf(
+    fun forPlatform(platform: String): List<ThirdPartyNotice> = mpvStack(platform) + common + subtitleFont + when (platform) {
+        DevicePlatform.IOS, DevicePlatform.IPADOS, DevicePlatform.TVOS -> apple
+        DevicePlatform.MACOS -> apple + listOf(
             ThirdPartyNotice("Sparkle", "MIT AND BSD-2-Clause AND Zlib", "https://github.com/sparkle-project/Sparkle"),
         )
-        DevicePlatform.TVOS -> apple + subtitleFont
-        DevicePlatform.ANDROID, DevicePlatform.ANDROID_TV -> compose + android + subtitleFont
+        DevicePlatform.ANDROID, DevicePlatform.ANDROID_TV -> compose + android
         DevicePlatform.WINDOWS -> skikoNatives(platform) + compose + desktop
         DevicePlatform.LINUX -> skikoNatives(platform) + compose + desktop + listOf(
             ThirdPartyNotice("dbus-java", "MIT", "https://github.com/hypfvieh/dbus-java"),

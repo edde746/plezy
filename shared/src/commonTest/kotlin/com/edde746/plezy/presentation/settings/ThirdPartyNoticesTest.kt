@@ -30,21 +30,18 @@ class ThirdPartyNoticesTest {
         "Public Suffix List", "SLF4J", "JSpecify", "JetBrains Java Annotations", "Sentry Java SDK",
     )
 
-    /** Android's and Apple's, never the desktop's: the subtitle font libass falls back to. */
-    private val subtitleFont = setOf("Go Noto Current")
-
-    /** Every platform's: the player stack, the shared core. */
-    private val common = setOf("mpv", "FFmpeg", "libass", "mpv-build", "Kotlin", "Ktor", "SQLDelight")
+    /** Every platform's: the player stack with its fallback subtitle font, the shared core. */
+    private val common = setOf("mpv", "FFmpeg", "libass", "mpv-build", "Go Noto Current", "Kotlin", "Ktor", "SQLDelight")
 
     private fun names(platform: String) = ThirdPartyNotices.forPlatform(platform).map { it.name }
 
     @Test
     fun eachPlatformListsItsOwnLibrariesAndNoneOfAnothers() {
-        val own = listOf(DevicePlatform.IOS, DevicePlatform.IPADOS).associateWith { apple + subtitleFont } +
-            mapOf(DevicePlatform.MACOS to apple + mac + subtitleFont, DevicePlatform.TVOS to apple + subtitleFont) +
-            listOf(DevicePlatform.ANDROID, DevicePlatform.ANDROID_TV).associateWith { compose + android + subtitleFont } +
+        val own = listOf(DevicePlatform.IOS, DevicePlatform.IPADOS).associateWith { apple } +
+            mapOf(DevicePlatform.MACOS to apple + mac, DevicePlatform.TVOS to apple) +
+            listOf(DevicePlatform.ANDROID, DevicePlatform.ANDROID_TV).associateWith { compose + android } +
             mapOf(DevicePlatform.WINDOWS to compose + desktop + windows, DevicePlatform.LINUX to compose + desktop + linux)
-        val platformOnly = apple + mac + android + desktop + windows + linux + compose + subtitleFont
+        val platformOnly = apple + mac + android + desktop + windows + linux + compose
         for ((platform, expected) in own) {
             val names = names(platform)
             assertEquals(names.distinct(), names, "$platform lists each notice once")
