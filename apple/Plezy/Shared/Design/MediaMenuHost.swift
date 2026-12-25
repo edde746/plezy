@@ -60,8 +60,9 @@ extension View {
     /// press on touch and a held Select on Apple TV show theirs, and every platform's other Detail ⋯s, as
     /// `SystemItemMenu`s), then its action's question or sheet (`MenuPrompt`): a confirmation in the system alert,
     /// options as the menu is, a name in the alert's field, the playlist or collection picker and a file's info in an
-    /// `appSheet`, work in progress in a `progressSheet`. Identifiers as the Compose host's: the menu `menu.<entry id>`, `menu.confirm.<ok|cancel>`, `menu.option.<i>`,
-    /// `menu.text.<field|ok|cancel>`, `menu.picker.<create|<row id>|retry|cancel>`, `menu.fileInfo`, `menu.busy`.
+    /// `appSheet`, work in progress in a `progressSheet`. Identifiers as the Compose host's: the menu `menu.<entry id>`,
+    /// `menu.confirm.<ok|cancel>`, `menu.option.<i>`, `menu.text.<field|ok|cancel>`,
+    /// `menu.picker.<create|<row id>|retry|cancel>`, `menu.fileInfo`, `menu.busy`.
     /// `presenting` false: the host only mirrors the menu while a screen covering it (iPhone's and Apple TV's Now
     /// Playing) shows the menu through its own host, which a view under a full-screen cover can't present over.
     func mediaMenuHost(_ model: MediaMenuModel, presenting: Bool = true) -> some View {
