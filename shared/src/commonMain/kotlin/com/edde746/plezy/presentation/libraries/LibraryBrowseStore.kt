@@ -140,6 +140,8 @@ class LibraryBrowseStore(
     parentScope: CoroutineScope,
     private val prefs: LibraryPrefs,
     private val canGroupByFolders: Boolean,
+    /** The profile whose screen this is: its choices are saved as that profile's (null: the active one's). */
+    private val profileId: String? = null,
 ) : LibraryTabStore(context, parentScope) {
     private val mutableState = MutableStateFlow(BrowseUiState(groupings = browseGroupingOptions(context.library, canGroupByFolders)))
     val state: StateFlow<BrowseUiState> = mutableState.asStateFlow()
@@ -531,7 +533,7 @@ class LibraryBrowseStore(
         if (grouping == previous) return
         groupingJob?.cancel()
         groupingJob = scope.launch {
-            prefs.setGrouping(library.globalKey, grouping.key)
+            prefs.setGrouping(library.globalKey, grouping.key, profileId)
             if (grouping == BrowseGrouping.FOLDERS || previous == BrowseGrouping.FOLDERS) {
                 // The grouping chip names the pick at once; the rest of the options stay until the reload's come.
                 mutableState.value = mutableState.value.copy(grouping = grouping)
@@ -563,7 +565,7 @@ class LibraryBrowseStore(
         mutableState.value = mutableState.value.copy(selectedFilters = filters)
         alphaPrefix = null
         scope.launch {
-            prefs.setFilters(filters, library.globalKey)
+            prefs.setFilters(filters, library.globalKey, profileId)
             reloadItems()
         }
     }
@@ -574,7 +576,7 @@ class LibraryBrowseStore(
         if (sort?.key == state.sort?.key && (sort == null || descending == state.sortDescending)) return
         mutableState.value = state.copy(sort = sort, sortDescending = sort != null && descending)
         scope.launch {
-            if (sort == null) prefs.clearSort(library.globalKey) else prefs.setSort(library.globalKey, sort.key, descending)
+            if (sort == null) prefs.clearSort(library.globalKey, profileId) else prefs.setSort(library.globalKey, sort.key, descending, profileId)
             reloadItems()
         }
     }
