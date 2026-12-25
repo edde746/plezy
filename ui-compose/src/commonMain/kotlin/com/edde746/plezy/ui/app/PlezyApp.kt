@@ -66,6 +66,7 @@ import com.edde746.plezy.presentation.navigation.Route
 import com.edde746.plezy.presentation.navigation.ShellBack
 import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.presentation.theme.Appearance
+import com.edde746.plezy.presentation.theme.AppearanceSettings
 import com.edde746.plezy.presentation.theme.Palette
 import com.edde746.plezy.settings.VisualEffects
 import com.edde746.plezy.strings.InterfaceLocale
@@ -238,6 +239,9 @@ internal fun PlezyFrame(
             display = describeDisplay(window.width, window.height, density.toDouble(), device, artworkDisplay),
         )
     }
+    val effectiveAppearance = appearance ?: remember(formFactor) {
+        Appearance.of(AppearanceSettings(), formFactor, supporterUnlocked = false)
+    }
     CompositionLocalProvider(
         LocalPlezyPlatform provides platform,
         LocalFocusVisibility provides focusVisibility,
@@ -252,10 +256,15 @@ internal fun PlezyFrame(
                 val background = if (transparent) Color.Transparent else MaterialTheme.colorScheme.background
                 val frame = Modifier.background(background).then(modifier)
                 val tracked = frame.trackFocusVisibility(focusVisibility, tv = formFactor == FormFactor.TV, hiddenCursor = LocalHiddenPointerIcon.current)
-                AdaptiveLayout(formFactor, tracked.arrowKeyFocus(), device = platform.formFactor) {
+                AdaptiveLayout(
+                    formFactor,
+                    tracked.arrowKeyFocus(),
+                    device = platform.formFactor,
+                    gridSpacing = effectiveAppearance.gridSpacing,
+                ) {
                     val cardText = rememberCardText()
                     CompositionLocalProvider(
-                        LocalAppearance provides (appearance ?: LocalAppearance.current),
+                        LocalAppearance provides effectiveAppearance,
                         LocalCardText provides cardText,
                     ) {
                         OverlayHostBox(Modifier.fillMaxSize().layoutProbe("app", reportsFocus = false)) { content() }
