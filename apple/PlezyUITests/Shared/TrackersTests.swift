@@ -512,8 +512,9 @@ final class TrackersTests: PlezyUITestCase {
         require("ratingSheet.row.simkl", "the sheet's Simkl row")
         shot("rating sheet", settled: true)
         let unrated = trakt.value as? String ?? ""
-        trakt.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)).tap()
-        _ = waitUntil(5) { (trakt.value as? String ?? "") != unrated }
+        // The stars take the row's end: a tap toward theirs gives a score (at their leading edge it would be none).
+        trakt.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(waitUntil(5, { (trakt.value as? String ?? "") != unrated }), "the tap gives Trakt a score")
         shot("rated")
         dismissSheet(element("ratingSheet"), close: "ratingSheet.close")
         requireGone("ratingSheet", timeout: 10, "the sheet closes")
@@ -534,8 +535,8 @@ final class TrackersTests: PlezyUITestCase {
         let json = try XCTUnwrap(log.body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }, "the fake's log")
         let watchlist = (json["watchlistWrites"] as? [[String: Any]] ?? []).map { "\($0["service"] ?? "") \($0["op"] ?? "")" }
         XCTAssertEqual(watchlist, ["trakt add", "trakt remove", "simkl add"], "the fake's watchlist writes")
-        let ratings = (json["ratingWrites"] as? [[String: Any]] ?? []).compactMap { $0["service"] as? String }
-        XCTAssertEqual(ratings, ["trakt"], "the fake's rating writes")
+        let ratings = (json["ratingWrites"] as? [[String: Any]] ?? []).map { "\($0["service"] ?? "") \($0["op"] ?? "")" }
+        XCTAssertEqual(ratings, ["trakt add"], "the fake's rating writes")
     }
 
     /// Subtitled Movie's Search result, the keyboard gone (Home's shelves hold it only while it is among the newest).
