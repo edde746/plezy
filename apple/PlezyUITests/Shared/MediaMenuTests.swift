@@ -139,7 +139,7 @@ final class MediaMenuTests: PlezyUITestCase {
         XCTAssertTrue(entry.exists(within: 10), "Add to…'s \(kind)")
         activate(entry)
         let create = require("menu.picker.create", timeout: 20, "\(kind)'s Create new")
-        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR title == %@", "Select \(kind)", "Select \(kind)")).firstMatch
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", "Select \(kind)", "Select \(kind)")).firstMatch
         XCTAssertTrue(title.exists(within: 5), "the list is Select \(kind)")
         #if os(tvOS)
         XCTAssertTrue(waitUntil(5) { self.entryHasFocus(create) }, "the list opens with focus on Create new")
