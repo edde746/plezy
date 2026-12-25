@@ -244,6 +244,7 @@ class AppDownloads internal constructor(
     fun downloadsStore(parentScope: CoroutineScope, cardOptions: () -> CardOptions): DownloadsStore = DownloadsStore(
         controller = controller,
         prefs = data.libraryPrefs,
+        profileId = servers.profiles.active.value?.id,
         warning = warning,
         diagnostics = diagnostics.status,
         watchActions = servers.watchActions,

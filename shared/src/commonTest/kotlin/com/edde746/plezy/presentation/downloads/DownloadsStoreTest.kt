@@ -54,6 +54,7 @@ class DownloadsStoreTest {
         return DownloadsStore(
             controller = h.controller,
             prefs = data.libraryPrefs,
+            profileId = null,
             warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), data.deviceSettings, {}, { true }, backgroundScope),
             diagnostics = MutableStateFlow(BackgroundWorkStatus()),
             watchActions = watchActions(WatchStateNotifier()),

@@ -686,6 +686,8 @@ class AppSession(
     fun liveTv(route: Route, use24HourClock: Boolean): LiveTvScreen? {
         if (route != Route.LiveTv) return null
         return navigator.retain(route, {
+            // The favourites' order is the profile's whose screen this is: a save that waits for the servers outlives a switch.
+            val profileScope = profiles.active.value?.id?.let(::profileUserScope)
             LiveTvScreen(
                 servers = liveTvServerStandIns(servers.store.liveTvServers()),
                 serverEntries = servers.store.state.map { it.liveTvServers },
@@ -695,10 +697,10 @@ class AppSession(
                 appForeground = graph.foreground,
                 favoritesOnly = liveTvDefaultFavorites.value,
                 loadFavoriteOrder = {
-                    profiles.active.value?.let { graph.data.profileSettings.value(profileUserScope(it.id), ProfileSettings.liveTvFavoriteOrder) }.orEmpty()
+                    profileScope?.let { graph.data.profileSettings.value(it, ProfileSettings.liveTvFavoriteOrder) }.orEmpty()
                 },
                 saveFavoriteOrder = { order ->
-                    profiles.active.value?.let { graph.data.profileSettings.set(profileUserScope(it.id), ProfileSettings.liveTvFavoriteOrder, order) }
+                    profileScope?.let { graph.data.profileSettings.set(it, ProfileSettings.liveTvFavoriteOrder, order) }
                 },
                 isTv = appearance.value.tv || platform.appleTv,
                 use24HourClock = use24HourClock,
@@ -952,10 +954,12 @@ class AppSession(
                 servers.store.client(serverId)
             }
         }
-        // Where each external playback stopped goes to its server (or the offline queue).
+        // Where each external playback stopped goes to its server (or the offline queue), and a watch to the trackers
+        // of the profile it was launched as, though another is active by the time its server took it.
         val record: suspend (ExternalPlaybackEnded) -> Unit = { ended ->
+            val trackers = ended.profileId?.let(graph.trackers.profileWatchMarks::forProfile) ?: servers.trackerMarks
             reportExternalPlayback(
-                ended.result, ended.item, ended.backend, servers.watchStates, servers.trackerMarks, scope, servers.offlineProgress,
+                ended.result, ended.item, ended.backend, servers.watchStates, trackers, scope, servers.offlineProgress,
                 ended.mediaSourceId, ended.partTimeline,
             )
         }

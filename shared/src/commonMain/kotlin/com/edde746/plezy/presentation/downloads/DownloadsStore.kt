@@ -114,6 +114,8 @@ data class DownloadsUiState(
 class DownloadsStore(
     private val controller: DownloadsController,
     prefs: LibraryPrefs,
+    /** The profile whose screen this is: the tabs' choices are its own ([DownloadsTabOptions]). */
+    profileId: String?,
     private val warning: BackgroundDownloadWarning,
     private val diagnostics: StateFlow<BackgroundWorkStatus>,
     private val watchActions: WatchActions,
@@ -129,7 +131,7 @@ class DownloadsStore(
 
     /** The content tabs' options. */
     val options: Map<DownloadsTab, DownloadsTabOptions> =
-        DownloadsTab.entries.filter { it.sectionId != null }.associateWith { DownloadsTabOptions(it, prefs, scope) }
+        DownloadsTab.entries.filter { it.sectionId != null }.associateWith { DownloadsTabOptions(it, prefs, profileId, scope) }
 
     private var selected = DownloadsTab.MANAGE
     private var expanded = emptySet<String>()

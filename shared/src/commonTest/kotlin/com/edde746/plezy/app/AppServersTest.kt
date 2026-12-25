@@ -52,10 +52,14 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.T
+import dev.edde746.trackers.TrackerService
+import dev.edde746.trackers.TrackerSession
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.websocket.WebSockets
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -696,6 +700,66 @@ class AppServersTest {
         app.close()
     }
 
+    @Test
+    fun aPlayerAppsWatchReachesTheTrackersOfTheProfileItWasLaunchedAs() = runTest {
+        val stopping = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val views = server.handler
+        server.handler = { request ->
+            when {
+                request.url.host == "api.trakt.tv" -> FakeResponse(201, "{}")
+                request.path == "/Items/movie-1" ->
+                    FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","ProductionYear":1995,"ProviderIds":{"Imdb":"tt0113277","Tmdb":"949"}}""")
+                request.path == "/Sessions/Playing" -> FakeResponse(204, "")
+                request.path == "/Sessions/Playing/Stopped" -> {
+                    stopping.complete(Unit)
+                    stopped.await()
+                    FakeResponse(204, "")
+                }
+                else -> views(request)
+            }
+        }
+        val playerEnded = CompletableDeferred<(ExternalPlaybackResult) -> Unit>()
+        val launcher = object : ExternalPlayerLauncher {
+            override val platform = ExternalPlayerPlatform.ANDROID
+            override val probe = FakeProbe(everything = true)
+
+            override suspend fun launch(launch: ExternalPlayerLaunch, ended: (ExternalPlaybackResult) -> Unit): ExternalLaunchStatus {
+                playerEnded.complete(ended)
+                return ExternalLaunchStatus.LAUNCHED
+            }
+        }
+        val app = appWithJellyfin(platform = FakeAppPlatform(externalPlayers = launcher))
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        val other = app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }.single { it.id == "profile-2" }
+        for (profileId in listOf("profile-1", "profile-2")) {
+            app.graph.trackers.accounts.connect(
+                profileId,
+                TrackerService.TRAKT,
+                TrackerSession(accessToken = "trakt-$profileId", refreshToken = "refresh", expiresAt = Long.MAX_VALUE / 2, username = profileId, createdAt = 0),
+            )
+        }
+        val movie = MediaItem("movie-1", BackendKind.JELLYFIN, MediaKind.MOVIE, title = "Heat", serverId = "machine-1", durationMs = 6_000_000)
+        val menu = app.mediaActions.menu
+        menu.open(movie)
+        menu.menu.filterNotNull().first()
+        menu.select(PLAY_EXTERNAL)
+
+        // Watched to the end; the server takes the stop once another profile is active.
+        playerEnded.await()(ExternalPlaybackResult(positionMs = 6_000_000, durationMs = 6_000_000))
+        stopping.await()
+        val switch = async { app.profiles.switchProfile(other) { _, _ -> null } }
+        app.profiles.active.first { it?.id == "profile-2" }
+        stopped.complete(Unit)
+        switch.await()
+        advanceTimeBy(1.minutes)
+
+        val tokens = server.requests.filter { it.url.host == "api.trakt.tv" }.map { it.headers["Authorization"].orEmpty() }
+        assertTrue(tokens.isNotEmpty(), "${server.requests.map { "${it.url.host}${it.path}" }}")
+        assertTrue(tokens.all { "trakt-profile-1" in it }, "$tokens")
+        app.close()
+    }
+
     /** Importing a settings file: the open Browse tab takes the library choices it brought. */
     @Test
     fun anImportedLibrarySortShowsInTheOpenBrowseTab() = runTest {
@@ -750,6 +814,60 @@ class AppServersTest {
         if (frontAfterStart) graph.setForeground(true)
         app.servers.libraries.state.first { it.hasLoaded }
         return app
+    }
+
+    @Test
+    fun aFavouritesOrderSavedAfterAProfileSwitchIsTheProfilesWhoseScreenItWas() = runTest {
+        val removing = CompletableDeferred<Unit>()
+        val removed = CompletableDeferred<Unit>()
+        val views = server.handler
+        server.handler = { request ->
+            when {
+                request.path == "/LiveTv/Channels" -> FakeResponse(
+                    200,
+                    """{"Items":[{"Id":"c1","Name":"One","Number":"1"},{"Id":"c2","Name":"Two","Number":"2"},""" +
+                        """{"Id":"c3","Name":"Three","Number":"3"}],"TotalRecordCount":3}""",
+                )
+                request.path == "/LiveTv/Programs" -> FakeResponse(200, """{"Items":[],"TotalRecordCount":0}""")
+                request.method == "DELETE" && request.path.endsWith("/c3") -> {
+                    removing.complete(Unit)
+                    removed.await()
+                    FakeResponse(204, "")
+                }
+                // The other profile's server never answers: its bind, and the screens' restart after it, wait.
+                request.url.host == "jf2.local" -> awaitCancellation()
+                else -> views(request)
+            }
+        }
+        val app = appWithJellyfin()
+        val second = server.connection().copy(id = "machine-2/user-1", baseUrl = "http://jf2.local:8096", serverMachineId = "machine-2")
+        ConnectionStore(app.graph.data, app.graph.secrets).upsert(StoredConnection(second.id, second.kind, second.toConfigJson(), second.createdAt))
+        app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        ProfileConnectionRegistry(app.graph.data, app.graph.secrets).upsert(
+            ProfileConnection(profileId = "profile-2", connectionId = second.id, userIdentifier = "user-1"),
+            makeDefault = true,
+        )
+        val other = app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }.single { it.id == "profile-2" }
+        app.servers.store.state.first { it.liveTvServers.isNotEmpty() }
+        val screen = assertNotNull(app.liveTv(Route.LiveTv, use24HourClock = true)).screen
+        screen.state.first { it.favoriteChannelKeys.size == 3 }
+
+        // The removal waits for the server, and the new order with it.
+        screen.openReorder()
+        screen.moveFavorite(0, 1)
+        screen.removeFavorite(2)
+        removing.await()
+        val switch = async { app.profiles.switchProfile(other) { _, _ -> null } }
+        app.profiles.active.first { it?.id == "profile-2" }
+        runCurrent()
+        removed.complete(Unit)
+        runCurrent()
+
+        suspend fun order(profileId: String) = app.graph.data.profileSettings.value(profileUserScope(profileId), ProfileSettings.liveTvFavoriteOrder)
+        assertEquals(listOf("c2", "c1"), order("profile-1")?.map { it.substringAfterLast('\u0000') })
+        assertNull(order("profile-2"))
+        switch.cancel()
+        app.close()
     }
 
     @Test
