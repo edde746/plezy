@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.map
  *   stack. A route on no stack gets nothing. A destination's route stays at the bottom of its stack until [close] (the
  *   session ends), so a destination shown again finds its screens as they were.
  * - A sheet is only ever the top entry: whatever opens next replaces it ([navigate]).
+ * - The profile picker a return to the app asked for ([Route.ProfilePicker.covers]) stays on the shown stack, over it and
+ *   over whichever stack shows next, until it is popped itself ([pop]) or the stack is replaced ([replaceStack]): Back,
+ *   another destination or a screen under it closing leaves it up.
  *
  * @param start the stacks to start on ([NavigationStacks.of] of one first screen).
  */
@@ -127,7 +130,7 @@ class PlezyNavigator(start: NavigationStacks) {
      */
     fun replaceStack(routes: List<Route>) {
         require(routes.isNotEmpty()) { "A stack needs a screen" }
-        change(routes)
+        change(routes, uncover = true)
     }
 
     /** Pops [route] (and anything above it) off the shown stack; false when it isn't on it or is its root. */
@@ -135,7 +138,7 @@ class PlezyNavigator(start: NavigationStacks) {
         val stack = shownStack.value
         val index = stack.lastIndexOf(route)
         if (index <= 0) return false
-        change(stack.take(index))
+        change(stack.take(index), uncover = route is Route.ProfilePicker && route.covers)
         return true
     }
 
@@ -248,10 +251,10 @@ class PlezyNavigator(start: NavigationStacks) {
         all.forEach { it.release() }
     }
 
-    /** Replaces the shown stack with [next]. */
-    private fun change(next: List<Route>) {
+    /** Replaces the shown stack with [next]; [uncover] takes the picker covering it off as well ([commit]). */
+    private fun change(next: List<Route>, uncover: Boolean = false) {
         val stacks = state.value
-        commit(NavigationStacks(stacks.shown, stacks.stacks + (stacks.shown to next)))
+        commit(NavigationStacks(stacks.shown, stacks.stacks + (stacks.shown to next)), uncover)
     }
 
     /**
@@ -272,12 +275,19 @@ class PlezyNavigator(start: NavigationStacks) {
 
     /**
      * Sets the stacks to [change], whose [NavigationStacks.libraries] add to the routes' known ones (those of routes that
-     * left every stack go), then releases and reports what left them all.
+     * left every stack go), then releases and reports what left them all. A picker covering the shown stack that [change]
+     * would take off it covers the stack shown then, unless the change means to [uncover].
      */
-    private fun commit(change: NavigationStacks) {
+    private fun commit(change: NavigationStacks, uncover: Boolean = false) {
         val before = state.value
-        val live = change.routes
-        val next = change.copy(libraries = (before.libraries + change.libraries).filterKeys { it in live })
+        val cover = before.current.cover
+        val stacks = if (uncover || cover.isEmpty() || cover.first() in change.current) {
+            change.stacks
+        } else {
+            change.stacks.mapValues { (destination, stack) -> stack.dropLast(stack.cover.size) + if (destination == change.shown) cover else emptyList() }
+        }
+        val live = stacks.values.flatMapTo(HashSet()) { it }
+        val next = change.copy(stacks = stacks, libraries = (before.libraries + change.libraries).filterKeys { it in live })
         if (next == before) return
         state.value = next
         shownStack.value = next.current

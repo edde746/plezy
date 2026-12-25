@@ -1050,7 +1050,7 @@ class AppSession(
             plexCatalog = { catalogSources.value.connected.firstOrNull { it.id == CatalogSourceId.PLEX } },
             beforeSwitch = ::leaveProfile,
             screensFor = ::awaitScreensFor,
-            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it == Route.ProfilePicker(required = true) } },
+            entered = { primed && navigator.backStack.value.none { it == Route.SignIn || it is Route.ProfilePicker && it.required } },
             enteredChanges = merge(mutablePrimed, navigator.backStack),
             launch = ::launchLink,
             externalPlayerReturn = { url -> externalPlayers?.handleCallbackUrl(url) },
@@ -2046,9 +2046,9 @@ class AppSession(
                     desktop = platform.formFactor == FormFactor.DESKTOP,
                     castReceiving = castReceiver.state.value.castingFrom != null,
                 )
-                // The picker shows over an open player, which stays paused until a profile is chosen.
+                // The picker covers the app; an open player stays paused under it until a profile is chosen.
                 if (prompt && !links.selectsProfile && profiles.requiresSelectionOnOpen()) {
-                    scope.launch { playbacks.holdForProfilePick { onboarding.pickProfile() } }
+                    scope.launch { playbacks.holdForProfilePick { onboarding.pickProfileOnReturn() } }
                 }
             }
         }

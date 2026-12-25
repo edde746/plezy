@@ -42,7 +42,7 @@ class Onboarding(
     init {
         navigator.addRemovalListener { route ->
             // Leaving the picker a pick waits for (its Back) declines the pick.
-            if (route == Route.ProfilePicker(required = true)) {
+            if (route is Route.ProfilePicker && route.required) {
                 pendingPick?.complete(false)
                 pendingPick = null
             }
@@ -104,6 +104,8 @@ class Onboarding(
     }
 
     override fun leavePicker(from: Route) {
+        // A return's pick has no answer but a profile: whoever woke the device may not know the last one's PIN.
+        if (from is Route.ProfilePicker && from.covers) return exitApp()
         pendingPick?.let {
             pendingPick = null
             it.complete(false)
@@ -121,11 +123,19 @@ class Onboarding(
         navigator.replaceStack(listOf(Route.ProfilePicker(required = true)))
     }
 
-    override suspend fun pickProfile(): Boolean {
+    override suspend fun pickProfile(): Boolean = pick(Route.ProfilePicker(required = true))
+
+    /**
+     * Covers the app with the picker, for a return to it that asks for a profile, and waits until one was made active;
+     * its Back leaves the app. False once the accounts went, and the picker with them.
+     */
+    suspend fun pickProfileOnReturn(): Boolean = pick(Route.ProfilePicker(required = true, covers = true))
+
+    private suspend fun pick(picker: Route.ProfilePicker): Boolean {
         pendingPick?.complete(false)
         val pick = CompletableDeferred<Boolean>()
         pendingPick = pick
-        navigator.navigate(Route.ProfilePicker(required = true))
+        navigator.navigate(picker)
         return pick.await()
     }
 
@@ -174,7 +184,7 @@ interface AccountsHost {
     /** The picker at [from] made a profile active; a required one at the bottom enters the app once it can show whole. */
     suspend fun profileChosen(from: Route)
 
-    /** Back on the picker at [from]: a required one at the bottom leaves the app. */
+    /** Back on the picker at [from]: a required one at the bottom, or one covering the app, leaves the app. */
     fun leavePicker(from: Route)
 
     /** Nothing is left to use: back to the sign-in. */

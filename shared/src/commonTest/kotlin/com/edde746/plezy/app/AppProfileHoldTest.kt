@@ -4,6 +4,7 @@ import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.navigation.TopLevelDestination
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.settings.AppSettings
@@ -24,7 +25,7 @@ class AppProfileHoldTest {
     private class App(val session: AppSession, val platform: FakeAppPlatform, val graph: AppGraph) {
         val engine get() = platform.playbacks.last().scripted
         val store get() = assertNotNull(session.player.value).store
-        val pickerShown get() = session.navigator.backStack.value.any { it == Route.ProfilePicker(required = true) }
+        val pickerShown get() = session.navigator.backStack.value.any { it == PICKER }
     }
 
     private suspend fun TestScope.app(): App {
@@ -70,7 +71,7 @@ class AppProfileHoldTest {
         runCurrent()
         assertTrue(app.engine.state.paused, "a start from outside pauses again")
 
-        app.session.onboarding.profileChosen(Route.ProfilePicker(required = true))
+        app.session.onboarding.profileChosen(PICKER)
         runCurrent()
         assertFalse(app.pickerShown)
         assertTrue(app.engine.state.paused, "the same profile chosen, it stays paused")
@@ -78,6 +79,22 @@ class AppProfileHoldTest {
         app.store.dispatch(PlayerCommand.Play)
         runCurrent()
         assertEquals(false, app.engine.pauses.last(), "the viewer plays it again")
+        app.session.close()
+    }
+
+    @Test
+    fun `neither back nor another destination gets around the profile picker of a return`() = runTest {
+        val app = app()
+        away(app)
+        val session = app.session
+        assertNotNull(session.profilePicker(PICKER)).back()
+        assertTrue(app.pickerShown)
+
+        session.shell.back()
+        session.shell.select(TopLevelDestination.SEARCH)
+        runCurrent()
+
+        assertEquals(listOf<Route>(PICKER), session.navigator.layout.cover)
         app.session.close()
     }
 
@@ -97,5 +114,6 @@ class AppProfileHoldTest {
 
     private companion object {
         val VIDEO = PlayRequest.Url("http://h/video.mkv")
+        val PICKER = Route.ProfilePicker(required = true, covers = true)
     }
 }
