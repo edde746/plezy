@@ -244,8 +244,8 @@ fun CardArtwork(item: MediaCardUi, modifier: Modifier, shape: Shape = MaterialTh
             blankUnderAlpha = true,
             fallbackArtwork = retry,
             blurred = item.blurred,
-            // A primary that failed is remembered, so the next card of it starts on the fallback.
-            onResult = { tried, loaded -> if (!loaded && retry != null && tried == primary) FailedArtwork.remember(tried) },
+            // A primary that isn't there is remembered, so the next card of it starts on the fallback.
+            onMissing = { tried -> if (retry != null && tried == primary) FailedArtwork.remember(tried) },
             error = { ArtworkPlaceholder(item.placeholder) },
         )
         if (item.qualityLabels.isNotEmpty()) {

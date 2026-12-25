@@ -26,6 +26,8 @@ import coil3.compose.setSingletonImageLoaderFactory
 import coil3.map.Mapper
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
+import coil3.network.HttpException
+import okio.IOException
 import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.request.crossfade
@@ -105,7 +107,8 @@ fun RemoteImage(
  * default crop). A load redraws the image without composing it again, unless a [fallback] has to go. [blurred] shows
  * [artwork] blurred past recognition ([StillBlur]); [fallbackArtwork] stays sharp. A [logo] on a light theme is
  * recoloured to read on it ([ToneLogo]). Its first successful load marks `image` to the perf probe ([perfImage]); each
- * gives [onAspect] the image's width over height, and [onResult] whether the artwork it tried loaded.
+ * gives [onAspect] the image's width over height, and [onResult] whether the artwork it tried loaded. [onMissing] gets
+ * artwork its server doesn't have or that no decoder reads, not one that failed on the way ([missing]).
  */
 @Composable
 fun RemoteImage(
@@ -121,6 +124,7 @@ fun RemoteImage(
     blankUnderAlpha: Boolean = false,
     onAspect: ((Float) -> Unit)? = null,
     onResult: ((Artwork, Boolean) -> Unit)? = null,
+    onMissing: ((Artwork) -> Unit)? = null,
     error: (@Composable () -> Unit)? = null,
     fallback: (@Composable () -> Unit)? = null,
 ) {
@@ -177,6 +181,7 @@ fun RemoteImage(
                     }
                     if (it is AsyncImagePainter.State.Error) {
                         onResult?.invoke(shown, false)
+                        if (it.result.throwable.missing) onMissing?.invoke(shown)
                         // The artwork failed and a fallback is left to try; otherwise (the fallback itself, with or
                         // without artwork before it) nothing is left.
                         if (shown == artwork && fallbackArtwork != null && fallbackArtwork != artwork) failed = true else gone = true
@@ -186,6 +191,13 @@ fun RemoteImage(
         }
     }
 }
+
+/** The image itself is at fault, now and later: a 4xx, or bytes that aren't an image; not a server or network away. */
+private val Throwable.missing: Boolean
+    get() = when (this) {
+        is HttpException -> response.code in 400..499
+        else -> this !is IOException
+    }
 
 /** [artwork] for bounds Coil measures in pixels at [density] pixels per dp, on [display] ([SizedArtworkMapper]). */
 @Immutable
