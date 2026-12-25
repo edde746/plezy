@@ -9,10 +9,7 @@ import {
 	faqs,
 	watchTogetherFaqAnswer
 } from '../src/lib/content/faqs';
-import {
-	buildSoftwareApplicationOffers,
-	normalizeUsdStorePrice
-} from '../src/lib/content/software_app_offers';
+import { softwareApplicationOffers } from '../src/lib/content/software_app_offers';
 import { csr as privacyCsr } from '../src/routes/privacy/+page';
 
 describe('mobile store selection', () => {
@@ -109,53 +106,10 @@ describe('Linux download inventory', () => {
 });
 
 describe('software application offers', () => {
-	test('accepts only finite nonnegative numeric USD prices', () => {
-		expect(normalizeUsdStorePrice(0, 'USD')).toBe('0');
-		expect(normalizeUsdStorePrice(4.99, 'USD')).toBe('4.99');
-
-		for (const value of [-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, '4.99', null]) {
-			expect(normalizeUsdStorePrice(value, 'USD')).toBeNull();
-		}
-		for (const currency of ['EUR', 'usd', '', null, undefined]) {
-			expect(normalizeUsdStorePrice(4.99, currency)).toBeNull();
-		}
-	});
-
-	test('keeps unavailable paid-store links without describing them as free', () => {
-		const offers = buildSoftwareApplicationOffers({
-			appStorePrice: null,
-			playStorePrice: null
-		});
-
-		expect(offers.find(({ category }) => category === 'App Store')).toEqual({
-			'@type': 'Offer',
-			url: 'https://apps.apple.com/us/app/id6754315964',
-			category: 'App Store'
-		});
-		expect(offers.find(({ category }) => category === 'Google Play')).toEqual({
-			'@type': 'Offer',
-			url: 'https://play.google.com/store/apps/details?id=com.edde746.plezy',
-			category: 'Google Play'
-		});
-		expect(offers.filter(({ price }) => price === '0').map(({ category }) => category)).toEqual([
-			'GitHub'
-		]);
-	});
-
-	test('attaches valid USD prices to each paid mobile store', () => {
-		const offers = buildSoftwareApplicationOffers({
-			appStorePrice: '4.99',
-			playStorePrice: '3.99'
-		});
-
-		expect(offers.find(({ category }) => category === 'App Store')).toMatchObject({
-			price: '4.99',
-			priceCurrency: 'USD'
-		});
-		expect(offers.find(({ category }) => category === 'Google Play')).toMatchObject({
-			price: '3.99',
-			priceCurrency: 'USD'
-		});
+	test('calls only the GitHub download free', () => {
+		expect(
+			softwareApplicationOffers.filter(({ price }) => price === '0').map(({ category }) => category)
+		).toEqual(['GitHub']);
 	});
 });
 

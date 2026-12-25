@@ -8,41 +8,22 @@
   import Footer from '$lib/components/Footer.svelte';
   import PageMetadata from '$lib/components/PageMetadata.svelte';
   import { faqSchemaMainEntity } from '$lib/content/faqs';
-  import { buildSoftwareApplicationOffers } from '$lib/content/software_app_offers';
-
-  const { data } = $props();
+  import { softwareApplicationOffers } from '$lib/content/software_app_offers';
 
   const title = "Plezy - A Beautiful Plex & Jellyfin Client";
   const description = "Plezy is a beautiful client for Plex and Jellyfin, available on iOS, Android, Android TV, tvOS, Windows, macOS, and Linux. HDR, Dolby Vision, offline downloads, and more.";
   const url = "https://plezy.app/";
 
-  const softwareAppSchema = $derived.by(() => {
-    const schema: Record<string, unknown> = {
-      "@context": "https://schema.org",
-      "@type": "SoftwareApplication",
-      "name": "Plezy",
-      "description": description,
-      "url": "https://plezy.app",
-      "applicationCategory": "MultimediaApplication",
-      "operatingSystem": "iOS, Android, Android TV, tvOS, Windows, macOS, Linux",
-      "offers": buildSoftwareApplicationOffers({
-        appStorePrice: data.appStorePrice,
-        playStorePrice: data.playStorePrice
-      })
-    };
-
-    if (data.aggregateRating) {
-      schema.aggregateRating = {
-        "@type": "AggregateRating",
-        "ratingValue": data.aggregateRating.ratingValue,
-        "ratingCount": data.aggregateRating.ratingCount,
-        "bestRating": "5",
-        "worstRating": "1"
-      };
-    }
-
-    return schema;
-  });
+  const softwareAppSchema = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Plezy",
+    "description": description,
+    "url": "https://plezy.app",
+    "applicationCategory": "MultimediaApplication",
+    "operatingSystem": "iOS, Android, Android TV, tvOS, Windows, macOS, Linux",
+    "offers": softwareApplicationOffers
+  };
 
   const faqSchema = {
     "@context": "https://schema.org",
