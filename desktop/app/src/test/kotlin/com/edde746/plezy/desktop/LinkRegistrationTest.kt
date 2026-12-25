@@ -16,13 +16,33 @@ import kotlin.test.assertTrue
  */
 class LinkRegistrationTest {
     @Test
-    fun onlyAPortableWindowsCopyRegistersItself() {
-        val folder = Files.createTempDirectory("plezy-portable")
-        val launcher = folder.resolve("Plezy.exe")
-        assertTrue(LinkRegistration.isPortableWindowsCopy(launcher))
-        assertFalse(LinkRegistration.isPortableWindowsCopy(Path.of("C:\\Program Files\\WindowsApps\\Plezy_1.0_x64\\Plezy.exe")))
+    fun aWindowsCopyTakesTheLinksOnlyFromAProgramThatIsGone() {
+        val portable = Files.createTempDirectory("plezy-portable").resolve("Plezy.exe").createFile()
+        val folder = Files.createTempDirectory("plezy-installed")
+        val installed = folder.resolve("Plezy.exe").createFile()
         folder.resolve("unins000.exe").createFile()
-        assertFalse(LinkRegistration.isPortableWindowsCopy(launcher))
+        assertTrue(LinkRegistration.takesWindowsLinks(portable, command = null))
+        assertFalse(LinkRegistration.takesWindowsLinks(installed, command = null))
+        assertFalse(LinkRegistration.takesWindowsLinks(portable, LinkRegistration.windowsCommand(installed)))
+        assertFalse(LinkRegistration.takesWindowsLinks(portable, LinkRegistration.windowsCommand(portable)))
+        val gone = LinkRegistration.windowsCommand(portable.resolveSibling("moved").resolve("Plezy.exe"))
+        assertTrue(LinkRegistration.takesWindowsLinks(portable, gone))
+        assertTrue(LinkRegistration.takesWindowsLinks(installed, gone))
+        assertTrue(LinkRegistration.isMsix(Path.of("C:\\Program Files\\WindowsApps\\Plezy_1.0_x64\\Plezy.exe")))
+    }
+
+    @Test
+    fun aLinuxHandlerOpensTheLinksWhileItsProgramExists() {
+        val root = Files.createTempDirectory("plezy-handlers")
+        val folders = listOf("home", "system").map { Files.createDirectories(root.resolve(it)) }
+        val launcher = Files.createDirectories(root.resolve("My \$Apps 100%")).resolve("Plezy").createFile()
+        Files.writeString(folders[0].resolve("own.desktop"), LinkRegistration.linuxDesktopFile(launcher))
+        Files.writeString(folders[1].resolve("package.desktop"), "[Desktop Entry]\nExec=plezy %u\n")
+        assertFalse(LinkRegistration.opensLinks("none.desktop", folders))
+        assertTrue(LinkRegistration.opensLinks("package.desktop", folders))
+        assertTrue(LinkRegistration.opensLinks("own.desktop", folders))
+        Files.delete(launcher)
+        assertFalse(LinkRegistration.opensLinks("own.desktop", folders))
     }
 
     @Test

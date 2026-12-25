@@ -4,6 +4,7 @@ import com.edde746.plezy.desktop.windows.WindowsRegistry
 import com.edde746.plezy.log.Log
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import kotlin.io.path.invariantSeparatorsPathString
 
@@ -14,10 +15,11 @@ import kotlin.io.path.invariantSeparatorsPathString
  *
  * The packages register the scheme themselves: the MSIX in its manifest, the Windows installer in the registry, the
  * Linux packages (deb, rpm, pacman, AppImage, Flatpak) in their desktop file. What is left is a copy of the app image
- * run as it is (the Windows portable zip, the Linux tarball), which registers itself at every start, so a moved copy
- * points the links at its new place:
+ * run as it is (the Windows portable zip, the Linux tarball), which registers itself at a start where no app that still
+ * exists opens the links: an installed Plezy keeps them, and a moved copy points them at its new place.
  * - Windows: `HKCU\Software\Classes\plezy` as a URL protocol whose `shell\open\command` runs this launcher with the link;
- *   skipped for an MSIX (under `WindowsApps`) and an installed copy (its uninstaller beside it).
+ *   skipped for an MSIX (under `WindowsApps`). An installed copy (its uninstaller beside it) takes the links back from a
+ *   portable one that is gone, whose key hides the installer's own in a machine-wide install.
  * - Linux: `~/.local/share/applications/plezy-url-handler.desktop` (`MimeType=x-scheme-handler/plezy`, hidden from
  *   menus) made the default handler with `xdg-mime`; skipped in a Flatpak, an AppImage and a package's `/opt/plezy`.
  *
@@ -33,7 +35,7 @@ internal object LinkRegistration {
         val os = System.getProperty("os.name")
         try {
             when {
-                os.startsWith("Windows") -> if (isPortableWindowsCopy(launcher)) registerWindows(launcher)
+                os.startsWith("Windows") -> if (!isMsix(launcher)) registerWindows(launcher)
                 os.startsWith("Linux") -> if (isPortableLinuxCopy(launcher, System.getenv())) registerLinux(launcher)
             }
         } catch (e: Exception) {
@@ -41,9 +43,52 @@ internal object LinkRegistration {
         }
     }
 
-    /** A Windows app image run as it is: neither the MSIX's nor one the installer put there. */
-    fun isPortableWindowsCopy(launcher: Path): Boolean =
-        !launcher.toString().lowercase().contains("\\windowsapps\\") && !Files.exists(launcher.resolveSibling("unins000.exe"))
+    /** The MSIX's app image, whose manifest registers the links. */
+    fun isMsix(launcher: Path): Boolean = launcher.toString().lowercase().contains("\\windowsapps\\")
+
+    /**
+     * Whether the copy at [launcher] registers itself over [command], the `shell\open\command` Windows opens the links
+     * with now: when its program is gone; without one, a portable copy only (an installed one has its installer's).
+     */
+    fun takesWindowsLinks(launcher: Path, command: String?): Boolean {
+        val program = command?.let(::windowsProgram) ?: return !Files.exists(launcher.resolveSibling("unins000.exe"))
+        return !Files.exists(program)
+    }
+
+    /** The program a `shell\open\command` starts: its first argument; null when that is no path. */
+    private fun windowsProgram(command: String): Path? {
+        val program = if (command.startsWith('"')) command.drop(1).substringBefore('"') else command.substringBefore(' ')
+        return try {
+            Path.of(program).takeIf { program.isNotBlank() }
+        } catch (_: InvalidPathException) {
+            null
+        }
+    }
+
+    /**
+     * Whether [handler], the desktop file `xdg-mime` names for the links, still opens them: it is in
+     * one of the [applications] folders and the program it starts exists.
+     */
+    fun opensLinks(handler: String, applications: List<Path>): Boolean {
+        val file = applications.map { it.resolve(handler) }.firstOrNull(Files::isRegularFile) ?: return false
+        val exec = Files.readAllLines(file).firstOrNull { it.startsWith("Exec=") }?.removePrefix("Exec=")?.trim() ?: return false
+        val program = linuxProgram(exec)
+        // A bare name is looked up on the PATH, where a package put it.
+        return !program.startsWith('/') || Files.exists(Path.of(program))
+    }
+
+    /** The program an `Exec` key starts, unescaped as [linuxDesktopFile] escapes it. */
+    private fun linuxProgram(exec: String): String {
+        val value = exec.replace("\\\\", "\\")
+        if (!value.startsWith('"')) return value.substringBefore(' ')
+        val program = StringBuilder()
+        var i = 1
+        while (i < value.length && value[i] != '"') {
+            if (value[i] == '\\' && i + 1 < value.length) i++
+            program.append(value[i++])
+        }
+        return program.toString().replace("%%", "%")
+    }
 
     /** A Linux app image run as it is: not in a Flatpak or an AppImage, not a package's `/opt/plezy`. */
     fun isPortableLinuxCopy(launcher: Path, env: Map<String, String>): Boolean =
@@ -76,7 +121,9 @@ internal object LinkRegistration {
     private fun registerWindows(launcher: Path) {
         val root = WindowsRegistry.Root.CURRENT_USER
         val key = "Software\\Classes\\$SCHEME"
-        if (WindowsRegistry.string(root, "$key\\shell\\open\\command", "") == windowsCommand(launcher)) return
+        // The command in force: the user's own key, else the machine's.
+        val command = WindowsRegistry.string(WindowsRegistry.Root.CLASSES_ROOT, "$SCHEME\\shell\\open\\command", "")
+        if (!takesWindowsLinks(launcher, command)) return
         fun write(path: String, value: String, data: String) = check(WindowsRegistry.setString(root, path, value, data)) { "Couldn't write $path" }
         write(key, "", "URL:Plezy")
         write(key, "URL Protocol", "")
@@ -92,6 +139,10 @@ internal object LinkRegistration {
         val file = applications.resolve("plezy-url-handler.desktop")
         val content = linuxDesktopFile(launcher)
         if (Files.isRegularFile(file) && Files.readString(file) == content) return
+        val system = (System.getenv("XDG_DATA_DIRS")?.takeIf { it.isNotEmpty() } ?: "/usr/local/share:/usr/share").split(':')
+        val folders = listOf(applications) + system.filter { it.isNotEmpty() }.map { Path.of(it, "applications") }
+        val handler = linuxHandler()
+        if (handler != null && opensLinks(handler, folders)) return
         Files.createDirectories(applications)
         Files.writeString(file, content)
         try {
@@ -102,5 +153,14 @@ internal object LinkRegistration {
             Log.w(TAG) { "No xdg-mime to make Plezy open plezy:// links: ${e.message}" }
         }
         Log.i(TAG) { "Registered plezy:// links" }
+    }
+
+    /** The desktop file `xdg-mime` opens the links with; null for none, or without `xdg-mime`. */
+    private fun linuxHandler(): String? = try {
+        val process = ProcessBuilder("xdg-mime", "query", "default", "x-scheme-handler/$SCHEME")
+            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        process.inputReader().use { it.readText() }.trim().ifEmpty { null }
+    } catch (_: IOException) {
+        null
     }
 }
