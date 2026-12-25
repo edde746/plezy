@@ -552,7 +552,7 @@
     "clearShortcut": "Изчисти клавишната комбинация",
     "noShortcutSet": "Няма зададена клавишна комбинация",
     "currentShortcut": "Текуща комбинация:",
-    "recordingShortcut": "Натисни клавишната комбинация сега",
+    "recordingShortcut": "Натиснете клавишната комбинация сега",
     "actions": {
       "playPause": "Пускане/пауза",
       "volumeUp": "Увеличи звука",

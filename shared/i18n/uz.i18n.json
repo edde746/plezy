@@ -2524,7 +2524,7 @@
     "quickConnectRejected": "Tezkor ulanish server tomonidan rad etildi",
     "quickConnectNotJson": "Tezkor ulanish javobi yaroqli JSON emas",
     "quickConnectMissingFields": "Tezkor ulanish javobida kod yoki maxfiy kalit yoʻq",
-    "quickConnectPollRejected": "Tezkor ulanish soʻrovi server tomonidan rad etildi",
+    "quickConnectPollRejected": "Server Tezkor ulanish holatini tekshirish soʻrovini rad etdi",
     "serverTimedOut": "Server oʻz vaqtida javob bermadi",
     "untrustedCertificate": "${url} manzilida ushbu qurilma ishonmaydigan sertifikat bor. Sertifikatni tuzating yoki shifrlashsiz ulanish uchun manzil boshiga http:// deb yozing.",
     "responseNotJson": "Server javobi yaroqli JSON emas",
