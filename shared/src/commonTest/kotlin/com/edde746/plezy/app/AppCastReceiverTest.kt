@@ -241,6 +241,31 @@ class AppCastReceiverTest {
     }
 
     @Test
+    fun `an Android TV offers itself only while Plezy shows or plays music`() = runTest {
+        val announced = Announcements()
+        val graph = testGraph(http = server.http)
+        val platform = FakeAppPlatform(castDiscovery = announced, formFactor = FormFactor.TV)
+        val app = AppSession(graph, platform)
+        runCurrent()
+        assertEquals(emptyList(), announced.live.value, "not before it shows")
+        graph.setForeground(true)
+        announced.live.first { it.size == 1 }
+        graph.setForeground(false)
+        runCurrent()
+        assertEquals(emptyList(), announced.live.value, "a hidden app can't show a video")
+
+        graph.setForeground(true)
+        val shown = announced.live.first { it.size == 1 }
+        val sender = link(app.castReceiver)
+        sender.send(CastMessage.Load(access("a"), CastItem.Music(listOf("track-2"), 0, "Mix", MusicPlayContextKind.TRACKS)))
+        assertEquals("track-2", app.music.state.first { it.currentTrack != null }.currentTrack?.id)
+        graph.setForeground(false)
+        runCurrent()
+        assertEquals(shown, announced.live.value, "music plays on there")
+        app.close()
+    }
+
+    @Test
     fun `a linked sender keeps control of the cast while the app is in the background until casting is turned off`() = runTest {
         val announced = Announcements()
         val graph = testGraph(http = server.http)
@@ -465,6 +490,8 @@ class AppCastReceiverTest {
             "/Shows/show-1/Episodes" -> FakeResponse(200, """{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2,"StartIndex":0}""")
             "/Items/episode-1/PlaybackInfo", "/Items/episode-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-1","MediaSources":$SOURCES}""")
             "/Items/track-1" -> FakeResponse(200, TRACK)
+            "/Items/track-2" -> FakeResponse(200, TRACK.replace("track-1", "track-2"))
+            "/Items/track-2/PlaybackInfo" -> FakeResponse(200, """{"PlaySessionId":"play-2","MediaSources":[{"Id":"track-2","Container":"mp3","SupportsDirectPlay":true}]}""")
             "/", "/identity" -> FakeResponse(200, """{"MediaContainer":{"machineIdentifier":"machine-plex"}}""")
             "/media/providers" -> FakeResponse(200, PLEX_GUIDE)
             "/livetv/dvrs" -> FakeResponse(200, """{"MediaContainer":{"Dvr":[{"key":"dvr-1"}]}}""")
