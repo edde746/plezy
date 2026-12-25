@@ -10,7 +10,6 @@ import platform.Foundation.NSDateFormatterNoStyle
 import platform.Foundation.NSLocale
 import platform.Foundation.NSTimeZone
 import platform.Foundation.dateWithTimeIntervalSince1970
-import platform.Foundation.secondsFromGMTForDate
 import platform.Foundation.timeZoneForSecondsFromGMT
 import platform.Foundation.timeZoneWithName
 
