@@ -306,6 +306,24 @@ class LibrariesFocusTest {
         runOnIdle { assertEquals(LibraryTab.GENRES, tab) }
     }
 
+    /** Going to Genres by its chip and back to Browse forgets the genre: Back then is not the genre's. */
+    @Test
+    fun leavingBrowseByItsChipForgetsTheGenre() = runComposeUiTest {
+        genres = true
+        tab = LibraryTab.GENRES
+        libraries()
+        onNodeWithText("Drama").requestFocus()
+        key(Key.Enter)
+        onNode(card("Alpha")).assertIsFocused()
+        tab = LibraryTab.GENRES
+        waitForIdle()
+        tab = LibraryTab.BROWSE
+        waitForIdle()
+        runOnIdle { back.backCompleted() }
+        waitForIdle()
+        runOnIdle { assertEquals(LibraryTab.BROWSE, tab) }
+    }
+
     private fun ComposeUiTest.key(key: Key) {
         onRoot().performKeyInput { pressKey(key) }
         waitForIdle()
@@ -355,7 +373,7 @@ class LibrariesFocusTest {
                         Row {
                             for (genre in listOf("Comedy", "Drama")) {
                                 val key = itemKey("genre/$genre")
-                                PlezyButton(genre, { focus.genre = GenrePick(key); tab = LibraryTab.BROWSE }, Modifier.rememberFocus(memory, key))
+                                PlezyButton(genre, { focus.pickGenre(key); tab = LibraryTab.BROWSE }, Modifier.rememberFocus(memory, key))
                             }
                         }
                     } else if (loaded && tab == LibraryTab.RECOMMENDED) {

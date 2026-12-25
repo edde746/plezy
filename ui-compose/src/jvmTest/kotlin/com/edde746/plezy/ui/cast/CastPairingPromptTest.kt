@@ -8,6 +8,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.navigationevent.DirectNavigationEventInput
 import com.edde746.plezy.model.FormFactor
@@ -24,7 +28,8 @@ import kotlin.test.assertEquals
 class CastPairingPromptTest {
     private val answers = mutableListOf<String>()
     private val back = DirectNavigationEventInput()
-    private val prompt = CastPairingPrompt("Pixel 8", "4821", T.cast.pairing.receiverTitle(name = "Pixel 8"), T.cast.pairing.receiverMessage(name = "Pixel 8"))
+    private val asked = CastPairingPrompt("Pixel 8", "4821", T.cast.pairing.receiverTitle(name = "Pixel 8"), T.cast.pairing.receiverMessage(name = "Pixel 8"))
+    private val prompt = asked.copy(approvable = true)
 
     private fun answer(it: String) {
         answers += it
@@ -37,24 +42,58 @@ class CastPairingPromptTest {
         onNodeWithText("4821").assertExists()
         onNodeWithText(T.cast.pairing.receiverMessage(name = "Pixel 8")).assertExists()
         onNodeWithText(T.cast.pairing.allow).assertIsFocused()
-        mainClock.advanceTimeBy(ALLOW_AFTER.inWholeMilliseconds)
         onRoot().performKeyInput { pressKey(Key.Enter) }
         runOnIdle { assertEquals(listOf("allow"), answers) }
     }
 
+    /** Select held from before the question can be answered to after allows nothing; the next press allows. */
     @Test
-    fun `Select pressed as the prompt appears does not allow until a moment has passed`() = runComposeUiTest {
-        mainClock.autoAdvance = false
-        setContent { CastFrame(FormFactor.TV) { CastPairingPromptDialog(prompt, onAllow = { answer("allow") }, onDeny = { answer("deny") }) } }
-        mainClock.advanceTimeBy(100)
+    fun `Select pressed before Allow can answer and released after allows nothing`() = runComposeUiTest {
+        var shown by mutableStateOf(asked)
+        setContent { CastFrame(FormFactor.TV) { CastPairingPromptDialog(shown, onAllow = { answer("allow") }, onDeny = { answer("deny") }) } }
         onNodeWithText(T.cast.pairing.allow).assertIsFocused()
-        onRoot().performKeyInput { pressKey(Key.Enter) }
-        mainClock.advanceTimeBy(100)
+        onRoot().performKeyInput { keyDown(Key.Enter) }
+        shown = asked.copy(approvable = true)
+        waitForIdle()
+        onRoot().performKeyInput { keyUp(Key.Enter) }
         runOnIdle { assertEquals(emptyList<String>(), answers) }
-        mainClock.advanceTimeBy(ALLOW_AFTER.inWholeMilliseconds)
         onRoot().performKeyInput { pressKey(Key.Enter) }
-        mainClock.advanceTimeBy(100)
         runOnIdle { assertEquals(listOf("allow"), answers) }
+    }
+
+    /** A click pressed before Allow can answer and released after allows nothing. */
+    @Test
+    fun `a click pressed before Allow can answer and released after allows nothing`() = runComposeUiTest {
+        var shown by mutableStateOf(asked)
+        setContent { CastFrame(FormFactor.DESKTOP) { CastPairingPromptDialog(shown, onAllow = { answer("allow") }, onDeny = { answer("deny") }) } }
+        val allow = onNodeWithText(T.cast.pairing.allow)
+        allow.performTouchInput { down(center) }
+        shown = asked.copy(approvable = true)
+        waitForIdle()
+        allow.performTouchInput { up() }
+        runOnIdle { assertEquals(emptyList<String>(), answers) }
+        allow.performClick()
+        runOnIdle { assertEquals(listOf("allow"), answers) }
+    }
+
+    /**
+     * Another sender's question replacing an answerable one starts afresh: Select pressed on the first and released on
+     * the second, not yet answerable, allows nothing.
+     */
+    @Test
+    fun `a question replacing another starts afresh`() = runComposeUiTest {
+        var shown by mutableStateOf(prompt)
+        setContent { CastFrame(FormFactor.TV) { CastPairingPromptDialog(shown, onAllow = { answer("allow ${shown.code}") }, onDeny = { answer("deny") }) } }
+        onNodeWithText(T.cast.pairing.allow).assertIsFocused()
+        onRoot().performKeyInput { keyDown(Key.Enter) }
+        shown = asked.copy(senderName = "iPad", code = "1234")
+        waitForIdle()
+        onRoot().performKeyInput { keyUp(Key.Enter) }
+        runOnIdle { assertEquals(emptyList<String>(), answers) }
+        shown = shown.copy(approvable = true)
+        waitForIdle()
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        runOnIdle { assertEquals(listOf("allow 1234"), answers) }
     }
 
     @Test

@@ -245,6 +245,7 @@ class CastReceiver internal constructor(
                 val shown = launch {
                     delay(limits.approvableAfterMs)
                     approvable = true
+                    mutableState.update { it.copy(prompt = it.prompt?.copy(approvable = true)) }
                 }
                 answer.await().also { shown.cancel() }
             } ?: false
