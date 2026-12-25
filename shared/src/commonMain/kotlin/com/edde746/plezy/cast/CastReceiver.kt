@@ -131,6 +131,11 @@ class CastReceiver internal constructor(
                 last = now
             }
         }
+        // A sender forgotten while it is linked leaves.
+        scope.launch {
+            senders.load()
+            senders.peers.collect { known -> links.filter { link -> known.none { it.device.id == link.peer.id } }.forEach { it.close() } }
+        }
         scope.launch {
             while (true) {
                 delay(limits.stateIntervalMs)
