@@ -488,6 +488,25 @@ final class SettingsTourTests: PlezyUITestCase {
         XCTAssertEqual(editor.value as? String, typed, "the editor keeps every key")
     }
 
+    #if os(iOS)
+    /// A swipe from the edge goes back from mpv.conf, and what was typed just before it is there again.
+    func testSwipeBackOutOfMpvConfKeepsItsText() {
+        open("settings", screen: "settings.screen")
+        open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config", back: false)
+        let editor = app.textViews["settings.mpv.text"]
+        if !editor.exists(within: 20) { return fail("no mpv.conf editor") }
+        press(editor)
+        editor.typeText("gpu-api=metal")
+        let edge = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.3)).withOffset(CGVector(dx: 1, dy: 0))
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: app.windows.firstMatch.frame.width * 0.8, dy: 0)))
+        require("settings.page.video_playback", "the swipe goes back to Video Playback")
+        XCTAssertTrue(waitUntil(5) { !editor.exists }, "mpv.conf has gone")
+        open(row: "settings.row.mpv_config", page: "settings.page.mpv_config", shot: "mpv config again", back: false)
+        XCTAssertTrue(waitUntil(10) { editor.value as? String == "gpu-api=metal" }, "mpv.conf holds \(editor.value ?? "nothing")")
+    }
+    #endif
+
     /// mpv.conf's editor keeps straight quotes and double hyphens as typed, which mpv alone reads as such.
     func testMpvEditorKeepsQuotesAndHyphens() throws {
         #if os(iOS)

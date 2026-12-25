@@ -353,6 +353,31 @@ final class MediaMenuTests: PlezyUITestCase {
         shot("editor from the menu")
     }
 
+    #if os(tvOS)
+    /// The editor's release date, typed on Apple TV, saves only a day the calendar has: a day of three digits dims Save.
+    func testAReleaseDateTheCalendarLacksCantBeSaved() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 60, "after the launch")
+        let card = try catalogCard()
+        openMenu(on: card, showing: ["menu.edit_metadata"], timeout: 10, "Edit... in the menu of \(card.label)")
+        activate(element("menu.edit_metadata"))
+        require("metadata.field.title", timeout: 30, "the editor that Edit... opens")
+        XCTAssertTrue(focus("metadata.field.originallyAvailableAt"), "the release date's row focused")
+        XCUIRemote.shared.press(.select)
+        require("metadata.date.field", timeout: 10, "the release date's sheet")
+        XCTAssertTrue(focus("metadata.date.field"), "the date's field focused")
+        XCUIRemote.shared.press(.select)
+        if !app.keyboards.firstMatch.exists(within: 5) { return fail("Select on the date's field opens no keyboard") }
+        // After the field's own day, where it has one, or as the whole of it.
+        app.typeText("2001-02-30")
+        XCUIRemote.shared.press(.menu)
+        _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+        let save = require("metadata.date.save", "the sheet's Save")
+        shot("release date the calendar lacks", settled: true)
+        XCTAssertFalse(save.isEnabled, "Save takes \(element("metadata.date.field").value ?? "nothing")")
+    }
+    #endif
+
     /// Quick Tag... opens the tag sheet with its Add tag field focused (the keyboard up on iPhone and iPad); on Apple TV
     /// Down from the field goes to the first suggestion chip, the most recent. Cancel leaves the tags as they were.
     func testQuickTagFocusesTheFieldAndTheFirstChip() throws {
