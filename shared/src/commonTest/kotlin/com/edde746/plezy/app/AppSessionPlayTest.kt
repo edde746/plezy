@@ -644,6 +644,27 @@ class AppSessionPlayTest {
     }
 
     @Test
+    fun aSwitchOnTheSignInStartsEveryScreenButTheSignInsAnew() = runTest {
+        val data = testData()
+        data.profiles.upsert(LocalProfile(id = "profile-a", displayName = "A", createdAt = 0))
+        data.profiles.upsert(LocalProfile(id = "profile-b", displayName = "B", createdAt = 0))
+        ProfileIdentity(data).setActiveProfileId("profile-a")
+        val app = AppSession(testGraph(data), FakeAppPlatform())
+        app.profiles.hydrated.first { it }
+        val released = mutableListOf<Route>()
+        app.navigator.retain(Route.Libraries, "probe", { Any() }) { released += Route.Libraries }
+        app.onboarding.signedOut()
+        app.navigator.retain(Route.SignIn, "probe", { Any() }) { released += Route.SignIn }
+
+        app.profiles.switchProfile(app.profiles.profiles.value.single { it.id == "profile-b" }) { _, _ -> null }
+        app.awaitScreensFor("profile-b")
+
+        assertEquals(listOf<Route>(Route.Libraries), released, "the last profile's libraries go, the sign-in's flow stays")
+        assertEquals(listOf<Route>(Route.SignIn), app.navigator.backStack.value)
+        app.close()
+    }
+
+    @Test
     fun aScreenOpenedOnceTheScreensAreTheNewProfilesStays() = runTest {
         val data = testData()
         val graph = testGraph(data)

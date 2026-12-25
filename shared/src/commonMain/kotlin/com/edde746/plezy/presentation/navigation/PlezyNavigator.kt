@@ -54,7 +54,7 @@ class PlezyNavigator(start: NavigationStacks) {
     val current: Route get() = shownStack.value.last()
 
     /** The sign-in or the required picker is the bottom of the shown stack: the app isn't entered yet. */
-    val gated: Boolean get() = shownStack.value.first().let { it == Route.SignIn || it == Route.ProfilePicker(required = true) }
+    val gated: Boolean get() = state.value.current.first().let { it == Route.SignIn || it == Route.ProfilePicker(required = true) }
 
     /** The destination [back] returns to from another's root: the first the chrome shows. */
     var first: TopLevelDestination = TopLevelDestination.HOME
@@ -280,7 +280,8 @@ class PlezyNavigator(start: NavigationStacks) {
         val next = change.copy(libraries = (before.libraries + change.libraries).filterKeys { it in live })
         if (next == before) return
         state.value = next
-        shownStack.value = next.current
+        // As the stacks are now: a collector of theirs runs at once, and may have changed them again.
+        shownStack.value = state.value.current
         val gone = before.routes - live
         // A destination's own object stays until [close] or [restart], shown or not: the side rail's Libraries section
         // holds the Libraries store from the launch, whatever opens meanwhile.

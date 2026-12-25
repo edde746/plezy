@@ -17,8 +17,10 @@ internal const val SEERR_SESSION_SECRET_PREFIX = "seerr_session."
  * Every operation runs in call order across the process ([lock]), so an account store made after another was closed
  * can't read before, or write under, the closed one's pending save. The secret store's own failures propagate; a
  * stored value that doesn't decode reads as no session.
+ *
+ * @param onChange called with a session's key before it is saved or cleared.
  */
-class SeerrSessionStore(private val secrets: SecretStore) {
+class SeerrSessionStore(private val secrets: SecretStore, private val onChange: suspend (key: String) -> Unit = {}) {
     suspend fun load(profileId: String): SeerrSession? {
         lock.withLock {
             val bytes = secrets.get(key(profileId)) ?: return null
@@ -36,13 +38,18 @@ class SeerrSessionStore(private val secrets: SecretStore) {
 
     suspend fun save(profileId: String, session: SeerrSession) = lock.withLock {
         registerSecrets(session)
+        onChange(key(profileId))
         secrets.put(key(profileId), session.encode().encodeToByteArray())
     }
 
-    suspend fun clear(profileId: String) = lock.withLock { secrets.delete(key(profileId)) }
+    suspend fun clear(profileId: String) = clearScope(profileUserScope(profileId))
 
     /** Clears the session of the profile scope [scope] ([profileUserScope]) itself. */
-    suspend fun clearScope(scope: String) = lock.withLock { secrets.delete(SEERR_SESSION_SECRET_PREFIX + scope) }
+    suspend fun clearScope(scope: String) = lock.withLock {
+        val key = SEERR_SESSION_SECRET_PREFIX + scope
+        onChange(key)
+        secrets.delete(key)
+    }
 
     private fun registerSecrets(session: SeerrSession) {
         LogRedaction.registerCustomValue(session.cookie)

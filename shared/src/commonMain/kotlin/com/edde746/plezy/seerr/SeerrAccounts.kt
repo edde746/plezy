@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
  *   re-auth; null when there is none right now.
  * @param language the app's interface language as Seerr's `language` parameter ([SeerrClient]).
  * @param dispatcher where the account and its clients run, one coroutine at a time.
+ * @param onSessionChange called with a stored session's key before it is saved or cleared ([SeerrSessionStore]).
  */
 class SeerrAccounts(
     http: HttpClient,
@@ -47,11 +48,12 @@ class SeerrAccounts(
     private val language: () -> String,
     clock: Clock = Clock.System,
     dispatcher: CoroutineDispatcher,
+    onSessionChange: suspend (key: String) -> Unit = {},
 ) {
     /** Probing and signing in, for the connect flow. */
     val auth = SeerrAuthService(http, clock)
 
-    private val store = SeerrSessionStore(secrets)
+    private val store = SeerrSessionStore(secrets, onSessionChange)
     private val serial = dispatcher.limitedParallelism(1)
     private val userRefresh = KeyedLoads<Unit, Unit>(memoize = false)
 

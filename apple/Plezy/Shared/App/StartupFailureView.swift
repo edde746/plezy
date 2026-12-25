@@ -14,10 +14,14 @@ import UIKit
 /// and what a reset removes, and offers Reset app data: first, focused, for data it can't read; after Retry for data a
 /// newer version wrote, which updating the app opens. The reset runs once the user confirms; `onReset` starts the app
 /// again when it's done, and a failure says so here.
+///
+/// When the earlier releases' data couldn't be imported for good, it offers to start without that data after Retry
+/// (`onSkipImport`), once the user confirms.
 struct StartupFailureView: View {
     let failure: StartupFailureRecord
     let onRetry: () -> Void
     var onReset: (() async throws -> Void)?
+    var onSkipImport: (() -> Void)?
 
     private enum Focus { case retry, reset }
 
@@ -26,6 +30,7 @@ struct StartupFailureView: View {
     @State private var logId: String?
     @State private var uploadFailed = false
     @State private var confirming: Confirmation?
+    @State private var confirmingSkip: Confirmation?
     @State private var resetting = false
     @State private var resetFailed = false
 
@@ -42,6 +47,7 @@ struct StartupFailureView: View {
         }
         .onAppear { focus = fault == .unreadable ? .reset : .retry }
         .confirmation(confirming, onConfirm: reset, onCancel: { confirming = nil })
+        .confirmation(confirmingSkip, onConfirm: skipImport, onCancel: { confirmingSkip = nil })
     }
 
     private var content: some View {
@@ -61,6 +67,7 @@ struct StartupFailureView: View {
             .accessibilityIdentifier("startup.retry")
             .focused($focus, equals: .retry)
             if fault == .newer { resetButton }
+            if onSkipImport != nil { skipImportButton }
             #if !os(tvOS)
             Button {
                 Pasteboard.copy(failure.describe())
@@ -137,6 +144,28 @@ struct StartupFailureView: View {
         .disabled(resetting)
         .accessibilityIdentifier("startup.reset")
         .focused($focus, equals: .reset)
+    }
+
+    private var skipImportButton: some View {
+        Button {
+            confirmingSkip = Confirmation(
+                title: T.shared.startup.skipImportConfirmTitle,
+                message: T.shared.startup.skipImportExplanation,
+                confirmLabel: T.shared.startup.skipImport,
+                cancelLabel: T.shared.common.cancel,
+                confirmId: "startup.skipImportConfirm.confirm",
+                cancelId: "startup.skipImportConfirm.cancel"
+            )
+        } label: {
+            Label(T.shared.startup.skipImport, systemImage: "arrow.forward")
+        }
+        .buttonProminence(.secondary)
+        .accessibilityIdentifier("startup.skipImport")
+    }
+
+    private func skipImport() {
+        confirmingSkip = nil
+        onSkipImport?()
     }
 
     /// The confirmed reset: `onReset` starts the app again; a failure is said here.

@@ -18,6 +18,23 @@ fun isStorageFullMessage(message: String?): Boolean {
     return STORAGE_FULL_NEEDLES.any { it in value }
 }
 
+/**
+ * Whether [error] passes without anything of the data being lost: the disk is full ([isStorageFullError]), or a file
+ * can't be read for now, held by another program or by a device still locked.
+ */
+internal fun isPassingStorageError(error: Throwable): Boolean =
+    isStorageFullError(error) || generateSequence(error) { it.cause }.take(MAX_CAUSES).any { cause ->
+        cause.isDatabaseBusy() || cause.toString().lowercase().let { text -> HELD_FILE_NEEDLES.any { it in text } }
+    }
+
+private val HELD_FILE_NEEDLES = listOf(
+    "database is locked",
+    // Windows, of a file an earlier release still running has open.
+    "being used by another process",
+    // Apple, of a protected file before the device's first unlock.
+    "operation not permitted",
+)
+
 private val STORAGE_FULL_NEEDLES = listOf(
     "sqlite_full",
     "database or disk is full",

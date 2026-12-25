@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -79,6 +80,32 @@ class RootSessionImportTest {
         )
         assertEquals(2, data.profiles.list().size)
         next.close()
+    }
+
+    @Test
+    fun aFailedImportCanBeLeftBehindForGoodAndTheFirstRunSignsIn() = runTest {
+        val data = testData()
+        val secrets = MemorySecretStore()
+        val install = desktopInstall()
+        val database = Files.readAllBytes(Path.of(install.database))
+        // A row the import's own collides with fails its transaction.
+        val connections = ConnectionStore(data, secrets)
+        connections.upsert(StoredConnection("emby-machine/user-9", BackendKind.EMBY, JsonObject(emptyMap()), createdAt = 1))
+        val root = RootSession(testGraph(data, secrets = secrets, earlierRelease = install), FakeAppPlatform(), Startup(backgroundScope, Duration.ZERO))
+        root.startWithoutEarlierRelease()
+        assertIs<RootScreen.Failed>(root.screen.first { it != RootScreen.Starting }, "nothing to leave before the import failed")
+        connections.remove("emby-machine/user-9")
+
+        root.startWithoutEarlierRelease()
+        val main = assertIs<RootScreen.Main>(root.screen.first { it != RootScreen.Starting })
+        assertEquals(BootRoute.SIGN_IN, main.entry)
+        assertEquals(emptyList(), connections.list())
+        root.close()
+
+        // Later starts leave it too, and its files are as they were.
+        assertNull(EarlierReleaseImport(data, secrets).run(install))
+        assertEquals(EarlierReleaseOutcome.NOTHING, EarlierReleaseImport(data, secrets).outcome())
+        assertTrue(database.contentEquals(Files.readAllBytes(Path.of(install.database))))
     }
 
     @Test

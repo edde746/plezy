@@ -36,12 +36,14 @@ import com.edde746.plezy.links.DeepLink
 import com.edde746.plezy.links.linkProfileRef
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A connection under a profile's name: its backend's badge and its label. */
 data class ConnectionChip(val backend: BackendKind, val label: String)
@@ -203,7 +205,8 @@ class ProfilePickerStore(
         val toggled = mutableState.value.confirm?.toggle?.checked == true
         pendingConfirm = null
         mutableState.value = mutableState.value.copy(confirm = null)
-        scope.launch { action(toggled) }
+        // What the user confirmed goes ahead when the screen is left meanwhile: a removal settles the session after it.
+        scope.launch { withContext(NonCancellable) { action(toggled) } }
     }
 
     /** Turns the open confirmation's switch on or off. */
@@ -630,7 +633,7 @@ class ProfileDetailStore(
     fun delete() {
         val current = profile as? LocalProfile ?: return
         ask(ConfirmUi(T.profiles.deleteProfileTitle, T.profiles.deleteProfileMessage(current.displayName), T.common.delete)) {
-            if (deleteProfile(removal, profiles, current, host) { mutableState.value = mutableState.value.copy(message = it) }) host.back()
+            if (deleteProfile(removal, profiles, current, host) { mutableState.value = mutableState.value.copy(message = it) }) host.leave(route)
         }
     }
 
@@ -639,7 +642,8 @@ class ProfileDetailStore(
         val toggled = mutableState.value.confirm?.toggle?.checked == true
         pendingConfirm = null
         mutableState.value = mutableState.value.copy(confirm = null)
-        scope.launch { action(toggled) }
+        // What the user confirmed goes ahead when the screen is left meanwhile: a removal settles the session after it.
+        scope.launch { withContext(NonCancellable) { action(toggled) } }
     }
 
     /** Turns the open confirmation's switch on or off. */
