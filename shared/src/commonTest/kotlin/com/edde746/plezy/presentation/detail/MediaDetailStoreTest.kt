@@ -1463,6 +1463,28 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `a Retry on its way while the item is played lands with the progress`() = runTest {
+        val film = item("m", MediaKind.MOVIE) { copy(durationMs = 100_000) }
+        backend.detail = { _, _ -> throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_ERROR) }
+        lateinit var known: WatchStateStore
+        val store = store("m", seed = film, extra = { deps -> deps.also { known = it.watchState } })
+        runCurrent()
+        val gate = CompletableDeferred<Unit>()
+        backend.detail = { _, _ -> gate.await(); ItemWithOnDeck(film, null) }
+        store.retry()
+        runCurrent()
+        // The refresh the progress asks for fails; the Retry sent before it is what lands.
+        backend.detail = { _, _ -> error("down") }
+        notifier.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(store.state.value.loadError)
+        assertEquals(25_000, store.menuItem()?.viewOffsetMs)
+    }
+
+    @Test
     fun `the held item keeps what was played of it when its own refresh fails and another screen read it`() = runTest {
         backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(durationMs = 100_000) }, null) }
         lateinit var known: WatchStateStore

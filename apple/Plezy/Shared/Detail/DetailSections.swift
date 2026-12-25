@@ -547,9 +547,10 @@ struct DetailCastRow: View {
 
     var body: some View {
         ShelfRow(title: T.shared.discover.cast, items: Array(cast.enumerated()), id: \.offset) { entry in
-            DetailCastCard(member: entry.element, width: dimens.cardWidth(.poster) * 0.8) {
-                if let route = store.castRoute(index: Int32(entry.offset)) { navigate(route) }
-            }
+            DetailCastCard(
+                member: entry.element, width: dimens.cardWidth(.poster) * 0.8,
+                action: store.castRoute(index: Int32(entry.offset)).map { route in { navigate(route) } }
+            )
             .accessibilityIdentifier("detail.cast.\(entry.offset)")
         }
         .accessibilityElement(children: .contain)

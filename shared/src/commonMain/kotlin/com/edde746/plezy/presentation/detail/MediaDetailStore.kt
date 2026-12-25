@@ -485,6 +485,7 @@ class MediaDetailStore(
 
     private suspend fun retryDetails(client: MediaBackend) {
         val fetch = ++itemFetchesSent
+        val land = deps.watchState.landing()
         val settled = try {
             client.fetchItemWithOnDeck(itemId)
         } catch (e: CancellationException) {
@@ -495,10 +496,10 @@ class MediaDetailStore(
             render()
             return
         }
-        val fetched = settled.item?.stamped(client) ?: return
+        val fetched = settled.item?.let { land.one(it.stamped(client)) } ?: return
         if (showsItemFetch(fetch)) {
             item = fetched
-            onDeck = settled.onDeckEpisode?.stamped(client) ?: onDeck
+            onDeck = settled.onDeckEpisode?.let { land.one(it.stamped(client)) } ?: onDeck
         }
         loadError = null
         placeInLibrary(fetched)
