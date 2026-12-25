@@ -33,10 +33,10 @@ class AppProfileHoldTest {
         val pickerShown get() = session.navigator.backStack.value.any { it == PICKER }
     }
 
-    private suspend fun TestScope.app(pin: String? = null): App {
+    private suspend fun TestScope.app(pin: String? = null, otherPin: String? = null): App {
         val data = testData()
         data.profiles.upsert(LocalProfile(id = "a", displayName = "Ann", pinHash = pin?.let(::computePinHash), createdAt = 0))
-        data.profiles.upsert(LocalProfile(id = "b", displayName = "Ben", createdAt = 0))
+        data.profiles.upsert(LocalProfile(id = "b", displayName = "Ben", pinHash = otherPin?.let(::computePinHash), createdAt = 0))
         ProfileIdentity(data).setActiveProfileId("a")
         data.deviceSettings.set(AppSettings.requireProfileSelectionOnOpen, true)
         val graph = testGraph(data)
@@ -156,6 +156,35 @@ class AppProfileHoldTest {
         runCurrent()
         pin.submit("1234")
         app.session.navigator.backStack.first { PICKER !in it }
+        app.session.close()
+    }
+
+    @Test
+    fun `a wrong PIN for a link in the picker drops the link and leaves the picker`() = runTest {
+        val app = app(pin = "1234")
+        val pin = app.session.onboarding.pin
+        away(app)
+        app.session.links.open("plezy://open?profile=a")
+        runCurrent()
+        pin.submit("9999")
+        runCurrent()
+        assertNull(pin.request.value)
+        assertTrue(app.pickerShown)
+        app.session.close()
+    }
+
+    @Test
+    fun `a PIN a link asked before the return closes the picker once typed over it`() = runTest {
+        val app = app(otherPin = "1234")
+        val pin = app.session.onboarding.pin
+        app.session.links.open("plezy://open?profile=b")
+        runCurrent()
+        assertNotNull(pin.request.value)
+        away(app)
+        assertTrue(app.pickerShown)
+        pin.submit("1234")
+        app.session.navigator.backStack.first { PICKER !in it }
+        assertEquals("b", app.session.profiles.active.value?.id)
         app.session.close()
     }
 

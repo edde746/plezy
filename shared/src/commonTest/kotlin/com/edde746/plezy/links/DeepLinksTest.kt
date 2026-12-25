@@ -253,6 +253,7 @@ class DeepLinksTest {
             assertEquals(listOf("parents"), host.switches)
 
             host.entered = result == ProfileSwitchResult.SWITCHED
+            host.picking = !host.entered
             host.finishSwitch(result)
             runCurrent()
             host.entered = true
@@ -260,6 +261,31 @@ class DeepLinksTest {
             runCurrent()
             assertEquals(if (result == ProfileSwitchResult.SWITCHED) 1 else 0, session.launched.size, "$result")
         }
+    }
+
+    @Test
+    fun `a choice from before the return is made again in its picker`() = runTest {
+        val links = links()
+        val host = host("parents")
+        links.host = host
+        links.attach(Session("parents").session)
+        links.receive("plezy://play?server=s1&id=1&profile=kids")
+        runCurrent()
+        host.entered = false
+        host.picking = true
+
+        host.finishSwitch(ProfileSwitchResult.SWITCHED)
+        val kidsSession = Session("kids")
+        links.attach(kidsSession.session)
+        runCurrent()
+        assertEquals(listOf("kids", "kids"), host.switches)
+        assertTrue(kidsSession.launched.isEmpty())
+
+        host.picking = false
+        host.entered = true
+        host.finishSwitch(ProfileSwitchResult.SWITCHED)
+        runCurrent()
+        assertEquals(1, kidsSession.launched.size)
     }
 
     @Test

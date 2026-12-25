@@ -5,6 +5,7 @@ import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.profiles.Profile
+import com.edde746.plezy.profiles.ProfilePinPrompt
 import com.edde746.plezy.profiles.ProfileSwitchResult
 import com.edde746.plezy.servers.OfflineWatchDownloads
 import com.edde746.plezy.strings.T
@@ -86,10 +87,16 @@ class AppLinks internal constructor(private val scope: CoroutineScope) {
             override val activeProfileId: String? get() = profiles.active.value?.id
 
             override suspend fun switchTo(profile: Profile): ProfileSwitchResult {
-                val result = profiles.switchProfile(profile, profiles.pinPrompt ?: { _, _ -> null }) {
+                // Only a choice made in the picker, its PIN typed over it, closes it: not one from before the return.
+                var inPicker = this.picking
+                val prompt: ProfilePinPrompt = { target, incorrect ->
+                    // In the picker a wrong PIN ends the link; the viewer goes on there.
+                    if (incorrect && inPicker) null else profiles.pinPrompt?.invoke(target, incorrect)?.also { inPicker = this.picking }
+                }
+                val result = profiles.switchProfile(profile, prompt) {
                     if (profile.id != activeProfileId) beforeSwitch()
                 }
-                if (result == ProfileSwitchResult.SWITCHED) picked()
+                if (result == ProfileSwitchResult.SWITCHED && inPicker) picked()
                 return result
             }
 
