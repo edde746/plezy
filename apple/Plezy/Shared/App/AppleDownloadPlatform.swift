@@ -73,7 +73,9 @@ final class AppleDownloadPlatform: DownloadPlatform {
     var documents: (any DocumentStore)? { nil }
 
     /// The background session runs the transfers whether the app runs or not: nothing to start.
-    func onActive(active: Bool, wifiOnly: Bool) {}
+    func onActive(active: Bool, wifiOnly: Bool) {
+        if !active { MainActor.assumeIsolated { BackgroundTransport.idle() } }
+    }
 
     func notify(notification: TaskNotification) {
         let id = notification.task.taskId

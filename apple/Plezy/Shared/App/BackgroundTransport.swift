@@ -3,6 +3,9 @@ import Foundation
 import os
 import OSLog
 import PlezyKit
+#if os(iOS)
+import UIKit
+#endif
 
 private let log = Logger(subsystem: "com.edde746.plezy", category: "downloads")
 
@@ -29,6 +32,9 @@ private let log = Logger(subsystem: "com.edde746.plezy", category: "downloads")
 /// Transfers outlive the process: each one's record (the request without its URL and headers, which carry credentials)
 /// is kept in the user defaults, so a task that ends while no listener is attached (a background relaunch, the app
 /// starting) has its body adopted and its result kept for `reattach`.
+///
+/// On iPhone and iPad the app stays awake from a task's end until the next one has started (`handover`): the system wakes
+/// it when a task ends and would suspend it again before the queue moved on.
 ///
 /// One per process (`shared`), made at launch before the system delivers any event. Its state is confined to `queue`,
 /// the sessions' delegate queue.
@@ -78,7 +84,7 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
 
     /// The system woke or relaunched the app for the events of the session `identifier` (iOS: the app delegate's
     /// `application(_:handleEventsForBackgroundURLSession:completionHandler:)`): `completion` runs once they are delivered
-    /// (`urlSessionDidFinishEvents`), letting the system suspend the app again.
+    /// (`urlSessionDidFinishEvents`) and the next task has started, letting the system suspend the app again.
     @MainActor
     static func handleEvents(of identifier: String, completion: @escaping () -> Void) {
         guard identifier == anyNetwork || identifier == unmetered else { return completion() }
@@ -88,11 +94,25 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
         _ = shared
     }
 
+    /// The downloader has no task left to start.
+    @MainActor
+    static func idle() {
+        #if os(iOS)
+        handover.idle()
+        #endif
+    }
+
     // MARK: DownloadTransport
 
     func start(request: TransferRequest, listener: any TransferListener) {
         let call = UncheckedBox((request, listener))
-        queue.async { self.begin(call.value.0, call.value.1) }
+        queue.async {
+            self.begin(call.value.0, call.value.1)
+            #if os(iOS)
+            let id = call.value.0.id
+            DispatchQueue.main.async { handover.started(id: id) }
+            #endif
+        }
     }
 
     func stop(id: String) {
@@ -198,6 +218,10 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
         guard transfers[id] === transfer, transfer.record.outcome == nil else { return }
         transfer.task = nil
         updateChunks(transfer, outcome)
+        #if os(iOS)
+        // Before its report, whose answer may be the next task.
+        if case .stopped = outcome {} else { DispatchQueue.main.async { handover.ended(id: id) } }
+        #endif
         guard let listener = transfer.listener else {
             transfer.record.outcome = outcome
             return saveRecords()
@@ -557,13 +581,48 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
         guard let identifier = session.configuration.identifier else { return }
-        Task { @MainActor in
+        // After the ends of the tasks delivered before it (`finish`).
+        DispatchQueue.main.async {
             guard let completion = BackgroundEvents.handlers.removeValue(forKey: identifier) else { return }
-            log.notice("background events of \(identifier, privacy: .public): delivered; the system may suspend the app")
-            completion()
+            let done = {
+                log.notice("background events of \(identifier, privacy: .public): delivered; the system may suspend the app")
+                completion()
+            }
+            #if os(iOS)
+            handover.eventsDelivered(completion: done)
+            #else
+            done()
+            #endif
         }
     }
 }
+
+#if os(iOS)
+@MainActor
+private let handover = BackgroundHandover(time: BackgroundTask())
+
+/// The system's background task as the handover's time. Main thread only.
+private final class BackgroundTask: BackgroundTime {
+    private var task = UIBackgroundTaskIdentifier.invalid
+
+    var inBackground: Bool { MainActor.assumeIsolated { UIApplication.shared.applicationState == .background } }
+
+    func begin(expired: @escaping () -> Void) {
+        let expired = UncheckedBox(expired)
+        task = MainActor.assumeIsolated {
+            UIApplication.shared.beginBackgroundTask(withName: "next download") { expired.value() }
+        }
+        if task == .invalid { expired.value() }
+    }
+
+    func end() {
+        guard task != .invalid else { return }
+        let ending = task
+        task = .invalid
+        MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(ending) }
+    }
+}
+#endif
 
 /// The completion handlers of background-session events the system is waiting on, by session.
 @MainActor
