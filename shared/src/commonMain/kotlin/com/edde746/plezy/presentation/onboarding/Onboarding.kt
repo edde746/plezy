@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.onboarding
 import com.edde746.plezy.app.BrowserMode
 import com.edde746.plezy.presentation.navigation.PlezyNavigator
 import com.edde746.plezy.presentation.navigation.Route
+import com.edde746.plezy.presentation.navigation.cover
 import com.edde746.plezy.profiles.BootRoute
 import kotlinx.coroutines.CompletableDeferred
 
@@ -65,7 +66,7 @@ class Onboarding(
         }
     }
 
-    override fun open(route: Route) = navigator.navigate(route)
+    override fun open(route: Route) = navigator.navigateOverPicker(route)
 
     /** Settings' Add connection: for the profile active now, so Borrow is offered and a Plex account attaches to it. */
     fun addConnection() = navigator.navigate(Route.AddConnection(activeProfileId()))
@@ -88,8 +89,10 @@ class Onboarding(
             stack.first() == Route.SignIn ->
                 if (pickProfile) navigator.replaceStack(listOf(Route.ProfilePicker(required = true))) else enterApp(Route.SignIn)
             else -> {
-                val start = stack.indexOfFirst { it.isAddFlow }.takeIf { it > 0 } ?: stack.indexOf(from).coerceAtLeast(1)
-                navigator.replaceStack(stack.take(start))
+                // The flow closes where it is: over the picker covering the app, or under it.
+                val cover = stack.cover
+                val flow = if (from in cover) cover else stack.dropLast(cover.size)
+                navigator.pop(flow.drop(1).firstOrNull { it.isAddFlow } ?: from)
             }
         }
     }
@@ -132,10 +135,13 @@ class Onboarding(
     suspend fun pickProfileOnReturn(): Boolean = pick(Route.ProfilePicker(required = true, covers = true))
 
     private suspend fun pick(picker: Route.ProfilePicker): Boolean {
-        pendingPick?.complete(false)
+        pendingPick?.let {
+            it.complete(false)
+            navigator.pop(Route.ProfilePicker(required = true))
+        }
         val pick = CompletableDeferred<Boolean>()
         pendingPick = pick
-        navigator.navigate(picker)
+        if (picker.covers) navigator.navigate(picker) else navigator.navigateOverPicker(picker)
         return pick.await()
     }
 
@@ -144,7 +150,7 @@ class Onboarding(
         val route = Route.BorrowConnection(profileId)
         val result = CompletableDeferred<Boolean>()
         pendingBorrow = route to result
-        navigator.navigate(route)
+        navigator.navigateOverPicker(route)
         return result.await()
     }
 

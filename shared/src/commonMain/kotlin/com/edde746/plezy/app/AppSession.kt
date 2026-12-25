@@ -2042,7 +2042,7 @@ class AppSession(
                 val prompt = shouldPromptProfileOnResume(
                     resumedFromBackground = resume.prompt,
                     offline = offline,
-                    pickerShown = navigator.backStack.value.any { it is Route.ProfilePicker },
+                    pickerShown = navigator.gated || navigator.pickerCovers,
                     desktop = platform.formFactor == FormFactor.DESKTOP,
                     castReceiving = castReceiver.state.value.castingFrom != null,
                 )
