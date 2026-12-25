@@ -182,7 +182,7 @@ internal fun detailIntents(
     menu: MediaMenu,
     navigator: PlezyNavigator,
 ): DetailIntents {
-    val place = { MenuPlace(seriesId = store.seriesId()) }
+    val place = store::menuPlace
     return DetailIntents(
         store = store,
         watchlist = watchlist,

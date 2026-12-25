@@ -48,7 +48,7 @@ extension MenuPlace {
     /// An item menu away from its item's album and artist screens (Now Playing, the mini-player, a playlist): it keeps
     /// Go to album and Go to artist.
     static var anywhere: MenuPlace {
-        MenuPlace(continueWatching: false, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil)
+        MenuPlace(continueWatching: false, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil, offline: false)
     }
 }
 

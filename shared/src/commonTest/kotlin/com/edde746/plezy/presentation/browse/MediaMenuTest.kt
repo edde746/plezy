@@ -1223,6 +1223,18 @@ class MediaMenuTest {
     }
 
     @Test
+    fun playFromBeginningOnADownloadsDetailPlaysTheFileWithItsServerDown() = runTest {
+        online -= plex().serverId
+        val menu = menu()
+        menu.opened(episode.copy(viewOffsetMs = 600_000, durationMs = 2_700_000), MenuPlace(seriesId = "show-1", offline = true))
+
+        menu.select(PLAY_FROM_BEGINNING)
+        advanceUntilIdle()
+
+        assertTrue(plays.single().offline)
+    }
+
+    @Test
     fun playVersionPlaysThePickedVersionStrictly() = runTest {
         val server = plex()
         server.capabilities = server.capabilities.copy(videoTranscoding = false)
@@ -1775,6 +1787,16 @@ class MediaMenuTest {
         advanceUntilIdle()
         assertEquals(MenuMessage(T.messages.markedAsWatchedOffline), menu.message.value)
         assertTrue(server.calls.none { it.startsWith("markWatched") }, "${server.calls}")
+    }
+
+    @Test
+    fun aDownloadsDetailQueuesTheMarkWhileItsServerIsDownAndAnotherAnswers() = runTest {
+        jellyfin(permission = { true })
+        val menu = menu()
+        menu.opened(episode, MenuPlace(seriesId = "show-1", offline = true))
+        menu.select(WATCH)
+        advanceUntilIdle()
+        assertEquals(MenuMessage(T.messages.markedAsWatchedOffline), menu.message.value)
     }
 
     // Collections and playlists.

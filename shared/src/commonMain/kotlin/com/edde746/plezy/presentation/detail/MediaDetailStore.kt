@@ -41,6 +41,7 @@ import com.edde746.plezy.plex.shouldShowPlexEpisodesDirectly
 import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.HubUi
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.MenuPlace
 import com.edde746.plezy.presentation.browse.RemovedItems
 import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.browse.hubKey
@@ -1218,6 +1219,7 @@ class MediaDetailStore(
     /** The View all of the related hub [hubId] (a [HubUi.id]); null when there is no such hub. */
     fun relatedHubRoute(hubId: String): Route.HubDetail? = relatedHub(hubId)?.let { Route.HubDetail(hubId, it.title) }
 
+        if (offline && client == null) return null
     /** The related hub [hubId] (a [HubUi.id]) without the removed items, for its View all's store. */
     fun relatedHub(hubId: String): MediaHub? =
         relatedHubs.firstOrNull { hubKey(it.serverId, it.id) == hubId }?.let { it.copy(items = removed.shown(it.items)) }
@@ -1242,6 +1244,9 @@ class MediaDetailStore(
     fun episodeItem(episodeId: String): MediaItem? = allEpisodes().firstOrNull { it.id == episodeId }?.let(deps.watchState::apply)
 
     /** The season [seasonId] (a tab's) as it shows now, for its menu; null offline. */
+    /** Where this detail's menus open: on its show's own screen, so they offer no Go to series to it. */
+    fun menuPlace(): MenuPlace = MenuPlace(seriesId = seriesId(), offline = offline)
+
     fun seasonItem(seasonId: String): MediaItem? = seasons.firstOrNull { it.id == seasonId }?.takeIf { !offline }?.let(deps.watchState::apply)
 
     /** The extra whose card is [cardId] as it shows now, for its menu; null offline. */
