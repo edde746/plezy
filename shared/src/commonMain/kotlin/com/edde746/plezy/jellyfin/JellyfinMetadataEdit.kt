@@ -110,7 +110,8 @@ internal class JellyfinMetadataEdit(
             listOf("newIndex" to "0"),
         ).throwIfError()
         invalidate(itemId)
-        return backdropTags(itemId).firstOrNull() != before.first()
+        val first = backdropTags(itemId).firstOrNull()
+        return first != null && first != before.first()
     }
 
     private suspend fun backdropTags(itemId: String): List<String> = fetchEditableMetadataItem(itemId)?.strings("BackdropImageTags").orEmpty()

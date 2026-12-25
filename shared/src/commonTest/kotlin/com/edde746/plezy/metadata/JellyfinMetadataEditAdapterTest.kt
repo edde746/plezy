@@ -338,4 +338,30 @@ class JellyfinMetadataEditAdapterTest {
         val field = adapter.schema(draft).last().fields.first { it.id == "artwork:Backdrop" }
         assertFalse(adapter.applyArtworkFromUrl(draft, field, "https://img/a.jpg"))
     }
+
+    @Test
+    fun `a backdrop not found again after its move is reported as failed`() = runTest {
+        for (gone in listOf(false, true)) {
+            val backdrops = mutableListOf("one")
+            val server = backdropServer(backdrops)
+            var moved = false
+            val adapter = JellyfinMetadataEditAdapter(
+                mbClient(
+                    JellyfinTestServer { req ->
+                        if (moved && gone && req.method == "GET") return@JellyfinTestServer FakeResponse(404, "")
+                        server.handler(req).also {
+                            if (req.path.endsWith("/Index")) {
+                                moved = true
+                                backdrops.clear()
+                            }
+                        }
+                    },
+                    data,
+                ),
+            )
+            val draft = adapter.load(mbItem())
+            val field = adapter.schema(draft).last().fields.first { it.id == "artwork:Backdrop" }
+            assertFalse(adapter.applyArtworkFromUrl(draft, field, "https://img/a.jpg"), "item gone: $gone")
+        }
+    }
 }
