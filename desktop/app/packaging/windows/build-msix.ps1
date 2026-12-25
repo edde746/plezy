@@ -120,7 +120,7 @@ function New-AppxManifest {
   <Applications>
     <Application Id="Plezy" Executable="Plezy.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="Plezy"
-                          Description="A modern client for Plex and Jellyfin"
+                          Description="A modern client for Plex, Jellyfin and Emby"
                           BackgroundColor="transparent"
                           Square150x150Logo="assets\Square150x150Logo.png"
                           Square44x44Logo="assets\Square44x44Logo.png">

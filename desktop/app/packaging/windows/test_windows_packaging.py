@@ -352,7 +352,7 @@ class MsixTest(unittest.TestCase):
         self.assertEqual(application.get("EntryPoint"), "Windows.FullTrustApplication")
         visual = self.find("f:Applications/f:Application/uap:VisualElements")
         self.assertEqual(visual.get("DisplayName"), "Plezy")
-        self.assertEqual(visual.get("Description"), "A modern client for Plex and Jellyfin")
+        self.assertEqual(visual.get("Description"), "A modern client for Plex, Jellyfin and Emby")
         self.assertEqual(visual.get("BackgroundColor"), "transparent")
         protocol = self.find("f:Applications/f:Application/f:Extensions/uap3:Extension/uap3:Protocol")
         self.assertEqual((protocol.get("Name"), protocol.get("Parameters")), ("plezy", '"%1"'))
