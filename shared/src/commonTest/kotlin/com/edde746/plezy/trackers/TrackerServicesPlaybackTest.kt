@@ -88,11 +88,26 @@ class TrackerServicesPlaybackTest {
         val answer = answering()
         val trakt = ScriptedService(this) { answer(it) }
         val f = connected(TrackerService.TRAKT, trakt, thresholdPercent = 90)
-        f.observer.start(episode, f.backend, at(0, 100))
+        f.observer.start(episode, f.backend, at(10, 100))
         f.observer.onPosition(at(40, 100))
         f.drain()
         assertEquals(listOf("/scrobble/start", "/scrobble/pause", "/scrobble/start"), trakt.paths())
-        assertEquals(listOf("0.0", "40.0", "40.0"), trakt.requests.map { it.field("progress") })
+        assertEquals(listOf("10.0", "40.0", "40.0"), trakt.requests.map { it.field("progress") })
+    }
+
+    @Test
+    fun traktHearsAPlaybackFromTheStartOnceItPassesTheFirstPercent() = runTest {
+        val answer = answering()
+        val trakt = ScriptedService(this) { answer(it) }
+        val f = connected(TrackerService.TRAKT, trakt, thresholdPercent = 90)
+        f.observer.start(episode, f.backend, at(0, 1000))
+        f.drain()
+        assertEquals(emptyList(), trakt.paths(), "Trakt ignores a stop below 1 %")
+        f.observer.onPosition(at(5, 1000))
+        f.observer.onPosition(at(10, 1000))
+        f.drain()
+        assertEquals(listOf("/scrobble/start"), trakt.paths())
+        assertEquals("1.0", trakt.requests.single().field("progress"))
     }
 
     @Test

@@ -257,6 +257,7 @@ class TrackerCoordinator internal constructor(
             }
             is Event.PlayingChanged -> current(event.source)?.let { p ->
                 p.move(event.at)
+                p.playing = event.playing
                 report(p, if (event.playing) ScrobbleState.START else ScrobbleState.PAUSE)
             }
             is Event.Position -> current(event.source)?.let { p -> moved(p, event.at) }
@@ -308,6 +309,7 @@ class TrackerCoordinator internal constructor(
         }
         val p = Playback(tracked, backend.watchedRule(item.id), targets)
         p.move(at)
+        p.playing = playing
         playback = p
         if (playing) report(p, ScrobbleState.START)
     }
@@ -317,6 +319,8 @@ class TrackerCoordinator internal constructor(
         p.move(at)
         // A seek is a checkpoint, not a transition; services without one opt out through their policy.
         if (jumped) report(p, ScrobbleState.SEEK)
+        // A service that ignores the first percent ([ScrobblePolicy.startPercent]) hears the start once playback passes it.
+        if (p.playing && p.targets.any { !it.sessionStarted }) report(p, ScrobbleState.START, unstartedOnly = true)
         if (!p.crossed && p.reachedThreshold) {
             p.crossed = true
             dispatch(thresholdTrackers(p), p.item, watched = true)
@@ -358,8 +362,8 @@ class TrackerCoordinator internal constructor(
     private fun thresholdTrackers(p: Playback): List<BoundTracker> =
         bound.filter { b -> p.targets.none { it.sessionStarted && it.tracker === b.tracker } }
 
-    /** Queues [state] for the playback's targets that take it now. */
-    private suspend fun report(p: Playback, state: ScrobbleState) {
+    /** Queues [state] for the playback's targets that take it now; with [unstartedOnly], those whose start hasn't gone. */
+    private suspend fun report(p: Playback, state: ScrobbleState, unstartedOnly: Boolean = false) {
         val now = timeSource.markNow()
         val percent = p.percent
         for (target in p.targets) {
@@ -371,7 +375,8 @@ class TrackerCoordinator internal constructor(
             }
             // Still enabled for this library: the user can turn the tracker off mid-playback.
             if (!canReport(current, p.item.libraryGlobalKey)) continue
-            if (!target.accepts(state, now)) continue
+            if (unstartedOnly && target.sessionStarted) continue
+            if (!target.accepts(state, now, percent)) continue
             target.record(state, now)
             channel(target.service).submit(state, target.tracker.writeSpacing) {
                 if (current(target.tracker) == null) {
@@ -771,6 +776,7 @@ class TrackerCoordinator internal constructor(
             private set
         private var durationMillis = 0L
         var crossed = false
+        var playing = false
 
         fun move(at: TrackedPosition) {
             positionMillis = at.positionMillis
@@ -804,7 +810,8 @@ class TrackerCoordinator internal constructor(
         /** The service accepted the playback's stop, and so applied its own completion rule. */
         var stopConfirmed = false
 
-        fun accepts(state: ScrobbleState, now: ComparableTimeMark): Boolean {
+        /** Whether [state] goes out at [now], the playback at [percent]. */
+        fun accepts(state: ScrobbleState, now: ComparableTimeMark, percent: Double): Boolean {
             val policy = tracker.scrobblePolicy
             if (state == ScrobbleState.SEEK) {
                 // A checkpoint means something only while the service thinks playback runs, and only so often.
@@ -815,6 +822,8 @@ class TrackerCoordinator internal constructor(
             }
             // A pause or stop with no session behind it (a rolled-back start) would only invent one.
             if (state != ScrobbleState.START && !sessionStarted) return false
+            // The service ignores a stop there, so a start would leave the title playing for its runtime.
+            if (!sessionStarted && percent < policy.startPercent) return false
             if (lastState != state) return true
             val last = lastSentAt ?: return true
             val elapsed = now - last

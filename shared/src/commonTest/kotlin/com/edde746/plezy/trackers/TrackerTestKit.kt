@@ -137,7 +137,7 @@ internal open class FakeTracker(
 /** Trakt, Simkl or MDBList: live reports and per-item history. */
 internal class FakeRealtimeTracker(service: TrackerService, scope: TestScope, log: MutableList<Call>, credentials: TrackerCredentials) :
     FakeTracker(service, scope, log, credentials), RealtimeScrobble, EpisodeHistory {
-    override val scrobblePolicy: ScrobblePolicy = when (service) {
+    override var scrobblePolicy: ScrobblePolicy = when (service) {
         TrackerService.SIMKL -> ScrobblePolicy(resendThrottle = 20.seconds, seekThrottle = null)
         else -> ScrobblePolicy(resendThrottle = 30.seconds, seekThrottle = 5.seconds)
     }

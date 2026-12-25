@@ -189,6 +189,33 @@ class TrackerPlaybackTest {
     }
 
     @Test
+    fun aServiceThatIgnoresTheFirstPercentHearsTheStartOncePlaybackPassesIt() = runTest {
+        val f = fixture(TRAKT)
+        val trakt = f.tracker(TRAKT) as FakeRealtimeTracker
+        trakt.scrobblePolicy = trakt.scrobblePolicy.copy(startPercent = 1.0)
+        f.startAtZero()
+        assertEquals(emptyList(), f.calls(TRAKT))
+        // A seek past it while playing starts the session.
+        f.observer.onPosition(pct(40))
+        f.moveTo(60, from = 40)
+        f.stop(60)
+        assertEquals(listOf("scrobble START 40", "scrobble STOP 60"), f.calls(TRAKT))
+    }
+
+    @Test
+    fun aPreviewLeftBeforeTheStartPercentReportsNothing() = runTest {
+        val f = fixture(TRAKT)
+        val trakt = f.tracker(TRAKT) as FakeRealtimeTracker
+        trakt.scrobblePolicy = trakt.scrobblePolicy.copy(startPercent = 1.0)
+        f.observer.start(episode, f.backend, at(0, 1000))
+        f.observer.onPosition(at(5, 1000))
+        f.observer.onPlayingChanged(false, at(5, 1000))
+        f.observer.onVideoStopped(at(5, 1000))
+        f.drain()
+        assertEquals(emptyList(), f.calls(TRAKT))
+    }
+
+    @Test
     fun theThresholdIsTheServersNotTheTrackersDefault() = runTest {
         val f = fixture(MYANIMELIST)
         f.resolver.animeTt[show] = 101
