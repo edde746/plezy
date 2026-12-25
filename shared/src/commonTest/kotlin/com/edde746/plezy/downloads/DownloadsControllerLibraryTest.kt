@@ -439,12 +439,12 @@ class DownloadsControllerLibraryTest {
         h.permission.gate = held
         val queueing = async { h.controller.queueDownload(item("queueing", MediaKind.MOVIE), FakeMediaBackend("srv")) }
         val deleting = async { h.controller.deleteDownload("srv:deleting") }
-        until { h.controller.isQueueing("srv:queueing") && h.controller.getDeletionProgress("srv:deleting") != null }
+        until { h.controller.isQueueing("srv:queueing") && "srv:deleting" in h.controller.deletionProgress.value }
 
         h.controller.loadPersistedDownloads()
 
         assertFalse(h.controller.isQueueing("srv:queueing"))
-        assertNull(h.controller.getDeletionProgress("srv:deleting"))
+        assertNull(h.controller.deletionProgress.value["srv:deleting"])
         queueing.cancel()
         deleting.cancel()
     }

@@ -24,7 +24,9 @@ import com.edde746.plezy.servers.offlineWatchSync
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -494,7 +496,7 @@ class DownloadsControllerTest {
         withContext(h.dms.main) {}
 
         assertTrue(progress.events.isNotEmpty(), "the deletion reported progress")
-        assertNull(h.controller.getDeletionProgress("srv:m"))
+        assertNull(h.controller.deletionProgress.value["srv:m"])
         assertNotNull(h.dms.library.getDownloadedMedia("srv:m"), "the download stays for a retry")
     }
 
@@ -801,6 +803,21 @@ class DownloadsControllerTest {
         h.idle()
 
         assertEquals(listOf(setOf("dune-1", "dune-2", "other")), client.lookups)
+    }
+
+    @Test
+    fun deletingAShowCountsItsEpisodes() = runTest {
+        val h = harness()
+        val episodes = (1..3).map { testMediaItem("e$it", MediaKind.EPISODE, "srv", grandparentId = "show", grandparentTitle = "Show", parentId = "season") }
+        h.seed(downloads = episodes.associate { it.globalKey to progress(it.globalKey, COMPLETED) }, metadata = episodes.associateBy { it.globalKey })
+        val shown = mutableListOf<DeletionProgress>()
+        val watch = launch(Dispatchers.Unconfined) { h.controller.deletionProgress.collect { all -> all["srv:show"]?.let { shown += it } } }
+
+        h.controller.deleteDownload("srv:show")
+        watch.cancel()
+
+        assertEquals(listOf(0 to 3, 1 to 3, 2 to 3), shown.map { it.currentItem to it.totalItems })
+        assertTrue(h.controller.deletionProgress.value.isEmpty())
     }
 
     @Test

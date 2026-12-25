@@ -149,7 +149,10 @@ class DownloadsController internal constructor(
     private val queueing = mutableMapOf<String, QueueOwnership>()
     private val ownedDownloadKeys = mutableSetOf<String>()
     private val downloadLibraries = mutableMapOf<String, LibraryStamp>()
-    private val deletionProgress = mutableMapOf<String, DeletionProgress>()
+    private val _deletionProgress = MutableStateFlow<Map<String, DeletionProgress>>(emptyMap())
+
+    /** The deletions running now, by the global key each was asked for (a download's, or its show's, season's, album's or artist's). */
+    val deletionProgress: StateFlow<Map<String, DeletionProgress>> = _deletionProgress.asStateFlow()
     private val retryingKeys = mutableSetOf<String>()
     private val syncRulesMap = mutableMapOf<String, SyncRule>()
     /** Rule targets fetched and pinned since the profile loaded: each is fetched once, so its title stays offline. */
@@ -368,7 +371,7 @@ class DownloadsController internal constructor(
             artworkPaths.clear()
             metadataMap.clear()
             queueing.clear()
-            deletionProgress.clear()
+            _deletionProgress.value = emptyMap()
             ownedDownloadKeys.clear()
             downloadLibraries.clear()
             loadDownloadOwners()
@@ -603,11 +606,8 @@ class DownloadsController internal constructor(
     }
 
     private fun onDeletionProgressUpdate(progress: DeletionProgress) {
-        if (progress.isComplete) deletionProgress -= progress.globalKey else deletionProgress[progress.globalKey] = progress
-        if (batchDeletionDepth == 0 && owns(progress.globalKey)) notifyChanged()
+        _deletionProgress.update { if (progress.isComplete) it - progress.globalKey else it + (progress.globalKey to progress) }
     }
-
-    fun getDeletionProgress(globalKey: String): DeletionProgress? = deletionProgress[globalKey]
 
     /** The progress [getProgress] reports for [globalKey], now and on every change. */
     fun progressFlow(globalKey: String): Flow<DownloadProgress?> = _changes.map { getProgress(globalKey) }.distinctUntilChanged()
@@ -1482,7 +1482,7 @@ class DownloadsController internal constructor(
             if (notify && meta != null) deletionNotifier.notifyDeletedItem(meta, isDownloadOnly = true)
             if (notify) notifyChanged()
         } catch (e: Throwable) {
-            deletionProgress -= globalKey
+            _deletionProgress.update { it - globalKey }
             if (notify) notifyChanged()
             throw e
         }
@@ -1502,14 +1502,16 @@ class DownloadsController internal constructor(
         if (container == null && keys.isEmpty()) return
         batchDeletionDepth++
         try {
-            for (key in keys) {
+            for ((done, key) in keys.withIndex()) {
                 if (generation != profileGeneration) return
+                onDeletionProgressUpdate(DeletionProgress(globalKey, container?.displayTitle ?: T.common.unknown, done, keys.size))
                 val meta = metadataMap[key]
                 deleteDownload(key, notify = false, generation = generation)
                 if (meta != null) deletionNotifier.notifyDeletedItem(meta, isDownloadOnly = true)
             }
         } finally {
             batchDeletionDepth--
+            _deletionProgress.update { it - globalKey }
         }
         if (container != null) deletionNotifier.notifyDeletedItem(container, isDownloadOnly = true)
         notifyChanged()
