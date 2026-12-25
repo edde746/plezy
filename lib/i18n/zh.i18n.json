@@ -1198,6 +1198,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "概述",
     "cast": "演员表",
+    "additionalParts": "附加部分",
     "extras": "预告片与花絮",
     "studio": "制作公司",
     "rating": "年龄分级",

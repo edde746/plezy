@@ -1202,6 +1202,7 @@
     "playEpisode": "T${season}E${episode}",
     "overview": "Resumen",
     "cast": "Reparto",
+    "additionalParts": "",
     "extras": "Tráilers y extras",
     "studio": "Estudio",
     "rating": "Valoración",

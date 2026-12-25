@@ -272,6 +272,20 @@ sealed class MediaItem with _$MediaItem {
     /// Emby list rows are complete only when `AlternateMediaSources` is
     /// requested beside `MediaSources` (#2474); the client adds it.
     @JsonKey(fromJson: _mediaItemVersionsFromJson) List<MediaVersion>? mediaVersions,
+
+    /// Total number of physical files Jellyfin grouped into this item.
+    ///
+    /// `BaseItemDto.PartCount` is a default DTO property, not an `ItemFields`
+    /// member, so the detail request does not need to name it. Values above
+    /// one mean `/Videos/{id}/AdditionalParts` has hidden sibling items to
+    /// load.
+    @JsonKey(fromJson: flexibleInt) int? partCount,
+
+    /// Hidden sibling files that Jellyfin grouped under this item (for
+    /// example CD1/CD2). The API exposes these through its dedicated
+    /// `/Videos/{id}/AdditionalParts` endpoint rather than on `BaseItemDto`,
+    /// so the client enriches the DTO with this list before mapping/caching.
+    @JsonKey(fromJson: _mediaItemsFromJson, toJson: _mediaItemsToJson) List<MediaItem>? additionalParts,
     String? libraryId,
     String? libraryTitle,
 
@@ -290,6 +304,23 @@ sealed class MediaItem with _$MediaItem {
     PlexMediaItem() => MediaBackend.plex,
     JellyfinMediaItem(:final dialect) => dialect.backend,
   };
+
+  /// Jellyfin's physical-file total for this item; null on Plex.
+  int? get partCount => switch (this) {
+    PlexMediaItem() => null,
+    JellyfinMediaItem(:final partCount) => partCount,
+  };
+
+  /// Additional hidden parts grouped under this item. Null when the server
+  /// has not provided the list; Plex has no equivalent concept.
+  List<MediaItem>? get additionalParts => switch (this) {
+    PlexMediaItem() => null,
+    JellyfinMediaItem(:final additionalParts) => additionalParts,
+  };
+
+  /// [additionalParts] normalized to a never-null list for call sites that
+  /// only care about whether any parts are present.
+  List<MediaItem> get resolvedAdditionalParts => additionalParts ?? const <MediaItem>[];
 
   /// Restore a [MediaItem] from a [toJson] payload. Missing/unknown backend
   /// values use [MediaBackend.fromString] so old offline cache rows remain
@@ -687,6 +718,17 @@ List<MediaVersion>? _mediaItemVersionsFromJson(Object? raw) {
         ]
       : null;
 }
+
+List<MediaItem>? _mediaItemsFromJson(Object? raw) {
+  return raw is List
+      ? [
+          for (final item in raw)
+            if (item is Map) MediaItem.fromJson(Map<String, dynamic>.from(item)),
+        ]
+      : null;
+}
+
+List<Map<String, dynamic>>? _mediaItemsToJson(List<MediaItem>? items) => items?.map((item) => item.toJson()).toList();
 
 List<MediaRatingSource>? _mediaItemRatingsFromJson(Object? raw) {
   return raw is List

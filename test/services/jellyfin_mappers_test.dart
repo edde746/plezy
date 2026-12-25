@@ -97,6 +97,47 @@ void main() {
       expect(item.serverName, 'Home');
     });
 
+    test('maps PartCount and the endpoint-enriched AdditionalParts list', () {
+      const absolutizer = JellyfinImageAbsolutizer(baseUrl: 'https://jellyfin.example', accessToken: 'secret');
+      final item = JellyfinMappers.mediaItem(
+        {
+          'Id': 'movie-cd1',
+          'Name': 'Movie CD1',
+          'Type': 'Movie',
+          'PartCount': '3',
+          'AdditionalParts': [
+            {
+              'Id': 'movie-cd2',
+              'Name': 'Movie CD2',
+              'Type': 'Video',
+              'PartCount': 1,
+              'ImageTags': {'Primary': 'cd2-poster'},
+            },
+            {'Name': 'Missing id is skipped'},
+          ],
+        },
+        serverId: ServerId(_serverId),
+        serverName: 'Home',
+        absolutizer: absolutizer,
+      )!;
+
+      expect(item.partCount, 3);
+      expect(item.resolvedAdditionalParts, hasLength(1));
+      expect(item.resolvedAdditionalParts.single.id, 'movie-cd2');
+      expect(item.resolvedAdditionalParts.single.title, 'Movie CD2');
+      expect(item.resolvedAdditionalParts.single.kind, MediaKind.clip);
+      expect(item.resolvedAdditionalParts.single.partCount, 1);
+      expect(item.resolvedAdditionalParts.single.serverId, _serverId);
+      expect(
+        item.resolvedAdditionalParts.single.thumbPath,
+        'https://jellyfin.example/Items/movie-cd2/Images/Primary?tag=cd2-poster&api_key=secret',
+      );
+      // The nested list survives the model's JSON round-trip (offline metadata).
+      final roundTripped = MediaItem.fromJson(item.toJson());
+      expect(roundTripped.resolvedAdditionalParts.single.id, 'movie-cd2');
+      expect(roundTripped.partCount, 3);
+    });
+
     test('Emby dialect stamps backend and preserves opaque item and media source ids', () {
       final item = JellyfinMappers.mediaItem(
         {

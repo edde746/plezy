@@ -287,6 +287,14 @@ class JellyfinMappers {
       moods: null,
       roles: _actors(item['People']),
       mediaVersions: _mediaVersions(item['MediaSources']),
+      partCount: flexibleInt(item['PartCount']),
+      additionalParts: _additionalParts(
+        item['AdditionalParts'],
+        serverId: serverId,
+        serverName: serverName,
+        absolutizer: absolutizer,
+        dialect: dialect,
+      ),
       // Neither dialect sends a library field on an item DTO: `ParentId` is a
       // season or physical folder and `SeriesStudio` is a studio, never the
       // owning CollectionFolder. Library identity comes only from explicit
@@ -301,6 +309,33 @@ class JellyfinMappers {
       raw: item,
     );
     return absolutizer == null ? mapped : absolutizer.applyTo(mapped);
+  }
+
+  /// Maps the hidden sibling DTOs the client attached from
+  /// `/Videos/{id}/AdditionalParts`.
+  ///
+  /// Jellyfin does not put these on `BaseItemDto`; [JellyfinClient.fetchItem]
+  /// enriches the detail payload with the endpoint's `Items` array under this
+  /// private key so the mapped item and its cached raw DTO stay self-contained.
+  static List<MediaItem>? _additionalParts(
+    Object? raw, {
+    required ServerId serverId,
+    required String? serverName,
+    required JellyfinImageAbsolutizer? absolutizer,
+    required MediaBrowserDialect dialect,
+  }) {
+    if (raw is! List) return null;
+    return [
+      for (final part in raw)
+        if (part is Map)
+          ?mediaItem(
+            Map<String, dynamic>.from(part),
+            serverId: serverId,
+            serverName: serverName,
+            absolutizer: absolutizer,
+            dialect: dialect,
+          ),
+    ];
   }
 
   /// Map a MediaBrowser "view" (returned by `/Users/{userId}/Views`) into a

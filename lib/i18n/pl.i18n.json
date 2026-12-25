@@ -1210,6 +1210,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "Opis",
     "cast": "Obsada",
+    "additionalParts": "",
     "extras": "Zwiastuny i dodatki",
     "studio": "Studio",
     "rating": "Ocena",

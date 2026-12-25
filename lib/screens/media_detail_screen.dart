@@ -141,6 +141,7 @@ const double _tvDetailActionSize = 46;
 const double _tvDetailActionRailGap = 4;
 const String _tvDetailSeasonsErrorHubId = 'detail_seasons_error';
 const String _tvDetailSeasonHubIdPrefix = 'detail_season_';
+const String _tvDetailAdditionalPartsHubId = 'detail_additional_parts';
 const String _tvDetailExtrasHubId = 'detail_extras';
 const String _tvDetailActorsHubId = 'detail_actors';
 const String _tvDetailActorPersonIdRawKey = 'tvDetailActorPersonId';
@@ -380,6 +381,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   RouteObserver<PageRoute<dynamic>>? _routeObserver;
   late final ScrollController _scrollController;
   final ScrollController _extrasScrollController = ScrollController();
+  final ScrollController _additionalPartsScrollController = ScrollController();
   bool _watchStateChanged = false;
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0);
   bool _suppressBackAfterPop = false;
@@ -487,6 +489,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   late final FocusNode _ratingChipFocusNode;
   late final FocusNode _backButtonFocusNode;
   final _extrasSelectLongPress = DpadSelectLongPressController();
+  final _additionalPartsSelectLongPress = DpadSelectLongPressController();
 
   // Context menu key for the three-dots button
   final _contextMenuKey = GlobalKey<MediaContextMenuState>();
@@ -497,6 +500,13 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   late final FocusNode _extrasFocusNode;
   final Map<int, GlobalKey<MediaCardState>> _extraCardKeys = {};
   final _extrasSectionKey = GlobalKey();
+
+  // Locked focus pattern for additional parts
+  int _focusedAdditionalPartIndex = 0;
+  final ValueNotifier<int> _focusedAdditionalPartIndexNotifier = ValueNotifier<int>(0);
+  late final FocusNode _additionalPartsFocusNode;
+  final Map<int, GlobalKey<MediaCardState>> _additionalPartCardKeys = {};
+  final _additionalPartsSectionKey = GlobalKey();
 
   // Locked focus pattern for overview
   late final FocusNode _overviewFocusNode;
@@ -530,6 +540,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     for (final ep in _episodes) {
       keys.add(ep.id);
     }
+    for (final part in _metadata.resolvedAdditionalParts) {
+      keys.add(part.id);
+    }
     return keys;
   }
 
@@ -547,6 +560,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     }
     for (final ep in _episodes) {
       keys.add(toServerBoundGlobalKey(ep.id, serverId: ServerId(ep.serverId ?? serverId)));
+    }
+    for (final part in _metadata.resolvedAdditionalParts) {
+      keys.add(toServerBoundGlobalKey(part.id, serverId: ServerId(part.serverId ?? serverId)));
     }
     return keys;
   }
@@ -885,6 +901,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     _lastEpisodeFocusNode.addListener(_onLastEpisodeFocusChanged);
     _extrasFocusNode = FocusNode(debugLabel: 'extras_row');
     _extrasFocusNode.addListener(_handleExtrasFocusChange);
+    _additionalPartsFocusNode = FocusNode(debugLabel: 'additional_parts_row');
+    _additionalPartsFocusNode.addListener(_handleAdditionalPartsFocusChange);
     _playButtonFocusNode = FocusNode(debugLabel: 'play_button');
     _ratingChipFocusNode = FocusNode(debugLabel: 'rating_chip');
     _backButtonFocusNode = FocusNode(debugLabel: 'media_detail_back');
@@ -1145,6 +1163,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     _extrasFocusNode.removeListener(_handleExtrasFocusChange);
     _extrasFocusNode.dispose();
     _focusedExtraIndexNotifier.dispose();
+    _additionalPartsScrollController.dispose();
+    _additionalPartsFocusNode.removeListener(_handleAdditionalPartsFocusChange);
+    _additionalPartsFocusNode.dispose();
+    _focusedAdditionalPartIndexNotifier.dispose();
     _playButtonFocusNode.dispose();
     _ratingChipFocusNode.dispose();
     _backButtonFocusNode.dispose();
@@ -1152,6 +1174,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     _tvDetailInfoFocusNode.dispose();
     _infoRowsFocusNode.dispose();
     _extrasSelectLongPress.dispose();
+    _additionalPartsSelectLongPress.dispose();
     for (final node in _seasonTabFocusNodes) {
       node.dispose();
     }
@@ -2357,8 +2380,18 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     );
   }
 
-  /// Focus the first visible section above cast: season tabs → overview → play button.
-  /// Shared by cast UP, extras UP, and related hub UP handlers.
+  List<MediaItem> get _additionalParts => _metadata.resolvedAdditionalParts;
+  bool get _hasAdditionalParts => _additionalParts.isNotEmpty;
+
+  void _focusAdditionalParts() {
+    _additionalPartsFocusNode.requestFocus();
+    _scrollSectionIntoView(_additionalPartsSectionKey);
+  }
+
+  /// Focus the first visible section above cast/additional parts: season tabs
+  /// → overview → play button.
+  /// Shared by additional-parts UP, cast UP, extras UP, and related hub UP
+  /// handlers.
   void _focusSectionAboveCast() {
     final metadata = _metadata;
     if (metadata.isShow && !_showEpisodesDirectly && _seasons.isNotEmpty && _seasonTabFocusNodes.isNotEmpty) {
@@ -2373,12 +2406,15 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     }
   }
 
-  /// Focus the first visible section above extras: cast → season tabs → overview → play button.
+  /// Focus the first visible section above extras: cast → additional parts →
+  /// season tabs → overview → play button.
   void _focusSectionAboveExtras() {
     final metadata = _metadata;
     if (metadata.roles != null && metadata.roles!.isNotEmpty) {
       _castStripKey.currentState?.requestFocus();
       _scrollSectionIntoView(_castSectionKey);
+    } else if (_hasAdditionalParts) {
+      _focusAdditionalParts();
     } else {
       _focusSectionAboveCast();
     }
@@ -2532,7 +2568,8 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   void _focusBelowOverview() {
     final metadata = _metadata;
 
-    // DOWN order: season tabs → episodes → cast → extras → related hubs → info rows.
+    // DOWN order: season tabs → episodes → additional parts → cast → extras →
+    // related hubs → info rows.
     if (metadata.isShow && !_showEpisodesDirectly && _seasons.isNotEmpty && _seasonTabFocusNodes.isNotEmpty) {
       _seasonTabFocusNodes[_selectedSeasonIndex].requestFocus();
       _scrollSectionIntoView(_seasonsSectionKey);
@@ -2542,6 +2579,11 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     if (_episodes.isNotEmpty) {
       _firstEpisodeFocusNode.requestFocus();
       _scrollSectionIntoView(_seasonsSectionKey);
+      return;
+    }
+
+    if (_hasAdditionalParts) {
+      _focusAdditionalParts();
       return;
     }
 
@@ -2728,6 +2770,103 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           }),
         ),
       ),
+    );
+  }
+
+  /// Handle key events for the additional-parts row (locked focus pattern).
+  KeyEventResult _handleAdditionalPartsKeyEvent(FocusNode _, KeyEvent event) {
+    final key = event.logicalKey;
+
+    if (key.isBackKey) return KeyEventResult.ignored;
+
+    if (SelectKeyUpSuppressor.consumeIfSuppressed(event)) {
+      if (event is KeyUpEvent && key.isSelectKey) {
+        _additionalPartsSelectLongPress.reset();
+      }
+      return KeyEventResult.handled;
+    }
+
+    final parts = _additionalParts;
+    if (parts.isEmpty) {
+      _additionalPartsSelectLongPress.reset();
+      return KeyEventResult.ignored;
+    }
+
+    final selectResult = _additionalPartsSelectLongPress.handleKeyEvent(
+      event,
+      isOwnerActive: () => mounted,
+      onShortPress: () {
+        if (_focusedAdditionalPartIndex < parts.length) {
+          unawaited(_openAdditionalPart(parts[_focusedAdditionalPartIndex]));
+        }
+      },
+      onLongPress: () {
+        if (_focusedAdditionalPartIndex < _additionalPartCardKeys.length) {
+          _additionalPartCardKeys[_focusedAdditionalPartIndex]?.currentState?.showContextMenu();
+        }
+      },
+    );
+    if (selectResult != KeyEventResult.ignored) return selectResult;
+
+    if (!event.isActionable) return KeyEventResult.ignored;
+
+    if (key.isLeftKey) {
+      if (_focusedAdditionalPartIndex > 0) {
+        _focusedAdditionalPartIndex--;
+        _focusedAdditionalPartIndexNotifier.value = _focusedAdditionalPartIndex;
+        scrollListToIndex(
+          _additionalPartsScrollController,
+          _focusedAdditionalPartIndex,
+          itemExtent: _getResponsiveCardWidth() + 4,
+          leadingPadding: 0,
+        );
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (key.isRightKey) {
+      if (_focusedAdditionalPartIndex < parts.length - 1) {
+        _focusedAdditionalPartIndex++;
+        _focusedAdditionalPartIndexNotifier.value = _focusedAdditionalPartIndex;
+        scrollListToIndex(
+          _additionalPartsScrollController,
+          _focusedAdditionalPartIndex,
+          itemExtent: _getResponsiveCardWidth() + 4,
+          leadingPadding: 0,
+        );
+      }
+      return KeyEventResult.handled;
+    }
+
+    if (key.isUpKey) {
+      _focusSectionDirectlyAboveCast();
+      return KeyEventResult.handled;
+    }
+
+    if (key.isDownKey) {
+      final metadata = _metadata;
+      if (metadata.roles != null && metadata.roles!.isNotEmpty) {
+        _castStripKey.currentState?.requestFocus();
+        _scrollSectionIntoView(_castSectionKey);
+      } else {
+        _focusSectionBelowCast();
+      }
+      return KeyEventResult.handled;
+    }
+
+    return KeyEventResult.ignored;
+  }
+
+  void _handleAdditionalPartsFocusChange() {
+    if (!_additionalPartsFocusNode.hasFocus) _additionalPartsSelectLongPress.reset();
+  }
+
+  Future<void> _openAdditionalPart(MediaItem part) {
+    return navigateToMediaItemDetails(
+      context,
+      part,
+      isOffline: widget.isOffline,
+      onRefresh: (source) => unawaited(_refreshItemInPlace(source)),
     );
   }
 
@@ -3633,6 +3772,18 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
                                 SizedBox(height: isTv ? 24 : 12),
                               ],
 
+                              // Additional parts
+                              if (_hasAdditionalParts) ...[
+                                Text(
+                                  key: _additionalPartsSectionKey,
+                                  t.discover.additionalParts,
+                                  style: sectionTitleStyle,
+                                ),
+                                const SizedBox(height: 12),
+                                _buildAdditionalPartsSection(),
+                                SizedBox(height: isTv ? 24 : 12),
+                              ],
+
                               // Cast
                               if (metadata.roles != null && metadata.roles!.isNotEmpty) ...[
                                 Text(key: _castSectionKey, t.discover.cast, style: sectionTitleStyle),
@@ -4368,7 +4519,9 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
   }
 
   double _tvDetailWidePosterScaleForHub(MediaHub hub) {
-    return _isTvDetailEpisodeHub(hub) || hub.id == _tvDetailExtrasHubId ? _tvDetailEpisodeThumbnailScale : 1.0;
+    return _isTvDetailEpisodeHub(hub) || hub.id == _tvDetailExtrasHubId || hub.id == _tvDetailAdditionalPartsHubId
+        ? _tvDetailEpisodeThumbnailScale
+        : 1.0;
   }
 
   List<MediaHub> _tvDetailHubs(MediaItem metadata) {
@@ -4425,6 +4578,18 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
           ),
         );
       }
+    }
+    final additionalParts = metadata.resolvedAdditionalParts;
+    if (additionalParts.isNotEmpty) {
+      hubs.add(
+        MediaHub(
+          id: _tvDetailAdditionalPartsHubId,
+          title: t.discover.additionalParts,
+          type: 'clip',
+          items: additionalParts,
+          size: additionalParts.length,
+        ),
+      );
     }
     final actors = _tvDetailActorItems(metadata);
     if (actors.isNotEmpty) {
@@ -4506,6 +4671,10 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
         onRefresh: () => unawaited(_refreshItemInPlace(item)),
         isLaunchCurrent: () => _canUseDetail,
       );
+      return true;
+    }
+    if (hub.id == _tvDetailAdditionalPartsHubId) {
+      await _openAdditionalPart(item);
       return true;
     }
     if (hub.id != _tvDetailActorsHubId) return false;
@@ -4665,6 +4834,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     if (hub.id == _tvDetailSeasonsErrorHubId) return Symbols.error_outline_rounded;
     if (hub.id.startsWith(_tvDetailSeasonHubIdPrefix)) return Symbols.tv_rounded;
     if (hub.id == 'detail_episodes') return Symbols.tv_rounded;
+    if (hub.id == _tvDetailAdditionalPartsHubId) return Symbols.video_library_rounded;
     if (hub.id == _tvDetailExtrasHubId) return Symbols.theaters_rounded;
     if (hub.id == _tvDetailActorsHubId) return Symbols.group_rounded;
     return _getRelatedHubIcon(hub);
@@ -4953,7 +5123,7 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
       key: _castStripKey,
       members: [for (final actor in roles) (name: actor.tag, secondary: actor.role, imagePath: actor.thumbPath)],
       imageClient: getServerBoundMediaClient(context),
-      onNavigateUp: _focusSectionDirectlyAboveCast,
+      onNavigateUp: _hasAdditionalParts ? _focusAdditionalParts : _focusSectionDirectlyAboveCast,
       onNavigateDown: _focusSectionBelowCast,
       onMemberTap: (index) => _navigateToActorMedia(roles[index]),
     );
@@ -4963,6 +5133,73 @@ class _MediaDetailScreenState extends State<MediaDetailScreen>
     return SettingValueBuilder<int>(
       pref: SettingsService.libraryDensity,
       builder: (context, libraryDensity, child) => _buildExtrasSectionContent(),
+    );
+  }
+
+  Widget _buildAdditionalPartsSection() {
+    return SettingValueBuilder<int>(
+      pref: SettingsService.libraryDensity,
+      builder: (context, libraryDensity, child) => _buildAdditionalPartsSectionContent(),
+    );
+  }
+
+  Widget _buildAdditionalPartsSectionContent() {
+    final parts = _additionalParts;
+    final cardWidth = _getResponsiveCardWidth();
+    // Additional parts are video files, so keep the same 16:9 card geometry
+    // as the trailers/extras row even when a server labels a part as Movie.
+    final posterHeight = (cardWidth - 16) * (9 / 16);
+    final containerHeight = posterHeight + 52;
+
+    return Focus(
+      focusNode: _additionalPartsFocusNode,
+      onKeyEvent: _handleAdditionalPartsKeyEvent,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_additionalPartsFocusNode, _focusedAdditionalPartIndexNotifier]),
+        builder: (context, _) {
+          final hasFocus = _additionalPartsFocusNode.hasFocus;
+
+          return SizedBox(
+            height: containerHeight,
+            child: HorizontalScrollWithArrows(
+              controller: _additionalPartsScrollController,
+              builder: (scrollController) => ListView.builder(
+                addAutomaticKeepAlives: false,
+                addSemanticIndexes: false,
+                controller: scrollController,
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                itemCount: parts.length,
+                itemBuilder: (context, index) {
+                  final part = parts[index];
+                  final isFocused = hasFocus && index == _focusedAdditionalPartIndex;
+                  final cardKey = _additionalPartCardKeys.putIfAbsent(index, () => GlobalKey<MediaCardState>());
+                  void openPart() => unawaited(_openAdditionalPart(part));
+
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: FocusBuilders.buildLockedFocusWrapper(
+                      context: context,
+                      isFocused: isFocused,
+                      onTap: openPart,
+                      delegateFocusBorder: true,
+                      child: MediaCard(
+                        key: cardKey,
+                        item: part,
+                        width: cardWidth,
+                        height: posterHeight,
+                        viewModeOverride: ViewMode.grid,
+                        onTap: openPart,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 

@@ -1202,6 +1202,7 @@
     "playEpisode": "М${season}Б${episode}",
     "overview": "Сипаттамасы",
     "cast": "Актерлер",
+    "additionalParts": "",
     "extras": "Трейлерлер мен қосымшалар",
     "studio": "Студия",
     "rating": "Рейтинг",

@@ -1198,6 +1198,7 @@
     "playEpisode": "第 ${season} 季 第 ${episode} 集",
     "overview": "概述",
     "cast": "演員陣容",
+    "additionalParts": "",
     "extras": "預告片與花絮",
     "studio": "製作商",
     "rating": "分級",

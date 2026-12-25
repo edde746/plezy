@@ -1202,6 +1202,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "Übersicht",
     "cast": "Besetzung",
+    "additionalParts": "",
     "extras": "Trailer & Extras",
     "studio": "Studio",
     "rating": "Altersfreigabe",

@@ -1202,6 +1202,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "Panoramica",
     "cast": "Attori",
+    "additionalParts": "",
     "extras": "Trailer ed extra",
     "studio": "Studio",
     "rating": "Valutazione",
