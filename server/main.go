@@ -48,7 +48,7 @@ const (
 	logRateInterval                = 1 * time.Minute
 	logLookupRateBurst             = 10
 	logLookupRateSustained         = 1
-	maxLogEntries                  = 500
+	maxLogEntries                  = 5000
 	maxLogEntriesPerSource         = 10
 	maxLogLookupSources            = 4096
 	maxConcurrentLogLookups        = 32
