@@ -953,7 +953,7 @@ class MultiServerManagerTest {
         assertEquals(listOf(status("fast" to true, "slow" to false)), emitted)
 
         m.retryOfflinePlexServers()
-        advanceTimeBy(15.seconds)
+        advanceTimeBy(5.seconds)
         assertEquals(1, slowServer.raceCalls, "the retries leave the server to the connect still running")
 
         hanging.send(RacedEndpoint(localEndpoint("slow")))

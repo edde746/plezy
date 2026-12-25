@@ -441,7 +441,8 @@ class MultiServerManager(
         val job = currentCoroutineContext().job
         fun stands() = connects[serverId]?.job === job && isRegisteredAs(server, clientIdentifier, profileScope)
         try {
-            val client = createClientForServer(server, clientIdentifier, profileScope)
+            val client = withTimeoutOrNull(RECONNECT_TIMEOUT) { createClientForServer(server, clientIdentifier, profileScope) }
+                ?: throw IllegalStateException("${server.name} didn't answer within $RECONNECT_TIMEOUT")
             if (!stands()) {
                 closeLater(client)
                 return
