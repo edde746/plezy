@@ -106,10 +106,14 @@ class PlexServerDiscoveryTest {
     fun `the own domain of a server is out of the log before its first probe`() = runTest {
         LogRedaction.clear()
         val domain = PlexConnection("https", "plex.home.example", 32400, "https://plex.home.example:32400", local = false, relay = false, ipv6 = false)
-        val http = fake { respondError(HttpStatusCode.ServiceUnavailable) }.http
+        val atProbe = mutableListOf<String>()
+        val http = fake {
+            atProbe += LogRedaction.redactLiterals("probing plex.home.example")
+            respondError(HttpStatusCode.ServiceUnavailable)
+        }.http
         try {
             server(domain, httpsRequired = true).findBestWorkingConnection(http).toList()
-            assertEquals("probing …", LogRedaction.redactLiterals("probing plex.home.example"))
+            assertEquals(listOf("probing …"), atProbe.distinct())
         } finally {
             LogRedaction.clear()
         }
