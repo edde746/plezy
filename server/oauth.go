@@ -39,6 +39,7 @@ const (
 	oauthBrowserStateBytes   = 18 // 144 bits, 24 base64url characters
 	oauthPollSecretBytes     = 18 // independent device capability
 	oauthPKCEVerifierLen     = 64
+	oauthMaxCodeBytes        = 4096 // a pending session keeps its code; AniList's is about 1 KB
 	oauthUpstreamTimeout     = 15 * time.Second
 )
 
@@ -333,6 +334,10 @@ func (p *oauthProxy) handleCallback(w http.ResponseWriter, r *http.Request, serv
 	}
 	q := r.URL.Query()
 	code := q.Get("code")
+	if len(code) > oauthMaxCodeBytes {
+		renderErrorPage(w, http.StatusBadRequest, "Sign-in failed. Please try again.")
+		return
+	}
 	confirming := code != "" && q.Get("error") == ""
 	p.mu.Lock()
 	sess := p.browserStates[q.Get("state")]
@@ -340,7 +345,8 @@ func (p *oauthProxy) handleCallback(w http.ResponseWriter, r *http.Request, serv
 	var confirm string
 	if valid && confirming {
 		if sess.code != code {
-			sess.code = code
+			// A copy: the code is a slice of the whole request line.
+			sess.code = strings.Clone(code)
 			sess.confirm = randToken(oauthBrowserStateBytes)
 		}
 		confirm = sess.confirm
