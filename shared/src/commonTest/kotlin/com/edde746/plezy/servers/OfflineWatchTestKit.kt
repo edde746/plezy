@@ -113,6 +113,10 @@ internal class FakeWatchClients : WatchClients {
         if (online) offlineScopes.remove(client.cacheServerId) else offlineScopes += client.cacheServerId
     }
 
+    fun unregister(client: MediaBackend) {
+        registered.remove(client)
+    }
+
     override fun client(serverId: ServerId): MediaBackend? = registered.lastOrNull { it.serverId == serverId }
     override fun clientByScope(clientScopeId: String): MediaBackend? = registered.lastOrNull { it.cacheServerId == clientScopeId }
     override val onlineClients: Map<ServerId, MediaBackend>

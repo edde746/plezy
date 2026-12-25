@@ -464,20 +464,28 @@ class OfflineWatchSyncServiceTest {
     fun aPlaybackCountedInOneScopeCountsNoSecondTimeInTheNext() = runTest {
         val svc = service()
         svc.setActiveProfileId("p1")
-        val playback = svc.owner(plex)
-        svc.queueProgressUpdate(plex, "clip", viewOffsetMs = 102_000, durationMs = 120_000, owner = playback)
         val client = plexProfileClient("p1")
         client.rule = WatchedRule.Plex(thresholdPercent = 80)
-        clients.register(client)
-        client.markWatchedHandler = {
-            client.watched += it.id
-            svc.queueProgressUpdate(plex, "clip", viewOffsetMs = 118_000, durationMs = 120_000, owner = playback)
-        }
-        svc.syncPendingItems()
-        svc.syncPendingItems()
+        for (duringTheMark in listOf(true, false)) {
+            clients.unregister(client)
+            client.watched.clear()
+            val playback = svc.owner(plex)
+            val finish: suspend () -> Unit = {
+                svc.queueProgressUpdate(plex, "clip", viewOffsetMs = 118_000, durationMs = 120_000, owner = playback)
+            }
+            svc.queueProgressUpdate(plex, "clip", viewOffsetMs = 102_000, durationMs = 120_000, owner = playback)
+            clients.register(client)
+            client.markWatchedHandler = {
+                client.watched += it.id
+                if (duringTheMark) finish()
+            }
+            if (!duringTheMark) finish()
+            svc.syncPendingItems()
+            svc.syncPendingItems()
 
-        assertEquals(listOf("watched clip"), client.writes())
-        assertEquals(0, svc.getPendingSyncCount())
+            assertEquals(listOf("watched clip"), client.writes(), "during the mark: $duringTheMark")
+            assertEquals(0, svc.getPendingSyncCount())
+        }
     }
 
     @Test

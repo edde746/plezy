@@ -176,7 +176,7 @@ class OfflineWatchSyncService(
         internal val playback = Random.nextLong()
     }
 
-    /** The playbacks a replay had a position of counted as a play: some go on still. */
+    /** The playbacks a replay counted: one may go on still, or have more in the running pass. */
     private val countedPlaybacks = mutableSetOf<Long>()
 
     /**
@@ -413,7 +413,7 @@ class OfflineWatchSyncService(
      */
     private suspend fun syncAction(client: MediaBackend, action: OfflineWatchAction, pass: Replay, justReplayed: Boolean): Outcome {
         val finished = action.type == OfflineWatchActionType.PROGRESS && (action.shouldMarkWatched || countsAsWatched(client, action))
-        if (finished && action.watchCounted) return Outcome.WRITTEN
+        if (finished && (action.watchCounted || action.playback in countedPlaybacks)) return Outcome.WRITTEN
         val positionOnly = action.type == OfflineWatchActionType.PROGRESS && !finished
         val fetched = try {
             client.fetchItem(action.itemId, cached = !positionOnly)
@@ -456,13 +456,12 @@ class OfflineWatchSyncService(
 
     /**
      * Writes a playback that finished: the server's watched mark alone, one play on each backend. A stopped report at
-     * the end beside it counts a second one on Plex when the item had a resume point. One counted from a position may
-     * still go on ([countedPlaybacks]). Then the trackers, unless they followed the playback
-     * ([OfflineWatchAction.trackersTold]).
+     * the end beside it counts a second one on Plex when the item had a resume point. Then the trackers, unless they
+     * followed the playback ([OfflineWatchAction.trackersTold]).
      */
     private suspend fun replayFinished(client: MediaBackend, item: MediaItem, action: OfflineWatchAction, marks: TrackerWatchMarks) {
         client.markWatched(item, playedAt = Instant.fromEpochMilliseconds(action.updatedAt))
-        if (!action.shouldMarkWatched) action.playback?.let { countedPlaybacks += it }
+        action.playback?.let { countedPlaybacks += it }
         if (!action.trackersTold) marks.mark(item, client, watched = true)
     }
 
