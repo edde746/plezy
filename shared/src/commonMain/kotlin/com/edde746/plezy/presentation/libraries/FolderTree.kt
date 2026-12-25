@@ -1,5 +1,7 @@
 package com.edde746.plezy.presentation.libraries
 
+import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.placeholderKind
 import com.edde746.plezy.presentation.browse.PlaceholderKind
 import com.edde746.plezy.backend.localizedLoadErrorText
@@ -67,6 +69,8 @@ class FolderTree internal constructor(
     private val children = HashMap<String, List<MediaItem>>()
     private val expanded = LinkedHashSet<String>()
     private val loading = HashMap<String, Job>()
+    /** The rows as made of their items: a mark makes those of the items it changed. */
+    private val madeRows = PagedCards<MediaItem, FolderRowUi>()
     private var load = LoadState.LOADING
     private var error: String? = null
 
@@ -208,35 +212,42 @@ class FolderTree internal constructor(
     }
 
     private fun publish() {
-        val rows = mutableListOf<FolderRowUi>()
-        val options = context.cardOptions()
+        val listed = mutableListOf<MediaItem>()
+        val depths = mutableListOf<Int>()
         fun add(items: List<MediaItem>, depth: Int) {
             for (item in items) {
+                listed += context.known(item)
+                depths += depth
                 val id = item.globalKey
-                val open = id in expanded
-                rows += row(context.known(item), depth, open, id in loading, options)
-                if (open) children[id]?.let { add(it, depth + 1) }
+                if (id in expanded) children[id]?.let { add(it, depth + 1) }
             }
         }
         add(root, 0)
+        val options = context.cardOptions()
+        val client = context.client()
+        val rows = madeRows.cards(listed, options to client) { _, item -> row(item, options, client) }.mapIndexed { index, row ->
+            val open = row.id in expanded
+            val busy = row.id in loading
+            if (depths[index] == 0 && !open && !busy) row else row.copy(depth = depths[index], expanded = open, loading = busy)
+        }
         state = FolderTreeUiState(load, rows, error)
         onChanged()
     }
 
-    /** [item] as a tree row, titled by its own title (a season "Season 1" under its show, not the show's name). */
-    private fun row(item: MediaItem, depth: Int, open: Boolean, busy: Boolean, options: CardOptions): FolderRowUi {
+    /** [item] as a closed root row, titled by its own title (a season "Season 1" under its show, not the show's name). */
+    private fun row(item: MediaItem, options: CardOptions, client: MediaBackend?): FolderRowUi {
         val episode = item.kind == MediaKind.EPISODE
         val wide = episode && options.episodePosterMode == EpisodePosterMode.EPISODE_THUMBNAIL
         val thumb = if (episode && !wide) item.grandparentThumbPath ?: item.thumbPath else item.thumbPath
         val title = item.title?.trim()?.takeIf { it.isNotEmpty() } ?: item.displayTitle
         return FolderRowUi(
             id = item.globalKey,
-            depth = depth,
+            depth = 0,
             title = title,
             folder = item.kind == MediaKind.FOLDER,
             expandable = isExpandable(item),
-            expanded = open,
-            loading = busy,
+            expanded = false,
+            loading = false,
             subtitle = if (episode && item.parentIndex != null && item.index != null) {
                 formatEpisodeCode(item.parentIndex, item.index)
             } else {
@@ -248,7 +259,7 @@ class FolderTree internal constructor(
                 item.durationMs?.let(::formatDurationTextual),
                 item.rating?.let { "★${formatRating(it)}" },
             ).joinToString(" · ").ifEmpty { null },
-            thumb = if (item.kind == MediaKind.FOLDER) null else Artwork.of(context.client(), thumb, if (wide) ImageKind.THUMB else ImageKind.POSTER),
+            thumb = if (item.kind == MediaKind.FOLDER) null else Artwork.of(client, thumb, if (wide) ImageKind.THUMB else ImageKind.POSTER),
             placeholder = placeholderKind(item.kind),
             wide = wide,
             watched = item.showsWatched(options),

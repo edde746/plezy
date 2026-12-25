@@ -1404,6 +1404,24 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aMarkMakesOnlyTheFolderRowItChangedAnew() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val items = listOf(mediaItem("a"), mediaItem("b"))
+        h.backend.rootFolders = items
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        val before = store.folders!!.state.rows
+
+        h.marks.notifyWatched(items[0], true)
+        settle()
+
+        val after = store.folders!!.state.rows
+        assertEquals(listOf(true, false), after.map { it.watched })
+        assertSame(before[1], after[1])
+    }
+
+    @Test
     fun aFolderRowFollowsTheCardsRuleForTheWatchedMark() = runTest {
         val h = Harness(this, listOf(movies)).start()
         val watched = mediaItem("seen").copy(viewCount = 1)
