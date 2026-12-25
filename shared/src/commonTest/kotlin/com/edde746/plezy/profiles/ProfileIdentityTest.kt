@@ -2,8 +2,10 @@ package com.edde746.plezy.profiles
 
 import com.edde746.plezy.data.TestClock
 import com.edde746.plezy.data.testData
+import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.storedJson
+import com.edde746.plezy.trackers.FailingSecretStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlin.test.AfterTest
@@ -35,6 +37,26 @@ class ProfileIdentityTest {
         assertEquals("preset-id", identity.getOrCreateClientIdentifier())
         data.deviceSettings.set(AppSettings.clientIdentifier, "")
         assertTrue(identity.getOrCreateClientIdentifier().isNotEmpty())
+    }
+
+    @Test
+    fun aDatabaseRestoredOnAnotherDeviceGetsAnIdentifierOfItsOwnOnce() = runTest {
+        data.deviceSettings.set(AppSettings.clientIdentifier, "old-phone")
+        val secrets = MemorySecretStore()
+        val renewed = identity.settleClientIdentifier(secrets) { false }
+        assertNotEquals("old-phone", renewed)
+        assertEquals(renewed, identity.settleClientIdentifier(secrets) { false })
+        assertEquals(renewed, identity.getOrCreateClientIdentifier())
+    }
+
+    @Test
+    fun aSignedInDeviceKeepsItsIdentifierAndSoDoesOneWhoseSecretStoreFails() = runTest {
+        data.deviceSettings.set(AppSettings.clientIdentifier, "this-phone")
+        val secrets = MemorySecretStore()
+        assertEquals("this-phone", identity.settleClientIdentifier(FailingSecretStore().apply { failReads = true }) { false })
+        assertEquals("this-phone", identity.settleClientIdentifier(secrets) { true })
+        // Signed out since: the copy says the identifier is this device's.
+        assertEquals("this-phone", identity.settleClientIdentifier(secrets) { false })
     }
 
     @Test

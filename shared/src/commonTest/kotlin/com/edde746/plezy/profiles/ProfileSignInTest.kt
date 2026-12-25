@@ -58,6 +58,19 @@ class ProfileSignInTest {
     }
 
     @Test
+    fun registeringFoldsARowKeyedByAnEarlierClientIdentifierOfThisDevice() = profileTest { h ->
+        h.plexTv = { plexAccountTv(it) }
+        h.store(plexAccount("plex.old-client").copy(clientIdentifier = "old-client"))
+        h.data.profiles.upsert(local("local-a"))
+        h.bindings.upsert(ProfileConnection("local-a", "plex.old-client", "kept", aliceUuid))
+
+        h.services.registerPlexAccountFromToken("new-token")
+
+        assertNull(h.connections.get("plex.old-client"))
+        assertEquals(listOf("plex.acct-uuid"), h.bindings.listForProfile("local-a").map { it.connectionId })
+    }
+
+    @Test
     fun aSingleUnprotectedHomeUserBecomesActive() = profileTest { h ->
         h.plexTv = { plexAccountTv(it) }
 
