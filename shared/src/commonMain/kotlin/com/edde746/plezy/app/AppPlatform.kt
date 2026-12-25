@@ -292,6 +292,13 @@ interface PlatformPlayback {
      */
     fun setHdrSubtitleBrightness(percent: Int) {}
 
+    /**
+     * The next speed [engine] gets is a watch-together room's correction, a few percent off the room's speed for this
+     * player to catch up, or the way back from one, and no change of the speed itself: an engine that seeks at a speed
+     * change leaves the seek out, which would cost more time than the correction wins.
+     */
+    fun onSpeedCorrection() {}
+
     /** The playback ended, before its store and engine are: picture in picture stops, the audio session ends. Called once. */
     fun release() {}
 

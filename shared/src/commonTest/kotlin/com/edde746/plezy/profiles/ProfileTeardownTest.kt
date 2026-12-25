@@ -330,7 +330,7 @@ class ProfileTeardownTest {
         data.syncRules.upsert(profileId, ServerId("srv"), "10", SyncRuleTarget.SHOW, 5)
         data.downloadCollections.replace(profileId, "srv", mapOf("dune" to listOf("dune-1")), setOf("dune-1"), syncedAt = 1)
         data.offlineWatch.insertMark(profileId, ServerId("srv"), null, "42", OfflineWatchActionType.WATCHED)
-        data.musicSessions.save(MusicSession(profileId, "[]", "[]", 0, false, "off", null, null, 0, 1))
+        data.musicSessions.save(MusicSession(profileId, "[]", 0, false, "off", null, null, 0, 1), trackCount = 0, changedTracks = emptyList()) { "" }
         data.profileSettings.set(profileUserScope(profileId), ProfileSettings.catalogActiveSource, "trakt")
     }
 
@@ -339,7 +339,7 @@ class ProfileTeardownTest {
         "sync rule" to data.syncRules.rules(profileId).isNotEmpty(),
         "collection" to data.downloadCollections.collections(profileId).isNotEmpty(),
         "watch action" to data.offlineWatch.pendingActions(profileId).isNotEmpty(),
-        "music session" to (data.musicSessions.load(profileId) != null),
+        "music session" to (data.musicSessions.load(profileId) { it } != null),
         "setting" to (data.profileSettings.value(profileUserScope(profileId), ProfileSettings.catalogActiveSource) != null),
     )
 

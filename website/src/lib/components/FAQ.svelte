@@ -36,22 +36,24 @@
     {#each faqs as faq, i}
       <ScrollReveal delay={i * 50} class="faq-row">
         <div id={faq.id} class="faq-card">
-          <button
-            type="button"
-            class="faq-toggle"
-            onclick={() => toggle(i)}
-            aria-expanded={openIndex === i}
-            aria-controls={`${faq.id}-answer`}
-          >
-            <span class="faq-question">{faq.question}</span>
-            <span class="faq-icon">
-              {#if openIndex === i}
-                <MinusIcon />
-              {:else}
-                <PlusIcon />
-              {/if}
-            </span>
-          </button>
+          <h3>
+            <button
+              type="button"
+              class="faq-toggle"
+              onclick={() => toggle(i)}
+              aria-expanded={openIndex === i}
+              aria-controls={`${faq.id}-answer`}
+            >
+              <span class="faq-question">{faq.question}</span>
+              <span class="faq-icon">
+                {#if openIndex === i}
+                  <MinusIcon />
+                {:else}
+                  <PlusIcon />
+                {/if}
+              </span>
+            </button>
+          </h3>
           <div
             id={`${faq.id}-answer`}
             class="faq-answer"

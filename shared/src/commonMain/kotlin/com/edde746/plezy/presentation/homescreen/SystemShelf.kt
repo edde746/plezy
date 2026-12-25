@@ -19,10 +19,8 @@ import com.edde746.plezy.strings.T
  * ([endProfileSession]: a profile switch, sign-out, removal) clears the shelf at once. A sync ([sync]) publishes at most
  * [HOME_SCREEN_LIMIT] items whose server has a client; anything else is a no-op. Without a [homeScreen] (phones,
  * tablets, desktops, Fire TV) nothing happens. Main thread only.
- *
- * @param now the clock for an item never watched (its engagement time).
  */
-class SystemShelf(private val homeScreen: HomeScreen?, private val now: () -> Long) {
+class SystemShelf(private val homeScreen: HomeScreen?) {
     private var session: String? = null
     private var owner: String? = null
     private var generation = 0L
@@ -98,7 +96,9 @@ class SystemShelf(private val homeScreen: HomeScreen?, private val now: () -> Lo
             posterSource = posterSource(client, artwork, hideSpoilers, episodePosterMode),
             durationMillis = durationMs ?: 0,
             positionMillis = viewOffsetMs ?: 0,
-            lastEngagedMillis = lastViewedAt?.let { it * 1000 } ?: now(),
+            // Not the time of the publish for an undated item: a time that moves reads as watched again, which brings
+            // back a row the user removed.
+            lastEngagedMillis = recencySortKey * 1000,
             seasonNumber = parentIndex,
             episodeNumber = index,
         )

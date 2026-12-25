@@ -16,9 +16,9 @@ import PlezyKit
 /// shared failure boundary logged and the app ran on after) go out at once as error events, their stacks the Kotlin
 /// throw site's, symbolicated as a crash's.
 ///
-/// Every event is scrubbed before it leaves (`scrubbed`): no user, no device id, no request, and every free text and
-/// path through the shared `CrashReports.scrub` (addon and stream URLs keep only their origin, keys and ids go, the home
-/// folder becomes `~`).
+/// Every event is scrubbed before it leaves (`scrubbed`): no user, no device id, no language, time zone or battery level,
+/// no request, and every free text and path through the shared `CrashReports.scrub` (addon and stream URLs keep only their origin,
+/// keys and ids go, the home folder becomes `~`).
 enum CrashReporting {
     /// Follows the gate for the rest of the process.
     @MainActor
@@ -52,8 +52,11 @@ enum CrashReporting {
         if let dist = gate.channel.dist { options.dist = dist }
         options.sendDefaultPii = false
         // Crashes, app hangs and the Kotlin exceptions the app survived only: no sessions, request breadcrumbs, failed
-        // requests or client reports (tracing is off without a sample rate).
+        // requests or client reports (tracing is off without a sample rate). No breadcrumbs of the SDK's own either: they
+        // name each screen by its title, which is the film, person or playlist opened; the app leaves its own
+        // (`SentryBreadcrumbs`).
         options.enableAutoSessionTracking = false
+        options.enableAutoBreadcrumbTracking = false
         options.enableNetworkBreadcrumbs = false
         options.enableCaptureFailedRequests = false
         options.sendClientReports = false
@@ -168,6 +171,11 @@ enum CrashReporting {
         event.context?["app"]?["device_app_hash"] = nil
         event.context?["device"]?["id"] = nil
         event.context?["device"]?["name"] = nil
+        // The language, calendar and time zone.
+        event.context?["culture"] = nil
+        event.context?["device"]?["locale"] = nil
+        event.context?["device"]?["battery_level"] = nil
+        event.context?["device"]?["charging"] = nil
         return event
     }
 

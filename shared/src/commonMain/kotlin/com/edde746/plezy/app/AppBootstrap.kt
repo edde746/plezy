@@ -10,6 +10,7 @@ import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.crash.StartupPhaseException
 import com.edde746.plezy.crash.osDescription
 import com.edde746.plezy.crash.startupPhase
+import com.edde746.plezy.data.ClientIdentifierCopy
 import com.edde746.plezy.data.DataReset
 import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.data.LocalData
@@ -124,6 +125,7 @@ class AppBootstrap private constructor(
             buildLabel: String = appVersion,
         ): AppBootstrap = product(
             database.filesDirectory(), secrets, flavor, appVersion, development, earlierRelease, downloadTempDirectory, buildLabel,
+            database.clientIdentifierCopy(secrets),
         ) {
             val data = LocalData(database) { startup.begin(StartupStep.MIGRATION) }
             // Its schema is checked here too, before anything reads it; Android's opens in RootSession, off the main
@@ -171,6 +173,7 @@ class AppBootstrap private constructor(
             earlierRelease: EarlierReleaseLocations?,
             downloadTempDirectory: String?,
             buildLabel: String = appVersion,
+            clientIdentifierCopy: ClientIdentifierCopy? = null,
             openDatabase: suspend () -> LocalData,
         ): AppBootstrap {
             SystemInputs.requireReported()
@@ -193,7 +196,7 @@ class AppBootstrap private constructor(
                     AppGraph(
                         data, secrets, flavor, appVersion, http, MainScope() + failures, Clock.System, filesDirectory,
                         earlierRelease = earlierRelease, downloadTempDirectory = downloadTempDirectory, development = development,
-                        buildLabel = buildLabel,
+                        buildLabel = buildLabel, clientIdentifierCopy = clientIdentifierCopy,
                     )
                 }
                 return AppBootstrap(graph, failures)

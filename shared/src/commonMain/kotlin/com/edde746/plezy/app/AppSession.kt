@@ -155,7 +155,7 @@ import com.edde746.plezy.presentation.seerr.SeerrConnectStore
 import com.edde746.plezy.presentation.seerr.SeerrRequestStore
 import com.edde746.plezy.presentation.seerr.SeerrPersonStore
 import com.edde746.plezy.presentation.seerr.SeerrSettingsStore
-import com.edde746.plezy.presentation.seerr.seerrRequestBlock
+import com.edde746.plezy.presentation.seerr.seerrRequestOffer
 import com.edde746.plezy.presentation.supporter.AppIconPickerStore
 import com.edde746.plezy.presentation.supporter.SupporterSheetStore
 import com.edde746.plezy.presentation.settings.AccountPreferenceAccount
@@ -819,7 +819,7 @@ class AppSession(
                 sources = catalog.state,
                 watchlistCandidates = catalog.watchlistCandidates,
                 seerrPermissions = seerr.permissions,
-                seerrRequestBlock = { kind, tmdbId -> seerr.client.value?.let { seerrRequestBlock(it, kind, tmdbId) } },
+                seerrRequestOffer = { kind, tmdbId -> seerr.client.value?.let { seerrRequestOffer(it, kind, tmdbId) } },
                 seerrRequested = seerrRequested,
                 matchLibrary = matcher::match,
                 expectedServerIds = { matcher.expectedServerIds },
@@ -1366,7 +1366,7 @@ class AppSession(
         }
         // The TV's home screen shows Home's Continue Watching.
         HomeScreenSync(
-            SystemShelf(platform.homeScreen) { graph.clock.now().toEpochMilliseconds() },
+            SystemShelf(platform.homeScreen),
             profiles.active,
             profiles.profiles,
             continueWatching,

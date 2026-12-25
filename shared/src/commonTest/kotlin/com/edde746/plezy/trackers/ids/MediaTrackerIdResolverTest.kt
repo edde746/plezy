@@ -55,6 +55,11 @@ class MediaTrackerIdResolverTest {
             return progress
         }
 
+        override suspend fun position(episode: MediaItem, scope: AnimeProgressScope, animeMatch: AnimeEpisodeMatch?): Int? {
+            lastEpisode = episode
+            return animeMatch?.anidbEpisode ?: episode.index
+        }
+
         override fun clearCache() {
             clearCalls++
         }
@@ -190,6 +195,30 @@ class MediaTrackerIdResolverTest {
         assertEquals(2, ids?.animeProgress)
         assertEquals(AnimeProgressScope.MAPPED, progress.lastScope)
         assertEquals(222 to 2, progress.lastMatch?.anidbId to progress.lastMatch?.anidbEpisode)
+    }
+
+    @Test
+    fun aContainersEntryIsReadOnceAndItsFirstEpisodeIsTheEntrysOwn() = runTest {
+        val progress = FakeProgress(24)
+        val matches = (1..12).associate { "2-$it" to match(anidbId = 222, serverEpisode = it, animeEpisode = 12 + it) }
+        val r = resolver(listOf(FribbRow(type = "TV", anidb = 222, tvdb = 81797, mal = 102)), progress, lists = FakeLists(matches))
+        val season = (1..12).map { episode(season = 2, number = it) }
+
+        assertEquals(null, r.resolveForEpisode(season.first(), includeCurrentEpisode = false, readProgress = false)?.animeProgress)
+        assertEquals(0, progress.resolveCalls)
+        assertEquals(24, r.animeProgress(season, watched = true))
+        assertEquals(1, progress.resolveCalls)
+        assertEquals(false, progress.lastIncludeCurrentEpisode)
+        assertEquals(13, r.animeProgress(season.reversed(), watched = false))
+    }
+
+    @Test
+    fun aSplitSeasonsProgressIsAskedByItsLastPlaceOnTheEntry() = runTest {
+        val progress = FakeProgress(3)
+        val matches = (13..15).associate { "1-$it" to match(anidbId = 222, serverEpisode = it, animeEpisode = it - 12) }
+        val r = resolver(listOf(FribbRow(type = "TV", anidb = 222, tvdb = 81797, mal = 102)), progress, lists = FakeLists(matches))
+        assertEquals(3, r.animeProgress((13..15).map { episode(season = 1, number = it) }, watched = true))
+        assertEquals(3, progress.lastMatch?.anidbEpisode)
     }
 
     @Test

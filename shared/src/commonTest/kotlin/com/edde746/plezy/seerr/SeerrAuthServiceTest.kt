@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.IOException
+import kotlinx.serialization.json.JsonPrimitive
 
 class SeerrAuthServiceTest {
     // ---- Probe ----
@@ -211,7 +212,11 @@ class SeerrAuthServiceTest {
             }
         }
         val session = authService(server).signInWithJellyfin("$BASE_URL/", "alice", "hunter2")
-        assertEquals(jsonObject("""{"username":"alice","password":"hunter2","serverType":2}"""), server.requests.first().bodyJson())
+        // Seerr takes a new user's email from the body and refuses a second one without: the username stands in.
+        assertEquals(
+            jsonObject("""{"username":"alice","password":"hunter2","email":"alice","serverType":2}"""),
+            server.requests.first().bodyJson(),
+        )
         assertEquals(SeerrAuthMethod.JELLYFIN, session.method)
         assertEquals(BASE_URL, session.baseUrl)
         assertEquals("fresh-cookie", session.cookie)
@@ -332,6 +337,16 @@ class SeerrAuthServiceTest {
         val error = assertFailsWith<SeerrException.Auth> { authService(server).reauth(session(SeerrAuthMethod.QUICK_CONNECT, secret = "")) }
         assertEquals(T.seerr.noStoredCredentials, error.display)
         assertTrue(server.requests.isEmpty())
+    }
+
+    @Test
+    fun aJellyfinAccountWithoutAPasswordSignsInAgain() = runTest {
+        for (method in listOf(SeerrAuthMethod.JELLYFIN, SeerrAuthMethod.EMBY)) {
+            val server = MockServer(this) { if (it.path == "/api/v1/auth/jellyfin") login() else json(user()) }
+            val renewed = authService(server).reauth(session(method, secret = ""))
+            assertEquals("fresh-cookie", renewed.cookie)
+            assertEquals(JsonPrimitive(""), server.requests.first().bodyJson()["password"])
+        }
     }
 
     @Test

@@ -117,8 +117,15 @@ class TrackerHub internal constructor(
      * Manual marks for the app's servers layer, which outlives profile switches: each goes to the coordinator of the
      * profile [activeProfileId] names when it is made, and nowhere without one.
      */
-    fun watchMarks(activeProfileId: () -> String?): TrackerWatchMarks = TrackerWatchMarks { item, backend, watched ->
-        activeProfileId()?.let { coordinator(it).watchMarks.mark(item, backend, watched) }
+    fun watchMarks(activeProfileId: () -> String?): TrackerWatchMarks = object : TrackerWatchMarks {
+        private fun marks() = activeProfileId()?.let { coordinator(it).watchMarks }
+
+        override suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean) {
+            marks()?.mark(item, client, watched)
+        }
+
+        override suspend fun prepare(item: MediaItem, client: MediaBackend, watched: Boolean): suspend () -> Unit =
+            marks()?.prepare(item, client, watched) ?: {}
     }
 
     /** Each profile's marks, for work that outlives a profile switch: they reach that profile's coordinator only. */

@@ -1,14 +1,13 @@
 package com.edde746.plezy.music
 
-import com.edde746.plezy.data.MAX_ROW_BYTES
+import com.edde746.plezy.data.db.Music_sessions
 import com.edde746.plezy.data.music.MusicSession
 import com.edde746.plezy.data.testData
-import com.edde746.plezy.data.utf8Size
+import com.edde746.plezy.model.toJson
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -31,10 +30,13 @@ class MusicSessionStoreTest {
         repeatMode: MusicRepeatMode = MusicRepeatMode.OFF,
     ) = MusicQueueState(items, order, cursor, shuffled, repeatMode)
 
-    private fun row(queueJson: String, orderJson: String, repeatMode: String) = MusicSession(
-        profileId = "p1", queueJson = queueJson, orderJson = orderJson, cursor = 0, shuffled = false, repeatMode = repeatMode,
-        contextTitle = null, contextKind = null, positionMs = 0, updatedAt = 0,
-    )
+    private suspend fun saveRow(track: String, repeatMode: String) = data.musicSessions.save(
+        MusicSession(
+            profileId = "p1", orderJson = "[0]", cursor = 0, shuffled = false, repeatMode = repeatMode, contextTitle = null,
+            contextKind = null, positionMs = 0, updatedAt = 0,
+        ),
+        trackCount = 1, changedTracks = listOf(0),
+    ) { track }
 
     @Test
     fun roundTripsQueueStateProvenanceAndPosition() = runTest {
@@ -108,14 +110,14 @@ class MusicSessionStoreTest {
     }
 
     @Test
-    fun malformedQueueJsonDiscardsTheWholeSnapshot() = runTest {
-        data.musicSessions.save(row("not json", "[0]", "off"))
+    fun aMalformedTrackDiscardsTheWholeSnapshot() = runTest {
+        saveRow("not json", "off")
         assertNull(store().load())
     }
 
     @Test
     fun anUnknownRepeatModeIdDiscardsTheSnapshot() = runTest {
-        data.musicSessions.save(row("[]", "[]", "bogus"))
+        saveRow(track("a").toJson().toString(), "bogus")
         assertNull(store().load())
     }
 
@@ -124,72 +126,6 @@ class MusicSessionStoreTest {
         store().save(MusicSessionSnapshot(state(listOf(track("a"))), null, Duration.ZERO))
         data.musicSessions.updateProgress("p1", cursor = 0, positionMs = -500, updatedAt = 1)
         assertEquals(Duration.ZERO, store().load()?.position)
-    }
-
-    @Test
-    fun oversizedQueuesPersistAPlaybackOrderWindowAroundTheCursor() = runTest {
-        val items = List(1050) { track("i$it") }
-        store().save(MusicSessionSnapshot(state(items, cursor = 700), null, Duration.ZERO))
-
-        val loaded = assertNotNull(store().load())
-        assertEquals(MusicSessionStore.MAX_PERSISTED_TRACKS, loaded.queue.items.size)
-        // Window start = (700 - 250) clamped to [0, 50] = 50; identity permutation.
-        assertEquals("i50", loaded.queue.items.first().id)
-        assertEquals("i1049", loaded.queue.items.last().id)
-        assertEquals(650, loaded.queue.cursor)
-        assertEquals(0, loaded.queue.order.first())
-        assertEquals(MusicSessionStore.MAX_PERSISTED_TRACKS - 1, loaded.queue.order.last())
-        assertTrue(MusicQueueController().restoreState(loaded.queue))
-    }
-
-    @Test
-    fun progressOnAnOversizedQueueStaysWindowRelativeAndRewindowsWhenTheCursorLeaves() = runTest {
-        val items = List(2000) { track("i$it") }
-        val session = store()
-        session.save(MusicSessionSnapshot(state(items, cursor = 700), null, Duration.ZERO))
-
-        // Window start = 700 - 250 = 450.
-        session.updateProgress(cursor = 701, position = 5.seconds)
-        var loaded = assertNotNull(store().load())
-        assertEquals("i701", loaded.queue.items[loaded.queue.cursor].id)
-        assertEquals(5.seconds, loaded.position)
-
-        // Past the window's end (450 + 1000): re-windowed around the cursor.
-        session.updateProgress(cursor = 1600, position = 1.seconds)
-        loaded = assertNotNull(store().load())
-        assertEquals(MusicSessionStore.MAX_PERSISTED_TRACKS, loaded.queue.items.size)
-        assertEquals("i1600", loaded.queue.items[loaded.queue.cursor].id)
-        assertEquals(1.seconds, loaded.position)
-        assertTrue(MusicQueueController().restoreState(loaded.queue))
-
-        session.updateProgress(cursor = 1601, position = Duration.ZERO)
-        loaded = assertNotNull(store().load())
-        assertEquals("i1601", loaded.queue.items[loaded.queue.cursor].id)
-    }
-
-    @Test
-    fun aQueueOfLargeTracksPersistsWhatFitsARowAroundTheCursor() = runTest {
-        // 600 tracks of over 4 KB: fewer than the longest queue kept, but over the largest row.
-        val items = List(600) { track("i$it").copy(summary = "é".repeat(2_000)) }
-        val session = store()
-        session.save(MusicSessionSnapshot(state(items, items.indices.reversed().toList(), cursor = 300, shuffled = true), null, Duration.ZERO))
-
-        assertTrue(assertNotNull(data.musicSessions.load("p1")).queueJson.utf8Size() <= MAX_ROW_BYTES + 2)
-        var loaded = assertNotNull(store().load())
-        assertTrue(loaded.queue.items.size > 300, "${loaded.queue.items.size} tracks kept")
-        assertEquals("i299", loaded.queue.items[loaded.queue.cursor].id)
-        assertTrue(loaded.queue.cursor in 1 until loaded.queue.items.size / 3, "a quarter of the window is before the cursor")
-        assertTrue(MusicQueueController().restoreState(loaded.queue))
-
-        session.updateProgress(cursor = 301, position = 5.seconds)
-        loaded = assertNotNull(store().load())
-        assertEquals("i298", loaded.queue.items[loaded.queue.cursor].id)
-
-        // Past the window's end.
-        session.updateProgress(cursor = 599, position = 1.seconds)
-        loaded = assertNotNull(store().load())
-        assertEquals("i0", loaded.queue.items[loaded.queue.cursor].id)
-        assertEquals(1.seconds, loaded.position)
     }
 
     @Test
@@ -205,7 +141,7 @@ class MusicSessionStoreTest {
         for ((mode, kind, ids) in cases) {
             store().save(MusicSessionSnapshot(state(listOf(track("a")), repeatMode = mode), MusicPlayContext("From", kind), Duration.ZERO))
 
-            val row = assertNotNull(data.musicSessions.load("p1"))
+            val row = assertNotNull(data.musicSessions.load("p1") { it }).first
             assertEquals(ids.first, row.repeatMode)
             assertEquals(ids.second, row.contextKind)
             val loaded = assertNotNull(store().load())
@@ -215,35 +151,67 @@ class MusicSessionStoreTest {
     }
 
     @Test
-    fun unshufflingARestoredOversizedQueueKeepsThePersistedOrder() = runTest {
-        val items = List(1200) { track("i$it") }
-        store().save(MusicSessionSnapshot(state(items, items.indices.reversed().toList(), cursor = 600, shuffled = true), null, Duration.ZERO))
+    fun aQueueOfAnyLengthComesBackWhole() = runTest {
+        // Over 8 MB in all: Android reads at most 2 MB of a row.
+        val items = List(2_000) { track("i$it").copy(summary = "é".repeat(2_000)) }
+        val order = items.indices.reversed().toList()
+        val session = store()
+        session.save(MusicSessionSnapshot(state(items, order, cursor = 700, shuffled = true), null, Duration.ZERO))
+        session.updateProgress(cursor = 1_900, position = 5.seconds)
 
-        val controller = MusicQueueController()
-        assertTrue(controller.restoreState(assertNotNull(store().load()).queue))
-        val persisted = controller.queue.ids()
-        assertEquals("i599", controller.current?.id)
-
-        controller.toggleShuffle()
-        assertEquals(persisted, controller.queue.ids())
-        assertEquals("i599", controller.current?.id)
+        val loaded = assertNotNull(store().load())
+        assertEquals(items.ids(), loaded.queue.items.ids())
+        assertEquals(order, loaded.queue.order)
+        assertEquals(1_900, loaded.queue.cursor)
+        assertEquals(5.seconds, loaded.position)
+        assertTrue(MusicQueueController().restoreState(loaded.queue))
     }
 
     @Test
-    fun droppingImageTokensClearsEverySavedQueueAndKeepsItRestorable() = runTest {
-        // Queues an earlier release saved with Jellyfin's token in the image URLs, in two profiles.
-        val album = "http://jf.local:8096/Items/album-1/Images/Primary"
-        val tokened = track("a").copy(thumbPath = "$album?api_key=secret", parentThumbPath = "$album?tag=t&api_key=secret")
-        for (profile in listOf("p1", "p2")) store(profile).save(MusicSessionSnapshot(state(listOf(tokened), cursor = 0), null, 42.seconds))
+    fun aSaveWritesTheTracksThatChangedAndDropsThosePastTheEnd() = runTest {
+        val items = List(4) { track("i$it") }
+        val session = store()
+        session.save(MusicSessionSnapshot(state(items), null, Duration.ZERO))
+        // Each row's own text shows whether it was written again.
+        data.db.write { for (i in 0L..3L) q.musicSessionQueries.upsertTrack("p1", i, "${i}") }
+        suspend fun rows() = data.db.read { musicSessionQueries.selectTracks(1_000_000, "p1").executeAsList().map { it.item_json } }
 
-        MusicSessionStore.dropImageTokens(data.musicSessions)
+        val changed = listOf(items[0], track("new"), items[2], items[3], track("last"))
+        session.save(MusicSessionSnapshot(state(changed), null, Duration.ZERO))
+        assertEquals(listOf(true, false, true, true, false), rows().map { it.length == 1 })
+
+        session.save(MusicSessionSnapshot(state(changed.take(3)), null, Duration.ZERO))
+        assertEquals(3, rows().size)
+        // Another session's store doesn't know what is there, and writes everything.
+        store().save(MusicSessionSnapshot(state(items), null, Duration.ZERO))
+        assertEquals(items.ids(), store().load()?.queue?.items?.ids())
+    }
+
+    @Test
+    fun aQueueAnEarlierReleaseSavedWholeIsSplitWithoutItsImageTokens() = runTest {
+        // Over 2 MB, with Jellyfin's token in the image URLs, in two profiles; a third one's doesn't parse.
+        val album = "http://jf.local:8096/Items/album-1/Images/Primary"
+        val items = List(600) {
+            track("i$it").copy(thumbPath = "$album?api_key=secret", parentThumbPath = "$album?tag=t&api_key=secret", summary = "é😀".repeat(800))
+        }
+        val whole = items.joinToString(",", "[", "]") { it.toJson().toString() }
+        for ((profile, queueJson) in listOf("p1" to whole, "p2" to whole, "p3" to "not json")) {
+            data.db.write {
+                q.musicSessionQueries.insertRow(
+                    Music_sessions(profile, queueJson, items.indices.joinToString(",", "[", "]"), 7, false, "off", null, null, 42_000, 1),
+                )
+            }
+        }
+
+        MusicSessionStore.splitWholeQueues(data.musicSessions)
 
         for (profile in listOf("p1", "p2")) {
-            assertFalse("secret" in assertNotNull(data.musicSessions.load(profile)).queueJson, profile)
             val restored = assertNotNull(store(profile).load(), profile)
-            assertEquals(album, restored.queue.items.single().thumbPath)
-            assertEquals("$album?tag=t", restored.queue.items.single().parentThumbPath)
+            assertEquals(items.map { it.copy(thumbPath = album, parentThumbPath = "$album?tag=t") }, restored.queue.items)
+            assertEquals(7, restored.queue.cursor)
             assertEquals(42.seconds, restored.position)
         }
+        assertNull(data.musicSessions.load("p3") { it })
+        assertTrue(data.db.read { musicSessionQueries.selectWholeQueues().executeAsList() }.isEmpty())
     }
 }

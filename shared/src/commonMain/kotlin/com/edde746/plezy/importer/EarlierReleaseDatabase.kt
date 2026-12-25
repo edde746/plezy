@@ -1,6 +1,7 @@
 package com.edde746.plezy.importer
 
 import com.edde746.plezy.data.largestReadableRow
+import com.edde746.plezy.data.readInPieces
 import com.edde746.plezy.log.Log
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
@@ -33,8 +34,8 @@ class EarlierReleaseDatabaseVersionException(val version: Int) : IllegalStateExc
  * keeps working). A file at an older schema (from [EARLIER_RELEASE_OLDEST_SCHEMA_VERSION]) gets the earlier releases' upgrade
  * steps on the copy first; a newer one than [EARLIER_RELEASE_SCHEMA_VERSION] throws [EarlierReleaseDatabaseVersionException].
  *
- * A saved music queue or a pinned response over [maxRowBytes] is left out: the platform can't read its row, and the rest
- * of the user's data must not be lost for it.
+ * A pinned response over [maxRowBytes] is left out: the platform can't read its row, and the rest of the user's data must
+ * not be lost for it. A music queue of any size is read.
  */
 internal fun readEarlierReleaseDatabase(path: String, maxRowBytes: Long? = largestReadableRow): EarlierReleaseDatabaseSnapshot {
     require(SystemFileSystem.exists(Path(path))) { "No database at $path" }
@@ -221,10 +222,17 @@ private fun readSnapshot(db: EarlierReleaseSqlite, version: Int, maxRowBytes: Lo
                 lastUsedAt = it.longOrNull("last_used_at"),
             )
         },
-        musicSessions = readableRows("music_sessions", "profile_id", column = "queue_json").map {
+        musicSessions = db.query(
+            "SELECT rowid AS row_id, profile_id, order_json, cursor, shuffled, repeat_mode, context_title, context_kind, " +
+                "position_ms, updated_at FROM music_sessions ORDER BY profile_id",
+        ).map(::SqlRow).map {
             EarlierReleaseMusicSessionRow(
                 profileId = it.string("profile_id"),
-                queueJson = it.string("queue_json"),
+                // A long queue's JSON is larger than Android reads at once.
+                queueJson = readInPieces { start, length ->
+                    db.query("SELECT substr(queue_json, $start, $length) FROM music_sessions WHERE rowid = ${it.long("row_id")}")
+                        .single().values.single() as String
+                },
                 orderJson = it.string("order_json"),
                 cursor = it.long("cursor"),
                 shuffled = it.bool("shuffled"),

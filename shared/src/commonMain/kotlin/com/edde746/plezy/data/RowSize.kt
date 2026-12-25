@@ -21,3 +21,17 @@ internal fun String.utf8Size(): Long {
     }
     return bytes
 }
+
+/** The characters [readInPieces] asks for at a time: 1 MiB of UTF-8 at most, which every platform reads. */
+internal const val PIECE_CHARACTERS = 262_144L
+
+/** A text column's value of any size, by `substr(column, start, length)` as [piece] queries it; `start` counts from 1. */
+internal fun readInPieces(piece: (start: Long, length: Long) -> String): String = buildString {
+    var start = 1L
+    while (true) {
+        val next = piece(start, PIECE_CHARACTERS)
+        if (next.isEmpty()) break
+        append(next)
+        start += PIECE_CHARACTERS
+    }
+}

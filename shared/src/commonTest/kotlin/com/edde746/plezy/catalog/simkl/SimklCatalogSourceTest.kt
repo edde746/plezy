@@ -328,6 +328,45 @@ class SimklCatalogSourceTest {
     }
 
     @Test
+    fun removingOneAnimeSeasonLeavesTheOthersAlone() = runTest {
+        val (service, source) = source { json(if (it.path == "/sync/history/remove") "{}" else TWO_SEASONS) }
+        source.ensureWatchlistLoaded()
+        val first = CatalogItemIds(simkl = 11, mal = 1, imdb = "tt9", tvdb = 90)
+        val second = CatalogItemIds(simkl = 12, mal = 2, imdb = "tt9", tvdb = 90)
+        val third = CatalogItemIds(simkl = 13, mal = 3, imdb = "tt9", tvdb = 90)
+        assertEquals(listOf(true, true, false), listOf(first, second, third).map { source.isOnWatchlist(MediaKind.SHOW, it) })
+
+        // Watched and so on another list: its history must stay.
+        source.removeFromWatchlist(MediaKind.SHOW, third)
+        assertTrue(service.to("/sync/history/remove").isEmpty())
+
+        source.removeFromWatchlist(MediaKind.SHOW, second)
+        assertEquals(parse("""{"shows":[{"ids":{"simkl":12}}]}"""), service.to("/sync/history/remove").single().json())
+        assertEquals(listOf(true, false), listOf(first, second).map { source.isOnWatchlist(MediaKind.SHOW, it) })
+        assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(imdb = "tt9", tvdb = 90)), "the first season is still planned")
+    }
+
+    @Test
+    fun removingAnAnimeSeriesByItsSeriesIdsRemovesEveryPlannedSeason() = runTest {
+        val (service, source) = source { json(if (it.path == "/sync/history/remove") "{}" else TWO_SEASONS) }
+        source.ensureWatchlistLoaded()
+
+        source.removeFromWatchlist(MediaKind.SHOW, CatalogItemIds(imdb = "tt9", tvdb = 90))
+
+        assertEquals(parse("""{"shows":[{"ids":{"simkl":11}},{"ids":{"simkl":12}}]}"""), service.to("/sync/history/remove").single().json())
+        assertEquals(false, source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(imdb = "tt9", tvdb = 90)))
+    }
+
+    @Test
+    fun aFilmWithThePlannedAnimeSeriesNumberIsAnotherTitle() = runTest {
+        val (_, source) = source { json(TWO_SEASONS) }
+        source.ensureWatchlistLoaded()
+
+        assertEquals(false, source.isOnWatchlist(MediaKind.MOVIE, CatalogItemIds(tmdb = 77)))
+        assertEquals(true, source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(tmdb = 77)))
+    }
+
+    @Test
     fun addLeavesATitleOnAnotherListAlone() = runTest {
         val (service, source) = source { request ->
             when (request.path) {
@@ -595,6 +634,12 @@ class SimklCatalogSourceTest {
               "show":{"title":"Your Name.","year":2016,"poster":"55/animehash","ids":{"simkl":3,"mal":"32281","anilist":"21519"}}}]"""
 
         const val ALL_ITEMS = "{$MOVIES,$REST}"
+
+        /** Two planned seasons of one anime series: only the Simkl and MyAnimeList ids tell them apart. */
+        const val TWO_SEASONS = """
+            {"anime":[
+              {"status":"plantowatch","anime_type":"tv","show":{"title":"One","ids":{"simkl":11,"mal":"1","imdb":"tt9","tmdb":"77","tvdb":"90"}}},
+              {"status":"plantowatch","anime_type":"tv","show":{"title":"One 2","ids":{"simkl":12,"mal":"2","imdb":"tt9","tmdb":"77","tvdb":"90"}}}]}"""
 
         const val ALL_ITEMS_WITHOUT_MOVIES = """{"movies":[],$REST}"""
 

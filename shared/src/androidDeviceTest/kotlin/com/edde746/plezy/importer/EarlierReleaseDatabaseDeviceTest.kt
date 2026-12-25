@@ -1,15 +1,14 @@
 package com.edde746.plezy.importer
 
 import androidx.test.platform.app.InstrumentationRegistry
-import com.edde746.plezy.data.music.MusicSession
 import com.edde746.plezy.data.testData
+import com.edde746.plezy.music.MusicSessionStore
 import com.edde746.plezy.secrets.MemorySecretStore
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The earlier releases' database read through Android's own SQLite. */
@@ -57,37 +56,26 @@ class EarlierReleaseDatabaseDeviceTest {
     }
 
     @Test
-    fun aMusicQueueLargerThanACursorWindowIsLeftOutAndEverythingElseImported() = runTest {
+    fun aMusicQueueLargerThanACursorWindowIsImportedAndRestored() = runTest {
         directory.mkdirs()
         val file = File(directory, EARLIER_RELEASE_DATABASE_FILE_NAME).apply { createNewFile() }
         val pinned = "INSERT INTO api_cache (cache_key, data, cached_at, pinned) VALUES (?, ?, 1700000000, 1)"
-        val session = "INSERT INTO music_sessions VALUES (?, ?, '[0]', 0, 0, 'off', NULL, NULL, 0, 1700000000)"
-        val large = """[{"summary":"${"x".repeat(3 * 1024 * 1024)}"}]"""
+        val session = "INSERT INTO music_sessions VALUES (?, ?, ?, 0, 0, 'off', NULL, NULL, 0, 1700000000)"
+        val track = """{"id":"t","title":"${"é😀".repeat(700)}"}"""
+        val largeTrack = """{"id":"t2","title":"${"x".repeat(3 * 1024 * 1024)}"}"""
         openEarlierReleaseSqlite(file.path).use { db ->
             createEarlierReleaseSchema(db)
             db.execute(pinned, listOf("jf-machine/user-1:/Users/user-1/Items/ep-7", """{"Id":"ep-7"}"""))
-            db.execute(session, listOf("local-aaa", large))
-            db.execute(session, listOf("local-bbb", """[{"id":"t1"}]"""))
+            db.execute(session, listOf("local-aaa", List(800) { track }.joinToString(",", "[", "]"), List(800) { it }.joinToString(",", "[", "]")))
+            db.execute(session, listOf("local-bbb", "[$track,$largeTrack]", "[0,1]"))
         }
 
         assertEquals(EarlierReleaseOutcome.IMPORTED, EarlierReleaseImport(data, MemorySecretStore()).run(install()))
+        MusicSessionStore.splitWholeQueues(data.musicSessions)
 
-        assertNull(data.musicSessions.load("local-aaa"))
-        assertEquals("""[{"id":"t1"}]""", data.musicSessions.load("local-bbb")?.queueJson)
+        assertEquals(List(800) { track }, data.musicSessions.load("local-aaa") { it }?.second)
+        assertEquals(listOf(track, largeTrack), data.musicSessions.load("local-bbb") { it }?.second)
         assertEquals(1, data.db.read { apiCacheQueries.selectByPrefix("").executeAsList() }.size)
-    }
-
-    @Test
-    fun aSavedQueueLargerThanACursorWindowDoesNotKeepTheOthersFromBeingRewritten() = runTest {
-        fun session(profileId: String, queueJson: String) =
-            MusicSession(profileId, queueJson, "[0]", 0, shuffled = false, repeatMode = "off", contextTitle = null, contextKind = null, positionMs = 0, updatedAt = 1)
-        data.musicSessions.save(session("p1", """["${"x".repeat(3 * 1024 * 1024)}"]"""))
-        data.musicSessions.save(session("p2", """["old"]"""))
-
-        data.musicSessions.rewriteQueues { it.replace("old", "new") }
-
-        assertNull(data.musicSessions.load("p1"))
-        assertEquals("""["new"]""", data.musicSessions.load("p2")?.queueJson)
     }
 
     private fun install() = EarlierReleaseLocations(
