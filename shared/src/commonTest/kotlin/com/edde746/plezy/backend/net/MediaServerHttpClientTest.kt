@@ -47,6 +47,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -410,6 +411,40 @@ class MediaServerHttpClientTest {
     fun aBodyExactlyAtTheLimitArrivesIntact() = runTest {
         assertContentEquals(body, fetch(contentLength = 9, maxBytes = 9))
         assertContentEquals(body, fetch(maxBytes = 9))
+    }
+
+    /** A body of [chunks], [pause] before each, that never ends when [ends] is false. */
+    private fun TestScope.slowServer(pause: Duration, ends: Boolean = true) = MockServer(this) {
+        val channel = ByteChannel(autoFlush = true)
+        launch {
+            for (chunk in chunks) {
+                delay(pause)
+                channel.writeFully(chunk)
+            }
+            if (ends) channel.flushAndClose()
+        }
+        respond(channel, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "9"))
+    }
+
+    @Test
+    fun aSlowBodyArrivesHoweverLongItTakesWhileItKeepsComing() = runTest {
+        val client = slowServer(pause = 20.seconds).client()
+
+        assertContentEquals(body, client.getBytes("/index.bif", timeout = 30.seconds, maxBytes = 1024))
+        withTempDir { dir ->
+            val target = Path(dir, "index.bif")
+            client.downloadFile("/index.bif", target.toString(), timeout = 30.seconds)
+            assertContentEquals(body, SystemFileSystem.source(target).buffered().use { it.readByteArray() })
+        }
+    }
+
+    @Test
+    fun aBodyThatStopsComingTimesOut() = runTest {
+        val client = slowServer(pause = 20.seconds, ends = false).client()
+
+        runCatching { client.getBytes("/index.bif", timeout = 30.seconds, maxBytes = 1024) }.failure().assertType(MediaServerHttpErrorType.CONNECTION_TIMEOUT)
+
+        assertEquals(90_000, testScheduler.currentTime)
     }
 
     @Test

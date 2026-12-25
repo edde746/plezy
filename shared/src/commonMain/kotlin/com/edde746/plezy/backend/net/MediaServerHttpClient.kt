@@ -22,7 +22,6 @@ import io.ktor.http.Url
 import io.ktor.http.contentLength
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
-import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -138,7 +137,7 @@ open class MediaServerHttpClient(
 
     /**
      * The body's bytes; a non-2xx status throws. With [maxBytes], a declared length past it fails before reading and a
-     * longer stream fails once it passes it.
+     * longer stream fails once it passes it. The body may take as long as it keeps arriving ([readSome]).
      */
     suspend fun getBytes(url: String, headers: Map<String, String>? = null, timeout: Duration? = null, maxBytes: Long? = null): ByteArray =
         perform(HttpMethod.Get, url, null, headers, null, timeout, "GET") { response, uri ->
@@ -148,14 +147,12 @@ open class MediaServerHttpClient(
             }
             val declared = response.contentLength()
             if (maxBytes != null && declared != null && declared > maxBytes) throw bodyTooLarge(status, uri, maxBytes, declared)
-            receive(uri, timeout) {
-                response.readBody { channel -> readCapped(channel, maxBytes, status, uri) }
-            }
+            response.readBody { channel -> readCapped(channel, declared, maxBytes, timeout, status, uri) }
         }
 
     /**
-     * Streams [url] into `<path>.download`, then renames it over [path]. A non-2xx status throws; any failure removes
-     * the partial file.
+     * Streams [url] into `<path>.download`, then renames it over [path]. The body may take as long as it keeps arriving
+     * ([readSome]). A non-2xx status throws; any failure removes the partial file.
      */
     suspend fun downloadFile(url: String, path: String, headers: Map<String, String>? = null, timeout: Duration? = null) {
         val target = Path(path)
@@ -168,19 +165,17 @@ open class MediaServerHttpClient(
                 }
                 target.parent?.let { SystemFileSystem.createDirectories(it) }
                 if (SystemFileSystem.exists(temp)) SystemFileSystem.delete(temp)
-                receive(uri, timeout) {
-                    response.readBody { channel ->
-                        SystemFileSystem.sink(temp).use { sink ->
-                            val chunk = ByteArray(CHUNK_BYTES)
-                            val buffer = Buffer()
-                            while (true) {
-                                val read = channel.readAvailable(chunk, 0, chunk.size)
-                                if (read < 0) break
-                                buffer.write(chunk, 0, read)
-                                sink.write(buffer, buffer.size)
-                            }
-                            sink.flush()
+                response.readBody { channel ->
+                    SystemFileSystem.sink(temp).use { sink ->
+                        val chunk = ByteArray(CHUNK_BYTES)
+                        val buffer = Buffer()
+                        while (true) {
+                            val read = channel.readSome(chunk, 0, timeout, uri)
+                            if (read < 0) break
+                            buffer.write(chunk, 0, read)
+                            sink.write(buffer, buffer.size)
                         }
+                        sink.flush()
                     }
                 }
                 if (SystemFileSystem.exists(target)) SystemFileSystem.delete(target)
@@ -311,11 +306,37 @@ open class MediaServerHttpClient(
     private suspend fun <T> onDispatcher(block: suspend CoroutineScope.() -> T): T =
         if (dispatcher.isDispatchNeeded(currentCoroutineContext())) withContext(dispatcher, block) else coroutineScope(block)
 
-    /** Bounds a body read by the call's timeout, else [receiveTimeout]. */
+    /** Bounds reading a body, or a piece of it, by the call's timeout, else [receiveTimeout]. */
     private suspend fun <T> receive(uri: Url, timeout: Duration?, block: suspend () -> T): T = try {
         withTimeout(timeout ?: receiveTimeout) { block() }
     } catch (e: TimeoutCancellationException) {
         throw MediaServerHttpException(MediaServerHttpErrorType.CONNECTION_TIMEOUT, "${uri.encodedPath} receive timed out", requestUri = uri, cause = e)
+    }
+
+    /** Reads what has arrived into [into] from [offset] on, -1 at the body's end: each read has [receive]'s bound, not the body. */
+    private suspend fun ByteReadChannel.readSome(into: ByteArray, offset: Int, timeout: Duration?, uri: Url): Int =
+        receive(uri, timeout) { readAvailable(into, offset, into.size - offset) }
+
+    /**
+     * The whole body; with [maxBytes], one longer than that fails once it passes it. A [declared] length within
+     * [maxBytes] is read into one array of that size: a preview file held twice doesn't fit a small TV box.
+     */
+    private suspend fun readCapped(channel: ByteReadChannel, declared: Long?, maxBytes: Long?, timeout: Duration?, status: Int, uri: Url): ByteArray {
+        val body = ByteArray(if (maxBytes == null) 0 else declared?.toInt() ?: 0)
+        var size = 0
+        while (size < body.size) {
+            val read = channel.readSome(body, size, timeout, uri)
+            if (read < 0) return body.copyOf(size)
+            size += read
+        }
+        val rest = Buffer()
+        val chunk = ByteArray(CHUNK_BYTES)
+        while (true) {
+            val read = channel.readSome(chunk, 0, timeout, uri)
+            if (read < 0) return if (rest.exhausted()) body else body + rest.readByteArray()
+            rest.write(chunk, 0, read)
+            if (maxBytes != null && size + rest.size > maxBytes) throw bodyTooLarge(status, uri, maxBytes, null)
+        }
     }
 
     /** Registers [job] as in flight; false once the client is closing, atomically with [close]'s snapshot. */
@@ -365,13 +386,6 @@ open class MediaServerHttpClient(
                     cause = e,
                 )
             }
-        }
-
-        /** The whole body; with [maxBytes], one longer than that fails once it passes it. */
-        suspend fun readCapped(channel: ByteReadChannel, maxBytes: Long?, status: Int, uri: Url): ByteArray {
-            val body = if (maxBytes == null) channel.readBuffer() else channel.readBuffer(maxBytes + 1)
-            if (maxBytes != null && body.size > maxBytes) throw bodyTooLarge(status, uri, maxBytes, null)
-            return body.readByteArray()
         }
 
         fun bodyTooLarge(status: Int, uri: Url, maxBytes: Long, declared: Long?) = MediaServerHttpException(
