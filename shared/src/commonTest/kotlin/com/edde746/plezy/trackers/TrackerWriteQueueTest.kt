@@ -602,7 +602,7 @@ class TrackerWriteQueueStoredShapesTest {
 
             f.hub.onActiveProfileChanged(f.profileId)
             f.drain()
-            assertEquals(listOf("watched tt0903747:2:5 at=1700000000000", "unwatched tt0111161"), f.calls(TRAKT))
+            assertEquals(listOf("watched tt0903747:2:5 at=1700000000000", "unwatched tt0111161 at=1700000000000"), f.calls(TRAKT))
             assertEquals(emptyList(), f.data.trackerWriteQueue.pending(f.profileId).filter { it.service == TRAKT })
         } finally {
             f.close()
