@@ -739,7 +739,7 @@ class MultiServerManager(
         activeMediaBrowser[machineId] = connectionId
 
         val health = client.checkHealth()
-        mediaBrowserHealth[connectionId] = health
+        if (mediaBrowserByScope[connectionId] === client) mediaBrowserHealth[connectionId] = health
         if (!isActiveMediaBrowser(machineId, connectionId)) {
             Log.d(TAG) { "Ignoring a stale reuse result for ${client.connection.serverName}" }
             return health == HealthStatus.ONLINE
@@ -834,7 +834,7 @@ class MultiServerManager(
                 val session = client.authenticationSessionId
                 val status = client.checkHealth()
                 if (connectionId != null) {
-                    mediaBrowserHealth[connectionId] = status
+                    if (mediaBrowserByScope[connectionId] === client) mediaBrowserHealth[connectionId] = status
                     if (!isActiveMediaBrowser(serverId, connectionId)) {
                         Log.d(TAG) { "Ignoring a stale health result for $connectionId" }
                         return@launch
