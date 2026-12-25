@@ -135,7 +135,7 @@ class OfflineWatchRepositoryTest {
         val later = progress(8500, playback = 1)
         progress(9500, shouldMarkWatched = true, playback = 1)
         assertFalse(watch.acknowledge(later.rowId, later.revision, countedPlayback = 1))
-        assertEquals(emptyList(), watch.pendingActions(p))
+        assertEquals(listOf(9500L to true), watch.pendingActions(p).map { it.viewOffsetMs to it.watchCounted })
     }
 
     @Test

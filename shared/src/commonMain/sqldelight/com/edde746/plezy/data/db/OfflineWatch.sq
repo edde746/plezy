@@ -23,7 +23,7 @@ CREATE TABLE offline_watch_progress (
     last_error TEXT,
     -- The trackers followed the playback themselves: a replay tells them nothing.
     trackers_told INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
-    -- A position after the playback's watch was queued or its server had it: a replay counts no play.
+    -- Queued after the playback's watch was, or its server had it: a replay counts no play.
     watch_counted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
     -- When an earlier action of the item was replayed since: the server's last play up to then can be that replay's.
     replayed_at INTEGER,
@@ -82,8 +82,9 @@ WHERE id = ?;
 followReplay:
 UPDATE offline_watch_progress SET replayed_at = ? WHERE global_key = ? AND profile_id IS ?;
 
+-- A playback's rows, once the server counted it from a position.
 setCounted:
-UPDATE offline_watch_progress SET watch_counted = 1 WHERE id = ?;
+UPDATE offline_watch_progress SET watch_counted = 1 WHERE playback = ?;
 
 recordSyncAttempt:
 UPDATE offline_watch_progress SET sync_attempts = sync_attempts + 1, last_error = ? WHERE id = ?;

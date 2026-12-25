@@ -459,6 +459,27 @@ class OfflineWatchSyncServiceTest {
         }
     }
 
+    /** A download from before scopes queues without one until its server's client is there. */
+    @Test
+    fun aPlaybackCountedInOneScopeCountsNoSecondTimeInTheNext() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        val playback = svc.owner(plex)
+        svc.queueProgressUpdate(plex, "clip", viewOffsetMs = 102_000, durationMs = 120_000, owner = playback)
+        val client = plexProfileClient("p1")
+        client.rule = WatchedRule.Plex(thresholdPercent = 80)
+        clients.register(client)
+        client.markWatchedHandler = {
+            client.watched += it.id
+            svc.queueProgressUpdate(plex, "clip", viewOffsetMs = 118_000, durationMs = 120_000, owner = playback)
+        }
+        svc.syncPendingItems()
+        svc.syncPendingItems()
+
+        assertEquals(listOf("watched clip"), client.writes())
+        assertEquals(0, svc.getPendingSyncCount())
+    }
+
     @Test
     fun aPlaybackBegunWhileTheLastOnesPositionIsCountedCountsToo() = runTest {
         for (backend in everyBackend) {

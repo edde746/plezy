@@ -37,7 +37,7 @@ data class OfflineWatchAction(
     val lastError: String? = null,
     /** A progress action whose playback the trackers followed themselves. */
     val trackersTold: Boolean = false,
-    /** A position reached after its playback's watch was queued or its server had it: it counts no play. */
+    /** Queued by a playback whose watch was queued before or its server had: it counts no play. */
     val watchCounted: Boolean = false,
     /** When an earlier action of the item was replayed since: the server's last play up to then can be that replay's. */
     val replayedAt: Long? = null,
@@ -128,7 +128,7 @@ interface OfflineWatchQueue {
     /**
      * The row's action reached its server: as [deleteIfUnchanged], and the profile's other actions of the item follow a
      * replay made now ([OfflineWatchAction.replayedAt]). The server counted a position of [countedPlayback] as its play:
-     * what that playback merged into the row meanwhile counts none ([OfflineWatchAction.watchCounted]), a finish goes.
+     * what that playback queued meanwhile, in whichever scope, counts none ([OfflineWatchAction.watchCounted]).
      */
     suspend fun acknowledge(rowId: Long, revision: Long, countedPlayback: Long? = null): Boolean
 

@@ -159,17 +159,13 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
     /**
      * Settles an action its server took: deletes it if it still has [revision] (returns whether it did), and notes the
      * replay on the profile's other actions of the item. With [countedPlayback] (the server counted a position of it as
-     * its play) what that playback queued in the row meanwhile counts none: a position is marked so, a finish goes.
+     * its play) what that playback queued meanwhile, in whichever scope, counts none.
      */
     override suspend fun acknowledge(rowId: Long, revision: Long, countedPlayback: Long?): Boolean = db.write {
         val row = q.offlineWatchQueries.selectById(rowId).executeAsOneOrNull() ?: return@write false
         val unchanged = row.updated_at == revision
-        val counted = countedPlayback != null && row.playback == countedPlayback
-        if (unchanged || (counted && row.should_mark_watched)) {
-            q.offlineWatchQueries.deleteByIds(listOf(rowId))
-        } else if (counted) {
-            q.offlineWatchQueries.setCounted(rowId)
-        }
+        if (unchanged) q.offlineWatchQueries.deleteByIds(listOf(rowId))
+        if (countedPlayback != null) q.offlineWatchQueries.setCounted(countedPlayback)
         q.offlineWatchQueries.followReplay(now(), row.global_key, row.profile_id)
         unchanged
     }
