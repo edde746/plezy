@@ -115,6 +115,49 @@ class LogRedactionTest {
     fun `three dotted numbers are no address`() = assertEquals("version 1.2.3 was released", redact("version 1.2.3 was released"))
 
     @Test
+    fun `full compressed loopback and bracketed IPv6 literals are redacted`() {
+        assertEquals(
+            "connect to … now",
+            redact("connect to 2001:0db8:85a3:0000:0000:8a2e:0370:7334 now"),
+        )
+        assertEquals(
+            "connect to ….",
+            redact("connect to 2001:db8::1."),
+        )
+        assertEquals(
+            "host=… loopback=… mapped=…",
+            redact("host=fe80::1:2 loopback=::1 mapped=::ffff:192.0.2.128"),
+        )
+        assertEquals(
+            "GET http://[…]:32400/identity",
+            redact("GET http://[2001:db8::1]:32400/identity"),
+        )
+        assertEquals(
+            "peer […]:443",
+            redact("peer [::1]:443"),
+        )
+    }
+
+    @Test
+    fun `bracketed tags code identifiers and timestamps are not mistaken for IPv6`() {
+        val cases = listOf(
+            "status [404] retry [500] tag [dead] clock [12:34:56]",
+            "MyClass::bar PlexServer::connect std::vector foo_a::b_bar",
+            "duration 1:05:30 clock 12:34:56 ratio 16:9:0",
+            "malformed 1:2:3:4::5:6:7:8 and 2001:db8::1::2",
+        )
+        for (input in cases) assertEquals(input, redact(input), input)
+    }
+
+    @Test
+    fun `registered IPv6 server URLs without ports extract bracketed and bare hosts cleanly`() {
+        LogRedaction.registerServerUrl("https://[fd00:abcd::42]/web")
+        val result = redact("connecting to https://[fd00:abcd::42]/web and fd00:abcd::42")
+        assertGone(result, "fd00:abcd::42")
+        assertTrue("…" in result)
+    }
+
+    @Test
     fun `bearer and basic authorization go in every serialized form`() {
         val cases = listOf(
             Triple("Authorization: Bearer bearer.value-_/+~==\nStatus: 401", "bearer.value-_/+~==", "Status: 401"),
