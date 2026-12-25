@@ -326,7 +326,7 @@ final class PlayerSheetsTests: PlezyUITestCase {
 
     #if os(iOS)
     /// The options menu tells the sleep timer's time as it opens, paused since the timer was set, when nothing but the
-    /// time changes: 15 minutes set, 20 s later the menu shows less than it did.
+    /// time changes: 15 minutes set, 20 s later its entry shows less than that.
     func testAPausedPlayersMenuTellsTheTimeLeft() throws {
         try openPlayer()
         pickOption(label: "Sleep Timer", id: "player.option.sleepTimer", choice: "15 minutes")
@@ -335,13 +335,12 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if transportLabel != "Play" { activate(transport) }
         // The timer's own time passes; nothing else marks it.
         sleep(20)
-        let before = minutes(state("sleep"))
         openOption(label: "Sleep Timer", id: "player.option.sleepTimer")
-        let banner = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Playback will pause'")).firstMatch
-        guard banner.exists(within: 5) else { return fail("the sleep timer's page shows no time left: \(stateReading)") }
-        let told = minutes(banner.label)
+        let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sleep Timer, '")).firstMatch
+        guard entry.exists(within: 5) else { return fail("the sleep timer's entry shows no time left: \(stateReading)") }
+        let told = minutes(entry.label.replacingOccurrences(of: ",", with: ""))
         shotOfMenu("sleep timer paused")
-        XCTAssertLessThanOrEqual(told, before, "the menu's time left (\(banner.label)) is from before it opened")
+        XCTAssertLessThan(told, 14 * 60 + 50, "the entry's time left (\(entry.label)) is from before the menu opened")
         dismissMenu()
     }
 
