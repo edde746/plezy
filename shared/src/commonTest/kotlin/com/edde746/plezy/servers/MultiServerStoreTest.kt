@@ -7,6 +7,7 @@ import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.model.ServerId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -203,6 +204,28 @@ class MultiServerStoreTest {
         assertFalse(store.state.value.liveTvChecked)
         store.checkLiveTvAvailability()
         assertTrue(store.state.value.liveTvChecked)
+    }
+
+    @Test
+    fun aSlowServerHoldsNoOtherServersLiveTvQuestionUp() = runTest {
+        val h = ManagerHarness(this)
+        h.addJellyfin("u", machineId = "srv-1")
+        h.addJellyfin("u", machineId = "srv-2")
+        val asked = mutableListOf<ServerId>()
+        val slow = CompletableDeferred<Unit>()
+        val store = MultiServerStore(h.manager, { client ->
+            asked += client.serverId
+            if (client.serverId == srv1) slow.await()
+            listOf(LiveTvServerEntry(client.serverId, "dvr"))
+        }, backgroundScope)
+
+        val check = launch { store.checkLiveTvAvailability() }
+        runCurrent()
+        assertEquals(listOf(srv1, srv2), asked)
+
+        slow.complete(Unit)
+        check.join()
+        assertEquals(listOf(srv1, srv2), store.state.value.liveTvServers.map { it.serverId })
     }
 
     /** An in-place profile switch: the server answers as another user, whose Live TV isn't known until asked. */
