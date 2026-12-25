@@ -95,6 +95,42 @@ class ContentStripTest {
     }
 
     /**
+     * A queue of 400 entries composes only those around the ones in view, under either tab; the D-pad goes on past them
+     * from the entry playing, which has focus.
+     */
+    @Test
+    fun aLongQueueComposesOnlyWhatShows() = runComposeUiTest {
+        val probe = PlayerProbe()
+        val long = List(400) { QueueItem("$it", "Episode $it", "S1E$it", null, current = it == 200) }
+        player(FormFactor.TV, probe = probe) { withStrip.copy(queue = long, menu = PlayerMenu.CONTENT_STRIP) }
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        fun composed() = onAllNodesWithText("Episode ", substring = true).fetchSemanticsNodes().size
+        assertTrue(composed() < 40, "${composed()} entries under the Chapters tab")
+        onNodeWithText(T.videoControls.queue).performClick()
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        assertTrue(composed() in 1..39, "${composed()} entries under the Queue tab")
+        val sheet = probe.bounds.getValue("player.menu")
+        val playing = probe.bounds.getValue("player.menu.item.200")
+        assertTrue(playing.center.y in sheet.top + sheet.height * 0.3f..sheet.top + sheet.height * 0.7f, "the entry playing $playing in the middle of $sheet")
+    }
+
+    @Test
+    fun theDpadGoesThroughALongQueue() = runComposeUiTest {
+        val probe = PlayerProbe()
+        val long = List(400) { QueueItem("$it", "Episode $it", "S1E$it", null, current = it == 200) }
+        player(FormFactor.TV, probe = probe) { testPlayerState().copy(queue = long, menu = PlayerMenu.CONTENT_STRIP) }
+        mainClock.advanceTimeBy(1_000)
+        waitForIdle()
+        runOnIdle { assertEquals("player.menu.item.200", probe.focused) }
+        repeat(30) { press(Key.DirectionDown) }
+        runOnIdle { assertEquals("player.menu.item.230", probe.focused) }
+        repeat(60) { press(Key.DirectionUp) }
+        runOnIdle { assertEquals("player.menu.item.170", probe.focused) }
+    }
+
+    /**
      * On a phone on its side (915 × 412 dp) the page docks along the right edge at full height, headed by its tabs
      * beside its close button: no title above them repeats the tab picked, and the first entry starts within 80 dp of
      * the sheet's top.

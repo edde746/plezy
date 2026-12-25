@@ -453,9 +453,9 @@ private fun PlayerMenuContent(
 }
 
 /**
- * The chapters and the queue of the page with both tabs: both lists measured and only [queueTab]'s placed, so the page
- * is as tall as the taller list whichever tab shows and a tab never resizes the sheet. The other list, never placed,
- * draws nothing and takes no touch or focus.
+ * The chapters and the queue of the page with both tabs: both lists measured (what fits of them) and only [queueTab]'s
+ * placed, so the page is as tall as the taller list whichever tab shows and a tab never resizes the sheet. The other
+ * list, never placed, draws nothing and takes no touch or focus.
  */
 @Composable
 private fun StripPages(queueTab: Boolean, modifier: Modifier, chapters: @Composable () -> Unit, queue: @Composable () -> Unit) {

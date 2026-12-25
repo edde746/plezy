@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -179,7 +182,31 @@ private fun Thumbnail(url: String?, kind: PlaceholderKind, nowPlaying: Boolean, 
 }
 
 /**
- * The entries of a long list, scrolling, then [footer] (a track list's search and delay) after them,
+ * The chapters' or the queue's entries, scrolling: hundreds of them, so only the rows in view are composed. The
+ * [current] one is brought to about the middle, the list starting on a whole row, as [CentredList] does.
+ */
+@Composable
+private fun LongList(count: Int, current: Int, modifier: Modifier, row: @Composable (index: Int) -> Unit) {
+    // Starts at the current row, which takes focus as the page opens.
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = current)
+    LaunchedEffect(current, count) {
+        // The rows are laid out by the next frame.
+        withFrameNanos { }
+        list.scrollToItem(current)
+        fun placed() = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current }
+        val above = (list.layoutInfo.viewportSize.height - (placed() ?: return@LaunchedEffect).size) / 2
+        list.scrollToItem(current, -above)
+        // How far short of the middle the list's end stopped it, 0 away from the end.
+        val short = (placed() ?: return@LaunchedEffect).offset - above
+        list.layoutInfo.visibleItemsInfo.lastOrNull { it.offset <= short }?.let { list.scrollToItem(it.index) }
+    }
+    LazyColumn(modifier, list, contentPadding = PaddingValues(vertical = LocalPlezyDimens.current.focusReach)) {
+        items(count) { row(it) }
+    }
+}
+
+/**
+ * The entries of a list, scrolling, then [footer] (a track list's search and delay) after them,
  * with the [current] one brought to about the middle of the list as it opens (or [current] changes), so what comes
  * before and after it shows around it, whether or not it takes focus (a touch screen focuses nothing). The list then
  * starts on a whole row, never on the second half of one (a detail line under the header without its title). Nothing
@@ -191,7 +218,7 @@ internal fun CentredList(
     count: Int,
     current: Int,
     modifier: Modifier,
-    footer: @Composable () -> Unit = {},
+    footer: @Composable () -> Unit,
     row: @Composable (index: Int, Modifier) -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -230,13 +257,13 @@ internal fun CentredList(
 internal fun ChapterList(chapters: List<ChapterItem>, playing: Boolean, initial: FocusRequester, onCommand: (PlayerCommand) -> Unit, modifier: Modifier) {
     if (chapters.isEmpty()) return SheetMessage(T.videoControls.noChaptersAvailable, modifier)
     val current = chapters.indexOfFirst { it.current }.coerceAtLeast(0)
-    CentredList(chapters.size, current, modifier) { index, rowModifier ->
+    LongList(chapters.size, current, modifier) { index ->
         val chapter = chapters[index]
         val command = chapter.command
         SheetOption(
             chapter.title,
             onClick = { command?.let(onCommand) },
-            modifier = rowModifier.menuItem(index, index == current, initial),
+            modifier = Modifier.menuItem(index, index == current, initial),
             detail = chapter.start,
             choice = false,
             enabled = command != null,
@@ -256,12 +283,12 @@ internal fun ChapterList(chapters: List<ChapterItem>, playing: Boolean, initial:
 internal fun QueueList(queue: List<QueueItem>, playing: Boolean, initial: FocusRequester, onCommand: (PlayerCommand) -> Unit, modifier: Modifier) {
     if (queue.isEmpty()) return SheetMessage(T.videoControls.noQueueItems, modifier)
     val current = queue.indexOfFirst { it.current }.coerceAtLeast(0)
-    CentredList(queue.size, current, modifier) { index, rowModifier ->
+    LongList(queue.size, current, modifier) { index ->
         val item = queue[index]
         SheetOption(
             item.title,
             onClick = { onCommand(PlayerCommand.PlayQueueItem(item.key)) },
-            modifier = rowModifier.menuItem(index, index == current, initial),
+            modifier = Modifier.menuItem(index, index == current, initial),
             detail = item.subtitle,
             choice = false,
             current = item.current,
