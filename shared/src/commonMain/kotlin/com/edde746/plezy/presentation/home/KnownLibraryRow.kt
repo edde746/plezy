@@ -68,7 +68,8 @@ class KnownLibraryRow(
             }
         }
         scope.launch {
-            answer.map { answer -> answer.profileId?.takeIf { answer.settled && !answer.failed }?.let { it to answer.libraries } }
+            // A profile without a server online keeps no row: what it would keep says nothing of its libraries.
+            answer.map { answer -> answer.profileId?.takeIf { answer.settled && !answer.failed && !answer.offline }?.let { it to answer.libraries } }
                 .filterNotNull()
                 .distinctUntilChanged()
                 .collect { (id, libraries) ->

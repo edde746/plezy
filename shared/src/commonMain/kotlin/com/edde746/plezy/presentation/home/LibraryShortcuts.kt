@@ -44,12 +44,16 @@ fun shortcutsSettled(libraries: LibrariesState, servers: MultiServerState, bind:
     }
 }
 
-/** The active profile's libraries as Home's chip row takes them ([KnownLibraryRow]), from where they stand now. */
+/**
+ * The active profile's libraries as Home's chip row takes them ([KnownLibraryRow]), from where they stand now: those of
+ * the servers the profile sees. Settled only where a server is online, or where the profile has none: a server that
+ * failed or refused it says nothing of its libraries.
+ */
 fun librariesAnswer(libraries: LibrariesState, hidden: HiddenLibrariesState, servers: MultiServerState, bind: ProfileBindState): LibrariesAnswer =
     LibrariesAnswer(
         bind.profileId,
-        libraryShortcuts(libraries.libraries, hidden.hiddenLibraryKeys),
-        settled = shortcutsSettled(libraries, servers, bind),
+        libraryShortcuts(libraries.libraries.filter { library -> servers.serverIds.any { it.value == library.serverId } }, hidden.hiddenLibraryKeys),
+        settled = shortcutsSettled(libraries, servers, bind) && (servers.hasConnectedServers || servers.serverIds.isEmpty()),
         failed = libraries.loadState == LibrariesLoadState.ERROR,
         offline = !bind.unsettled && !servers.hasConnectedServers,
     )

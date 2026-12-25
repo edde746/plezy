@@ -50,6 +50,12 @@ import com.edde746.plezy.servers.MultiServerManager
 import com.edde746.plezy.servers.LibrariesLoadState
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
+import com.edde746.plezy.settings.RememberedLibrary
+import com.edde746.plezy.settings.ProfileSetting
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import com.edde746.plezy.presentation.home.LibraryRow
 import com.edde746.plezy.strings.InterfaceLocale
 import com.edde746.plezy.strings.T
 import io.ktor.client.HttpClient
@@ -455,6 +461,30 @@ class AppServersTest {
         assertTrue(app.navigator.back())
         assertEquals(listOf<Route>(Route.Settings), app.navigator.backStack.value)
         assertEquals(1, app.profiles.profiles.value.count { it.displayName == "Kids" })
+        app.close()
+    }
+
+    /**
+     * A chip row and Live TV answer an earlier release kept for a profile without connections (another profile's, kept
+     * under its id) show at no point after an upgrade, from the first frame.
+     */
+    @Test
+    fun aRowAndLiveTvKeptWronglyByAnEarlierReleaseNeverShow() = runTest {
+        val data = testData()
+        data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        ProfileIdentity(data).setActiveProfileId("profile-2")
+        val wrong = listOf(RememberedLibrary("machine-1:lib-movies", "Movies", null, MediaKind.MOVIE.id, BackendKind.JELLYFIN.id))
+        val scope = profileUserScope("profile-2")
+        data.profileSettings.set(scope, ProfileSetting("home_library_row", null, ListSerializer(RememberedLibrary.serializer()).nullable), wrong)
+        data.profileSettings.set(scope, ProfileSetting<Boolean?>("live_tv_offered", null, Boolean.serializer().nullable), true)
+        val app = AppSession(testGraph(data), FakeAppPlatform())
+        val rows = mutableListOf<LibraryRow>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { app.libraryRow.state.collect { rows += it } }
+        app.profiles.hydrated.first { it }
+        runCurrent()
+        assertTrue(rows.all { it.libraries.isEmpty() }, "$rows")
+        assertEquals(LibraryRow(emptyList(), settled = true), app.libraryRow.state.value)
+        assertFalse(app.shell.state.value.destinations.contains(TopLevelDestination.LIVE_TV))
         app.close()
     }
 
