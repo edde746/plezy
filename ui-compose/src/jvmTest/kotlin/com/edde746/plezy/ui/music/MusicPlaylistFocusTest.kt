@@ -154,6 +154,7 @@ class MusicPlaylistFocusTest {
                 playback,
                 PlezyNavigator(Route.Home),
                 clients = { if (it.value == SERVER) server else null },
+                serverChanges = emptyFlow(),
                 serverOnline = { true },
                 tv = true,
                 offline = MutableStateFlow(false),

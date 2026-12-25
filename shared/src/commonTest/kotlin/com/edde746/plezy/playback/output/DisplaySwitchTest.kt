@@ -62,6 +62,25 @@ class DisplaySwitchTest {
     }
 
     @Test
+    fun `a switch cut short after it landed settles again before its mode counts`() = runTest {
+        val display = MutableStateFlow<DisplayMode?>(hz60)
+        val switches = ModeSwitches(display)
+        val cut = async { switches.await(hz23976, 23.976, extraDelayMs = 1_000) }
+        runCurrent()
+        display.value = hz23976
+        advanceTimeBy(500)
+        cut.cancel()
+        assertFalse(switches.settledOn(hz23976))
+
+        val again = async { switches.await(hz23976, 23.976, extraDelayMs = 1_000) }
+        advanceTimeBy(2_900)
+        assertFalse(again.isCompleted)
+        advanceTimeBy(200)
+        assertTrue(again.await())
+        assertTrue(switches.settledOn(hz23976))
+    }
+
+    @Test
     fun aDisplayThatIgnoresTheRequestCompletesUnswitchedFromTheWatchdog() = runTest {
         val display = MutableStateFlow<DisplayMode?>(hz60)
         val done = switch(display, hz23976, 23.976)

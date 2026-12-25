@@ -60,6 +60,23 @@ class PlaybackSessionBackgroundTest {
     }
 
     @Test
+    fun `a server back online opens no video in the background`() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(200.0)
+            engine.report { it.copy(buffering = true, paused = true) }
+            idle()
+            session.suspendInBackground()
+            serverStatus.emit(mapOf(backend.serverId to false))
+            idle()
+            serverStatus.emit(mapOf(backend.serverId to true))
+            idle()
+            assertEquals(1, engine.loads.size)
+        }
+    }
+
+    @Test
     fun `a stopped report that doesnt land is sent again every ten seconds five times`() = runTest {
         with(rig()) {
             play(movie())
@@ -129,6 +146,25 @@ class PlaybackSessionBackgroundTest {
             assertTrue(engine.state.paused)
             assertNull(session.info.value.failure)
             assertNull(session.info.value.notice, "no error shows")
+        }
+    }
+
+    @Test
+    fun `back from the background a subtitle burned into the video still is`() = runTest {
+        with(subtitleRig(transcoding = true, burned = true)) {
+            play(movie())
+            open(600.0)
+            idle()
+            assertEquals(11, shownSourceSubtitle())
+            session.suspendInBackground()
+            idle()
+
+            backgroundScope.async { session.restoreAfterBackground() }
+            runCurrent()
+            open(600.0)
+            idle()
+            assertEquals(2, engine.loads.size)
+            assertEquals(11, shownSourceSubtitle())
         }
     }
 

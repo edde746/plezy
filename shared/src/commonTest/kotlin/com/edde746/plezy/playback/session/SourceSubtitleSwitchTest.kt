@@ -33,7 +33,7 @@ private const val FRENCH_URL = "https://srv/library/streams/12.srt?encoding=utf-
  * selected, on another server ([kind]) the same; the server serves the French file.
  */
 internal fun TestScope.subtitleRig(transcoding: Boolean, burned: Boolean = false, kind: BackendKind = BackendKind.PLEX) =
-    SessionRig(this, SessionBackend(backend = kind)).apply {
+    SessionRig(this, sessionBackend(kind)).apply {
         subtitleServer = { respond("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") }
         backend.initialize = { options ->
             val stream = SessionBackend.streamOf(options)
@@ -127,6 +127,30 @@ class SourceSubtitleSwitchTest {
             idle()
             assertTrue(engine.state.paused)
             assertEquals(1, engine.loads.size)
+        }
+    }
+
+    @Test
+    fun `a stream that dies while a subtitle pick is stored opens again where it was`() = runTest {
+        with(subtitleRig(transcoding = true, kind = BackendKind.JELLYFIN)) {
+            play(movie(backend = BackendKind.JELLYFIN))
+            open(600.0)
+            at(300.0)
+            val stored = CompletableDeferred<Unit>()
+            memoryGate = stored
+            session.selectSourceTrack(TrackKind.SUBTITLE, 12)
+            runCurrent()
+            engine.report { it.copy(eof = true, paused = true) }
+            idle()
+            engine.report { it.copy(buffering = false) }
+            idle()
+            assertFalse(session.engineState.value.eof, "nothing ended yet")
+            assertEquals(1, engine.loads.size)
+            stored.complete(Unit)
+            idle()
+            assertEquals(2, engine.loads.size)
+            assertEquals(300.0, engine.loads.last().startSeconds)
+            assertTrue(backend.reports.none { it.positionMs == 600_000L }, "it never reached its end")
         }
     }
 

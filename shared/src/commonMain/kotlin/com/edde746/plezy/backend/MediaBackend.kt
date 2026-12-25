@@ -468,6 +468,15 @@ interface SeasonEpisodePaging {
 }
 
 /**
+ * A backend whose stopped report writes the item's resume point and takes the device's now playing away even for a video
+ * the server never heard started (MediaBrowser): one that never showed ends its transcode alone.
+ */
+interface TranscodeStopping {
+    /** Stops the server's encode of [playSessionId]; best effort. */
+    suspend fun stopTranscode(playSessionId: String)
+}
+
+/**
  * A backend whose server transcodes a movie or episode for download ([ServerCapabilities.downloadTranscoding]): one
  * progressive file at a quality preset instead of the original.
  */

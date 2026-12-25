@@ -700,18 +700,22 @@ internal class JellyfinPlayback(
     }
 
     /**
-     * Kills the encode feeding [downloadUrl] by its play session (`DELETE /Videos/ActiveEncodings`), so a cancelled or
-     * paused download stops costing the server at once. Best effort: a failure is logged.
+     * Kills the encode feeding [downloadUrl] by its play session, so a cancelled or paused download stops costing the
+     * server at once.
      */
     suspend fun stopDownloadTranscode(downloadUrl: String) {
-        val playSessionId = JellyfinImageAbsolutizer.queryParams(downloadUrl)["PlaySessionId"]?.ifEmpty { null } ?: return
+        stopTranscode(JellyfinImageAbsolutizer.queryParams(downloadUrl)["PlaySessionId"]?.ifEmpty { null } ?: return)
+    }
+
+    /** Kills the encode of [playSessionId] (`DELETE /Videos/ActiveEncodings`). Best effort: a failure is logged. */
+    suspend fun stopTranscode(playSessionId: String) {
         try {
             val route = JellyfinLiveTvRoutes.activeEncodings(core.connection.deviceId, playSessionId)
             core.delete(route.path, route.query).throwIfError()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "Failed to stop a download's transcode" }
+            Log.w(TAG, e) { "Failed to stop a transcode" }
         }
     }
 

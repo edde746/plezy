@@ -63,6 +63,9 @@ struct MusicPlaylistScreen: View {
                         if state.load == .content {
                             ForEach(state.rows, id: \.key) { row in
                                 trackRow(row, state, store, editing: editMode.isEditing)
+                                    // One change at a time. Without `onMove` and `onDelete` the rows' handles and
+                                    // minuses would go and come back with every change.
+                                    .opacity(editMode.isEditing && !state.editable ? 0.5 : 1)
                                     .listRowInsets(EdgeInsets(top: 1, leading: sides, bottom: 1, trailing: sides))
                                     .listRowBackground(Color.clear)
                                     .listRowSeparator(.hidden)
@@ -178,7 +181,7 @@ struct MusicPlaylistScreen: View {
                 #else
                 let isMoving = moving == index
                 MoveModeHandle(
-                    title: row.title, id: "music.track.\(index).handle", moving: isMoving, moveMode: moving != nil,
+                    title: row.title, id: "music.track.\(index).handle", moving: isMoving, moveMode: moving != nil, waiting: !state.editable,
                     onSelect: { if isMoving { store.confirmMove() } else { store.startMove(index: Int32(index)) } },
                     onStep: { _ = store.step(delta: $0) }
                 )
@@ -193,7 +196,7 @@ struct MusicPlaylistScreen: View {
         #endif
         .movingRowLook(moving == index, cornerRadius: Radius.medium)
         #if os(macOS)
-        .takesDraggedRow(at: index, of: state.editing ? state.rows.map(\.key) : [], onMove: store.move(from:to:))
+        .takesDraggedRow(at: index, of: state.editing && state.editable ? state.rows.map(\.key) : [], onMove: store.move(from:to:))
         #endif
     }
     #endif
@@ -272,6 +275,7 @@ struct MusicPlaylistScreen: View {
             },
             onRemove: onRemove,
             removeLabel: T.shared.playlists.removeItem,
+            removeEnabled: state.editable,
             focus: focus,
             id: "music.track.\(index)"
         ) { store.playFrom(index: index) }

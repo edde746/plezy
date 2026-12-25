@@ -113,6 +113,12 @@ class FakeAudioPlayer(private val openDuration: Duration = TRACK_DURATION) : Aud
         emit(AudioEvent.Position(position))
     }
 
+    /** The engine waits for data; as mpv, a pause meanwhile doesn't end that. */
+    fun stall() {
+        state = state.copy(buffering = true)
+        emit(AudioEvent.Buffering(true))
+    }
+
     override suspend fun open(media: AudioMedia, play: Boolean) {
         openGates.removeFirstOrNull()?.block()
         armed = null
@@ -144,13 +150,17 @@ class FakeAudioPlayer(private val openDuration: Duration = TRACK_DURATION) : Aud
 
     override suspend fun seek(position: Duration) {
         seeks += position
+        val ended = state.completed
         state = state.copy(position = position, completed = false)
+        if (ended) emit(AudioEvent.Completed(false))
     }
 
     override suspend fun setNext(media: AudioMedia?) {
         setNextCalls += media
         if (media != null && media.uri in failingSetNextUris) error("setNext failed for ${media.uri}")
         armed = media
+        // As mpv, which holds a file at its end only while its playlist has nothing after it.
+        if (media != null && state.completed) emitTransition(media.uri)
     }
 
     override suspend fun setVolume(percent: Double) {

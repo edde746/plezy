@@ -61,7 +61,7 @@ data class AlbumUiState(
 class AlbumStore internal constructor(private val screens: MusicScreens, private val route: Route.MusicAlbum, parentScope: CoroutineScope) {
     private val scope = parentScope.childScope()
     private val mutableState = MutableStateFlow(AlbumUiState())
-    private val backend = screens.backend(route.serverId)
+    private val backend get() = screens.backend(route.serverId)
     private var album: MediaItem? = null
     private var tracks: List<MediaItem> = emptyList()
     private var offline = false
@@ -80,10 +80,11 @@ class AlbumStore internal constructor(private val screens: MusicScreens, private
         }
         screens.downloads?.let { downloads -> scope.launch { downloads.changes.collect { publishDownload() } } }
         load()
+        screens.onceConnected(route.serverId, scope) { if (mutableState.value.load != LoadState.CONTENT) retry() }
     }
 
     fun retry() {
-        mutableState.update { it.copy(load = LoadState.LOADING, error = null) }
+        mutableState.update { it.copy(load = LoadState.LOADING, error = null, offline = false) }
         load()
     }
 

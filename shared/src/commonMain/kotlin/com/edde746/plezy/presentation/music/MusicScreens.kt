@@ -25,12 +25,15 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
 /** A snackbar the music screens show: [error] ones in the error style. */
@@ -66,6 +69,7 @@ internal enum class MusicMenuAction {
  * music screen's store; the app makes one per profile session. Main thread only.
  *
  * @param clients the client of a connected server.
+ * @param serverChanges emits when a server connects, among other changes of the servers.
  * @param serverOnline whether a server answers now (Instant Mix in a menu needs it).
  * @param tv a TV, which has no mini-player: a play picked opens Now Playing as its tracks start loading (or as it
  *   starts, when there is nothing to load), the rail shows a Now Playing item.
@@ -78,6 +82,7 @@ class MusicScreens(
     val playback: MusicPlayback,
     private val navigator: PlezyNavigator,
     private val clients: (ServerId) -> MediaBackend?,
+    private val serverChanges: Flow<Unit>,
     private val serverOnline: (ServerId) -> Boolean,
     val tv: Boolean,
     internal val offline: StateFlow<Boolean>,
@@ -116,6 +121,15 @@ class MusicScreens(
 
     /** The client of [serverId]'s server, if it is connected. */
     fun backend(serverId: String?): MediaBackend? = ServerId.tryParse(serverId)?.let(clients)
+
+    /** Runs [action] in [scope] once [serverId]'s server connects; never when it is connected already. */
+    internal fun onceConnected(serverId: String, scope: CoroutineScope, action: () -> Unit) {
+        if (backend(serverId) != null) return
+        scope.launch {
+            merge(serverChanges, offline.map { }).first { backend(serverId) != null && !offline.value }
+            action()
+        }
+    }
 
     /** [item]'s server offers Instant Mix. */
     fun instantMixAvailable(item: MediaItem): Boolean = backend(item.serverId)?.capabilities?.instantMix == true
@@ -274,7 +288,8 @@ class MusicScreens(
             throw e
         }
         if (playback.queueSessionRevision != revision || tracks.isEmpty()) return
-        if (next) playback.addNext(tracks) else playback.addToEnd(tracks)
+        val offline = item.serverId?.let(::offlineFor) == true
+        if (next) playback.addNext(tracks, offline) else playback.addToEnd(tracks, offline)
     }
 
     /** The tracks a music action works on: the track itself, an album's, an artist's every playable one. */

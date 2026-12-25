@@ -803,8 +803,9 @@ private fun BottomSheetBody(
     var offset by remember { mutableFloatStateOf(0f) }
     val height = remember { floatArrayOf(0f) }
     val dismiss by rememberUpdatedState(onDismiss)
+    val flingVelocity by rememberUpdatedState(with(LocalDensity.current) { 700.dp.toPx() })
     fun settle(velocity: Float) {
-        if (offset > height[0] * 0.3f || velocity > 1200f) {
+        if (offset > height[0] * 0.3f || velocity > flingVelocity) {
             dismiss()
         } else {
             scope.launch { animate(offset, 0f, animationSpec = tween(180)) { value, _ -> offset = value } }

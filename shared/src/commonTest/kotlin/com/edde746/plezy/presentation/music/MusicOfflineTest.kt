@@ -141,6 +141,28 @@ class MusicOfflineTest {
     }
 
     @Test
+    fun `music pages opened before their server connects load as it does`() = test(downloads = FakeMusicDownloads()) { h, _, backend ->
+        backend.items = { id -> MediaItem(id = id, backend = BackendKind.PLEX, kind = if (id == "album_1") MediaKind.ALBUM else MediaKind.ARTIST, title = "Sine", serverId = SERVER) }
+        backend.albumTracks = { sine }
+        roadTrip(backend)
+        h.connected = false
+        val album = h.screens.album(Route.MusicAlbum(SERVER, "album_1"))
+        val artist = h.screens.artist(Route.MusicArtist(SERVER, "artist_1"))
+        val playlist = h.playlist()
+        assertEquals(listOf(LoadState.EMPTY, LoadState.EMPTY, LoadState.ERROR), listOf(album.state.value.load, artist.state.value.load, playlist.state.value.load))
+
+        h.connect()
+        assertEquals(LoadState.CONTENT, album.state.value.load)
+        assertFalse(album.state.value.offline)
+        assertEquals("Sine", artist.state.value.header?.title)
+        assertFalse(artist.state.value.offline)
+        assertEquals(LoadState.CONTENT, playlist.state.value.load)
+        album.close()
+        artist.close()
+        playlist.close()
+    }
+
+    @Test
     fun anAlbumWhoseServerFailsFallsBackToItsDownloadedTracks() = test { h, _, backend ->
         backend.albumTracks = { error("unreachable") }
         val store = h.screens.album(Route.MusicAlbum(SERVER, "album_1"))
@@ -274,6 +296,16 @@ class MusicOfflineTest {
         downloads.changes.value++
         assertEquals(listOf(DownloadMenuEntry.MANAGE_SYNC, DownloadMenuEntry.REMOVE_SYNC), store.state.value.downloads.map { it.entry })
         store.close()
+    }
+
+    @Test
+    fun `a track added to the queue offline plays from its download`() = runTest(UnconfinedTestDispatcher()) {
+        val offline = MutableStateFlow(true)
+        val h = MusicHarness(backgroundScope, offline = offline, downloads = FakeMusicDownloads())
+        h.screens.runMenuAction(musicTrack("a"), MusicMenuAction.ADD_TO_QUEUE)
+        offline.value = false
+        h.screens.runMenuAction(musicTrack("b"), MusicMenuAction.PLAY_NEXT)
+        assertEquals(listOf("end:[a] offline", "next:[b]"), h.playback.calls)
     }
 
     @Test

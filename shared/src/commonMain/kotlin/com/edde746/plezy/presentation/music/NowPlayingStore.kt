@@ -1,5 +1,6 @@
 package com.edde746.plezy.presentation.music
 
+import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.DebouncedSeekAccumulator
 import com.edde746.plezy.model.Lyrics
@@ -30,8 +31,10 @@ import kotlin.time.Duration.Companion.seconds
  * Where the playhead stands in the current track, for a seek bar or a progress fill, and the seek bar's two times: the
  * time played ([positionLabel]) and the time left ([remainingLabel], "−0:23"), as the video player shows them, each
  * in whole seconds so the two add up to the duration.
+ *
+ * @param track the track's global key: a drag along the seek bar is for the track it began on, and is over with it.
  */
-data class MusicProgress(val position: Duration = Duration.ZERO, val duration: Duration = Duration.ZERO) {
+data class MusicProgress(val position: Duration = Duration.ZERO, val duration: Duration = Duration.ZERO, val track: String? = null) {
     /** 0–1; 0 while the duration is unknown. */
     val fraction: Float get() = if (duration <= Duration.ZERO) 0f else (position / duration).toFloat().coerceIn(0f, 1f)
     val positionMillis: Long get() = position.inWholeMilliseconds
@@ -83,7 +86,7 @@ data class QueueUi(
  *
  * @param playingFrom "Playing from …", null hides the line ([playingFromTitle]).
  * @param pending a picked play loads its tracks ([MusicState.pending]).
- * @param canGoPrevious Previous is enabled: the queue has an entry before the current one ([MusicState.canGoPrevious]).
+ * @param canGoPrevious Previous is enabled ([MusicState.canGoPrevious]).
  * @param canGoNext Next is enabled: the queue has an entry after the current one ([MusicState.canGoNext]).
  */
 data class NowPlayingUiState(
@@ -135,6 +138,11 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
 
     /** The current track: the overflow opens its item menu, the sleep timer last. */
     val item: MediaItem? get() = currentTrack
+
+    /** What [NowPlayingUiState.queue]'s rows were built from: a long queue's take a phone longer than a frame. */
+    private var rowTracks: List<MediaItem>? = null
+    private var rowCurrent = -1
+    private var rowServers: Map<String?, MediaBackend?> = emptyMap()
 
     private var livePosition = Duration.ZERO
     private var closed = false
@@ -222,8 +230,9 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
         resetStepSeek()
     }
 
-    /** Swaps the artwork for the lyrics and back. */
+    /** Swaps the artwork for the lyrics and back; when none came, which a failure can be too, they are asked for again. */
     fun toggleLyrics() {
+        if (trackKey !in lyricsCache) lyricsKey = null
         mutableState.value = mutableState.value.copy(showLyrics = !mutableState.value.showLyrics)
         loadLyrics()
     }
@@ -317,10 +326,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
             canGoPrevious = music.canGoPrevious,
             canGoNext = music.canGoNext,
             queue = QueueUi(
-                rows = trackRows(music.queue, showArtist = true, showTrackNumber = false, dimmedBefore = music.currentIndex).mapIndexed { index, row ->
-                    val item = music.queue[index]
-                    row.copy(artwork = screens.backend(item.serverId).squareArtwork(item))
-                },
+                rows = queueRows(music.queue, music.currentIndex),
                 currentIndex = music.currentIndex,
                 count = T.music.trackCount(music.queue.size),
                 shuffled = music.shuffled,
@@ -332,7 +338,22 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
         loadLyrics()
     }
 
-    /** Loads the current track's lyrics while the pane shows, once per track for the screen's life. */
+    /** The rows of [tracks], those shown already while the queue, the place in it and its servers' clients stay. */
+    private fun queueRows(tracks: List<MediaItem>, current: Int): List<TrackRowUi> {
+        if (current == rowCurrent && tracks == rowTracks && rowServers.all { (id, backend) -> screens.backend(id) === backend }) {
+            return mutableState.value.queue.rows
+        }
+        val servers = HashMap<String?, MediaBackend?>()
+        for (track in tracks) if (track.serverId !in servers) servers[track.serverId] = screens.backend(track.serverId)
+        rowTracks = tracks
+        rowCurrent = current
+        rowServers = servers
+        return trackRows(tracks, showArtist = true, showTrackNumber = false, dimmedBefore = current).mapIndexed { index, row ->
+            row.copy(artwork = servers[tracks[index].serverId].squareArtwork(tracks[index]))
+        }
+    }
+
+    /** Loads the current track's lyrics while the pane shows, once per track for the screen's life when there are any. */
     private fun loadLyrics() {
         val track = currentTrack ?: return
         if (!mutableState.value.showLyrics || lyricsKey == track.globalKey) return
@@ -349,6 +370,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
                 Log.w(TAG, e) { "Lyrics of ${track.globalKey} failed" }
                 null
             }
+            if (fetched == null) lyricsCache.remove(track.globalKey)
             if (track.globalKey != trackKey) return@launch
             lyrics = fetched
             mutableState.value = mutableState.value.copy(
@@ -361,7 +383,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
     private fun publishProgress() {
         val duration = playback.state.value.duration ?: Duration.ZERO
         val position = (keySeek.pendingPosition ?: livePosition).coerceIn(Duration.ZERO, duration.coerceAtLeast(Duration.ZERO))
-        mutableProgress.value = MusicProgress(if (duration > Duration.ZERO) position else Duration.ZERO, duration)
+        mutableProgress.value = MusicProgress(if (duration > Duration.ZERO) position else Duration.ZERO, duration, trackKey)
         val lines = lyrics?.takeIf { it.synced }?.lines
         mutableActiveLine.value = if (lines == null) -1 else activeLyricLine(lines, livePosition.inWholeMilliseconds)
     }

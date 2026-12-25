@@ -187,8 +187,9 @@ class TrackSelector(
     }
 
     /**
-     * Subtitles by priority: the caller's [preference], the server's selected row (MediaBrowser: its default index, -1
-     * being off; Plex with rows but none selected: off), the account's subtitle mode, the default-flagged track, off.
+     * Subtitles by priority: the caller's [preference], the server's selected row (MediaBrowser: its default index, the
+     * account's subtitle mode applied, -1 or none being off; Plex with rows but none selected: off), the account's
+     * subtitle mode where the server said nothing, the default-flagged track, off.
      * With the system's [captions] on, off or a forced track from any of those but the caller's own becomes
      * [captionTrack] when there is one.
      *
@@ -265,12 +266,8 @@ class TrackSelector(
                 if (waitForPendingSource && !completeDirectCatalogFor(serverSelected, tracks)) return null
             } else if (backend.usesMediaBrowserApi) {
                 val defaultIndex = info.defaultSubtitleStreamIndex
-                if (defaultIndex == -1) return TrackSelectionResult(NativeSubtitleTrack.OFF, TrackSelectionPriority.SERVER_SELECTED)
-                val defaultRow = if (defaultIndex != null && tracks.isNotEmpty()) {
-                    info.subtitleTracks.firstOrNull { (it.index ?: it.id) == defaultIndex }
-                } else {
-                    null
-                }
+                if (defaultIndex == null || defaultIndex == -1) return TrackSelectionResult(NativeSubtitleTrack.OFF, TrackSelectionPriority.SERVER_SELECTED)
+                val defaultRow = info.subtitleTracks.firstOrNull { (it.index ?: it.id) == defaultIndex }
                 if (defaultRow != null) {
                     findNativeTrackForSourceSubtitle(defaultRow, tracks, info.subtitleTracks)?.let {
                         return TrackSelectionResult(it, TrackSelectionPriority.SERVER_SELECTED)

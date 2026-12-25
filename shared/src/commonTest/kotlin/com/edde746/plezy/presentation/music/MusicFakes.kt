@@ -155,8 +155,8 @@ class FakeMusicPlayback : MusicPlayback {
 
     override fun removeAt(index: Int) { calls += "remove:$index" }
     override fun reorder(from: Int, to: Int) { calls += "reorder:$from:$to" }
-    override fun addNext(tracks: List<MediaItem>) { calls += "next:${tracks.map { it.id }}" }
-    override fun addToEnd(tracks: List<MediaItem>) { calls += "end:${tracks.map { it.id }}" }
+    override fun addNext(tracks: List<MediaItem>, offline: Boolean) { calls += "next:${tracks.map { it.id }}${if (offline) " offline" else ""}" }
+    override fun addToEnd(tracks: List<MediaItem>, offline: Boolean) { calls += "end:${tracks.map { it.id }}${if (offline) " offline" else ""}" }
     override fun clearUpcoming() { calls += "clear" }
 
     override suspend fun stop() {
@@ -191,10 +191,21 @@ class MusicHarness(
 ) {
     val navigator = PlezyNavigator(Route.Home)
     val messages = mutableListOf<MusicMessage>()
+
+    /** Whether the server has a client; [connect] gives it one. */
+    var connected = true
+    private val serverChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun connect() {
+        connected = true
+        serverChanges.tryEmit(Unit)
+    }
+
     val screens = MusicScreens(
         playback = playback,
         navigator = navigator,
-        clients = { if (it == ServerId(SERVER)) backend else null },
+        clients = { if (connected && it == ServerId(SERVER)) backend else null },
+        serverChanges = serverChanges,
         serverOnline = { online },
         tv = tv,
         offline = offline,

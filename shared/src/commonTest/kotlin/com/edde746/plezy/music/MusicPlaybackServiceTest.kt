@@ -451,6 +451,18 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun `a track added to a queue of downloads may stream unless it is added offline`() = musicTest {
+        val h = MusicHarness(this)
+        h.service.playFromList(listOf(t1), null, MusicPlayContext("Test", MusicPlayContextKind.ALBUM), shuffle = false, initialPosition = null, offline = true)
+        h.pump()
+        h.service.addToEnd(listOf(t2), offline = true)
+        h.pump()
+        h.service.addNext(listOf(t3))
+        h.pump()
+        assertEquals(listOf("t1" to true, "t2" to true, "t3" to false), h.resolver.resolves)
+    }
+
+    @Test
     fun anInstantMixPlaysUnderTheSeedsTitleOrSaysItIsEmpty() = musicTest {
         val h = MusicHarness(this)
         h.backend.instantMixGate = CompletableDeferred(emptyList())
@@ -549,6 +561,82 @@ class MusicPlaybackServiceTest {
         assertEquals(listOf(Duration.ZERO), h.player.seeks)
         assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
         assertEquals(listOf("t1", "t1"), h.backend.reportsOf(ReportKind.STARTED).map { it.itemId })
+    }
+
+    @Test
+    fun `a track added after the queue played out waits for play`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+        h.pump()
+
+        h.service.addToEnd(listOf(t2))
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+        assertEquals("t1", h.state.currentTrack?.id)
+
+        h.service.play()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(urlFor(t2), h.player.openedUris.last())
+    }
+
+    @Test
+    fun `a track added as the last one ends is opened and playing`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+
+        h.service.addNext(listOf(t2))
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(listOf(urlFor(t1), urlFor(t2)), h.player.openedUris)
+    }
+
+    @Test
+    fun `a play as the last track ends reports it stopped and starts it over`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+
+        h.service.play()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals(listOf(Duration.ZERO), h.player.seeks)
+        assertEquals(listOf("t1"), h.backend.reportsOf(ReportKind.STOPPED).map { it.itemId })
+        assertEquals(listOf("t1", "t1"), h.backend.reportsOf(ReportKind.STARTED).map { it.itemId })
+    }
+
+    @Test
+    fun `a track added as the last one ends is next once that is taken back`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+
+        h.service.addNext(listOf(t2))
+        h.service.seek(60.seconds)
+        h.pump()
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(urlFor(t2), h.player.armed?.uri)
+    }
+
+    @Test
+    fun `a last track taken back after it played out reports and goes on to the next one again`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+        h.pump()
+
+        h.service.seek(60.seconds)
+        h.service.addToEnd(listOf(t2))
+        h.service.play()
+        h.pump()
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(listOf("t1", "t1"), h.backend.reportsOf(ReportKind.STARTED).map { it.itemId })
+        assertEquals(60_000, h.backend.reportsOf(ReportKind.STARTED).last().positionMs)
+        assertEquals(urlFor(t2), h.player.armed?.uri)
     }
 
     @Test
@@ -959,6 +1047,22 @@ class MusicPlaybackServiceTest {
     // ---- OS media controls ----------------------------------------------------------------------------------------
 
     @Test
+    fun `taking the current track out of a paused queue leaves it paused on the next`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2, t3))
+        h.service.removeAt(0)
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+
+        h.service.pause()
+        h.service.removeAt(0)
+        h.pump()
+        assertEquals("t3", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+        assertFalse(h.player.state.playing)
+    }
+
+    @Test
     fun aSystemPauseResumesOnTheSystemsResume() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1, t2))
@@ -1027,6 +1131,26 @@ class MusicPlaybackServiceTest {
         assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
 
         h.controls.send(MediaCommand.SystemResume)
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+    }
+
+    @Test
+    fun `a pause while the stream waits for data is one the next press ends and a call does not`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.stall()
+        h.service.togglePlayPause()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+
+        h.controls.send(MediaCommand.SystemPause)
+        h.pump()
+        h.controls.send(MediaCommand.SystemResume)
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status, "the call found it paused")
+
+        h.service.togglePlayPause()
         h.pump()
         assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
     }
@@ -1146,7 +1270,6 @@ class MusicPlaybackServiceTest {
         var shown = h.controls.last
         assertEquals(NowPlayingKind.MUSIC, shown.kind)
         assertTrue(shown.canSkipNext)
-        assertFalse(shown.canSkipPrevious)
         assertTrue(shown.canSeek)
         assertFalse(shown.live)
         assertEquals(1.0, shown.rate)
@@ -1158,29 +1281,21 @@ class MusicPlaybackServiceTest {
         h.pump()
         shown = h.controls.last
         assertFalse(shown.canSkipNext)
-        assertFalse(shown.canSkipPrevious)
     }
 
     @Test
-    fun musicOffersPreviousOnlyWithAnEntryBeforeOrUnderRepeatAll() = musicTest {
+    fun `music offers previous on the first track too which it restarts`() = musicTest {
         val h = MusicHarness(this)
+        assertFalse(h.state.canGoPrevious, "nothing to restart")
         h.playTracks(listOf(t1, t2))
         h.pump()
-        assertFalse(h.state.canGoPrevious, "the first track without repeat has none before")
-        assertFalse(h.controls.last.canSkipPrevious)
-
-        h.service.setRepeatMode(MusicRepeatMode.ALL)
-        h.pump()
-        assertTrue(h.state.canGoPrevious, "repeat-all wraps to the last track")
-        assertTrue(h.controls.last.canSkipPrevious)
-
-        h.service.setRepeatMode(MusicRepeatMode.OFF)
-        h.service.next()
-        h.pump()
-        assertEquals("t2", h.state.currentTrack?.id)
         assertTrue(h.state.canGoPrevious)
         assertTrue(h.controls.last.canSkipPrevious)
-        assertFalse(h.state.canGoNext, "the last track without repeat has none after")
+
+        h.controls.send(MediaCommand.Previous)
+        h.pump()
+        assertEquals(listOf(Duration.ZERO), h.player.seeks)
+        assertEquals("t1", h.state.currentTrack?.id)
     }
 
     @Test

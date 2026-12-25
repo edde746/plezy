@@ -126,6 +126,14 @@ class TrackSelectionTest {
     }
 
     @Test
+    fun `a picture subtitle is the servers row of the same codec under the servers name`() {
+        for ((engine, server) in mapOf("hdmv_pgs_subtitle" to "PGSSUB", "dvd_subtitle" to "DVDSUB", "dvb_subtitle" to "DVBSUB")) {
+            val rows = listOf(sub(1, "eng", "English", codec = "subrip"), sub(2, "eng", "English", codec = server))
+            assertEquals(2, findSourceTrackForIntent(intent(language = "eng", title = "English", codec = engine), rows)?.id, server)
+        }
+    }
+
+    @Test
     fun forcedParityStillGatesTitleEvidenceMatches() {
         val rows = listOf(sub(1, title = "Swedish Forced", codec = "subrip"))
         assertNull(findSourceTrackForIntent(intent(title = "Swedish", codec = "subrip"), rows))
