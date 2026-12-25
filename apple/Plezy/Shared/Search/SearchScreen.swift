@@ -492,7 +492,8 @@ private struct SearchPersonRow: View {
         let row = ListRowLayout.companion
         let layout = row.of(density: density, shape: .poster)
         let avatar = layout.artworkWidth * 0.6 * unit
-        SearchRowButton(id: "search.person.\(result.key)", label: result.name, value: result.credit ?? "", action: action) {
+        let said = [result.credit, result.source].compactMap(\.self).joined(separator: T.shared.detail.listSeparator)
+        SearchRowButton(id: "search.person.\(result.key)", label: result.name, value: said, action: action) {
             HStack(alignment: .center, spacing: row.ARTWORK_GAP * unit) {
                 ZStack {
                     Palette.surfaceContainerHighest

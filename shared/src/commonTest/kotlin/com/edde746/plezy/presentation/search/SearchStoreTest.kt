@@ -537,6 +537,7 @@ class SearchStoreTest {
         val sources = { store.state.value.results.associate { (it as SearchResultUi.Media).card.id to it.source } }
         val first = store.state.value.results.first { (it as SearchResultUi.Media).backend == BackendKind.EMBY } as SearchResultUi.Media
         assertEquals("Home • Anime", first.source)
+        assertEquals(listOf("Dune", "Home", "Anime").joinToString(T.detail.listSeparator), first.label, "read out with where it is")
         assertEquals(setOf("Home • Anime", null), sources().values.toSet())
 
         serverCount = 2

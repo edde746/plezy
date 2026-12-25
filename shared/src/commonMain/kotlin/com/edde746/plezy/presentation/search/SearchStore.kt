@@ -512,7 +512,7 @@ class SearchStore(private val deps: SearchDeps, parentScope: CoroutineScope) {
             card = card,
             source = parts.takeIf { it.isNotEmpty() }?.joinToString(SOURCE_SEPARATOR),
             backend = item.backend,
-            label = listOfNotNull(card.title, card.caption.takeIf { titledByShow }).joinToString(T.detail.listSeparator),
+            label = (listOfNotNull(card.title, card.caption.takeIf { titledByShow }) + parts).joinToString(T.detail.listSeparator),
         )
     }
 
