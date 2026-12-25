@@ -201,6 +201,7 @@ class TaskDownloader internal constructor(
     override suspend fun cancelTasksWithIds(taskIds: Collection<String>): Boolean = onMain {
         // The waiting ones first, so a running one's end starts none of them.
         for (id in taskIds.sortedBy { it in runs }) cancel(id)
+        schedule()
         true
     }
 
@@ -219,7 +220,7 @@ class TaskDownloader internal constructor(
         retryWaits.remove(id)?.cancel()
         unreachable -= id
         report(update(stored.copy(status = TaskStatus.PAUSED)))
-        updateActive()
+        schedule()
         return true
     }
 
@@ -344,6 +345,9 @@ class TaskDownloader internal constructor(
             }
         }
         updateActive()
+        // A task the last process left running without a run here yet is still being asked for ([reattach]).
+        val starting = runs.values.any { !it.transferring } || tasks.values.any { it.status == TaskStatus.RUNNING && it.task.taskId !in runs }
+        if (configured && !starting && retryWaits.isEmpty()) platform.onSettled()
     }
 
     private fun updateActive() {
@@ -456,6 +460,7 @@ class TaskDownloader internal constructor(
         while (true) {
             val result: TransferResult
             if (pending != null) {
+                run.transferring = true
                 result = transfers.await(id, pending) { run.reason != null }
                 pending = null
             } else {
@@ -480,9 +485,11 @@ class TaskDownloader internal constructor(
                         title = task.displayName,
                         wifiOnly = needsWifi(task),
                     )
+                    run.transferring = true
                     transfers.transfer(request) { run.reason != null }
                 }
             }
+            run.transferring = false
             stored = tasks[id] ?: stored
             when (result) {
                 // A stop from here on finds the file in place, never moved away from a task that goes on without it.
@@ -782,6 +789,9 @@ class TaskDownloader internal constructor(
 
         /** The size of the partial file as the run began; null once the run started the file over. */
         var began: Long? = null
+
+        /** Its bytes are the transport's to move; before and after, the run prepares them or puts them in place. */
+        var transferring = false
         val ended = CompletableDeferred<Unit>()
 
         /** Stops the run for [reason], unless it is stopping for one as strong already. */

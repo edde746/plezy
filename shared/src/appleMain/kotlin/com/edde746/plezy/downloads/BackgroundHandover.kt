@@ -15,7 +15,7 @@ interface BackgroundTime {
 }
 
 /**
- * Keeps the app running from a download's end until the next one has started ([started]) or none is left ([idle]):
+ * Keeps the app running from a download's end until the next one has started ([started]) or none can ([settled]):
  * suspended in between, the queue would stand still until the app is opened. The system's completion handler for its
  * background events ([eventsDelivered]), which lets it suspend the app, waits for that too. The log says when each task
  * started and ended and how long the gap was. Main thread only.
@@ -27,7 +27,7 @@ class BackgroundHandover internal constructor(private val time: BackgroundTime, 
     private var endedAt: Instant? = null
     private val delivered = mutableListOf<() -> Unit>()
 
-    /** The task [id] ended by itself (nobody stopped it). */
+    /** The task [id] ended, not stopped by the downloader. */
     fun ended(id: String) {
         endedAt = clock.now()
         Log.i(TAG) { "task $id ended${place()}" }
@@ -46,8 +46,8 @@ class BackgroundHandover internal constructor(private val time: BackgroundTime, 
         release()
     }
 
-    /** No task is left to start. */
-    fun idle() {
+    /** No task is about to start ([DownloadPlatform.onSettled]). */
+    fun settled() {
         endedAt = null
         release()
     }

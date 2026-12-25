@@ -127,6 +127,7 @@ internal class FakeDownloadPlatform(val root: Path, override val transport: Down
     val volumes = mutableMapOf<String, VolumeCapacity>()
     val active = mutableListOf<Pair<Boolean, Boolean>>()
     val notified = mutableListOf<TaskNotification>()
+    var settled = 0
 
     override fun baseDirectoryPath(base: BaseDirectory): String = when (base) {
         BaseDirectory.APPLICATION_DOCUMENTS -> Path(root, "documents").toString()
@@ -140,6 +141,10 @@ internal class FakeDownloadPlatform(val root: Path, override val transport: Down
 
     override fun onActive(active: Boolean, wifiOnly: Boolean) {
         this.active += active to wifiOnly
+    }
+
+    override fun onSettled() {
+        settled++
     }
 
     override fun notify(notification: TaskNotification) {

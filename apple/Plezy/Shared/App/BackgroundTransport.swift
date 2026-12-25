@@ -94,11 +94,11 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
         _ = shared
     }
 
-    /// The downloader has no task left to start.
+    /// The downloader starts no task now.
     @MainActor
-    static func idle() {
+    static func settled() {
         #if os(iOS)
-        handover.idle()
+        handover.settled()
         #endif
     }
 
@@ -219,8 +219,8 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
         transfer.task = nil
         updateChunks(transfer, outcome)
         #if os(iOS)
-        // Before its report, whose answer may be the next task.
-        if case .stopped = outcome {} else { DispatchQueue.main.async { handover.ended(id: id) } }
+        // Before its report, whose answer may be the next task (or this one again, when its next chunk has no URL here).
+        if transfer.stopping, case .stopped = outcome {} else { DispatchQueue.main.async { handover.ended(id: id) } }
         #endif
         guard let listener = transfer.listener else {
             transfer.record.outcome = outcome

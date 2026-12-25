@@ -495,6 +495,45 @@ class TaskDownloaderTest {
     }
 
     @Test
+    fun aFinishedTaskSettlesTheQueueOnlyWhenNoOtherMayStart() = downloadsTest { h ->
+        h.network(online = true, metered = true)
+        val downloader = h.start()
+        for (id in listOf("first", "second")) downloader.enqueue(task(id, requiresWiFi = false))
+        downloader.enqueue(task("wifi", requiresWiFi = true))
+        h.settle()
+
+        h.platform.settled = 0
+        writePart(h.fakeTransport.started.last(), 10)
+        h.fakeTransport.finish("first", TransferResult.Completed(10, null))
+        h.settle()
+        assertEquals(listOf("first", "second"), h.fakeTransport.started.map { it.id })
+        assertEquals(0, h.platform.settled, "the second one starts")
+
+        writePart(h.fakeTransport.started.last(), 10)
+        h.fakeTransport.finish("second", TransferResult.Completed(10, null))
+        h.settle()
+        assertEquals(2, h.fakeTransport.started.size)
+        assertTrue(h.platform.settled > 0, "what is left waits for Wi-Fi")
+    }
+
+    @Test
+    fun cancellingTheLastTaskWaitingToRetryLeavesNothingUnderWay() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(task())
+        h.settle()
+        h.fakeTransport.finish("film", TransferResult.Http(500))
+        h.settle()
+        assertEquals(true to false, h.platform.active.last())
+        h.platform.settled = 0
+
+        downloader.cancelTasksWithIds(listOf("film"))
+        h.settle()
+
+        assertEquals(false to false, h.platform.active.last())
+        assertTrue(h.platform.settled > 0)
+    }
+
+    @Test
     fun theWifiPolicyOutlivesTheProcess() = downloadsTest { h ->
         h.network(online = true, metered = true)
         val first = h.start()

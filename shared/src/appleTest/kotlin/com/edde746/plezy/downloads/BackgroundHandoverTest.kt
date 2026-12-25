@@ -38,11 +38,11 @@ class BackgroundHandoverTest {
     }
 
     @Test
-    fun theLastTasksEndLetsTheAppGoOnceNoneIsLeft() {
+    fun aTasksEndLetsTheAppGoOnceNoOtherMayStart() {
         handover.ended("a")
         delivered()
-        handover.idle()
-        handover.idle()
+        handover.settled()
+        handover.settled()
         assertEquals(listOf("begin", "completion", "end"), calls)
     }
 
