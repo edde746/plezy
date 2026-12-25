@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,7 +94,8 @@ internal class DevCastDemo(platform: CastDiscovery?) {
         }
         Log.i(TAG) { "Demo Phone links to ${receiver.name}" }
         sender.choose(receiver.id)
-        val linked = sender.state.first { it.status == CastLinkStatus.CONNECTED || (it.status == CastLinkStatus.IDLE && it.notice != null) }
+        // Its user has compared the codes.
+        val linked = sender.state.onEach { if (it.picker?.pairing != null) sender.confirmPairing() }.first { it.status == CastLinkStatus.CONNECTED || (it.status == CastLinkStatus.IDLE && it.notice != null) }
         if (linked.status != CastLinkStatus.CONNECTED) return Log.i(TAG) { "Demo Phone didn't link: ${linked.notice?.message}" }
         val request = play ?: return Log.i(TAG) { "Demo Phone linked; nothing to cast" }
         val cast = sender.cast(request.serverId.value, CastItem.Video(request.itemId))
