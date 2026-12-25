@@ -65,7 +65,9 @@ internal class FakeNativeDownloader : NativeDownloader {
     var taskForIdHandler: suspend (String) -> DownloadTask? = { id -> tasks().firstOrNull { it.taskId == id } }
     var pauseHandler: suspend (DownloadTask) -> Boolean = { false }
     var resumeHandler: suspend (DownloadTask) -> Boolean = { false }
-    var resetHandler: suspend () -> Int = { 0 }
+
+    /** Called with the ids handed to [cancelTasksWithIds]. */
+    var cancelHandler: suspend (Collection<String>) -> Unit = {}
 
     /** Where each base directory resolves; [BaseDirectory.ROOT] is the file system root. */
     val bases = mutableMapOf(BaseDirectory.ROOT to "/")
@@ -109,6 +111,7 @@ internal class FakeNativeDownloader : NativeDownloader {
     override suspend fun cancelTasksWithIds(taskIds: Collection<String>): Boolean {
         calls += "cancel:${taskIds.joinToString(",")}"
         cancelledIds += taskIds
+        cancelHandler(taskIds)
         return true
     }
 
@@ -119,8 +122,6 @@ internal class FakeNativeDownloader : NativeDownloader {
     override suspend fun retryUnreachable() {
         calls += "retryUnreachable"
     }
-
-    override suspend fun reset(): Int = resetHandler()
 
     override suspend fun cleanUpOrphanedTempFiles(): Int = 0
 

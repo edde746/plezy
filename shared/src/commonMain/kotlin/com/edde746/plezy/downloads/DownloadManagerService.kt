@@ -1407,15 +1407,15 @@ class DownloadManagerService internal constructor(
      */
     fun beginUserDownloadRequest() = rearmQueueForUserAction("new download")
 
-    /** The device is full: every active download fails with the storage error, then the downloader stops. */
+    /** The device is full: every active download fails with the storage error, then their tasks stop. */
     private suspend fun handleStorageFullFailure(globalKey: String, taskId: String, message: String?) {
         queueBlockedByStorageFailure = true
         autoRetryTimers.values.forEach { it.cancel() }
         autoRetryTimers.clear()
-        // The rows fail before the downloader stops: its reset reports each task canceled, which a row still
-        // downloading would take as a user cancel.
+        // The rows fail before their tasks stop: each is reported canceled, which a row still downloading would take
+        // as a user cancel.
         val errorMessage = message ?: T.downloads.storageFull
-        val failedKeys = database.failActiveDownloadsForStorageFull(errorMessage)
+        val failedKeys = database.failActiveDownloadsForStorageFull(errorMessage).toSet()
         for (key in failedKeys) {
             cancelDownloadTimers(key)
             pendingDownloadContext.remove(key)
@@ -1430,7 +1430,8 @@ class DownloadManagerService internal constructor(
                 Log.w(TAG, e) { "Failed to discard partial download for $globalKey" }
             }
             try {
-                downloader.reset()
+                // A paused download keeps its task and what it has.
+                downloader.cancelTasksWithIds(downloader.allTasks().filter { it.metaData in failedKeys }.map { it.taskId })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

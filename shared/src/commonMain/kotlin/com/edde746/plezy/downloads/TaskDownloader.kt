@@ -199,7 +199,8 @@ class TaskDownloader internal constructor(
     }
 
     override suspend fun cancelTasksWithIds(taskIds: Collection<String>): Boolean = onMain {
-        for (id in taskIds) cancel(id)
+        // The waiting ones first, so a running one's end starts none of them.
+        for (id in taskIds.sortedBy { it in runs }) cancel(id)
         true
     }
 
@@ -227,22 +228,6 @@ class TaskDownloader internal constructor(
         report(update(stored.copy(status = TaskStatus.ENQUEUED, exception = null)))
         schedule()
         true
-    }
-
-    override suspend fun reset(): Int = onMain {
-        // The queued ones first, so a running one's end starts none of them.
-        val active = tasks.values.filter { !it.status.isFinal }.sortedBy { it.task.taskId in runs }.map { it.task.taskId }
-        for (id in active) cancel(id)
-        val failed = tasks.values.filter { it.status == TaskStatus.FAILED }
-        tasks.clear()
-        store.deleteAll()
-        publishDocuments()
-        withContext(io) {
-            failed.forEach(::deletePart)
-            fileSystem.listOrEmpty(Path(platform.tempDirectory)).forEach { delete(it) }
-        }
-        updateActive()
-        active.size
     }
 
     override suspend fun cleanUpOrphanedTempFiles(): Int = onMain {

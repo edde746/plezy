@@ -182,9 +182,6 @@ interface NativeDownloader {
     /** The tasks waiting for their server try again now. */
     suspend fun retryUnreachable()
 
-    /** Cancels every task and deletes every record and partial file; returns how many tasks it cancelled. */
-    suspend fun reset(): Int
-
     /** Deletes temporary files no task owns; returns how many. */
     suspend fun cleanUpOrphanedTempFiles(): Int
 

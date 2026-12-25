@@ -109,7 +109,7 @@ class TaskDownloaderTest {
         assertEquals(0, downloader.cleanUpOrphanedTempFiles())
         assertEquals(1, driveFiles(h).size, "the bytes stay for a retry")
 
-        downloader.reset()
+        downloader.deleteRecord("film")
 
         assertEquals(emptyList(), driveFiles(h))
     }
@@ -740,7 +740,7 @@ class TaskDownloaderTest {
     }
 
     @Test
-    fun aResetWhileTheTransportIsAskedStopsTheTransferItStillRuns() = downloadsTest { h ->
+    fun aCancelWhileTheTransportIsAskedStopsTheTransferItStillRuns() = downloadsTest { h ->
         h.start().enqueue(task())
         h.settle()
 
@@ -750,7 +750,7 @@ class TaskDownloaderTest {
         h.downloader.configure(h.callbacks, NOTIFICATIONS)
         val resumed = launch { h.downloader.resumeFromBackground() }
         h.settle()
-        assertEquals(1, h.downloader.reset())
+        h.downloader.cancelTasksWithIds(listOf("film"))
         h.fakeTransport.releaseReattach()
         h.settle()
         resumed.join()
@@ -775,19 +775,21 @@ class TaskDownloaderTest {
     }
 
     @Test
-    fun resetCancelsEveryTaskAndDeletesEveryRecord() = downloadsTest { h ->
+    fun cancellingARunningAndAWaitingTaskStartsNeither() = downloadsTest { h ->
         val downloader = h.start()
-        downloader.enqueue(task("a", host = "one.example"))
-        downloader.enqueue(task("b", host = "two.example"))
+        downloader.enqueue(task("a"))
+        downloader.enqueue(task("b"))
         h.settle()
         writePart(h.fakeTransport.started.single(), 100)
 
-        assertEquals(2, downloader.reset())
+        downloader.cancelTasksWithIds(listOf("a", "b"))
+        h.settle()
 
-        assertTrue(downloader.allRecords().isEmpty())
+        assertEquals(1, h.fakeTransport.started.size)
+        assertTrue(downloader.allTasks().isEmpty())
         assertFalse(SystemFileSystem.exists(h.temp("a")))
         assertEquals(TaskStatus.CANCELED, h.callbacks.statusesOf("a").last())
-        assertTrue(h.restart().allRecords().isEmpty())
+        assertEquals(TaskStatus.CANCELED, h.callbacks.statusesOf("b").last())
     }
 
     @Test
