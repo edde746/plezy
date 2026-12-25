@@ -74,7 +74,8 @@ val CatalogRelationType.label: String
 
 /**
  * "#3 airing" for an all-time rank; a windowed rank keeps its window ("#3 in Fall 2025", "#3 in 2025"). Null for a
- * windowed rank with neither season nor year.
+ * windowed rank with neither season nor year, and for a windowed rating rank: AniList sends one beside the popularity
+ * rank, and nothing in the text would tell them apart.
  */
 val CatalogRank.label: String?
     get() {
@@ -87,6 +88,7 @@ val CatalogRank.label: String?
                 CatalogRankScope.TRENDING -> T.explore.badge.rankTrending(n)
             }
         }
+        if (scope == CatalogRankScope.RATED) return null
         val window = when {
             season != null && year != null -> T.explore.season.withYear(season.label, year.toString())
             season != null -> season.label
