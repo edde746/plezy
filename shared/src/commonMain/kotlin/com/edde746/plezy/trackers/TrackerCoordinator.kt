@@ -30,6 +30,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.time.Clock
 import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlin.time.TimeSource
@@ -112,6 +113,12 @@ class TrackerCoordinator internal constructor(
 
     /** Per service, when the wait its last rate limit asked for ends. */
     private val holds = mutableMapOf<TrackerService, ComparableTimeMark>()
+
+    /** Per service, what its channel was given last. */
+    private val lastSends = mutableMapOf<TrackerService, Deferred<Boolean>>()
+
+    /** The watched and unwatched writes given to the channels that haven't gone out or been queued yet. */
+    private val unsent = LinkedHashSet<UnsentWrite>()
 
     /** Failed writes the queue couldn't keep (a full disk), queued again at the next replay; [UNSAVED_LIMIT] at most. */
     private val unsaved = ArrayDeque<UnsavedWrite>()
@@ -232,12 +239,17 @@ class TrackerCoordinator internal constructor(
 
     /**
      * Ends the open playback with its stop, and returns once every service's channel sent what it holds (the app is
-     * shutting down).
+     * shutting down, so without the wait after the last one).
      */
     internal suspend fun stopPlayback() {
         val done = CompletableDeferred<Unit>()
         events.trySend(Event.Settle(done))
         done.await()
+    }
+
+    /** Queues the watched and unwatched writes still on their way, for the next launch. */
+    internal suspend fun keepUnsent() {
+        for (write in unsent.toList()) retryLater(write.b.tracker, write.b, write.items, write.watched)
     }
 
     internal fun close() = scope.cancel()
@@ -280,13 +292,14 @@ class TrackerCoordinator internal constructor(
                 playback = null
                 source = null
                 channels.values.forEach { it.clear() }
+                unsent.clear()
                 resolver?.clearCache()
                 resolver = null
                 resolverBackend = null
             }
             is Event.Settle -> {
                 playback?.let { close(it) }
-                channels.values.toList().forEach { it.settle() }
+                lastSends.values.toList().awaitAll()
                 event.done.complete(Unit)
             }
         }
@@ -349,13 +362,14 @@ class TrackerCoordinator internal constructor(
         val percent = p.percent
         for (owner in owners) {
             // Behind the stop in the service's channel, so it knows whether the stop landed.
-            channel(owner.service).submit(null, owner.tracker.writeSpacing) {
+            val b = current(owner.tracker) ?: continue
+            submitWrite(b, listOf(p.item), watched = true) {
                 val current = current(owner.tracker)
                 if (current == null) {
                     Log.d(TAG) { "${owner.service.id}: watched reconciliation skipped, account rebound" }
-                    return@submit SendResult.NOT_SENT
+                    return@submitWrite SendResult.NOT_SENT
                 }
-                if (!canWrite(current, p.item.libraryGlobalKey)) return@submit SendResult.NOT_SENT
+                if (!canWrite(current, p.item.libraryGlobalKey)) return@submitWrite SendResult.NOT_SENT
                 if (owner.stopConfirmed) {
                     reconcile(current, owner.tracker, p.item, percent)
                 } else {
@@ -385,7 +399,7 @@ class TrackerCoordinator internal constructor(
             if (!canReport(current, p.item.libraryGlobalKey)) continue
             if (!target.accepts(state, now)) continue
             target.record(state, now)
-            channel(target.service).submit(state, target.tracker.writeSpacing) {
+            submit(target.service, state, target.tracker.writeSpacing) {
                 if (current(target.tracker) == null) {
                     Log.d(TAG) { "${target.service.id}: skipped scrobble ${state.name.lowercase()}, account rebound" }
                     return@submit SendResult.NOT_SENT
@@ -490,8 +504,8 @@ class TrackerCoordinator internal constructor(
             if (b.tracker !is EpisodeHistory) continue
             val admitted = items.filter { canWrite(b, it.libraryGlobalKey) }
             for (batch in admitted.chunked(HISTORY_BATCH)) {
-                channel(b.service).submit(null, b.tracker.writeSpacing) {
-                    if (generation != started) return@submit SendResult.NOT_SENT
+                submitWrite(b, batch, watched) {
+                    if (generation != started) return@submitWrite SendResult.NOT_SENT
                     applyWrite(b.tracker, batch, watched)
                 }
             }
@@ -528,8 +542,15 @@ class TrackerCoordinator internal constructor(
     private suspend fun dispatch(trackers: List<BoundTracker>, item: TrackedItem, watched: Boolean) {
         for (b in trackers) {
             if (!canWrite(b, item.libraryGlobalKey)) continue
-            channel(b.service).submit(null, b.tracker.writeSpacing) { applyWrite(b.tracker, listOf(item), watched) }
+            submitWrite(b, listOf(item), watched) { applyWrite(b.tracker, listOf(item), watched) }
         }
+    }
+
+    /** Gives [send], the [watched] write of [items] under the sign-in [b], to its service's channel ([unsent] until it ran). */
+    private fun submitWrite(b: BoundTracker, items: List<TrackedItem>, watched: Boolean, send: suspend () -> SendResult) {
+        val write = UnsentWrite(b, items, watched)
+        unsent += write
+        submit(b.service, null, b.tracker.writeSpacing) { send().also { unsent -= write } }
     }
 
     /**
@@ -662,7 +683,7 @@ class TrackerCoordinator internal constructor(
         for (unit in replayUnits(live) { service -> trackers.firstOrNull { it.service == service }?.tracker is EpisodeHistory }) {
             // A service with no connection keeps its rows for later.
             val b = trackers.firstOrNull { it.service == unit.first().service } ?: continue
-            sends += channel(b.service).submit(null, b.tracker.writeSpacing) { replayUnit(b.tracker, unit, deferred, started) }
+            sends += submit(b.service, null, b.tracker.writeSpacing) { replayUnit(b.tracker, unit, deferred, started) }
         }
         sends.awaitAll()
     }
@@ -790,7 +811,9 @@ class TrackerCoordinator internal constructor(
     private suspend fun canReport(b: BoundTracker, library: String?): Boolean =
         b.tracker is RealtimeScrobble && gates.reportsPlayback(b.service) && gates.allowsLibrary(b.service, library)
 
-    private fun channel(service: TrackerService): ServiceChannel = channels.getOrPut(service) { ServiceChannel(scope, service, TrackerLog) }
+    /** Gives [send] to [service]'s channel ([ServiceChannel.submit]). */
+    private fun submit(service: TrackerService, report: ScrobbleState?, spacing: Duration, send: suspend () -> SendResult): Deferred<Boolean> =
+        channels.getOrPut(service) { ServiceChannel(scope, service, TrackerLog) }.submit(report, spacing, send).also { lastSends[service] = it }
 
     /** Logs a failed request; a rate limit holds [service]'s requests for the wait it asked for, else [RATE_LIMIT_HOLD]. */
     private fun failed(service: TrackerService, what: String, e: Exception) {
@@ -807,6 +830,9 @@ class TrackerCoordinator internal constructor(
 
     /** Whether [service] is waiting out a rate limit. */
     private fun held(service: TrackerService): Boolean = holds[service]?.hasNotPassedNow() == true
+
+    /** A write of [items] on its way to [b]'s service. */
+    private class UnsentWrite(val b: BoundTracker, val items: List<TrackedItem>, val watched: Boolean)
 
     /** Failed writes of one service the queue couldn't keep, with what [TrackerWriteQueue.enqueue] takes. */
     private class UnsavedWrite(val service: TrackerService, val connectedAt: Long, val writes: List<TrackerWriteRequest>, val watchedAt: Long)

@@ -446,6 +446,33 @@ class TrackerPlaybackTest {
     }
 
     @Test
+    fun aWatchStillOnItsWayAtShutdownIsKeptForTheNextLaunch() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.moveTo(90)
+        f.tracker(TRAKT).latency = 1.hours
+
+        f.hub.shutdown()
+
+        assertEquals(1, f.queued().size)
+        assertTrue(f.queued().single().endsWith("watched=true attempts=0"))
+    }
+
+    @Test
+    fun shutdownDoesNotWaitOutTheSpacingAfterTheLastWrite() = runTest {
+        val f = fixture(TRAKT)
+        f.startAtZero()
+        f.advance(1.minutes)
+        f.moveTo(40)
+        val start = testScheduler.currentTime
+
+        f.hub.shutdown()
+
+        assertEquals(listOf("scrobble START 0", "scrobble STOP 40"), f.calls(TRAKT))
+        assertEquals(0, testScheduler.currentTime - start)
+    }
+
+    @Test
     fun aProfileSwitchDropsTheOpenPlayback() = runTest {
         val f = fixture(TRAKT)
         f.startAtZero()
