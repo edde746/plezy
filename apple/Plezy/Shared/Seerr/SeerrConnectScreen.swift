@@ -33,7 +33,7 @@ struct SeerrConnectScreen: View {
                 case .url(let step):
                     Section {
                         TextField(step.label, text: $url.sending { store.setUrl(text: $0) }, prompt: Text(step.hint))
-                            #if os(iOS)
+                            #if !os(macOS)
                             .textContentType(.URL)
                             .keyboardType(.URL)
                             .textInputAutocapitalization(.never)
@@ -128,7 +128,7 @@ struct SeerrConnectScreen: View {
     private func credentialForm(_ form: SeerrCredentialForm, store: SeerrConnectStore, busy: Bool) -> some View {
         Section {
             TextField(form.identifierLabel, text: $identifier.sending { store.setIdentifier(text: $0) })
-                #if os(iOS)
+                #if !os(macOS)
                 .textContentType(form.identifierIsEmail ? .emailAddress : .username)
                 .keyboardType(form.identifierIsEmail ? .emailAddress : .default)
                 .textInputAutocapitalization(.never)
