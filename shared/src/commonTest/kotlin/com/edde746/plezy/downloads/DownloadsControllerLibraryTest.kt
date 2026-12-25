@@ -446,7 +446,9 @@ class DownloadsControllerLibraryTest {
         assertFalse(h.controller.isQueueing("srv:queueing"))
         assertNull(h.controller.deletionProgress.value["srv:deleting"])
         queueing.cancel()
-        deleting.cancel()
+        // A deletion begun goes on to its end.
+        held.complete(Unit)
+        deleting.await()
     }
 
     @Test

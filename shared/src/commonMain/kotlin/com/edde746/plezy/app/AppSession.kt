@@ -2184,7 +2184,7 @@ internal object NothingDownloaded : OfflineWatchDownloads {
 
     override suspend fun metadata(globalKey: String): MediaItem? = null
 
-    override suspend fun deleteWatchedDownload(globalKey: String) = Unit
+    override suspend fun deleteWatchedDownload(globalKey: String, profileId: String?) = Unit
 }
 
 private const val TAG = "AppSession"

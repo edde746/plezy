@@ -237,14 +237,13 @@ class OfflineWatchSyncService(
         return watched
     }
 
-    suspend fun queueMarkWatched(serverId: ServerId, itemId: String): QueuedOfflineWatchAction =
-        queueMark(serverId, itemId, OfflineWatchActionType.WATCHED)
+    suspend fun queueMarkWatched(serverId: ServerId, itemId: String, owner: ProgressOwner = owner(serverId)): QueuedOfflineWatchAction =
+        queueMark(serverId, itemId, OfflineWatchActionType.WATCHED, owner)
 
-    suspend fun queueMarkUnwatched(serverId: ServerId, itemId: String): QueuedOfflineWatchAction =
-        queueMark(serverId, itemId, OfflineWatchActionType.UNWATCHED)
+    suspend fun queueMarkUnwatched(serverId: ServerId, itemId: String, owner: ProgressOwner = owner(serverId)): QueuedOfflineWatchAction =
+        queueMark(serverId, itemId, OfflineWatchActionType.UNWATCHED, owner)
 
-    private suspend fun queueMark(serverId: ServerId, itemId: String, type: OfflineWatchActionType): QueuedOfflineWatchAction {
-        val owner = owner(serverId)
+    private suspend fun queueMark(serverId: ServerId, itemId: String, type: OfflineWatchActionType, owner: ProgressOwner): QueuedOfflineWatchAction {
         val profileId = owner.profileId
         val clientScopeId = clientScopeIdForItem(serverId, itemId, owner)
         val queued = queue.insertMark(profileId, serverId, clientScopeId, itemId, type)

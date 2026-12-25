@@ -15,14 +15,18 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.model.SpecialsOrdering
+import com.edde746.plezy.servers.FakeWatchClients
 import com.edde746.plezy.servers.OfflineWatchProvider
+import com.edde746.plezy.servers.RecordingBackend
 import com.edde746.plezy.servers.ToggleOfflineMode
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateNotifier
 import com.edde746.plezy.servers.offlineWatchSync
+import com.edde746.plezy.servers.watchActions
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -34,6 +38,7 @@ import kotlinx.coroutines.yield
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -824,6 +829,25 @@ class DownloadsControllerTest {
     }
 
     @Test
+    fun aFolderMarkedAsAnotherProfileTakesOverLeavesItsOtherTitles() = runTest {
+        val (h, _) = collectionsHarness()
+        h.seedMovies(listOf("dune-1", "dune-2"))
+        h.sync()
+        val server = RecordingBackend("srv", BackendKind.PLEX)
+        server.markWatchedHandler = {
+            server.watched += it.id
+            h.controller.setActiveProfileId(ControllerHarness.OTHER_PROFILE)
+        }
+        val actions = watchActions(WatchStateNotifier(), FakeWatchClients().apply { register(server) })
+
+        assertFailsWith<CancellationException> {
+            setDownloadsFolderWatched(h.controller, actions, testMediaItem("dune", MediaKind.COLLECTION, "srv"), watched = true, offline = false)
+        }
+
+        assertEquals(1, server.watched.size)
+    }
+
+    @Test
     fun aListQueuedAtOnceRefreshesItsCollectionsOnce() = runTest {
         val (h, client) = collectionsHarness()
         val movies = listOf("dune-1", "dune-2", "other").map(::movie)
@@ -917,8 +941,20 @@ class DownloadsControllerTest {
         assertEquals(MediaKind.EPISODE, owned.single().kind)
         assertEquals("season", owned.single().parentId)
         assertEquals("scope", items.downloadedClientScopeId("test-profile", "srv:e1"))
-        items.deleteWatchedDownload("srv:show")
+        items.deleteWatchedDownload("srv:show", "test-profile")
         assertEquals(setOf("srv:e1", "srv:e2"), h.dms.library.getAllDownloads().map { it.global_key }.toSet())
+    }
+
+    @Test
+    fun aDownloadGoesOnlyOnceTheActiveProfileWatchedIt() = runTest {
+        val h = harness()
+        h.seed(mapOf("srv:m" to progress("srv:m", COMPLETED)), mapOf("srv:m" to movie("m")))
+
+        h.controller.deleteWatchedDownload("srv:m", ControllerHarness.OTHER_PROFILE)
+        assertNotNull(h.dms.library.getDownloadOwner("test-profile", "srv:m"))
+
+        h.controller.deleteWatchedDownload("srv:m", "test-profile")
+        assertNull(h.dms.library.getDownloadOwner("test-profile", "srv:m"))
     }
 
     @Test
@@ -946,6 +982,7 @@ class DownloadsControllerTest {
         val items = DownloadOfflineWatchItems(h.dms.library) { h.controller }
         val notifier = WatchStateNotifier()
         val sync = offlineWatchSync(notifier, offlineMode = ToggleOfflineMode(offline = true), downloads = items)
+        sync.setActiveProfileId("test-profile")
         val provider = OfflineWatchProvider(sync, items, notifier, backgroundScope, { SpecialsOrdering.SPECIALS_LAST }, { true })
 
         provider.markAsWatched(srv, "e1")

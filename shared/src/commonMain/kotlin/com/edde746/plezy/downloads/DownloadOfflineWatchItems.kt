@@ -35,5 +35,5 @@ class DownloadOfflineWatchItems internal constructor(
 
     override suspend fun metadata(globalKey: String): MediaItem? = controller().getMetadata(globalKey)
 
-    override suspend fun deleteWatchedDownload(globalKey: String) = controller().deleteWatchedDownload(globalKey)
+    override suspend fun deleteWatchedDownload(globalKey: String, profileId: String?) = controller().deleteWatchedDownload(globalKey, profileId)
 }

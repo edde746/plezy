@@ -180,36 +180,38 @@ class DownloadsStore(
      * finished meanwhile). Deleting asks first, and a yes counts whatever became of the row.
      */
     fun perform(shown: DownloadTreeNode, action: DownloadRowAction) {
-        scope.launch {
-            var node = currentRow(shown.key) ?: return@launch
-            if (action.confirms) {
-                val confirmed = confirmDeletion(controller, dialogs, node.title, ruleKeyOf(node)) ?: return@launch
-                node = currentRow(shown.key) ?: return@launch
-                confirmed.ruleKey?.let { controller.deleteSyncRule(it) }
-            } else if (action !in downloadRowActions(node)) {
-                return@launch
+        scope.launch { controller.asOneProfile { performed(shown, action) } }
+    }
+
+    private suspend fun performed(shown: DownloadTreeNode, action: DownloadRowAction) {
+        var node = currentRow(shown.key) ?: return
+        if (action.confirms) {
+            val confirmed = confirmDeletion(controller, dialogs, node.title, ruleKeyOf(node)) ?: return
+            node = currentRow(shown.key) ?: return
+            confirmed.ruleKey?.let { controller.deleteSyncRule(it) }
+        } else if (action !in downloadRowActions(node)) {
+            return
+        }
+        when (action) {
+            DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
+            DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)
+            DownloadRowAction.CANCEL -> try {
+                controller.cancelDownload(node.key)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                show(deletionFailed(node.key, e))
             }
-            when (action) {
-                DownloadRowAction.PAUSE -> controller.pauseDownload(node.key)
-                DownloadRowAction.RESUME -> if (!resume(node.key)) showUnreachable(1)
-                DownloadRowAction.CANCEL -> try {
-                    controller.cancelDownload(node.key)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    show(deletionFailed(node.key, e))
-                }
-                DownloadRowAction.RETRY -> clientOf(node.key)?.let { controller.retryDownload(node.key, it) } ?: showUnreachable(1)
-                DownloadRowAction.DELETE -> deletion.deleteWithProgress(node.key)?.let(::show)
-                DownloadRowAction.PAUSE_ALL -> node.leafKeys { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
-                    .forEach { controller.pauseDownload(it) }
-                DownloadRowAction.RESUME_ALL -> showUnreachable(node.leafKeys { it.status == DownloadedMediaStatus.PAUSED }.count { !resume(it) })
-                DownloadRowAction.RETRY_ALL -> showUnreachable(controller.retryDownloads(node.leafKeys { it.canRetry }, ::clientOf).unreachable)
-                // Through the container's own key, so the whole show, season or album goes in one pass.
-                DownloadRowAction.DELETE_ALL -> {
-                    val keys = resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::listOf) ?: node.leafKeys()
-                    keys.forEach { key -> deletion.deleteWithProgress(key)?.let(::show) }
-                }
+            DownloadRowAction.RETRY -> clientOf(node.key)?.let { controller.retryDownload(node.key, it) } ?: showUnreachable(1)
+            DownloadRowAction.DELETE -> deletion.deleteWithProgress(node.key)?.let(::show)
+            DownloadRowAction.PAUSE_ALL -> node.leafKeys { it.status == DownloadedMediaStatus.DOWNLOADING || it.status == DownloadedMediaStatus.QUEUED }
+                .forEach { controller.pauseDownload(it) }
+            DownloadRowAction.RESUME_ALL -> showUnreachable(node.leafKeys { it.status == DownloadedMediaStatus.PAUSED }.count { !resume(it) })
+            DownloadRowAction.RETRY_ALL -> showUnreachable(controller.retryDownloads(node.leafKeys { it.canRetry }, ::clientOf).unreachable)
+            // Through the container's own key, so the whole show, season or album goes in one pass.
+            DownloadRowAction.DELETE_ALL -> {
+                val keys = resolveDownloadContainerGlobalKey(node, controller.metadata)?.let(::listOf) ?: node.leafKeys()
+                keys.forEach { key -> deletion.deleteWithProgress(key)?.let(::show) }
             }
         }
     }
@@ -224,25 +226,21 @@ class DownloadsStore(
 
     /** A collection folder's menu entry. */
     fun performFolder(folder: MediaItem, entry: DownloadMenuEntry) {
-        scope.launch {
-            val feedback = when (entry) {
-                DownloadMenuEntry.MARK_WATCHED, DownloadMenuEntry.MARK_UNWATCHED ->
-                    setDownloadsFolderWatched(controller, watchActions, folder, entry == DownloadMenuEntry.MARK_WATCHED, offline.value)
-                DownloadMenuEntry.DELETE_FOLDER_DOWNLOADS -> {
-                    dialogs.confirm(
-                        DownloadDialog.Confirm(
-                            T.downloads.deleteCollectionDownloads,
-                            T.downloads.deleteCollectionDownloadsConfirm(title = folder.displayTitle),
-                            T.common.delete,
-                            destructive = true,
-                        ),
-                    ) ?: return@launch
-                    deleteDownloadsFolder(controller, folder)
-                }
-                else -> return@launch
-            }
-            show(feedback)
-        }
+        scope.launch { controller.asOneProfile { folderPerformed(folder, entry) }?.let(::show) }
+    }
+
+    private suspend fun folderPerformed(folder: MediaItem, entry: DownloadMenuEntry): DownloadFeedback? = when (entry) {
+        DownloadMenuEntry.MARK_WATCHED, DownloadMenuEntry.MARK_UNWATCHED ->
+            setDownloadsFolderWatched(controller, watchActions, folder, entry == DownloadMenuEntry.MARK_WATCHED, offline.value)
+        DownloadMenuEntry.DELETE_FOLDER_DOWNLOADS -> dialogs.confirm(
+            DownloadDialog.Confirm(
+                T.downloads.deleteCollectionDownloads,
+                T.downloads.deleteCollectionDownloadsConfirm(title = folder.displayTitle),
+                T.common.delete,
+                destructive = true,
+            ),
+        )?.let { deleteDownloadsFolder(controller, folder) }
+        else -> null
     }
 
     /** The downloaded titles of a collection folder, for its screen. */

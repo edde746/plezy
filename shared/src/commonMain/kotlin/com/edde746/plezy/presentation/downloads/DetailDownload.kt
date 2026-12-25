@@ -128,7 +128,10 @@ class DetailDownload(
     private val warning: BackgroundDownloadWarning,
     private val deletion: SmartDeletion,
 ) {
-    suspend fun press(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>? = null): DownloadFeedback? {
+    suspend fun press(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>? = null): DownloadFeedback? =
+        controller.asOneProfile { pressed(item, client, fallbackVersions) }
+
+    private suspend fun pressed(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>?): DownloadFeedback? {
         val globalKey = item.globalKey
         val ruleKey = controller.syncRuleKeyOf(item)
         val status = controller.getProgress(globalKey)?.status
@@ -248,6 +251,13 @@ class DetailDownload(
         entry: DownloadMenuEntry,
         client: MediaBackend?,
         listItems: (suspend () -> List<MediaItem>)? = null,
+    ): DownloadFeedback? = controller.asOneProfile { performed(item, entry, client, listItems) }
+
+    private suspend fun performed(
+        item: MediaItem,
+        entry: DownloadMenuEntry,
+        client: MediaBackend?,
+        listItems: (suspend () -> List<MediaItem>)?,
     ): DownloadFeedback? {
         val ruleKey = controller.syncRuleKeyOf(item)
         return when (entry) {

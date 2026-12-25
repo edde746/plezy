@@ -103,7 +103,7 @@ internal class FakeOfflineWatchDownloads : OfflineWatchDownloads {
     override suspend fun ownedDownloads(profileId: String): List<DownloadedWatchItem> = owned[profileId].orEmpty()
     override suspend fun downloadedEpisodesForShow(showGlobalKey: String): List<MediaItem> = episodesByShow[showGlobalKey].orEmpty()
     override suspend fun metadata(globalKey: String): MediaItem? = metadataByKey[globalKey]
-    override suspend fun deleteWatchedDownload(globalKey: String) {
+    override suspend fun deleteWatchedDownload(globalKey: String, profileId: String?) {
         if (removable.remove(globalKey)) deleted += globalKey
     }
 }
