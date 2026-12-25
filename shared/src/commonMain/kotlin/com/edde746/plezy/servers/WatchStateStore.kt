@@ -155,19 +155,22 @@ class WatchStateStore(notifier: WatchStateNotifier, scope: CoroutineScope, priva
         return items.map { applyPatch(it, current.takenSince(it, watermark)?.patch) }
     }
 
-    /** A different profile clears every patch and observation. */
+    /** A different profile clears every patch, observation and scope. */
     fun setActiveProfileId(profileId: String?) {
         state.update { s ->
-            if (s.activeProfileId == profileId) s else State(activeProfileId = profileId, scopes = s.scopes, sequence = s.sequence)
+            if (s.activeProfileId == profileId) s else State(activeProfileId = profileId, sequence = s.sequence)
         }
     }
 
-    /** Each server's active client scope; null, empty and the server's own id mean unscoped. */
+    /**
+     * The active client scope of each of these servers; null, empty and the server's own id mean unscoped. The others
+     * keep theirs: the connected servers and the downloads each know their own, a download's server may never answer.
+     */
     fun setActiveClientScopesByServer(scopes: Map<ServerId, String?>) {
         val normalized = buildMap {
             for ((serverId, scope) in scopes) if (!scope.isNullOrEmpty() && scope != serverId.value) put(serverId, scope)
         }
-        state.update { it.copy(scopes = normalized) }
+        state.update { it.copy(scopes = it.scopes - scopes.keys + normalized) }
     }
 
     /** Replaces the persisted-queue layer wholesale; session events stay. */
