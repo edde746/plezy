@@ -58,7 +58,7 @@ export const faqs: Faq[] = [
     id: "screen-readers",
     question: "Does Plezy work with screen readers?",
     answer:
-      "On iPhone, iPad, Mac, and Apple TV with VoiceOver, on Android and Android TV with TalkBack, and on Windows with NVDA or JAWS. Narrator can't read the Windows app, and no Linux screen reader can read the Linux app yet: Compose Multiplatform, the UI toolkit of both, doesn't support them.",
+      "On iPhone, iPad, Mac, and Apple TV with VoiceOver, and on Android and Android TV with TalkBack. No screen reader can read the Windows or Linux app yet.",
   },
 ];
 
