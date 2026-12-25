@@ -85,6 +85,7 @@
               {/each}
             </div>
           {/each}
+          <p class="requirements">Needs a Wayland session. All but the Flatpak need glibc 2.38: Ubuntu 24.04, Debian 13, Fedora 39, or later.</p>
         </div>
       </div>
     </div>
@@ -168,6 +169,7 @@
   .packages a:hover, .packages a:focus-visible { background: var(--color-surface-hover); color: var(--color-brand); }
 
   p { color: var(--color-text-subtle); margin: 1.5rem auto 0; font-size: .875rem; text-wrap: balance; }
+  .packages .requirements { grid-column: 1 / -1; margin: 0; padding: .5rem; font-size: .8rem; }
   p a { color: var(--color-brand); text-decoration: underline; text-underline-offset: .15em; }
 
   @media (max-width: 860px) {
