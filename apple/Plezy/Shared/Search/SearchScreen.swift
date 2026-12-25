@@ -86,12 +86,13 @@ struct SearchScreen: View {
             results(model, state)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .disabled(toField)
+        // Out of focus's reach, looking as they do: `disabled` would draw them dimmed for that frame.
+        .allowsHitTesting(!toField)
         .searchable(text: $query, prompt: Text(T.shared.search.hint))
         // Menu on a result or the filter: back to the field. Around the search's container, which hands Menu on.
         .onExitCommand(perform: focus == nil ? nil : {
-            // Once the results and the filter are drawn disabled (else the search's focus lands back on the filter),
-            // unless the screen went meanwhile.
+            // Once the results and the filter are drawn out of focus's reach (else the search's focus lands back on the
+            // filter), unless the screen went meanwhile.
             withAnimation(nil) { toField = true } completion: {
                 guard toField else { return }
                 Self.focusField()

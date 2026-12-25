@@ -1085,7 +1085,7 @@ final class DetailSearchTests: PlezyUITestCase {
     }
 
     #if os(tvOS)
-    /// Menu on a result goes back to the search field, its keyboard up, leaving no result focused under it.
+    /// Menu on a result, then on the kind filter, goes back to the search field, its keyboard focused.
     func testMenuFromAResultGoesToTheField() {
         launchDev(arguments: ["--dev-open", "search", "--dev-server", Self.testServer])
         require("search.screen", timeout: 90, "the Search screen")
@@ -1097,12 +1097,21 @@ final class DetailSearchTests: PlezyUITestCase {
         sleep(2)
         shot("search result focused")
         XCUIRemote.shared.press(.menu)
-        let keyboardFocus = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1"))
-        let inField = { !self.focusedId.hasPrefix("search.result.") && keyboardFocus.count > 0 }
+        let inField = { self.app.keyboards.firstMatch.hasFocus }
         _ = waitUntil(5, inField)
         shot("search menu from a result")
-        if !inField() { fail("Menu from a result leaves focus on \(focusedId), with \(keyboardFocus.count) element(s) taking the keyboard") }
+        if !inField() { fail("Menu from a result leaves focus on \(focusedId), not the field's keyboard") }
         if app.state != .runningForeground { fail("Menu from a result left the app") }
+        pressAndSettle(.down)
+        // The filter's focus is on an element inside its button.
+        let filter = element("search.filter").frame
+        if (try? focusedElement.snapshot())?.frame != filter { return fail("Down from the keyboard focuses \(focusedId), not the filter") }
+        sleep(1)
+        XCUIRemote.shared.press(.menu)
+        _ = waitUntil(5, inField)
+        shot("search menu from the filter")
+        if !inField() { fail("Menu from the filter leaves focus on \(focusedId), not the field's keyboard") }
+        if app.state != .runningForeground { fail("Menu from the filter left the app") }
     }
     #endif
 
