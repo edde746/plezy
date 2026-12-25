@@ -1284,6 +1284,11 @@ class PlayerStore internal constructor(
             setPaused(true)
             return
         }
+        // Over the error there is nothing to unpause: a play is its Retry. A room says itself what plays.
+        if (info.failure != null && !system && command.resumes() && watch?.routesControls != true) {
+            update { session.retry() }
+            return
+        }
         val wasPaused = engineState.eof || paused.resolve(engineState.paused)
         val pausing = command == PlayerCommand.Pause || command == PlayerCommand.TogglePause && !wasPaused
         if (pausing && !system) mutableUserPauses.tryEmit(Unit)
