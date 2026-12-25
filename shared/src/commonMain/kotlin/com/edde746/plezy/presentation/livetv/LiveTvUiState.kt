@@ -85,7 +85,7 @@ enum class LiveTvFocusTarget {
  * airings) on title or series name once the query has two characters.
  *
  * @param showsPrograms whether the programs section shows (two characters typed and programs loading or found).
- * @param noResults the centred text when nothing matches (and nothing is loading).
+ * @param noResults the centred text when nothing matches (and nothing is loading), or why no program could be searched.
  */
 data class GuideSearchUiState(
     val title: String,

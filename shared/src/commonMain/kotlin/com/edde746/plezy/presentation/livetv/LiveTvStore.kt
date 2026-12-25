@@ -707,12 +707,15 @@ class LiveTvStore(
     private suspend fun loadSearchPrograms(session: SearchSession, generation: Int) {
         val openedAt = now()
         val to = openedAt + SEARCH_WINDOW
+        var failure: Exception? = null
         val loads = servers.loadFromEachLiveTvServer(
             onError = { _, entry, e ->
                 Log.e(TAG, e) { "Guide search: failed to load programs from server ${entry.serverId.value}" }
+                failure = e
             },
         ) { client, _ -> client.liveTv.fetchSchedule(openedAt, to) }
         if (generation != searchGeneration) return
+        if (loads.isEmpty()) session.error = failure?.let { localizedLoadErrorText(it, T.liveTv.guide) }
         val nowSeconds = openedAt.epochSeconds
         val channelsById = HashMap<String, MutableList<LiveTvChannel>>()
         for (channel in session.channels) {
@@ -761,7 +764,11 @@ class LiveTvStore(
                 val airTime = program.beginsAt?.let { "${liveTvRelativeDay(it, nowSeconds, utcOffset)} ${clockTime(it, use24HourClock, utcOffset)}" }
                 GuideSearchProgramRow(channel, program, program.displayTitle, listOfNotNull(channel.displayName, airTime).joinToString(" · "))
             },
-            noResults = if (!hasResults && !(showsPrograms && session.loading)) T.liveTv.searchNoResults(query) else null,
+            noResults = if (!hasResults && !(showsPrograms && session.loading)) {
+                session.error?.takeIf { showsPrograms } ?: T.liveTv.searchNoResults(query)
+            } else {
+                null
+            },
         )
     }
 
@@ -862,6 +869,9 @@ class LiveTvStore(
         var query = ""
         var programs: List<SearchProgram> = emptyList()
         var loading = true
+
+        /** Why no server gave its programs. */
+        var error: String? = null
     }
 
     private data class SearchProgram(val program: LiveTvProgram, val channel: LiveTvChannel)
