@@ -398,6 +398,24 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun `a file that fails while a switch resolves shows its error once the switch fails too`() = runTest {
+        with(rig()) {
+            play(movie())
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectVersion(1)
+            runCurrent()
+            engine.fail("Failed to open stream", kind = EngineErrorKind.OPEN)
+            idle()
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "busy", statusCode = 503) }
+            gate.complete(Unit)
+            idle()
+            assertIs<PlaybackFailure.Engine>(session.info.value.failure)
+            assertTrue(engine.pauses.last(), "nothing plays behind the error")
+        }
+    }
+
+    @Test
     fun aPauseWhileTheDisplaySwitchesForAReloadIsHowItOpens() = runTest {
         with(rig()) {
             play(movie())

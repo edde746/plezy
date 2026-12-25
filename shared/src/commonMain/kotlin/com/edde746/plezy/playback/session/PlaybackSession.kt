@@ -922,6 +922,7 @@ class PlaybackSession(
     /** Shows [failure] and latches it: the engine pauses, reports stop until the next open. */
     private fun fail(failure: PlaybackFailure) {
         fatal = true
+        file?.failure = failure
         watchdog.disarm()
         endStall()
         file?.outcome?.abort("failed")
@@ -1721,7 +1722,8 @@ class PlaybackSession(
      * Back to the file [back] replaced, after its reload failed: as it was when the reload began, its reports resumed
      * (trackers told it started again), playing again if it was, with a notice of [message] unless the reload was a
      * retry: then the failure it retried ([Rollback.restoreFailure]) shows again. A stacked part that ended has nothing
-     * to go back to: [failure] shows, and its retry opens the next part. What the new file opened goes.
+     * to go back to: [failure] shows, and its retry opens the next part. A file that failed during the reload shows its
+     * own failure. What the new file opened goes.
      */
     private fun rollBack(back: Rollback, failure: PlaybackFailure, message: String) {
         val failed = file
@@ -1741,13 +1743,14 @@ class PlaybackSession(
         if (!sameItem) adjacency = back.adjacency
         back.tracks?.let(::carry)
         back.speed?.let(output::setSpeed)
-        fatal = back.fatal
+        val failedMeanwhile = back.file?.failure?.takeUnless { back.fatal }
+        fatal = back.fatal || failedMeanwhile != null
         mutablePlayingKey.value = back.key
         mutableOpened.value = back.opened
         // The last message stays, so the next one's serial is new. What the item's lookups found meanwhile stays too:
         // they aren't asked again.
         val now = mutableInfo.value
-        val info = back.info.copy(failure = back.restoreFailure ?: back.info.failure, resolving = false, notice = now.notice)
+        val info = back.info.copy(failure = back.restoreFailure ?: failedMeanwhile ?: back.info.failure, resolving = false, notice = now.notice)
         mutableInfo.value = if (!sameItem) info else info.copy(
             chapters = now.chapters,
             segments = now.segments,
@@ -2209,6 +2212,9 @@ class PlaybackSession(
          */
         var startsPlaying: Boolean? = playing.target.autoStart
         var error: EngineError? = null
+
+        /** What last failed it ([fail]). */
+        var failure: PlaybackFailure? = null
         var wasPlaying = false
 
         /** Whether the viewer had it playing before its end: what a recovery of a dying stream keeps. */
