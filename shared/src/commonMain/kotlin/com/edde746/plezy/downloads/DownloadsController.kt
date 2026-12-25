@@ -72,7 +72,10 @@ import kotlin.time.Duration.Companion.seconds
 data class DownloadedLibrary(val serverId: String, val libraryId: String?, val title: String)
 
 /** The servers downloads and rules reach: the active client of a server and whether it is online. */
-interface DownloadServers : SyncRuleServers
+interface DownloadServers : SyncRuleServers {
+    /** Waits until the servers are [profileId]'s own ([OwnServers.awaitOf]); false once another profile is active. */
+    suspend fun awaitOf(profileId: String): Boolean
+}
 
 /** Thrown when a sync-rule edit or cleanup meets a cleanup or rule pass in progress. */
 class SyncRuleCleanupBusyException : IllegalStateException("A sync rule pass or cleanup is in progress")
@@ -1605,8 +1608,11 @@ class DownloadsController internal constructor(
     suspend fun syncDownloadCollections(serverIds: Iterable<ServerId>) {
         if (!manager.downloadsSupported) return
         ensureInitialized()
+        val generation = profileGeneration
+        if (activeProfileId?.let { servers.awaitOf(it) } != true) return
         profileScopedReload?.join()
         for (serverId in serverIds) {
+            if (generation != profileGeneration) return
             val client = servers.client(serverId)?.takeIf { servers.isServerOnline(serverId) } ?: continue
             refreshCollections(client)
         }
@@ -1856,6 +1862,7 @@ class DownloadsController internal constructor(
         val profileId = activeProfileId
         if (profileId.isNullOrEmpty()) return emptyList()
         val ownership = captureQueueOwnership()
+        if (!servers.awaitOf(profileId) || !isCurrent(ownership)) return emptyList()
         if (singleKey == null && syncRulesMap.isEmpty() || singleKey != null && singleKey !in syncRulesMap) return emptyList()
         // Before the executor: a stopped pass sends no requests and doesn't restart the cooldown.
         if (manager.queueBlockedByStorageFailure) {

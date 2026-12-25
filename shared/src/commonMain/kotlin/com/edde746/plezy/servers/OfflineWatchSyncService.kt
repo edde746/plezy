@@ -41,6 +41,18 @@ interface WatchedThresholdSource {
 }
 
 /**
+ * Whether the connected servers are a profile's own. A shared server answers as the profile before until the active
+ * one's bind has settled: what runs by itself waits for that.
+ */
+interface OwnServers {
+    /** [profileId] is active and its bind has settled. */
+    fun areOf(profileId: String): Boolean
+
+    /** [areOf] once it holds; false once another profile is active. */
+    suspend fun awaitOf(profileId: String): Boolean
+}
+
+/**
  * Queues watch progress and marks made offline and replays them to their servers once online; also pulls the
  * server's watch state of the active profile's downloads (watched on another device). Backend-neutral over
  * [MediaBackend]: Plex scrobble and timeline, MediaBrowser played items and playback sessions, through one queue.
@@ -60,6 +72,7 @@ class OfflineWatchSyncService(
     private val trackers: ProfileTrackerWatchMarks,
     private val thresholds: WatchedThresholdSource,
     private val offlineMode: OfflineModeSource,
+    private val ownServers: OwnServers,
     private val scope: CoroutineScope,
     /** The least time between two server pulls unless forced: zero on phones and tablets, [DESKTOP_MIN_SYNC_INTERVAL] elsewhere. */
     private val minSyncInterval: Duration,
@@ -167,8 +180,15 @@ class OfflineWatchSyncService(
         }
     }
 
-    /** Whose progress on [serverId] is queued now: the active profile's, through its client there. */
-    fun owner(serverId: ServerId) = ProgressOwner(activeProfileId, activeScopeForServer(serverId), profileGeneration)
+    /**
+     * Whose progress on [serverId] is queued now: the active profile's, through its client there (none while its
+     * servers still bind: the client can be the last profile's).
+     */
+    fun owner(serverId: ServerId): ProgressOwner {
+        val profileId = activeProfileId
+        val clientScopeId = if (profileId == null || ownServers.areOf(profileId)) activeScopeForServer(serverId) else null
+        return ProgressOwner(profileId, clientScopeId, profileGeneration)
+    }
 
     /**
      * Whose progress [profileId]'s playback on [serverId] through [client] is queued as: the active profile's [owner], or
@@ -200,8 +220,8 @@ class OfflineWatchSyncService(
         trackersTold: Boolean = false,
         owner: ProgressOwner = owner(serverId),
     ): Boolean {
-        // Its server may have connected since the playback began.
-        val current = if (owner.generation == profileGeneration) owner(serverId) else owner
+        // Its server may have connected since the playback began, or bind again now.
+        val current = if (owner.generation == profileGeneration) owner(serverId).takeIf { it.clientScopeId != null } ?: owner else owner
         val profileId = current.profileId
         val watched = durationMs != null && watchedRule(serverId, itemId).isWatched(viewOffsetMs, durationMs)
         val clientScopeId = clientScopeIdForItem(serverId, itemId, current)
@@ -278,9 +298,12 @@ class OfflineWatchSyncService(
      * Replays the active profile's [unsyncedCount] actions once more, after any push in flight. Null when none is left;
      * else why one still didn't sync, in the user's terms.
      */
-    suspend fun retryUnsynced(): String? = syncing.withLock {
-        val failure = push(unsynced = true)
-        if (_unsyncedCount.value == 0) null else failure ?: T.errors.reasonUnreachable
+    suspend fun retryUnsynced(): String? {
+        if (activeProfileId?.let { ownServers.awaitOf(it) } != true) return null
+        return syncing.withLock {
+            val failure = push(unsynced = true)
+            if (_unsyncedCount.value == 0) null else failure ?: T.errors.reasonUnreachable
+        }
     }
 
     /**
@@ -303,13 +326,13 @@ class OfflineWatchSyncService(
      * only those past it. Returns why the last action that didn't sync failed, in the user's terms; null when none did.
      */
     private suspend fun push(unsynced: Boolean): String? {
-        adoptLegacyActionsForActiveProfile()
         val profileId = activeProfileId
         if (profileId.isNullOrEmpty()) {
             Log.d(TAG) { "no active profile, deferring pending watch sync" }
             return null
         }
         val generation = profileGeneration
+        adoptLegacyActions(profileId, availableProfileCount)
         val pass = Replay(trackers.forProfile(profileId)) { generation == profileGeneration }
         val (exhausted, live) = queue.pendingActions(profileId).partition { it.syncAttempts >= MAX_SYNC_ATTEMPTS }
         val pending = if (unsynced) exhausted else live
@@ -695,11 +718,16 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * Pushes the queue, then pulls the server's state unless one ran within [minSyncInterval] over the same online
-     * servers ([force] skips the throttle). One pass at a time; a request during a pass reruns it, forced, once it
-     * settles when the pass is a previous profile's or a server came online after it started (its actions were skipped).
+     * Once the servers are the active profile's own, pushes the queue, then pulls the server's state unless one ran
+     * within [minSyncInterval] over the same online servers ([force] skips the throttle). One pass at a time, of one
+     * profile; a request during a pass reruns it, forced, once it settles when the pass is a previous profile's or a
+     * server came online after it started (its actions were skipped).
      */
     private suspend fun performBidirectionalSync(force: Boolean) {
+        if (activeProfileId?.let { ownServers.awaitOf(it) } != true) {
+            Log.d(TAG) { "skipping watch sync: no active profile, or another one by now" }
+            return
+        }
         if (bidirectionalPassGeneration != null) {
             if (bidirectionalPassGeneration != profileGeneration || !bidirectionalPassServers.containsAll(clients.onlineClients.keys)) {
                 rerunRequested = true
@@ -717,6 +745,7 @@ class OfflineWatchSyncService(
         bidirectionalPassServers = online
         try {
             syncPendingItems()
+            if (generation != profileGeneration) return
             val last = lastPull
             if (!force && last != null && last.elapsedNow() < minSyncInterval && lastPullServers.containsAll(online)) {
                 Log.d(TAG) { "skipping server pull: last one ${last.elapsedNow()} ago" }

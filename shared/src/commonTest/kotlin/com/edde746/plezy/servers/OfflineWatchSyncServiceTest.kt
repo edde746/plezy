@@ -32,6 +32,7 @@ class OfflineWatchSyncServiceTest {
     private val notifier = WatchStateNotifier()
     private val trackers = RecordingTrackers()
     private val offlineMode = ToggleOfflineMode()
+    private val ownServers = FakeOwnServers()
     private var cachedThresholdPercent: Int? = null
 
     private val srv = ServerId("srv")
@@ -47,7 +48,7 @@ class OfflineWatchSyncServiceTest {
         forceSyncOnResume: Boolean = false,
         trackers: ProfileTrackerWatchMarks = this@OfflineWatchSyncServiceTest.trackers,
     ) = offlineWatchSync(
-        notifier, clients, offlineMode, trackers, queue, downloads, { cachedThresholdPercent }, minSyncInterval, forceSyncOnResume,
+        notifier, clients, offlineMode, trackers, queue, downloads, { cachedThresholdPercent }, minSyncInterval, forceSyncOnResume, ownServers,
     )
 
     private fun jellyfinUser(userId: String) = RecordingBackend("jf-machine", BackendKind.JELLYFIN, scopeId = "jf-machine/$userId")
@@ -1449,6 +1450,49 @@ class OfflineWatchSyncServiceTest {
         svc.onServersConnected()
         runCurrent()
         assertEquals(2, userA.pulls)
+    }
+
+    @Test
+    fun aPassReachesNoServerBeforeItIsTheProfilesOwn() = runTest {
+        val svc = service()
+        val userA = jellyfinUser("user-a")
+        val userB = jellyfinUser("user-b")
+        val pushing = CompletableDeferred<Unit>()
+        userA.markWatchedHandler = { pushing.await() }
+        for (profileId in listOf("profile-a", "profile-b")) downloads.own(profileId, DownloadedWatchItem(jf, "item-1", MediaKind.MOVIE, parentId = null))
+        clients.register(userA)
+        svc.setActiveProfileId("profile-a")
+        svc.queueMarkWatched(jf, "item-2")
+        svc.onServersConnected()
+        runCurrent()
+
+        // The next profile binds: its server still answers as the last one's user.
+        ownServers.binding = CompletableDeferred()
+        svc.setActiveProfileId("profile-b")
+        svc.onServersConnected()
+        pushing.complete(Unit)
+        runCurrent()
+        assertEquals(0, userA.pulls)
+
+        clients.unregister(userA)
+        clients.register(userB)
+        ownServers.binding?.complete(Unit)
+        runCurrent()
+        assertEquals(0 to 1, userA.pulls to userB.pulls)
+    }
+
+    @Test
+    fun aMarkMadeWhileTheProfileBindsIsQueuedAsItsOwnUser() = runTest {
+        val svc = service()
+        clients.register(jellyfinUser("user-a"))
+        downloads.clientScopes["jf-machine:item-1"] = "jf-machine/user-b"
+        ownServers.binding = CompletableDeferred()
+        svc.setActiveProfileId("profile-b")
+
+        assertEquals("jf-machine/user-b", svc.queueMarkWatched(jf, "item-1").clientScopeId)
+        svc.queueProgressUpdate(jf, "item-1", viewOffsetMs = 5_000, durationMs = 90_000)
+
+        assertEquals(listOf<String?>("jf-machine/user-b"), data.queuedWatchRows.map { it.client_scope_id }.distinct())
     }
 
     @Test

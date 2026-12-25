@@ -16,6 +16,7 @@ import com.edde746.plezy.model.SpecialsOrdering
 import com.edde746.plezy.model.WatchedRule
 import kotlin.time.Duration
 import kotlin.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
@@ -49,6 +50,7 @@ internal fun TestScope.offlineWatchSync(
     cachedThresholdPercent: () -> Int? = { null },
     minSyncInterval: Duration = Duration.ZERO,
     forceSyncOnResume: Boolean = false,
+    ownServers: OwnServers = FakeOwnServers(),
 ) = OfflineWatchSyncService(
     queue, downloads, clients, notifier, trackers,
     thresholds = object : WatchedThresholdSource {
@@ -56,6 +58,7 @@ internal fun TestScope.offlineWatchSync(
         override fun cachedPercent(serverId: ServerId): Int? = cachedThresholdPercent()
     },
     offlineMode = offlineMode,
+    ownServers = ownServers,
     scope = backgroundScope,
     minSyncInterval = minSyncInterval,
     forceSyncOnResume = forceSyncOnResume,
@@ -128,6 +131,18 @@ internal class FakeWatchClients : WatchClients {
     override fun isClientOnline(serverId: ServerId, clientScopeId: String?): Boolean {
         val client = if (clientScopeId.isNullOrEmpty()) client(serverId) else clientByScope(clientScopeId)
         return client != null && client.cacheServerId !in offlineScopes
+    }
+}
+
+/** Every profile's servers are its own, but while [binding] is held. */
+internal class FakeOwnServers : OwnServers {
+    var binding: CompletableDeferred<Unit>? = null
+
+    override fun areOf(profileId: String): Boolean = binding?.isCompleted != false
+
+    override suspend fun awaitOf(profileId: String): Boolean {
+        binding?.await()
+        return true
     }
 }
 

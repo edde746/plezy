@@ -26,6 +26,7 @@ import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -724,7 +725,7 @@ class DownloadsControllerTest {
 
     // Collections
 
-    private class CollectionsBackend(var memberships: List<CollectionMembership>) : FakeMediaBackend("srv") {
+    private open class CollectionsBackend(var memberships: List<CollectionMembership>) : FakeMediaBackend("srv") {
         var failure: Exception? = null
         val lookups = mutableListOf<Set<String>>()
 
@@ -776,6 +777,35 @@ class DownloadsControllerTest {
         val stored = h.dms.data.downloadCollections.collections("test-profile").single()
         assertEquals("dune", stored.collectionId)
         assertEquals(listOf("dune-1", "dune-2"), stored.memberIds)
+    }
+
+    @Test
+    fun rulesAndCollectionsWaitUntilTheServersAreTheProfilesOwn() = runTest {
+        val (h, lastProfiles) = collectionsHarness()
+        h.seedMovies(listOf("dune-1", "dune-2"))
+        val listed = mutableListOf<String>()
+        class Listed(val user: String) : CollectionsBackend(emptyList()) {
+            override suspend fun fetchPlaylistPage(id: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
+                listed += user
+                return LibraryPage(emptyList(), 0, 0)
+            }
+        }
+        h.controller.createSyncRule(srv, "playlist-1", SyncRuleTarget.PLAYLIST, 0)
+        h.servers.register(Listed("last"))
+        h.servers.own.binding = CompletableDeferred()
+
+        val passes = listOf(
+            launch(Dispatchers.Unconfined) { h.sync() },
+            launch(Dispatchers.Unconfined) { h.controller.executeSyncRules(force = true) },
+        )
+        val own = Listed("own")
+        h.servers.register(own)
+        h.servers.own.binding?.complete(Unit)
+        passes.joinAll()
+
+        assertEquals(emptyList(), lastProfiles.lookups)
+        assertEquals(1, own.lookups.size)
+        assertEquals(listOf("own"), listed.distinct())
     }
 
     @Test

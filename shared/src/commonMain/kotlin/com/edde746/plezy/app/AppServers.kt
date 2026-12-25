@@ -263,6 +263,7 @@ class AppServers internal constructor(
             trackers = profileTrackers,
             thresholds = thresholds,
             offlineMode = offlineMode,
+            ownServers = profiles,
             scope = scope,
             minSyncInterval = if (formFactor == FormFactor.HANDHELD) Duration.ZERO else OfflineWatchSyncService.DESKTOP_MIN_SYNC_INTERVAL,
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,

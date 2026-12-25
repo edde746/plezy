@@ -951,8 +951,8 @@ class AppSession(
         val online: suspend (String, String?) -> MediaBackend? = { id, profileId ->
             ServerId.tryParse(id)?.let { serverId ->
                 // Once that profile's own bind settled: until then the server's client may be the last profile's.
-                combine(servers.profiles.active, servers.store.state, servers.profiles.bindState) { profile, state, bind ->
-                    (profileId == null || profile?.id == profileId && !bind.unsettled && bind.profileId == profileId) && serverId in state.onlineServerIds
+                combine(servers.profiles.active, servers.store.state, servers.profiles.bindState) { _, state, _ ->
+                    (profileId == null || servers.profiles.areOf(profileId)) && serverId in state.onlineServerIds
                 }.first { it }
                 servers.store.client(serverId)
             }
@@ -1023,7 +1023,7 @@ class AppSession(
         val accounts = resolution.accounts.map { account ->
             val source = when (val connection = account.connection) {
                 is PlexAccountConnection -> PlexAccountPreferencesSource(servers.profiles.plexAuth(), checkNotNull(account.plexToken))
-                is JellyfinConnection -> (servers.manager.client(connection.serverId) as? JellyfinClient)?.let(::JellyfinAccountPreferencesSource)
+                is JellyfinConnection -> (servers.manager.mediaBrowserClient(connection.id) as? JellyfinClient)?.let(::JellyfinAccountPreferencesSource)
                 else -> null
             }
             AccountPreferenceAccount(account.target, source)

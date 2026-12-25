@@ -146,6 +146,8 @@ class AppDownloads internal constructor(
             override fun client(serverId: ServerId): MediaBackend? = servers.manager.client(serverId)
 
             override fun isServerOnline(serverId: ServerId): Boolean = servers.manager.isServerOnline(serverId)
+
+            override suspend fun awaitOf(profileId: String): Boolean = servers.profiles.awaitOf(profileId)
         },
         watchStateNotifier = servers.watchStates,
         deletionNotifier = servers.deletions,
