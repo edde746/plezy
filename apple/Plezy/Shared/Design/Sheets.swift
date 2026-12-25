@@ -107,13 +107,18 @@ private struct LastItemSheet<Item: Equatable, Sheet: View>: ViewModifier {
 
     /// The item last shown, drawn while the sheet animates out after `item` went nil.
     @State private var shown: Item?
+    /// Whether `item` is set now. SwiftUI also reports the end of a closing `item` itself asked for, through the
+    /// binding of when the sheet was up: no close of the user's, and the next question may be up by then, which
+    /// `onDismiss` would cancel (a show's episodes, then once or kept synced).
+    @State private var asked = false
 
     func body(content: Content) -> some View {
         content
-            .appSheet(isPresented: Binding(get: { item != nil }, set: { if !$0 { onDismiss() } }), id: id, size: size) {
+            .appSheet(isPresented: Binding(get: { item != nil }, set: { if !$0, asked { onDismiss() } }), id: id, size: size) {
                 if let drawn = item ?? shown { sheet(drawn) }
             }
             .onChange(of: item, initial: true) { _, item in
+                asked = item != nil
                 if let item { shown = item }
             }
     }
