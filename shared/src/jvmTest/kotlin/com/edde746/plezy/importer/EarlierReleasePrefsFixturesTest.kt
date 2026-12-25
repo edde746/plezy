@@ -5,6 +5,7 @@ import com.edde746.plezy.importer.EarlierReleasePrefValue.DoubleValue
 import com.edde746.plezy.importer.EarlierReleasePrefValue.LongValue
 import com.edde746.plezy.importer.EarlierReleasePrefValue.StringListValue
 import com.edde746.plezy.importer.EarlierReleasePrefValue.StringValue
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
@@ -41,6 +42,24 @@ class EarlierReleasePrefsFixturesTest {
             ),
             decodeAndroidDataStorePrefs(dataStore.readBytes()),
         )
+    }
+
+    @Test
+    fun forgettingTheCredentialsKeepsEverythingElse() = runTest {
+        val directory = Files.createTempDirectory("prefs")
+        fun copy(file: java.nio.file.Path) = directory.resolve(file.fileName).also { Files.copy(file, it) }
+        val android = EarlierReleasePreferencesLocation.AndroidStores(copy(dataStore).toString(), copy(legacyXml).toString())
+        val desktop = EarlierReleasePreferencesLocation.JsonFile(copy(EarlierReleaseFixtures.path("desktop-upgrade/shared_preferences.json")).toString())
+        for (location in listOf(android, desktop)) {
+            val before = assertNotNull(readEarlierReleasePrefs(location))
+            assertNotNull(before[EarlierReleasePrefs.VAULT_KEY])
+
+            forgetEarlierReleaseCredentials(location)
+
+            fun kept(values: Map<String, EarlierReleasePrefValue>) = values.filterKeys { !isCredentialKey(it) }
+            assertEquals(EarlierReleasePrefs(kept(before.values), kept(before.legacyStore)), readEarlierReleasePrefs(location))
+        }
+        assertEquals(3, Files.list(directory).use { it.count() }.toInt(), "no staged file is left")
     }
 
     @Test

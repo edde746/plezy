@@ -1,6 +1,7 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
+import com.edde746.plezy.importer.forgetEarlierReleaseCredentials
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.libraryCopyLookup
@@ -392,7 +393,9 @@ class AppSession(
     )
 
     /** Removing profiles, connections and accounts with their downloads and integrations. */
-    private val removal = ProfileRemoval(profiles, graph.data, downloads?.controller, seerr)
+    private val removal = ProfileRemoval(profiles, graph.data, downloads?.controller, seerr) {
+        graph.earlierRelease?.let { forgetEarlierReleaseCredentials(it) }
+    }
 
     private val catalog = CatalogSources(
         trackerBindings = profiles.activeId.flatMapLatest { id -> id?.let(graph.trackers.accounts::bindings) ?: flowOf(emptyList()) },

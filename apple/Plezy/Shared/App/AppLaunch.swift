@@ -300,7 +300,8 @@ final class AppLaunch {
         let downloadTempDirectory: String? = AppleDownloadPlatform.tempDirectoryPath
         #endif
         try await AppBootstrap.companion.resetData(
-            database: DatabaseFactory(), secrets: KeychainSecretStore(), downloads: downloads, downloadTempDirectory: downloadTempDirectory
+            database: DatabaseFactory(), secrets: KeychainSecretStore(), downloads: downloads, downloadTempDirectory: downloadTempDirectory,
+            earlierRelease: EarlierReleaseLocations.companion.apple()
         )
         retryStart()
     }

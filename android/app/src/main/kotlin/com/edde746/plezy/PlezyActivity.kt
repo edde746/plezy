@@ -30,6 +30,8 @@ import com.edde746.plezy.data.DatabaseFactory
 import com.edde746.plezy.downloads.DownloadStoragePlatform
 import com.edde746.plezy.downloads.android
 import com.edde746.plezy.downloads.android.AndroidDownloads
+import com.edde746.plezy.importer.EarlierReleaseLocations
+import com.edde746.plezy.importer.android
 import com.edde746.plezy.secrets.AndroidSecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.ui.app.PlezyApp
@@ -187,6 +189,7 @@ class PlezyActivity : ComponentActivity() {
         product?.boot?.graph?.data?.close()
         AppBootstrap.resetData(
             DatabaseFactory(this), AndroidSecretStore(this), DownloadStoragePlatform.android(this), AndroidDownloads.tempDirectory(this),
+            EarlierReleaseLocations.android(this),
         )
         startActivity(Intent.makeRestartActivityTask(ComponentName(this, PlezyActivity::class.java)))
         Runtime.getRuntime().exit(0)

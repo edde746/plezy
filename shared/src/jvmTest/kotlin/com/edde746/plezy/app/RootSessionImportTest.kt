@@ -7,6 +7,8 @@ import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.importer.EarlierReleaseImport
 import com.edde746.plezy.importer.EarlierReleaseOutcome
+import com.edde746.plezy.importer.EarlierReleasePrefs
+import com.edde746.plezy.importer.readEarlierReleasePrefs
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.profiles.BootRoute
 import com.edde746.plezy.secrets.MemorySecretStore
@@ -25,6 +27,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -140,7 +143,10 @@ class RootSessionImportTest {
         val secrets = MemorySecretStore().apply { put("connection.c", byteArrayOf(1)) }
         LocalData(database).use { it.open() }
 
-        AppBootstrap.resetData(database, secrets, downloads = null, downloadTempDirectory = null)
+        AppBootstrap.resetData(database, secrets, downloads = null, downloadTempDirectory = null, earlierRelease = install)
+        val left = assertNotNull(readEarlierReleasePrefs(install.preferences))
+        assertNull(left[EarlierReleasePrefs.VAULT_KEY], "the earlier release's sign-ins are still readable")
+        assertTrue(left.values.isNotEmpty(), "its settings stay")
 
         val data = LocalData(database, { 0L }, StandardTestDispatcher(testScheduler))
         val root = RootSession(

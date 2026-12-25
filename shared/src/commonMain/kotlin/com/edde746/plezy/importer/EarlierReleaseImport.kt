@@ -62,7 +62,8 @@ enum class EarlierReleaseOutcome {
  * store refuses waits, and everything else is imported, so a store that refuses every write (Windows' Credential
  * Manager once this user's credentials fill it) never holds up the start: the mark names it, and later starts store it
  * ([restoreRefused]) unless its account signed in again meanwhile. The earlier release's files are never changed:
- * reinstalling it keeps working.
+ * reinstalling it keeps working, until a log out of everything or a reset takes its sign-ins
+ * ([forgetEarlierReleaseCredentials]).
  *
  * After the app's data was reset ([com.edde746.plezy.data.DataReset]) the earlier release is handled for good: the
  * reset's mark ([resetMarker] in the app's files directory, outside the database the reset replaced) makes the next

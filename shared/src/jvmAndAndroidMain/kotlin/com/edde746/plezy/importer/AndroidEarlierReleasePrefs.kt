@@ -34,6 +34,22 @@ fun readAndroidEarlierReleasePrefs(dataStore: String, legacyXml: String): Earlie
     return EarlierReleasePrefs.resolve(stored)
 }
 
+/** Takes the credentials ([isCredentialKey]) out of the stores [readAndroidEarlierReleasePrefs] reads. */
+internal fun forgetAndroidCredentials(dataStore: String, legacyXml: String) {
+    readFileOrNull(dataStore)?.let { bytes ->
+        val kept = withoutDataStoreEntries(bytes, ::isCredentialKey)
+        if (kept.size < bytes.size) replaceFile(dataStore, kept)
+    }
+    readFileOrNull(legacyXml)?.let { bytes ->
+        val text = bytes.decodeToString()
+        val kept = XML_STRING.replace(text) { if (isCredentialKey(it.groupValues[1].removePrefix(EarlierReleasePrefs.LEGACY_PREFIX))) "" else it.value }
+        if (kept != text) replaceFile(legacyXml, kept.encodeToByteArray())
+    }
+}
+
+/** A string entry of a SharedPreferences file; its text holds no `<`, which is escaped there. */
+private val XML_STRING = Regex("""<string name="([^"]*)">[^<]*</string>\s*""")
+
 /**
  * The entries of a DataStore preferences file as the app read them. The plugin wrote bools, longs (every Dart int),
  * doubles and strings and reads back only those types; a string can carry a list or, from older writes, a double

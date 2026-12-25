@@ -4,6 +4,8 @@ import com.edde746.plezy.data.recovery.RecoveryKeys
 import com.edde746.plezy.downloads.DownloadStoragePlatform
 import com.edde746.plezy.downloads.DownloadStorageService
 import com.edde746.plezy.downloads.discardDownloaderTempFiles
+import com.edde746.plezy.importer.EarlierReleaseLocations
+import com.edde746.plezy.importer.forgetEarlierReleaseCredentials
 import com.edde746.plezy.importer.resetMarker
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.secrets.SecretStore
@@ -31,7 +33,7 @@ import kotlin.time.Instant
  * - The downloads in the app's own storage (`downloads` and `artwork` under [downloads]'s base directory) and the
  *   downloader's partial files ([downloadTempDirectory]) are deleted: without the database nothing knows them. A
  *   download folder the user chose elsewhere is left as it is, and so are the earlier release's own files in the base
- *   directory (its database, preferences and credential vault), which the import only reads.
+ *   directory (its database and preferences), but the sign-ins they hold ([forgetEarlierReleaseCredentials]).
  *
  * Nothing may have the database open. Throws when the database can't be moved (nothing else is touched then) or a
  * secret can't be deleted; a download file that can't be deleted is logged, and the rest go.
@@ -41,6 +43,7 @@ internal class DataReset(
     private val secrets: SecretStore,
     private val downloads: DownloadStoragePlatform?,
     private val downloadTempDirectory: String?,
+    private val earlierRelease: EarlierReleaseLocations? = null,
 ) {
     internal var fileSystem: FileSystem = SystemFileSystem
     internal var now: () -> Instant = { Clock.System.now() }
@@ -49,6 +52,7 @@ internal class DataReset(
         database.file()?.let(::moveAside)
         markEarlierReleaseHandled()
         secrets.deleteAll("")
+        earlierRelease?.let { forgetEarlierReleaseCredentials(it) }
         database.purgeable()?.store?.let { store -> (RecoveryKeys.ALL + RecoveryKeys.INSTALL).forEach(store::remove) }
         downloads?.baseDirectoryPath?.invoke()?.let { base ->
             for (folder in listOf(DownloadStorageService.DOWNLOADS, DownloadStorageService.ARTWORK)) deleteTree(Path(base, folder))
