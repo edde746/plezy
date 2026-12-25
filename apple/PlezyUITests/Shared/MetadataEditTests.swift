@@ -12,7 +12,9 @@ final class MetadataEditTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-server", server, "--dev-edit", edit])
         let title = require("metadata.field.title", timeout: 90, "once the item's editor loads")
         #if os(tvOS)
-        XCTAssertTrue(waitUntil(5) { title.hasFocus }, "the editor opens with focus on the Title row")
+        let focused = waitUntil(5) { LibrarySteps(test: self).hasFocus(title) }
+        shot("editor opened")
+        XCTAssertTrue(focused, "the editor opens with focus on the Title row: it is on \(focusedId)")
         #else
         XCTAssertTrue(waitUntil(5) { title.isHittable }, "the Title row can be pressed")
         #endif
