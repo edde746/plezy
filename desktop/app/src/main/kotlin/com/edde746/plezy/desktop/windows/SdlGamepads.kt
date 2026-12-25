@@ -212,9 +212,13 @@ internal class SdlLibrary private constructor(path: Path) : SdlApi {
 
         /** SDL3.dll at [path], loaded and started on the first call; null, said once, when it can't be. */
         @Synchronized
-        fun load(path: Path): SdlLibrary? = (loaded ?: runCatching { SdlLibrary(path) }.also { result ->
-            loaded = result
-            result.exceptionOrNull()?.let { Log.w(TAG, it) { "No SDL: only XInput's game controllers are read" } }
+        fun load(path: Path): SdlLibrary? = (loaded ?: run {
+            val start = System.nanoTime()
+            runCatching { SdlLibrary(path) }.also { result ->
+                loaded = result
+                result.onSuccess { Log.i(TAG) { "SDL started in ${(System.nanoTime() - start) / 1_000_000} ms" } }
+                    .onFailure { Log.w(TAG, it) { "No SDL: only XInput's game controllers are read" } }
+            }
         }).getOrNull()
     }
 }
