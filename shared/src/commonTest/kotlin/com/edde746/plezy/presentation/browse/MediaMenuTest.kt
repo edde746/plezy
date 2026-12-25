@@ -1918,6 +1918,26 @@ class MediaMenuTest {
     }
 
     @Test
+    fun aPlaylistMadeWhileThePickerIsOpenNeitherRepeatsNorHidesARow() = runTest {
+        val rows = (1..150).mapTo(mutableListOf()) { PickerRow("r$it", "List $it", null, MenuIcon.PLAYLIST) }
+        val pages = mutableListOf<Int>()
+        val picker = ContainerPicker("Pick", "Search", "None", { start, size ->
+            pages += start
+            LibraryPage(rows.drop(start).take(size), rows.size, start)
+        }, foreground())
+        runCurrent()
+        // Newest first: every row moves one down, and the last of the first page is the second one's first.
+        rows.add(0, PickerRow("new", "New", null, MenuIcon.PLAYLIST))
+        picker.loadMore()
+        runCurrent()
+        assertEquals((1..150).map { "r$it" }, picker.state.value.rows.map { it.id })
+        assertFalse(picker.state.value.hasMore)
+        picker.loadMore()
+        runCurrent()
+        assertEquals(listOf(0, 100), pages)
+    }
+
+    @Test
     fun thePickerWaitsOnlyForItsFirstPage() = runTest {
         val firstPage = CompletableDeferred<Unit>()
         var failing = false

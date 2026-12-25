@@ -130,6 +130,9 @@ class ContainerPicker internal constructor(
     private val scope: CoroutineScope,
 ) {
     private val all = mutableListOf<PickerRow>()
+
+    /** The server's rows read, more than [all] holds: a list changed meanwhile repeats some on its next page. */
+    private var read = 0
     private var total: Int? = null
     private var job: Job? = null
     private val answer = CompletableDeferred<PickerResult?>()
@@ -148,17 +151,19 @@ class ContainerPicker internal constructor(
             publish(loading = true, error = null)
             try {
                 while (hasMore()) {
-                    val page = loadPage(all.size, PAGE_SIZE)
-                    all += page.items
+                    val page = loadPage(read, PAGE_SIZE)
+                    val shown = all.mapTo(HashSet()) { it.id }
+                    page.items.filterTo(all) { shown.add(it.id) }
+                    read += page.rowCount
                     total = page.totalCount
                     publish(loading = true, error = null)
-                    if (mutableState.value.filter.isEmpty() || page.items.isEmpty()) break
+                    if (mutableState.value.filter.isEmpty() || page.rowCount == 0) break
                 }
                 publish(loading = false, error = null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, e) { "Loading the picker's page at ${all.size} failed" }
+                Log.w(TAG, e) { "Loading the picker's page at $read failed" }
                 publish(loading = false, error = T.messages.errorLoading(error = localizedErrorReason(e)))
             }
         }
@@ -190,7 +195,7 @@ class ContainerPicker internal constructor(
         answer.complete(result)
     }
 
-    private fun hasMore(): Boolean = total.let { it == null || all.size < it }
+    private fun hasMore(): Boolean = total.let { it == null || read < it }
 
     private fun publish(loading: Boolean, error: String?) {
         val current = mutableState.value
