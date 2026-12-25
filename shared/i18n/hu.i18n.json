@@ -1097,7 +1097,7 @@
     },
     "preferredAudioLanguage": "Elsődleges hangnyelv",
     "autoSelectAudio": "Hangsáv kiválasztása nyelv alapján",
-    "autoSelectAudioDescription": "Ki kapcsolásnál a fájl által alapértelmezettként megjelölt hangsáv marad.",
+    "autoSelectAudioDescription": "Kikapcsolva a fájl által alapértelmezettként megjelölt hangsáv marad.",
     "preferredSubtitleLanguage": "Elsődleges feliratnyelv",
     "subtitleMode": "Feliratok bekapcsolása",
     "subtitleModes": {

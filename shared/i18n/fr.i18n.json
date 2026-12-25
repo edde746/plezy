@@ -1199,7 +1199,7 @@
   "errors": {
     "searchFailed": "Échec de la recherche : ${error}",
     "searchUnavailable": "La recherche n'a pu atteindre aucun serveur multimédia.",
-    "connectionTimeout": "Délai d'attente de connexion dépassé pendant le chargement ${context}",
+    "connectionTimeout": "Délai d'attente de connexion dépassé pendant le chargement de ${context}",
     "connectionFailed": "Impossible de se connecter au serveur multimédia",
     "noNetwork": "Aucune connexion réseau",
     "unableToLoad": "Impossible de charger ${context}. Réessayez.",
@@ -1478,7 +1478,7 @@
       "rankAiring": "#${n} en diffusion",
       "rankRated": "#${n} mieux noté",
       "rankTrending": "#${n} tendance",
-      "rankSeasonal": "#${n} de ${season}",
+      "rankSeasonal": "#${n} – ${season}",
       "watchingNow": {
         "one": "${count} regarde",
         "other": "${count} regardent"

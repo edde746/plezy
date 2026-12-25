@@ -1263,7 +1263,7 @@
     "dragToReorderNamed": "Změnit pořadí: ${name}",
     "moreActionsNamed": "Další akce pro ${name}",
     "shuffleLibrary": "Náhodně přehrát knihovnu",
-    "content": "obsah knihovny",
+    "content": "Obsah knihovny",
     "selectLibrary": "Vybrat knihovnu",
     "filtersWithCount": "Filtry (${count})",
     "noRecommendations": "Žádná doporučení nejsou k dispozici",

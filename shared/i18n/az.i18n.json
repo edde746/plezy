@@ -2514,7 +2514,7 @@
     "signInWithPlexCard": "Plex ilə daxil ol",
     "signInWithPlexCardSubtitle": "Bu cihazı səlahiyyətləndirin. Paylaşılan serverlər əlavə olunur.",
     "signInWithPlexCardSubtitleScoped": "Plex hesabını səlahiyyətləndirin. Home istifadəçiləri profillərə çevrilir.",
-    "connectToMediaBrowserCard": "${product}-a qoşul",
+    "connectToMediaBrowserCard": "${product} serverinə qoşul",
     "connectToMediaBrowserCardSubtitle": "Server URL-inizi, istifadəçi adınızı və şifrənizi daxil edin.",
     "borrowFromAnotherProfile": "Başqa profildən götür",
     "borrowFromAnotherProfileSubtitle": "Başqa profilin qoşulmasını yenidən istifadə edin. PIN ilə qorunan profillər PIN tələb edir.",
