@@ -54,6 +54,7 @@ class TrackerHub internal constructor(
         clock = clock,
         timeSource = timeSource,
         onConnected = { profileId -> coordinator(profileId).replayQueuedWrites() },
+        importEarlierRelease = queue::importEarlierRelease,
     )
 
     /** The connected trackers' community scores of a title, kept per title for every profile of the process. */

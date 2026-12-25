@@ -30,7 +30,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import com.edde746.plezy.profiles.profileUserScope
+import com.edde746.plezy.settings.ProfileSettings
+import dev.edde746.trackers.SignedInAccount
 
 /**
  * Connections held on this device: a sign-in keeps the service's session in the secret store, each connection
@@ -416,6 +420,66 @@ class TrackerAccountsTest {
         assertNotNull(account.await())
         assertEquals("granted", f.stored(TRAKT)?.accessToken)
         assertEquals(emptyList(), f.queued(), "whose account the old session was can't be told")
+    }
+
+    @Test
+    fun connectingAServiceWhoseSessionTheStoreCantReadReplacesIt() = runTest {
+        val f = fixture()
+        f.connect(TRAKT)
+        f.queueWrite(TRAKT)
+        f.providers.getValue(TRAKT).deviceCode = FakeDeviceCode(this, listOf(approved), grant)
+        f.store.uncertain = true
+        val next = f.newHub()
+        assertEquals(emptyList(), next.accounts.observe(f.profileId).first(), "the hub shows it not connected")
+        val account = async { next.accounts.signIn(f.profileId, TRAKT) {} }
+        f.advance(60.seconds)
+        f.store.uncertain = false
+        assertNotNull(account.await())
+        assertEquals("granted", f.stored(TRAKT)?.accessToken)
+        assertEquals(emptyList(), f.queued(), "whose account the old session was can't be told")
+    }
+
+    @Test
+    fun aSessionReadableAgainDuringTheSignInKeepsTheQueueOnlyForTheSameAccount() = runTest {
+        for ((previous, kept) in listOf(SignedInAccount("alex", "1") to true, SignedInAccount("alex", "2") to false)) {
+            val f = fixture()
+            f.connect(TRAKT)
+            f.queueWrite(TRAKT)
+            val signIn = FakeDeviceCode(this, listOf(approved), grant).also { it.accounts["a0"] = previous }
+            f.providers.getValue(TRAKT).deviceCode = signIn
+            f.store.uncertain = true
+            val account = async { f.hub.accounts.signIn(f.profileId, TRAKT) {} }
+            f.settle()
+            f.store.uncertain = false
+            f.advance(60.seconds)
+            assertNotNull(account.await())
+            assertEquals("granted", f.stored(TRAKT)?.accessToken)
+            f.drain()
+            assertEquals(kept, f.calls(TRAKT).any { it.startsWith("watched") }, "replayed only for the same account id (never the name): $kept")
+            assertEquals(emptyList(), f.queued())
+        }
+    }
+
+    @Test
+    fun anEarlierReleasesQueueOfAReplacedSessionGoesWithIt() = runTest {
+        val f = fixture()
+        f.connect(TRAKT)
+        // An earlier release's queue the last start failed to import.
+        f.data.profileSettings.set(
+            profileUserScope(f.profileId),
+            ProfileSettings.traktSyncQueue,
+            Json.parseToJsonElement("""[{"ids":{"imdb":"tt9"},"ratingKey":"r9","kind":"movie","op":"add","watchedAtIso":"2026-05-01T10:00:00.000Z","attempts":0}]"""),
+        )
+        val next = f.newHub()
+        f.providers.getValue(TRAKT).deviceCode = FakeDeviceCode(this, listOf(approved), grant)
+        f.store.uncertain = true
+        val account = async { next.accounts.signIn(f.profileId, TRAKT) {} }
+        f.advance(60.seconds)
+        f.store.uncertain = false
+        assertNotNull(account.await())
+        f.drain()
+        assertEquals(emptyList(), f.queued())
+        assertTrue(f.calls(TRAKT).none { "tt9" in it }, "the replaced account's write is never sent")
     }
 
     @Test

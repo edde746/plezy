@@ -110,6 +110,8 @@ class TrackerAccounts internal constructor(
     private val clock: Clock,
     private val timeSource: TimeSource,
     private val onConnected: (profileId: String) -> Unit,
+    /** Moves the writes an earlier release queued for the profile into the queue, where a replacing sign-in drops them. */
+    private val importEarlierRelease: suspend (profileId: String) -> Unit,
 ) {
     private val providers: Map<TrackerService, TrackerProvider> = providers.associateBy { it.service }
     private val mutations = Mutex()
@@ -154,7 +156,8 @@ class TrackerAccounts internal constructor(
 
     /**
      * Connects [service] for [profileId]: shows [prompt] (a device code, or the relay's link), waits until the user
-     * authorized, looks the account's name up, and keeps the session. Returns `null` when nothing was connected: the
+     * authorized, looks the account's name up, and keeps the session. A connection whose session the store can't read
+     * for now (left out of [observe]) is replaced, as by [reconnect]. Returns `null` when nothing was connected: the
      * user declined or the code expired, the sign-in was cancelled ([cancelConnect], a disconnect of the service) or
      * overtaken by another connection of the service, another sign-in is in flight, or the service is connected
      * already. Cancelling the caller gives up as well.
@@ -288,21 +291,21 @@ class TrackerAccounts internal constructor(
         }
         try {
             val current = repository.account(profileId, service)
-            val replaced = if (reconnect) {
-                current ?: return null
+            val replaced = if (current == null) {
+                if (reconnect) return null
+                null
+            } else {
                 try {
+                    // A connection whose session is readable is replaced only by a reconnect of its legacy session.
                     tokens.load(profileUserScope(profileId), service)
-                        ?.takeIf { it.connectedAt == current.connectedAt && provider.isLegacy(it.session) }
+                        ?.takeIf { reconnect && it.connectedAt == current.connectedAt && provider.isLegacy(it.session) }
                         ?.let { Replaced(it.connectedAt, it.session) }
                         ?: return null
                 } catch (e: TrackerException.Credentials) {
-                    // The user asked to sign in again: the session the store can't read for now goes, whoever's it was.
+                    // The connection the user can't see (its session unreadable for now) is replaced by the new sign-in.
                     Log.w(TAG) { "${service.id} session unreadable, replacing it" }
                     Replaced(current.connectedAt, session = null)
                 }
-            } else {
-                if (current != null) return null
-                null
             }
             return coroutineScope {
                 val work = async(start = CoroutineStart.LAZY) { authorize(provider, profileId, prompt, replaced) }
@@ -342,7 +345,8 @@ class TrackerAccounts internal constructor(
                     return null
                 }
                 val session = signIn.session(answer.token)
-                val previousSession = replaced?.session
+                // A session unreadable when the sign-in began may be readable now: its account can then be told.
+                val previousSession = replaced?.let { it.session ?: readable(profileId, service, it.connectedAt) }
                 if (previousSession == null) {
                     // A new connection, or one whose account can't be told: its queued writes go.
                     val account = signIn.account(session)
@@ -355,7 +359,7 @@ class TrackerAccounts internal constructor(
                 }
                 val sameAccount = fresh?.id != null && fresh.id == previous?.id
                 if (!sameAccount) Log.i(TAG) { "${service.id}: the reconnected account differs or is unknown, dropping its queued writes" }
-                return commit(profileId, service, session.copy(username = fresh?.username), replaced.connectedAt, sameAccount)
+                return commit(profileId, service, session.copy(username = fresh?.username), replaced!!.connectedAt, sameAccount)
             }
             is TrackerSignIn.Relay -> {
                 val relay = relay ?: throw TrackerException.SignIn(service, "no OAuth relay configured")
@@ -401,11 +405,20 @@ class TrackerAccounts internal constructor(
         val scope = profileUserScope(profileId)
         // A new binding, even for a sign-in within the same millisecond as the one it replaces.
         val previous = repository.account(profileId, service)?.connectedAt
+        // Writes an earlier release left for the replaced sign-in are dropped with its own, not imported after them.
+        if (previous != null && !keepQueuedWrites) importEarlierRelease(profileId)
         val connectedAt = maxOf(clock.now().toEpochMilliseconds(), (previous ?: 0) + 1)
         // The session first: a connection row never exists without it.
         tokens.save(scope, service, StoredSession(connectedAt, session))
         bindings.remove(scope to service)?.let { (it.credentials as AccountCredentials).gone = true }
         return repository.connect(profileId, service, session.username, connectedAt, keepQueuedWrites)
+    }
+
+    /** The session kept for the sign-in [connectedAt] of the profile's [service], or `null` when the store can't read it or keeps another. */
+    private suspend fun readable(profileId: String, service: TrackerService, connectedAt: Long): TrackerSession? = try {
+        tokens.load(profileUserScope(profileId), service)?.takeIf { it.connectedAt == connectedAt }?.session
+    } catch (e: TrackerException.Credentials) {
+        null
     }
 
     private suspend fun isLegacy(profileId: String, account: TrackerAccount): Boolean {
