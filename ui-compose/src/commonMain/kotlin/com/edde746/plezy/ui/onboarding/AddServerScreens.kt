@@ -147,13 +147,13 @@ fun AddMediaBrowserScreen(store: AddMediaBrowserStore, onBack: () -> Unit, modif
             )
             val server = state.server
             if (server == null) {
+                // Enabled while busy, so a remote's focus stays on it; the store ignores a second press.
                 PlezyButton(
                     T.addServer.findServer,
                     store::findServer,
                     Modifier.layoutProbe("addserver.find"),
                     style = ButtonStyle.PRIMARY,
                     icon = PlezyIcons.Search,
-                    enabled = enabled,
                     fill = true,
                 )
             } else {
@@ -339,7 +339,8 @@ fun EditConnectionScreen(store: EditConnectionStore, onBack: () -> Unit, modifie
                 multiLine = true,
                 onSubmit = store::save,
             )
-            PlezyButton(T.common.save, store::save, Modifier.layoutProbe("editconnection.save"), style = ButtonStyle.PRIMARY, enabled = !state.busy, fill = true)
+            // As Find server: enabled while busy.
+            PlezyButton(T.common.save, store::save, Modifier.layoutProbe("editconnection.save"), style = ButtonStyle.PRIMARY, fill = true, busy = state.busy)
             state.error?.let { InlineError(it, Modifier.layoutProbe("editconnection.error")) }
         }
     }
