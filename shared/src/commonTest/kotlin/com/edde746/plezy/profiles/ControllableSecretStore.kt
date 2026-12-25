@@ -27,6 +27,9 @@ internal class ControllableSecretStore : SecretStore {
         failPutNumber = puts
     }
 
+    /** Every read fails while set. */
+    var failReads = false
+
     fun token(key: String): String? = memory.entries[key]?.decodeToString()
 
     /** The tokens stored, whatever their keys. */
@@ -57,6 +60,7 @@ internal class ControllableSecretStore : SecretStore {
 
     override suspend fun get(key: String): ByteArray? {
         if (crashed) throw SimulatedCrash()
+        if (failReads) throw IllegalStateException("The secret store is unavailable")
         return memory.get(key)
     }
 
