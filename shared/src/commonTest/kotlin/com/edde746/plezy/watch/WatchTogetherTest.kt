@@ -603,6 +603,23 @@ class WatchTogetherTest {
     }
 
     @Test
+    fun `a guest that became host comes back to the app without starting the rooms media anew`() = runTest {
+        watchWorld {
+            val f = following()
+            val g = f.guest
+            f.host.watch.transferHost(g.peerId)
+            until("the guest is host") { g.watch.isHost }
+
+            g.watch.setAway(WatchAway.BACKGROUND, true)
+            runFor(1_000)
+            g.watch.setAway(WatchAway.BACKGROUND, false)
+            runFor(1_000)
+            assertEquals(1, relay.sent("setMedia").size)
+            assertTrue(g.watch.isFollowing)
+        }
+    }
+
+    @Test
     fun `a guest that switches to another version of its file keeps following and the room seeks it`() = runTest {
         watchWorld {
             val f = following()

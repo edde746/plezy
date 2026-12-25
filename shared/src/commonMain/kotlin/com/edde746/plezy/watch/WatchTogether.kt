@@ -419,10 +419,11 @@ internal class WatchTogether(
      * The player opened [adapter]'s file. [shareable] is false for files the room can't get (a download of an offline
      * server). [roomLaunch] is true when the room asked for this file.
      *
-     * A host shares the file with the room. A guest's player follows the room when it opened the room's file or another
+     * A host shares the file with the room, again too when the room plays it already as another's choice; not when the
+     * user is only [returning] to it. A guest's player follows the room when it opened the room's file or another
      * version of it, and else sits out so the room doesn't wait for it.
      */
-    fun playerOpened(adapter: PlezyPlayerAdapter, shareable: Boolean, roomLaunch: Boolean) {
+    fun playerOpened(adapter: PlezyPlayerAdapter, shareable: Boolean, roomLaunch: Boolean, returning: Boolean = false) {
         val previous = player?.adapter
         if (previous != null && previous !== adapter) previous.release()
         player = OpenPlayer(adapter, shareable)
@@ -445,7 +446,8 @@ internal class WatchTogether(
                 party.attachPlayer(adapter, copy)
                 attached = true
                 val choice = partyState.choice
-                if (!(choice?.ref == copy && choice.id.isEmpty())) scope.launch { shareCopy(adapter, adapter.positionMs) }
+                val shared = choice?.ref == copy && (returning || choice.id.isEmpty())
+                if (!shared) scope.launch { shareCopy(adapter, adapter.positionMs) }
             }
             return publish()
         }
@@ -525,7 +527,7 @@ internal class WatchTogether(
                 attached = false
             }
             open != null -> {
-                playerOpened(open.adapter, open.shareable, roomLaunch = false)
+                playerOpened(open.adapter, open.shareable, roomLaunch = false, returning = true)
                 openChoice()
             }
         }
