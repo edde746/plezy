@@ -969,7 +969,7 @@
     "presetLoaded": "프리셋을 불러왔습니다",
     "presetDeleted": "프리셋이 삭제되었습니다",
     "confirmDeletePreset": "이 프리셋을 삭제하시겠습니까?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "줄 추가",
     "removeLine": "줄 제거",

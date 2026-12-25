@@ -987,7 +987,7 @@
     "presetLoaded": "Wczytano ustawienie wstępne",
     "presetDeleted": "Usunięto ustawienie wstępne",
     "confirmDeletePreset": "Czy na pewno chcesz usunąć to ustawienie wstępne?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Dodaj wiersz",
     "removeLine": "Usuń wiersz",

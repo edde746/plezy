@@ -969,7 +969,7 @@
     "presetLoaded": "プリセットを読み込みました",
     "presetDeleted": "プリセットを削除しました",
     "confirmDeletePreset": "このプリセットを削除してもよろしいですか？",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "行を追加",
     "removeLine": "行を削除",

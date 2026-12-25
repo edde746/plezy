@@ -981,7 +981,7 @@
     "presetLoaded": "Předvolba byla načtena",
     "presetDeleted": "Předvolba byla smazána",
     "confirmDeletePreset": "Opravdu chcete tuto předvolbu smazat?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# komentář",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# komentář",
     "lineHint": "volba=hodnota",
     "addLine": "Přidat řádek",
     "removeLine": "Odebrat řádek",

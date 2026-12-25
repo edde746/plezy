@@ -975,7 +975,7 @@
     "presetLoaded": "Sozlama yuklandi",
     "presetDeleted": "Sozlama oʻchirildi",
     "confirmDeletePreset": "Ushbu sozlamani oʻchirishga ishonchingiz komilmi?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# izoh",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# izoh",
     "lineHint": "option=value",
     "addLine": "Qator qoʻshish",
     "removeLine": "Qatorni oʻchirish",

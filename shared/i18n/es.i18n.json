@@ -977,7 +977,7 @@
     "presetLoaded": "Preajuste cargado",
     "presetDeleted": "Preajuste eliminado",
     "confirmDeletePreset": "¿Estás seguro de que quieres eliminar este preajuste?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# comment",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# comment",
     "lineHint": "option=value",
     "addLine": "Añadir línea",
     "removeLine": "Eliminar línea",

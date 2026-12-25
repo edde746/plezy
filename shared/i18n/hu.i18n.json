@@ -975,7 +975,7 @@
     "presetLoaded": "Előbeállítás betöltve",
     "presetDeleted": "Előbeállítás törölve",
     "confirmDeletePreset": "Biztosan törölni szeretnéd ezt az előbeállítást?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# megjegyzés",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# megjegyzés",
     "lineHint": "option=value",
     "addLine": "Sor hozzáadása",
     "removeLine": "Sor eltávolítása",

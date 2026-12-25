@@ -975,7 +975,7 @@
     "presetLoaded": "Forhåndsinnstilling lastet inn",
     "presetDeleted": "Forhåndsinnstilling slettet",
     "confirmDeletePreset": "Er du sikker på at du vil slette denne forhåndsinnstillingen?",
-    "configPlaceholder": "gpu-api=vulkan\nhwdec=auto\n# kommentar",
+    "configPlaceholder": "sub-scale=1.1\naudio-normalize-downmix=yes\n# kommentar",
     "lineHint": "option=value",
     "addLine": "Legg til linje",
     "removeLine": "Fjern linje",
