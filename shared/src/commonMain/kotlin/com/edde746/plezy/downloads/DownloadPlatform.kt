@@ -21,7 +21,10 @@ interface DownloadPlatform {
      */
     fun baseDirectoryPath(base: BaseDirectory): String
 
-    /** Where file tasks' bytes arrive before they move to their file; the downloader creates it. */
+    /**
+     * Where the bytes of file tasks into the app's own storage arrive before they move to their file; the downloader
+     * creates it. A task into a folder the user chose ([BaseDirectory.ROOT]) keeps them beside its file.
+     */
     val tempDirectory: String
 
     /** The volume holding [path] (its nearest existing directory); null when it can't be told. */

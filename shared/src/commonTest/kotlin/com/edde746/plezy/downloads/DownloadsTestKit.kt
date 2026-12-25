@@ -108,9 +108,23 @@ internal class HeldDispatcher(private val inner: CoroutineDispatcher) : Coroutin
     }
 }
 
-/** The OS side of the tests' downloader: directories under [root], a volume whose room the test sets ([capacity]). */
+/** [inner], with [after] called once each block it was given has run, before what waits for the block goes on. */
+internal class ObservedDispatcher(private val inner: CoroutineDispatcher) : CoroutineDispatcher() {
+    var after: () -> Unit = {}
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) = inner.dispatch(context) {
+        block.run()
+        after()
+    }
+}
+
+/**
+ * The OS side of the tests' downloader: directories under [root], a volume whose room the test sets ([capacity]), and
+ * the volumes mounted elsewhere ([volumes], by their path).
+ */
 internal class FakeDownloadPlatform(val root: Path, override val transport: DownloadTransport) : DownloadPlatform {
     var capacity: VolumeCapacity? = VolumeCapacity(available = 1L shl 40, total = 1L shl 41)
+    val volumes = mutableMapOf<String, VolumeCapacity>()
     val active = mutableListOf<Pair<Boolean, Boolean>>()
     val notified = mutableListOf<TaskNotification>()
 
@@ -122,7 +136,7 @@ internal class FakeDownloadPlatform(val root: Path, override val transport: Down
 
     override val tempDirectory: String = Path(root, "temp").toString()
 
-    override fun capacity(path: String): VolumeCapacity? = capacity
+    override fun capacity(path: String): VolumeCapacity? = volumes.entries.firstOrNull { path.startsWith(it.key) }?.value ?: capacity
 
     override fun onActive(active: Boolean, wifiOnly: Boolean) {
         this.active += active to wifiOnly
@@ -169,7 +183,7 @@ internal class DownloadsHarness(val scope: TestScope, private val fake: Boolean 
     val root: Path = Path(SystemTemporaryDirectory, "plezy-downloads-" + Random.nextLong().toULong())
     val routes = mutableMapOf<String, suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
     val http = FakeHttp(scope) { request -> routes[request.url.host]?.invoke(this, request) ?: respond("", HttpStatusCode.NotFound) }
-    private val io = StandardTestDispatcher(scope.testScheduler)
+    val io = ObservedDispatcher(StandardTestDispatcher(scope.testScheduler))
     val data = LocalData(inMemoryDatabase(), { TestClock().now }, StandardTestDispatcher(scope.testScheduler))
     val network = MutableStateFlow(NetworkState.ONLINE)
     var fakeTransport = FakeTransport()
@@ -187,10 +201,13 @@ internal class DownloadsHarness(val scope: TestScope, private val fake: Boolean 
 
     /** A downloader on this harness, as a process starts one: built and configured, then its work settles. */
     suspend fun start(configure: Boolean = true): TaskDownloader {
-        val transport: DownloadTransport = if (fake) fakeTransport else KtorTransport(http.client, io, SystemFileSystem, scope.testTimeSource, { platform.capacity })
+        val transport: DownloadTransport = if (fake) fakeTransport else KtorTransport(http.client, io, SystemFileSystem, scope.testTimeSource, { platform.capacity(it) })
         val next = FakeDownloadPlatform(root, transport)
         // The volume stays as the last process left it.
-        if (::platform.isInitialized) next.capacity = platform.capacity
+        if (::platform.isInitialized) {
+            next.capacity = platform.capacity
+            next.volumes += platform.volumes
+        }
         platform = next
         val processScope = CoroutineScope(scope.backgroundScope.coroutineContext + Job(scope.backgroundScope.coroutineContext[Job]))
         process = processScope
@@ -233,6 +250,9 @@ internal class DownloadsHarness(val scope: TestScope, private val fake: Boolean 
 
     /** The temporary file of [taskId]. */
     fun temp(taskId: String): Path = Path(platform.tempDirectory, TaskDownloader.tempName(taskId))
+
+    /** A folder outside the app's storage, on a drive of its own. */
+    val drive: Path = Path(root, "drive")
 
     fun cleanUp() {
         deleteTree(root)

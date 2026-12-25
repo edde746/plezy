@@ -6,6 +6,7 @@ import com.edde746.plezy.data.downloads.DownloadedMediaStatus.COMPLETED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.DOWNLOADING
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.FAILED
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus.QUEUED
+import com.edde746.plezy.data.downloads.StoredTask
 import com.edde746.plezy.data.downloads.nextMissingPartIndex
 import com.edde746.plezy.data.downloads.storedPartPaths
 import com.edde746.plezy.data.testData
@@ -268,6 +269,32 @@ class DownloadManagerServiceRecoveryTest {
 }
 
 class DownloadManagerServiceStartupRecoveryTest {
+    @Test
+    fun `tasks into a folder the user chose keep their bytes after a full disk and start only when asked`() = runTest {
+        val data = testData()
+        try {
+            fun stored(task: DownloadTask, status: TaskStatus, sequence: Long) =
+                StoredTask(task, status, 0.5, 1000, null, retriesRemaining = 5, validator = null, documentUri = null, sequence = sequence)
+            data.downloadTasks.save(stored(downloadTask("app", "srv:app"), TaskStatus.RUNNING, 1))
+            data.downloadTasks.save(stored(rootTask("chosen", "srv:chosen", "/Volumes/Films"), TaskStatus.ENQUEUED, 2))
+            data.downloadTasks.save(stored(rootTask("paused", "srv:paused", "/Volumes/Films"), TaskStatus.PAUSED, 3))
+            var opened = false
+
+            openLocalDataWithDownloadRecovery(
+                openDatabase = { if (opened) data else throw IOException("No space left on device").also { opened = true } },
+                recoverNativeDownloads = {},
+                storageFullMessage = "Storage full",
+            )
+
+            assertEquals(
+                listOf("chosen" to TaskStatus.FAILED, "paused" to TaskStatus.PAUSED),
+                data.downloadTasks.all().map { it.task.taskId to it.status },
+            )
+        } finally {
+            data.close()
+        }
+    }
+
     @Test
     fun `storage full lazy database open discards native work before retrying`() = runTest {
         val data = testData()

@@ -45,6 +45,17 @@ internal class DownloadTaskRepository(private val db: Db) {
         db.write { q.downloadQueries.deleteAll() }
     }
 
+    /**
+     * The partial files in the app's own storage were discarded: their tasks are forgotten. A task into a folder the
+     * user chose kept its bytes there, so it stays; one still under way has failed, and nothing starts it by itself.
+     */
+    suspend fun stopAfterDiscard() {
+        db.write {
+            q.downloadQueries.deleteOutside(BaseDirectory.ROOT.name)
+            q.downloadQueries.setStatus(TaskStatus.FAILED.name, listOf(TaskStatus.ENQUEUED, TaskStatus.RUNNING, TaskStatus.WAITING_TO_RETRY).map { it.name })
+        }
+    }
+
     /** The Wi-Fi policy last applied; [RequireWiFi.AS_SET_BY_TASK] until one was. */
     suspend fun requireWiFi(): RequireWiFi = db.read {
         val stored = downloadQueries.config(REQUIRE_WIFI).executeAsOneOrNull()

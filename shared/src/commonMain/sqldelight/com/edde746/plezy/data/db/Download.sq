@@ -63,6 +63,12 @@ DELETE FROM download_task WHERE task_id = ?;
 deleteAll:
 DELETE FROM download_task;
 
+deleteOutside:
+DELETE FROM download_task WHERE base_directory != ?;
+
+setStatus:
+UPDATE download_task SET status = :status WHERE status IN :current;
+
 config:
 SELECT value FROM download_task_config WHERE name = ?;
 

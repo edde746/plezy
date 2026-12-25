@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import com.edde746.plezy.playback.resolve.lcgBytes
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.io.IOException
 import kotlinx.io.buffered
@@ -70,6 +71,71 @@ class TaskDownloaderTest {
         assertEquals(size, record.expectedFileSize)
         assertTrue(downloader.allTasks().isEmpty())
         assertEquals("secret", h.transferRequests().single().headers["X-Plex-Token"])
+    }
+
+    /** A task that downloads into a folder the user chose, on [DownloadsHarness.drive]. */
+    private fun driveTask(h: DownloadsHarness, id: String = "film") =
+        task(id).copy(directory = Path(h.drive, "Films").toString(), baseDirectory = BaseDirectory.ROOT)
+
+    /** What is in the download folder on the drive. */
+    private fun driveFiles(h: DownloadsHarness): List<String> = SystemFileSystem.list(Path(h.drive, "Films")).map { it.name }
+
+    @Test
+    fun aDownloadOntoAnotherDriveArrivesOnThatDriveWhateverRoomTheAppsOwnHas() = downloadsTest(fake = false) { h ->
+        h.serveCdn(bytes)
+        val downloader = h.start()
+        h.platform.capacity = VolumeCapacity(available = 0, total = 1L shl 40)
+        h.platform.volumes[h.drive.toString()] = VolumeCapacity(available = 1L shl 39, total = 1L shl 40)
+
+        downloader.enqueue(driveTask(h))
+        h.settle()
+
+        assertEquals(TaskStatus.COMPLETE, h.callbacks.statuses.last().status)
+        assertContentEquals(bytes, read(Path(h.drive, "Films", "film.mkv")))
+        assertEquals(listOf("film.mkv"), driveFiles(h))
+    }
+
+    @Test
+    fun aPartOnAnotherDriveLiesBesideItsFileAndGoesWithItsTask() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(driveTask(h).copy(retries = 0))
+        h.settle()
+        val part = h.fakeTransport.started.single()
+        assertEquals(Path(h.drive, "Films").toString(), Path(part.partPath).parent.toString())
+        writePart(part, 5000)
+        h.fakeTransport.finish("film", TransferResult.Http(500))
+        h.settle()
+        assertEquals(TaskStatus.FAILED, h.callbacks.statuses.last().status)
+        assertEquals(0, downloader.cleanUpOrphanedTempFiles())
+        assertEquals(1, driveFiles(h).size, "the bytes stay for a retry")
+
+        downloader.reset()
+
+        assertEquals(emptyList(), driveFiles(h))
+    }
+
+    @Test
+    fun aPauseWhileTheFinishedFileMovesIntoPlaceLeavesItComplete() = downloadsTest { h ->
+        val downloader = h.start()
+        val task = task()
+        downloader.enqueue(task)
+        h.settle()
+        writePart(h.fakeTransport.started.single(), size)
+        h.fakeTransport.progress("film", size, size)
+        h.settle()
+
+        // The pause comes when the move is done and its caller has not gone on yet.
+        h.io.after = {
+            if (SystemFileSystem.exists(Path(downloader.filePath(task)))) {
+                h.io.after = {}
+                backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { downloader.pause(task) }
+            }
+        }
+        h.fakeTransport.finish("film", TransferResult.Completed(size, null))
+        h.settle()
+
+        assertEquals(TaskStatus.COMPLETE, h.callbacks.statuses.last().status)
+        assertEquals(1, h.fakeTransport.started.size)
     }
 
     @Test
