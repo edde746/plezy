@@ -375,8 +375,14 @@ final class SettingsTourTests: PlezyUITestCase {
         open(row: "settings.row.playback", page: "settings.page.video_playback", shot: "video playback", back: false)
         press(reveal(id))
         #endif
-        let explained = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ OR title CONTAINS[c] %@", "Mixes 7.1 down", "Mixes 7.1 down")).firstMatch
+        #if os(macOS)
+        // A menu item tells accessibility its title alone: with a second line it is taller than the 24 points of one.
+        let value = app.menuItems["Up to 5.1"].firstMatch
+        let shown = value.exists(within: 10) && value.frame.height > 30
+        #else
+        let explained = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "Mixes 7.1 down")).firstMatch
         let shown = explained.exists(within: 10)
+        #endif
         shotOfMenu("audio channels explained", settled: true)
         XCTAssertTrue(shown, "no value of Audio Channels says what it does")
         #if !os(tvOS)
