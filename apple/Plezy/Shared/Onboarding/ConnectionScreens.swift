@@ -336,7 +336,12 @@ struct AddMediaBrowserScreen: View {
                             detail: state.addedServerIds.contains(server.id) ? add.alreadyAdded : nil,
                             enabled: !state.busy, id: "addserver.local.\(index)"
                         ) {
+                            #if os(tvOS)
+                            // The backends' marks' size: tvOS's title font drew it against the row's text.
+                            Image(systemName: "server.rack").resizable().scaledToFit().frame(width: 28, height: 28)
+                            #else
                             Image(systemName: "server.rack").font(.title3)
+                            #endif
                         } action: {
                             store.useLocalServer(server: server)
                         }
