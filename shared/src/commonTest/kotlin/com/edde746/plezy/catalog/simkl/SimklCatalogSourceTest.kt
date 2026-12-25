@@ -249,14 +249,14 @@ class SimklCatalogSourceTest {
 
         val request = service.requests.single()
         assertEquals("/sync/all-items/all/plantowatch", request.path)
-        assertEquals("full", request.url.parameters["extended"])
+        // The full form brings every episode of every show and nothing the row shows but a runtime.
+        assertNull(request.url.parameters["extended"])
         assertEquals("Bearer access", request.headers["Authorization"])
         assertEquals(3, first.items.size)
         val movie = first.items.first()
         assertEquals(MediaKind.MOVIE, movie.kind)
         assertEquals(1, movie.ids.simkl)
         assertEquals(27205, movie.ids.tmdb)
-        assertEquals(148, movie.runtimeMinutes)
         assertEquals(MediaKind.MOVIE, first.items.last().kind)
         assertEquals(21519, first.items.last().ids.anilist)
         val show = first.items[1]
@@ -636,7 +636,7 @@ class SimklCatalogSourceTest {
             """{"title":"Best $simkl","year":2020${watched?.let { ""","watched":$it""" }.orEmpty()},"ids":{"simkl":$simkl}}"""
 
         const val MOVIES = """
-            "movies":[{"status":"plantowatch","movie":{"title":"Inception","year":2010,"poster":"12/posterhash","runtime":148,
+            "movies":[{"status":"plantowatch","movie":{"title":"Inception","year":2010,"poster":"12/posterhash",
               "ids":{"simkl":1,"imdb":"tt1375666","tmdb":"27205"}}}]"""
 
         const val REST = """

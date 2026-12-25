@@ -178,7 +178,7 @@ class SimklCatalogSource internal constructor(
         lock.withLock { allItemsCache }?.let { return it }
         return allItemsLoads.run(Unit) {
             val generation = lock.withLock { allItemsGeneration }
-            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH", "extended=full").body(api.service))
+            val items = SimklAllItems.parse(api.get("/sync/all-items/all/$PLAN_TO_WATCH").body(api.service))
             lock.withLock { if (generation == allItemsGeneration) allItemsCache = items }
             items
         }
@@ -429,17 +429,12 @@ class SimklCatalogSource internal constructor(
             kind = kind,
             title = media.title.orEmpty(),
             year = media.year,
-            overview = media.overview,
-            runtimeMinutes = media.runtime,
-            genres = media.genres,
             airStatus = airStatusFor(media.status, kind),
             episodeCount = episodes(kind, entry.totalEpisodes),
             network = media.network,
             ids = media.ids.toCatalogItemIds(),
             posterUrl = simklPosterUrl(media.poster),
-            backdropUrl = simklFanartUrl(media.fanart),
             posterVariants = simklPosterVariants(media.poster),
-            backdropVariants = simklFanartVariants(media.fanart),
             addedAt = date(entry.addedAt),
             userRating = entry.userRating,
             format = formatFor(type, entry.animeType),
