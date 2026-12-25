@@ -193,11 +193,14 @@ class OfflineWatchSyncService(
     }
 
     /**
-     * Whose progress [profileId]'s playback on [serverId] through [client] is queued as: the active profile's [owner], or
-     * that other profile's own, replayed once it is active again.
+     * Whose progress [profileId]'s playback on [serverId] through [client] is queued as: that profile's, as [client]'s
+     * user, whoever is active and whichever client the server has by now.
      */
-    fun owner(serverId: ServerId, profileId: String, client: MediaBackend?): ProgressOwner =
-        if (profileId == activeProfileId) owner(serverId) else ProgressOwner(profileId, client?.let { resolveActiveClientScopeId(serverId, it.cacheServerId) }, OTHER_PROFILE)
+    fun owner(serverId: ServerId, profileId: String, client: MediaBackend?): ProgressOwner = ProgressOwner(
+        profileId,
+        client?.let { resolveActiveClientScopeId(serverId, it.cacheServerId) },
+        if (profileId == activeProfileId) profileGeneration else OTHER_PROFILE,
+    )
 
     /** One playback: its profile, its client scope as it began (null without a client) and its [profileGeneration]. */
     class ProgressOwner internal constructor(internal val profileId: String?, internal val clientScopeId: String?, internal val generation: Int) {
@@ -222,8 +225,8 @@ class OfflineWatchSyncService(
         trackersTold: Boolean = false,
         owner: ProgressOwner = owner(serverId),
     ): Boolean {
-        // Its server may have connected since the playback began, or bind again now.
-        val current = if (owner.generation == profileGeneration) owner(serverId).takeIf { it.clientScopeId != null } ?: owner else owner
+        // Its server may have connected since the playback began.
+        val current = if (owner.clientScopeId == null && owner.generation == profileGeneration) owner(serverId) else owner
         val profileId = current.profileId
         val watched = durationMs != null && watchedRule(serverId, itemId).isWatched(viewOffsetMs, durationMs)
         val clientScopeId = clientScopeIdForItem(serverId, itemId, current)

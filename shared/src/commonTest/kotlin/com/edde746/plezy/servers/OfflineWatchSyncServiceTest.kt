@@ -1529,6 +1529,22 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
+    fun aPlaybackThatEndsWhileItsProfileBindsAgainStaysItsClientsUsers() = runTest {
+        val svc = service()
+        svc.setActiveProfileId("p1")
+        ownServers.binding = CompletableDeferred()
+        // Streamed, not downloaded: only its client names the user.
+        val owner = svc.owner(jf, "p1", jellyfinUser("user-a"))
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 10_000, durationMs = 1_000_000, owner = owner)
+
+        clients.register(jellyfinUser("user-b"))
+        ownServers.binding?.complete(Unit)
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 20_000, durationMs = 1_000_000, owner = owner)
+
+        assertEquals(listOf(20_000L to "jf-machine/user-a"), queue.pendingActions("p1").map { it.viewOffsetMs to it.clientScopeId })
+    }
+
+    @Test
     fun aRowWithoutAUserWaitsOutTheLastProfilesClient() = runTest {
         val svc = service()
         svc.setActiveProfileId("profile-b")
