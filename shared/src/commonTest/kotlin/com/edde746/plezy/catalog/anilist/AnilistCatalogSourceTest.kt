@@ -418,12 +418,13 @@ class AnilistCatalogSourceTest {
                 "staff(page: 1, perPage: \$staffPerPage)",
                 "characters(page: 1, perPage: \$castPerPage, sort: [ROLE, RELEVANCE])",
                 "recommendations(page: 1, perPage: \$relatedPerPage)",
-                "relations(page: 1, perPage: \$relatedPerPage)",
+                "relations {",
                 "relationType(version: 2)",
             )
         ) {
             assertTrue(expected in detail.query, expected)
         }
+        assertFalse("relations(" in detail.query, "AniList refuses a query that pages the relations")
         assertEquals("50", detail.variables["castPerPage"]?.jsonPrimitive?.content)
         assertEquals("1", detail.variables["relatedPerPage"]?.jsonPrimitive?.content)
         assertEquals("8", detail.variables["staffPerPage"]?.jsonPrimitive?.content)
@@ -637,8 +638,9 @@ class AnilistCatalogSourceTest {
                     put(
                         "nodes",
                         buildJsonArray {
-                            add(buildJsonObject { put("mediaRecommendation", media(21519, idMal = 32281, title = "Your Name.", format = "MOVIE")) })
-                            add(buildJsonObject { put("mediaRecommendation", media(999, title = "Adult", isAdult = true)) })
+                            add(buildJsonObject { put("mediaRecommendation", media(21519, idMal = 32281, title = "Your Name.", format = "MOVIE").with("type" to "ANIME")) })
+                            add(buildJsonObject { put("mediaRecommendation", media(999, title = "Adult", isAdult = true).with("type" to "ANIME")) })
+                            add(buildJsonObject { put("mediaRecommendation", media(1001, title = "A manga", format = "MANGA").with("type" to "MANGA")) })
                         },
                     )
                 },
@@ -646,8 +648,9 @@ class AnilistCatalogSourceTest {
                     put(
                         "edges",
                         buildJsonArray {
-                            add(buildJsonObject { put("relationType", "SEQUEL"); put("node", media(35760, idMal = 35760, title = "Attack on Titan Season 3")) })
-                            add(buildJsonObject { put("relationType", "SOURCE"); put("node", media(1000, title = "Attack on Titan Manga")) })
+                            add(buildJsonObject { put("relationType", "SEQUEL"); put("node", media(35760, idMal = 35760, title = "Attack on Titan Season 3").with("type" to "ANIME")) })
+                            add(buildJsonObject { put("relationType", "SOURCE"); put("node", media(1000, title = "Attack on Titan Manga", format = "MANGA").with("type" to "MANGA")) })
+                            add(buildJsonObject { put("relationType", "CHARACTER"); put("node", media(1002, title = "A crossover").with("type" to "ANIME")) })
                         },
                     )
                 },
@@ -679,7 +682,7 @@ class AnilistCatalogSourceTest {
         assertEquals(CatalogRelationType.SEQUEL, detail.relations[0].type)
         assertEquals(35760, detail.relations[0].items.single().ids.anilist)
         assertEquals(CatalogRelationType.OTHER, detail.relations[1].type)
-        assertEquals(1000, detail.relations[1].items.single().ids.anilist)
+        assertEquals(1002, detail.relations[1].items.single().ids.anilist)
         assertEquals(
             listOf(CatalogCreditRole.DIRECTOR, CatalogCreditRole.WRITER, CatalogCreditRole.COMPOSER),
             detail.item.credits?.map { it.role },

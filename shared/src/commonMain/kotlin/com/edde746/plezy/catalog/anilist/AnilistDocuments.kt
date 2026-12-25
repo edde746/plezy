@@ -121,6 +121,7 @@ internal object AnilistDocuments {
     private const val RELATED_MEDIA_FIELDS = """
     id
     idMal
+    type
     title {
       english
       romaji
@@ -238,7 +239,10 @@ $${if (idsOnly) "id idMal" else ROW_MEDIA_FIELDS}
 }
 """
 
-    /** One anime with detail fields, recommendations and relations; [includeCharacters] adds its cast. */
+    /**
+     * One anime with detail fields, recommendations and all its relations (AniList refuses paging arguments on those);
+     * [includeCharacters] adds its cast.
+     */
     fun detail(includeCharacters: Boolean): String = $$"""
 query(
   $id: Int!
@@ -257,7 +261,7 @@ $$RELATED_MEDIA_FIELDS
         }
       }
     }
-    relations(page: 1, perPage: $relatedPerPage) {
+    relations {
       edges {
         relationType(version: 2)
         node {

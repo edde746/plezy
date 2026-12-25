@@ -317,7 +317,11 @@ class CatalogDetailStore internal constructor(
                 Log.d(TAG, e) { "Catalog detail load failed for ${opening.identityKey}" }
                 null
             }
-        } ?: return null
+        }
+        if (detail == null) {
+            cast = opening.cast.orEmpty()
+            return null
+        }
         detailItem = detail.item
         cast = detail.cast
         related = detail.related

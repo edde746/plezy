@@ -116,6 +116,15 @@ class CatalogDetailStoreTest {
     }
 
     @Test
+    fun aFailedDetailKeepsTheCastTheRowBrought() = runTest {
+        val source = FakeCatalogSource(detail = { throw IllegalStateException("detail unavailable") })
+        val harness = DetailHarness(this, source, item = ITEM.copy(cast = listOf(CatalogCastMember("First Actor", "Lead"))))
+        runCurrent()
+
+        assertEquals(listOf("First Actor"), harness.state.cast.map { it.name })
+    }
+
+    @Test
     fun theActionsWaitForTheDetailLoadThatMovesThem() = runTest {
         val detail = CompletableDeferred<CatalogDetail>()
         val harness = DetailHarness(this, FakeCatalogSource(detail = { detail.await() }), seerr = true, permissions = flowOf(SeerrPermission.REQUEST))

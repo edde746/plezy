@@ -117,21 +117,23 @@ internal class AnilistCatalogSource(
         val anilistId = item.ids.anilist ?: return CatalogDetail(item = item)
         val cachedCast = item.cast
         val includeCharacters = cachedCast == null
+        val relatedPerPage = relatedLimit.coerceIn(1, 50)
         val variables = buildJsonObject {
             put("id", anilistId)
             if (includeCharacters) put("castPerPage", castLimit.coerceIn(1, 50))
-            put("relatedPerPage", relatedLimit.coerceIn(1, 50))
+            put("relatedPerPage", relatedPerPage)
             put("staffPerPage", AnilistDocuments.DETAIL_STAFF_LIMIT)
         }
         val media = api.query(AnilistDocuments.detail(includeCharacters), variables)["Media"].obj
             ?: return CatalogDetail(item = item, cast = cachedCast.orEmpty())
 
         val recommendations = media["recommendations"].obj?.get("nodes").objects
-            .mapNotNull { it["mediaRecommendation"].obj?.let(AnilistMedia::fromJson) }
+            .mapNotNull { it["mediaRecommendation"].obj?.takeIf(::isAnime)?.let(AnilistMedia::fromJson) }
             .filter { !it.isAdult && it.id != null }
         val relations = media["relations"].obj?.get("edges").objects
-            .mapNotNull { edge -> edge["node"].obj?.let { edge["relationType"].string to AnilistMedia.fromJson(it) } }
+            .mapNotNull { edge -> edge["node"].obj?.takeIf(::isAnime)?.let { edge["relationType"].string to AnilistMedia.fromJson(it) } }
             .filter { (_, node) -> !node.isAdult && node.id != null }
+            .take(relatedPerPage)
         // One mapping read for both lists.
         val linked = toCatalogItems(recommendations + relations.map { it.second })
         val grouped = LinkedHashMap<CatalogRelationType, MutableList<CatalogItem>>()
@@ -359,6 +361,9 @@ internal class AnilistCatalogSource(
             "CANCELLED" -> CatalogAirStatus.CANCELED
             else -> null
         }
+
+        /** Recommendations and relations name manga and novels too. */
+        private fun isAnime(node: JsonObject): Boolean = node["type"].string == "ANIME"
 
         private fun identityKeys(anilistId: Int?, malId: Int?): List<String> =
             listOfNotNull(anilistId?.let { "anilist:$it" }, malId?.let { "mal:$it" })
