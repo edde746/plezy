@@ -25,7 +25,7 @@ Each app takes the groups `apps.json` gives it:
 | `linux` | Linux | Skia's FreeType, piex, DNG SDK and Vulkan Memory Allocator, dbus-java, wayland-protocols (compose-dcomp's window), the Ubuntu libraries libmpv links (in every Linux package) and the Flatpak's Noto Sans |
 | `apple` | iPhone and iPad, Mac, Apple TV | SKIE, SQLiter, Stately, Sentry's Cocoa SDK, Mozilla's root certificates (curl's `cacert.pem`, the player's trusted roots) |
 | `macos` | Mac | Sparkle |
-| `subtitle-font` | Android, the Apple apps | Go Noto Current, libass's last-resort subtitle font |
+| `subtitle-font` | all | Go Noto Current, libass's last-resort subtitle font |
 
 An app ships each of its groups' folders as `licenses/<folder>/` in its bundled resources: the APK's assets
 (`android/app/build.gradle.kts`, next to the folders mpv-android's AAR brings), the desktop app image's
@@ -78,8 +78,8 @@ or Swift package update, a Compose Multiplatform update that moves Skiko, an Ubu
 `.github/workflows/build.yml`), after updating the entry's version and URLs.
 
 Where a project publishes no licence file of its own, the folder holds the nearest text it is under:
-SQLite's public-domain statement (`LICENSE.md` of its source), and for Go Noto Current (and its Hangul companion on
-Android) the licences of the Noto fonts it is built from: Noto Sans' `OFL.txt` and Noto CJK's `Sans/LICENSE`.
+SQLite's public-domain statement (`LICENSE.md` of its source), and for Go Noto Current (and its Hangul
+companion) the licences of the Noto fonts it is built from: Noto Sans' `OFL.txt` and Noto CJK's `Sans/LICENSE`.
 kotlinx-atomicfu's licence file is a header naming Apache-2.0, so the Apache text the header points to sits beside it
 (`LICENSE-2.0.txt`, apache.org's, from the pinned apache/www-site commit).
 

@@ -76,7 +76,7 @@ class DevLaunch private constructor(
     val play: DevPlay?,
     /**
      * `--dev-trackers <url>`: the tracker services' calls (Trakt, Simkl, MDBList, MyAnimeList, AniList and the OAuth
-     * relay) go to the fake tracker server at this http(s) URL (`tools/media/test_trackers.py`) instead of their hosts.
+     * relay) go to the fake tracker server at this http(s) URL (`tools/media/fake_trackers.py`) instead of their hosts.
      */
     val trackers: String?,
     /**
