@@ -76,7 +76,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.requestFocus
 import kotlin.test.assertTrue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.test.requestFocus
@@ -194,8 +193,9 @@ class CatalogDetailScreenTest {
     fun focusOnTheActionsWithoutUpKeepsThePlace() = runComposeUiTest {
         detail(FormFactor.TV, state().copy(tagline = "Why are they here?", stats = (1..40).map { "Stat $it" }, overview = LONG_OVERVIEW, cast = listOf(CatalogCastMember("Amy Adams", "Louise Banks"))))
         repeat(MAX_STEPS) { if (probe.focused != "catalogDetail.cast.0") press(Key.DirectionDown) }
-        val title = onNodeWithText(T.explore.addToWatchlist)
-        title.requestFocus()
+        // An Up that stays below the actions counts for no later focus on them.
+        press(Key.DirectionUp)
+        onNodeWithText(T.explore.addToWatchlist).requestFocus()
         waitForIdle()
         onNodeWithText("Why are they here?").assertIsNotDisplayed()
     }

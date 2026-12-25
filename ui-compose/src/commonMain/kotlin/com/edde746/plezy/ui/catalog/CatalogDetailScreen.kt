@@ -147,7 +147,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.time.Clock
 
@@ -350,24 +350,24 @@ private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents,
 
 /**
  * A page's way back up as Up enters its actions ([Headline]): [modifier] goes on its scrolling column, before the scroll,
- * where it sees the page's keys and its viewport. [toActions] scrolls up only after an Up key, as far towards the top as
- * keeps the actions, whose bottom is [actionsBottom] in the window, on screen; never down.
+ * where it sees the page's keys and its viewport. [enteredByUp]: focus moves on the Up key held down now. [toActions]
+ * scrolls up as far towards the top as keeps the actions, whose bottom is [actionsBottom] in the window, on screen; never
+ * down.
  */
 private class ScrollBackUp(private val scroll: ScrollState) {
     private var up = false
     private var viewportTop = 0f
 
     val modifier: Modifier = Modifier
-        .onGloballyPositioned { viewportTop = it.boundsInRoot().top }
+        .onGloballyPositioned { viewportTop = it.positionInRoot().y }
         .onPreviewKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown) up = event.key == Key.DirectionUp
+            up = event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp
             false
         }
 
+    fun enteredByUp(): Boolean = up.also { up = false }
+
     suspend fun toActions(actionsBottom: Float) {
-        val entered = up
-        up = false
-        if (!entered) return
         val keepsActions = (scroll.value + actionsBottom - viewportTop - scroll.viewportSize).roundToInt()
         scroll.animateScrollTo(keepsActions.coerceIn(0, scroll.value))
     }
@@ -471,10 +471,10 @@ private fun Headline(
             CatalogActions(
                 state, intents, memory, firstAction, centred,
                 Modifier
-                    .onGloballyPositioned { bottom[0] = it.boundsInRoot().bottom }
+                    .onGloballyPositioned { bottom[0] = it.positionInRoot().y + it.size.height }
                     .onFocusChanged {
                         back[0]?.cancel()
-                        back[0] = if (it.hasFocus && keyboard) scope.launch { scrollBack.toActions(bottom[0]) } else null
+                        back[0] = if (it.hasFocus && keyboard && scrollBack.enteredByUp()) scope.launch { scrollBack.toActions(bottom[0]) } else null
                     },
             )
         }
