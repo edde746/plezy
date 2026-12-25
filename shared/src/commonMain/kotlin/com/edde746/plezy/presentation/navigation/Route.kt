@@ -147,8 +147,16 @@ sealed interface Route {
     /** A server collection's items; [offline]: its downloads folder (opened from the downloads), its downloaded titles alone. */
     data class CollectionDetail(val serverId: ServerId, val collectionId: String, val offline: Boolean = false) : Route
 
-    /** A catalog title's detail, opened from Explore, a catalog search or another title's detail. */
-    data class CatalogDetail(val item: CatalogItem) : Route {
+    /**
+     * A catalog title's detail, opened from Explore, a catalog search or another title's detail: the same route however
+     * much of the title [item] carries, as a shelf, a search and a related row know different parts of it.
+     */
+    class CatalogDetail(val item: CatalogItem) : Route {
+        override fun equals(other: Any?): Boolean =
+            other is CatalogDetail && other.item.source == item.source && other.item.entryIdentityKey == item.entryIdentityKey
+
+        override fun hashCode(): Int = 31 * item.source.hashCode() + item.entryIdentityKey.hashCode()
+
         override fun toString(): String = "CatalogDetail(${item.source.id}/${item.entryIdentityKey})"
     }
 
