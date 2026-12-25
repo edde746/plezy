@@ -6,8 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
@@ -57,7 +56,15 @@ interface ConnectivitySource {
 class NetworkStateConnectivitySource(private val network: StateFlow<NetworkState>) : ConnectivitySource {
     override suspend fun current(): Connectivity = network.value.toConnectivity()
 
-    override val changes: Flow<Connectivity> = network.drop(1).map { it.toConnectivity() }
+    /** The first report that names the network the device started on is no change. */
+    override val changes: Flow<Connectivity> = flow {
+        var last = network.value
+        network.collect { next ->
+            val same = next == if (last.network.isEmpty()) last.copy(network = next.network) else last
+            last = next
+            if (!same) emit(next.toConnectivity())
+        }
+    }
 }
 
 fun NetworkState.toConnectivity(): Connectivity = when {
