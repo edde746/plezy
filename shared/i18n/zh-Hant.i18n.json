@@ -1385,7 +1385,10 @@
     "resetData": "重設應用程式資料",
     "resetConfirmTitle": "要重設應用程式資料嗎？",
     "resetExplanation": "重設將移除你登入的伺服器和使用者設定檔、你的設定，以及你的下載內容連同檔案。你自行選擇的下載資料夾中的檔案將會保留。之後你需要重新登入。",
-    "resetFailed": "無法重設應用程式資料。"
+    "resetFailed": "無法重設應用程式資料。",
+    "skipImport": "不使用舊資料開始",
+    "skipImportConfirmTitle": "要不使用舊資料開始嗎？",
+    "skipImportExplanation": "Plezy 無法帶入舊版本的伺服器、使用者設定檔、設定和下載內容。你可以重新開始並再次登入；之後不會再嘗試帶入。舊檔案會保留在此裝置上。"
   },
   "navigation": {
     "libraries": "媒體庫",
@@ -1431,6 +1434,7 @@
     "removedFromWatchlist": "已從待看清單移除",
     "watchlistUpdateFailed": "無法更新待看清單",
     "alreadyOnList": "已在你的清單中",
+    "entryInUse": "未移除：該項目含有進度或評分，會隨之一併刪除。",
     "watchlistNoMatch": "無法將此項目與待看清單配對",
     "watchlistLookupFailed": "無法檢查你的待看清單。請檢查網路連線後重試。",
     "notInLibrary": "不在您的媒體庫中",
@@ -1466,6 +1470,7 @@
       "seasonsAvailable": "${available}/${total} 季",
       "nextEpisodeIn": "第 ${episode} 集 ${duration} 後播出",
       "nextAiringIn": "${duration} 後播出",
+      "nextAiringOn": "${date} 播出",
       "episodesShort": {
         "other": "${n} 集"
       },
@@ -2374,6 +2379,7 @@
     "requestFailed": "請求失敗：${error}",
     "requestsLoadFailed": "無法載入請求選項",
     "nothingToRequest": "所有內容皆已可用或已提出請求。",
+    "seriesUnknown": "Seerr 無法判斷這是哪部影集。請在你的 Seerr 網站上提出請求。",
     "statusAvailable": "可用",
     "statusPartiallyAvailable": "部分可用",
     "statusRequested": "已請求",
@@ -2488,6 +2494,7 @@
     "quickConnectPollRejected": "快速連線輪詢遭到伺服器拒絕",
     "serverTimedOut": "伺服器未及時回應",
     "untrustedCertificate": "${url} 的憑證不被此裝置信任。請修復憑證，或在位址開頭輸入 http://，以在不加密的情況下連線。",
+    "onlyUnencrypted": "此伺服器僅在 ${url} 以未加密方式回應。請重試以使用該位址。",
     "responseNotJson": "伺服器回應不是有效的 JSON",
     "responseMissingIdentity": "回應缺少 ID 或伺服器名稱——這是 ${product} 伺服器嗎？",
     "probeFailed": "無法連線至伺服器：${error}",

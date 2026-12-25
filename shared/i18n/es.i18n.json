@@ -1412,7 +1412,10 @@
     "resetData": "Restablecer datos de la app",
     "resetConfirmTitle": "¿Restablecer los datos de la app?",
     "resetExplanation": "Al restablecer se eliminan los servidores y perfiles en los que has iniciado sesión, tus ajustes y tus descargas con sus archivos. Los archivos de una carpeta de descarga que hayas elegido tú se conservan. Después volverás a iniciar sesión.",
-    "resetFailed": "No se pudieron restablecer los datos de la app."
+    "resetFailed": "No se pudieron restablecer los datos de la app.",
+    "skipImport": "Empezar sin los datos antiguos",
+    "skipImportConfirmTitle": "¿Empezar sin los datos antiguos?",
+    "skipImportExplanation": "Plezy no pudo traer los servidores, perfiles, ajustes y descargas de su versión anterior. Puedes empezar de cero e iniciar sesión de nuevo; no volverá a intentar traerlos más adelante. Los archivos antiguos permanecen en este dispositivo."
   },
   "navigation": {
     "libraries": "Bibliotecas",
@@ -1459,6 +1462,7 @@
     "removedFromWatchlist": "Eliminado de la lista de seguimiento",
     "watchlistUpdateFailed": "No se pudo actualizar la lista de seguimiento",
     "alreadyOnList": "Ya está en tu lista",
+    "entryInUse": "No se eliminó: la entrada tiene progreso o una valoración que se borrarían con ella.",
     "watchlistNoMatch": "No se pudo asociar este elemento con una lista de seguimiento",
     "watchlistLookupFailed": "No se pudieron comprobar tus listas de seguimiento. Revisa tu conexión e inténtalo de nuevo.",
     "notInLibrary": "No está en tu biblioteca",
@@ -1496,6 +1500,7 @@
       "seasonsAvailable": "${available}/${total} temporadas",
       "nextEpisodeIn": "Ep. ${episode} en ${duration}",
       "nextAiringIn": "Siguiente en ${duration}",
+      "nextAiringOn": "Siguiente el ${date}",
       "episodesShort": {
         "one": "${n} ep",
         "many": "${n} de eps",
@@ -2457,6 +2462,7 @@
     "requestFailed": "La solicitud falló: ${error}",
     "requestsLoadFailed": "No se pudieron cargar las opciones de solicitud",
     "nothingToRequest": "Todo ya está disponible o solicitado.",
+    "seriesUnknown": "Seerr no puede saber de qué serie se trata. Solicítala en tu sitio web de Seerr.",
     "statusAvailable": "Disponible",
     "statusPartiallyAvailable": "Parcialmente disponible",
     "statusRequested": "Solicitado",
@@ -2573,6 +2579,7 @@
     "quickConnectPollRejected": "El servidor rechazó el sondeo de Quick Connect",
     "serverTimedOut": "El servidor no respondió a tiempo",
     "untrustedCertificate": "${url} tiene un certificado en el que este dispositivo no confía. Corrige el certificado o escribe http:// al principio de la dirección para conectarte sin cifrado.",
+    "onlyUnencrypted": "Este servidor solo responde sin cifrado, en ${url}. Reinténtalo para usar esa dirección.",
     "responseNotJson": "La respuesta del servidor no era un JSON válido",
     "responseMissingIdentity": "A la respuesta le falta un ID o el nombre del servidor. ¿Es este un servidor ${product}?",
     "probeFailed": "No se pudo conectar con el servidor: ${error}",

@@ -1399,7 +1399,10 @@
     "resetData": "Alkalmazásadatok törlése",
     "resetConfirmTitle": "Törlöd az alkalmazás adatait?",
     "resetExplanation": "A törlés eltávolítja a bejelentkezett szervereidet és profiljaidat, a beállításaidat, valamint a letöltéseidet a fájljaikkal együtt. A saját magad által választott letöltési mappában lévő fájlok megmaradnak. Ezután újra be kell jelentkezned.",
-    "resetFailed": "Az alkalmazás adatait nem sikerült törölni."
+    "resetFailed": "Az alkalmazás adatait nem sikerült törölni.",
+    "skipImport": "Indítás a régi adatok nélkül",
+    "skipImportConfirmTitle": "Elindítod a régi adatok nélkül?",
+    "skipImportExplanation": "A Plezy nem tudta átvenni a korábbi verzió szervereit, profiljait, beállításait és letöltéseit. Kezdhetsz tiszta lappal, és újra bejelentkezhetsz; később már nem próbálja meg átvenni őket. A régi fájlok ezen az eszközön maradnak."
   },
   "navigation": {
     "libraries": "Könyvtárak",
@@ -1446,6 +1449,7 @@
     "removedFromWatchlist": "Eltávolítva a Néznivalókból",
     "watchlistUpdateFailed": "Nem sikerült a Néznivalók frissítése",
     "alreadyOnList": "Már a listádon van",
+    "entryInUse": "Nem lett eltávolítva: a bejegyzés haladást vagy értékelést tartalmaz, amely vele együtt törlődne.",
     "watchlistNoMatch": "Nem sikerült ezt az elemet a Néznivalók listájához társítani",
     "watchlistLookupFailed": "Nem sikerült ellenőrizni a Néznivalók listáit. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "notInLibrary": "Nincs a könyvtáradban",
@@ -1482,6 +1486,7 @@
       "seasonsAvailable": "${available}/${total} évad",
       "nextEpisodeIn": "${episode}. ep. ${duration} múlva",
       "nextAiringIn": "Következő ${duration} múlva",
+      "nextAiringOn": "Következő: ${date}",
       "episodesShort": {
         "one": "${n} ep.",
         "other": "${n} ep."
@@ -2413,6 +2418,7 @@
     "requestFailed": "Az igénylés nem sikerült: ${error}",
     "requestsLoadFailed": "Nem sikerült betölteni az igénylési opciókat",
     "nothingToRequest": "Minden elem már elérhető vagy igényelve van.",
+    "seriesUnknown": "A Seerr nem tudja megállapítani, melyik sorozat ez. Igényeld a Seerr-weboldaladon.",
     "statusAvailable": "Elérhető",
     "statusPartiallyAvailable": "Részben elérhető",
     "statusRequested": "Igényelve",
@@ -2527,6 +2533,7 @@
     "quickConnectPollRejected": "A szerver elutasította a Quick Connect lekérdezését",
     "serverTimedOut": "A szerver nem válaszolt időben",
     "untrustedCertificate": "${url} tanúsítványában ez az eszköz nem bízik meg. Javítsd ki a tanúsítványt, vagy írj http:// előtagot a cím elejére, hogy titkosítás nélkül csatlakozz.",
+    "onlyUnencrypted": "Ez a szerver csak titkosítás nélkül válaszol, a következő címen: ${url}. Próbáld újra, hogy ezt a címet használd.",
     "responseNotJson": "A szerver válasza nem érvényes JSON",
     "responseMissingIdentity": "A válaszból hiányzik az azonosító vagy a szerver neve – ez valóban ${product}-szerver?",
     "probeFailed": "Nem sikerült elérni a szervert: ${error}",

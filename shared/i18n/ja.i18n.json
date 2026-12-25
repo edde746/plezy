@@ -1385,7 +1385,10 @@
     "resetData": "アプリデータをリセット",
     "resetConfirmTitle": "アプリデータをリセットしますか？",
     "resetExplanation": "リセットすると、サインインしているサーバーとプロフィール、設定、ダウンロードがファイルごと削除されます。自分で選んだダウンロードフォルダ内のファイルは保持されます。その後は再度サインインする必要があります。",
-    "resetFailed": "アプリデータをリセットできませんでした。"
+    "resetFailed": "アプリデータをリセットできませんでした。",
+    "skipImport": "古いデータなしで開始",
+    "skipImportConfirmTitle": "古いデータなしで開始しますか？",
+    "skipImportExplanation": "Plezyは以前のバージョンのサーバー、プロフィール、設定、ダウンロードを引き継げませんでした。新規として開始して、再度サインインできます。あとから引き継ぎを試みることはありません。古いファイルはこのデバイスに残ります。"
   },
   "navigation": {
     "libraries": "ライブラリ",
@@ -1431,6 +1434,7 @@
     "removedFromWatchlist": "ウォッチリストから削除しました",
     "watchlistUpdateFailed": "ウォッチリストを更新できませんでした",
     "alreadyOnList": "すでにリストに入っています",
+    "entryInUse": "削除しませんでした: このエントリーには、一緒に削除されてしまう進捗または評価があります。",
     "watchlistNoMatch": "このアイテムに一致するウォッチリスト項目が見つかりませんでした",
     "watchlistLookupFailed": "ウォッチリストを確認できませんでした。接続を確認して、もう一度お試しください。",
     "notInLibrary": "ライブラリにありません",
@@ -1466,6 +1470,7 @@
       "seasonsAvailable": "シーズン ${available}/${total}",
       "nextEpisodeIn": "エピソード${episode} あと${duration}",
       "nextAiringIn": "次回 あと${duration}",
+      "nextAiringOn": "次回 ${date}",
       "episodesShort": {
         "other": "${n}話"
       },
@@ -2374,6 +2379,7 @@
     "requestFailed": "リクエストに失敗しました: ${error}",
     "requestsLoadFailed": "リクエストオプションを読み込めませんでした",
     "nothingToRequest": "すべてすでに利用可能またはリクエスト済みです。",
+    "seriesUnknown": "Seerrがどのシリーズか判別できません。SeerrのWebサイトでリクエストしてください。",
     "statusAvailable": "利用可能",
     "statusPartiallyAvailable": "一部利用可能",
     "statusRequested": "リクエスト済み",
@@ -2488,6 +2494,7 @@
     "quickConnectPollRejected": "Quick Connectのポーリングがサーバーに拒否されました",
     "serverTimedOut": "サーバーが時間内に応答しませんでした",
     "untrustedCertificate": "${url} の証明書はこのデバイスで信頼されていません。証明書を修正するか、アドレスの先頭に http:// を入力して暗号化せずに接続してください。",
+    "onlyUnencrypted": "このサーバーは暗号化なしの ${url} でのみ応答します。再試行すると、そのアドレスを使用します。",
     "responseNotJson": "サーバーのレスポンスが有効なJSONではありません",
     "responseMissingIdentity": "レスポンスにIDまたはサーバー名がありません。これは${product}サーバーですか？",
     "probeFailed": "サーバーに接続できませんでした: ${error}",
