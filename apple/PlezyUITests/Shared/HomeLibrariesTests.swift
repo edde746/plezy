@@ -1363,9 +1363,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// `name`, a library chip's label, is one of the server's libraries (where the server is Jellyfin, whose API lists
     /// them).
     private func requireServerLibrary(_ name: String) {
-        guard let records = try? WatchRecords(server: Self.testServer) else { return }
+        guard Self.testServer.hasPrefix("jellyfin=") else { return }
         do {
-            let names = try records.libraries()
+            let names = try WatchRecords(server: Self.testServer).libraries()
             XCTAssertTrue(names.contains(name), "the library chip's \(name) is none of the server's libraries \(names)")
         } catch {
             fail("the server's libraries: \(error)")

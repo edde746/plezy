@@ -13,11 +13,10 @@ import AppKit
 /// on one line, on iPad under the floating tab bar's tabs; a sheet, an item's menu, a question and a text prompt over
 /// Home (a Debug build's `-overlaySample`); on the Mac the sidebar in full screen.
 final class ShellScreens: PlezyUITestCase {
-    /// Starts a dev session on `destination` with the run's server, `settings` and the launch arguments `extra`, and
+    /// Starts a dev session on `destination` with the test server, `settings` and the launch arguments `extra`, and
     /// waits for `screen`.
     private func open(_ destination: String, screen: String, settings: [String], extra: [String] = []) {
-        let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        launchDev(settings: settings, arguments: ["--dev-open", destination] + (server.isEmpty ? [] : ["--dev-server", server]) + extra)
+        launchDev(settings: settings, arguments: ["--dev-open", destination, "--dev-server", Self.testServer] + extra)
         require(screen, timeout: 60, "the \(destination) screen")
         // The artwork comes over the network.
         Thread.sleep(forTimeInterval: 6)
@@ -40,9 +39,7 @@ final class ShellScreens: PlezyUITestCase {
     /// run's server in, until Home has shown for a few seconds, the running profile never reads as offline and the
     /// shell never leaves Home for the offline destinations. Shot as Home appears.
     func testSignInShowsNoOffline() throws {
-        let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        if server.isEmpty { throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)") }
-        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "home", "--dev-server", server])
+        launchDev(settings: ["theme_mode=dark"], arguments: ["--dev-open", "home", "--dev-server", Self.testServer])
         let home = element("home.screen")
         let deadline = Date().addingTimeInterval(60)
         var homeAt: Date?
@@ -149,9 +146,6 @@ final class ShellScreens: PlezyUITestCase {
     /// under the tabs is reported and the test goes on.
     func testHeaderRowsClearTheTabBar() throws {
         guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("iPad's floating tab bar") }
-        if (ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? "").isEmpty {
-            throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)")
-        }
         let seerr = "\(Self.testSeerr)/run/\(UUID().uuidString)"
         let screens: [(String, String, String?, [String])] = [
             ("libraries", "libraries.screen", "libraries.library", []),
@@ -215,8 +209,6 @@ final class ShellScreens: PlezyUITestCase {
     /// Each screen's header row, shot as `header <screen>`: Libraries' Browse, Downloads, Explore, Search, Live TV, an
     /// artist and Home. Where the controls sit and that none clips or overlaps another is ScreenTopsTests'.
     func testHeaderRows() throws {
-        let server = ProcessInfo.processInfo.environment["PLEZY_DEV_SERVER"] ?? ""
-        if server.isEmpty { throw XCTSkip("needs the run's server (PLEZY_DEV_SERVER)") }
         open("libraries", screen: "libraries.screen", settings: ["theme_mode=dark"])
         let steps = LibrarySteps(test: self)
         steps.showLibraryTab("browse")
@@ -304,13 +296,16 @@ final class ShellScreens: PlezyUITestCase {
     /// Home scrolled down holds its place: no timer of Home's scrolls it back to the top.
     func testHomeHoldsItsScroll() {
         open("home", screen: "home.screen", settings: ["theme_mode=dark"])
+        let hub = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch
+        if !hub.exists(within: 30) { return fail("Home shows no row") }
+        let rest = hub.frame.minY
         element("home.screen").scroll(byDeltaX: 0, deltaY: -600)
         shot("mac home scrolled", settled: true)
-        let top = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch.frame.minY
+        let top = hub.frame.minY
+        XCTAssertLessThan(top, rest - 100, "Home's first row moved up as it was scrolled")
         Thread.sleep(forTimeInterval: 10)
         shot("mac home scrolled after 10 s")
-        let later = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'hub.'")).firstMatch.frame.minY
-        XCTAssertEqual(later, top, accuracy: 2, "Home stays where it was scrolled to")
+        XCTAssertEqual(hub.frame.minY, top, accuracy: 2, "Home stays where it was scrolled to")
     }
 
     /// The sidebar lists the destinations and Libraries' libraries; one picked shows Libraries.

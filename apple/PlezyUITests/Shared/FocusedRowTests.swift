@@ -5,7 +5,7 @@ import XCTest
 /// title stays readable while it has focus, dark on the white platter rather than the theme's white text or accent
 /// vanishing into it. The metadata editor's rows (a text field's, an artwork field's) and its tag sheet's tags need
 /// `PLEZY_DEV_SERVER` and `PLEZY_DEV_EDIT` (an item with a genre); a recent room needs `PLEZY_WATCH_RELAY`; an album's
-/// artist link and a library's alphabet index need `PLEZY_DEV_SERVER` (the test server's Sine Album, its Movies).
+/// artist link and a library's alphabet index are the test server's (Sine Album, Movies).
 final class FocusedRowTests: PlezyUITestCase {
     private static let environment = ProcessInfo.processInfo.environment
 
@@ -15,7 +15,7 @@ final class FocusedRowTests: PlezyUITestCase {
         guard let server = Self.value("PLEZY_DEV_SERVER"), let edit = Self.value("PLEZY_DEV_EDIT") else {
             throw XCTSkip("needs PLEZY_DEV_SERVER and PLEZY_DEV_EDIT")
         }
-        launchDev(arguments: ["--dev-server", server, "--dev-edit", edit])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-edit", edit])
         let title = require("metadata.field.title", timeout: 90, "once the item's editor loads")
         // Every row is checked, not only the first unreadable one.
         continueAfterFailure = true
@@ -56,8 +56,7 @@ final class FocusedRowTests: PlezyUITestCase {
     }
 
     func testAlbumArtistLinkStaysReadableFocused() throws {
-        guard let server = Self.value("PLEZY_DEV_SERVER") else { throw XCTSkip("needs PLEZY_DEV_SERVER") }
-        launchDev(arguments: ["--dev-server", server, "--dev-open-music", "album=Sine Album"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "album=Sine Album"])
         requireReadableFocused(require("music.header.artist", timeout: 90, "the album's artist link"), "the album's artist link")
         // At rest, focus moved down to the actions: the link's words where they were focused.
         XCUIRemote.shared.press(.down)
@@ -66,8 +65,7 @@ final class FocusedRowTests: PlezyUITestCase {
 
     /// The letter focus enters the index on, none of them current while no letter narrows the grid.
     func testAlphabetLetterStaysReadableFocused() throws {
-        guard let server = Self.value("PLEZY_DEV_SERVER") else { throw XCTSkip("needs PLEZY_DEV_SERVER") }
-        launchDev(arguments: ["--dev-server", server, "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         require("libraries.alpha.Z", timeout: 30, "the alphabet index")
@@ -82,8 +80,7 @@ final class FocusedRowTests: PlezyUITestCase {
 
     /// The library's header buttons in the light theme: one with focus and one without.
     func testLibraryHeaderReadsInTheLightTheme() throws {
-        guard let server = Self.value("PLEZY_DEV_SERVER") else { throw XCTSkip("needs PLEZY_DEV_SERVER") }
-        launchDev(settings: ["theme_mode=light"], arguments: ["--dev-server", server, "--dev-open", "libraries"])
+        launchDev(settings: ["theme_mode=light"], arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         let sort = require("libraries.sort", timeout: 30, "Sort")
@@ -99,8 +96,7 @@ final class FocusedRowTests: PlezyUITestCase {
     /// the focused letter dark on its platter; Down to Z applies it, still focused, dark on the platter in a ring; Left
     /// to the grid leaves Z applied, on a round tint.
     func testAlphabetFocusedAndAppliedReadApart() throws {
-        guard let server = Self.value("PLEZY_DEV_SERVER") else { throw XCTSkip("needs PLEZY_DEV_SERVER") }
-        launchDev(arguments: ["--dev-server", server, "--dev-open", "libraries"])
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open", "libraries"])
         require("libraries.screen", timeout: 60, "Libraries")
         steps.pickLibrary("Movies")
         let z = require("libraries.alpha.Z", timeout: 30, "the alphabet index")
