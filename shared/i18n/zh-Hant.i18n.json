@@ -2111,7 +2111,7 @@
     },
     "unknownLibrary": "未知媒體庫",
     "unknownShow": "未知節目",
-    "unknownSeason": "未知季度",
+    "unknownSeason": "未知季",
     "unknownAlbum": "未知專輯",
     "completedOfTotal": "已完成 ${completed}/${total}",
     "episodesOfTotal": {
