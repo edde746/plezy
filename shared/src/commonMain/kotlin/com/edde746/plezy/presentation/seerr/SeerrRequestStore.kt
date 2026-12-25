@@ -78,6 +78,9 @@ class SeerrRequestStore internal constructor(
     /** The show carries the TMDB anime keyword: Seerr routes it to the Sonarr instance's anime defaults. */
     private var isAnime = false
 
+    /** Seerr knows no TVDB id for the show: it drops such a request again unless its website asked which series it is. */
+    private var seriesUnknown = false
+
     private var allServers: List<SeerrServiceInstance> = emptyList()
     private var server: SeerrServiceInstance? = null
     private var serverDetail: SeerrServiceDetail? = null
@@ -259,6 +262,7 @@ class SeerrRequestStore internal constructor(
                 if (!movie) {
                     seasons = details.seasons.orEmpty().filter { it.requestable }
                     isAnime = details.isAnime
+                    seriesUnknown = details.externalIds != null && details.externalIds.tvdbId == null && details.mediaInfo?.tvdbId == null
                 }
                 val current = authority == authorityGeneration && serverList == serverListGeneration
                 allServers = if (current && advancedAllowed) servers else emptyList()
@@ -460,7 +464,7 @@ class SeerrRequestStore internal constructor(
 
     private val canSubmit: Boolean
         get() {
-            if (closed != null || !connected || submitting || loading || loadFailed || !hasOpen(is4k)) return false
+            if (closed != null || !connected || submitting || loading || loadFailed || seriesUnknown || !hasOpen(is4k)) return false
             return movie || !partialSeasons || selectedSeasons.isNotEmpty()
         }
 
@@ -489,6 +493,7 @@ class SeerrRequestStore internal constructor(
         val body = when {
             loading -> SeerrRequestBody.Loading
             loadFailed -> SeerrRequestBody.LoadFailed(T.seerr.requestsLoadFailed, T.common.retry)
+            seriesUnknown -> SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown)
             nothingToRequest -> SeerrRequestBody.NothingToRequest((if (movie) availability().movieBlock?.label else null) ?: T.seerr.nothingToRequest)
             else -> form()
         }

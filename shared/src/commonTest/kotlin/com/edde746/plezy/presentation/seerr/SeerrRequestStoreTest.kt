@@ -202,6 +202,24 @@ class SeerrRequestStoreTest {
     }
 
     @Test
+    fun aShowSeerrCannotMatchToTvdbIsSentToItsWebsite() = runTest {
+        val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.SHOW, 1396) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/tv/1396" -> json(
+                    """{"id":1396,"name":"Obscure Show","externalIds":{"imdbId":"tt1"},"seasons":[{"seasonNumber":1,"episodeCount":7,"name":"Season 1"}]}""",
+                )
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown), sheet.ready().body)
+        sheet.store.submit()
+        runCurrent()
+        assertFalse("/api/v1/request" in sheet.requests)
+        sheet.store.release()
+    }
+
+    @Test
     fun aMovieThatIsAlreadyAvailableOffersNothingToRequest() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.MOVIE, 603) { request ->
             when (request.path) {

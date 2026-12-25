@@ -2415,6 +2415,7 @@
     "requestFailed": "Request failed: ${error}",
     "requestsLoadFailed": "Couldn't load request options",
     "nothingToRequest": "Everything is already available or requested.",
+    "seriesUnknown": "Seerr can't tell which series this is. Request it on your Seerr website.",
     "statusAvailable": "Available",
     "statusPartiallyAvailable": "Partially available",
     "statusRequested": "Requested",
