@@ -27,6 +27,7 @@ import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -126,6 +127,7 @@ internal class AppCast(
         connect = { host, port -> connectCast(selector, scope, host, port) },
         source = Source(),
         foreground = graph.foreground,
+        online = graph.network.map { it.online }.distinctUntilChanged(),
     )
 
     /** The senders this device lets cast without asking: Settings lists them. */

@@ -142,6 +142,118 @@ class CastTest {
     }
 
     @Test
+    fun `a phone whose network drops in view links again once it is back`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+
+        net.reachable = false
+        net.breakLinks()
+        delay(500)
+        phone.online.value = false
+        delay(20_000)
+        assertEquals(CastLinkStatus.CONNECTING, phone.sender.state.value.status)
+        assertNull(phone.sender.state.value.nowPlaying, "no controls that reach nothing")
+        assertFalse(phone.sender.cast(SERVER, CastItem.Video("movie-2")), "Play plays here meanwhile")
+        phone.sender.openPicker()
+        phone.sender.closePicker()
+
+        net.reachable = true
+        phone.online.value = true
+        delay(2_000)
+        assertEquals("movie-1", phone.sender.state.value.nowPlaying?.title)
+        phone.sender.togglePause()
+        phone.sender.state.first { it.nowPlaying?.paused == true }
+        assertNull(phone.sender.state.value.notice)
+    }
+
+    @Test
+    fun `a loss that is over before the new link failed is seen`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+
+        fun assertPlaysHere() {
+            assertEquals(CastLinkStatus.CONNECTING, phone.sender.state.value.status)
+            assertNull(phone.sender.state.value.nowPlaying)
+            assertFalse(phone.sender.cast(SERVER, CastItem.Video("movie-2")))
+        }
+        net.reachable = false
+        net.failsAfterMs = 8_000
+        net.answersAfterMs = 5_000
+        net.breakLinks()
+        runCurrent()
+        assertPlaysHere()
+        delay(500)
+        phone.online.value = false
+        delay(3_000)
+        phone.online.value = true
+        net.reachable = true
+        assertPlaysHere()
+        delay(6_000)
+        assertPlaysHere()
+        delay(6_000)
+        assertEquals("movie-1", phone.sender.state.value.nowPlaying?.title)
+        assertNull(phone.sender.state.value.notice)
+        assertEquals(1, tv.playback.loaded.size)
+    }
+
+    @Test
+    fun `a phone in view whose network stays away leaves the receiver`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        phone.pair(tv)
+
+        net.reachable = false
+        phone.online.value = false
+        net.breakLinks()
+        delay(20_000)
+        assertEquals(TV.id, phone.sender.state.value.target?.id)
+        delay(15_000)
+        assertNull(phone.sender.state.value.target)
+        assertEquals(CastNoticeKind.RECEIVER_UNREACHABLE, phone.sender.state.value.notice?.kind)
+    }
+
+    @Test
+    fun `a phone back from a loss leaves what another one cast alone`() = runTest {
+        val net = Net(this)
+        val tv = net.receiver()
+        val phone = net.sender()
+        val laptop = net.sender(LAPTOP)
+        phone.pair(tv)
+        laptop.pair(tv)
+        phone.sender.cast(SERVER, CastItem.Video("movie-1"))
+        phone.sender.state.first { it.nowPlaying != null }
+
+        net.reachable = false
+        net.breakLinks()
+        runCurrent()
+        assertFalse(phone.sender.cast(SERVER, CastItem.Video("movie-3")), "nothing waits to be sent")
+        phone.online.value = false
+        delay(1_000)
+        net.reachable = true
+        laptop.sender.disconnect()
+        laptop.pickAndChoose()
+        laptop.sender.state.first { it.casting }
+        laptop.sender.cast(SERVER, CastItem.Video("movie-2"))
+        laptop.sender.state.first { it.nowPlaying?.title == "movie-2" }
+
+        phone.online.value = true
+        delay(5_000)
+        assertEquals("movie-2", phone.sender.state.value.nowPlaying?.title)
+        assertEquals("movie-2", laptop.sender.state.value.nowPlaying?.title)
+        assertEquals(listOf("movie-1", "movie-2"), tv.playback.loaded.map { (it as CastItem.Video).itemId })
+    }
+
+    @Test
     fun `a phone that lost the receiver out of sight links again on its return`() = runTest {
         val net = Net(this)
         val tv = net.receiver()
@@ -157,10 +269,11 @@ class CastTest {
         runCurrent()
         assertEquals(TV.id, phone.sender.state.value.target?.id)
         assertNull(phone.sender.state.value.notice)
-        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-2")), "it goes to the receiver once linked")
 
         net.reachable = true
         phone.foreground.value = true
+        phone.sender.state.first { it.nowPlaying?.title == "movie-1" }
+        assertTrue(phone.sender.cast(SERVER, CastItem.Video("movie-2")))
         phone.sender.state.first { it.nowPlaying?.title == "movie-2" }
         assertEquals(TV.id, phone.sender.state.value.target?.id)
     }
@@ -568,6 +681,12 @@ class CastTest {
         private val endpoints = HashMap<Int, (FrameTransport) -> Unit>()
         var reachable = true
 
+        /** How long a connection to what isn't reachable takes to fail. */
+        var failsAfterMs = 0L
+
+        /** How long a connection to what is reachable takes to open. */
+        var answersAfterMs = 0L
+
         /** Every new connection breaks half a second in. */
         var greetsOnly = false
 
@@ -656,6 +775,7 @@ class CastTest {
     private class Phone(net: Net, device: CastPeerInfo, known: suspend () -> Unit) {
         val secrets = MemorySecretStore()
         val foreground = MutableStateFlow(true)
+        val online = MutableStateFlow(true)
 
         /** What the sender told of its own cast, its position left out. */
         val cast = mutableListOf<String?>()
@@ -668,7 +788,14 @@ class CastTest {
             },
             receivers = CastPeers(secrets, CastPeers.RECEIVERS),
             discovery = net.discovery,
-            connect = { _, port -> net.connect(device.id, port) },
+            connect = { _, port ->
+                if (!net.reachable) {
+                    delay(net.failsAfterMs)
+                    throw IllegalStateException("unreachable")
+                }
+                delay(net.answersAfterMs)
+                net.connect(device.id, port)
+            },
             source = object : CastSource {
                 override fun access(serverId: String) = ServerAccess(BackendKind.PLEX, serverId, "Server", listOf("http://server.test"), TOKEN)
 
@@ -688,6 +815,7 @@ class CastTest {
                 override fun artworkUrl(serverId: String, thumb: String): String? = null
             },
             foreground = foreground,
+            online = online,
             timeSource = net.test.testScheduler.timeSource,
         )
 
