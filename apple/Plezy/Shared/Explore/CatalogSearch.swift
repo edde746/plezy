@@ -80,7 +80,7 @@ struct CatalogSearchResults: View {
                     Color.clear
                 }
             case .failed(let failed):
-                ErrorStateView(message: failed.text, onRetry: onRetry)
+                ErrorStateView(message: failed.text, focusesRetry: false, onRetry: onRetry)
             case .empty(let empty):
                 EmptyStateView(message: empty.text, systemImage: "magnifyingglass")
             case .results(let results):
