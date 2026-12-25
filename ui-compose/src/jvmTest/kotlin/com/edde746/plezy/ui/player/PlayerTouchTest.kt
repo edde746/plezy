@@ -111,4 +111,26 @@ class PlayerTouchTest {
         assertEquals(listOf(InputEvent.PointerDown::class, InputEvent.PointerUp::class), presses(), "let go as it lifts")
         assertEquals(listOf<PlayerCommand>(PlayerCommand.TogglePause), commands)
     }
+
+    /** A press the system takes away (a back swipe from the edge) lets the controls go too, and does nothing. */
+    @Test
+    fun aFingerTakenAwayFromAControlLetsTheControlsGo() {
+        val events = mutableListOf<InputEvent>()
+        val commands = mutableListOf<PlayerCommand>()
+        runComposeUiTest {
+            val probe = PlayerProbe()
+            player(FormFactor.HANDHELD, probe = probe, onCommand = { commands += it }, onInput = { events += it; false }) {
+                testPlayerState()
+            }
+            waitForIdle()
+            val button = probe.bounds.getValue("player.playPause").center
+            onRoot().performTouchInput { down(button) }
+            waitForIdle()
+            onRoot().performTouchInput { cancel() }
+            waitForIdle()
+        }
+        val presses = events.filter { it is InputEvent.PointerDown || it is InputEvent.PointerUp }.map { it::class }
+        assertEquals(listOf(InputEvent.PointerDown::class, InputEvent.PointerUp::class), presses)
+        assertEquals(emptyList(), commands)
+    }
 }

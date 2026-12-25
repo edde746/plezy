@@ -57,7 +57,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
-import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerType
@@ -267,12 +267,13 @@ fun PlayerScreen(
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull() ?: continue
-                        // A press on the controls keeps them up until it lifts, a slider's drag out of the player too.
+                        // A press on the controls keeps them up until it lifts, a slider's drag out of the player too;
+                        // one the system takes away (a back swipe, another window) comes as a lift already consumed.
                         for (pointer in event.changes) {
                             if (pointer.changedToDown() && regions.contains(pointer.position) && pressed.add(pointer.id.value)) {
                                 input(InputEvent.PointerDown(pointer.id.value))
                             }
-                            if (pointer.changedToUp() && pressed.remove(pointer.id.value)) input(InputEvent.PointerUp(pointer.id.value))
+                            if (pointer.changedToUpIgnoreConsumed() && pressed.remove(pointer.id.value)) input(InputEvent.PointerUp(pointer.id.value))
                         }
                         if (change.type != PointerType.Mouse) continue
                         when (event.type) {
