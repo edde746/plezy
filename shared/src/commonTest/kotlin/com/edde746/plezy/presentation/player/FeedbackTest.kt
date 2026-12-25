@@ -12,6 +12,7 @@ import com.edde746.plezy.playback.session.SessionNotice
 import com.edde746.plezy.playback.session.SourceTrack
 import dev.edde746.mpv.engine.Track
 import dev.edde746.mpv.engine.TrackKind
+import kotlinx.coroutines.delay
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -370,6 +371,37 @@ class FeedbackTest {
         assertEquals(listOf<Pair<TrackKind, Long?>>(TrackKind.SUBTITLE to null, TrackKind.SUBTITLE to null), engine.selections)
         dispatch(PlayerCommand.ToggleSubtitles)
         assertEquals<Pair<TrackKind, Long?>>(TrackKind.SUBTITLE to 4L, engine.selections.last())
+    }
+
+    /** Hidden and then chosen again, in the menu, from the server's or by a download, a subtitle shows over the reload. */
+    @Test
+    fun aReloadShowsASubtitleChosenAfterHiding() {
+        val english = Track(3, TrackKind.SUBTITLE, "English", "en", "subrip", selected = true, external = false)
+        val picks = listOf<PlayerHarness.() -> Unit>(
+            { dispatch(PlayerCommand.SelectTrack(TrackKind.SUBTITLE, 3)) },
+            { dispatch(PlayerCommand.SelectSourceTrack(TrackKind.SUBTITLE, 7)) },
+            // The item loads anew during the download, or as it ends.
+            {
+                session.downloads = { delay(1.milliseconds) }
+                dispatch(PlayerCommand.DownloadSubtitle("k1"))
+                engineState { it.copy(loaded = false, tracks = emptyList()) }
+                advance(1.milliseconds)
+            },
+            { dispatch(PlayerCommand.DownloadSubtitle("k1")) },
+        )
+        for ((index, pick) in picks.withIndex()) playerTest {
+            sessionInfo { it.copy(item = testMediaItem("e1", MediaKind.EPISODE, "srv"), subtitleSearch = true) }
+            playing()
+            engineState { it.copy(tracks = listOf(english)) }
+            dispatch(PlayerCommand.ToggleSubtitles)
+            pick()
+            engine.selections.clear()
+            engineState { it.copy(loaded = false, tracks = emptyList()) }
+            playing()
+            engineState { it.copy(tracks = listOf(english)) }
+            assertFalse(state.subtitlesHidden, "pick $index")
+            assertEquals(emptyList(), engine.selections, "pick $index")
+        }
     }
 
     @Test

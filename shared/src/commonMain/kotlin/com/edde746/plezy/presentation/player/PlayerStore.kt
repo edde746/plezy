@@ -1515,6 +1515,7 @@ class PlayerStore internal constructor(
                 closePage(PlayerMenu.VERSIONS)
             }
             is PlayerCommand.SelectSourceTrack -> update {
+                if (command.kind == TrackKind.SUBTITLE) forgetHiddenSubtitle()
                 session.selectSourceTrack(command.kind, command.id)
                 if (menu == PlayerMenu.TRACKS || menu == PlayerMenu.AUDIO || menu == PlayerMenu.SUBTITLES) menu = null
             }
@@ -1644,6 +1645,7 @@ class PlayerStore internal constructor(
                 }
                 searchMessage = text
                 if (outcome == SubtitleDownloadOutcome.APPLIED) {
+                    forgetHiddenSubtitle()
                     closePage(PlayerMenu.SUBTITLE_SEARCH)
                     showOsd(text, OsdIcon.SUBTITLES)
                 }
@@ -2157,7 +2159,7 @@ class PlayerStore internal constructor(
                 if (menu == PlayerMenu.AUDIO) menu = null
             }
             TrackKind.SUBTITLE -> {
-                hideNextSubtitle = false
+                forgetHiddenSubtitle()
                 subtitleTrack.request(TrackChoice(id))
                 if (menu == PlayerMenu.SUBTITLES) menu = null
             }
@@ -2204,11 +2206,20 @@ class PlayerStore internal constructor(
      * else through the engine's tracks, picked as the viewer's choice.
      */
     private fun cycleSubtitles() {
-        if (info.sourceSubtitles.isNotEmpty()) return session.cycleSourceSubtitles()
+        if (info.sourceSubtitles.isNotEmpty()) {
+            forgetHiddenSubtitle()
+            return session.cycleSourceSubtitles()
+        }
         val ids: List<Long?> = engineState.tracks.filter { it.kind == TrackKind.SUBTITLE }.map { it.id } + null
         if (ids.size == 1) return
         val current = selectedTrack(TrackKind.SUBTITLE)
         selectTrack(TrackKind.SUBTITLE, ids[(ids.indexOf(current) + 1) % ids.size], announce = true)
+    }
+
+    /** The viewer chose a subtitle, or none: what the shortcut hid before is no longer what they want back or hidden. */
+    private fun forgetHiddenSubtitle() {
+        hiddenSubtitle = null
+        hideNextSubtitle = false
     }
 
     private fun hideSubtitle(id: Long) {
@@ -3013,7 +3024,8 @@ class PlayerStore internal constructor(
             subtitleSeekRestarts = null
             audioTrack.clear()
             subtitleTrack.clear()
-            if (hiddenSubtitle != null) hideNextSubtitle = true
+            // A download loads the item anew to show its subtitle.
+            if (hiddenSubtitle != null && downloadingSubtitle == null) hideNextSubtitle = true
             hiddenSubtitle = null
             secondSubtitleTrack.clear()
             roomSpeed = null
