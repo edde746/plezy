@@ -1,6 +1,10 @@
 package com.edde746.plezy.desktop
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.presentation.player.MediaCommand
 import com.edde746.plezy.presentation.player.MediaCommandHandler
@@ -73,35 +77,69 @@ private const val ARTWORK_TAG = "MediaControls"
 /**
  * The OS's media controls (SMTC on Windows, MPRIS on Linux) as the shared player's [MediaControlsHost]: each
  * [NowPlaying] shows as a [MediaState], and each command the OS sends goes to [onCommand] (a test launch's record), then
- * to the playback's handler. Where the OS sends the media keys to its controls even with the window in front
- * ([getsMediaKeys]: Windows), the window leaves those keys to them while a playback shows ([leavesKey]): a press acting
- * both ways toggled twice whenever the window's pause reached the controls before Windows chose Play or Pause.
+ * to the playback's handler.
+ *
+ * Where the OS sends the play/pause key to its controls even with the window in front ([getsMediaKeys]: Windows, whose
+ * controls make it Play or Pause), one press arrives twice, as the window's key and as the controls' command: acting on
+ * both toggled back whenever the window's pause reached the controls before Windows chose Play or Pause. Whichever acts
+ * first keeps the press, and the other within [SAME_PRESS_NANOS] is dropped ([leavesKey] for the window's): the key
+ * still works where the controls never get it (they failed to start, or another app's session has the keys), and where
+ * nothing in the window takes it ([unhandled]: music on a browse page) the controls act alone. The window's keys and the
+ * controls' commands both come on the UI thread, so a key goes through the window whole before a command is read.
  */
 internal class DesktopMediaControls(
     private val session: MediaSession,
     private val getsMediaKeys: Boolean,
+    private val now: () -> Long = System::nanoTime,
     private val onCommand: (MediaCommand) -> Unit = {},
 ) : MediaControlsHost, AutoCloseable {
-    @Volatile private var showing = false
+    /** When the window last acted on its play/pause key, and the controls on a play or pause ([now]); null for never. */
+    private var windowPress: Long? = null
+    private var controlsPress: Long? = null
 
-    override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) {
-        showing = true
+    override fun show(nowPlaying: NowPlaying, commands: MediaCommandHandler) =
         session.show(nowPlaying.toMediaState()) { command ->
             val plezy = command.toPlezy()
+            if (plezy == MediaCommand.Play || plezy == MediaCommand.Pause) {
+                if (getsMediaKeys && recent(windowPress)) return@show
+                controlsPress = now()
+            }
             onCommand(plezy)
             commands.perform(plezy)
         }
-    }
 
     override fun hide() {
-        showing = false
+        windowPress = null
+        controlsPress = null
         session.hide()
     }
 
-    /** Whether the window leaves [key] to the OS's controls, which get it too. */
-    fun leavesKey(key: Key): Boolean = getsMediaKeys && showing && key in MEDIA_KEYS
+    /**
+     * The window's [event] before anything in it sees it: true (left alone) for a play/pause press the controls already
+     * acted on; else such a press counts as the window's, until [unhandled] says nothing in it took the press.
+     */
+    fun leavesKey(event: KeyEvent): Boolean {
+        if (!playPausePress(event)) return false
+        if (recent(controlsPress)) return true
+        windowPress = now()
+        return false
+    }
+
+    /** [event] went through the window and nothing took it. */
+    fun unhandled(event: KeyEvent) {
+        if (playPausePress(event)) windowPress = null
+    }
+
+    private fun playPausePress(event: KeyEvent) = getsMediaKeys && event.key == Key.MediaPlayPause && event.type == KeyEventType.KeyDown
+
+    private fun recent(time: Long?) = time != null && now() - time < SAME_PRESS_NANOS
 
     override fun close() = session.close()
+
+    private companion object {
+        /** The window's key and the controls' command of one press came 1 to 26 ms apart on Windows 11. */
+        const val SAME_PRESS_NANOS = 250_000_000L
+    }
 }
 
 internal fun NowPlaying.toMediaState() = MediaState(
@@ -129,9 +167,6 @@ internal fun NowPlaying.toMediaState() = MediaState(
     album = album,
     trackKey = item?.globalKey,
 )
-
-/** The keys SMTC gets as its buttons: play/pause, play, pause, stop, next and previous. */
-private val MEDIA_KEYS = setOf(Key.MediaPlayPause, Key.MediaPlay, Key.MediaPause, Key.MediaStop, Key.MediaNext, Key.MediaPrevious)
 
 private fun KitCommand.toPlezy(): MediaCommand = when (this) {
     KitCommand.Play -> MediaCommand.Play

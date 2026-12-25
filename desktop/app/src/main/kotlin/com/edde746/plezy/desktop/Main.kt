@@ -10,7 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -674,8 +674,11 @@ private class DesktopApp(
             if (test != null) LaunchedEffect(test) { test.watchStartup() }
             val palette = framePalette(appearance(), platform.formFactor, isSystemInDarkTheme())
             // The window's own keys, before anything takes them: a game controller's button Steam Input also typed acts once,
-            // and a media key the OS's controls also get is theirs.
-            window.Frame(palette, Modifier.onPreviewKeyEvent { gamepad?.systemKey(it); mediaControls?.leavesKey(it.key) == true }) {
+            // and a play/pause press the OS's controls also got acts once.
+            val keys = Modifier
+                .onPreviewKeyEvent { gamepad?.systemKey(it); mediaControls?.leavesKey(it) == true }
+                .onKeyEvent { mediaControls?.unhandled(it); false }
+            window.Frame(palette, keys) {
                 val base = LocalDensity.current
                 CompositionLocalProvider(
                     // The OS's text size over the desktop's.
