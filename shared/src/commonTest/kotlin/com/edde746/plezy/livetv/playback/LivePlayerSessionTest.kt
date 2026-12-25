@@ -422,6 +422,19 @@ class LivePlayerSessionTest {
     }
 
     @Test
+    fun aZapToAChannelWithoutAStreamSaysSo() = runTest {
+        val rig = Rig(this)
+        rig.session
+        rig.sessions["ch-2"] = rig.fake("ch-2").apply { url = { _, _ -> null } }
+        rig.session.playNextEpisode()
+        runCurrent()
+        val info = rig.session.info.value
+        assertEquals("Could not start the live channel", info.notice?.text)
+        assertEquals("Channel 5", info.title)
+        assertFalse(info.resolving)
+    }
+
+    @Test
     fun aZapThatTheServerDoesntAnswerKeepsTheOldStream() = runTest {
         val rig = Rig(this)
         rig.session

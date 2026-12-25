@@ -632,13 +632,12 @@ class LivePlayerSession(
                     withContext(NonCancellable) { session = startSession(tuned) }
                 }
                 val next = session
+                val url = next?.streamUrlAt()
                 if (!owns(lease, Transition.SWITCHING)) return@launch
-                if (tuned == null || next == null) {
+                if (tuned == null || next == null || url == null) {
                     notice(T.liveTv.failedToStartChannel)
                     return@launch
                 }
-                val url = next.streamUrlAt()
-                if (url == null || !owns(lease, Transition.SWITCHING)) return@launch
                 live.markStreamRestartedAtLiveEdge(next.captureBuffer)
                 // The stream that failed is replaced: its error goes, and this one's own errors count.
                 mutableInfo.update { it.copy(failure = null) }
