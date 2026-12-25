@@ -3,6 +3,8 @@ package com.edde746.plezy.plex
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.net.MediaServerResponse
 import com.edde746.plezy.backend.net.throwIfHttpError
+import com.edde746.plezy.livetv.SubscriptionSetting
+import com.edde746.plezy.livetv.SubscriptionSettingOption
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.firstObject
@@ -47,16 +49,22 @@ object PlexMetadataPreferences {
      * `1`/`0`; other values and blank ids are dropped.
      */
     fun fromMediaContainer(container: JsonObject?): Map<String, String> {
-        val metadata = container?.get("Metadata").firstObject() ?: return emptyMap()
-        val settings = metadata["Preferences"].firstObject()?.get("Setting")?.objectList()?.takeIf { it.isNotEmpty() }
-            ?: metadata["Setting"].objectList()
         val values = linkedMapOf<String, String>()
-        for (setting in settings) {
+        for (setting in settings(container)) {
             val id = setting["id"].stringOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: continue
             val value = preferenceValue(setting["value"]) ?: continue
             values[id] = value
         }
         return values
+    }
+
+    /** The values the setting [id] can take on this server, with its names for them; empty where it sends none. */
+    fun options(container: JsonObject?, id: String): List<SubscriptionSettingOption> =
+        settings(container).firstOrNull { it["id"].stringOrNull()?.trim() == id }?.let(SubscriptionSetting::fromJson)?.options.orEmpty()
+
+    private fun settings(container: JsonObject?): List<JsonObject> {
+        val metadata = container?.get("Metadata").firstObject() ?: return emptyList()
+        return metadata["Preferences"].firstObject()?.get("Setting")?.objectList()?.takeIf { it.isNotEmpty() } ?: metadata["Setting"].objectList()
     }
 
     private fun preferenceValue(value: Any?): String? {
@@ -66,6 +74,9 @@ object PlexMetadataPreferences {
         return p.content.takeIf { it.toDoubleOrNull() != null }
     }
 }
+
+/** An item's preferences: each setting's value, and the episode orders its server offers a show ([PlexMetadataPreferences]). */
+class PlexItemPreferences(val values: Map<String, String>, val showOrderings: List<SubscriptionSettingOption>)
 
 /** A tag field's edit: the tags it should hold and the ones it held. */
 data class PlexTagChange(val current: List<String>, val original: List<String>)
@@ -208,10 +219,9 @@ suspend fun PlexClient.uploadArtwork(ratingKey: String, element: String, bytes: 
     ).also { if (it) invalidateEditedItem(ratingKey) }
 }
 
-suspend fun PlexClient.getMetadataPrefs(ratingKey: String): Map<String, String> = onRequests {
-    PlexMetadataPreferences.fromMediaContainer(
-        getWithFailover("/library/metadata/$ratingKey", mapOf("includePreferences" to 1)).data.mediaContainer(),
-    )
+suspend fun PlexClient.getMetadataPrefs(ratingKey: String): PlexItemPreferences = onRequests {
+    val container = getWithFailover("/library/metadata/$ratingKey", mapOf("includePreferences" to 1)).data.mediaContainer()
+    PlexItemPreferences(PlexMetadataPreferences.fromMediaContainer(container), PlexMetadataPreferences.options(container, "showOrdering"))
 }
 
 suspend fun PlexClient.updateMetadataPrefs(ratingKey: String, prefs: Map<String, String>): Boolean = onRequests {

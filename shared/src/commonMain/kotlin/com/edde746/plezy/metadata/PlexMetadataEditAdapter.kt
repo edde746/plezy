@@ -2,6 +2,7 @@ package com.edde746.plezy.metadata
 
 import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.lang.LanguageNames
+import com.edde746.plezy.livetv.SubscriptionSettingOption
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
@@ -27,6 +28,9 @@ import kotlinx.serialization.json.booleanOrNull
  * preferences ("Advanced Settings"), which save as they are picked.
  */
 class PlexMetadataEditAdapter(override val client: PlexClient) : MetadataEditAdapter {
+    /** The episode orders the loaded show's server offers; empty where it didn't say. */
+    private var showOrderings: List<SubscriptionSettingOption> = emptyList()
+
     /**
      * Always the item's own full metadata: a list or hub row can carry a summary and library id yet omit genres,
      * labels and credits, and a save diffs tags against what was loaded, so a partial row would drop the tags it never
@@ -38,7 +42,7 @@ class PlexMetadataEditAdapter(override val client: PlexClient) : MetadataEditAda
             emptyMap()
         } else {
             try {
-                client.getMetadataPrefs(full.id)
+                client.getMetadataPrefs(full.id).also { showOrderings = it.showOrderings }.values
             } catch (e: CancellationException) {
                 throw e
             } catch (e: MediaServerHttpException) {
@@ -212,15 +216,23 @@ class PlexMetadataEditAdapter(override val client: PlexClient) : MetadataEditAda
                     o("0", m.never), o("1", m.afterADay), o("7", m.afterAWeek), o("30", m.afterAMonth), o("100", m.onNextRefresh),
                 ),
                 choice("flattenSeasons", m.seasons, o("-1", m.libraryDefault), o("0", m.show), o("1", m.hide)),
-                choice(
-                    "showOrdering", m.episodeOrdering,
-                    o("", m.libraryDefault), o("tmdbAiring", m.tmdbAiring), o("tvdbAiring", m.tvdbAiring), o("tvdbAbsolute", m.tvdbAbsolute),
-                ),
+                choice("showOrdering", m.episodeOrdering, *orderings().toTypedArray()),
             ) + metadataLanguageFields() + audioSubtitleFields(m.accountDefault)
             MediaKind.MOVIE -> metadataLanguageFields()
             MediaKind.SEASON -> audioSubtitleFields(m.seriesDefault)
             else -> emptyList()
         }
+    }
+
+    /** The server's episode orders ([showOrderings]), those Plezy has words for in them, else the ones Plex had for long. */
+    private fun orderings(): List<MetadataOption> {
+        val m = T.metadataEdit
+        val known = listOf(
+            MetadataOption("", m.libraryDefault), MetadataOption("tmdbAiring", m.tmdbAiring),
+            MetadataOption("tvdbAiring", m.tvdbAiring), MetadataOption("tvdbAbsolute", m.tvdbAbsolute),
+        )
+        if (showOrderings.isEmpty()) return known
+        return showOrderings.map { offered -> known.firstOrNull { it.value == offered.value } ?: MetadataOption(offered.value, offered.label) }
     }
 
     private fun metadataLanguageFields(): List<MetadataField> {
