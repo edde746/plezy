@@ -1,7 +1,7 @@
 -- Each profile's last music session, restored paused on the next launch.
 CREATE TABLE music_sessions (
     profile_id TEXT NOT NULL PRIMARY KEY,
-    -- A JSON array of the queue's items.
+    -- A JSON array of the queue's items where an earlier release saved it; empty once they are in music_session_tracks.
     queue_json TEXT NOT NULL,
     -- A JSON array of ints: the play order (a permutation of the queue while shuffled).
     order_json TEXT NOT NULL,
@@ -16,18 +16,35 @@ CREATE TABLE music_sessions (
     updated_at INTEGER NOT NULL
 );
 
+-- A session's queue, a row per track: Android can't read a row over 2 MB, and a change writes only the tracks it touches.
+CREATE TABLE music_session_tracks (
+    profile_id TEXT NOT NULL,
+    -- The track's index in the queue, from 0 without gaps.
+    position INTEGER NOT NULL,
+    item_json TEXT NOT NULL,
+    PRIMARY KEY (profile_id, position)
+);
+
 insertRow:
 INSERT INTO music_sessions VALUES ?;
 
 upsert:
 INSERT OR REPLACE INTO music_sessions VALUES ?;
 
--- The playhead and cursor only, leaving the (possibly large) queue alone.
+upsertTrack:
+INSERT OR REPLACE INTO music_session_tracks VALUES (?, ?, ?);
+
+-- The playhead and cursor only, leaving the queue alone.
 updateProgress:
 UPDATE music_sessions SET cursor = ?, position_ms = ?, updated_at = ? WHERE profile_id = ?;
 
+-- Without queue_json, which can be larger than Android reads.
 selectByProfile:
-SELECT * FROM music_sessions WHERE profile_id = ?;
+SELECT profile_id, order_json, cursor, shuffled, repeat_mode, context_title, context_kind, position_ms, updated_at
+FROM music_sessions WHERE profile_id = ?;
+
+selectTracks:
+SELECT item_json FROM music_session_tracks WHERE profile_id = ? ORDER BY position;
 
 deleteForProfile:
 DELETE FROM music_sessions WHERE profile_id = ?;
@@ -35,12 +52,18 @@ DELETE FROM music_sessions WHERE profile_id = ?;
 deleteAll:
 DELETE FROM music_sessions;
 
-deleteQueuesOver:
-DELETE FROM music_sessions WHERE length(CAST(queue_json AS BLOB)) > :bytes;
+-- The tracks past the queue's end.
+deleteTracksFrom:
+DELETE FROM music_session_tracks WHERE profile_id = ? AND position >= ?;
 
-selectQueues:
-SELECT profile_id, queue_json FROM music_sessions;
+deleteAllTracks:
+DELETE FROM music_session_tracks;
 
--- The queue alone, keeping the cursor, playhead and modes.
-updateQueue:
-UPDATE music_sessions SET queue_json = ? WHERE profile_id = ?;
+selectWholeQueues:
+SELECT profile_id FROM music_sessions WHERE queue_json != '';
+
+selectQueuePiece:
+SELECT substr(queue_json, :start, :length) FROM music_sessions WHERE profile_id = :profile;
+
+clearWholeQueue:
+UPDATE music_sessions SET queue_json = '' WHERE profile_id = ?;

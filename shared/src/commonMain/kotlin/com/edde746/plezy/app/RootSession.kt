@@ -235,10 +235,10 @@ class RootSession(
                 return null
             }
         }
-        // Each in a coroutine of its own: a failure goes to the failure boundary, and the start goes on. Saved music
-        // queues lose their image tokens before any profile restores one.
+        // Each in a coroutine of its own: a failure goes to the failure boundary, and the start goes on. Queues the
+        // earlier releases saved are split before any profile restores one.
         scope.launch(preparation) { SettingsMigrations.applyStartupMigrations(graph.data) }.join()
-        scope.launch(preparation) { MusicSessionStore.dropImageTokens(graph.data.musicSessions) }.join()
+        scope.launch(preparation) { MusicSessionStore.splitWholeQueues(graph.data.musicSessions) }.join()
         delay(startup.slowStart)
         startup.finish()
         // Anything else that fails from here until the app is built shows the failure screen too, whose Retry starts
