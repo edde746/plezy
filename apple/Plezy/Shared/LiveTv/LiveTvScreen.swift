@@ -88,6 +88,10 @@ struct LiveTvScreenView: View {
     @State private var guideEntry = 0
     /// Bumped to put focus on the guide search's first result.
     @State private var searchResultFocus = 0
+    #if os(tvOS)
+    /// The widest the header's controls after the tabs have been (the guide's, with its time navigation).
+    @State private var trailingWidth: CGFloat = 0
+    #endif
 
     var body: some View {
         let state = model.state.state
@@ -148,22 +152,27 @@ struct LiveTvScreenView: View {
 
     #if os(tvOS)
     /// The tabs as chips, then on the guide its time navigation (`GuideHeaderTimeNavigation`), then the actions, on the
-    /// collapsed sidebar label's line (`collapsedLabelRow`), over the selected tab.
+    /// collapsed sidebar label's line (`collapsedLabelRow`), over the selected tab. The controls after the tabs keep the
+    /// widest room they have had, so the tabs stay put as another tab drops the time navigation or an action.
     private func page(_ state: LiveTvUiState) -> some View {
         content(state)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .collapsedLabelRow {
                 chips(state)
-                if tabsShown(state), state.selectedTab == .guide, state.guideEmpty == nil, state.favoritesEmpty == nil {
-                    GuideHeaderTimeNavigation(state: model.guide.state, store: model.screen.guide)
-                }
-                ForEach(state.actions, id: \.action) { action in
-                    IconButton(systemImage: symbol(action), label: action.label, id: "livetv.action.\(actionId(action.action))", busy: action.busy) {
-                        model.screen.screen.perform(action: action.action)
+                HStack(alignment: .top, spacing: 24) {
+                    if tabsShown(state), state.selectedTab == .guide, state.guideEmpty == nil, state.favoritesEmpty == nil {
+                        GuideHeaderTimeNavigation(state: model.guide.state, store: model.screen.guide)
                     }
-                    .accessibilityAddTraits(action.active ? .isSelected : [])
-                    .focused($field, equals: .action(action.action))
+                    ForEach(state.actions, id: \.action) { action in
+                        IconButton(systemImage: symbol(action), label: action.label, id: "livetv.action.\(actionId(action.action))", busy: action.busy) {
+                            model.screen.screen.perform(action: action.action)
+                        }
+                        .accessibilityAddTraits(action.active ? .isSelected : [])
+                        .focused($field, equals: .action(action.action))
+                    }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trailingWidth = max(trailingWidth, $0) }
+                .frame(minWidth: trailingWidth, alignment: .trailing)
             }
     }
     #else

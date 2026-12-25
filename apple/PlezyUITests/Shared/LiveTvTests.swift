@@ -124,6 +124,35 @@ final class LiveTvTests: PlezyUITestCase {
         #endif
     }
 
+    #if os(tvOS)
+    /// The Guide and Scheduled chips keep their place as Scheduled is picked, which drops the guide's time navigation
+    /// and its own actions from the row, and as Guide is picked again.
+    func testTabsKeepTheirPlaceAcrossTabs() {
+        openGuide()
+        let guide = element("livetv.tab.guide")
+        let recordings = require("livetv.tab.recordings", timeout: 5, "the Scheduled tab")
+        focusHeader(recordings, "the Scheduled chip")
+        let frames = { [guide.frame, recordings.frame] }
+        // By their middles: a focused chip grows about its middle.
+        let moved = { (from: [CGRect], to: [CGRect]) in zip(from, to).contains { abs($0.midX - $1.midX) > 2 } }
+        let onGuide = frames()
+        shot("livetv tabs on the guide", settled: true)
+        activate(recordings)
+        if !waitUntil(10, { !self.element("livetv.guide.day").exists }) { return fail("Scheduled doesn't replace the guide") }
+        // At a viewer's pace: the row has settled.
+        sleep(2)
+        shot("livetv tabs on scheduled", settled: true)
+        let onScheduled = frames()
+        if moved(onGuide, onScheduled) { return fail("the tabs move as Scheduled is picked: \(onGuide) to \(onScheduled)") }
+        focus(guide, pressing: .left, "the Guide chip")
+        activate(guide)
+        if !waitUntil(10, { self.element("livetv.guide.day").exists }) { return fail("Guide doesn't come back") }
+        sleep(2)
+        let back = frames()
+        if moved(onGuide, back) { fail("the tabs move as Guide is picked again: \(onGuide) to \(back)") }
+    }
+    #endif
+
     /// Apple TV: the day pill names what is in view. It opens on "Now"; walking the airings hours on scrolls now out of
     /// view, and the pill names the day and time the view starts at.
     func testDayPillFollowsTheView() throws {
