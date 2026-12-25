@@ -52,6 +52,8 @@ class CountryCodesTest {
         assertEquals("US", CountryCodes.getCountryCode("america"))
         assertEquals("GB", CountryCodes.getCountryCode(" United Kingdom "))
         assertEquals("DE", CountryCodes.getCountryCode("de"))
+        assertEquals("NL", CountryCodes.getCountryCode("Netherlands"))
+        assertEquals("TR", CountryCodes.getCountryCode("Turkey"))
         assertNull(CountryCodes.getCountryCode("  "))
         assertNull(CountryCodes.getCountryCode("Atlantis"))
     }
@@ -60,6 +62,8 @@ class CountryCodesTest {
     fun normalizeCodeKeepsWhatItCannotResolve() {
         assertEquals("FR", CountryCodes.normalizeCode("France"))
         assertEquals("FR", CountryCodes.normalizeCode("fr"))
-        assertEquals("ATLANTIS", CountryCodes.normalizeCode(" atlantis "))
+        assertEquals("SU", CountryCodes.normalizeCode(" su"))
+        assertEquals("Czechoslovakia", CountryCodes.normalizeCode(" Czechoslovakia "))
+        assertEquals("Czechoslovakia", CountryCodes.getDisplayName("Czechoslovakia"))
     }
 }
