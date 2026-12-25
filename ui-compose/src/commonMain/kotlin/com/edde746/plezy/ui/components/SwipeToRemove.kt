@@ -21,13 +21,14 @@ import com.edde746.plezy.ui.theme.PlezyColors
 
 /**
  * A touch screen's swipe toward the start that removes a row ([probe] names it for the harness), the delete action
- * showing beneath it. [onRemove] may ask first: the row leaves once its item is gone, else it slides back.
+ * showing beneath it. [onRemove] may ask first: the row leaves once its item is gone, else it slides back. Swiped all
+ * the way and back before the finger lifts, it stays.
  */
 @Composable
 internal fun SwipeToRemove(probe: String, onRemove: () -> Unit, content: @Composable () -> Unit) {
     val state = rememberSwipeToDismissBoxState()
-    LaunchedEffect(state.currentValue) {
-        if (state.currentValue == SwipeToDismissBoxValue.EndToStart) {
+    LaunchedEffect(state.settledValue) {
+        if (state.settledValue == SwipeToDismissBoxValue.EndToStart) {
             onRemove()
             state.snapTo(SwipeToDismissBoxValue.Settled)
         }
