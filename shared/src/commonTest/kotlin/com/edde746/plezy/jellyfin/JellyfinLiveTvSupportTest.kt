@@ -49,7 +49,7 @@ class JellyfinLiveTvSupportTest {
             assertEquals(expected, server.liveTv(this).isAvailable(), answer.body)
             val probe = server.calls.single()
             assertEquals("/LiveTv/Channels", probe.path)
-            assertEquals(mapOf("limit" to "1", "userId" to "user-1"), probe.query)
+            assertEquals(mapOf("limit" to "1", "userId" to "user-1", "addCurrentProgram" to "false"), probe.query)
         }
         assertFalse(JellyfinTestServer { throw IOException("down") }.liveTv(this).isAvailable())
     }
@@ -68,7 +68,10 @@ class JellyfinLiveTvSupportTest {
         val request = server.requests.single()
         assertEquals("/LiveTv/Channels", request.path)
         assertEquals(
-            mapOf("userId" to "user-1", "enableImages" to "true", "enableUserData" to "true", "sortBy" to "SortName", "sortOrder" to "Ascending"),
+            mapOf(
+                "userId" to "user-1", "enableImages" to "true", "enableUserData" to "true", "addCurrentProgram" to "false",
+                "sortBy" to "SortName", "sortOrder" to "Ascending",
+            ),
             request.query,
         )
         val news = channels[0]
