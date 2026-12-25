@@ -83,6 +83,37 @@ class AppProfileHoldTest {
     }
 
     @Test
+    fun `under the profile picker the player takes only a pause and a play waits for the pick`() = runTest {
+        val app = app()
+        away(app)
+        val restarts = app.engine.state.playbackRestarts
+        val speed = app.engine.state.speed
+        app.store.dispatch(PlayerCommand.SeekTo(60.0))
+        app.store.dispatch(PlayerCommand.SetSpeed(2.0))
+        app.session.play(PlayRequest.Url("http://h/other.mkv"))
+        runCurrent()
+        assertEquals(restarts, app.engine.state.playbackRestarts, "no seek")
+        assertEquals(speed, app.engine.state.speed)
+        assertEquals(1, app.platform.playbacks.size, "the other video waits")
+        assertTrue(app.pickerShown)
+
+        app.session.onboarding.profileChosen(PICKER)
+        runCurrent()
+        assertEquals(2, app.platform.playbacks.size)
+        app.session.close()
+    }
+
+    @Test
+    fun `a picker that back leaves is no pick for a return`() = runTest {
+        val app = app()
+        app.session.navigator.back()
+        app.session.navigator.navigate(Route.ProfilePicker(required = false))
+        away(app)
+        assertTrue(app.pickerShown)
+        app.session.close()
+    }
+
+    @Test
     fun `neither back nor another destination gets around the profile picker of a return`() = runTest {
         val app = app()
         away(app)

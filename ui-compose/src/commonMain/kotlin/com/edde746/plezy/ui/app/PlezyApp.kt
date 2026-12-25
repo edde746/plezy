@@ -90,6 +90,8 @@ import com.edde746.plezy.ui.components.LocalAppVisible
 import com.edde746.plezy.ui.components.LocalBackPress
 import com.edde746.plezy.ui.components.LocalCardText
 import com.edde746.plezy.ui.components.LocalOpenRoute
+import com.edde746.plezy.ui.components.LocalOverPicker
+import com.edde746.plezy.ui.components.LocalOverlayHost
 import com.edde746.plezy.ui.components.OverlayHostBox
 import com.edde746.plezy.ui.components.rememberCardText
 import com.edde746.plezy.ui.components.appArea
@@ -483,14 +485,19 @@ private fun ChromeContent(app: AppSession) {
         // The profile picker a return to the app asked for, over the screens and the navigation, which stay as they were
         // under it, out of reach: a player stays up, paused, its video surface kept. The player's video reaches under the
         // display cutout and system bars the app keeps clear of (Android), so the picker's background does too; its
-        // content stays inside.
+        // content stays inside. The dialogs, sheets and menus that were open close.
+        val overlays = LocalOverlayHost.current
+        DisposableEffect(overlays, layout.cover.isEmpty()) {
+            overlays?.pickerCovers = layout.cover.isNotEmpty()
+            onDispose { overlays?.pickerCovers = false }
+        }
         layout.cover.lastOrNull()?.let { route ->
             val pickerFocus = remember(route) { ScreenFocus { true } }
             // A screen opened from the picker (Add profile); the picker takes its own Back.
             SystemBackHandler { navigator.back() }
             Box(Modifier.fillMaxSize().beyond(WindowInsets.appArea).background(MaterialTheme.colorScheme.background).pointerInput(Unit) {})
             Box(Modifier.fillMaxSize().then(pickerFocus.modifier)) {
-                CompositionLocalProvider(LocalScreenFocus provides pickerFocus, LocalOpenRoute provides openRoute, LocalAppVisible provides visible) {
+                CompositionLocalProvider(LocalScreenFocus provides pickerFocus, LocalOpenRoute provides openRoute, LocalAppVisible provides visible, LocalOverPicker provides true) {
                     androidx.compose.runtime.key(route) { RouteContent(app, route) }
                 }
             }
@@ -534,7 +541,7 @@ private fun ChromeContent(app: AppSession) {
     // The room's notices, over every screen but the player, which shows them itself.
     WatchNotices(app, playerOnTop = screen == Route.Player)
     // Over every screen, the sign-in and the picker too.
-    PinPrompt(app.onboarding.pin)
+    CompositionLocalProvider(LocalOverPicker provides true) { PinPrompt(app.onboarding.pin) }
 }
 
 /** "Press back again to exit", floating at the window's foot while [shown]. Harness name `app.exitPrompt`. */

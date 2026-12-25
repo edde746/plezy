@@ -593,17 +593,7 @@ final class OnboardingTests: PlezyUITestCase {
     /// picture, and a video that stayed in sight asks for no profile). The video is `PLEZY_MEDIA_URL`, else the test
     /// Jellyfin's `testVideo`.
     func testProfilePickerOverTheOpenPlayer() throws {
-        let data = ["--dev-data", "pickerhold\(Int(Date().timeIntervalSince1970))"]
-        launchDev(arguments: Self.devServer + data + ["--dev-open", "settings"])
-        require("settings.screen", timeout: 60, "Settings")
-        openProfiles()
-        activate("picker.add", "Add profile")
-        type("Guest", into: "addprofile.name", "the new profile's name")
-        activate("addprofile.continue", "Continue")
-        activate("addconnection.option.3", "Borrow from another profile")
-        activate("borrow.option.0", "the first profile's connection")
-        require("picker.tile.1", timeout: 30, "the picker's second profile")
-        app.terminate()
+        let data = launchDevWithTwoProfiles()
 
         let media = ProcessInfo.processInfo.environment["PLEZY_MEDIA_URL"] ?? Self.testVideo
         launchDev(arguments: Self.devServer + data + ["--dev-setting", "require_profile_selection_on_open=true", "--url", media])
@@ -657,6 +647,68 @@ final class OnboardingTests: PlezyUITestCase {
         sleep(2)
         if state() != "paused" { fail("the pick started the video: \(nowPlaying.value ?? "")") }
         shot("player paused after the pick")
+    }
+
+    /// A sheet and a question open as the app is left are closed under the picker a return asks for, and open again
+    /// once a profile is picked.
+    func testProfilePickerClosesWhatWasOpen() {
+        let data = launchDevWithTwoProfiles()
+        launchDev(arguments: Self.devServer + data + ["--dev-setting", "require_profile_selection_on_open=true", "--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        activate("settings.row.logout", "Log out")
+        let cancel = app.alerts.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.exists(within: 10), "Log out asks first")
+        returnToThePicker()
+        XCTAssertFalse(cancel.exists, "the question is still up over the picker")
+        shot("picker over a closed question")
+        activate("picker.tile.0", "the profile")
+        requireGone("picker.tile.0", "the picker once the profile is picked")
+        activate("settings.row.logout", "Log out again")
+        XCTAssertTrue(cancel.exists(within: 10), "Log out asks again")
+        #if os(tvOS)
+        XCUIRemote.shared.press(.menu)
+        #else
+        cancel.tap()
+        #endif
+
+        activate("settings.row.playback", "Settings → Video Playback")
+        activate("settings.row.play_next_countdown", "Play Next Countdown")
+        let field = require("settings.number.field", "the countdown's sheet")
+        returnToThePicker()
+        XCTAssertFalse(field.exists, "the countdown's sheet is still up over the picker")
+        shot("picker over a closed sheet")
+        activate("picker.tile.0", "the profile")
+        requireGone("picker.tile.0", "the picker once the profile is picked")
+        activate("settings.row.play_next_countdown", "Play Next Countdown again")
+        require("settings.number.field", "the countdown's sheet again")
+    }
+
+    /// Leaves the development data with a second profile; the arguments that open it again.
+    private func launchDevWithTwoProfiles() -> [String] {
+        let data = ["--dev-data", "pickerhold\(Int(Date().timeIntervalSince1970))"]
+        launchDev(arguments: Self.devServer + data + ["--dev-open", "settings"])
+        require("settings.screen", timeout: 60, "Settings")
+        openProfiles()
+        activate("picker.add", "Add profile")
+        type("Guest", into: "addprofile.name", "the new profile's name")
+        activate("addprofile.continue", "Continue")
+        activate("addconnection.option.3", "Borrow from another profile")
+        activate("borrow.option.0", "the first profile's connection")
+        require("picker.tile.1", timeout: 30, "the picker's second profile")
+        app.terminate()
+        return data
+    }
+
+    private func returnToThePicker() {
+        #if os(tvOS)
+        XCUIRemote.shared.press(.home)
+        #else
+        XCUIDevice.shared.press(.home)
+        #endif
+        // The app stays away a while, so its return counts as one.
+        sleep(3)
+        app.activate()
+        require("picker.tile.0", timeout: 30, "the picker on the return")
     }
 
     /// The Now Playing probe's `<name>=<value>` field (`title=…; state=…; rate=…; …`).

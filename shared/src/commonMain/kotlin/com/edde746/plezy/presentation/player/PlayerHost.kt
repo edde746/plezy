@@ -31,4 +31,7 @@ interface PlayerHost {
      * when a play is refused and Play/Pause pauses.
      */
     val playbackAllowed: Boolean get() = true
+
+    /** The profile picker covers the player: until a profile is picked only a pause does anything. */
+    val profileHeld: Boolean get() = false
 }

@@ -139,6 +139,9 @@ struct AppShell: View {
             .accessibilityHidden(!cover.isEmpty)
             .overlay { if !coverInCover { pickerCover(cover) } }
             #endif
+            #if !os(macOS)
+            .onChange(of: cover.isEmpty) { _, none in if !none { Self.closePresentations(coverStays: coverInCover) } }
+            #endif
             #if os(macOS)
             // Under Now Playing, which covers the window, the screens aren't the ones shown.
             .environment(\.screenOnTop, !nowPlaying)
@@ -886,6 +889,14 @@ struct AppShell: View {
             coverShown = false
             _ = app.navigator.pop(route: RoutePlayer.shared)
         })
+    }
+
+    /// Closes the sheets, alerts and menus that are open as the profile picker covers the app; `coverStays`: but the
+    /// player's or Now Playing's cover, which the picker lies in.
+    private static func closePresentations(coverStays: Bool) {
+        let root = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        let base = coverStays ? root?.presentedViewController : root
+        if base?.presentedViewController != nil { base?.dismiss(animated: false) }
     }
 
     /// Puts the player's cover up: on tvOS at once, as the system player comes up.

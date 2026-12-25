@@ -160,11 +160,25 @@ internal class OverlayHost {
      */
     var mouseBack: (() -> Unit)? = null
 
+    /** The profile picker covers the app: every dialog, sheet and menu not its own closes ([ClosesUnderPicker]). */
+    var pickerCovers by mutableStateOf(false)
+
     /** The shoulder buttons' tab switching: the screens with top tabs register with it ([TabNavigationEffect]). */
     val shoulderKeys = ShoulderKeys(TabNavigation())
 }
 
 internal val LocalOverlayHost = staticCompositionLocalOf<OverlayHost?> { null }
+
+/** The profile picker's own UI, and what isn't any profile's (a cast's pairing question): its dialogs stay up over the picker. */
+internal val LocalOverPicker = staticCompositionLocalOf { false }
+
+/** Closes a dialog, sheet or menu ([onDismiss]) as the profile picker covers the app, and one that opens under it at once. */
+@Composable
+internal fun ClosesUnderPicker(onDismiss: () -> Unit) {
+    val covered = LocalOverlayHost.current?.pickerCovers == true && !LocalOverPicker.current
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(covered) { if (covered) dismiss() }
+}
 
 /**
  * [content] with its dialogs and sheets drawn over all of it, newest on top, and the [TopOverlay]s over those. Placed
@@ -345,6 +359,7 @@ fun ModalOverlay(
 ) {
     // Opening: the element that has focus now, before anything in the dialog takes it, is where it goes back to.
     val layer = rememberFocusLayerState(modal = true, initialFocus = initialFocus)
+    ClosesUnderPicker(onDismiss)
     HostedOverlay { pass -> FocusLayer(layer) { OverlayCard(title, onDismiss, modifier, maxWidth, dismissOnScrim, padded, pass, content) } }
 }
 
@@ -510,6 +525,7 @@ fun PlezySheet(
     val layer = rememberFocusLayerState(modal = true, open = visible, initialFocus = initialFocus)
     if (!visible && !shown.currentState && shown.isIdle) return
     val press = LocalBackPress.current
+    if (visible) ClosesUnderPicker(onDismiss)
     HostedOverlay(open = { shown.targetState }) { pass ->
         // The layer holds focus itself while none of the sheet's controls can take it (a list loading): the keys reach
         // it there too.
