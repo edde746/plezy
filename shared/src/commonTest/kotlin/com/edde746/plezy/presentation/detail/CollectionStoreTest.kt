@@ -76,6 +76,22 @@ class CollectionStoreTest {
     }
 
     @Test
+    fun `a blank card asked for while a page loads is loaded after it`() = runTest {
+        members = (1..9).map { movie("m$it", 2000 + it) }
+        val page = CompletableDeferred<Unit>()
+        gates[2] = page
+        val store = store()
+        runCurrent()
+        store.ensureLoaded(2)
+        runCurrent()
+        store.ensureLoaded(6)
+        runCurrent()
+        page.complete(Unit)
+        runCurrent()
+        assertEquals(8, store.state.value.grid.items.size)
+    }
+
+    @Test
     fun `shuffle plays the collection through the queue launcher`() = runTest {
         val store = store()
         runCurrent()

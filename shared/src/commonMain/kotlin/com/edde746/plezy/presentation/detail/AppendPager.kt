@@ -84,6 +84,9 @@ internal class AppendPager<T>(
     /** The next page was asked for while [reading], or dropped by it. */
     private var moreWanted = false
 
+    /** The furthest item asked for ([loadTo]). */
+    private var wanted = -1
+
     /** The server positions the pages took up by rows already in or left out. */
     private var repeats = 0
 
@@ -111,6 +114,7 @@ internal class AppendPager<T>(
         error = null
         stale = false
         moreWanted = false
+        wanted = -1
         return read()
     }
 
@@ -155,7 +159,7 @@ internal class AppendPager<T>(
         onChange()
         if (moreWanted) {
             moreWanted = false
-            loadMore()
+            loadWanted()
         }
         return true
     }
@@ -182,6 +186,23 @@ internal class AppendPager<T>(
         load = SectionLoad.CONTENT
         error = null
         list()
+    }
+
+    /**
+     * Loads page after page until the item at [index] is in; nothing after a failed page ([retry] asks again). Asked
+     * for a further one meanwhile, it goes on to that.
+     */
+    suspend fun loadTo(index: Int) {
+        if (index < items.size || moreError != null) return
+        wanted = maxOf(wanted, index)
+        loadWanted()
+    }
+
+    /** Loads the next page, and those after it up to the [wanted] item. */
+    private suspend fun loadWanted() {
+        do {
+            val landed = loadMore()
+        } while (landed && wanted >= items.size)
     }
 
     /**
@@ -236,7 +257,7 @@ internal class AppendPager<T>(
     /** Asks again for what failed: the next page after [moreError], else the first page after [error]. */
     suspend fun retry() {
         when {
-            moreError != null -> loadMore()
+            moreError != null -> loadWanted()
             load == SectionLoad.ERROR -> loadFirst()
         }
     }
