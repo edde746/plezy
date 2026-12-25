@@ -155,8 +155,8 @@ class FakeMusicPlayback : MusicPlayback {
 
     override fun removeAt(index: Int) { calls += "remove:$index" }
     override fun reorder(from: Int, to: Int) { calls += "reorder:$from:$to" }
-    override fun addNext(tracks: List<MediaItem>) { calls += "next:${tracks.map { it.id }}" }
-    override fun addToEnd(tracks: List<MediaItem>) { calls += "end:${tracks.map { it.id }}" }
+    override fun addNext(tracks: List<MediaItem>, offline: Boolean) { calls += "next:${tracks.map { it.id }}${if (offline) " offline" else ""}" }
+    override fun addToEnd(tracks: List<MediaItem>, offline: Boolean) { calls += "end:${tracks.map { it.id }}${if (offline) " offline" else ""}" }
     override fun clearUpcoming() { calls += "clear" }
 
     override suspend fun stop() {

@@ -451,13 +451,15 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
-    fun `a track added to a queue of downloads may stream`() = musicTest {
+    fun `a track added to a queue of downloads may stream unless it is added offline`() = musicTest {
         val h = MusicHarness(this)
         h.service.playFromList(listOf(t1), null, MusicPlayContext("Test", MusicPlayContextKind.ALBUM), shuffle = false, initialPosition = null, offline = true)
         h.pump()
-        h.service.addToEnd(listOf(t2))
+        h.service.addToEnd(listOf(t2), offline = true)
         h.pump()
-        assertEquals(listOf("t1" to true, "t2" to false), h.resolver.resolves)
+        h.service.addNext(listOf(t3))
+        h.pump()
+        assertEquals(listOf("t1" to true, "t2" to true, "t3" to false), h.resolver.resolves)
     }
 
     @Test
@@ -578,6 +580,46 @@ class MusicPlaybackServiceTest {
         assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
         assertEquals("t2", h.state.currentTrack?.id)
         assertEquals(urlFor(t2), h.player.openedUris.last())
+    }
+
+    @Test
+    fun `a track added as the last one ends is opened and playing`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+
+        h.service.addNext(listOf(t2))
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals("t2", h.state.currentTrack?.id)
+        assertEquals(listOf(urlFor(t1), urlFor(t2)), h.player.openedUris)
+    }
+
+    @Test
+    fun `a play as the last track ends reports it stopped and starts it over`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+
+        h.service.play()
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+        assertEquals(listOf(Duration.ZERO), h.player.seeks)
+        assertEquals(listOf("t1"), h.backend.reportsOf(ReportKind.STOPPED).map { it.itemId })
+        assertEquals(listOf("t1", "t1"), h.backend.reportsOf(ReportKind.STARTED).map { it.itemId })
+    }
+
+    @Test
+    fun `a track added as the last one ends is next once that is taken back`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1))
+        h.player.emitCompleted()
+
+        h.service.addNext(listOf(t2))
+        h.service.seek(60.seconds)
+        h.pump()
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(urlFor(t2), h.player.armed?.uri)
     }
 
     @Test

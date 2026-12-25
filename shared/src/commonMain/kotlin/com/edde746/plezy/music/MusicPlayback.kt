@@ -152,11 +152,14 @@ interface MusicPlayback {
     fun removeAt(index: Int)
     fun reorder(from: Int, to: Int)
 
-    /** Inserts after the current entry; while idle, starts a session parked paused on the first track. */
-    fun addNext(tracks: List<MediaItem>)
+    /**
+     * Inserts after the current entry; while idle, starts a session parked paused on the first track. The queue may
+     * stream from then on unless [offline]: the tracks play from downloaded copies only, as [playFromList]'s.
+     */
+    fun addNext(tracks: List<MediaItem>, offline: Boolean = false)
 
-    /** Appends; while idle, starts a session parked paused on the first track. */
-    fun addToEnd(tracks: List<MediaItem>)
+    /** Appends; otherwise as [addNext]. */
+    fun addToEnd(tracks: List<MediaItem>, offline: Boolean = false)
 
     /** Drops every entry after the current one. */
     fun clearUpcoming()

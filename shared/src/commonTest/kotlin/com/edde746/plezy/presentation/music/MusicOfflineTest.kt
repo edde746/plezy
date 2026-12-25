@@ -277,6 +277,16 @@ class MusicOfflineTest {
     }
 
     @Test
+    fun `a track added to the queue offline plays from its download`() = runTest(UnconfinedTestDispatcher()) {
+        val offline = MutableStateFlow(true)
+        val h = MusicHarness(backgroundScope, offline = offline, downloads = FakeMusicDownloads())
+        h.screens.runMenuAction(musicTrack("a"), MusicMenuAction.ADD_TO_QUEUE)
+        offline.value = false
+        h.screens.runMenuAction(musicTrack("b"), MusicMenuAction.PLAY_NEXT)
+        assertEquals(listOf("end:[a] offline", "next:[b]"), h.playback.calls)
+    }
+
+    @Test
     fun offlineOrWithoutDownloadsAPlaylistOffersNoDownloadActions() = runTest(UnconfinedTestDispatcher()) {
         val backend = MusicBackend().also(::roadTrip)
         val offline = MutableStateFlow(false)
