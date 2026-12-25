@@ -152,6 +152,18 @@ class SettingsOverlaysTest {
         assertEquals(listOf("#1A2B3C"), saved)
     }
 
+    /** Full-width hex digits are refused, not a black colour; Save then writes nothing. */
+    @Test
+    fun fullWidthHexDigitsAreRefused() = runComposeUiTest {
+        val saved = mutableListOf<String>()
+        overlay { ColorSheet(SettingColorRow("text", "Text Color", "#FFFFFF"), onSave = { saved += it }, onDismiss = { open = false }) }
+        onNode(hasSetTextAction()).performTextReplacement("１２３ＡＢＣ")
+        waitForIdle()
+        onNodeWithText(T.common.save).performClick()
+        waitForIdle()
+        assertEquals(emptyList(), saved)
+    }
+
     /** [content] while [open], in the app's overlay host, by touch. */
     private fun ComposeUiTest.overlay(content: @androidx.compose.runtime.Composable () -> Unit) = setContent {
         PlezyTheme {

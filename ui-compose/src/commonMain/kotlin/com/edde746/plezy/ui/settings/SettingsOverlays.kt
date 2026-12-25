@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -266,9 +268,7 @@ private fun HexField(hex: String, modifier: Modifier, onColor: (Hsv) -> Unit) {
         readOnly = keyboard.readOnly,
         label = { Text(T.accessibility.hexColor) },
         prefix = { Text("#") },
-        inputTransformation = {
-            if (asCharSequence().length > 6 || asCharSequence().any { it.digitToIntOrNull(16) == null }) revertAllChanges()
-        },
+        inputTransformation = HexInput,
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
         modifier = modifier.then(keyboard.modifier).remoteLeavesField(text, keyboard).inViewAboveKeyboard().layoutProbe("settings.color.hex"),
@@ -353,3 +353,10 @@ internal fun PlezySlider(
 }
 
 internal fun Hsv.color(): Color = Color(toArgb())
+
+/** A colour as it is typed: hexadecimal digits, 6 at most. */
+private object HexInput : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        if (asCharSequence().length > 6 || asCharSequence().any { it !in '0'..'9' && it.lowercaseChar() !in 'a'..'f' }) revertAllChanges()
+    }
+}

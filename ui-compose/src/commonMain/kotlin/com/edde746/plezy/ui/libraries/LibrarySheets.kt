@@ -406,7 +406,7 @@ internal fun ColumnScope.NumberPage(field: MediaFilter, staged: List<LibraryFilt
                 Modifier.weight(1f).background(PlezyColors.Text.copy(alpha = 0.08f), RoundedCornerShape(8.dp)).padding(10.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 inputTransformation = {
-                    val digits = asCharSequence().filter(Char::isDigit)
+                    val digits = asCharSequence().filter { it in '0'..'9' }
                     if (digits.length != length) replace(0, length, digits)
                 },
             )
