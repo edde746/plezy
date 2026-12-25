@@ -12,9 +12,9 @@ final class MetadataEditTests: PlezyUITestCase {
         launchDev(arguments: ["--dev-server", server, "--dev-edit", edit])
         let title = require("metadata.field.title", timeout: 90, "once the item's editor loads")
         #if os(tvOS)
-        _ = waitUntil(5) { title.hasFocus }
+        XCTAssertTrue(waitUntil(5) { title.hasFocus }, "the editor opens with focus on the Title row")
         #else
-        _ = waitUntil(5) { title.isHittable }
+        XCTAssertTrue(waitUntil(5) { title.isHittable }, "the Title row can be pressed")
         #endif
         shot("editor")
         #if os(tvOS)
@@ -34,6 +34,7 @@ final class MetadataEditTests: PlezyUITestCase {
         element("metadata.text.cancel").tap()
         #endif
         _ = waitUntil(5) { !self.element("metadata.text.field").exists && self.element("metadata.field.title").exists }
+        XCTAssertFalse(element("metadata.text.field").exists, "Cancel closes the text dialog")
         XCTAssertTrue(element("metadata.field.title").exists, "Cancel returns to the editor")
     }
 }
