@@ -1207,8 +1207,12 @@ class PlaybackSession(
                     // audio, and the transcode restarts with both.
                     else -> scope.launch {
                         val subtitle = if (manager.onSourceAudioSelectedByUser(streamId)) serverSubtitle(playing) else null
-                        if (closed || current !== playing) return@launch
-                        reloadAudio(playing, switchBase(playing), streamId, subtitle)
+                        // An earlier pick's reload may have opened the part again meanwhile: this pick goes from there.
+                        val now = current
+                        if (closed || now == null || now.item.globalKey != playing.item.globalKey) return@launch
+                        if (now.result.mediaInfo?.partId != playing.result.mediaInfo?.partId) return@launch
+                        val from = switchBase(now)
+                        if (from.item.globalKey == now.item.globalKey) reloadAudio(now, from, streamId, subtitle)
                     }
                 }
             }

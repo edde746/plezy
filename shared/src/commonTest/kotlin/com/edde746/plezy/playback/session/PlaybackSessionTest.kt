@@ -1,6 +1,7 @@
 package com.edde746.plezy.playback.session
 
 import com.edde746.plezy.backend.HealthStatus
+import com.edde746.plezy.backend.InMemoryApiCacheStore
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
@@ -36,6 +37,9 @@ import com.edde746.plezy.playback.queue.maestroEpisodes
 import com.edde746.plezy.playback.queue.maestroServer
 import com.edde746.plezy.playback.report.ReportKind
 import com.edde746.plezy.playback.source.FakeDownloads
+import com.edde746.plezy.playback.source.PlaybackServers
+import com.edde746.plezy.playback.source.PlaybackSourceResolver
+import com.edde746.plezy.playback.source.cachedMetadata
 import com.edde746.plezy.playback.tracks.TrackType
 import com.edde746.plezy.plex.PlexClientEnvironment
 import com.edde746.plezy.plex.TEST_SERVER_ID
@@ -49,6 +53,7 @@ import com.edde746.plezy.strings.T
 import dev.edde746.mpv.engine.EngineError
 import dev.edde746.mpv.engine.Chapter
 import dev.edde746.mpv.engine.EngineErrorKind
+import dev.edde746.mpv.engine.HardwareDecoder
 import dev.edde746.mpv.engine.SkipKind
 import dev.edde746.mpv.engine.TrackKind
 import io.ktor.client.engine.mock.respond
@@ -2310,6 +2315,63 @@ class PlaybackSessionTest {
             },
             environment = PlexClientEnvironment(specialsOrdering = { SpecialsOrdering.AIR_DATE }),
         )
+    }
+
+    @Test
+    fun `the last of two quick audio picks on a Plex transcode plays`() = runTest {
+        val stored = CompletableDeferred<Unit>()
+        val streams = (301..303).joinToString(",") { """{"streamType":2,"id":$it,"index":${it - 300},"codec":"aac","title":"Track $it","selected":${it == 301}}""" }
+        val plex = testPlexClient({ request ->
+            when {
+                request.url.encodedPath == "/library/metadata/m1" -> jsonResponse(
+                    """{"MediaContainer":{"Metadata":[{"ratingKey":"m1","type":"movie","title":"Movie","Media":[{"id":1,"bitrate":20000,""" +
+                        """"videoResolution":"1080","Part":[{"id":9,"key":"/library/parts/9/file.mkv","Stream":[$streams]}]}]}]}}""",
+                )
+                request.url.encodedPath == "/video/:/transcode/universal/decision" -> jsonResponse(
+                    """{"MediaContainer":{"generalDecisionCode":1001,"transcodeDecisionCode":1001,""" +
+                        """"Metadata":[{"Media":[{"container":"mp4","protocol":"hls","selected":true}]}]}}""",
+                )
+                else -> {
+                    if (request.url.parameters["audioStreamID"] == "303") stored.await()
+                    jsonResponse("{}")
+                }
+            }
+        })
+        val servers = object : PlaybackServers {
+            override fun client(serverId: ServerId) = plex
+            override fun isServerVisible(serverId: ServerId) = true
+            override val refusedServerIds = emptySet<ServerId>()
+            override fun isClientOnline(serverId: ServerId) = true
+        }
+        with(rig()) {
+            val session = PlaybackSession(
+                engine, HardwareDecoder.APPLE,
+                PlaybackEnvironment(
+                    servers = servers, serverStatus = serverStatus,
+                    resolver = PlaybackSourceResolver(servers, downloads, cachedMetadata(InMemoryApiCacheStore())),
+                    queue = env.queue, playbackState = playbackState, settings = settings, notifier = env.notifier, offlineQueue = null,
+                    history = env.history, trackers = null, trackerMarks = null, videoSessions = videoSessions, reportScope = env.reportScope,
+                    sidecars = env.sidecars, scrubPreviews = false,
+                ),
+                backgroundScope,
+            )
+            val item = movie().copy(serverId = TEST_SERVER_ID)
+            session.start(PlayRequest.Item(ServerId(TEST_SERVER_ID), "m1", item = item, qualityPreset = TranscodeQualityPreset.P720_2MBPS))
+            idle()
+            open(600.0)
+            fun picked() = session.info.value.sourceAudio.singleOrNull { it.selected }?.id
+
+            session.selectSourceTrack(TrackKind.AUDIO, 302)
+            session.selectSourceTrack(TrackKind.AUDIO, 303)
+            idle()
+            open(600.0)
+            assertEquals(302, picked())
+            stored.complete(Unit)
+            idle()
+            open(600.0)
+            assertEquals(303, picked())
+            assertEquals(3, engine.loads.size)
+        }
     }
 
     @Test
