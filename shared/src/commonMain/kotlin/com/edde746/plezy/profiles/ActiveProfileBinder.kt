@@ -113,6 +113,9 @@ class ActiveProfileBinder(
     private var networkRetry = false
     private var bindGeneration = 0
     private var hasBoundOnce = false
+
+    // A profile was picked, or none has to be: no later bind waits for the picker, also when this one failed.
+    private var hasTriedBind = false
     private var initialBindMayPromptPin = true
     private val plexHomePreVerified = HashSet<String>()
     private val userInitiatedActivations = HashSet<String>()
@@ -146,8 +149,11 @@ class ActiveProfileBinder(
         work.launch {
             connectivityChanges.collectLatest {
                 delay(NETWORK_SETTLES)
-                if (!it.hasNetwork) return@collectLatest
-                if (switching) networkCameUp = true else if (failedUnregistered()) work.launch { retryForNetwork() }
+                if (switching) {
+                    networkCameUp = it.hasNetwork
+                } else if (it.hasNetwork && failedUnregistered()) {
+                    work.launch { retryForNetwork() }
+                }
             }
         }
     }
@@ -285,7 +291,7 @@ class ActiveProfileBinder(
             }
             attemptedProfileId = profile.id
             val userInitiated = userInitiatedActivations.remove(profile.id)
-            if (!userInitiated && !hasBoundOnce && deferInitialBind(profile)) {
+            if (!userInitiated && !hasTriedBind && deferInitialBind(profile)) {
                 Log.i(TAG) { "Deferring the first bind of ${profile.displayName} until a profile is picked" }
                 clearBoundServers()
                 awaitsPick = true
@@ -293,6 +299,7 @@ class ActiveProfileBinder(
                 success = true
                 return true
             }
+            hasTriedBind = true
             Log.i(TAG) { "Binding ${profile.displayName} (${profile.id})" }
             val alreadyOnline = manager.registeredServerIds.filterTo(HashSet(), manager::isServerOnline)
             val joinRows = bindings.listForProfile(profile.id)

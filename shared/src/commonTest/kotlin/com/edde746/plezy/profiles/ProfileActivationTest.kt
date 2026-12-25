@@ -7,6 +7,7 @@ import com.edde746.plezy.plex.tv.jsonResponse
 import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.ConnectivityLink
 import com.edde746.plezy.servers.MediaBrowserServerClient
+import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -386,6 +387,25 @@ class ProfileActivationTest {
         assertTrue(h.settled().succeeded)
         assertEquals(listOf(ServerId("srv-1")), h.manager.onlineServerIds)
         assertFalse(h.manager.isRegisteredForOtherProfile(ServerId("srv-1"), "local-b"))
+    }
+
+    @Test
+    fun aProfilePickedOnOpenWhileOfflineBindsOnceTheNetworkIsBack() = profileTest { h ->
+        var online = false
+        h.plexUserWithoutToken { online }
+        h.data.profiles.upsert(local("local-a"))
+        h.identity.setActiveProfileId("local-a")
+        h.data.deviceSettings.set(AppSettings.requireProfileSelectionOnOpen, true)
+        h.startAndSettle()
+        assertTrue(h.services.bindState.value.awaitsPick)
+        assertEquals(ProfileSwitchResult.SWITCHED, h.services.switchProfile(h.profile("local-b"), h.pinPrompt))
+
+        online = true
+        h.connectivity.emit(Connectivity.of(ConnectivityLink.WIFI))
+        advanceTimeBy(5.seconds)
+
+        assertFalse(h.settled().awaitsPick)
+        assertEquals(listOf(ServerId("srv-1")), h.manager.onlineServerIds)
     }
 
     @Test
