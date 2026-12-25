@@ -66,6 +66,15 @@ internal class DownloadNotifications(private val context: Context) {
         }
     }
 
+    /**
+     * The worker's run ended: the running task's notification goes. WorkManager takes it away only with a foreground
+     * service, which the worker doesn't always get. Main thread, so nothing posted before comes after.
+     */
+    fun workerEnded() {
+        running = null
+        notifications.cancel(ID)
+    }
+
     private fun post(id: Int, notification: Notification, tag: String? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
