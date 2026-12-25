@@ -22,7 +22,6 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -261,7 +260,7 @@ class DownloadManagerServiceRecoveryTest {
 
         for (track in listOf("item-1", "item-2")) assertEquals(bare, harness.library.getDownloadedMedia("srv:$track")!!.thumb_path)
         // The tokenless URL the app now has for the image finds the same file.
-        val found = assertNotNull(harness.storage.getArtworkPathSync(server, artworkStorageKey(bare)))
+        val found = harness.storage.getArtworkPathFromThumb(server, artworkStorageKey(bare))
         assertEquals("album art", SystemFileSystem.source(Path(found)).buffered().use { it.readString() })
         assertFalse(exists(legacy))
     }

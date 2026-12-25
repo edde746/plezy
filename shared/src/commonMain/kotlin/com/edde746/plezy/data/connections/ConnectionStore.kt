@@ -17,6 +17,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 /**
@@ -35,9 +36,14 @@ data class StoredConnection(
 
 /**
  * What a stored connection says without its tokens: its [id], [kind] and the names of its servers by server id (a Plex
- * server's client identifier, a Jellyfin/Emby server's machine id).
+ * server's client identifier, a Jellyfin/Emby server's machine id), and a Jellyfin/Emby server's [addresses].
  */
-data class ConnectionSummary(val id: String, val kind: BackendKind, val serverNames: Map<String, String>)
+data class ConnectionSummary(
+    val id: String,
+    val kind: BackendKind,
+    val serverNames: Map<String, String>,
+    val addresses: List<String> = emptyList(),
+)
 
 /**
  * The connections (`connections`). Their tokens are taken out of the configuration into [secrets] as they're stored
@@ -126,6 +132,7 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
 
     private fun Connections.toSummary(): ConnectionSummary? {
         val (kind, stored) = decode() ?: return null
+        val addresses = (stored["baseUrls"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         val serverNames = when (kind) {
             BackendKind.PLEX -> (stored["servers"] as? JsonArray).orEmpty().mapNotNull { server ->
                 val obj = server as? JsonObject ?: return@mapNotNull null
@@ -138,7 +145,7 @@ class ConnectionStore(localData: LocalData, private val secrets: SecretStore) {
                 if (machineId == null || name == null) emptyMap() else mapOf(machineId to name)
             }
         }
-        return ConnectionSummary(id, kind, serverNames)
+        return ConnectionSummary(id, kind, serverNames, listOfNotNull(stored.stringOrNull("baseUrl")).union(addresses).toList())
     }
 
     /** This row's connection, its tokens put back, or null (logged) when its kind, JSON or backend model won't read. */

@@ -22,8 +22,9 @@ import kotlin.coroutines.CoroutineContext
 
 /**
  * Saves a download's artwork for offline use: `<artwork dir>/<md5("serverId:key")>.jpg`, the key being the artwork's
- * storage key ([artworkStorageKey]: Jellyfin's `api_key` dropped, the earlier releases' file names kept). A file that
- * is empty or starts like an HTML or JSON error body is not artwork: it is deleted and the image counts as failed. Two
+ * storage key ([artworkStorageKey]: Jellyfin's `api_key` dropped, the earlier releases' file names kept). An image
+ * saved under another of its server's addresses counts as saved ([DownloadStorageService.artworkFiles]). A file that is
+ * empty or starts like an HTML or JSON error body is not artwork: it is deleted and the image counts as failed. Two
  * requests for one file share one transfer.
  */
 class DownloadArtworkService(
@@ -39,10 +40,10 @@ class DownloadArtworkService(
     fun localPath(serverId: ServerId, pathOrUrl: String): String =
         storage.getArtworkPathFromThumb(serverId, artworkStorageKey(pathOrUrl))
 
-    /** [localPath] from the artwork directory resolved last; null before it is resolved or while the file isn't on disk. */
+    /** The file [pathOrUrl] is saved as; null before the artwork directory is resolved or while no file of it is on disk. */
     fun localPathSync(serverId: ServerId, pathOrUrl: String?): String? {
-        if (pathOrUrl.isNullOrEmpty()) return null
-        return storage.getArtworkPathSync(serverId, artworkStorageKey(pathOrUrl))?.takeIf { fileSystem.exists(Path(it)) }
+        if (pathOrUrl.isNullOrEmpty() || storage.artworkDirectoryPath == null) return null
+        return storage.artworkFiles(serverId, pathOrUrl).firstOrNull { fileSystem.exists(Path(it)) }
     }
 
     /** Saves every artwork [backend] names for [metadata]; true when every image is saved. */
@@ -71,7 +72,7 @@ class DownloadArtworkService(
         val inFlight = lock.withLock { downloadsByPath[filePath].also { if (it == null) downloadsByPath[filePath] = operation } }
         if (inFlight != null) return inFlight.await()
         try {
-            val settled = downloadToPath(spec, filePath)
+            val settled = downloadToPath(serverId, spec, filePath)
             operation.complete(settled)
             return settled
         } catch (e: Throwable) {
@@ -82,9 +83,9 @@ class DownloadArtworkService(
         }
     }
 
-    private suspend fun downloadToPath(spec: DownloadArtworkSpec, filePath: String): Boolean = try {
+    private suspend fun downloadToPath(serverId: ServerId, spec: DownloadArtworkSpec, filePath: String): Boolean = try {
         val file = Path(filePath)
-        if (withContext(io) { isUsableArtworkFile(filePath) }) {
+        if (withContext(io) { storage.artworkFiles(serverId, spec.localKey).any(::isUsableArtworkFile) }) {
             true
         } else {
             withContext(io) {
