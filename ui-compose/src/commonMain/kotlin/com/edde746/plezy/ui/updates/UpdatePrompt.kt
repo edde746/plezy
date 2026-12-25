@@ -22,6 +22,7 @@ import com.edde746.plezy.log.Log
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.app.LocalPlezyPlatform
 import com.edde746.plezy.ui.components.ButtonStyle
+import com.edde746.plezy.ui.components.LinkDialog
 import com.edde746.plezy.ui.components.ModalOverlay
 import com.edde746.plezy.ui.components.OverlayActions
 import com.edde746.plezy.ui.components.PlezyButton
@@ -199,21 +200,29 @@ internal sealed interface InstallStep {
  * - An installer update: the same with View Release opening its notes, and Install Update, which downloads the
  *   installer (a bar shows how much; Cancel stops it), starts it and ends the app; a failure says so.
  *
+ * Where nothing on the device opens the page (a TV without a browser) View Release shows it as a code ([LinkDialog]),
+ * and closing that goes back to the offer.
+ *
  * Focus starts on the main action (View Release, Install Update). Harness names: `update.<later|skip|view|install|
- * cancel|close>`.
+ * cancel|close|link>`.
  */
 @Composable
 internal fun UpdateDialog(updates: PlatformUpdates) {
-    when (val offer = updates.offer) {
-        null -> Unit
-        is UpdateOffer.Release -> ReleaseDialog(offer, updates)
-        is UpdateOffer.Installer -> InstallerDialog(offer, updates)
+    val offer = updates.offer ?: return
+    val platform = LocalPlezyPlatform.current
+    var unopened by remember { mutableStateOf<String?>(null) }
+    val open = { url: String -> platform.openUrl(url).also { if (!it) unopened = url } }
+    val link = unopened
+    when {
+        link != null -> LinkDialog(link, T.explore.detail.linkUnavailable, "update.link", onCopied = { unopened = null }, onDismiss = { unopened = null })
+        offer is UpdateOffer.Release -> ReleaseDialog(offer, updates, open)
+        offer is UpdateOffer.Installer -> InstallerDialog(offer, updates, open)
     }
 }
 
+/** [open] opens a page and says whether anything on the device could. */
 @Composable
-private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates) {
-    val platform = LocalPlezyPlatform.current
+private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates, open: (String) -> Boolean) {
     val update = offer.update
     val primary = remember { FocusRequester() }
     ModalOverlay(title = T.update.available, onDismiss = updates::dismiss, initialFocus = primary) {
@@ -228,10 +237,7 @@ private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates) 
             PlezyButton(T.update.skipVersion, { updates.skip(offer) }, Modifier.layoutProbe("update.skip"), style = ButtonStyle.TEXT)
             PlezyButton(
                 T.update.viewRelease,
-                {
-                    platform.openUrl(update.releaseUrl)
-                    updates.dismiss()
-                },
+                { if (open(update.releaseUrl)) updates.dismiss() },
                 Modifier.focusRequester(primary).layoutProbe("update.view"),
                 style = ButtonStyle.PRIMARY,
             )
@@ -240,15 +246,14 @@ private fun ReleaseDialog(offer: UpdateOffer.Release, updates: PlatformUpdates) 
 }
 
 @Composable
-private fun InstallerDialog(offer: UpdateOffer.Installer, updates: PlatformUpdates) {
-    val platform = LocalPlezyPlatform.current
+private fun InstallerDialog(offer: UpdateOffer.Installer, updates: PlatformUpdates, open: (String) -> Boolean) {
     val primary = remember { FocusRequester() }
     ModalOverlay(title = T.update.available, onDismiss = updates::dismiss, initialFocus = primary) {
         Versions(offer.update.version, offer.currentVersion)
         when (val step = offer.step) {
             InstallStep.Offered -> OverlayActions(primary = primary) {
                 offer.update.notesUrl?.let { notes ->
-                    PlezyButton(T.update.viewRelease, { platform.openUrl(notes) }, Modifier.layoutProbe("update.view"), style = ButtonStyle.TEXT)
+                    PlezyButton(T.update.viewRelease, { open(notes) }, Modifier.layoutProbe("update.view"), style = ButtonStyle.TEXT)
                 }
                 PlezyButton(T.common.later, updates::dismiss, Modifier.layoutProbe("update.later"), style = ButtonStyle.TEXT)
                 PlezyButton(T.update.skipVersion, { updates.skip(offer) }, Modifier.layoutProbe("update.skip"), style = ButtonStyle.TEXT)

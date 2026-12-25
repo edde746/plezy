@@ -79,6 +79,18 @@ class UpdateDialogTest {
         assertEquals(listOf(release.releaseUrl), platform.opened.toList())
     }
 
+    /** On a TV without a browser the release's page is a code to scan, and closing that brings the offer back. */
+    @Test
+    fun aReleasePageNothingOpensShowsAsACode() = dialog { _ ->
+        platform.opens = false
+        runOnIdle { updates.show(release) }
+        onNodeWithText("View Release").performClick()
+
+        onNodeWithText(release.releaseUrl).assertExists()
+        onNodeWithText("Close").performClick()
+        onNodeWithText("Version 2.26.0 is available").assertExists()
+    }
+
     @Test
     fun laterClosesTheDialogAndSkipStoresTheVersion() = dialog { graph ->
         runOnIdle { updates.show(release) }
@@ -222,9 +234,12 @@ class UpdateDialogTest {
         /** Written on the UI thread, read on the test's. */
         val opened = CopyOnWriteArrayList<String>()
 
+        /** Whether the device has an app that opens a link. */
+        @Volatile var opens = true
+
         override fun openUrl(url: String): Boolean {
             opened += url
-            return true
+            return opens
         }
     }
 }
