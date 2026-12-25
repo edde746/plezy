@@ -200,6 +200,40 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("view all loaded", settled: true)
     }
 
+    /// A Recently Added's View all goes on page by page as its end comes into view: with pages of 20 (the test's proxy asks
+    /// the server for that many), scrolling to its end reads page after page, the first two not the last.
+    func testViewAllLoadsPageAfterPage() throws {
+        let spec = Self.testServer
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "home"])
+        require("home.screen", timeout: 60, "Home")
+        require("home.rail", timeout: 30, "the shelves")
+        // Lets the shelves settle (focus on Apple TV) before moving through them.
+        sleep(3)
+        proxy.rewriteQuery(path: "/Items", "Limit=200", to: "Limit=20")
+        let pages = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
+        let before = pages()
+        openViewAll()
+        XCTAssertTrue(anyCard.firstMatch.exists(within: 30), "View all's items")
+        shot("view all first page", settled: true)
+        for _ in 0..<30 where pages() - before < 5 {
+            #if os(tvOS)
+            XCUIRemote.shared.press(.down)
+            #elseif os(macOS)
+            element("hubDetail").scroll(byDeltaX: 0, deltaY: -600)
+            #else
+            app.windows.firstMatch.swipeUp()
+            #endif
+            // Paces the presses and lets a page asked for land.
+            usleep(600_000)
+        }
+        shot("view all further down")
+        XCTAssertGreaterThanOrEqual(pages() - before, 5, "View all stopped after \(pages() - before) pages of 20")
+    }
+
     /// A library shows its spinner alone until its items are in (the test's proxy holds them), then its grid.
     func testLibraryShowsASpinnerUntilItsItems() throws {
         let spec = Self.testServer

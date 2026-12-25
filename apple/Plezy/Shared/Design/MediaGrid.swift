@@ -39,7 +39,7 @@ struct MediaGrid: View {
 
 /// A library's items as a list: each row the artwork, then the title, the caption and the summary (as many lines as
 /// the library density gives it, none for a spoiler); `onOpen`, `menu` and `onMenu`, where given, each row's. With
-/// `focus`, a row has the screen's focus as its card's id.
+/// `focus`, a row has the screen's focus as its card's id. `onEnd` runs as the last row comes into view.
 struct MediaList: View {
     let items: [MediaCardUi]
     let shape: CardShape_
@@ -48,6 +48,7 @@ struct MediaList: View {
     var menu: ((MediaCardUi) -> [ItemMenuEntry])?
     var onMenu: ((MediaCardUi) -> Void)?
     var focus: FocusState<String?>.Binding?
+    var onEnd: (() -> Void)?
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -57,6 +58,7 @@ struct MediaList: View {
                     menu: menu?(card) ?? [], onMenu: onMenu.map { open in { open(card) } }
                 )
                 .cardFocus(focus.map { CardFocus(binding: $0, key: card.id) })
+                .onAppear { if card.id == items.last?.id { onEnd?() } }
             }
         }
         .shelfFocusSection()

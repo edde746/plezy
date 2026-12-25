@@ -4,7 +4,8 @@ import Network
 /// A test server behind a proxy of the test's own on the loopback, for what the real server won't do on cue: hold a
 /// request until the test lets it through (`hold`, `release`) or for a time of the proxy's own (`delay`), answer a
 /// request 404 (`respondNotFound`) or 204 without passing it on (`respondNoContent`: a deletion that deletes nothing),
-/// send a request to another path (`redirect`) or change what its JSON answers say (`rewriteJSON`). The app under test
+/// send a request to another path (`redirect`), change what it asks (`rewriteQuery`) or what its JSON answers say
+/// (`rewriteJSON`). The app under test
 /// signs in through `url` (`--dev-server <kind>=<user>:<password>@<url>`, `server(for:)`): the simulator's apps and the
 /// Mac's share the test runner's loopback, and so does the system's background download daemon.
 ///
@@ -36,6 +37,7 @@ final class ServerProxy: @unchecked Sendable {
     private var held: [(path: String, resume: () -> Void)] = []
     private var requests: [String] = []
     private var redirects: [(fragment: String, replacement: String)] = []
+    private var queryRewrites: [(path: String, parameter: String, replacement: String)] = []
     private var rewrites: [(pattern: NSRegularExpression, template: String)] = []
 
     /// Starts a proxy in front of `upstream` (`http://<host>:<port>`); nil when the loopback refuses a listener.
@@ -130,6 +132,12 @@ final class ServerProxy: @unchecked Sendable {
         queue.sync { redirects.append((fragment, replacement)) }
     }
 
+    /// Asks the server with `replacement` in place of `parameter` (`Limit=200`) in every request whose path is `path`,
+    /// from now until `clearRules`.
+    func rewriteQuery(path: String, _ parameter: String, to replacement: String) {
+        queue.sync { queryRewrites.append((path, parameter, replacement)) }
+    }
+
     /// Replaces each match of `pattern` in every JSON answer's body with `template` (`NSRegularExpression`'s: `$1` its
     /// first group), from now until `clearRules`. Requests go as HTTP/1.0 without compression meanwhile, so each answer
     /// comes plain and whole, ended by the server closing its connection.
@@ -162,6 +170,7 @@ final class ServerProxy: @unchecked Sendable {
         queue.sync {
             rules.removeAll()
             redirects.removeAll()
+            queryRewrites.removeAll()
             rewrites.removeAll()
             resumeHeld()
         }
@@ -241,6 +250,9 @@ final class ServerProxy: @unchecked Sendable {
         var target = String(start[1])
         if let redirect = redirects.first(where: { path.contains($0.fragment) }), let range = target.range(of: redirect.fragment) {
             target.replaceSubrange(range, with: redirect.replacement)
+        }
+        for rewrite in queryRewrites where rewrite.path == path {
+            target = target.replacingOccurrences(of: rewrite.parameter, with: rewrite.replacement)
         }
         let rewriting = !rewrites.isEmpty
         let dropped = ["connection", "keep-alive", "proxy-connection"] + (rewriting ? ["accept-encoding"] : [])
