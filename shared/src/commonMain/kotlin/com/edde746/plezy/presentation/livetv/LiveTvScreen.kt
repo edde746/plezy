@@ -112,8 +112,9 @@ class LiveTvScreen(
         screen.setUse24HourClock(value)
     }
 
+    /** Plays [channel] picked in the guide: up and down go through the channels it shows, favourites alone with the filter on. */
     override fun tune(channel: LiveTvChannel) {
-        when (val launch = liveTvLaunch(servers.entries, servers::client, channel, screen.state.value.channels)) {
+        when (val launch = liveTvLaunch(servers.entries, servers::client, channel, screen.displayedChannels())) {
             is LiveTvLaunchResult.Ready -> play(launch.launch)
             is LiveTvLaunchResult.Failed -> screen.showMessage(LiveTvMessage(launch.message, isError = true))
         }

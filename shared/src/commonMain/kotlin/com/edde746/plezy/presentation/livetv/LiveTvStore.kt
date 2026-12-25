@@ -680,7 +680,8 @@ class LiveTvStore(
 
     private fun isFavorite(channel: LiveTvChannel): Boolean = favoriteChannelKey(sourceFor(channel), channel.key) in favoriteKeys
 
-    private fun displayedChannels(): List<LiveTvChannel> =
+    /** The channels the guide shows: all, or the favourites with the filter on. */
+    fun displayedChannels(): List<LiveTvChannel> =
         filterLiveTvChannelsForFavorites(channels, favoritesOnly, favoritesLoaded, favorites, ::sourceFor)
 
     /** The guide shows [channel]'s row: the filter goes off when it isn't a favourite; the Guide tab is selected. */
