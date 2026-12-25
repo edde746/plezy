@@ -114,7 +114,7 @@ final class PictureInPicture: NSObject {
         appObservers.forEach(NotificationCenter.default.removeObserver)
         appObservers = []
         if active {
-            if let content { controller?.dismiss(content) }
+            if let content, !closing { controller?.dismiss(content) }
             ended()
         }
         controller?.delegate = nil
