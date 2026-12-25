@@ -340,6 +340,13 @@ class MalCatalogSourceTest {
     }
 
     @Test
+    fun aLongSearchIsCutToWhatMyAnimeListTakes() = runTest {
+        val h = harness()
+        h.source.search("x".repeat(70))
+        assertEquals("x".repeat(64), h.requests.single().url.parameters["q"])
+    }
+
+    @Test
     fun addPutsPlanToWatchOptimistically() = runTest {
         val h = harness()
         h.source.ensureWatchlistLoaded()

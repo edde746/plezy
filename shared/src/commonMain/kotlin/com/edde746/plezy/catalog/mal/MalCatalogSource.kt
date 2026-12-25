@@ -96,11 +96,11 @@ internal class MalCatalogSource(
         )
     }
 
-    /** MAL rejects queries under 3 characters (`invalid q`): empty instead of a 400 while the user is still typing. */
+    /** MAL rejects queries under 3 characters and over 64 (`invalid q`): empty while the user is still typing, else cut. */
     override suspend fun search(query: String, limit: Int): List<CatalogItem> {
         val trimmed = query.trim()
         if (trimmed.length < 3) return emptyList()
-        return toCatalogItems(animePage("/anime", listOf("q" to trimmed), 1, limit).items)
+        return toCatalogItems(animePage("/anime", listOf("q" to trimmed.take(64)), 1, limit).items)
     }
 
     /** The detail body and the characters, concurrently, each failing alone. */
