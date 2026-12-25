@@ -13,6 +13,7 @@ import com.edde746.plezy.importer.EarlierReleaseFixtures.T
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibrarySort
 import com.edde746.plezy.model.LibrarySortDirection
+import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.ProfileConnection
 import com.edde746.plezy.profiles.ProfileConnectionRegistry
@@ -21,6 +22,8 @@ import com.edde746.plezy.profiles.computePinHash
 import com.edde746.plezy.profiles.get
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.secrets.MemorySecretStore
+import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.seerr.SeerrSessionStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ServerSettings
@@ -32,6 +35,7 @@ import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import com.edde746.plezy.trackers.TrackerTokenStore
 import kotlin.test.assertNotNull
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -355,6 +359,7 @@ class EarlierReleaseImportTest {
         assertNull(data.storedSetting("view_mode"))
         assertEquals(emptyList(), data.db.read { downloadedMediaQueries.selectAllMedia().executeAsList() })
         assertEquals(emptyList(), data.trackerAccounts.accounts("local-aaa"))
+        assertEquals(emptyMap(), secrets.entries, "a credential without its row could reach another sign-in")
 
         connections.remove("emby-machine/user-9")
         assertEquals(EarlierReleaseOutcome.IMPORTED, import.run(desktopInstall("v25", "desktop-upgrade")))
@@ -423,6 +428,72 @@ class EarlierReleaseImportTest {
             )
         }
         assertEquals(emptyList(), data.deviceSettings.value(EarlierReleaseImport.MARKER)?.refused)
+    }
+
+    @Test
+    fun aLegacyAccountsRefusedTokenReachesTheAccountTheImportMadeOnlineOrOffline() = runTest {
+        // The damaged store holds a legacy token and no client identifier: the import makes one up.
+        val plexTv: PlexUserLookup = { _, _ -> Json.parseToJsonElement("""{"uuid":"uuid-1","username":"edde"}""").jsonObject }
+        for ((atImport, atRetry) in listOf(null to null, null to plexTv, plexTv to null)) {
+            val install = desktopInstall("v25", "desktop-damaged")
+            val refusing = FailingSecretStore().apply { failWrites = true }
+            val data = data()
+            EarlierReleaseImport(data, refusing).run(install, atImport)
+            val connections = ConnectionStore(data, refusing)
+            val account = connections.list().single { it.id !in setOf("plex-acct-1", "jf-machine/user-1", "emby-machine/user-9", "jf-lost/user-2") }
+
+            // Named only once it has its token.
+            EarlierReleaseImport(data, refusing).nameImportedPlexAccount(connections, MutableStateFlow(NetworkState.ONLINE), plexTv)
+            refusing.failWrites = false
+            EarlierReleaseImport(data, refusing).run(install, atRetry)
+            EarlierReleaseImport(data, refusing).nameImportedPlexAccount(connections, MutableStateFlow(NetworkState.ONLINE), plexTv)
+
+            val restored = assertNotNull(connections.get(account.id))
+            assertEquals("legacy-plex-token", restored.text("accountToken"))
+            assertEquals("edde", restored.text("accountLabel"))
+            assertEquals(4 + 1, connections.list().size)
+        }
+    }
+
+    @Test
+    fun aRefusedSessionTheUserSettledOtherwiseStaysAway() = runTest {
+        val install = desktopInstall("v25", "desktop-upgrade")
+        val whole = data()
+        EarlierReleaseImport(whole, secrets).run(install)
+        val trackers = whole.trackerAccounts.connections()
+        val seerr = secrets.entries.keys.filter { it.startsWith("seerr_session.") }
+        assertTrue(trackers.isNotEmpty() && seerr.isNotEmpty())
+        val settle: List<suspend (LocalData, SecretStore) -> Unit> = listOf(
+            // Connected and disconnected again.
+            { data, store ->
+                for ((scope, service) in trackers) {
+                    data.trackerAccounts.connect(scope, service, "new", 5)
+                    data.trackerAccounts.disconnect(scope, service)
+                }
+                val sessions = SeerrSessionStore(store) { key -> data.db.write { retireRefused { it == key } } }
+                for (key in seerr) sessions.clearScope(key.removePrefix("seerr_session."))
+            },
+            // Its profile removed.
+            { data, store ->
+                data.trackerAccounts.forgetScopes(trackers.map { it.first }.toSet())
+                val sessions = SeerrSessionStore(store) { key -> data.db.write { retireRefused { it == key } } }
+                for (key in seerr) sessions.clearScope(key.removePrefix("seerr_session."))
+            },
+            // Logged out of everything.
+            { data, _ -> data.trackerAccounts.clear() },
+        )
+        for (change in settle) {
+            val refusing = FailingSecretStore().apply { failWrites = true }
+            val data = data()
+            EarlierReleaseImport(data, refusing).run(install)
+            change(data, refusing)
+            refusing.failWrites = false
+
+            EarlierReleaseImport(data, refusing).run(install)
+
+            assertEquals(emptySet(), data.trackerAccounts.connections())
+            assertEquals(emptyList(), refusing.memory.entries.keys.filter { it.startsWith("seerr_session.") || it.startsWith("tracker.") })
+        }
     }
 
     @Test
