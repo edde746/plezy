@@ -198,6 +198,8 @@ extension InputKey {
         case .space: self = .space
         case .delete: self = .backspace
         case .deleteForward: self = .forwardDelete
+        // A PC keyboard's Insert is the Mac's Help key (`kVK_Help`), whose character it types.
+        case "\u{F727}", "\u{F746}": self = .insert
         case .tab: self = .tab
         case .home: self = .home
         case .end: self = .end
