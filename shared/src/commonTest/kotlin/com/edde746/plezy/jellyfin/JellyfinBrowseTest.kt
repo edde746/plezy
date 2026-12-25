@@ -1060,6 +1060,7 @@ class JellyfinBrowseTest {
                 "Limit" to "10",
                 "Fields" to JellyfinCore.EPISODE_ROW_FIELDS,
                 "ExcludeLocationTypes" to "Virtual",
+                "CollapseBoxSetItems" to "false",
                 "EnableImageTypes" to "Primary,Backdrop,Logo",
                 "ImageTypeLimit" to "3",
             ),

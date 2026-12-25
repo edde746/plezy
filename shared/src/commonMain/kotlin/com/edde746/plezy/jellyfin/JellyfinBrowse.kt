@@ -700,6 +700,8 @@ internal class JellyfinBrowse(
                 "Fields" to core.episodeRowFields,
                 // Placeholder episodes have no file; recursive /Items returns them unless told not to.
                 "ExcludeLocationTypes" to "Virtual",
+                // A server set to group films into collections answers with the collection in place of its films.
+                "CollapseBoxSetItems" to "false",
             ) + JellyfinCore.IMAGE_PARAMS,
         ).throwIfError()
         return core.pagedItems(response.data, offset, pageSize, map = core::mapItems)
