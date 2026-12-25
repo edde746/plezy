@@ -109,7 +109,7 @@ class TraktCatalogSourceTest {
         assertEquals("Your innie has a life of its own.", show.tagline)
         assertEquals("Severance", show.originalTitle)
         assertEquals(Instant.parse("2022-02-18T00:00:00Z"), show.releaseDate)
-        assertEquals(listOf("en", "es", "fr"), show.languages)
+        assertEquals(listOf("en"), show.languages, "a translated text is no language of the show")
         assertEquals("https://walter-r2.trakt.tv/images/shows/logos/severance.webp", show.logoUrl)
         assertEquals(listOf("US"), show.countries)
         assertNull(show.addedAt)

@@ -220,12 +220,11 @@ class TraktCatalogSource internal constructor(api: TrackerApiClient) : CatalogWa
 
         private fun idsFor(ids: TraktIds) = CatalogItemIds(trakt = ids.trakt, slug = ids.slug, imdb = ids.imdb, tmdb = ids.tmdb, tvdb = ids.tvdb)
 
-        /** The original language first, then spoken languages and translations, lower-cased without repeats. */
+        /** The original language first, then the spoken ones, lower-cased without repeats. */
         private fun languagesFor(media: TraktCatalogMedia): List<String>? {
             val languages = LinkedHashSet<String>()
             media.language?.takeIf { it.isNotEmpty() }?.let { languages += it.lowercase() }
             media.languages.orEmpty().filter { it.isNotEmpty() }.mapTo(languages) { it.lowercase() }
-            media.availableTranslations.orEmpty().filter { it.isNotEmpty() }.mapTo(languages) { it.lowercase() }
             return languages.toList().ifEmpty { null }
         }
 
