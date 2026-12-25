@@ -1664,6 +1664,7 @@ class AppSession(
         playback = music,
         navigator = navigator,
         clients = servers.manager::client,
+        serverChanges = servers.manager.changes,
         serverOnline = servers.manager::isServerOnline,
         tv = platform.formFactor == FormFactor.TV,
         offline = availability.map { it.offline }.stateIn(scope, SharingStarted.Eagerly, availability.value.offline),

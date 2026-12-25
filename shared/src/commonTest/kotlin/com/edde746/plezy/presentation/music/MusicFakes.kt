@@ -191,10 +191,21 @@ class MusicHarness(
 ) {
     val navigator = PlezyNavigator(Route.Home)
     val messages = mutableListOf<MusicMessage>()
+
+    /** Whether the server has a client; [connect] gives it one. */
+    var connected = true
+    private val serverChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun connect() {
+        connected = true
+        serverChanges.tryEmit(Unit)
+    }
+
     val screens = MusicScreens(
         playback = playback,
         navigator = navigator,
-        clients = { if (it == ServerId(SERVER)) backend else null },
+        clients = { if (connected && it == ServerId(SERVER)) backend else null },
+        serverChanges = serverChanges,
         serverOnline = { online },
         tv = tv,
         offline = offline,

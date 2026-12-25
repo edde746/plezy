@@ -53,6 +53,7 @@ class MiniPlayerDragTest {
         playback,
         PlezyNavigator(Route.Home),
         clients = { null },
+        serverChanges = emptyFlow(),
         serverOnline = { true },
         tv = false,
         offline = MutableStateFlow(false),
