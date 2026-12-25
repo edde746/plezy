@@ -6,7 +6,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import com.edde746.plezy.strings.T
+import com.edde746.plezy.ui.TvFrame
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithText
@@ -18,7 +30,10 @@ import com.edde746.plezy.ui.theme.PlezyTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** A folder row in Browse by folders tells a screen reader whether it is open, and opens or closes on its actions. */
+/**
+ * A folder row in Browse by folders tells a screen reader whether it is open, and opens or closes on its actions; a
+ * remote reaches its Play and Shuffle.
+ */
 @OptIn(ExperimentalTestApi::class)
 class FolderRowSemanticsTest {
     @Test
@@ -39,6 +54,27 @@ class FolderRowSemanticsTest {
         row.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.Expand))
         row.performSemanticsAction(SemanticsActions.Collapse)
         runOnIdle { assertEquals(2, toggles) }
+    }
+
+    /** On TV Right from a folder that plays reaches its Play, then its Shuffle, and Select on them plays. */
+    @Test
+    fun onTvRightFromAPlayableFolderReachesPlayAndShuffle() = runComposeUiTest {
+        val played = mutableListOf<Boolean>()
+        setContent { TvFrame { FolderRow(folder(false), playable = true, Modifier, onClick = {}, onMenu = {}, onPlay = { played += it }) } }
+        waitForIdle()
+        onNode(hasText("Holiday 2026") and hasClickAction()).requestFocus().assertIsFocused()
+        key(Key.DirectionRight)
+        onNode(hasContentDescription(T.common.play) and hasClickAction()).assertIsFocused()
+        key(Key.DirectionCenter)
+        key(Key.DirectionRight)
+        onNode(hasContentDescription(T.common.shuffle) and hasClickAction()).assertIsFocused()
+        key(Key.DirectionCenter)
+        runOnIdle { assertEquals(listOf(false, true), played) }
+    }
+
+    private fun ComposeUiTest.key(key: Key) {
+        onRoot().performKeyInput { pressKey(key) }
+        waitForIdle()
     }
 
     @Test

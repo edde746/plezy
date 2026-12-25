@@ -1290,9 +1290,10 @@ private fun FolderTree(browse: LibraryBrowseStore, store: LibrariesScreenStore, 
 }
 
 /**
- * A row of the folder tree, indented by its depth. A folder that plays ([playable]) ends in Play and Shuffle, and its
- * long press, secondary click or Menu key opens a Play and Shuffle menu; dismissed, focus goes back to the row. An
- * item's long press or secondary click opens its menu ([onMenu]).
+ * A row of the folder tree, indented by its depth. A folder that plays ([playable]) ends in Play and Shuffle, beside the
+ * row rather than inside it so Right from the row reaches them, and its long press, secondary click or Menu key opens a
+ * Play and Shuffle menu; dismissed, focus goes back to the row. An item's long press or secondary click opens its menu
+ * ([onMenu]).
  */
 @Composable
 internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, onClick: () -> Unit, onMenu: () -> Unit, onPlay: (shuffle: Boolean) -> Unit) {
@@ -1301,56 +1302,61 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
     val self = remember { FocusRequester() }
     val openMenu = { if (folderMenu) menuOpen = true else if (!row.folder) onMenu() }
     Box {
-        PlezySurface(
-            onClick = onClick,
-            modifier = modifier.fillMaxWidth().focusRequester(self).menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}")
-                .semantics {
-                    if (row.folder || row.expandable) {
-                        if (row.expanded) collapse { onClick(); true } else expand { onClick(); true }
-                    }
-                },
-            color = Color.Transparent,
-            onLongClick = openMenu.takeIf { folderMenu || !row.folder },
-            grows = false,
-        ) {
-            Row(
-                Modifier.padding(start = 8.dp + (row.depth * 24).dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PlezySurface(
+                onClick = onClick,
+                modifier = modifier.weight(1f).focusRequester(self).menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}")
+                    .semantics {
+                        if (row.folder || row.expandable) {
+                            if (row.expanded) collapse { onClick(); true } else expand { onClick(); true }
+                        }
+                    },
+                color = Color.Transparent,
+                onLongClick = openMenu.takeIf { folderMenu || !row.folder },
+                grows = false,
             ) {
-                if (row.folder || row.expandable) {
-                    Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
-                        if (row.loading) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(if (row.expanded) PlezyIcons.ArrowDropDown else PlezyIcons.ChevronRight, contentDescription = null, tint = PlezyColors.MutedContent)
+                Row(
+                    Modifier.padding(start = 8.dp + (row.depth * 24).dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (row.folder || row.expandable) {
+                        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+                            if (row.loading) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(if (row.expanded) PlezyIcons.ArrowDropDown else PlezyIcons.ChevronRight, contentDescription = null, tint = PlezyColors.MutedContent)
+                            }
                         }
                     }
+                    if (row.folder) {
+                        Icon(PlezyIcons.Folder, contentDescription = null, Modifier.size(24.dp))
+                        Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    } else {
+                        val thumb = if (row.wide) Modifier.size(128.dp, 72.dp) else Modifier.size(48.dp, 72.dp)
+                        RemoteImage(
+                            row.thumb,
+                            contentDescription = null,
+                            modifier = thumb.clip(MaterialTheme.shapes.small),
+                            blank = PlezyColors.SurfaceHigh,
+                            blurred = row.blurred,
+                            error = { ArtworkPlaceholder(row.placeholder) },
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val muted = PlezyColors.MutedContent
+                            row.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1) }
+                            row.metadata?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1) }
+                        }
+                        if (row.watched) Icon(PlezyIcons.CheckCircle, contentDescription = null, Modifier.size(20.dp))
+                    }
                 }
-                if (row.folder) {
-                    Icon(PlezyIcons.Folder, contentDescription = null, Modifier.size(24.dp))
-                    Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (playable) {
-                        PlezyIconButton(PlezyIcons.PlayArrow, T.common.play, onClick = { onPlay(false) }, style = IconButtonStyle.PLAIN, size = 36.dp)
-                        PlezyIconButton(PlezyIcons.Shuffle, T.common.shuffle, onClick = { onPlay(true) }, style = IconButtonStyle.PLAIN, size = 36.dp)
-                    }
-                } else {
-                    val thumb = if (row.wide) Modifier.size(128.dp, 72.dp) else Modifier.size(48.dp, 72.dp)
-                    RemoteImage(
-                        row.thumb,
-                        contentDescription = null,
-                        modifier = thumb.clip(MaterialTheme.shapes.small),
-                        blank = PlezyColors.SurfaceHigh,
-                        blurred = row.blurred,
-                        error = { ArtworkPlaceholder(row.placeholder) },
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val muted = PlezyColors.MutedContent
-                        row.subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1) }
-                        row.metadata?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1) }
-                    }
-                    if (row.watched) Icon(PlezyIcons.CheckCircle, contentDescription = null, Modifier.size(20.dp))
+            }
+            if (folderMenu) {
+                // The row's end padding and the gap after its title, as when they sat inside it.
+                Row(Modifier.padding(start = 4.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PlezyIconButton(PlezyIcons.PlayArrow, T.common.play, onClick = { onPlay(false) }, style = IconButtonStyle.PLAIN, size = 36.dp)
+                    PlezyIconButton(PlezyIcons.Shuffle, T.common.shuffle, onClick = { onPlay(true) }, style = IconButtonStyle.PLAIN, size = 36.dp)
                 }
             }
         }

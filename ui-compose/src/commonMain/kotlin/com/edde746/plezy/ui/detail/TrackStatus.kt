@@ -56,6 +56,7 @@ internal fun TrackStatus(tracks: TrackStatusUi?, style: TextStyle, modifier: Mod
             .clearAndSetSemantics { contentDescription = tracks.semanticLabel },
     ) {
         val kept = remember(parts, constraints.maxWidth, style, density) { fitParts(parts, constraints, style, measurer, density) }
+        val last = kept.indexOfLast { it > 0 }
         Row(verticalAlignment = Alignment.CenterVertically) {
             var first = true
             parts.forEachIndexed { index, part ->
@@ -67,8 +68,17 @@ internal fun TrackStatus(tracks: TrackStatusUi?, style: TextStyle, modifier: Mod
                     Spacer(Modifier.width(ICON_GAP))
                 }
                 val text = if (kept[index] == 2) part.text + DETAIL_SEPARATOR + part.detail else part.text
-                // A part measured narrower than the platform's fonts draw it is cut short rather than drawn past the edge.
-                Text(text, Modifier.weight(1f, fill = false), style = style, color = color, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                // Each part takes the room it needs; the last, where the line is drawn wider than measured, is cut short
+                // rather than drawn past the edge.
+                Text(
+                    text,
+                    if (index == last) Modifier.weight(1f, fill = false) else Modifier,
+                    style = style,
+                    color = color,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
