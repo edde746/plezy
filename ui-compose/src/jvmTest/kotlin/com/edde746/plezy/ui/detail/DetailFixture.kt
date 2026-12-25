@@ -224,6 +224,7 @@ internal class DetailFixture(
             episodes: Int = 3,
             firstEpisode: Int = 1,
             watched: List<Int> = emptyList(),
+            related: List<MediaHub> = emptyList(),
             opened: ((List<MediaItem>) -> Route.MediaDetail)? = null,
         ): DetailFixture {
             val seasons = (1..maxOf(2, watched.size)).map { n ->
@@ -244,6 +245,7 @@ internal class DetailFixture(
                 tv = tv,
                 downloads = true,
                 shuffle = true,
+                related = related,
                 opened = opened?.invoke(seasons),
             )
         }

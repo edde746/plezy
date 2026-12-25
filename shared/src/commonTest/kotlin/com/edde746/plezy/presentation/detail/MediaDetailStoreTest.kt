@@ -948,6 +948,26 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `a show is ready with its episodes and extras while its related titles still load`() = runTest {
+        scriptShow()
+        val extras = CompletableDeferred<List<MediaItem>>()
+        backend.extrasOf = { extras.await() }
+        val related = CompletableDeferred<List<MediaHub>>()
+        backend.relatedOf = { related.await() }
+        val store = store("show", tv = true)
+        runCurrent()
+        assertFalse(store.state.value.ready)
+        extras.complete(emptyList())
+        runCurrent()
+        assertTrue(store.state.value.ready)
+        assertTrue(store.state.value.relatedPending)
+        related.complete(listOf(MediaHub("similar", "More Like This", "mixed", listOf(item("other", MediaKind.SHOW)))))
+        runCurrent()
+        assertFalse(store.state.value.relatedPending)
+        assertEquals(listOf("similar"), store.state.value.related.map { it.id })
+    }
+
+    @Test
     fun `a shows action row waits for its extras and for what Play plays but not for its episodes when the server names it`() = runTest {
         val held = CompletableDeferred<Unit>()
         scriptShow(hold = mapOf("s1" to held))

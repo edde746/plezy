@@ -35,10 +35,15 @@ data class MediaDetailUiState(
     /** Studio, directors and rating ("Studio" → "A24"). */
     val info: List<InfoRowUi>,
     /**
-     * Everything the TV layout waits for has landed (the item with its download button, its extras and related hubs, its
-     * episodes): it reveals its sections below the action row.
+     * Everything the TV layout waits for has landed (the item with its download button, its extras, its episodes, a
+     * movie's related hubs): it reveals its sections below the action row.
      */
     val ready: Boolean,
+    /**
+     * A [ready] show's related hubs are still to come: the page doesn't wait for them, whose request can take far longer
+     * than its episodes'. The TV layout holds back what lies under them until they have, so nothing shown moves.
+     */
+    val relatedPending: Boolean = false,
     /**
      * The action row's buttons are all known (the item with its download button, a movie's or show's extras for the
      * trailer, Play's target or a show's episodes); once true it stays so. Until then the hero is the card's it was
