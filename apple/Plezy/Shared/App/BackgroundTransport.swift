@@ -281,6 +281,7 @@ final class BackgroundTransport: NSObject, DownloadTransport, @unchecked Sendabl
             status: Int32(answer.status),
             contentRange: answer.contentRange,
             contentLength: answer.contentLength.map { KotlinLong(value: $0) },
+            contentType: answer.contentType,
             etag: answer.etag,
             lastModified: answer.lastModified
         )
@@ -465,8 +466,10 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
                 transfer.listener?.onResponse(id: transfer.record.id, validator: answer.validator)
             }
         }
-        // An error answer's body isn't the file's (a link that died: the system asked it for the rest by itself).
-        guard ((downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0) < 400 else { return }
+        // An error answer's body isn't the file's (a link that died: the system asked it for the rest by itself), nor a
+        // web page's.
+        if let response = downloadTask.response as? HTTPURLResponse,
+           response.statusCode >= 400 || TransferFiles.shared.isPage(contentType: response.value(forHTTPHeaderField: "Content-Type")) { return }
         transfer.received = totalBytesWritten
         // The volume, once per MiB the task receives: a body that would leave it below the floor stops here. The system
         // also writes while the app is suspended, when no sample runs: these samples are best effort.
@@ -647,6 +650,7 @@ private struct Answer: Codable, Equatable {
     let status: Int
     let contentRange: String?
     let contentLength: Int64?
+    let contentType: String?
     let etag: String?
     let lastModified: String?
 
@@ -654,6 +658,7 @@ private struct Answer: Codable, Equatable {
         status = response.statusCode
         contentRange = response.value(forHTTPHeaderField: "Content-Range")
         contentLength = response.value(forHTTPHeaderField: "Content-Length").flatMap { Int64($0) }
+        contentType = response.value(forHTTPHeaderField: "Content-Type")
         etag = response.value(forHTTPHeaderField: "ETag")
         lastModified = response.value(forHTTPHeaderField: "Last-Modified")
     }
@@ -680,13 +685,16 @@ private struct Answer: Codable, Equatable {
         }
     }
 
+    /// The body isn't the file's: an error's, or a web page's in place of it.
+    var isOther: Bool { status >= 400 || TransferFiles.shared.isPage(contentType: contentType) }
+
     /// The server took a request from `offset`: a 200, or a 206 continuing from there.
     func accepts(offset: Int64) -> Bool {
-        status == 200 || range?.first == offset
+        !isOther && (status == 200 || range?.first == offset)
     }
 
     /// What a later resume sends as `If-Range`.
-    var validator: String? { etag ?? lastModified }
+    var validator: String? { TransferFiles.shared.validator(etag: etag, lastModified: lastModified) }
 
     /// The answer a task's body file is described by. A task the system continued by itself after its connection
     /// dropped delivers the whole body the first answer announced, when the server continued it (its last answer then
