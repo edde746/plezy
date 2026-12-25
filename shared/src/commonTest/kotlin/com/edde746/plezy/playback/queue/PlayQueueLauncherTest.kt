@@ -228,7 +228,7 @@ class PlayQueueLauncherTest {
 
         assertIs<PlayQueueResult.Error>(result)
         assertSame(failure, result.cause)
-        assertEquals(T.messages.failedPlayback(action = T.common.play, error = localizedErrorReason(failure)), result.message)
+        assertEquals(T.messages.failedPlayback(error = localizedErrorReason(failure)), result.message)
         assertTrue(playback.isQueueActive)
         assertEquals("movie-1", playback.currentQueueItem?.id)
     }

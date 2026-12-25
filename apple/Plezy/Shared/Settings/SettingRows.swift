@@ -426,7 +426,6 @@ struct SettingTextSheet: View {
                     TextField(row.fieldLabel, text: $text, prompt: Text(row.hint))
                         .labelsHidden()
                         .autocorrectionDisabled()
-                        .keepsTypedQuotes()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
@@ -434,6 +433,7 @@ struct SettingTextSheet: View {
                         .focused($focus, equals: "settings.text.field")
                         .onSubmit(save.action)
                         .accessibilityIdentifier("settings.text.field")
+                        .keepsTypedQuotes()
                         .formFieldRow()
                 } header: {
                     Text(row.fieldLabel)

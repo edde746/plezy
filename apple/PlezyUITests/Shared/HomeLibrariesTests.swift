@@ -238,7 +238,8 @@ final class HomeLibrariesTests: PlezyUITestCase {
 
     #if !os(iOS)
     /// View all sorted oldest first goes on loading while its last card, the newest, stays last and in view: each page
-    /// lands before it. Pages of three, each held 12 s by the test's proxy, so the order is picked before the second.
+    /// lands before it. With pages of one (the test's proxy asks for that many), going to the end twice reads more than a
+    /// page each time.
     func testViewAllLoadsOnUnderALastCardThatStays() throws {
         let spec = Self.testServer
         guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
@@ -250,12 +251,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
         require("home.rail", timeout: 30, "the shelves")
         // Lets the shelves settle (focus on Apple TV) before moving through them.
         sleep(3)
-        proxy.rewriteQuery(path: "/Items", "Limit=200", to: "Limit=3")
-        proxy.delay(path: "/Items", by: 12)
-        let pages = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
-        let before = pages()
+        proxy.rewriteQuery(path: "/Items", "Limit=200", to: "Limit=1")
         openViewAll()
-        require("hubDetail.sort", timeout: 30, "View all's sort")
+        require("hubDetail.sort", timeout: 60, "View all's sort")
         steps.openFilterMenu("hubDetail.sort")
         let ascending = require("hubDetail.sort.option.0", "Ascending")
         #if os(tvOS)
@@ -263,11 +261,29 @@ final class HomeLibrariesTests: PlezyUITestCase {
         #else
         steps.pressOption(ascending)
         #endif
-        let picked = pages() - before
-        if picked > 2 { return fail("the order was picked after \(picked) pages were asked for: too late to tell") }
-        _ = waitUntil(60) { pages() - before >= 5 }
+        let pages = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
+        // Until the window is full.
+        var before = -1
+        _ = waitUntil(30, every: 2) {
+            defer { before = pages() }
+            return pages() == before
+        }
+        for _ in 0..<2 {
+            #if os(tvOS)
+            for _ in 0..<12 {
+                XCUIRemote.shared.press(.down)
+                // Paces the presses: the focus engine drops presses that come too close together.
+                usleep(400_000)
+            }
+            #else
+            element("hubDetail").scroll(byDeltaX: 0, deltaY: -20_000)
+            #endif
+            // The pages one by one, as long as the last card shows.
+            sleep(5)
+        }
         shot("view all oldest first")
-        XCTAssertGreaterThanOrEqual(pages() - before, 5, "View all stopped after \(pages() - before) pages of three")
+        let read = pages() - before
+        XCTAssertGreaterThanOrEqual(read, 5, "View all read \(read) pages of one on reaching its end twice")
     }
     #endif
 

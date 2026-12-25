@@ -510,6 +510,11 @@ final class OnboardingTests: PlezyUITestCase {
         launchDev(arguments: Self.devServer + ["--dev-open", "settings"])
         require("settings.screen", timeout: 60, "Settings")
         let typed = "it's--it "
+        func goBack() {
+            // Lets the page before come in, whose Back answers only then.
+            sleep(1)
+            app.buttons.matching(identifier: "chevron.backward").firstMatch.click()
+        }
         let nameTyped = { () -> String in
             self.openProfiles()
             self.activate("picker.add", "Add profile")
@@ -517,7 +522,7 @@ final class OnboardingTests: PlezyUITestCase {
             let name = self.element("addprofile.name").value as? String ?? "nothing"
             self.activate("addprofile.cancel", "Cancel")
             self.requireGone("addprofile.screen", "the new profile's page closes")
-            self.app.typeKey("[", modifierFlags: .command)
+            goBack()
             self.require("settings.screen", "Settings again")
             return name
         }
@@ -526,9 +531,9 @@ final class OnboardingTests: PlezyUITestCase {
         activate("addconnection.option.1", "Connect to Jellyfin")
         type(typed, into: "addserver.url", "the server's URL")
         XCTAssertEqual(element("addserver.url").value as? String, typed, "the address as typed")
-        app.typeKey("[", modifierFlags: .command)
+        goBack()
         requireGone("addserver.url", "Back leaves the server's page")
-        app.typeKey("[", modifierFlags: .command)
+        goBack()
         require("settings.screen", "Settings after Add connection")
         XCTAssertEqual(nameTyped(), before, "a name typed after the address")
     }

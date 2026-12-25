@@ -39,10 +39,10 @@ struct SeerrConnectScreen: View {
                             .textInputAutocapitalization(.never)
                             #endif
                             .autocorrectionDisabled()
-                            .keepsTypedQuotes()
                             .focused($field, equals: "url")
                             .onSubmit(store.probe)
                             .accessibilityIdentifier("seerrConnect.url")
+                            .keepsTypedQuotes()
                             .formFieldRow()
                     } footer: {
                         Text(step.helper)
@@ -135,10 +135,10 @@ struct SeerrConnectScreen: View {
                 .textInputAutocapitalization(.never)
                 #endif
                 .autocorrectionDisabled()
-                .keepsTypedQuotes()
                 .focused($field, equals: "identifier")
                 .onSubmit { field = "password" }
                 .accessibilityIdentifier("seerrConnect.identifier")
+                .keepsTypedQuotes()
                 .formFieldRow()
             if let error = form.identifierError { Text(error).foregroundStyle(Palette.error) }
             SecureField(form.passwordLabel, text: $password.sending { store.setPassword(text: $0) })

@@ -56,7 +56,6 @@ private struct MpvConfigContent: View {
                             TextEditor(text: text)
                                 .font(.footnote.monospaced())
                                 .autocorrectionDisabled()
-                                .keepsTypedQuotes()
                                 #if os(iOS)
                                 .textInputAutocapitalization(.never)
                                 #endif
@@ -72,6 +71,7 @@ private struct MpvConfigContent: View {
                                     }
                                 }
                                 .accessibilityIdentifier("settings.mpv.text")
+                                .keepsTypedQuotes()
                         }
                     }
                     #endif

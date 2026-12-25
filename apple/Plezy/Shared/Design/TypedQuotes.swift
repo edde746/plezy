@@ -8,8 +8,8 @@ import AppKit
 extension View {
     /// Straight quotes and double hyphens stay as typed in this text editor or field, whose text is read literally (code,
     /// a pattern, an address, a login), where the system would make them typographic. SwiftUI has no modifier for it, and
-    /// turning autocorrection off doesn't: the text view behind this one is found as its editing begins (`Marker`). Apple
-    /// TV's keyboard makes none.
+    /// turning autocorrection off doesn't: the text view behind this one is found as its editing begins (`Marker`). After
+    /// the input's accessibility identifier, which the marker behind it would take too. Apple TV's keyboard makes none.
     func keepsTypedQuotes() -> some View {
         #if os(tvOS)
         self

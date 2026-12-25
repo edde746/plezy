@@ -156,7 +156,6 @@ private struct UrlsField: View {
             .labelsHidden()
             .lineLimit(multiline ? 1...4 : 1...1)
             .autocorrectionDisabled()
-            .keepsTypedQuotes()
             #if !os(macOS)
             .keyboardType(.URL)
             .textInputAutocapitalization(.never)
@@ -164,6 +163,7 @@ private struct UrlsField: View {
             .submitLabel(.go)
             .onSubmit(onSubmit)
             .accessibilityIdentifier(id)
+            .keepsTypedQuotes()
             .formFieldRow()
     }
 }
@@ -262,7 +262,6 @@ struct AddMediaBrowserScreen: View {
                             .labelsHidden()
                             .textContentType(.username)
                             .autocorrectionDisabled()
-                            .keepsTypedQuotes()
                             #if !os(macOS)
                             .textInputAutocapitalization(.never)
                             #endif
@@ -272,6 +271,7 @@ struct AddMediaBrowserScreen: View {
                             .disabled(state.busy)
                             .accessibilityIdentifier("addserver.username")
                             .accessibilityHint(usernameError ?? "")
+                            .keepsTypedQuotes()
                             .formFieldRow()
                     }
                     if let usernameError {
