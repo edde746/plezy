@@ -1192,7 +1192,6 @@ class MusicPlaybackServiceTest {
         var shown = h.controls.last
         assertEquals(NowPlayingKind.MUSIC, shown.kind)
         assertTrue(shown.canSkipNext)
-        assertFalse(shown.canSkipPrevious)
         assertTrue(shown.canSeek)
         assertFalse(shown.live)
         assertEquals(1.0, shown.rate)
@@ -1204,29 +1203,21 @@ class MusicPlaybackServiceTest {
         h.pump()
         shown = h.controls.last
         assertFalse(shown.canSkipNext)
-        assertFalse(shown.canSkipPrevious)
     }
 
     @Test
-    fun musicOffersPreviousOnlyWithAnEntryBeforeOrUnderRepeatAll() = musicTest {
+    fun `music offers previous on the first track too which it restarts`() = musicTest {
         val h = MusicHarness(this)
+        assertFalse(h.state.canGoPrevious, "nothing to restart")
         h.playTracks(listOf(t1, t2))
         h.pump()
-        assertFalse(h.state.canGoPrevious, "the first track without repeat has none before")
-        assertFalse(h.controls.last.canSkipPrevious)
-
-        h.service.setRepeatMode(MusicRepeatMode.ALL)
-        h.pump()
-        assertTrue(h.state.canGoPrevious, "repeat-all wraps to the last track")
-        assertTrue(h.controls.last.canSkipPrevious)
-
-        h.service.setRepeatMode(MusicRepeatMode.OFF)
-        h.service.next()
-        h.pump()
-        assertEquals("t2", h.state.currentTrack?.id)
         assertTrue(h.state.canGoPrevious)
         assertTrue(h.controls.last.canSkipPrevious)
-        assertFalse(h.state.canGoNext, "the last track without repeat has none after")
+
+        h.controls.send(MediaCommand.Previous)
+        h.pump()
+        assertEquals(listOf(Duration.ZERO), h.player.seeks)
+        assertEquals("t1", h.state.currentTrack?.id)
     }
 
     @Test

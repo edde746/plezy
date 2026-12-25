@@ -41,8 +41,8 @@ enum class InstantMixOutcome { STARTED, EMPTY, SUPERSEDED }
  * @param duration the current track's, null while unknown.
  * @param sleepTimerDuration the timed sleep timer's armed length (to mark the chosen preset); null when off or in
  *   end-of-track mode.
- * @param canGoPrevious the queue has an entry before the current one, or the last under repeat-all (Previous is
- *   enabled only then).
+ * @param canGoPrevious a track is loaded: Previous restarts it, past its first seconds or as the first of the queue,
+ *   else plays the entry before.
  * @param canGoNext a manual next exists: an entry after the current one, or the first under repeat-all (Next is enabled
  *   only then).
  * @param volume 0–100, the music volume, independent of the video player's.

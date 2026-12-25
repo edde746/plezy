@@ -28,7 +28,7 @@ import kotlin.time.Duration
  * @param visible the bar shows: a track or a pending play, not a TV, not dismissed, and neither Now Playing nor the
  *   player on top nor a sheet open.
  * @param railItem the TV rail shows Now Playing (a TV, online, a track or a pending play).
- * @param canGoPrevious Previous is enabled: the queue has an entry before the current one ([MusicState.canGoPrevious]).
+ * @param canGoPrevious Previous is enabled ([MusicState.canGoPrevious]).
  * @param canGoNext Next is enabled: the queue has an entry after the current one ([MusicState.canGoNext]).
  */
 data class MiniPlayerUiState(

@@ -83,7 +83,7 @@ data class QueueUi(
  *
  * @param playingFrom "Playing from …", null hides the line ([playingFromTitle]).
  * @param pending a picked play loads its tracks ([MusicState.pending]).
- * @param canGoPrevious Previous is enabled: the queue has an entry before the current one ([MusicState.canGoPrevious]).
+ * @param canGoPrevious Previous is enabled ([MusicState.canGoPrevious]).
  * @param canGoNext Next is enabled: the queue has an entry after the current one ([MusicState.canGoNext]).
  */
 data class NowPlayingUiState(
