@@ -55,6 +55,9 @@ struct CardCollection: UIViewRepresentable {
     /// Each card's own menu (an Explore card's), shown by a long press on its artwork instead of the shared item menu;
     /// a controller's X still calls `onMenu`.
     var menu: ((MediaCardUi) -> [ItemMenuEntry])?
+    /// iPhone and iPad: what pulling the collection down loads again; its spinner goes at once, the page showing how the
+    /// load stands.
+    var onRefresh: (() -> Void)?
     /// Apple TV: asks for focus on an item's card: the one in the place of the item that had focus, or whose menu has it,
     /// now gone (deleted), or the grid's first, loaded late (`CardCollectionModel.backToTop`).
     var onFocus: ((String) -> Void)?
@@ -237,6 +240,12 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             // The library's header row, told when the items are scrolled under it, draws the scroll edge
             // (`drawnScrollEdge`), the system's own hidden.
             view.topEdgeEffect.isHidden = props.onScrolledUnderTop != nil
+        }
+        if props.onRefresh != nil, view.refreshControl == nil {
+            view.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] action in
+                (action.sender as? UIRefreshControl)?.endRefreshing()
+                self?.props?.onRefresh?()
+            })
         }
         #else
         // A tab out of sight takes no focus.
