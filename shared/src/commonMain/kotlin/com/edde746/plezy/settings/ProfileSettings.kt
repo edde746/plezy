@@ -51,17 +51,21 @@ object ProfileSettings {
     /** The Explore tab's source (`plex`, `trakt`, `mal`, `anilist`, `simkl`, `seerr`, `mdblist`); null for the first connected. */
     val catalogActiveSource = ProfileSetting<String?>("catalog_active_source", null, String.serializer().nullable)
 
-    /** Whether the profile's servers offered Live TV the last time they answered: the chrome's start until they answer again. */
-    val liveTvOffered = ProfileSetting<Boolean?>("live_tv_offered", null, Boolean.serializer().nullable)
+    /**
+     * Whether the profile's servers offered Live TV the last time they answered: the chrome's start until they answer
+     * again. Under a new key: records of the old one could hold another profile's answer.
+     */
+    val liveTvOffered = ProfileSetting<Boolean?>("live_tv_offered_v2", null, Boolean.serializer().nullable)
 
     /** The Live TV favourites' order on this device, by stable key: servers keep only their own favourites' order. */
     val liveTvFavoriteOrder = ProfileSetting<List<String>?>("live_tv_favorite_order", null, ListSerializer(String.serializer()).nullable)
 
     /**
      * Home's library chips as the profile's servers last answered, in their order: the chip row's and its loading
-     * shelves' start until they answer again.
+     * shelves' start until they answer again. Under a new key: records of the old one could hold
+     * another profile's chips.
      */
-    val homeLibraryRow = ProfileSetting<List<RememberedLibrary>?>("home_library_row", null, ListSerializer(RememberedLibrary.serializer()).nullable)
+    val homeLibraryRow = ProfileSetting<List<RememberedLibrary>?>("home_library_row_v2", null, ListSerializer(RememberedLibrary.serializer()).nullable)
 
     /** Watch-together rooms joined or created: `{code, relayScope, name?, lastUsed}`, at most 20. */
     val watchTogetherRecentRooms = ProfileSetting<JsonArray?>("watch_together_recent_rooms", null, JsonArray.serializer().nullable)

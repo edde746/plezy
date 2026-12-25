@@ -29,7 +29,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.draw.drawBehind
+import com.edde746.plezy.ui.components.sliderFocusHalo
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -355,17 +355,16 @@ internal fun PlezySlider(
     )
 }
 
-/**
- * [PlezySlider]'s thumb: Material's, and with [halo] a circle as tall as the thumb round it in its colour, faint, as the
- * player's sliders show focus. The halo draws in the thumb's place, so nothing moves or resizes.
- */
+/** [PlezySlider]'s thumb: Material's, and with [halo] the sliders' focus halo ([sliderFocusHalo]) as tall as the thumb. */
 @Composable
 private fun SliderThumb(interactions: MutableInteractionSource, colors: SliderColors, halo: Boolean) {
-    val color = colors.thumbColor
-    Box(Modifier.drawBehind { if (halo) drawCircle(color.copy(alpha = 0.24f), radius = size.height / 2) }) {
+    Box(Modifier.sliderFocusHalo(halo, colors.thumbColor, ThumbHeight)) {
         SliderDefaults.Thumb(interactions, colors = colors)
     }
 }
+
+/** Material's slider thumb's height. */
+private val ThumbHeight = 44.dp
 
 internal fun Hsv.color(): Color = Color(toArgb())
 

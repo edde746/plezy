@@ -68,9 +68,11 @@ class KnownLiveTv(
     private fun offer(profileId: String?, servers: MultiServerState, bind: ProfileBindState, remembered: Remembered?): LiveTvOffer {
         val own = bind.profileId == profileId
         if (own && answered(servers, bind)) return LiveTvOffer(servers.hasLiveTv, decided = true)
+        // A profile left with no server at all has no Live TV, whatever it had before.
+        if (own && !bind.unsettled && servers.serverIds.isEmpty()) return LiveTvOffer(hasLiveTv = false, decided = true)
         remembered?.takeIf { it.profileId == profileId }?.hasLiveTv?.let { return LiveTvOffer(it, decided = true) }
         val noServer = own && !bind.unsettled && !servers.hasConnectedServers
-        return LiveTvOffer(own && servers.hasLiveTv, decided = profileId == null || noServer)
+        return LiveTvOffer(hasLiveTv = false, decided = profileId == null || noServer)
     }
 
     /** The profile's bind has settled and every server it connected has said whether it offers Live TV. */

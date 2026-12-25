@@ -547,18 +547,17 @@ class LibrariesStoreTest {
     }
 
     @Test
-    fun `a zero success first load during profile binding stays loading`() = runTest {
+    fun `a load during profile binding asks no server and the load after it lists the libraries`() = runTest {
         val servers = FakeLibraryServers()
-        val a = servers.add(server("A", "1" to "Movies A")).apply { error = IllegalStateException("probe timed out") }
+        servers.add(server("A", "1" to "Movies A"))
         var binding = true
         val p = store(servers, isProfileBinding = { binding })
 
         p.loadLibraries()
-        assertTrue(p.isLoading)
-        assertFalse(p.hasLoaded)
+        assertEquals(LibrariesLoadState.INITIAL, p.loadState)
+        assertEquals(emptyList(), p.titles())
 
         binding = false
-        a.error = null
         p.loadLibraries()
         assertTrue(p.hasLoaded)
         assertEquals(listOf("Movies A"), p.titles())
