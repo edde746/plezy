@@ -26,12 +26,12 @@ class ThirdPartyNoticesTest {
 
     /** Android's and the desktop's, never Apple's: Compose and the JVM libraries. */
     private val compose = setOf(
-        "Compose Multiplatform", "Material 3 for Compose", "Navigation 3", "Lifecycle", "AndroidX", "Coil", "ZXing", "OkHttp", "Okio",
+        "Compose Multiplatform", "Material Icons", "Material 3 for Compose", "Navigation 3", "Lifecycle", "AndroidX", "Coil", "ZXing", "OkHttp", "Okio",
         "Public Suffix List", "SLF4J", "JSpecify", "JetBrains Java Annotations", "Sentry Java SDK",
     )
 
     /** Every platform's: the player stack with its fallback subtitle font, the shared core. */
-    private val common = setOf("mpv", "FFmpeg", "libass", "mpv-build", "Go Noto Current", "Kotlin", "Ktor", "SQLDelight")
+    private val common = setOf("mpv", "FFmpeg", "libass", "mpv-build", "Go Noto Current", "Kotlin", "Ktor", "SQLDelight", "Unicode data")
 
     private fun names(platform: String) = ThirdPartyNotices.forPlatform(platform).map { it.name }
 

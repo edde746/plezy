@@ -81,6 +81,15 @@
       "LICENSE": "https://raw.githubusercontent.com/whyoleg/cryptography-kotlin/0.6.0/LICENSE"
     }
   },
+  "common/unicode-data": {
+    "notices": [
+      "Unicode data"
+    ],
+    "version": "DUCET 13.0 and CLDR 651afec's root collation (the Unicode License v3 they are distributed under, from CLDR 48)",
+    "files": {
+      "LICENSE": "https://raw.githubusercontent.com/unicode-org/cldr/release-48/LICENSE"
+    }
+  },
   "common/open-watch-party": {
     "notices": [
       "Open Watch Party"
@@ -162,6 +171,15 @@
     "version": "1.13.0 (Material 3 1.13.0, Navigation 3 1.2.0, Lifecycle 2.11.0)",
     "files": {
       "LICENSE.txt": "https://raw.githubusercontent.com/JetBrains/compose-multiplatform-core/v1.13.0/LICENSE.txt"
+    }
+  },
+  "compose/material-icons": {
+    "notices": [
+      "Material Icons"
+    ],
+    "version": "Material Icons and Material Symbols (the repository's one licence, at 10ecc14)",
+    "files": {
+      "LICENSE": "https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/LICENSE"
     }
   },
   "compose/androidx": {
