@@ -293,6 +293,9 @@ class MusicPlaybackService(
 
     private val isPlaying: Boolean get() = status == MusicPlaybackStatus.PLAYING
 
+    /** Whether the session plays, or will once the track opening is open. */
+    private val plays: Boolean get() = if (opening) openPlays else isPlaying
+
     override fun beginPlayIntent(pending: MusicPendingPlay?): Int {
         val intent = ++playIntentGeneration
         if (pending != this.pending) {
@@ -1145,7 +1148,8 @@ class MusicPlaybackService(
             }
             persistSessionSnapshot(positionOverride = Duration.ZERO)
             // The cursor is on what was next already.
-            spawn { advanceTo(queue.cursor) }
+            val play = plays
+            spawn { advanceTo(queue.cursor, play) }
             return
         }
         afterQueueEdit()

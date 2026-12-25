@@ -1005,6 +1005,22 @@ class MusicPlaybackServiceTest {
     // ---- OS media controls ----------------------------------------------------------------------------------------
 
     @Test
+    fun `taking the current track out of a paused queue leaves it paused on the next`() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2, t3))
+        h.service.removeAt(0)
+        h.pump()
+        assertEquals(MusicPlaybackStatus.PLAYING, h.state.status)
+
+        h.service.pause()
+        h.service.removeAt(0)
+        h.pump()
+        assertEquals("t3", h.state.currentTrack?.id)
+        assertEquals(MusicPlaybackStatus.PAUSED, h.state.status)
+        assertFalse(h.player.state.playing)
+    }
+
+    @Test
     fun aSystemPauseResumesOnTheSystemsResume() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1, t2))
