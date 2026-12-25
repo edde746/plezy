@@ -321,13 +321,14 @@ internal class PlaybackController(
      * [access] is a server this device isn't signed into, handed over by a cast for a [PlayRequest.Item] of it: the
      * playback resolves, queues and reports on it alone ([handedOverEnvironment]), and nothing of it outlives the
      * playback. Such a play always opens anew. [bySender]: a linked cast sender asked for it, so with the app away it
-     * plays there ([PlayerLifecycle.onAsked]).
+     * plays there ([PlayerLifecycle.onAsked]), and it opens anew what plays already: the sender follows the playback of its
+     * own request.
      */
     fun play(request: PlayRequest, access: MediaBackend? = null, bySender: Boolean = false) {
         if (closed) return
         val playsAway = bySender && !graph.foreground.value
         val identity = playIdentity(request, access)
-        if (identity == openingIdentity || access == null && identity == mutableActive.value?.let(::activeIdentity)) {
+        if (!bySender && (identity == openingIdentity || access == null && identity == mutableActive.value?.let(::activeIdentity))) {
             Log.i(TAG) { "Already playing ${request.globalKey ?: "this URL"}: showing the player" }
             if (mutableActive.value != null) navigator.navigate(Route.Player)
             return
@@ -757,8 +758,15 @@ internal class PlaybackController(
         is PlayRequest.Live -> request.launch.channel.scopeKey
     }
 
-    /** The launch [active] plays now: its request, moved on by the in-place reloads that opened ([PlaybackSession.launched]). */
-    private fun activeIdentity(active: ActivePlayback): Any = identity((active.session as? PlaybackSession)?.launched ?: active.request)
+    /**
+     * The launch [active] plays now: its request, moved on by the in-place reloads that opened ([PlaybackSession.launched])
+     * and by the channels zapped to ([LivePlayerSession.playing]).
+     */
+    private fun activeIdentity(active: ActivePlayback): Any = when (val session = active.session) {
+        is LivePlayerSession -> session.playing.channel.scopeKey
+        is PlaybackSession -> identity(session.launched ?: active.request)
+        else -> identity(active.request)
+    }
 
     /** A `player.lifecycle` breadcrumb: what the crash report's trail says the player did. */
     private fun lifecycle(message: String, vararg data: Pair<String, Any>) {
