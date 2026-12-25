@@ -243,6 +243,7 @@ internal fun CustomThemeEditorScreen(app: AppSession, route: Route) {
             T.themeEditor.discard,
             onConfirm = {
                 discard = false
+                store.reset()
                 app.navigator.back()
             },
             onCancel = { discard = false },

@@ -80,6 +80,31 @@ class CustomThemeEditorPageTest {
         assertEquals(0xFFEEEEEE, editor.storedPalette()!!.accent)
     }
 
+    /** Another settings section, or Settings itself, picked over the editor closes it without asking. */
+    @Test
+    fun theNextEditorGoesOnWithAnUnsavedDraftUntilItIsSavedOrDiscarded() = runTest {
+        val editor = editor(saved = Palette.EMBER)
+        editor.store.editHex("#112233")
+        val draft = editor.state.draft
+        editor.store.release()
+
+        suspend fun reopened() = Editor(editor.fixture, editor.fixture.stores.customThemeEditor()).also { runCurrent() }
+        val again = reopened()
+        assertEquals(draft, again.state.draft)
+        assertTrue(again.state.dirty)
+        again.store.reset()
+        again.store.release()
+
+        val discarded = reopened()
+        assertEquals(Palette.EMBER, discarded.state.draft)
+        assertFalse(discarded.state.dirty)
+        discarded.store.editHex("#112233")
+        discarded.store.save()
+        runCurrent()
+        discarded.store.release()
+        assertFalse(reopened().state.dirty)
+    }
+
     @Test
     fun saveStoresThePaletteAndSelectsCustom() = runTest {
         val editor = editor(mode = ThemeMode.FOREST)
