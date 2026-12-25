@@ -31,6 +31,8 @@ sealed interface SeerrRequestBody {
      *
      * @param seasons a show's season choice; null for a movie or when the instance takes whole shows only.
      * @param request4k the "Request in 4K" switch's value; null when the switch is hidden.
+     * @param submitLabel "Request" ("Request in 4K" where that is all the user may ask for), or why the chosen variant
+     *   of a movie can't be requested ("Available").
      * @param advanced the destination pickers; null without the advanced permission or a server for the variant.
      * @param error the inline error under the controls.
      * @param submitting a request is on its way: every control is disabled and the button shows a spinner.

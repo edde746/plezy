@@ -34,11 +34,13 @@ import kotlinx.coroutines.launch
  *
  * - It loads the public settings and, with the advanced permission, the Radarr/Sonarr instances together, then the
  *   title's availability; a failed load offers Retry.
+ * - It opens on normal quality, or on 4K where only that can still be requested. Neither variant blocks the other: a
+ *   user who may request both switches between them, one who may request only 4K gets no switch and a 4K button.
  * - Picking a destination server resets the profile, folder and language to its defaults and loads its options; only
  *   the newest pick's options are taken, filling what is still unset (an anime series takes the anime defaults).
  * - The permission mask is followed live: losing the advanced permission drops the destination, gaining it loads the
- *   servers, losing 4K turns the switch off, and losing the request permission closes the sheet (after a submission in
- *   flight settles) as [SeerrRequestCloseReason.PERMISSION_REVOKED].
+ *   servers, losing the chosen variant's permission moves to the other one, and losing both closes the sheet (after a
+ *   submission in flight settles) as [SeerrRequestCloseReason.PERMISSION_REVOKED].
  * - The sheet belongs to the account [client] was bound to: once the account is replaced or disconnected it closes
  *   silently and ignores what is still in flight.
  *
@@ -141,13 +143,13 @@ class SeerrRequestStore internal constructor(
     /** "All seasons": selects every requestable season, or clears the choice. */
     fun setAllSeasons(selected: Boolean) {
         if (!editable) return
-        if (selected) selectedSeasons += requestableSeasons else selectedSeasons.clear()
+        if (selected) selectedSeasons += requestableSeasons() else selectedSeasons.clear()
         publish()
     }
 
     /** The 4K switch: deselects seasons blocked in the new variant and picks that variant's default server. */
     fun set4k(on: Boolean) {
-        if (!editable || (on && !can4k)) return
+        if (!editable || !switch4k) return
         toggle4k(on)
         publish()
     }
@@ -188,7 +190,7 @@ class SeerrRequestStore internal constructor(
      */
     fun submit() {
         if (!canSubmit) return
-        if (!canRequest || (is4k && !can4k)) {
+        if (!permits(is4k)) {
             errorText = T.seerr.permissionRevoked
             reconcile()
             return
@@ -255,6 +257,7 @@ class SeerrRequestStore internal constructor(
                 val current = authority == authorityGeneration && serverList == serverListGeneration
                 allServers = if (current && advancedAllowed) servers else emptyList()
                 loading = false
+                is4k = permits(is4k = true) && !(permits(is4k = false) && (hasOpen(is4k = false) || !hasOpen(is4k = true)))
                 selectDefaultServer()
                 if (advancedAllowed && !current) loadServers()
             } catch (e: CancellationException) {
@@ -368,8 +371,8 @@ class SeerrRequestStore internal constructor(
             } else if (advancedAllowed && !hadAdvanced && !loading && !loadFailed) {
                 loadServers()
             }
-            if (is4k && !can4k) toggle4k(false)
-            val vanished = (shownAdvanced && !advancedAllowed) || (shown4k && !can4k)
+            if (!loading && !permits(is4k) && permits(!is4k)) toggle4k(!is4k)
+            val vanished = (shownAdvanced && !advancedAllowed) || (shown4k && !switch4k)
             if (vanished && canRequest) {
                 refocus = SeerrRequestRefocus(
                     if (canSubmit) SeerrRequestFocusTarget.SUBMIT else SeerrRequestFocusTarget.FIRST_SEASON,
@@ -397,20 +400,20 @@ class SeerrRequestStore internal constructor(
 
     private val livePermissions: Int get() = client.session.permissions
 
-    private val canRequest: Boolean get() = SeerrPermission.canRequest(livePermissions, movie)
+    /** The user may request the title in some variant. */
+    private val canRequest: Boolean get() = permits(is4k = false) || permits(is4k = true)
 
     private val advancedAllowed: Boolean get() = SeerrPermission.canRequestAdvanced(livePermissions)
 
-    private val can4k: Boolean
-        get() {
-            val settings = settings ?: return false
-            val enabled = if (movie) settings.movie4kEnabled else settings.series4kEnabled
-            return enabled && SeerrPermission.has(
-                livePermissions,
-                SeerrPermission.REQUEST_4K,
-                if (movie) SeerrPermission.REQUEST_4K_MOVIE else SeerrPermission.REQUEST_4K_TV,
-            )
-        }
+    /** The user may request the variant, and the instance has it: its 4K setting is taken as on until it has loaded. */
+    private fun permits(is4k: Boolean): Boolean {
+        val settings = settings
+        val enabled = !is4k || settings == null || if (movie) settings.movie4kEnabled else settings.series4kEnabled
+        return enabled && SeerrPermission.canRequest(livePermissions, movie, is4k)
+    }
+
+    /** The 4K switch shows: the user may request both variants. */
+    private val switch4k: Boolean get() = permits(is4k = false) && permits(is4k = true)
 
     private val partialSeasons: Boolean get() = settings?.partialRequestsEnabled ?: true
 
@@ -432,21 +435,25 @@ class SeerrRequestStore internal constructor(
     // ---- Availability ----
 
     /** Read live: the settings load records the instance's product on the session before anything shows. */
-    private val availability: SeerrAvailability get() = SeerrAvailability(mediaInfo, client.session.product, is4k)
+    private fun availability(is4k: Boolean = this.is4k) = SeerrAvailability(mediaInfo, client.session.product, is4k)
 
-    private fun seasonBlocked(seasonNumber: Int): Boolean = availability.seasonBlock(seasonNumber) != null
+    private fun seasonBlocked(seasonNumber: Int): Boolean = availability().seasonBlock(seasonNumber) != null
 
-    private val requestableSeasons: List<Int>
-        get() {
-            val availability = availability
-            return seasons.map { it.seasonNumber }.filter { availability.seasonBlock(it) == null }
-        }
+    private fun requestableSeasons(is4k: Boolean = this.is4k): List<Int> {
+        val availability = availability(is4k)
+        return seasons.map { it.seasonNumber }.filter { availability.seasonBlock(it) == null }
+    }
 
-    private val nothingToRequest: Boolean get() = if (movie) availability.movieBlock != null else requestableSeasons.isEmpty()
+    /** The variant has something left to request. */
+    private fun hasOpen(is4k: Boolean): Boolean =
+        if (movie) availability(is4k).movieBlock == null else requestableSeasons(is4k).isNotEmpty()
+
+    /** No variant the user may request has anything left; a permission lost while a request is on its way isn't that. */
+    private val nothingToRequest: Boolean get() = canRequest && listOf(false, true).none { permits(it) && hasOpen(it) }
 
     private val canSubmit: Boolean
         get() {
-            if (closed != null || !connected || submitting || loading || loadFailed || nothingToRequest) return false
+            if (closed != null || !connected || submitting || loading || loadFailed || !hasOpen(is4k)) return false
             return movie || !partialSeasons || selectedSeasons.isNotEmpty()
         }
 
@@ -475,7 +482,7 @@ class SeerrRequestStore internal constructor(
         val body = when {
             loading -> SeerrRequestBody.Loading
             loadFailed -> SeerrRequestBody.LoadFailed(T.seerr.requestsLoadFailed, T.common.retry)
-            nothingToRequest -> SeerrRequestBody.NothingToRequest((if (movie) availability.movieBlock?.label else null) ?: T.seerr.nothingToRequest)
+            nothingToRequest -> SeerrRequestBody.NothingToRequest((if (movie) availability().movieBlock?.label else null) ?: T.seerr.nothingToRequest)
             else -> form()
         }
         val form = body as? SeerrRequestBody.Form
@@ -485,11 +492,12 @@ class SeerrRequestStore internal constructor(
     }
 
     private fun form(): SeerrRequestBody.Form {
-        val requestable = requestableSeasons
+        val requestable = requestableSeasons()
+        val blocked = if (movie) availability().movieBlock else null
         val seasonSection = if (movie || !partialSeasons) {
             null
         } else {
-            val availability = availability
+            val availability = availability()
             SeerrSeasonSection(
                 heading = T.seerr.seasons,
                 allLabel = T.seerr.allSeasons,
@@ -510,14 +518,15 @@ class SeerrRequestStore internal constructor(
         val hasVisibleAdvancedControls = advanced != null && (advanced.pickers.isNotEmpty() || advanced.tags != null)
         return SeerrRequestBody.Form(
             seasons = seasonSection,
-            request4k = if (can4k) is4k else null,
+            request4k = if (switch4k) is4k else null,
             request4kLabel = T.seerr.request4k,
             advanced = advanced,
             error = errorText,
             submitting = submitting,
             canSubmit = submittable,
-            submitLabel = T.seerr.request,
-            submitJumpSeason = requestable.lastOrNull()?.takeIf { !can4k && !hasVisibleAdvancedControls && submittable },
+            // The movie is there in the chosen variant, and the other one is open: the button says so, disabled.
+            submitLabel = blocked?.label ?: if (is4k && !switch4k) T.seerr.request4k else T.seerr.request,
+            submitJumpSeason = requestable.lastOrNull()?.takeIf { !switch4k && !hasVisibleAdvancedControls && submittable },
         )
     }
 

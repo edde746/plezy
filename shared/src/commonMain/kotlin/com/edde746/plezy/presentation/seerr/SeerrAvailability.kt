@@ -4,6 +4,7 @@ import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.seerr.SeerrClient
 import com.edde746.plezy.seerr.SeerrMediaInfo
 import com.edde746.plezy.seerr.SeerrMediaStatus
+import com.edde746.plezy.seerr.SeerrPermission
 import com.edde746.plezy.seerr.SeerrProduct
 import com.edde746.plezy.seerr.SeerrRequest
 import com.edde746.plezy.seerr.SeerrRequestStatus
@@ -16,6 +17,9 @@ enum class SeerrBlock {
     PARTIALLY_AVAILABLE,
     PROCESSING,
     REQUESTED,
+
+    /** Seerr couldn't hand the request on. It keeps the request, and refuses another until a manager retries or deletes it. */
+    FAILED,
     BLOCKLISTED,
     ;
 
@@ -26,6 +30,7 @@ enum class SeerrBlock {
             PARTIALLY_AVAILABLE -> T.seerr.statusPartiallyAvailable
             PROCESSING -> T.seerr.statusProcessing
             REQUESTED -> T.seerr.statusRequested
+            FAILED -> T.explore.badge.requestFailed
             BLOCKLISTED -> T.seerr.statusBlocklisted
         }
 }
@@ -33,8 +38,8 @@ enum class SeerrBlock {
 /**
  * A title's standing on its Seerr instance in one variant ([is4k]), as the Seerr web UI judges it from [info] (null:
  * Seerr has never seen the title) and the instance's [product]: what is available, being processed or claimed by a
- * pending or approved request can't be requested again. A failed arr push can leave the media status Processing or
- * Pending behind, so what only a failed request claims stays requestable; a deleted title may be requested again.
+ * pending, approved or failed request can't be requested again. A failed arr push can leave the media status Processing
+ * or Pending behind, so what only a failed request claims reads as failed; a deleted title may be requested again.
  */
 internal class SeerrAvailability(private val info: SeerrMediaInfo?, private val product: SeerrProduct, private val is4k: Boolean) {
     private val variantRequests: List<SeerrRequest> = info?.requests.orEmpty().filter { (it.is4k ?: false) == is4k }
@@ -62,39 +67,64 @@ internal class SeerrAvailability(private val info: SeerrMediaInfo?, private val 
         )
     }
 
-    private fun status(code: Int?, code4k: Int?): SeerrMediaStatus = SeerrMediaStatus.resolve(if (is4k) code4k else code, product)
+    /** A title on the blocklist is on it for both variants. */
+    private fun status(code: Int?, code4k: Int?): SeerrMediaStatus {
+        val status = SeerrMediaStatus.resolve(code, product)
+        return if (is4k && status != SeerrMediaStatus.BLOCKLISTED) SeerrMediaStatus.resolve(code4k, product) else status
+    }
 
     private fun block(status: SeerrMediaStatus, coveredByRequest: Boolean, coveredByFailed: Boolean): SeerrBlock? = when (status) {
         SeerrMediaStatus.AVAILABLE -> SeerrBlock.AVAILABLE
         SeerrMediaStatus.PARTIALLY_AVAILABLE -> SeerrBlock.PARTIALLY_AVAILABLE
         SeerrMediaStatus.PROCESSING, SeerrMediaStatus.PENDING -> when {
-            coveredByFailed && !coveredByRequest -> null
+            coveredByFailed && !coveredByRequest -> SeerrBlock.FAILED
             status == SeerrMediaStatus.PROCESSING -> SeerrBlock.PROCESSING
             else -> SeerrBlock.REQUESTED
         }
         SeerrMediaStatus.BLOCKLISTED -> SeerrBlock.BLOCKLISTED
-        SeerrMediaStatus.UNKNOWN, SeerrMediaStatus.DELETED -> if (coveredByRequest) SeerrBlock.REQUESTED else null
+        SeerrMediaStatus.UNKNOWN, SeerrMediaStatus.DELETED -> when {
+            coveredByRequest -> SeerrBlock.REQUESTED
+            coveredByFailed -> SeerrBlock.FAILED
+            else -> null
+        }
     }
 
     private fun SeerrRequest.covers(seasonNumber: Int): Boolean = seasons?.any { it.seasonNumber == seasonNumber } == true
 }
 
 /**
- * Why the title [tmdbId] of [kind] can't be requested (not in 4K) on [client]'s instance, null when it can, as its
- * request sheet would judge it. A show counts by its seasons with episodes (specials aside): once none can be
- * requested it is [SeerrBlock.AVAILABLE] when every one is, else [SeerrBlock.REQUESTED].
+ * Whether the user may request a title in some variant ([offered]), and why none can be requested now ([blocked], null
+ * when one can): normal quality's reason where the user may request that, else 4K's.
  */
-internal suspend fun seerrRequestBlock(client: SeerrClient, kind: MediaKind, tmdbId: Int): SeerrBlock? {
-    val product = client.getPublicSettings().product
-    if (kind == MediaKind.MOVIE) return SeerrAvailability(client.getMovie(tmdbId).mediaInfo, product, is4k = false).movieBlock
-    val details = client.getTv(tmdbId)
-    val availability = SeerrAvailability(details.mediaInfo, product, is4k = false)
-    val blocks = details.seasons.orEmpty().filter { it.requestable }.map { availability.seasonBlock(it.seasonNumber) }
-    return when {
-        blocks.isEmpty() || blocks.any { it == null } -> null
-        blocks.all { it == SeerrBlock.AVAILABLE } -> SeerrBlock.AVAILABLE
-        else -> SeerrBlock.REQUESTED
+internal data class SeerrRequestOffer(val offered: Boolean, val blocked: SeerrBlock?)
+
+/**
+ * What [client]'s user can request of the title [tmdbId] of [kind], as its request sheet would judge it: normal quality
+ * and 4K, each where the user's permissions and the instance's settings allow it. A show counts by its seasons with
+ * episodes (specials aside): once none can be requested it is [SeerrBlock.AVAILABLE] when every one is,
+ * [SeerrBlock.FAILED] when only failed requests claim the rest, else [SeerrBlock.REQUESTED].
+ */
+internal suspend fun seerrRequestOffer(client: SeerrClient, kind: MediaKind, tmdbId: Int): SeerrRequestOffer {
+    val settings = client.getPublicSettings()
+    val movie = kind == MediaKind.MOVIE
+    val permissions = client.session.permissions
+    val enabled4k = if (movie) settings.movie4kEnabled else settings.series4kEnabled
+    val variants = listOf(false, true).filter { is4k -> (!is4k || enabled4k) && SeerrPermission.canRequest(permissions, movie, is4k) }
+    if (variants.isEmpty()) return SeerrRequestOffer(offered = false, blocked = null)
+    val details = if (movie) client.getMovie(tmdbId) else client.getTv(tmdbId)
+    val seasons = details.seasons.orEmpty().filter { it.requestable }
+    val blocks = variants.map { is4k ->
+        val availability = SeerrAvailability(details.mediaInfo, settings.product, is4k)
+        if (movie) availability.movieBlock else showBlock(seasons.map { availability.seasonBlock(it.seasonNumber) })
     }
+    return SeerrRequestOffer(offered = true, blocked = if (blocks.any { it == null }) null else blocks.first())
+}
+
+private fun showBlock(seasons: List<SeerrBlock?>): SeerrBlock? = when {
+    seasons.isEmpty() || seasons.any { it == null } -> null
+    seasons.all { it == SeerrBlock.AVAILABLE } -> SeerrBlock.AVAILABLE
+    seasons.all { it == SeerrBlock.AVAILABLE || it == SeerrBlock.PARTIALLY_AVAILABLE || it == SeerrBlock.FAILED } && SeerrBlock.FAILED in seasons -> SeerrBlock.FAILED
+    else -> SeerrBlock.REQUESTED
 }
 
 /** A season a request can name: a numbered one (not the specials) with episodes. */
