@@ -232,11 +232,6 @@ class DownloadsStore(
         return downloadCard(item, stored ?: controller.getArtworkPath(item.globalKey), options, folderCount = if (item.isDownloadsFolder) folderItems(item).size else null)
     }
 
-    /** A music album header's or track's stored artwork (a local file). */
-    fun artworkOf(item: MediaItem): String? =
-        ServerId.tryParse(item.serverId)?.let { controller.getArtworkLocalPath(it, item.parentThumbPath ?: item.thumbPath) }
-            ?: controller.getArtworkPath(item.globalKey)
-
     fun messageShown() {
         message = null
         publish()
@@ -301,7 +296,7 @@ class DownloadsStore(
                         for (album in albums) {
                             val tracks = controller.getDownloadedTracksForAlbum(album.globalKey)
                             if (tracks.isEmpty()) continue
-                            add(MusicRow.Album(album, controller.getArtworkPath(album.globalKey)))
+                            add(MusicRow.Album(album, ServerId.tryParse(album.serverId)?.let { controller.getArtworkLocalPath(it, album.thumbPath) }))
                             tracks.indices.forEach { add(MusicRow.Track(tracks, it)) }
                         }
                     }

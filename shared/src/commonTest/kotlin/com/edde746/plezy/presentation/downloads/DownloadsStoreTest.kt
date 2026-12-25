@@ -79,6 +79,27 @@ class DownloadsStoreTest {
     }
 
     @Test
+    fun anAlbumHeaderShowsTheAlbumsOwnCover() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val track = testMediaItem("t1", MediaKind.TRACK, "srv", title = "Song", parentId = "album", parentTitle = "Album", grandparentId = "artist")
+            .copy(parentThumbPath = "/album/cover", grandparentThumbPath = "/artist/portrait")
+        val album = testMediaItem("album", MediaKind.ALBUM, "srv", title = "Album", parentId = "artist", thumbPath = "/album/cover").copy(parentThumbPath = "/artist/portrait")
+        h.seed(
+            downloads = mapOf(track.globalKey to DownloadProgress(track.globalKey, COMPLETED)),
+            metadata = mapOf(track.globalKey to track, album.globalKey to album),
+        )
+        fun stored(path: String) = h.dms.storage.getArtworkPathFromThumb(ServerId("srv"), artworkStorageKey(path)).also { writeFile(it) }
+        stored("/artist/portrait")
+        val cover = stored("/album/cover")
+        val store = store(h)
+
+        store.select(DownloadsTab.MUSIC)
+
+        val rows = (store.state.value.tab?.content as DownloadsContent.Albums).rows
+        assertEquals(cover, rows.filterIsInstance<MusicRow.Album>().single().artworkPath)
+    }
+
+    @Test
     fun `switching to Music right after a download completes shows it`() = runTest {
         val h = ControllerHarness.create().also { harness = it }
         val kept = testMediaItem("t1", MediaKind.TRACK, "srv", title = "Kept", parentId = "album-1", parentTitle = "First")

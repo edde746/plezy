@@ -104,7 +104,6 @@ class DownloadsTabShouldersTest {
                                     DownloadsUiState(selected = selected),
                                     { downloadCard(it, null, CardOptions()) },
                                     { null },
-                                    { null },
                                     DownloadsScreenActions(select = { selected = it }),
                                 )
                             }

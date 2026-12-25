@@ -170,7 +170,7 @@ private struct DownloadsTabContent: View {
                     ForEach(Array(albums.rows.enumerated()), id: \.offset) { _, row in
                         switch onEnum(of: row) {
                         case .album(let album):
-                            AlbumHeader(album: album.album, artwork: album.artworkPath ?? store.artworkOf(item: album.album)) {
+                            AlbumHeader(album: album.album, artwork: album.artworkPath) {
                                 onOpen(album.album)
                             }
                         case .track(let track):
