@@ -40,6 +40,8 @@ private struct ThemePickerContent: View {
     @State private var supporterOpen = false
     #if !os(tvOS)
     @State private var editor: CustomThemeEditorItem?
+    /// The store asked for the editor.
+    @State private var editorAsked = false
     @Environment(\.colorScheme) private var colorScheme
     #endif
 
@@ -69,11 +71,7 @@ private struct ThemePickerContent: View {
                     #if os(tvOS)
                     app.navigator.navigate(route: RouteSettingsPage(page: .customTheme, arg: nil))
                     #else
-                    editor = CustomThemeEditorItem(model: .owned(
-                        create: { app.session.settings.customThemeEditor(systemDark: colorScheme == .dark) },
-                        flow: { $0.state },
-                        release: { $0.release() }
-                    ))
+                    editorAsked = true
                     #endif
                 case .openSupporter:
                     supporterOpen = true
@@ -87,6 +85,16 @@ private struct ThemePickerContent: View {
             }
         }
         #if !os(tvOS)
+        // Made here rather than as the store asks: the task that hears it keeps the colour scheme the picker opened in.
+        .onChange(of: editorAsked) { _, asked in
+            guard asked else { return }
+            editorAsked = false
+            editor = CustomThemeEditorItem(model: .owned(
+                create: { app.session.settings.customThemeEditor(systemDark: colorScheme == .dark) },
+                flow: { $0.state },
+                release: { $0.release() }
+            ))
+        }
         .appSheet(item: editor, size: .fullHeightForm, onDismiss: closeEditor) { item in
             NavigationStack {
                 CustomThemeEditorForm(model: item.model, onClose: closeEditor)
