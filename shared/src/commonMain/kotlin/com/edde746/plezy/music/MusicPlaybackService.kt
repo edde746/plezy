@@ -1260,6 +1260,8 @@ class MusicPlaybackService(
         playContext = null
         queueOffline = false
         pendingResume = null
+        // No session, no playhead: the next one, new or restored, starts from its own.
+        mutablePosition.value = Duration.ZERO
         if (forgetSaved) clearPersistedSession()
         resumeAfterInterruption = false
         // The car's claim dies with the session.

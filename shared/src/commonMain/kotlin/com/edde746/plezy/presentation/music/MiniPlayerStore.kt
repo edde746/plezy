@@ -92,7 +92,9 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
         scope.launch {
             combine(playback.state, screens.backStack, screens.offline, dismissedKey) { music, backStack, offline, dismissedKey ->
                 val current = music.currentTrack
-                if (current?.globalKey != track?.globalKey) mutableProgress.value = 0f
+                // Another track starts at 0; a session that comes back (a restore, a profile switched back) stands where
+                // its playhead already is.
+                if (current?.globalKey != track?.globalKey) mutableProgress.value = if (track == null) fraction(playback.position.value, music.duration) else 0f
                 track = current
                 val failed = music.pending == null && music.status == MusicPlaybackStatus.ERROR
                 val shown = current?.toTrackUi(screens.backend(current.serverId))?.let { if (failed) it.copy(artist = T.music.trackFailed) else it }
@@ -116,11 +118,14 @@ class MiniPlayerStore internal constructor(private val screens: MusicScreens, pa
         }
         scope.launch {
             playback.position.collect { position ->
-                val duration = playback.state.value.duration ?: Duration.ZERO
-                if (track != null) mutableProgress.value = if (duration <= Duration.ZERO) 0f else (position / duration).toFloat().coerceIn(0f, 1f)
+                val music = playback.state.value
+                if (music.currentTrack != null) mutableProgress.value = fraction(position, music.duration)
             }
         }
     }
+
+    private fun fraction(position: Duration, duration: Duration?): Float =
+        if (duration == null || duration <= Duration.ZERO) 0f else (position / duration).toFloat().coerceIn(0f, 1f)
 
     /** The card tapped: Now Playing opens. */
     fun open() = screens.openNowPlaying()

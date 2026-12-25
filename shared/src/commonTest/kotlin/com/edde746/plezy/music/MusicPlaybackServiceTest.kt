@@ -955,6 +955,20 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun aStoppedSessionLeavesNoPlayheadForTheNextOne() = musicTest {
+        val h = MusicHarness(this)
+        h.playTracks(listOf(t1, t2))
+        h.player.setPosition(30.seconds)
+        h.pump()
+        assertEquals(30.seconds, h.service.position.value)
+
+        h.service.stop()
+        h.pump()
+
+        assertEquals(Duration.ZERO, h.service.position.value)
+    }
+
+    @Test
     fun stopClearsTheSessionAndPublishes() = musicTest {
         val h = MusicHarness(this)
         h.playTracks(listOf(t1, t2))
