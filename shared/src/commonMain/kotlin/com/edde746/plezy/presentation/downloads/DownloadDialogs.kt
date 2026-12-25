@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.downloads
 
 import com.edde746.plezy.downloads.validateEpisodeCountInput
 import com.edde746.plezy.strings.T
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,7 @@ class DownloadDialogs {
     val dialog: StateFlow<DownloadDialog?> = mutableDialog.asStateFlow()
 
     private var pending: CompletableDeferred<Any?>? = null
+    private var abandoned = 0
 
     private suspend fun ask(dialog: DownloadDialog): Any? {
         cancel()
@@ -141,6 +143,15 @@ class DownloadDialogs {
 
     /** Closes the open dialog and ends what asked it, as another profile takes over: a dismissal can be an answer. */
     fun abandon() {
+        abandoned++
         pending?.cancel()
+    }
+
+    /** What [work] looks up for a question or a download to come; ends its flow when it was [abandon]ed meanwhile. */
+    suspend fun <T> lookup(work: suspend () -> T): T {
+        val before = abandoned
+        val found = work()
+        if (abandoned != before) throw CancellationException("Another profile took over")
+        return found
     }
 }

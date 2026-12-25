@@ -143,7 +143,7 @@ class DownloadActions(
      * versions don't match the pick asks again. Null when cancelled.
      */
     suspend fun resolveDownloadVersion(item: MediaItem, client: MediaBackend, fallbackVersions: List<MediaVersion>? = null): DownloadVersionConfig? {
-        val versions = downloadVersions(item, client, fallbackVersions)
+        val versions = dialogs.lookup { downloadVersions(item, client, fallbackVersions) }
         val config = if (versions != null && versions.size > 1) {
             val selected = pickVersion(versions, T.downloads.selectVersion) ?: return null
             downloadVersionConfigFor(item, versions, selected) { episode, episodeVersions ->
@@ -167,7 +167,7 @@ class DownloadActions(
      */
     private suspend fun resolveListDownloadVersion(items: List<MediaItem>, client: MediaBackend): DownloadVersionConfig? {
         val sample = items.firstOrNull { it.kind in LIST_VIDEO_KINDS } ?: return DownloadVersionConfig()
-        val versions = downloadVersions(sample, client)
+        val versions = dialogs.lookup { downloadVersions(sample, client) }
         val config = if (versions != null && versions.size > 1) {
             val index = pickVersion(versions, T.downloads.selectVersion) ?: return null
             DownloadVersionConfig(index, setOf(versions[index].signature))

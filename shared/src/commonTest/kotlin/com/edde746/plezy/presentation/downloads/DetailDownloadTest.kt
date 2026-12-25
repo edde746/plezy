@@ -254,6 +254,35 @@ class DetailDownloadTest {
     }
 
     @Test
+    fun aDownloadWhoseVersionsAreStillLookedUpAsAnotherProfileTakesOverAsksAndQueuesNothing() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val c = h.controller
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Movie")
+        val lookupStarted = CompletableDeferred<Unit>()
+        val server = CompletableDeferred<Unit>()
+        val client = FakeMediaBackend("srv").apply {
+            items = {
+                lookupStarted.complete(Unit)
+                server.await()
+                movie
+            }
+        }
+        val settings = testData().deviceSettings
+        val warning = BackgroundDownloadWarning(diagnostics(FakeBackgroundWorkProbe()), settings, {}, { true }, backgroundScope)
+        val dialogs = DownloadDialogs()
+        val feedback = async { DownloadActions(c, dialogs, warning, settings).queueDownloadWithFeedback(movie, client) }
+        lookupStarted.await()
+
+        dialogs.abandon()
+        server.complete(Unit)
+        feedback.join()
+
+        assertTrue(feedback.isCancelled)
+        assertNull(dialogs.dialog.value)
+        assertNull(c.getProgress("srv:m"))
+    }
+
+    @Test
     fun aShowsDownloadSpinsFromThePickThroughTheVersionLookupAndAFailureRestoresTheButton() = runTest {
         val h = ControllerHarness.create().also { harness = it }
         val c = h.controller
