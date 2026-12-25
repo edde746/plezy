@@ -1,6 +1,7 @@
 package com.edde746.plezy.livetv.playback
 
 import com.edde746.plezy.backend.MediaBackend
+import com.edde746.plezy.backend.MediaServerHttpException
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.backend.TranscodeQualityPreset
@@ -95,7 +96,9 @@ import kotlin.time.TimeSource
  * - Channel zap ([playNextEpisode], [playPreviousEpisode]: the keys, the OS media session, a remote; the on-screen
  *   controls show no previous or next on live): the next or previous channel of the launch's list, opened at the live
  *   edge without asking. The new session is tuned and its
- *   stream opened first; only then is the old one reported stopped and the new one adopted.
+ *   stream opened first; only then is the old one reported stopped and the new one adopted. A server that refuses the
+ *   tune may have no tuner to spare: the old session is stopped and the channel asked for once more, and the old channel
+ *   tuned again if that fails too.
  * - Stream errors climb a retry ladder (direct stream and its audio, then no direct stream, then neither); a playback
  *   restart refills it. A failure of a replacement stream before its start or zap committed is recovered after.
  * - A start that fails, or an error once the ladder is spent, reports the tune stopped and leaves the player with why
@@ -613,7 +616,21 @@ class LivePlayerSession(
             var session: LiveTvPlaybackSession? = null
             try {
                 val tuned = tuning(target)
-                withContext(NonCancellable) { session = tuned?.let { startSession(it) } }
+                try {
+                    withContext(NonCancellable) { session = tuned?.let { startSession(it) } }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (tuned == null || !sharesTuners(tuned) || (failure as? MediaServerHttpException)?.isTransient == true) throw failure
+                    Log.w(TAG, failure) { "the tune was refused" }
+                }
+                if (!owns(lease, Transition.SWITCHING)) return@launch
+                if (session == null && tuned != null && sharesTuners(tuned)) {
+                    Log.i(TAG) { "no tuner to spare for ${target.displayName}: stopping ${channel.displayName} first" }
+                    letGo()
+                    if (!owns(lease, Transition.SWITCHING)) return@launch
+                    withContext(NonCancellable) { session = startSession(tuned) }
+                }
                 val next = session
                 if (!owns(lease, Transition.SWITCHING)) return@launch
                 if (tuned == null || next == null) {
@@ -647,14 +664,36 @@ class LivePlayerSession(
             } finally {
                 discardUnadopted(session)
                 // Not switched (failed, or nothing to switch to) and no other zap since: back to the channel playing.
-                if (!committed && owns(lease, Transition.SWITCHING)) {
+                val back = !committed && owns(lease, Transition.SWITCHING)
+                if (back) {
                     publishTitle()
                     pauseAsked = pauseAsked || engineState.value.paused
                 }
+                mutableInfo.update { it.copy(resolving = false) }
                 finishReplacement(lease, replacement, committed)
                 if (committed) publishWindow()
+                // Its stream is gone: it was let go for the zap, or failed and the zap took its recovery's place.
+                if (back && failedLoadId == loadId && !live.exitOnResume && mutableInfo.value.failure == null) {
+                    live.retrying = true
+                    retryStream()
+                }
             }
         }
+    }
+
+    /** Whether [tuned] is on the server whose tuner the session playing holds. */
+    private fun sharesTuners(tuned: LiveTvLaunch): Boolean =
+        live.session != null && tuned.serverId == playing.serverId && client(tuned.serverId) != null
+
+    /** Stops the session playing so that its server has the tuner back; [retryStream] tunes its channel again. */
+    private suspend fun letGo() {
+        stopHeartbeat()
+        // What the engine still says of the stream is no failure to recover from.
+        failedLoadId = loadId
+        output.stop()
+        mutableInfo.update { it.copy(resolving = true, liveWindow = null) }
+        sendTimeline(LiveTimelineState.STOPPED)?.join()
+        live.endSession()
     }
 
     /**
@@ -754,12 +793,6 @@ class LivePlayerSession(
     private suspend fun retryStream() {
         liveSeek.cancel()
         if (closed) return
-        val session = live.session
-        if (session == null) {
-            live.retrying = false
-            mutableInfo.update { it.copy(failure = PlaybackFailure.Server(PlaybackFailureReason.UNKNOWN, T.liveTv.liveStreamFailed)) }
-            return
-        }
         // A start or zap in flight replaces the stream that failed; its own stream reports its own failures.
         val lease = tryAcquire(Transition.RECOVERING)
         if (lease == null) {
@@ -767,7 +800,7 @@ class LivePlayerSession(
             return
         }
         try {
-            recover(session, lease)
+            recover(live.session, lease)
         } finally {
             release(lease)
         }
@@ -776,16 +809,20 @@ class LivePlayerSession(
     /**
      * One recovery, checked after every step to still own the player: one that doesn't reports no failure. A recovered
      * session it doesn't adopt is released, unless it is the one playing: Jellyfin and Emby recover a session as itself.
+     * Without a [session] (it was let go, [letGo]) the channel is tuned anew.
      */
-    private suspend fun recover(session: LiveTvPlaybackSession, lease: Int) {
+    private suspend fun recover(session: LiveTvPlaybackSession?, lease: Int) {
         val isCurrent = { !live.exitOnResume && owns(lease, Transition.RECOVERING) }
         val directStream = live.fallbackLevel < 1
         val directStreamAudio = live.fallbackLevel < 2
         Log.i(TAG) { "retrying the live stream: directStream=$directStream directStreamAudio=$directStreamAudio" }
         var recovered: LiveTvPlaybackSession? = null
+        if (session == null) mutableInfo.update { it.copy(resolving = true) }
         try {
             // Never cut short: a tuner the server opened is known here, to be let go.
-            withContext(NonCancellable) { recovered = session.recover(directStream, directStreamAudio) }
+            withContext(NonCancellable) {
+                recovered = if (session == null) startSession(playing) else session.recover(directStream, directStreamAudio)
+            }
             if (!isCurrent()) return
             val next = checkNotNull(recovered) { "live stream recovery returned no session" }
             // Stream ids belong to one tune: the subtitle is re-mapped onto the recovered session's. Recovering the video
@@ -808,6 +845,7 @@ class LivePlayerSession(
             live.selectedSubtitle = subtitle
             publishSubtitles()
             live.retryFailed = false
+            if (session == null) startHeartbeat()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -817,7 +855,10 @@ class LivePlayerSession(
             interrupted()
         } finally {
             discardUnadopted(recovered)
-            if (isCurrent()) live.retrying = false
+            if (isCurrent()) {
+                live.retrying = false
+                mutableInfo.update { it.copy(resolving = false) }
+            }
         }
     }
 
