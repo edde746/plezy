@@ -24,6 +24,8 @@ struct TrackRow: View {
     var onMenu: (() -> Void)?
     var onRemove: (() -> Void)?
     var removeLabel = T.shared.common.delete
+    /// Whether × takes a press now (a playlist takes one change at a time).
+    var removeEnabled = true
     /// The row's key in its list's focus state (the queue sheet puts focus on the current row).
     var focus: (binding: FocusState<String?>.Binding, key: String)?
     var id: String
@@ -85,6 +87,7 @@ struct TrackRow: View {
     private var trailing: some View {
         if let onRemove {
             RowRemoveButton(label: removeLabel, id: "\(id).remove", action: onRemove)
+                .disabled(!removeEnabled)
         } else if let onMenu {
             Image(systemName: "ellipsis")
                 .font(.body.weight(.semibold))

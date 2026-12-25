@@ -193,7 +193,7 @@ struct MusicPlaylistScreen: View {
         #endif
         .movingRowLook(moving == index, cornerRadius: Radius.medium)
         #if os(macOS)
-        .takesDraggedRow(at: index, of: state.editing ? state.rows.map(\.key) : [], onMove: store.move(from:to:))
+        .takesDraggedRow(at: index, of: state.editing && state.editable ? state.rows.map(\.key) : [], onMove: store.move(from:to:))
         #endif
     }
     #endif
@@ -272,6 +272,7 @@ struct MusicPlaylistScreen: View {
             },
             onRemove: onRemove,
             removeLabel: T.shared.playlists.removeItem,
+            removeEnabled: state.editable,
             focus: focus,
             id: "music.track.\(index)"
         ) { store.playFrom(index: index) }
