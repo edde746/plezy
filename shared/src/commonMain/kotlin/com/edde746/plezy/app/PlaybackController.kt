@@ -350,7 +350,8 @@ internal class PlaybackController(
                 // The one before goes first, once its room let go of it: two engines never play at once. The fullscreen
                 // it entered stays on, and stays the player's.
                 val ownsFullscreen = mutableActive.value?.store?.ownsFullscreen == true
-                stopPlayback(replaced = true)?.join()
+                stopPlayback(replaced = true)
+                disposing?.join()
                 // One native player at a time: the music session's core is gone before the video's is built.
                 graph.playbackCoordinator.claimVideo()
                 opening = null
@@ -684,11 +685,11 @@ internal class PlaybackController(
         stopPlayback(replaced = false)
     }
 
-    /** The job that disposes of the playback once its room let go of it; null when it is disposed of already. */
-    private fun stopPlayback(replaced: Boolean): Job? {
+    /** Ends the playback; [disposing] is the job that disposes of it where its room has yet to let go of it. */
+    private fun stopPlayback(replaced: Boolean) {
         exiting?.cancel()
         exiting = null
-        val playback = mutableActive.value ?: return null
+        val playback = mutableActive.value ?: return
         mutableActive.value = null
         mutablePlayingKey.value = null
         MemoryPressure.playback = null
@@ -708,12 +709,12 @@ internal class PlaybackController(
         playback.platform.keepDisplayAwake(false)
         if (roomReleased == null || roomReleased.isCompleted) {
             dispose(playback)
-            return null
+            return
         }
-        return scope.launch {
+        disposing = scope.launch {
             if (withTimeoutOrNull(ROOM_RELEASE_TIMEOUT) { roomReleased.join() } == null) Log.w(TAG) { "The room didn't let go of the player in time" }
             dispose(playback)
-        }.also { disposing = it }
+        }
     }
 
     private fun dispose(playback: ActivePlayback) {
