@@ -11,7 +11,7 @@ enum FocusRestore {
     private(set) static var userMoves = 0
 
     #if os(tvOS)
-    /// Counts the user's moves (`userMoves`) and keeps focus in the system's dialogs (`DialogFocus`) from now on: once,
+    /// Counts the user's moves (`userMoves`) and keeps focus in what is presented (`DialogFocus`) from now on: once,
     /// as the app starts.
     static func countUserMoves() {
         _ = NotificationCenter.default.addObserver(forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main) { notification in
@@ -128,31 +128,38 @@ extension Binding {
 }
 
 #if os(tvOS)
-/// Focus back in the system's dialog (a menu's entries, a question) that lost it: as the dialog has shown, tvOS 26.5 now
-/// and then gives focus to the page behind it instead, where the remote reaches neither. The window is asked for its
-/// focus again, which is the dialog's; asked of the dialog, which holds no focus, UIKit does nothing.
+/// Focus back in what is presented (the system's dialog: a menu's entries, a question; a cover: a panel) that lost it: as
+/// it has shown, tvOS 26.5 now and then leaves focus on the page behind it, where the remote then moves instead. The
+/// window is asked for its focus again, which is the presented one's; asked of a dialog, which holds no focus, UIKit
+/// does nothing.
 @MainActor
 enum DialogFocus {
-    /// The dialog last helped: each is once, so an update that leaves focus on the page brings no other.
-    private static weak var helped: UIAlertController?
+    /// What was last helped: each is once, so an update that leaves focus on the page brings no other.
+    private static weak var helped: UIViewController?
 
     static func update(_ context: UIFocusUpdateContext) {
-        guard let next = context.nextFocusedItem, let dialog = shown, dialog !== helped, !holds(dialog, next) else { return }
-        helped = dialog
+        guard let next = context.nextFocusedItem, let top = shown, top !== helped, isBehind(next, top) else { return }
+        helped = top
         // Past the update that took it.
         Task { @MainActor in
-            guard dialog === shown, let window = dialog.view.window,
-                  let focused = UIFocusSystem.focusSystem(for: window)?.focusedItem, !holds(dialog, focused) else { return }
+            guard top === shown, let window = top.view.window,
+                  let focused = UIFocusSystem.focusSystem(for: window)?.focusedItem, isBehind(focused, top) else { return }
             window.setNeedsFocusUpdate()
             window.updateFocusIfNeeded()
         }
     }
 
-    /// The dialog up, neither opening nor closing. Not one with a field, whose keyboard takes focus out of it.
-    private static var shown: UIAlertController? {
-        guard let dialog = stack.last as? UIAlertController, dialog.textFields?.isEmpty ?? true,
-              !dialog.isBeingPresented, !dialog.isBeingDismissed else { return nil }
-        return dialog
+    /// What is on top, neither opening nor closing. Not a dialog with a field, whose keyboard takes focus out of it.
+    private static var shown: UIViewController? {
+        guard stack.count > 1, let top = stack.last, !top.isBeingPresented, !top.isBeingDismissed,
+              (top as? UIAlertController)?.textFields?.isEmpty ?? true else { return nil }
+        return top
+    }
+
+    /// `item` is on a page behind `top`: neither in it nor in something of the system's own (a field's keyboard, an open
+    /// context menu).
+    private static func isBehind(_ item: any UIFocusItem, _ top: UIViewController) -> Bool {
+        !holds(top, item) && !FocusRestore.inSystemMenu(item) && stack.dropLast().contains { holds($0, item) }
     }
 
     /// The dialog up, opening, closing or under its field's keyboard.
@@ -165,10 +172,10 @@ enum DialogFocus {
         return Array(sequence(first: root, next: \.presentedViewController))
     }
 
-    private static func holds(_ dialog: UIAlertController, _ item: any UIFocusItem) -> Bool {
+    private static func holds(_ controller: UIViewController, _ item: any UIFocusItem) -> Bool {
         var node: (any UIFocusEnvironment)? = item
         while let current = node {
-            if current === dialog { return true }
+            if current === controller { return true }
             node = current.parentFocusEnvironment
         }
         return false
