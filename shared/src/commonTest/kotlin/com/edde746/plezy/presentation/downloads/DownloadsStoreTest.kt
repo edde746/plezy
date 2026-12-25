@@ -181,6 +181,23 @@ class DownloadsStoreTest {
     }
 
     @Test
+    fun cancelFromAMenuOpenedBeforeTheDownloadFinishedLeavesItDownloaded() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val movie = testMediaItem("m", MediaKind.MOVIE, "srv", title = "Movie")
+        h.seed(downloads = mapOf(movie.globalKey to DownloadProgress(movie.globalKey, DOWNLOADING)), metadata = mapOf(movie.globalKey to movie))
+        val store = store(h)
+        val held = store.state.value.tree.single().node
+        h.controller.onProgressUpdate(DownloadProgress(movie.globalKey, COMPLETED, progress = 100))
+
+        store.perform(held, DownloadRowAction.CANCEL)
+        runCurrent()
+        h.idle()
+
+        assertEquals(COMPLETED, h.controller.downloads[movie.globalKey]?.status)
+        assertNotNull(h.dms.library.getDownloadedMedia(movie.globalKey))
+    }
+
+    @Test
     fun retryAndResumeOnADownloadWhoseServerIsUnreachableSaySo() = runTest {
         val h = ControllerHarness.create().also { harness = it }
         val failed = testMediaItem("f1", MediaKind.MOVIE, "srv", title = "Failed Movie")
