@@ -282,8 +282,11 @@ interface MediaBackend {
 
     // Watch state and ratings. Transport only: watch-state events are the callers'.
 
-    /** Afterwards the item is no longer in Continue Watching. */
-    suspend fun markWatched(item: MediaItem)
+    /**
+     * Afterwards the item is no longer in Continue Watching. With [playedAt] this records a playback that finished then:
+     * one play more, however many the server has (a MediaBrowser mark without it adds none to an item that has one).
+     */
+    suspend fun markWatched(item: MediaItem, playedAt: Instant? = null)
 
     suspend fun markUnwatched(item: MediaItem)
 
@@ -295,9 +298,8 @@ interface MediaBackend {
 
     /**
      * MediaBrowser only: sets the user's state of [item] as a playback left at [position] leaves it, without a playback
-     * session (which would count a play and stamp it now): [played] (the position cleared) or the position, last
-     * played at [lastPlayedAt]. Plex replays progress as a timeline report instead and throws
-     * [UnsupportedOperationException].
+     * session (which would count a play and stamp it now): the position and the [played] flag, last played at
+     * [lastPlayedAt]. Plex replays progress as a timeline report instead and throws [UnsupportedOperationException].
      */
     suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant)
 

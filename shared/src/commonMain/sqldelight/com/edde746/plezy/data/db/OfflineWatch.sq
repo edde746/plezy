@@ -20,7 +20,15 @@ CREATE TABLE offline_watch_progress (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     sync_attempts INTEGER NOT NULL DEFAULT 0,
-    last_error TEXT
+    last_error TEXT,
+    -- The trackers followed the playback themselves: a replay tells them nothing.
+    trackers_told INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    -- Queued after the playback's watch was, or its server had it: a replay counts no play.
+    watch_counted INTEGER AS kotlin.Boolean NOT NULL DEFAULT 0,
+    -- When an earlier action of the item was replayed since: the server's last play up to then can be that replay's.
+    replayed_at INTEGER,
+    -- The playback a progress action was last queued by, a number of its own.
+    playback INTEGER
 );
 
 CREATE INDEX idx_offline_watch_progress_server ON offline_watch_progress(server_id);
@@ -33,8 +41,8 @@ INSERT INTO offline_watch_progress VALUES ?;
 insertAction:
 INSERT INTO offline_watch_progress(
     profile_id, server_id, client_scope_id, rating_key, global_key, action_type, view_offset, duration,
-    should_mark_watched, created_at, updated_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    should_mark_watched, created_at, updated_at, trackers_told, watch_counted, playback
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 lastInsertId:
 SELECT last_insert_rowid();
@@ -59,11 +67,24 @@ SELECT * FROM offline_watch_progress
 WHERE global_key = :globalKey AND profile_id IS :profileId AND client_scope_id IS :clientScopeId
 ORDER BY id;
 
+-- An item's actions of one server user, whichever profile queued them.
+selectForScope:
+SELECT * FROM offline_watch_progress WHERE global_key = ? AND client_scope_id = ?;
+
 -- A merge is a new revision: its retry history went with the revision that failed.
 updateProgress:
 UPDATE offline_watch_progress
-SET view_offset = ?, duration = ?, should_mark_watched = ?, updated_at = ?, sync_attempts = 0, last_error = NULL
+SET view_offset = ?, duration = ?, should_mark_watched = ?, trackers_told = ?, watch_counted = ?, playback = ?, replayed_at = NULL,
+    updated_at = ?, sync_attempts = 0, last_error = NULL
 WHERE id = ?;
+
+-- Whatever scope they were queued in: one from before scopes reaches the same user.
+followReplay:
+UPDATE offline_watch_progress SET replayed_at = ? WHERE global_key = ? AND profile_id IS ?;
+
+-- A playback's rows, once the server counted it from a position.
+setCounted:
+UPDATE offline_watch_progress SET watch_counted = 1 WHERE playback = ?;
 
 recordSyncAttempt:
 UPDATE offline_watch_progress SET sync_attempts = sync_attempts + 1, last_error = ? WHERE id = ?;

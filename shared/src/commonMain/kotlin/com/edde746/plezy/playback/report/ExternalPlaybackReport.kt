@@ -63,11 +63,12 @@ suspend fun reportExternalPlayback(
         reportedPositionMs = positive(result.positionMs) ?: if (result.completed) durationMs else null
     }
     if (reportedPositionMs == null) return
+    val queue = offlineQueue?.ofPlayback(ServerId.tryParse(item.serverId))
 
     val position = (if (durationMs == null) reportedPositionMs else reportedPositionMs.coerceIn(0L, durationMs)).milliseconds
     val duration = durationMs?.milliseconds
     if (backend == null) {
-        queueExternalProgress(item, offlineQueue, position, duration)
+        queueExternalProgress(item, queue, position, duration)
         return
     }
 
@@ -95,7 +96,7 @@ suspend fun reportExternalPlayback(
     } catch (e: Exception) {
         Log.w(TAG, e) { "failed to report the player app's progress for ${item.id}; queueing it" }
         if (!isLaunchCurrent()) return
-        queueExternalProgress(item, offlineQueue, position, duration)
+        queueExternalProgress(item, queue, position, duration)
         return
     }
 
@@ -130,7 +131,7 @@ private suspend fun queueExternalProgress(item: MediaItem, offlineQueue: Offline
     if (offlineQueue == null || serverId == null) return
     val positionMs = position.inWholeMilliseconds
     val viewOffsetMs = if (duration == null) positionMs else positionMs.coerceIn(0L, duration.inWholeMilliseconds)
-    offlineQueue.queueProgress(serverId, item.id, viewOffsetMs, duration?.inWholeMilliseconds)
+    offlineQueue.queueProgress(serverId, item.id, viewOffsetMs, duration?.inWholeMilliseconds, watchRecorded = false, trackersTold = false)
 }
 
 private fun positive(value: Long?): Long? = value?.takeIf { it > 0 }

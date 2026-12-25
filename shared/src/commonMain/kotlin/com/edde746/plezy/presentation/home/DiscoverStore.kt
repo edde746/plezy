@@ -302,6 +302,17 @@ class DiscoverStore(
     }
 
     /**
+     * The servers took the watch state queued offline: as [onShown], once the passes under way, which may have read them
+     * before, are in.
+     */
+    fun onWatchStateReplayed() {
+        scope.launch {
+            coordinator.requestDelta(emptySet()).await()
+            onShown()
+        }
+    }
+
+    /**
      * The servers online now: one that came online mid-session is fetched alone and merged (everything reloads when
      * nothing loaded yet). Ignored while the profile binder runs, which primes its own load when it settles.
      */

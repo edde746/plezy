@@ -113,6 +113,10 @@ internal class FakeWatchClients : WatchClients {
         if (online) offlineScopes.remove(client.cacheServerId) else offlineScopes += client.cacheServerId
     }
 
+    fun unregister(client: MediaBackend) {
+        registered.remove(client)
+    }
+
     override fun client(serverId: ServerId): MediaBackend? = registered.lastOrNull { it.serverId == serverId }
     override fun clientByScope(clientScopeId: String): MediaBackend? = registered.lastOrNull { it.cacheServerId == clientScopeId }
     override val onlineClients: Map<ServerId, MediaBackend>
@@ -157,10 +161,7 @@ internal class FakeBackendCache : BackendCache {
     override suspend fun getAllPinnedMetadata(cacheServerIds: Set<String>?): Map<String, MediaItem> = throw AssertionError("getAllPinnedMetadata")
 }
 
-/**
- * A client that records what replays write: started and stopped reports, explicit marks. Jellyfin marks played from
- * the stopped report; Plex needs the explicit mark.
- */
+/** A client that records what replays write: started and stopped reports, play states and marks. */
 internal class RecordingBackend(serverId: String, backend: BackendKind, scopeId: String? = null) : FakeMediaBackend(serverId, backend, scopeId = scopeId) {
     data class Report(val itemId: String, val positionMs: Long, val durationMs: Long?, val report: PlaybackReportMetadata? = null)
     data class PlayState(val itemId: String, val positionMs: Long, val played: Boolean, val lastPlayedAt: Instant)

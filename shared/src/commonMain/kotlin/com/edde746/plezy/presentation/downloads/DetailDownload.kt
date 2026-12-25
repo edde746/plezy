@@ -12,6 +12,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.formatMediaTargetLabel
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -268,7 +269,7 @@ class DetailDownload(
     }
 
     private suspend fun confirmAndDelete(item: MediaItem): DownloadFeedback? {
-        val confirmed = confirmDeletion(controller, dialogs, item.displayTitle, controller.syncRuleKeyOf(item)) ?: return null
+        val confirmed = confirmDeletion(controller, dialogs, formatMediaTargetLabel(item), controller.syncRuleKeyOf(item)) ?: return null
         confirmed.ruleKey?.let { controller.deleteSyncRule(it) }
         return deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
     }

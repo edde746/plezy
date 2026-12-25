@@ -287,7 +287,7 @@ class JellyfinClient(
     override suspend fun searchPeople(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaPerson> = core.onRequests { search.searchPeople(query, limit, excludedLibraryIds) }
 
     // Watch state.
-    override suspend fun markWatched(item: MediaItem) = core.onRequests { watchState.markWatched(item) }
+    override suspend fun markWatched(item: MediaItem, playedAt: Instant?) = core.onRequests { watchState.markWatched(item, playedAt) }
     override suspend fun writePlayState(item: MediaItem, position: Duration, played: Boolean, lastPlayedAt: Instant) =
         core.onRequests { watchState.writePlayState(item, position, played, lastPlayedAt) }
     override suspend fun markUnwatched(item: MediaItem) = core.onRequests { watchState.markUnwatched(item) }

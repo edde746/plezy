@@ -1118,6 +1118,75 @@ class PlaybackProgressTrackerTest {
     }
 
     @Test
+    fun offlineNothingIsQueuedAfterTheStopUntilTheVideoPlaysOn() = runTest {
+        val queue = RecordingOfflineQueue()
+        val player = player(80, 90)
+        val tracker = tracker(backend = null, player = player, isOffline = true, offlineQueue = queue)
+
+        tracker.sendStoppedProgressOnce(90.seconds)
+        player.playing = false
+        tracker.sendProgress(PlaybackReportState.PAUSED)
+        assertEquals(listOf("srv:42@90000/90000"), queue.queued, "the pause of a video that was left")
+
+        player.position = 30.seconds
+        tracker.resumeAfterStoppedReport()
+        tracker.sendProgress(PlaybackReportState.PLAYING)
+        assertEquals("srv:42@30000/90000", queue.queued.last(), "the viewer went back from the end")
+    }
+
+    @Test
+    fun offlineAPositionStillBeingQueuedLandsBeforeTheStop() = runTest {
+        val queue = RecordingOfflineQueue()
+        val held = CompletableDeferred<Unit>().also { queue.gate = it }
+        val tracker = tracker(backend = null, player = player(80, 90), isOffline = true, offlineQueue = queue)
+
+        backgroundScope.launch { tracker.sendProgress(PlaybackReportState.PLAYING) }
+        runCurrent()
+        backgroundScope.launch { tracker.sendStoppedProgressOnce(90.seconds) }
+        runCurrent()
+        held.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("srv:42@80000/90000", "srv:42@90000/90000"), queue.queued)
+    }
+
+    @Test
+    fun theQueueHearsOnceThatAPlaybackFinishedAndWhoFollowedIt() = runTest {
+        val offline = RecordingOfflineQueue()
+        val player = player(95)
+        val tracker = tracker(backend = null, player = player, isOffline = true, offlineQueue = offline)
+        for (position in listOf(95, 50, 96)) {
+            player.position = position.seconds
+            tracker.sendProgress(PlaybackReportState.PLAYING)
+        }
+        assertEquals(listOf(false, true, true), offline.watchRecorded)
+        assertEquals(listOf(false, false, false), offline.trackersTold)
+    }
+
+    @Test
+    fun aStopThatFailsAfterTheServerTookTheWatchSaysItIsRecorded() = runTest {
+        for (crossed in listOf(false, true)) {
+            val queue = RecordingOfflineQueue()
+            val backend = ReportingBackend()
+            val player = player(50)
+            val tracker = tracker(backend, player, offlineQueue = queue, queueOnOnlineFailure = true)
+            tracker.sendProgress(PlaybackReportState.PLAYING)
+            runCurrent()
+            if (crossed) {
+                player.position = 95.seconds
+                tracker.sendProgress(PlaybackReportState.PLAYING)
+                runCurrent()
+            }
+            backend.failNext = IllegalStateException("offline")
+            tracker.sendStoppedProgressOnce(100.seconds)
+
+            assertEquals(listOf("srv:42@100000/100000"), queue.queued)
+            assertEquals(listOf(crossed), queue.watchRecorded)
+            assertEquals(listOf(true), queue.trackersTold, "the trackers follow a playback with a server")
+        }
+    }
+
+    @Test
     fun offlineWithoutServerIdQueuesNothing() = runTest {
         val queue = RecordingOfflineQueue()
         val tracker = tracker(backend = null, player = player(5, 60), item = testItem(serverId = null), isOffline = true, offlineQueue = queue)

@@ -16,6 +16,7 @@ import com.edde746.plezy.jellyfin.VideoCodecSupport
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.model.MediaBrowserDialect
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.plex.PlexServer
 import com.edde746.plezy.playback.report.OfflineProgressQueue
 import com.edde746.plezy.playback.output.VideoCapabilities
@@ -266,8 +267,22 @@ class AppServers internal constructor(
             forceSyncOnResume = formFactor == FormFactor.HANDHELD,
             timeSource = graph.timeSource,
         )
-        offlineProgress = OfflineProgressQueue { serverId, itemId, viewOffsetMs, durationMs ->
-            offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs)
+        offlineProgress = object : OfflineProgressQueue {
+            override suspend fun queueProgress(
+                serverId: ServerId,
+                itemId: String,
+                viewOffsetMs: Long,
+                durationMs: Long?,
+                watchRecorded: Boolean,
+                trackersTold: Boolean,
+            ): Boolean = offlineWatchSync.queueProgressUpdate(serverId, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold)
+
+            override fun ofPlayback(serverId: ServerId?): OfflineProgressQueue {
+                val owner = serverId?.let(offlineWatchSync::owner) ?: return this
+                return OfflineProgressQueue { server, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold ->
+                    offlineWatchSync.queueProgressUpdate(server, itemId, viewOffsetMs, durationMs, watchRecorded, trackersTold, owner)
+                }
+            }
         }
         offlineWatch = OfflineWatchProvider(
             syncService = offlineWatchSync,
