@@ -368,6 +368,17 @@ internal class FakeResolver : TrackerIdResolver {
         return if (watched) episodes.maxOf { it.index!! } else episodes.minOf { it.index!! }
     }
 
+    /** The episodes' own ids, by item id. */
+    val episodeIds = mutableMapOf<String, ExternalIds>()
+
+    /** The item ids of each [episodeIds] read, in order. */
+    val episodeIdReads = mutableListOf<List<String>>()
+
+    override suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds> {
+        episodeIdReads += episodes.map { it.id }
+        return episodes.mapNotNull { episode -> episodeIds[episode.id]?.let { episode.id to it } }.toMap()
+    }
+
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null
 
     override fun clearCache() = Unit

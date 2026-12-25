@@ -41,6 +41,8 @@ private class ServerIdsResolver(private val backend: MediaBackend, private val n
 
     override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = error("not a rating")
 
+    override suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds> = error("not a rating")
+
     override fun clearCache() = Unit
 }
 

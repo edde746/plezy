@@ -74,6 +74,20 @@ internal class MediaTrackerIdResolver(
             .maxOrNull()
     }
 
+    override suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds> {
+        if (episodes.isEmpty()) return emptyMap()
+        val read = try {
+            backend.fetchExternalIds(episodes.map { it.id })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The episodes still go by their numbers.
+            Log.d(TAG, e) { "episode ids not read" }
+            return emptyMap()
+        }
+        return read.filterValues { it.hasCatalogIds }
+    }
+
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = when (item.kind) {
         MediaKind.MOVIE -> resolveForMovie(item)?.let { RatingTarget(RatingKind.MOVIE, it.ids.toTrackerIds(), it.anime) }
         MediaKind.SHOW -> showRating(item.id, season = null)?.let { RatingTarget(RatingKind.SHOW, it.ids.toTrackerIds(), it.anime) }

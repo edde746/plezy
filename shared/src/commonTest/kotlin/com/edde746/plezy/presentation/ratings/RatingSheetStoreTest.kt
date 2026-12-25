@@ -46,6 +46,8 @@ private class SheetResolver(var target: suspend (MediaItem) -> RatingTarget?) : 
 
     override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = error("not a rating")
 
+    override suspend fun episodeIds(episodes: List<MediaItem>): Map<String, ExternalIds> = error("not a rating")
+
     override fun clearCache() {
         cleared++
     }

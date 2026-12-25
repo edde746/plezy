@@ -7,6 +7,7 @@ import com.edde746.plezy.data.tracker.QueuedTrackerWrite
 import com.edde746.plezy.data.tracker.TrackerWriteQueue
 import com.edde746.plezy.data.tracker.TrackerWriteRequest
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.ExternalIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.SpecialsOrdering
@@ -44,6 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import dev.edde746.trackers.ExternalIds as TrackerIds
 
 /**
  * The only place tracker writes leave the app, for one profile. Every connected tracker the device's switches let
@@ -348,11 +350,13 @@ class TrackerCoordinator internal constructor(
         // Trakt can take a watch without reports: its scrobble and watched-sync toggles are separate.
         if (trackers.none { canWrite(it, library) || canReport(it, library) }) return
         playbackWantsAnimeIds = trackers.any { it.tracker.needsAnimeIds && canWrite(it, library) }
-        val tracked = tracked(item, resolverFor(backend), kind, includeCurrentEpisode = true) ?: return
+        val own = if (kind == TrackerMediaKind.EPISODE) ownIds(item, resolverFor(backend)) else null
+        val tracked = tracked(item, resolverFor(backend), kind, includeCurrentEpisode = true, own = own) ?: return
         // The playback belongs to the accounts connected when it began; a reconnect mid-playback doesn't inherit it.
+        // An episode without its numbers can't be reported: its watch goes out as a history write.
         val targets = trackers.mapNotNull { b ->
             val tracker = b.tracker as? RealtimeScrobble ?: return@mapNotNull null
-            if (canReport(b, library)) PlaybackTarget(b, tracker) else null
+            if (canReport(b, library) && tracked.context.numbered) PlaybackTarget(b, tracker) else null
         }
         val further = if (kind == TrackerMediaKind.EPISODE) {
             episodesIn(item).drop(1).mapNotNull { tracked(it, resolverFor(backend), kind, includeCurrentEpisode = false, readProgress = false) }
@@ -517,7 +521,7 @@ class TrackerCoordinator internal constructor(
             MediaKind.MOVIE -> single(item, resolver, TrackerMediaKind.MOVIE, mark.watched)
             MediaKind.EPISODE -> {
                 val (first, further) = episodesIn(item).let { it.first() to it.drop(1) }
-                single(first, resolver, TrackerMediaKind.EPISODE, mark.watched)
+                single(first, resolver, TrackerMediaKind.EPISODE, mark.watched, own = ownIds(first, resolver))
                 val history = bound.filter { it.tracker is EpisodeHistory }
                 for (episode in further) {
                     val tracked = tracked(episode, resolver, TrackerMediaKind.EPISODE, includeCurrentEpisode = false, readProgress = false) ?: continue
@@ -528,14 +532,14 @@ class TrackerCoordinator internal constructor(
                 val episodes = mark.episodes ?: episodes(item, mark.backend)
                 if (generation != started) return
                 Log.d(TAG) { "manual ${item.kind.name.lowercase()} ${item.id} expanded to ${episodes.size} episodes" }
-                container(mark, episodes.flatMap(::episodesIn), resolver, started)
+                container(mark, episodes, resolver, started)
             }
         }
     }
 
-    private suspend fun single(item: MediaItem, resolver: TrackerIdResolver, kind: TrackerMediaKind, watched: Boolean) {
+    private suspend fun single(item: MediaItem, resolver: TrackerIdResolver, kind: TrackerMediaKind, watched: Boolean, own: ExternalIds? = null) {
         // The server's rollup already counts this episode.
-        val resolved = tracked(item, resolver, kind, includeCurrentEpisode = false, readProgress = watched) ?: return
+        val resolved = tracked(item, resolver, kind, includeCurrentEpisode = false, readProgress = watched, own = own) ?: return
         // A series counter can't lose one episode: only a season or show unmark takes it back.
         val trackers = if (watched || resolved.context.isMovie) bound else bound.filter { it.tracker is EpisodeHistory }
         dispatch(trackers, resolved, watched)
@@ -547,21 +551,27 @@ class TrackerCoordinator internal constructor(
      * the server's watched state gives the entry, else as far as these episodes go; unwatched: back to before the first
      * of them, which for a whole show is nothing; a season whose place on the entry can't be told leaves it alone).
      */
-    private suspend fun container(mark: WatchedMark, episodes: List<MediaItem>, resolver: TrackerIdResolver, started: Int) {
+    private suspend fun container(mark: WatchedMark, files: List<MediaItem>, resolver: TrackerIdResolver, started: Int) {
         val watched = mark.watched
+        val writesHistory = !(watched && mark.episodes == null)
+        // A file's later episodes share its item, whose own ids are its first episode's.
+        val own = if (writesHistory) resolver.episodeIds(files.filter { historyWriter(it.libraryGlobalKey) }) else emptyMap()
+        if (generation != started) return
+        val episodes = files.flatMap { file -> episodesIn(file).mapIndexed { index, episode -> episode to own[file.id].takeIf { index == 0 } } }
         val items = mutableListOf<TrackedItem>()
         val entries = LinkedHashMap<String, SeriesGroup>()
-        for (episode in episodes) {
-            val tracked = tracked(episode, resolver, TrackerMediaKind.EPISODE, includeCurrentEpisode = false, readProgress = false)
+        for ((episode, ids) in episodes) {
+            val tracked = tracked(episode, resolver, TrackerMediaKind.EPISODE, includeCurrentEpisode = false, readProgress = false, own = ids)
             if (generation != started) return
             if (tracked == null) continue
             items += tracked
+            if (!tracked.context.numbered) continue
             val key = seriesGroupKey(tracked) ?: continue
             entries.getOrPut(key) { SeriesGroup(tracked) }.episodes += episode
         }
         Log.d(TAG) { "manual container resolved ${items.size}/${episodes.size} episodes, ${entries.size} series entries" }
         for (b in bound) {
-            if (b.tracker !is EpisodeHistory || (watched && mark.episodes == null)) continue
+            if (b.tracker !is EpisodeHistory || !writesHistory) continue
             val admitted = items.filter { canWrite(b, it.libraryGlobalKey) }
             for (batch in admitted.chunked(HISTORY_BATCH)) {
                 submitWrite(b, batch, watched) {
@@ -603,6 +613,8 @@ class TrackerCoordinator internal constructor(
     private suspend fun dispatch(trackers: List<BoundTracker>, item: TrackedItem, watched: Boolean) {
         for (b in trackers) {
             if (!canWrite(b, item.libraryGlobalKey)) continue
+            // A series counter needs the episode's number on its entry.
+            if (b.tracker is SeriesProgress && !item.context.numbered) continue
             submitWrite(b, listOf(item), watched) { applyWrite(b.tracker, listOf(item), watched) }
         }
     }
@@ -822,6 +834,16 @@ class TrackerCoordinator internal constructor(
         }
     }
 
+    /**
+     * The own ids of [episode], the first of its file, when a history tracker may write it: the services name an episode
+     * by them where their numbering of the show differs from the server's.
+     */
+    private suspend fun ownIds(episode: MediaItem, resolver: TrackerIdResolver): ExternalIds? =
+        if (historyWriter(episode.libraryGlobalKey)) resolver.episodeIds(listOf(episode))[episode.id] else null
+
+    /** Whether a history tracker takes watched writes about an item of [library] now. */
+    private suspend fun historyWriter(library: String?): Boolean = bound.any { it.tracker is EpisodeHistory && canWrite(it, library) }
+
     /** [item], or each episode of a file that holds several ([MediaItem.indexEnd]). */
     private fun episodesIn(item: MediaItem): List<MediaItem> {
         val first = item.index ?: return listOf(item)
@@ -830,8 +852,8 @@ class TrackerCoordinator internal constructor(
     }
 
     /**
-     * [item] as the trackers get it, or `null` when it has no ids a tracker takes or its lookup failed (logged, never
-     * thrown): an episode without its numbers is skipped.
+     * [item] as the trackers get it, with an episode's [own] ids, or `null` when it has no ids a tracker takes or its
+     * lookup failed (logged, never thrown): an episode without its numbers is skipped unless it has its own ids.
      */
     private suspend fun tracked(
         item: MediaItem,
@@ -839,6 +861,7 @@ class TrackerCoordinator internal constructor(
         kind: TrackerMediaKind,
         includeCurrentEpisode: Boolean,
         readProgress: Boolean = true,
+        own: ExternalIds? = null,
     ): TrackedItem? {
         val resolved = try {
             if (kind == TrackerMediaKind.MOVIE) resolver.resolveForMovie(item) else resolver.resolveForEpisode(item, includeCurrentEpisode, readProgress)
@@ -853,21 +876,23 @@ class TrackerCoordinator internal constructor(
             return null
         }
         val anime = resolved?.anime?.takeUnless { it.isEmpty }
-        if (resolved == null || resolved.ids.isEmpty && anime == null) {
+        if ((resolved == null || resolved.ids.isEmpty && anime == null) && own == null) {
             Log.d(TAG) { "no tracker ids for ${item.id}" }
             return null
         }
         val episode = kind == TrackerMediaKind.EPISODE
-        val season = if (episode) resolved.season ?: item.parentIndex ?: return null else null
-        val number = if (episode) resolved.episode ?: item.index ?: return null else null
+        val season = if (episode) resolved?.season ?: item.parentIndex else null
+        val number = if (episode) resolved?.episode ?: item.index else null
+        if (episode && (season == null || number == null) && own == null) return null
         val context = trackerContext(
             ratingKey = item.id,
             kind = kind,
-            ids = resolved.ids.toTrackerIds(),
+            ids = resolved?.ids?.toTrackerIds() ?: TrackerIds(),
             anime = anime,
             season = season,
             episode = number,
-            animeProgress = resolved.animeProgress,
+            animeProgress = resolved?.animeProgress,
+            episodeIds = own?.toTrackerIds(),
         )
         return TrackedItem(context, item.libraryGlobalKey)
     }
@@ -1042,7 +1067,11 @@ class TrackerCoordinator internal constructor(
         fun coalesceKey(tracker: Tracker, context: TrackerContext): String? = when (tracker) {
             is SeriesProgress -> tracker.seriesEntryId(context)?.let { "${tracker.service.id}|series|$it" }
             is EpisodeHistory -> tracker.historyRowIdentity(context)?.let { row ->
-                val coordinate = if (context.isMovie) "movie" else "s${context.season}e${context.episode}"
+                val coordinate = when {
+                    context.isMovie -> "movie"
+                    context.numbered -> "s${context.season}e${context.episode}"
+                    else -> "episode"
+                }
                 "${tracker.service.id}|$coordinate|$row"
             }
             else -> null

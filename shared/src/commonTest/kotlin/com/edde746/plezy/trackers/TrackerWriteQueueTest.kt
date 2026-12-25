@@ -4,6 +4,7 @@ import com.edde746.plezy.data.tracker.QueuedTrackerWrite
 import com.edde746.plezy.data.tracker.TrackerWriteQueue
 import com.edde746.plezy.data.tracker.TrackerWriteRequest
 import dev.edde746.trackers.ExternalIds
+import com.edde746.plezy.model.ExternalIds as ServerIds
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.profiles.profileUserScope
@@ -379,6 +380,19 @@ class TrackerWriteQueueTest {
     }
 
     // Direct writes and the queue
+
+    @Test
+    fun aQueuedEpisodeKeepsItsOwnIds() = runTest {
+        val f = fixture(TRAKT)
+        val episode = episodeItem(show, 1, 4)
+        f.resolver.episodeIds[episode.id] = ServerIds(tvdb = 349232)
+        f.tracker(TRAKT).failNext("watched", TrackerException.Api(TRAKT, 500))
+        f.mark(episode)
+        assertEquals(listOf("trakt trakt|s1e4|imdb=$show watched=true attempts=0"), f.queued())
+        f.replay()
+        assertEquals(ExternalIds(tvdb = 349232), f.log.last().context?.episodeIds)
+        assertEquals(emptyList(), f.queued())
+    }
 
     @Test
     fun aFailedSeriesWriteIsReplayedOnTheNextDrain() = runTest {
