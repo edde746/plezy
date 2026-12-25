@@ -883,16 +883,68 @@ class MultiServerManagerTest {
         h.plex.createGate = gate
 
         val bind = async { m.refreshTokensForProfile(FakePlexAccount("slow-account", listOf(plexServer("slow-server"))), "profile-a") }
-        advanceTimeBy(8.seconds)
+        advanceTimeBy(6.seconds)
         runCurrent()
         assertFalse(bind.isCompleted, "the bind waits for the server still answering")
-        assertFalse(m.isServerOnline(id))
 
         gate.complete(Unit)
 
         assertEquals(setOf(id), bind.await())
         assertTrue(m.isServerOnline(id))
         assertSame(h.plex.clients.getValue(id), m.client(id))
+    }
+
+    @Test
+    fun aServerThatHangsHoldsTheBindUpForSecondsOnlyAndComesOnlineOnceItAnswers() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val fast = ServerId("fast")
+        val slow = ServerId("slow")
+        val hanging = Channel<RacedEndpoint>(Channel.UNLIMITED)
+        val slowServer = FakePlexServer(
+            "slow",
+            mapOf(localEndpoint("slow") to EndpointNetworkClass.LOCAL),
+            races = listOf({ hanging.consumeAsFlow() }),
+        )
+        val emitted = collected(m.statusUpdates)
+
+        val bind = async { m.refreshTokensForProfile(FakePlexAccount("account", listOf(plexServer("fast"), slowServer)), "profile-a") }
+        advanceTimeBy(7.seconds)
+        runCurrent()
+        assertTrue(bind.isCompleted, "the server that answers isn't kept waiting")
+        assertEquals(setOf(fast), bind.await())
+        assertEquals(listOf(status("fast" to true, "slow" to false)), emitted)
+
+        m.retryOfflinePlexServers()
+        advanceTimeBy(15.seconds)
+        assertEquals(1, slowServer.raceCalls, "the retries leave the server to the connect still running")
+
+        hanging.send(RacedEndpoint(localEndpoint("slow")))
+        runCurrent()
+        assertTrue(m.isServerOnline(slow))
+        assertSame(h.plex.clients.getValue(slow), m.client(slow))
+        assertEquals(status("fast" to true, "slow" to true), emitted.last())
+    }
+
+    @Test
+    fun aConnectThatOutlastsItsBindIsDroppedOnceItsServerIsBoundForAnotherProfile() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("slow")
+        val gate = CompletableDeferred<Unit>()
+        h.plex.createGate = gate
+        val account = FakePlexAccount("account", listOf(plexServer("slow")))
+        assertEquals(emptySet(), m.refreshTokensForProfile(account, "profile-a"))
+
+        h.plex.createGate = null
+        assertEquals(setOf(id), m.refreshTokensForProfile(account, "profile-b"))
+        val current = h.plex.clients.getValue(id)
+        gate.complete(Unit)
+        runCurrent()
+
+        assertSame(current, m.client(id))
+        assertEquals(1, h.plex.clients.getValue(id).closed, "the late client is closed")
+        assertEquals(0, current.closed)
     }
 
     @Test
@@ -1468,7 +1520,7 @@ class MultiServerManagerTest {
         assertEquals(2, server.raceCalls, "the retries at 2 and 6 s fall during the refresh")
 
         refresh.await()
-        advanceTimeBy(5.seconds)
+        advanceTimeBy(6.seconds)
         assertEquals(3, server.raceCalls, "the next one, 8 s later, runs")
     }
 

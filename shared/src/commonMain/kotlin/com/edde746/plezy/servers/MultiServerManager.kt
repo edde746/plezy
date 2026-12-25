@@ -306,12 +306,12 @@ class MultiServerManager(
     /**
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
      * profile's Home user, or the account itself). A Plex client that is online or refused moves to the new
-     * token and scope in place; any other server gets a new client on the first of its endpoints to answer, however
-     * slowly, and fails once its race found none. One status snapshot
-     * follows. A bind superseded by a newer one for the same account, or by a disconnect, commits nothing and returns
-     * empty.
+     * token and scope in place; any other server gets a new client on the first of its endpoints to answer. A connect
+     * still running after [PER_SERVER_CONNECT] no longer holds the bind up: its server counts as offline and comes
+     * online by itself once it answers. One status snapshot follows the bind, another each such connect. A bind
+     * superseded by a newer one for the same account, or by a disconnect, commits nothing and returns empty.
      *
-     * @return the servers that ended up bound.
+     * @return the servers bound by then.
      */
     suspend fun refreshTokensForProfile(
         account: PlexAccountServers,
@@ -373,26 +373,69 @@ class MultiServerManager(
         }
 
         registerForProfile(serverId, server, account, user, profileScope)
+        val connect = work.async { connectPlexServer(server, account.clientIdentifier, profileScope) }
+        val connected = try {
+            withTimeoutOrNull(PER_SERVER_CONNECT) { connect.await() }
+        } catch (e: CancellationException) {
+            connect.cancel()
+            throw e
+        }
+        when (connected) {
+            true -> bound += serverId
+            false -> Unit
+            null -> connectLate(server, account.clientIdentifier, profileScope, connect)
+        }
+    }
+
+    /** Gives [server], registered under [clientIdentifier] and [profileScope], a new client; whether it got one. */
+    private suspend fun connectPlexServer(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId): Boolean {
+        val serverId = server.serverId
+        val existing = clients[serverId]
         try {
-            val client = createClientForServer(server, account.clientIdentifier, profileScope)
-            if (isStale() || plexServers[serverId] !== server) {
+            val client = createClientForServer(server, clientIdentifier, profileScope)
+            if (!isRegisteredAs(server, clientIdentifier, profileScope)) {
                 closeLater(client)
-                return
+                return false
             }
             clients[serverId]?.let { closeLater(it) }
             setClient(serverId, client)
             serverStatus[serverId] = true
             refused.remove(serverId)
-            bound += serverId
             syncRelayEscape(serverId)
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (isStale() || plexServers[serverId] !== server) return
+            if (!isRegisteredAs(server, clientIdentifier, profileScope) || clients[serverId] !== existing) return false
             Log.e(TAG, e) { "Failed to connect ${server.name}" }
             serverStatus[serverId] = false
             markRefusal(serverId, e)
+            return false
         }
+    }
+
+    /**
+     * Lets [connect], [server]'s connect that outlasted its bind, go on as the server's one task: retries leave the
+     * server to it. Its end is published.
+     */
+    private fun connectLate(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId, connect: Deferred<Boolean>) {
+        val serverId = server.serverId
+        if (!isRegisteredAs(server, clientIdentifier, profileScope)) return
+        Log.i(TAG) { "${server.name} is still connecting: going on without it" }
+        serverStatus[serverId] = false
+        runServerTask(serverId) { connect.join() }
+        work.launch {
+            connect.join()
+            if (isRegisteredAs(server, clientIdentifier, profileScope)) emitStatus()
+        }
+    }
+
+    /** Whether [server] is still registered under the device id and the profile scope a connect of it was started with. */
+    private fun isRegisteredAs(server: PlexServerEntry, clientIdentifier: String, profileScope: PlexProfileScopeId): Boolean {
+        val serverId = server.serverId
+        return plexServers[serverId] === server &&
+            clientIdByServer[serverId] == clientIdentifier &&
+            plexScopeByServer[serverId] == profileScope
     }
 
     /**
@@ -975,10 +1018,7 @@ class MultiServerManager(
                 }
             } else {
                 val client = createClientForServer(server, clientIdentifier, profileScope)
-                if (plexServers[serverId] !== server ||
-                    clientIdByServer[serverId] != clientIdentifier ||
-                    plexScopeByServer[serverId] != profileScope
-                ) {
+                if (!isRegisteredAs(server, clientIdentifier, profileScope)) {
                     closeLater(client)
                     Log.d(TAG) { "Ignoring a stale reconnection of ${server.name}" }
                     return
@@ -1318,6 +1358,8 @@ class MultiServerManager(
         val RESUME_PROBE_COOLDOWN_MOBILE: Duration = 10.seconds
         val RESUME_PROBE_COOLDOWN_DESKTOP: Duration = 2.minutes
 
+        /** How long a bind waits for one server's connect. */
+        private val PER_SERVER_CONNECT = 6500.milliseconds
         private val RELAY_ESCAPE_BASE_DELAY = 30.seconds
         private val RELAY_ESCAPE_MAX_DELAY = 2.minutes
         private val EXHAUSTION_DEBOUNCE = 5.seconds
