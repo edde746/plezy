@@ -39,6 +39,8 @@ final class PictureInPicture: NSObject {
     @ObservationIgnored private var aspectRatio = NSSize(width: 16, height: 9)
     /// The playback ended: PiP no longer starts, and a window closing late leaves the layers alone.
     @ObservationIgnored private var stopped = false
+    /// The window is on its way back into the player (`toggle`, its own buttons), the layers in it until it is gone.
+    @ObservationIgnored private var closing = false
 
     /// PIP.framework is linked weakly; a system without it has no class to make.
     private static let available = NSClassFromString("PIPViewController") != nil
@@ -81,20 +83,24 @@ final class PictureInPicture: NSObject {
         nowPlaying.onChange = { [weak self] in self?.controller?.playing = self?.playing ?? false }
     }
 
-    /// The surface shows a video of `size`: PiP can start, in its shape.
-    func videoShown(width: Int, height: Int) {
-        if width > 0, height > 0 {
-            aspectRatio = NSSize(width: width, height: height)
-            controller?.aspectRatio = aspectRatio
-        }
+    /// The surface shows a video: PiP can start.
+    func videoShown() {
         possible = Self.available && !stopped
     }
 
-    /// Starts PiP, or returns the video to the player when it is up.
+    /// The video shows in this shape, width over height, its pixels' own and its turn counted: the window's.
+    func shape(_ aspect: Double) {
+        aspectRatio = NSSize(width: 1000 * aspect, height: 1000)
+        controller?.aspectRatio = aspectRatio
+    }
+
+    /// Starts PiP, or returns the video to the player when it is up: the window animates into the player with the video
+    /// in it, and PiP ends once it is gone (`pipDidClose`).
     func toggle() {
         if active {
-            if let content { controller?.dismiss(content) }
-            ended()
+            guard !closing, let content else { return }
+            closing = true
+            controller?.dismiss(content)
         } else if !start() {
             onStartFailed?(PictureInPictureResultFailed(code: PictureInPictureError.failed.code, message: nil))
         }
@@ -115,11 +121,12 @@ final class PictureInPicture: NSObject {
         controller = nil
     }
 
-    /// The window is gone (dismissed here, or closed by its own buttons): unless the playback ended, its layers go
-    /// back to the player. Once per window.
+    /// The window is gone (dismissed here, or closed by its own buttons), or goes with the playback (`stop`): unless the
+    /// playback ended, its layers go back to the player. Once per window.
     private func ended() {
         guard let content else { return }
         self.content = nil
+        closing = false
         active = false
         autoEntered = false
         if !stopped { surface?.takeLayersBack(content.view.layer?.sublayers ?? []) }
@@ -152,6 +159,7 @@ final class PictureInPicture: NSObject {
 
     /// The window is about to animate back into the player: where to (it may have moved or been minimized meanwhile).
     private func prepareForClose(_ pip: PIPViewController) {
+        closing = true
         guard let surface, let window = surface.window else { return }
         pip.replacementWindow = window
         pip.replacementRect = surface.frameInWindow

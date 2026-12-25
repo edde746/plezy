@@ -1114,7 +1114,15 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 lifecycle.unavailable(name: name)
             }
             if name == "video-params" {
-                ambientLighting.onVideoParams(displayAspect: MpvState.shared.displayAspect(videoParams: value.string))
+                let aspect = MpvState.shared.displayAspect(videoParams: value.string)
+                ambientLighting.onVideoParams(displayAspect: aspect)
+                #if os(macOS)
+                if let aspect = aspect?.doubleValue {
+                    DispatchQueue.main.async { [surface] in
+                        MainActor.assumeIsolated { surface.pictureInPicture.shape(aspect) }
+                    }
+                }
+                #endif
             }
             if name == "audio-out-params/format" {
                 log.notice("audio-out-params/format = \(value.string ?? "none")")
