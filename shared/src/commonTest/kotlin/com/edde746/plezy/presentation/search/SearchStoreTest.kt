@@ -337,6 +337,33 @@ class SearchStoreTest {
     }
 
     @Test
+    fun `music videos stand under their own name after the films`() = runTest {
+        answer = { ok(it, listOf(movie("1", "Dune", MediaKind.CLIP), movie("2", "The Dune Story"))) }
+        val store = store()
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(listOf(T.libraries.groupings.movies, T.common.mediaKind.clip), store.state.value.groups.map { it.title })
+        assertEquals(store.state.value.groups.map { it.title }, store.state.value.filters.drop(1).map { it.label })
+    }
+
+    @Test
+    fun `typing on leaves the results shown as they are`() = runTest {
+        answer = { ok(it, listOf(movie("1", "Dune"))) }
+        val store = store()
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        val groups = store.state.value.groups
+        store.setQuery("dune p")
+        assertEquals("dune p", store.state.value.query)
+        assertSame(groups, store.state.value.groups)
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(listOf("dune", "dune p"), queries)
+    }
+
+    @Test
     fun `results of a single kind show without a heading`() = runTest {
         answer = { ok(it, listOf(movie("1", "Dune"), movie("2", "Dune Part Two"))) }
         val store = store()
