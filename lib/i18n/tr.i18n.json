@@ -1202,6 +1202,7 @@
     "playEpisode": "S${season}B${episode}",
     "overview": "Genel Bakış",
     "cast": "Oyuncular",
+    "additionalParts": "",
     "extras": "Fragmanlar ve Ekstralar",
     "studio": "Stüdyo",
     "rating": "Derecelendirme",

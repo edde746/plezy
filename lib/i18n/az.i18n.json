@@ -1202,6 +1202,7 @@
     "playEpisode": "M${season}S${episode}",
     "overview": "İcmal",
     "cast": "Aktyorlar",
+    "additionalParts": "",
     "extras": "Treylerlər və Əlavələr",
     "studio": "Studiya",
     "rating": "Reytinq",

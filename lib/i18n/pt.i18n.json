@@ -1202,6 +1202,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "Sinopse",
     "cast": "Elenco",
+    "additionalParts": "",
     "extras": "Trailers e extras",
     "studio": "Estúdio",
     "rating": "Avaliação",

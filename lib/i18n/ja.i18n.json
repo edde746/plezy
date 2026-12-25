@@ -1198,6 +1198,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "あらすじ",
     "cast": "キャスト",
+    "additionalParts": "",
     "extras": "予告編とエクストラ",
     "studio": "スタジオ",
     "rating": "評価",

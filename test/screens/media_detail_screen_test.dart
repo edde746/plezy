@@ -18,6 +18,7 @@ import 'package:plezy/media/media_hub.dart';
 import 'package:plezy/media/media_item.dart';
 import 'package:plezy/media/media_kind.dart';
 import 'package:plezy/media/media_rating.dart';
+import 'package:plezy/media/media_role.dart';
 import 'package:plezy/media/media_version.dart';
 import 'package:plezy/media/media_source_info.dart';
 import 'package:plezy/media/media_server_client.dart';
@@ -160,6 +161,49 @@ void main() {
     expect(find.text('One concise detail announcement.'), findsOneWidget);
     expect(find.byType(FocusableActionBar), findsOneWidget);
     semantics.dispose();
+  });
+
+  testWidgets('TV detail places the additional parts hub before cast', (tester) async {
+    await SettingsService.getInstance();
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final cd2 = testMediaItem(
+      id: 'tv_cd2',
+      backend: MediaBackend.jellyfin,
+      kind: MediaKind.clip,
+      title: 'CD2',
+      serverId: 'server_1',
+      serverName: 'Server',
+    );
+    final movie = testMediaItem(
+      id: 'tv_movie_with_parts',
+      backend: MediaBackend.jellyfin,
+      kind: MediaKind.movie,
+      title: 'TV movie with parts',
+      partCount: 2,
+      additionalParts: [cd2],
+      roles: [MediaRole(id: 'tv_actor', tag: 'TV Actor', role: 'Lead')],
+      serverId: 'server_1',
+      serverName: 'Server',
+    );
+
+    await tester.pumpWidget(
+      TranslationProvider(
+        child: MaterialApp(
+          theme: monoTheme(MonoPalette.dark),
+          home: withProfileNavigationScope(child: MediaDetailScreen(metadata: movie)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final rail = tester.widget<TvBrowseRail>(find.byType(TvBrowseRail));
+    expect(rail.hubs.map((hub) => hub.id), containsAllInOrder(['detail_additional_parts', 'detail_actors']));
+    expect(rail.hubs.firstWhere((hub) => hub.id == 'detail_additional_parts').title, 'Additional Parts');
   });
 
   testWidgets('TV detail hero info block opens the full details sheet on select', (tester) async {
@@ -1797,6 +1841,7 @@ void main() {
       String? initialEpisodeId,
       NavigatorObserver? observer,
       ThemeData? theme,
+      bool profileScopeAboveNavigator = false,
     }) async {
       TvDetectionService.debugSetAppleTVOverride(false);
       await SettingsService.getInstance();
@@ -1833,6 +1878,17 @@ void main() {
         await db.close();
       });
 
+      final detail = MediaDetailScreen(
+        metadata: show,
+        initialSeasonId: initialSeasonId,
+        initialSeasonIndex: initialSeasonIndex,
+        initialEpisodeId: initialEpisodeId,
+      );
+      final app = MaterialApp(
+        navigatorObservers: [?observer],
+        theme: theme ?? monoTheme(MonoPalette.dark),
+        home: profileScopeAboveNavigator ? detail : withProfileNavigationScope(child: detail),
+      );
       await tester.pumpWidget(
         TranslationProvider(
           child: MultiProvider(
@@ -1842,18 +1898,7 @@ void main() {
               ChangeNotifierProvider<WatchStateStore>.value(value: watchStateOverlay),
               ChangeNotifierProvider<OfflineWatchSyncService>.value(value: offlineWatch),
             ],
-            child: MaterialApp(
-              navigatorObservers: [?observer],
-              theme: theme ?? monoTheme(MonoPalette.dark),
-              home: withProfileNavigationScope(
-                child: MediaDetailScreen(
-                  metadata: show,
-                  initialSeasonId: initialSeasonId,
-                  initialSeasonIndex: initialSeasonIndex,
-                  initialEpisodeId: initialEpisodeId,
-                ),
-              ),
-            ),
+            child: profileScopeAboveNavigator ? withProfileNavigationScope(child: app) : app,
           ),
         ),
       );
@@ -2090,6 +2135,76 @@ void main() {
 
       expect(find.text('Director'), findsOneWidget);
       expect(find.text('Jane Director'), findsOneWidget);
+    });
+
+    testWidgets('shows additional parts above cast and opens a part detail', (tester) async {
+      final cd2 = testMediaItem(
+        id: 'movie_cd2',
+        backend: MediaBackend.jellyfin,
+        kind: MediaKind.clip,
+        title: 'CD2',
+        durationMs: 45 * 60 * 1000,
+        serverId: 'server_1',
+        serverName: 'Server',
+      );
+      final movie = testMediaItem(
+        id: 'movie_with_parts',
+        backend: MediaBackend.jellyfin,
+        kind: MediaKind.movie,
+        title: 'Movie with parts',
+        partCount: 2,
+        additionalParts: [cd2],
+        roles: [MediaRole(id: 'actor_1', tag: 'Actor One', role: 'Lead')],
+        serverId: 'server_1',
+        serverName: 'Server',
+      );
+      final client = _FakeMediaServerClient(
+        show: movie,
+        childrenByParent: {
+          movie.id: [cd2],
+        },
+      );
+      final observer = _RecordingNavigatorObserver();
+
+      await pumpPhoneDetail(tester, client, movie, observer: observer, profileScopeAboveNavigator: true);
+
+      expect(find.text('Additional Parts'), findsOneWidget);
+      expect(find.text('Cast'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('Additional Parts')).dy, lessThan(tester.getTopLeft(find.text('Cast')).dy));
+
+      final additionalFocus = FocusManager.instance.rootScope.descendants.singleWhere(
+        (node) => node.debugLabel == 'additional_parts_row',
+      );
+      additionalFocus.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'cast_row');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'additional_parts_row');
+
+      await tester.tap(find.text('CD2'));
+      await tester.pumpAndSettle();
+
+      expect(observer.pushedRouteNames, isNot(contains(kVideoPlayerRouteName)));
+      expect(tester.widget<MediaDetailScreen>(find.byType(MediaDetailScreen)).metadata.id, 'movie_cd2');
+    });
+
+    testWidgets('hides the additional parts section when the item has none', (tester) async {
+      final movie = testMediaItem(
+        id: 'movie_without_parts',
+        backend: MediaBackend.jellyfin,
+        kind: MediaKind.movie,
+        title: 'Movie without parts',
+        serverId: 'server_1',
+        serverName: 'Server',
+      );
+      final client = _FakeMediaServerClient(show: movie, childrenByParent: const {});
+
+      await pumpPhoneDetail(tester, client, movie);
+
+      expect(find.text('Additional Parts'), findsNothing);
     });
 
     testWidgets('omits the director row for an empty list', (tester) async {

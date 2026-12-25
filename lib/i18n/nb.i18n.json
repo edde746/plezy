@@ -1202,6 +1202,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "Oversikt",
     "cast": "Skuespillere",
+    "additionalParts": "",
     "extras": "Trailere og ekstramateriale",
     "studio": "Studio",
     "rating": "Vurdering",

@@ -1202,6 +1202,7 @@
     "playEpisode": "M${season}Q${episode}",
     "overview": "Tavsif",
     "cast": "Aktyorlar",
+    "additionalParts": "",
     "extras": "Treylerlar va qoʻshimchalar",
     "studio": "Studiya",
     "rating": "Reyting",

@@ -1202,6 +1202,7 @@
     "playEpisode": "${season}. évad, ${episode}. epizód",
     "overview": "Áttekintés",
     "cast": "Szereplők",
+    "additionalParts": "",
     "extras": "Előzetesek és extrák",
     "studio": "Stúdió",
     "rating": "Értékelés",

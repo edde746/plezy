@@ -885,12 +885,13 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       throwIfHttpError(response);
       final data = response.data;
       if (data is! Map<String, dynamic>) return null;
+      final enrichedData = await _withAdditionalParts(id, data);
       try {
-        await cache.put(ServerId(cacheServerId), endpoint, data);
+        await cache.put(ServerId(cacheServerId), endpoint, enrichedData);
       } catch (e, st) {
         appLogger.w('JellyfinClient.fetchItem cache write failed', error: e, stackTrace: st);
       }
-      return _mapItem(data);
+      return _mapItem(enrichedData);
     } on MediaServerHttpException catch (e) {
       if (e.statusCode == 404) return null;
       // An answered request (401/403/5xx) or a client-side cancellation must
@@ -910,6 +911,38 @@ mixin _JellyfinBrowseMethods on _JellyfinClientInternals {
       final cached = await _cachedItemFallback(endpoint);
       if (cached != null) return cached;
       rethrow;
+    }
+  }
+
+  /// Enriches a detail DTO with the hidden sibling items Jellyfin groups
+  /// under a multi-file video (CD1/CD2 and similar).
+  ///
+  /// `BaseItemDto.PartCount` is returned by default and is not an `ItemFields`
+  /// member. The sibling DTOs themselves live behind the dedicated
+  /// `/Videos/{id}/AdditionalParts` route, which accepts only `userId`. The
+  /// result is stored on the cached raw DTO under `AdditionalParts` so fresh
+  /// cache reads and explicit offline reads map the same complete item.
+  ///
+  /// This is deliberately best-effort: an older server or a transient failure
+  /// on the secondary route must not prevent the primary detail from loading.
+  Future<Map<String, dynamic>> _withAdditionalParts(String id, Map<String, dynamic> data) async {
+    final partCount = flexibleInt(data['PartCount']);
+    if (partCount == null || partCount <= 1) return data;
+    final kind = MediaKind.fromString(data['Type'] as String?);
+    if (kind != MediaKind.movie && kind != MediaKind.episode) return data;
+
+    try {
+      final response = await _http.get(
+        '/Videos/${_segment(id)}/AdditionalParts',
+        queryParameters: {'userId': connection.userId},
+      );
+      throwIfHttpError(response);
+      final parts = _itemsArray(response.data);
+      if (parts.isEmpty) return data;
+      return {...data, 'AdditionalParts': parts};
+    } catch (e, st) {
+      appLogger.w('JellyfinClient.fetchItem additional parts lookup failed', error: e, stackTrace: st);
+      return data;
     }
   }
 

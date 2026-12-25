@@ -1202,6 +1202,7 @@
     "playEpisode": "S${season}E${episode}",
     "overview": "Обзор",
     "cast": "Актьори",
+    "additionalParts": "",
     "extras": "Трейлъри и екстри",
     "studio": "Студио",
     "rating": "Рейтинг",
