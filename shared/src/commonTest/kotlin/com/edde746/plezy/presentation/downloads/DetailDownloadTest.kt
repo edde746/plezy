@@ -27,6 +27,7 @@ import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -76,6 +77,20 @@ class DetailDownloadTest {
     }
 
     private val show = testMediaItem("show", MediaKind.SHOW, "srv", title = "Show")
+
+    @Test
+    fun deletingAnEpisodeOrASeasonNamesItAndNotItsShowAlone() = runTest {
+        val h = queueingHarness()
+        val season = testMediaItem("season", MediaKind.SEASON, "srv", title = "Season 1", parentId = "show", parentTitle = "Show", index = 1)
+        val episode = testMediaItem("e2", MediaKind.EPISODE, "srv", title = "Second", parentId = "season", parentIndex = 1, grandparentId = "show", grandparentTitle = "Show", index = 2)
+        val dialogs = DownloadDialogs()
+        for ((item, name) in listOf(episode to "Show · S1 E2 · Second", season to "Show · Season 1")) {
+            val asked = async { detailOf(h.controller, dialogs).perform(item, DownloadMenuEntry.DELETE_DOWNLOAD, client = null) }
+            assertEquals(T.downloads.deleteConfirm(title = name), dialogs.dialog.filterIsInstance<DownloadDialog.Confirm>().first().message)
+            dialogs.cancel()
+            assertNull(asked.await())
+        }
+    }
 
     @Test
     fun aFailedShowRetriesItsFailedEpisodesAlone() = runTest {
