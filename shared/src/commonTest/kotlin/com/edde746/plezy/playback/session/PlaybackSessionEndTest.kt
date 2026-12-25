@@ -281,6 +281,25 @@ class PlaybackSessionEndTest {
     }
 
     @Test
+    fun `a next episode the credits started that fails on a busy server is offered again`() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            val first = episode("e1", 1, durationMs = 90_000)
+            backend.episodes = listOf(first, episode("e2", 2))
+            backend.extras = PlaybackExtras(emptyList(), listOf(MediaMarker(1, MediaMarker.CREDITS, 75_000, 90_000)))
+            play(first)
+            open(90.0)
+            at(80.0)
+            idle()
+
+            backend.initialize = { throw busy() }
+            session.playNextEpisode()
+            idle()
+            assertEquals(1, session.info.value.nextFailures)
+            assertEquals("srv:e1", session.playingKey.value, "back in the credits")
+        }
+    }
+
+    @Test
     fun `a next episode the viewer started mid file or that the server refused is not offered again`() = runTest {
         with(rig(BackendKind.JELLYFIN)) {
             val first = episode("e1", 1)

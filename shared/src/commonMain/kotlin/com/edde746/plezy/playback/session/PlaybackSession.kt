@@ -937,9 +937,9 @@ class PlaybackSession(
     override fun playNextEpisode() {
         val next = adjacency.next ?: return
         if (closed) return
-        // Started by the end of the video (up next, its countdown, picture in picture): a server blip that fails it
-        // offers it again.
-        val atEnd = latch.triggered
+        // Started by the end of the video or from its credits (up next, its countdown, picture in picture): a server
+        // blip that fails it offers it again.
+        val atEnd = latch.triggered || finishesIfClosed()
         scope.launch {
             if (playItem(next) != ReloadOutcome.FAILED || !atEnd || reloadFailure != PlaybackFailureReason.SERVER_UNAVAILABLE) return@launch
             if (adjacency.next != null) updateInfo { it.copy(nextFailures = it.nextFailures + 1) }
