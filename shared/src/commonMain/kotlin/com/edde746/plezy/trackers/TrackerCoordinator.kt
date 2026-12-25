@@ -108,8 +108,8 @@ class TrackerCoordinator internal constructor(
     /** Whether the playback being resolved wants anime ids: a tracker that needs them may write for its library. */
     private var playbackWantsAnimeIds = false
 
-    /** Per service, when the wait its last rate limit asked for ends. */
-    private val holds = mutableMapOf<TrackerService, ComparableTimeMark>()
+    /** Per service, when the wait its last rate limit asked for ends: on the wall clock, which a device asleep keeps. */
+    private val holds = mutableMapOf<TrackerService, Instant>()
 
     /** Failed writes the queue couldn't keep (a full disk), queued again at the next replay; [UNSAVED_LIMIT] at most. */
     private val unsaved = ArrayDeque<UnsavedWrite>()
@@ -753,12 +753,12 @@ class TrackerCoordinator internal constructor(
 
     /** Logs a failed request; a rate limit holds [service]'s requests for the wait it asked for, else [RATE_LIMIT_HOLD]. */
     private fun failed(service: TrackerService, what: String, e: Exception) {
-        if (e is TrackerException.RateLimited) holds[service] = timeSource.markNow() + (e.retryAfterSeconds?.seconds ?: RATE_LIMIT_HOLD)
+        if (e is TrackerException.RateLimited) holds[service] = clock.now() + (e.retryAfterSeconds?.seconds ?: RATE_LIMIT_HOLD)
         if (e is TrackerException) Log.d(TAG) { "${service.id}: $what failed: ${e.message}" } else Log.d(TAG, e) { "${service.id}: $what failed" }
     }
 
     /** Whether [service] is waiting out a rate limit. */
-    private fun held(service: TrackerService): Boolean = holds[service]?.hasNotPassedNow() == true
+    private fun held(service: TrackerService): Boolean = holds[service]?.let { clock.now() < it } == true
 
     /** Failed writes of one service the queue couldn't keep, with what [TrackerWriteQueue.enqueue] takes. */
     private class UnsavedWrite(val service: TrackerService, val connectedAt: Long, val writes: List<TrackerWriteRequest>, val watchedAt: Long)

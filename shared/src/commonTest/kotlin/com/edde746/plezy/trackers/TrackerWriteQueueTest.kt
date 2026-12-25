@@ -256,6 +256,19 @@ class TrackerWriteQueueTest {
     }
 
     @Test
+    fun aRateLimitEndsOnTheWallClockAcrossASleep() = runTest {
+        val f = fixture(SIMKL)
+        f.queue(SIMKL, episodeWrite(SIMKL, 1))
+        f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 600))
+        f.replay()
+        // The device sleeps through the wait: the wall clock moves on, the monotonic one doesn't.
+        f.wallClock.now += 3_600_000
+        f.replay()
+        assertEquals(2, f.calls(SIMKL).size)
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
     fun aCoalescedSecondReplayDoesNotAskADeferredServiceAgain() = runTest {
         val f = fixture(TRAKT)
         f.queue(TRAKT, episodeWrite(TRAKT, 1), episodeWrite(TRAKT, 2, watched = false))
