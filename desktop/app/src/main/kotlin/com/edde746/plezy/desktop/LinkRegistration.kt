@@ -66,15 +66,15 @@ internal object LinkRegistration {
     }
 
     /**
-     * Whether [handler], the desktop file `xdg-mime` names for the links, still opens them: it is in
-     * one of the [applications] folders and the program it starts exists.
+     * Whether [handler], the desktop file `xdg-mime` names for the links, still opens them: it is in one of the
+     * [applications] folders and the program it starts exists, a bare name in one of the [programs] folders (the PATH).
      */
-    fun opensLinks(handler: String, applications: List<Path>): Boolean {
+    fun opensLinks(handler: String, applications: List<Path>, programs: List<Path>): Boolean {
         val file = applications.map { it.resolve(handler) }.firstOrNull(Files::isRegularFile) ?: return false
         val exec = Files.readAllLines(file).firstOrNull { it.startsWith("Exec=") }?.removePrefix("Exec=")?.trim() ?: return false
         val program = linuxProgram(exec)
-        // A bare name is looked up on the PATH, where a package put it.
-        return !program.startsWith('/') || Files.exists(Path.of(program))
+        if ('/' in program) return Files.exists(Path.of(program))
+        return programs.any { Files.isExecutable(it.resolve(program)) }
     }
 
     /** The program an `Exec` key starts, unescaped as [linuxDesktopFile] escapes it. */
@@ -141,8 +141,9 @@ internal object LinkRegistration {
         if (Files.isRegularFile(file) && Files.readString(file) == content) return
         val system = (System.getenv("XDG_DATA_DIRS")?.takeIf { it.isNotEmpty() } ?: "/usr/local/share:/usr/share").split(':')
         val folders = listOf(applications) + system.filter { it.isNotEmpty() }.map { Path.of(it, "applications") }
+        val programs = System.getenv("PATH").orEmpty().split(':').filter { it.isNotEmpty() }.map { Path.of(it) }
         val handler = linuxHandler()
-        if (handler != null && opensLinks(handler, folders)) return
+        if (handler != null && opensLinks(handler, folders, programs)) return
         Files.createDirectories(applications)
         Files.writeString(file, content)
         try {

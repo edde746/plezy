@@ -33,16 +33,21 @@ class LinkRegistrationTest {
 
     @Test
     fun aLinuxHandlerOpensTheLinksWhileItsProgramExists() {
+        if (File.separatorChar != '/') return
         val root = Files.createTempDirectory("plezy-handlers")
         val folders = listOf("home", "system").map { Files.createDirectories(root.resolve(it)) }
+        val bin = Files.createDirectories(root.resolve("bin"))
+        bin.resolve("plezy").createFile().toFile().setExecutable(true)
         val launcher = Files.createDirectories(root.resolve("My \$Apps 100%")).resolve("Plezy").createFile()
         Files.writeString(folders[0].resolve("own.desktop"), LinkRegistration.linuxDesktopFile(launcher))
         Files.writeString(folders[1].resolve("package.desktop"), "[Desktop Entry]\nExec=plezy %u\n")
-        assertFalse(LinkRegistration.opensLinks("none.desktop", folders))
-        assertTrue(LinkRegistration.opensLinks("package.desktop", folders))
-        assertTrue(LinkRegistration.opensLinks("own.desktop", folders))
+        Files.writeString(folders[1].resolve("removed.desktop"), "[Desktop Entry]\nExec=plezy-old %u\n")
+        assertFalse(LinkRegistration.opensLinks("none.desktop", folders, listOf(bin)))
+        assertTrue(LinkRegistration.opensLinks("package.desktop", folders, listOf(bin)))
+        assertFalse(LinkRegistration.opensLinks("removed.desktop", folders, listOf(bin)))
+        assertTrue(LinkRegistration.opensLinks("own.desktop", folders, listOf(bin)))
         Files.delete(launcher)
-        assertFalse(LinkRegistration.opensLinks("own.desktop", folders))
+        assertFalse(LinkRegistration.opensLinks("own.desktop", folders, listOf(bin)))
     }
 
     @Test
