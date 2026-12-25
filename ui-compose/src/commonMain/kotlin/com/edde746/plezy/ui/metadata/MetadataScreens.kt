@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -347,7 +349,7 @@ internal fun PlexMatchScreen(app: AppSession, route: Route.PlexMatch) {
                     lineLimits = TextFieldLineLimits.SingleLine,
                     readOnly = keyboard.readOnly,
                     shape = CircleShape,
-                    inputTransformation = { if (!asCharSequence().all(Char::isDigit) || length > 4) revertAllChanges() },
+                    inputTransformation = YearInput,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Search),
                     onKeyboardAction = { store.search() },
                     modifier = Modifier.width(140.dp).focusRequester(yearFocus).then(keyboard.modifier)
@@ -358,7 +360,7 @@ internal fun PlexMatchScreen(app: AppSession, route: Route.PlexMatch) {
                                 else -> false
                             }
                         }
-                        .remoteLeavesField(year, keyboard).layoutProbe("metadata.match.year"),
+                        .remoteLeavesField(year, keyboard, YearInput).layoutProbe("metadata.match.year"),
                 )
             }
             PlezyButton(
@@ -419,5 +421,12 @@ internal fun PlexMatchScreen(app: AppSession, route: Route.PlexMatch) {
                 }
             }
         }
+    }
+}
+
+/** A year as it is typed: digits, 4 at most. */
+private object YearInput : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        if (!asCharSequence().all(Char::isDigit) || length > 4) revertAllChanges()
     }
 }

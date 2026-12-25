@@ -460,7 +460,7 @@ private fun FilterTextField(
     val keyboard = rememberKeyboardOnSelect()
     BasicTextField(
         state = state,
-        modifier = modifier.then(keyboard.modifier).remoteLeavesField(state, keyboard),
+        modifier = modifier.then(keyboard.modifier).remoteLeavesField(state, keyboard, inputTransformation),
         readOnly = keyboard.readOnly,
         inputTransformation = inputTransformation,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = PlezyColors.Text),

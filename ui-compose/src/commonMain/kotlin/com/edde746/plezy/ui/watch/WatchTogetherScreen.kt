@@ -375,7 +375,7 @@ private fun JoinField(join: JoinRoomUi, busy: Boolean, actions: WatchScreenActio
                             else -> false
                         }
                     }
-                    .remoteLeavesField(text, keyboard)
+                    .remoteLeavesField(text, keyboard, RoomCodeInput)
                     .inViewAboveKeyboard()
                     .focusRequester(field)
                     .control(focus, "watch.join.field"),
