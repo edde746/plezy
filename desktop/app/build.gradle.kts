@@ -365,8 +365,9 @@ compose.desktop.application {
         // SQLite driver, jdk.unsupported, java.management, java.instrument; on Linux also jdk.security.auth, whose
         // UnixSystem gives dbus-java's authentication the user's uid), and on Windows jdk.crypto.mscapi for its
         // certificate store (the HTTP client's trusted roots). Run it again on each OS when dependencies change: a
-        // missing module fails only at run time.
-        modules("java.instrument", "java.management", "java.sql", "jdk.unsupported")
+        // missing module fails only at run time. It never lists jdk.localedata, which nothing references: java.base
+        // has the date formats, language and country names and sort orders of English alone.
+        modules("java.instrument", "java.management", "java.sql", "jdk.localedata", "jdk.unsupported")
         // Not Compose's java.desktop: nothing reaches AWT under compose-dcomp's window (Skiko's AWT layers and the JBR
         // API, which only reference it, are never loaded).
         modules.remove("java.desktop")
