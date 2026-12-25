@@ -6,6 +6,7 @@ import com.edde746.plezy.livetv.MediaGrabOperation
 import com.edde746.plezy.livetv.MediaSubscription
 import com.edde746.plezy.livetv.liveTvDvr
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.plex.PlexMetadataType
 import com.edde746.plezy.presentation.livetv.LiveTvMessage
 import com.edde746.plezy.presentation.livetv.LiveTvRecordingsTab
 import com.edde746.plezy.presentation.livetv.LiveTvRefreshGate
@@ -339,7 +340,11 @@ class RecordingsStore(
     private fun ruleRow(rule: Rule): RuleRow {
         val subscription = rule.rule
         val parts = listOfNotNull(
-            if (subscription.type == MediaSubscription.TYPE_SERIES) T.liveTv.recordSeries else T.liveTv.recordEpisode,
+            when (subscription.type) {
+                MediaSubscription.TYPE_SERIES -> T.liveTv.recordSeries
+                PlexMetadataType.MOVIE -> null
+                else -> T.liveTv.recordEpisode
+            },
             subscription.airingsType?.takeIf { it.isNotEmpty() },
             subscription.grabOperations.size.takeIf { it > 0 }?.let(T.liveTv::recordingsCount),
         )
