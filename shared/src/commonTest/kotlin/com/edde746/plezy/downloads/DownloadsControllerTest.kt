@@ -736,11 +736,19 @@ class DownloadsControllerTest {
             return memberships
         }
 
+        override suspend fun stampLibrary(item: MediaItem): MediaItem = item
+
         override fun resolveDownloadArtwork(item: MediaItem) = emptyList<com.edde746.plezy.backend.DownloadArtworkSpec>()
     }
 
+    /** A signed-in server with the collection `dune`; what is queued stays queued. */
     private suspend fun collectionsHarness(): Pair<ControllerHarness, CollectionsBackend> {
-        val h = harness()
+        val downloader = FakeNativeDownloader()
+        val dms = DmsHarness.create()
+        val h = ControllerHarness(dms, downloader, managerOf = { servers ->
+            dms.manager(clientResolver = { id, _ -> servers.client(id) }, downloader = downloader, queueProcessorOverride = {})
+        }).also { harness = it }
+        h.controller.ensureInitialized()
         val client = CollectionsBackend(listOf(CollectionMembership(testMediaItem("dune", MediaKind.COLLECTION, "srv", title = "dune"), listOf("dune-1", "dune-2"))))
         h.servers.register(client)
         return h to client
@@ -781,6 +789,18 @@ class DownloadsControllerTest {
 
         assertEquals(2, client.lookups.size)
         assertTrue("dune-3" in client.lookups.last())
+    }
+
+    @Test
+    fun aListQueuedAtOnceRefreshesItsCollectionsOnce() = runTest {
+        val (h, client) = collectionsHarness()
+        val movies = listOf("dune-1", "dune-2", "other").map(::movie)
+        client.items = { id -> movies.firstOrNull { it.id == id } }
+
+        assertEquals(3, h.controller.queueListDownload(movies, client))
+        h.idle()
+
+        assertEquals(listOf(setOf("dune-1", "dune-2", "other")), client.lookups)
     }
 
     @Test

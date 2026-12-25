@@ -118,9 +118,11 @@ class DownloadsController internal constructor(
 ) : ProfileDownloads {
     private data class QueueOwnership(val profileId: String, val generation: Int)
 
+    /** What one pass over several items shares: the parents it fetched, and the servers whose titles it queued. */
     private class RelatedMetadataContext {
         val hydratedMetadataKeys = mutableSetOf<String>()
         val ensuredArtworkKeys = mutableSetOf<String>()
+        val queuedFrom = mutableSetOf<MediaBackend>()
     }
 
     private data class HydrationResult(val metadata: MediaItem?, val networkFilled: Boolean, val stale: Boolean)
@@ -1110,19 +1112,20 @@ class DownloadsController internal constructor(
                 if (hasActiveOwnedDownload(key)) associateSyncRuleDownload(syncRule, key, ownership)
             }
         }
-        val context = RelatedMetadataContext()
-        var count = 0
-        for (item in candidates) {
-            if (!isCurrent(ownership)) return count
-            val withServer = ensureServerId(item, client.serverId.value)
-            if (hasActiveOwnedDownload(withServer.globalKey)) continue
-            val config = versionConfig.forListMember(withServer)
-            val queued = queueSingleDownload(withServer, client, ownership, config.mediaIndex, config, context, config.quality)
-            if (syncRule != null) associateSyncRuleDownload(syncRule, withServer.globalKey, ownership)
-            if (queued) count++
+        return collectionPass { context ->
+            var count = 0
+            for (item in candidates) {
+                if (!isCurrent(ownership)) return@collectionPass count
+                val withServer = ensureServerId(item, client.serverId.value)
+                if (hasActiveOwnedDownload(withServer.globalKey)) continue
+                val config = versionConfig.forListMember(withServer)
+                val queued = queueSingleDownload(withServer, client, ownership, config.mediaIndex, config, context, config.quality)
+                if (syncRule != null) associateSyncRuleDownload(syncRule, withServer.globalKey, ownership)
+                if (queued) count++
+            }
+            if (syncRule != null && isCurrent(ownership)) markSyncRuleDownloadLinksInitialized(syncRule.globalKey)
+            count
         }
-        if (syncRule != null && isCurrent(ownership)) markSyncRuleDownloadLinksInitialized(syncRule.globalKey)
-        return count
     }
 
     private fun ensureServerId(item: MediaItem, fallback: String?) = if (item.serverId != null) item else item.copy(serverId = fallback)
@@ -1213,8 +1216,24 @@ class DownloadsController internal constructor(
         val stored = manager.queueDownload(toStore, client, mediaIndex = resolvedIndex, transcodeQuality = quality)
         if (stored != toStore) metadataMap[globalKey] = stored
         if (stored.libraryId != null || stored.libraryTitle != null) downloadLibraries[globalKey] = LibraryStamp(stored.libraryId, stored.libraryTitle)
-        if (stored.isMovie || stored.isEpisode) scope.launch { refreshCollections(client) }
+        refreshCollectionsAfter(stored, client, relatedContext)
         return true
+    }
+
+    /** [queued] may be in a collection not known yet: looked up now, or once its pass ([context]) is through. */
+    private fun refreshCollectionsAfter(queued: MediaItem, client: MediaBackend, context: RelatedMetadataContext?) {
+        if (!queued.isMovie && !queued.isEpisode) return
+        if (context == null) scope.launch { refreshCollections(client) } else context.queuedFrom += client
+    }
+
+    /** Runs [pass] over several items, then looks up the collections of what it queued, once per server. */
+    private suspend fun <T> collectionPass(pass: suspend (RelatedMetadataContext) -> T): T {
+        val context = RelatedMetadataContext()
+        try {
+            return pass(context)
+        } finally {
+            for (client in context.queuedFrom) scope.launch { refreshCollections(client) }
+        }
     }
 
     /**
@@ -1243,7 +1262,7 @@ class DownloadsController internal constructor(
                 Log.w(TAG, e) { "Failed to load parent metadata while claiming $globalKey" }
             }
         }
-        if (hydrated.isMovie || hydrated.isEpisode) scope.launch { refreshCollections(client) }
+        refreshCollectionsAfter(hydrated, client, context)
     }
 
     private suspend fun fetchAndStoreParentMetadata(leaf: MediaItem, client: MediaBackend, ownership: QueueOwnership, context: RelatedMetadataContext) {
@@ -1323,24 +1342,25 @@ class DownloadsController internal constructor(
         val withSpecials = includeSpecials || (container.isSeason && isSpecialSeasonNumber(container.index))
         val episodes = collectEpisodes(client, container.id, filter == DownloadFilter.UNWATCHED, specialsOrdering(), container, withSpecials)
         if (!isCurrent(ownership)) return 0
-        val context = RelatedMetadataContext()
-        var count = 0
-        try {
-            for (episode in episodes) {
-                if (!isCurrent(ownership)) return count
-                if (maxCount != null && count >= maxCount) break
-                val withServer = ensureServerId(episode, container.serverId)
-                if (skipExisting && owns(withServer.globalKey) &&
-                    downloadsMap[withServer.globalKey]?.status in SKIP_EXISTING_STATUSES
-                ) {
-                    continue
+        return collectionPass { context ->
+            var count = 0
+            try {
+                for (episode in episodes) {
+                    if (!isCurrent(ownership)) return@collectionPass count
+                    if (maxCount != null && count >= maxCount) break
+                    val withServer = ensureServerId(episode, container.serverId)
+                    if (skipExisting && owns(withServer.globalKey) &&
+                        downloadsMap[withServer.globalKey]?.status in SKIP_EXISTING_STATUSES
+                    ) {
+                        continue
+                    }
+                    if (queueSingleDownload(withServer, client, ownership, versionConfig = versionConfig?.withAdditions(), relatedContext = context)) count++
                 }
-                if (queueSingleDownload(withServer, client, ownership, versionConfig = versionConfig?.withAdditions(), relatedContext = context)) count++
+            } finally {
+                versionConfig?.let { acceptedSignatureAdditions -= it }
             }
-        } finally {
-            versionConfig?.let { acceptedSignatureAdditions -= it }
+            count
         }
-        return count
     }
 
     // endregion
@@ -1830,25 +1850,26 @@ class DownloadsController internal constructor(
             Log.d(TAG) { "Skipping ${singleKey?.let { "sync rule $it" } ?: "sync rules"}: downloads stopped for storage" }
             return emptyList()
         }
-        val context = RelatedMetadataContext()
         val associate: AssociateSyncRuleDownload = { rule, key -> associateSyncRuleDownload(rule, key, ownership) }
-        // A profile switch mid-pass stops queueing; what is queued is claimed for the rule's owner.
-        val queueSingle: QueueSyncRuleDownload = { item, client, config ->
-            isCurrent(ownership) &&
-                queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
-        }
-        return if (singleKey != null) {
-            listOfNotNull(
-                syncRuleExecutor.executeSingleRule(
-                    profileId, singleKey, servers, statusSnapshot(), metadataMap.toMap(),
-                    associateDownload = associate, queueSingleDownload = queueSingle, isOffline = isOffline,
-                ),
-            )
-        } else {
-            syncRuleExecutor.executeSyncRules(
-                profileId, servers, statusSnapshot(), metadataMap.toMap(),
-                associateDownload = associate, queueSingleDownload = queueSingle, isOffline = isOffline, force = force,
-            ).filter { it.queuedCount > 0 }
+        return collectionPass { context ->
+            // A profile switch mid-pass stops queueing; what is queued is claimed for the rule's owner.
+            val queueSingle: QueueSyncRuleDownload = { item, client, config ->
+                isCurrent(ownership) &&
+                    queueSingleDownload(item, client, ownership, config.mediaIndex, config, context, config.quality, automatic = true)
+            }
+            if (singleKey != null) {
+                listOfNotNull(
+                    syncRuleExecutor.executeSingleRule(
+                        profileId, singleKey, servers, statusSnapshot(), metadataMap.toMap(),
+                        associateDownload = associate, queueSingleDownload = queueSingle, isOffline = isOffline,
+                    ),
+                )
+            } else {
+                syncRuleExecutor.executeSyncRules(
+                    profileId, servers, statusSnapshot(), metadataMap.toMap(),
+                    associateDownload = associate, queueSingleDownload = queueSingle, isOffline = isOffline, force = force,
+                ).filter { it.queuedCount > 0 }
+            }
         }
     }
 
