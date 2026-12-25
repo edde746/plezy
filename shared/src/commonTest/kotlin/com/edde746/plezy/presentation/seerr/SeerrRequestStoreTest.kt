@@ -202,6 +202,31 @@ class SeerrRequestStoreTest {
     }
 
     @Test
+    fun aShowWhoseLastMissingSeasonFailedSaysSo() = runTest {
+        var seasons = """[{"seasonNumber":1,"status":5},{"seasonNumber":2,"status":3}]"""
+        val sheet = { status: Int ->
+            Sheet(this, SeerrPermission.REQUEST, MediaKind.SHOW, 1396) { request ->
+                when (request.path) {
+                    "/api/v1/settings/public" -> json(settings(""","mediaServerType":2"""))
+                    "/api/v1/tv/1396" -> json(
+                        """{"id":1396,"name":"Breaking Bad","seasons":[{"seasonNumber":1,"episodeCount":7},{"seasonNumber":2,"episodeCount":13}],
+                        "mediaInfo":{"status":4,"seasons":$seasons,"requests":[{"id":1,"status":$status,"is4k":false,"seasons":[{"seasonNumber":2}]}]}}""",
+                    )
+                    else -> fail("unexpected request ${request.path}")
+                }
+            }
+        }
+        for ((status, body) in listOf(
+            4 to SeerrRequestBody.NothingToRequest(T.explore.badge.requestFailed, refused = true),
+            2 to SeerrRequestBody.NothingToRequest(T.seerr.nothingToRequest),
+        )) {
+            sheet(status).let { assertEquals(body, it.ready().body); it.store.release() }
+        }
+        seasons = """[{"seasonNumber":1,"status":6},{"seasonNumber":2,"status":6}]"""
+        sheet(2).let { assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.statusBlocklisted, refused = true), it.ready().body); it.store.release() }
+    }
+
+    @Test
     fun aShowSeerrCannotMatchToTvdbIsSentToItsWebsite() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.SHOW, 1396) { request ->
             when (request.path) {

@@ -495,11 +495,10 @@ class SeerrRequestStore internal constructor(
             loadFailed -> SeerrRequestBody.LoadFailed(T.seerr.requestsLoadFailed, T.common.retry)
             seriesUnknown -> SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown, refused = true)
             nothingToRequest -> {
-                val block = if (movie) availability().movieBlock else null
-                SeerrRequestBody.NothingToRequest(
-                    block?.label ?: T.seerr.nothingToRequest,
-                    refused = block == SeerrBlock.FAILED || block == SeerrBlock.BLOCKLISTED,
-                )
+                val availability = availability()
+                val block = if (movie) availability.movieBlock else showBlock(seasons.map { availability.seasonBlock(it.seasonNumber) })
+                val refused = block == SeerrBlock.FAILED || block == SeerrBlock.BLOCKLISTED
+                SeerrRequestBody.NothingToRequest(if (block != null && (movie || refused)) block.label else T.seerr.nothingToRequest, refused)
             }
             else -> form()
         }
