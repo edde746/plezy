@@ -369,7 +369,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         cell.show(card, style: style)
         cell.onOpen = { [onOpen = props.onOpen] in onOpen(card) }
         #if os(iOS)
-        cell.onFocus = { [weak self] focused in if focused { self?.focusMenu(at: index) } }
+        cell.onFocus = { [weak self] focused in if focused { self?.focusMenu(on: card.id) } }
         #endif
     }
 
@@ -854,15 +854,18 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     ) {
         // A `PosterCell`'s artwork takes focus itself (no index path here): the cell tells which (`focusMenu`).
         if context.nextFocusedIndexPath == nil, let next = context.nextFocusedView, next.superview?.superview is PosterCell { return }
-        focusMenu(at: props?.list == false ? context.nextFocusedIndexPath?.item : nil)
+        // A path from before the grid shrank can lie past its end.
+        let next = props?.list == false ? context.nextFocusedIndexPath?.item : nil
+        focusMenu(on: next.flatMap { ids.indices.contains($0) ? ids[$0].item : nil })
     }
 
-    /// The card at `index` has focus (a hosted card's button, a `PosterCell`'s artwork); nil: none has.
-    private func focusMenu(at index: Int?) {
-        if let index {
+    /// The card of the item `id` has focus (a hosted card's button, a `PosterCell`'s artwork); nil: none has. The menu is
+    /// the item's wherever its cell has moved by the press; an item that left the grid has none.
+    private func focusMenu(on id: String?) {
+        if let id {
             cellMenu.open = { [weak self] in
-                guard let props = self?.props, index < props.total, let card = props.card(index) else { return }
-                props.onMenu(card)
+                guard let self, let card = cards[.item(id)] else { return }
+                props?.onMenu(card)
             }
             GamepadInput.shared.cellMenu = cellMenu
         } else if GamepadInput.shared.cellMenu === cellMenu {
