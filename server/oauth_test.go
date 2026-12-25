@@ -306,6 +306,33 @@ func TestOAuthSessionLimitCountsLogicalSessions(t *testing.T) {
 	}
 }
 
+func TestOAuthOneAddressCannotTakeEverySession(t *testing.T) {
+	h := newOAuthHarness(t)
+	const ip = "5.5.5.6"
+	h.proxy.mu.Lock()
+	for i := range oauthMaxSessionsPerIP - 1 {
+		h.proxy.addSessionLocked(&oauthSession{
+			browserState: fmt.Sprintf("state-%d", i),
+			pollDigest:   digestPollSecret(fmt.Sprintf("poll-%d", i)),
+			ip:           ip,
+		})
+	}
+	h.proxy.mu.Unlock()
+
+	h.startSession(t, "mal", ip)
+	denied := postOAuthStart(t, h, "mal", ip)
+	denied.Body.Close()
+	if denied.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("session past the limit: status=%d want 429", denied.StatusCode)
+	}
+	h.startSession(t, "mal", "5.5.5.7")
+
+	h.proxy.mu.Lock()
+	h.proxy.removeSessionLocked(h.proxy.browserStates["state-0"])
+	h.proxy.mu.Unlock()
+	h.startSession(t, "mal", ip)
+}
+
 func TestOAuthStartUsesTrustedCanonicalClientIdentity(t *testing.T) {
 	t.Run("untrusted spoof rotation shares direct peer bucket", func(t *testing.T) {
 		h := newOAuthHarnessWithResolver(t, newClientIPResolver(nil))

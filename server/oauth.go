@@ -28,6 +28,7 @@ const (
 	oauthSessionTTL         = 10 * time.Minute
 	oauthResultWait         = 50 * time.Second
 	oauthMaxSessions        = 5000
+	oauthMaxSessionsPerIP   = 20
 	oauthStartBurst         = 3
 	oauthStartRateSustained = 1
 	// /auth/result gets its own per-IP budget: an honest device polls about
@@ -66,6 +67,7 @@ type oauthSession struct {
 	browserState string
 	pollDigest   [sha256.Size]byte
 	service      string
+	ip           string // who started it
 	codeVerifier string // MAL PKCE; empty for AniList. Cleared after token exchange.
 	createdAt    time.Time
 	done         chan struct{}
@@ -246,6 +248,7 @@ func (p *oauthProxy) handleStart(w http.ResponseWriter, r *http.Request) {
 			browserState: randToken(oauthBrowserStateBytes),
 			pollDigest:   digestPollSecret(pollSecret),
 			service:      body.Service,
+			ip:           ip,
 			createdAt:    time.Now(),
 			done:         make(chan struct{}),
 		}
@@ -257,6 +260,11 @@ func (p *oauthProxy) handleStart(w http.ResponseWriter, r *http.Request) {
 		if len(p.browserStates) >= oauthMaxSessions {
 			p.mu.Unlock()
 			http.Error(w, "Server busy", http.StatusServiceUnavailable)
+			return
+		}
+		if p.openSessionsLocked(ip) >= oauthMaxSessionsPerIP {
+			p.mu.Unlock()
+			http.Error(w, "Too many open sign-ins", http.StatusTooManyRequests)
 			return
 		}
 		if p.browserStates[sess.browserState] != nil || p.pollDigests[sess.pollDigest] != nil {
@@ -531,6 +539,17 @@ func (p *oauthProxy) redirectURI(service string) string {
 func (p *oauthProxy) addSessionLocked(sess *oauthSession) {
 	p.browserStates[sess.browserState] = sess
 	p.pollDigests[sess.pollDigest] = sess
+}
+
+// openSessionsLocked counts the sign-ins ip started that aren't over.
+func (p *oauthProxy) openSessionsLocked(ip string) int {
+	open := 0
+	for _, sess := range p.browserStates {
+		if sess.ip == ip {
+			open++
+		}
+	}
+	return open
 }
 
 // removeSessionLocked removes only entries still owned by sess.
