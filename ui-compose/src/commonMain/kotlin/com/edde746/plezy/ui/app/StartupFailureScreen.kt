@@ -36,7 +36,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.edde746.plezy.crash.LogUpload
 import com.edde746.plezy.crash.StartupFailureRecord
-import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.data.DataFault
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.strings.T
@@ -61,7 +60,7 @@ import kotlinx.coroutines.launch
  * can't read; after Retry for data a newer version wrote, which updating the app opens. The reset runs once the user
  * confirms; [onReset] starts the app again when it's done, and a failure says so here.
  *
- * When the earlier releases' data couldn't be imported, it offers to start without that data after Retry
+ * When the earlier releases' data couldn't be imported for good, it offers to start without that data after Retry
  * ([onSkipImport]), once the user confirms.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -134,8 +133,11 @@ fun StartupFailureScreen(
                         enabled = !resetting,
                     )
                     if (fault == DataFault.NEWER) resetButton()
-                    if (onSkipImport != null && failure.phase == StartupPhase.EARLIER_RELEASE_IMPORT) {
-                        PlezyButton(T.startup.skipImport, { confirmingSkip = true }, Modifier.layoutProbe("startup.skipImport"))
+                    if (onSkipImport != null) {
+                        PlezyButton(
+                            T.startup.skipImport, { confirmingSkip = true }, Modifier.layoutProbe("startup.skipImport"),
+                            icon = PlezyIcons.ArrowForward,
+                        )
                     }
                     PlezyButton(
                         T.startup.copyDetails, { clipboard.setText(AnnotatedString(failure.describe())) },

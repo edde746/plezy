@@ -18,11 +18,11 @@ import kotlin.test.assertEquals
 class StartupFailureScreenTest {
     private var skips = 0
 
-    private fun failure(phase: StartupPhase) = StartupFailureRecord.of(IllegalStateException("broken"), "3.0.0", "linux", phase)
+    private val failure = StartupFailureRecord.of(IllegalStateException("broken"), "3.0.0", "linux", StartupPhase.EARLIER_RELEASE_IMPORT)
 
     @Test
     fun aFailedImportIsLeftBehindOnlyOnceConfirmed() = runComposeUiTest {
-        setContent { PlezyTheme { StartupFailureScreen(failure(StartupPhase.EARLIER_RELEASE_IMPORT), {}, onSkipImport = { skips++ }) } }
+        setContent { PlezyTheme { StartupFailureScreen(failure, {}, onSkipImport = { skips++ }) } }
         onNodeWithText(T.startup.skipImport).performClick()
         onNodeWithText(T.startup.skipImportExplanation).assertExists()
         onNodeWithText(T.common.cancel).performClick()
@@ -35,8 +35,8 @@ class StartupFailureScreenTest {
     }
 
     @Test
-    fun anyOtherFailureOffersNoStartWithoutTheData() = runComposeUiTest {
-        setContent { PlezyTheme { StartupFailureScreen(failure(StartupPhase.LOCALE), {}, onSkipImport = { skips++ }) } }
+    fun aFailureThatPassesOffersNoStartWithoutTheData() = runComposeUiTest {
+        setContent { PlezyTheme { StartupFailureScreen(failure, {}) } }
         onNodeWithText(T.startup.skipImport).assertDoesNotExist()
     }
 }
