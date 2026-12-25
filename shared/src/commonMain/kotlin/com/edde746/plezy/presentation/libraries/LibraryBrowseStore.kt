@@ -31,6 +31,7 @@ import com.edde746.plezy.servers.HierarchicalEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.settings.LibraryPrefs
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
@@ -157,7 +158,7 @@ class LibraryBrowseStore(
     val jumps: SharedFlow<Int> = mutableJumps.asSharedFlow()
 
     private val backend = context.library.backend
-    private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish)
+    private val pages = PagedItems(scope, { start, size -> fetchPage(start, size) }, ::publish, landing = context::landing)
     private val madeCards = PagedCards<MediaItem, MediaCardUi>()
     private var loading: Job? = null
     private var cachedValues: Map<String, List<MediaFilterValue>> = emptyMap()
@@ -167,6 +168,7 @@ class LibraryBrowseStore(
     private var columns = 0
     private var visibleRows = 0
     private var firstVisible = 0
+    private var visibleCount = 0
     private var scrolling = false
     /** Drags and flings begun so far: a live refresh's anchor jump stands down when one began while it fetched. */
     private var scrollStarts = 0
@@ -177,7 +179,8 @@ class LibraryBrowseStore(
     /** The newest full load (a reload, not an items reload): what the filters loading meanwhile belong to. */
     private var contentLoad = 0
 
-    override val liveBlocked: Boolean get() = scrolling
+    /** A live refresh reads what is loaded again: during a page's load it would drop the page. */
+    override val liveBlocked: Boolean get() = scrolling || pages.isLoading
 
     /** The library's global key, which a filter editor commits its filters for ([applyFilters]). */
     val libraryKey: String get() = library.globalKey
@@ -195,7 +198,9 @@ class LibraryBrowseStore(
                 scope.launch { refetch { it.id in parents } }
             }
         }
-        context.watchState?.let { known -> scope.launch { known.changes.collect { folderTree?.onMarks(known) } } }
+        context.watchState?.let { known ->
+            scope.launch { known.changes.collect { folderTree?.onMarks(known, liveVisible) ?: pages.update(known::settled) } }
+        }
         followRemovals { event ->
             if (event.from != RemovedFrom.Server || pages.items.values.none { event.isOrHolds(it) || it.id in event.parentChain }) return@followRemovals false
             drop(event)
@@ -418,10 +423,14 @@ class LibraryBrowseStore(
         return if (rootKinds) query.copy(includeKinds = library.defaultBrowseKinds) else query
     }
 
-    /** The alphabet bar's letters for the current grouping and filters: Jellyfin's fixed ones, else the server's. */
+    /**
+     * The alphabet bar's letters for the current grouping and filters: Jellyfin's fixed ones, else the server's; none,
+     * without asking, while the bar can't show.
+     */
     private suspend fun alphabet(): List<LibraryFirstCharacter> {
         val state = mutableState.value
         return when {
+            !canShowAlphaBar(state) -> emptyList()
             backend == BackendKind.JELLYFIN -> AlphaJump.JELLYFIN_ALPHABET
             library.isShared -> emptyList()
             else -> try {
@@ -454,13 +463,20 @@ class LibraryBrowseStore(
      * the grid doesn't show.
      */
     private fun showsAlphaBar(state: BrowseUiState): Boolean {
-        if (state.grouping in NO_ALPHABET_GROUPINGS) return false
+        if (!canShowAlphaBar(state)) return false
         return if (backend == BackendKind.PLEX) {
-            val sort = state.sort?.getSortKey(state.sortDescending).orEmpty()
-            alphaLoaded >= 6 && state.total >= 80 && (sort.isEmpty() || sort.startsWith("titleSort"))
+            alphaLoaded >= 6 && state.total >= 80
         } else {
             alphaLoaded > 0 && (state.total >= 80 || alphaPrefix != null)
         }
+    }
+
+    /** The grouping and, on Plex, whose letters scroll, the sort allow the alphabet bar. */
+    private fun canShowAlphaBar(state: BrowseUiState): Boolean {
+        if (state.grouping in NO_ALPHABET_GROUPINGS) return false
+        if (backend != BackendKind.PLEX) return true
+        val sort = state.sort?.getSortKey(state.sortDescending).orEmpty()
+        return sort.isEmpty() || sort.startsWith("titleSort")
     }
 
     /**
@@ -494,6 +510,7 @@ class LibraryBrowseStore(
      */
     fun visibleRange(first: Int, count: Int) {
         firstVisible = first
+        visibleCount = count
         val fetch = browseFetchSize(backend)
         pages.prefetchAhead(first, count, fetch)
         if (backend == BackendKind.PLEX && alpha.letters.isNotEmpty()) mutableScrollLetter.value = alpha.letterAt(first + maxOf(columns, 1) - 1)
@@ -592,7 +609,7 @@ class LibraryBrowseStore(
     fun valueId(filter: MediaFilter, value: MediaFilterValue): String = libraryFilterValueId(value.key, filter.filter)
 
     /** The item behind a card. */
-    fun item(cardId: String): MediaItem? = pages.items.values.firstOrNull { it.globalKey == cardId } ?: folderTree?.item(cardId)
+    fun item(cardId: String): MediaItem? = pages.items.values.firstOrNull { it.globalKey == cardId }?.let(context::known) ?: folderTree?.item(cardId)
 
     /** The folder tree, while grouping by folders. */
     val folders: FolderTree? get() = folderTree
@@ -633,11 +650,16 @@ class LibraryBrowseStore(
         context.client()?.let { loadFiltersInBackground(it, ++contentLoad) }
     }
 
+    override fun onShown() {
+        folderTree?.onShown()
+    }
+
     /** Fetches the listed titles [affected] names again and swaps them in; a container left empty goes. */
     private suspend fun refetch(affected: (MediaItem) -> Boolean) {
         // Pairs, not the map's entries: on Native an entry reads the live map and throws once it changed.
         for ((index, item) in pages.items.toList()) {
             if (!affected(item)) continue
+            val land = context.landing()
             val fresh = try {
                 requireClient().fetchItem(item.id)
             } catch (e: CancellationException) {
@@ -647,15 +669,23 @@ class LibraryBrowseStore(
                 null
             } ?: continue
             // A reload, re-sort or deletion meanwhile may have put another title in this slot.
-            if (fresh.leafCount == 0 && pages.items[index] === item) pages.removeAndShift(index) else pages.replace(index, item, fresh)
+            val held = pages.items[index]?.takeIf { it.globalKey == item.globalKey } ?: continue
+            if (fresh.leafCount == 0) remove(listOf(index)) else pages.replace(index, held, land?.one(fresh) ?: fresh)
         }
+    }
+
+    /** Takes the items at [indexes] out. The pages on their way go with them, so what shows is asked for again. */
+    private fun remove(indexes: Collection<Int>) {
+        if (indexes.isEmpty()) return
+        // From the end: each one taken out moves up those after it.
+        indexes.sortedDescending().forEach(pages::removeAndShift)
+        if (visibleCount > 0) visibleRange(firstVisible, visibleCount)
     }
 
     /** Takes [event]'s item, and what it held, out of the grid and the folders. */
     private fun drop(event: HierarchicalEvent) {
         folderTree?.onDeleted(event.itemId)
-        // From the end: each one taken out moves up those after it.
-        pages.items.filterValues(event::isOrHolds).keys.sortedDescending().forEach(pages::removeAndShift)
+        remove(pages.items.filterValues(event::isOrHolds).keys)
     }
 
     /** Takes the episodes being deleted off their parents' counts, which are read again once they are ([refetch]). */
@@ -663,7 +693,7 @@ class LibraryBrowseStore(
         for (parentId in event.parentChain) {
             val (index, parent) = pages.items.entries.firstOrNull { it.value.id == parentId }?.toPair() ?: continue
             val left = (parent.leafCount ?: continue) - event.leafCount
-            if (left <= 0) pages.removeAndShift(index) else pages.replace(index, parent, parent.copy(leafCount = left))
+            if (left <= 0) remove(listOf(index)) else pages.replace(index, parent, parent.copy(leafCount = left))
         }
     }
 
@@ -672,7 +702,8 @@ class LibraryBrowseStore(
         val options = context.cardOptions()
         val shape = gridShape(state.grouping, options.episodePosterMode)
         val client = context.client()
-        val cards = madeCards.cards(pages.items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
+        val items = pages.items.mapValues { context.known(it.value) }
+        val cards = madeCards.cards(items, Triple(client, options, shape)) { _, it -> it.toCardUi(client, options).copy(shape = shape) }
         val total = pages.total
         var next = state.copy(
             total = total,

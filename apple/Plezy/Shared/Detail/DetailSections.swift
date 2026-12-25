@@ -547,9 +547,10 @@ struct DetailCastRow: View {
 
     var body: some View {
         ShelfRow(title: T.shared.discover.cast, items: Array(cast.enumerated()), id: \.offset) { entry in
-            DetailCastCard(member: entry.element, width: dimens.cardWidth(.poster) * 0.8) {
-                if let route = store.castRoute(index: Int32(entry.offset)) { navigate(route) }
-            }
+            DetailCastCard(
+                member: entry.element, width: dimens.cardWidth(.poster) * 0.8,
+                action: store.castRoute(index: Int32(entry.offset)).map { route in { navigate(route) } }
+            )
             .accessibilityIdentifier("detail.cast.\(entry.offset)")
         }
         .accessibilityElement(children: .contain)
@@ -1068,7 +1069,7 @@ struct DetailExtrasRow: View {
             PosterCard(
                 card: card, shape: card.shape, onOpen: { store.playExtra(cardId: card.id) },
                 onMenu: store.extraItem(cardId: card.id).map { item in
-                    { menu.open(item: item, place: store.menuPlace) }
+                    { menu.open(item: item, place: store.menuPlace()) }
                 }
             )
         }
@@ -1093,7 +1094,7 @@ struct DetailSupplements: View {
             HubShelf(
                 hub: hub,
                 onOpen: { card in if let route = store.relatedRoute(cardId: card.id) { navigate(route) } },
-                onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace) } },
+                onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace()) } },
                 onViewAll: { if let route = store.relatedHubRoute(hubId: hub.id) { navigate(route) } }
             )
             #if !os(tvOS)

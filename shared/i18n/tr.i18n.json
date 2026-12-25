@@ -708,7 +708,6 @@
     "showMenu": "Menüyü göster",
     "goToSeries": "Diziye git",
     "shufflePlay": "Karışık Oynat",
-    "shuffleNotAvailableOffline": "Karışık oynatma çevrimdışıyken kullanılamaz",
     "fileInfo": "Dosya Bilgisi",
     "deleteEpisodeFromServer": "Bölümü sunucudan sil",
     "deleteSeasonFromServer": "Sezonu sunucudan sil",

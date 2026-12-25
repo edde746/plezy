@@ -560,7 +560,8 @@ private const val COLUMN_SCRIM = 0.86f
 @Composable
 private fun InitialDetailFocus(state: MediaDetailUiState, list: LazyListState, focus: FocusMemory, firstRow: Int) {
     var applied by rememberSaveable { mutableStateOf(false) }
-    val target = state.initialFocus
+    // The page shows its rows only once its actions and episodes are in: nothing to scroll to or focus before.
+    val target = state.initialFocus.takeIf { state.actionsReady && !state.episodesPending }
     LaunchedEffect(target) {
         if (target == null || applied) return@LaunchedEffect
         applied = true

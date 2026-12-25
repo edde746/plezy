@@ -326,7 +326,7 @@ class AppServers internal constructor(
             combine(profiles.activeId, manager.statusUpdates.onStart { emit(emptyMap()) }) { id, _ -> id }
                 .collect { profileId ->
                     watchState.setActiveProfileId(profileId)
-                    watchState.setActiveClientScopesByServer(manager.serverIds.associateWith { manager.client(it)?.cacheServerId })
+                    watchState.setActiveClientScopesByServer(manager.serverIds.mapNotNull { manager.client(it) }.associate { it.serverId to it.cacheServerId })
                 }
         }
         scope.launch {

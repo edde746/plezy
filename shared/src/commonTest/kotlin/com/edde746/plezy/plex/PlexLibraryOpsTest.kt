@@ -288,6 +288,8 @@ class PlexLibraryOpsTest {
         assertEquals(2, activities.size)
         assertEquals(PlexActivity("activity-1", "library.update", "Scanning", "Movies", 25, false), activities.first())
         assertEquals(PlexActivity("42", "7", "true", "99", 75, true), activities.last())
+
+        assertHttpStatus(500) { failing(500).getActivities() }
     }
 
     @Test

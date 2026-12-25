@@ -576,9 +576,10 @@ class MediaMenu(
     private suspend fun runItem(item: MediaItem, opened: Opened, id: String) {
         val place = opened.place
         when (id) {
-            PLAY_FROM_BEGINNING -> play(PlayRequest.Item(serverIdOf(item.serverId), item.id, item.copy(viewOffsetMs = 0), startPosition = Duration.ZERO))
+            PLAY_FROM_BEGINNING ->
+                play(PlayRequest.Item(serverIdOf(item.serverId), item.id, item.copy(viewOffsetMs = 0), startPosition = Duration.ZERO, offline = place.offline))
             PLAY_TRAILER -> opened.playTrailer?.invoke()
-            WATCH, UNWATCH -> setWatched(item, id == WATCH, if (place.continueWatching) continueWatchingCopiesOf(item) else emptyList())
+            WATCH, UNWATCH -> setWatched(item, id == WATCH, if (place.continueWatching) continueWatchingCopiesOf(item) else emptyList(), place.offline)
             REMOVE_FROM_CONTINUE_WATCHING -> {
                 removals.remove(item, RemovedFrom.ContinueWatching) {
                     watchActions.removeFromContinueWatching(item)
@@ -601,9 +602,12 @@ class MediaMenu(
         }
     }
 
-    /** Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. */
-    private suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem>) {
-        val text = when (watchActions.setWatched(item, watched, copies = copies)) {
+    /**
+     * Marks [item] and, from a Continue Watching row, the [copies] it merged: the row leaves for good. A download's
+     * detail ([offline]) queues the mark for its server, whichever others answer.
+     */
+    private suspend fun setWatched(item: MediaItem, watched: Boolean, copies: List<MediaItem>, offline: Boolean) {
+        val text = when (watchActions.setWatched(item, watched, offline = offline.takeIf { it }, copies = copies)) {
             WatchMarkOutcome.QUEUED_OFFLINE -> if (watched) T.messages.markedAsWatchedOffline else T.messages.markedAsUnwatchedOffline
             WatchMarkOutcome.MARKED -> if (watched) T.messages.markedAsWatched else T.messages.markedAsUnwatched
             WatchMarkOutcome.SKIPPED -> return show(T.messages.errorLoading(error = T.errors.reasonUnreachable), isError = true)

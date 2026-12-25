@@ -708,7 +708,6 @@
     "showMenu": "Vis meny",
     "goToSeries": "Gå til serie",
     "shufflePlay": "Tilfeldig avspilling",
-    "shuffleNotAvailableOffline": "Tilfeldig avspilling er ikke tilgjengelig uten nett",
     "fileInfo": "Filinformasjon",
     "deleteEpisodeFromServer": "Slett episode fra serveren",
     "deleteSeasonFromServer": "Slett sesong fra serveren",

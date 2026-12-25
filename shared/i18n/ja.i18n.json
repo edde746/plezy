@@ -706,7 +706,6 @@
     "showMenu": "メニューを表示",
     "goToSeries": "シリーズへ移動",
     "shufflePlay": "シャッフル再生",
-    "shuffleNotAvailableOffline": "オフラインではシャッフルを利用できません",
     "fileInfo": "ファイル情報",
     "deleteEpisodeFromServer": "サーバーからエピソードを削除",
     "deleteSeasonFromServer": "サーバーからシーズンを削除",

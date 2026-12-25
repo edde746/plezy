@@ -372,6 +372,53 @@ class DetailTvFocusTest {
         onNode(episode("1. Episode 1")).assertIsFocused()
     }
 
+    /**
+     * A show's page opens on its episodes while its related hubs still load. They come in below, with what lies under
+     * them, without moving the episodes or the focus.
+     */
+    @Test
+    fun aShowOpensOnItsEpisodesAheadOfItsRelatedHubsWhichComeInBelow() = runComposeUiTest {
+        val similar = (1..3).map { DetailFixture.item("m$it", MediaKind.SHOW, "Show $it") }
+        val fixture = DetailFixture.show(tv = true, related = listOf(MediaHub("similar", "More Like This", "show", similar, serverId = DetailFixture.SERVER)))
+        val pending = mutableStateOf(true)
+        setContent {
+            CompositionLocalProvider(LocalLayoutProbe provides probe) {
+                TvFrame {
+                    val state by fixture.store.state.collectAsState()
+                    DetailContent(if (pending.value) state.copy(related = emptyList(), relatedPending = true) else state, fixture.intents)
+                }
+            }
+        }
+        waitForIdle()
+        onNode(episode("1. Episode 1")).assertIsFocused()
+        onAllNodesWithText(T.discover.cast).assertCountEquals(0)
+        val shown = onNode(episode("1. Episode 1")).getBoundsInRoot()
+
+        pending.value = false
+        waitForIdle()
+        onNode(episode("1. Episode 1")).assertIsFocused()
+        assertEquals(shown, onNode(episode("1. Episode 1")).getBoundsInRoot())
+        press(Key.DirectionDown)
+        onNode(hasContentDescription("Show 1") and hasClickAction()).assertIsFocused()
+    }
+
+    /** Focus moving along the seasons faster than their episodes load stays on them, the page around it shown. */
+    @Test
+    fun focusStaysOnTheSeasonsWhileItPassesOnesNotLoaded() = runComposeUiTest {
+        val fixture = DetailFixture.show(tv = true, watched = List(8) { 0 })
+        detail(fixture)
+        press(Key.DirectionUp)
+        assertEquals("detail.season.0", probe.focused)
+
+        val passed = (1..6).map {
+            press(Key.DirectionRight)
+            assertTrue(fixture.store.state.value.ready, "the page went away at season $it")
+            probe.focused
+        }
+
+        assertEquals((1..6).map { "detail.season.$it" }, passed)
+    }
+
     /** An episode deleted through its menu leaves focus on the one taking its place, and the last one leaves it on Play. */
     @Test
     fun deletingEpisodesKeepsFocusInTheirPlaceAndThenOnPlay() = runComposeUiTest {

@@ -15,10 +15,12 @@ import com.edde746.plezy.servers.PlexTransferScopeId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.AfterTest
+import com.edde746.plezy.servers.WatchStateNotifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -418,6 +420,58 @@ class DownloadsControllerMetadataTest {
         h.switchProfile(homeProfile) { h.controller.getMetadata(key)?.title == "Kept download" }
         assertEquals(setOf(key), h.controller.downloads.keys)
         assertEquals(true, h.controller.getMetadata(key)?.isWatched)
+    }
+
+    @Test
+    fun anOfflineDetailOfAServerThatNeverAnsweredShowsTheMarkQueuedForIt() = runTest {
+        val dms = dms()
+        dms.connection("srv", "plex")
+        dms.data.insertDownload("srv", "123", status = COMPLETED, clientScopeId = plexScope("test-profile"))
+        dms.library.addDownloadOwner("test-profile", "srv:123", BackendKind.PLEX.id, plexScope("test-profile"))
+        dms.pinPlex(plexScope("test-profile"), "Film", viewCount = 0, viewOffset = 0)
+        dms.data.offlineWatch.insertMark("test-profile", srv, plexScope("test-profile"), "123", OfflineWatchActionType.WATCHED)
+        val h = controller(dms, "test-profile")
+        h.load()
+
+        assertEquals(true, h.controller.lookupOfflineMetadata(srv, "123")?.isWatched)
+        assertEquals(plexScope("test-profile"), h.watchScopes[srv], "the app's overlay resolves the marks to come by it")
+    }
+
+    @Test
+    fun aMarkItsServerMayStillRefuseStaysOutOfTheOfflineItem() = runTest {
+        val dms = dms()
+        val marks = WatchStateNotifier()
+        val store = DownloadMetadataStore(dms.manager(), dms.data.offlineWatch, { dms.caches[it] }, marks, backgroundScope, null, onChanged = {}, onScopes = {})
+        val film = testMediaItem("1", MediaKind.MOVIE, "srv").copy(viewOffsetMs = 60_000)
+
+        marks.notifyPendingWatched(film, true, null)
+        runCurrent()
+        assertEquals(film, store.applyWatchState(film))
+
+        marks.notifyWatched(film, true)
+        runCurrent()
+        assertEquals(true, store.applyWatchState(film).isWatched, "a mark queued for the server is the download's")
+    }
+
+    @Test
+    fun aProfileSwitchDuringTheOverlaysReadsKeepsTheOldProfilesScopesOutOfTheApps() = runTest {
+        val dms = dms()
+        var switch: () -> Unit = {}
+        val scopes = mutableMapOf<ServerId, String?>()
+        val store = DownloadMetadataStore(
+            dms.manager(clientResolver = { _, _ -> switch(); FakeMediaBackend("srv") }),
+            dms.data.offlineWatch, { dms.caches[it] }, WatchStateNotifier(), backgroundScope, "profile-a", onChanged = {}, onScopes = { scopes += it },
+        )
+        val item = testMediaItem("1", MediaKind.MOVIE, "srv")
+        store.items[item.globalKey] = item
+        store.hydrateOfflineWatchOverlay()
+        assertEquals(plexScope("profile-a"), scopes[srv])
+
+        scopes.clear()
+        switch = { store.setActiveProfileId("profile-b") }
+        store.hydrateOfflineWatchOverlay()
+
+        assertEquals(emptyMap(), scopes)
     }
 
     @Test

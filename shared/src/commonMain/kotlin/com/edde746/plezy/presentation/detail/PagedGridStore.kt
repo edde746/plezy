@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.PlaybackException
 import com.edde746.plezy.backend.PlaybackFailureReason
 import com.edde746.plezy.downloads.DownloadFeedback
+import com.edde746.plezy.backend.localizedErrorReason
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.format.DateLength
 import com.edde746.plezy.format.formatCount
@@ -95,7 +96,7 @@ class PersonStore(
         val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchPersonMediaPage(route.personId, start, AppendPager.PAGE_SIZE)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
-    }, ::render, removed::contains)
+    }, ::render, removed::contains, landing = { watchState?.landing() })
     private val mutableState = MutableStateFlow(state())
     val state: StateFlow<PersonUiState> = mutableState.asStateFlow()
 
@@ -105,7 +106,7 @@ class PersonStore(
         watchState?.let { known -> scope.launch { pages.followMarks(known, ::render) } }
         scope.launch { removals.collect { pages.onRemoval(removed, it) } }
         scope.launch { deletions.collect { if (pages.onDeletion(removed, it)) scope.launch { pages.refresh() } } }
-        scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
+        scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, watchState, ::render) }
     }
 
     private suspend fun loadDetails() {
@@ -261,6 +262,9 @@ class CollectionStore(
     private var message: String? = null
     private val scope = parentScope.childScope()
     private var collection: MediaItem? = null
+
+    /** The server's collection itself couldn't be read: the page says so, with Retry, rather than show nameless items. */
+    private var collectionError: String? = null
     private var launching: PlayQueueLaunch? = null
     private val removed = RemovedItems { event, item ->
         when (event.from) {
@@ -278,7 +282,7 @@ class CollectionStore(
         val c = client() ?: throw PlaybackException(T.messages.playbackServerUnavailable, PlaybackFailureReason.SERVER_UNAVAILABLE)
         val page = c.fetchCollectionPage(route.collectionId, start, AppendPager.PAGE_SIZE, collection?.libraryId, collection?.libraryTitle)
         LibraryPage(page.items.map { it.copy(serverId = it.serverId ?: route.serverId.value) }, page.totalCount, page.offset)
-    }, ::render, removed::contains)
+    }, ::render, removed::contains, landing = { watchState?.landing() })
     private val mutableState = MutableStateFlow(state())
     val state: StateFlow<CollectionUiState> = mutableState.asStateFlow()
 
@@ -295,19 +299,26 @@ class CollectionStore(
             watchState?.let { known -> scope.launch { pages.followMarks(known, ::render) } }
             scope.launch { removals.collect { pages.onRemoval(removed, it) } }
             scope.launch { deletions.collect { if (pages.onDeletion(removed, it)) scope.launch { pages.refresh() } } }
-            scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, ::render) }
+            scope.launch { pages.followEdits(edited, route.serverId, { client()?.fetchItem(it) }, watchState, ::render) }
         }
     }
 
     private suspend fun loadCollection() {
+        var failure = T.messages.errorLoading(error = T.errors.reasonNotConnected)
         collection = try {
-            if (offlineSource != null) offlineSource.metadata(route.serverId, route.collectionId) else client()?.fetchItem(route.collectionId)
+            if (offlineSource != null) {
+                offlineSource.metadata(route.serverId, route.collectionId)
+            } else {
+                client()?.let { it.fetchItem(route.collectionId).also { failure = T.messages.mediaUnavailable } }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w("Collection", e) { "collection ${route.collectionId} failed" }
+            failure = T.messages.errorLoading(error = localizedErrorReason(e))
             null
         }
+        collectionError = failure.takeIf { offlineSource == null && collection == null }
         render()
     }
 
@@ -372,7 +383,8 @@ class CollectionStore(
         val source = offlineSource ?: return
         val folder = collection ?: return
         scope.launch {
-            val feedback = source.delete(folder)
+            // The deletion goes ahead when the screen is left meanwhile.
+            val feedback = withContext(NonCancellable) { source.delete(folder) }
             message = feedback.message
             if (!feedback.isError) gone = true
             render()
@@ -453,7 +465,8 @@ class CollectionStore(
             summary = c?.summary?.takeIf { it.isNotBlank() },
             canPlay = offlineSource == null && c != null && items.isNotEmpty(),
             launching = launching?.title,
-            grid = PagedGridUi(pages.load, pages.error, items.map { card(it, client, options) }, pages.total, pages.moreError),
+            grid = collectionError?.let { PagedGridUi(SectionLoad.ERROR, it, emptyList(), 0) }
+                ?: PagedGridUi(pages.load, pages.error, items.map { card(it, client, options) }, pages.total, pages.moreError),
             offline = offlineSource?.let { OfflineCollectionUi(allWatched(), confirmingDelete) },
             settled = pages.settled,
             message = message,

@@ -52,6 +52,19 @@ class CatalogWatchlistMachineryTest {
     }
 
     @Test
+    fun learningWhatIsOnTheWatchlistIsNoChangeToIt() = runTest {
+        val source = FakeWatchlistSource(listOf(snapshotPage()))
+        var mutations = 0
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { source.watchlistMutations.collect { mutations++ } }
+
+        source.ensureWatchlistLoaded()
+        assertEquals(0, mutations)
+
+        source.removeFromWatchlist(MediaKind.MOVIE, matrix)
+        assertEquals(2, mutations, "as it is made, and once the service has it")
+    }
+
+    @Test
     fun snapshotPagesUntilExhaustedOrTheMaxPageCount() = runTest {
         val more = WatchlistKeyPage(groups = listOf(listOf("movie/tmdb:1")), hasMore = true)
         val exhausted = FakeWatchlistSource(listOf(more, snapshotPage()))

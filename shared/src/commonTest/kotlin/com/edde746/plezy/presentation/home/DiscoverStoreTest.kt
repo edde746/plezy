@@ -55,6 +55,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -149,6 +150,7 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
     val libraries = MutableStateFlow<List<MediaLibrary>>(emptyList())
     val onlineChanges = MutableSharedFlow<Set<ServerId>>()
     val watchStates = WatchStateNotifier()
+    val watchState = WatchStateStore(watchStates, scope)
     val deletions = DeletionNotifier()
     val libraryContent = LibraryContentNotifier()
     val removals = RemovalNotifier()
@@ -172,6 +174,7 @@ private class Fixture(val test: TestScope, profileId: String? = "profile-a", wit
             libraries = libraries,
             onlineServerChanges = onlineChanges,
             watchStates = watchStates,
+            watchState = watchState,
             deletions = deletions,
             libraryContent = libraryContent,
             profileId = profileId,
@@ -555,6 +558,49 @@ class DiscoverStoreTest {
 
         assertEquals(2, f.server.onDeckCalls)
         assertEquals(2, f.server.hubCalls)
+    }
+
+    @Test
+    fun aHiddenLibrarysTitlesLeaveAtOnceNotOnceTheServersAnswer() = runTest {
+        val f = Fixture(this)
+        f.server.onDeck = { listOf(item("shown", libraryId = "1"), item("hidden", libraryId = "2")) }
+        f.server.hubs = { listOf(hub("hub-1", items = listOf(item("film", libraryId = "1"))), hub("hub-2", items = listOf(item("other", libraryId = "2")))) }
+        f.store.load().await()
+        f.server.onDeckGate = CompletableDeferred()
+        f.server.hubGate = CompletableDeferred()
+
+        f.hidden.hideLibrary("server_1:2")
+        runCurrent()
+
+        assertEquals(listOf("shown"), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
+    }
+
+    @Test
+    fun anAnswerAskedForBeforeALibraryWasHiddenBringsNoneOfItBackWhenTheNextLoadFails() = runTest {
+        val f = Fixture(this)
+        val gate = CompletableDeferred<Unit>()
+        f.server.onDeck = { listOf(item("shown", libraryId = "1"), item("hidden", libraryId = "2")) }
+        f.server.hubs = { listOf(hub("hub-1", items = listOf(item("film", libraryId = "1"))), hub("hub-2", items = listOf(item("other", libraryId = "2")))) }
+        f.server.onDeckGate = gate
+        f.server.hubGate = gate
+        val load = f.store.load()
+        runCurrent()
+
+        f.hidden.hideLibrary("server_1:2")
+        runCurrent()
+        val onDeck = f.server.onDeck()
+        val hubs = f.server.hubs()
+        var asked = 0
+        f.server.onDeck = { if (asked++ == 0) onDeck else error("server down") }
+        var askedHubs = 0
+        f.server.hubs = { if (askedHubs++ == 0) hubs else error("server down") }
+        gate.complete(Unit)
+        load.await()
+        advanceUntilIdle()
+
+        assertEquals(listOf("shown"), f.onDeckIds)
+        assertEquals(listOf("hub-1"), f.hubIds)
     }
 
     @Test
@@ -1476,7 +1522,7 @@ class HomeStoreTest {
         val f = Fixture(this)
         f.server.hubs = { listOf(hub("hub-1")) }
         f.store.load().await()
-        val home = home(f, watchState = WatchStateStore(f.watchStates, backgroundScope))
+        val home = home(f, watchState = f.watchState)
         runCurrent()
         assertFalse(home.state.value.hubs.single().items.single().watched)
 
@@ -1493,6 +1539,23 @@ class HomeStoreTest {
         runCurrent()
 
         assertTrue(home.state.value.hubs.single().items.single().watched)
+        assertEquals(1, f.server.hubCalls)
+    }
+
+    @Test
+    fun aHubCardKeepsItsProgressOnceContinueWatchingReadTheItemAgain() = runTest {
+        val f = Fixture(this)
+        val film = item("film", kind = MediaKind.MOVIE, durationMs = 100_000)
+        f.server.hubs = { listOf(hub("hub-1", items = listOf(film))) }
+        f.store.load().await()
+        val home = home(f, watchState = f.watchState)
+        f.watchStates.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        f.server.onDeck = { listOf(film.copy(viewOffsetMs = 25_000)) }
+
+        f.store.refreshContinueWatching().await()
+        runCurrent()
+
+        assertEquals(0.25, home.state.value.hubs.single().items.single().progress)
         assertEquals(1, f.server.hubCalls)
     }
 

@@ -6,7 +6,10 @@ import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.inMemoryDatabase
 import com.edde746.plezy.downloads.ObservedDriver
 import com.edde746.plezy.input.PlayerCommand
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.model.MediaItem
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.playback.session.PlayRequest
 import com.edde746.plezy.presentation.navigation.Route
@@ -592,6 +595,20 @@ class AppSessionPlayTest {
         app.close()
         assertNull(app.playingKey.value)
         assertTrue(platform.playbacks.single().scripted.released)
+    }
+
+    @Test
+    fun aCardPlaysOnFromWhereItWasStoppedSinceItsListWasRead() = runTest {
+        val (app, _) = app()
+        val item = MediaItem("42", BackendKind.PLEX, MediaKind.MOVIE, title = "Film", serverId = "server-1", viewOffsetMs = 60_000)
+        app.servers.watchStates.notifyProgress(item, viewOffset = 1_200_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+
+        app.mediaActions.play(item)
+        runCurrent()
+
+        assertEquals(1_200_000L, (assertNotNull(app.player.value).request as PlayRequest.Item).item?.viewOffsetMs)
+        app.close()
     }
 
     @Test

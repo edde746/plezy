@@ -710,7 +710,6 @@
     "showMenu": "Afficher le menu",
     "goToSeries": "Aller à la série",
     "shufflePlay": "Lecture aléatoire",
-    "shuffleNotAvailableOffline": "La lecture aléatoire n’est pas disponible hors ligne",
     "fileInfo": "Informations sur le fichier",
     "deleteEpisodeFromServer": "Supprimer l'épisode du serveur",
     "deleteSeasonFromServer": "Supprimer la saison du serveur",

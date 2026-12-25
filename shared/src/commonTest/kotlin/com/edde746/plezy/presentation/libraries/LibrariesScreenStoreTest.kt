@@ -44,6 +44,7 @@ import com.edde746.plezy.servers.DeletionOrigin
 import com.edde746.plezy.servers.HiddenLibrariesStore
 import com.edde746.plezy.servers.LibrariesStore
 import com.edde746.plezy.servers.LibraryRefreshType
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.WatchStateChangeType
@@ -147,6 +148,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
     val removals = RemovalNotifier()
     var options = CardOptions()
     val marks = WatchStateNotifier()
+    val known = WatchStateStore(marks, test.backgroundScope)
     val refreshes = MutableSharedFlow<LibraryRefreshType>(extraBufferCapacity = 16)
     val errors = mutableListOf<String>()
 
@@ -156,7 +158,7 @@ private class Harness(val test: TestScope, var list: List<MediaLibrary>) {
         libraries,
         events,
         watchStates = watchStates,
-        watchState = WatchStateStore(marks, test.backgroundScope),
+        watchState = known,
         deletions = merge(deletions, deletionNotifier.events),
         removals = removals.events,
         cardOptions = { options },
@@ -653,6 +655,27 @@ class LibrariesScreenStoreTest {
 
 class LibraryTabStoreTest {
     private fun hub(vararg ids: String) = MediaHub("recent", "Recently Added", "movie", ids.map { mediaItem(it) })
+
+    @Test
+    fun aCardShowsAndKeepsTheProgressMadeSinceItsRowWasRead() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val film = mediaItem("film").copy(durationMs = 100_000)
+        h.backend.hubs = listOf(MediaHub("recent", "Recently Added", "movie", listOf(film)))
+        val store = LibraryRecommendedStore(h.context(movies), backgroundScope)
+        store.reload()
+        settle()
+        fun card() = store.state.value.items.single().items.single()
+
+        h.marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        settle()
+        assertEquals(0.25, card().progress)
+        assertEquals(25_000, store.item(card().id)?.viewOffsetMs)
+
+        h.known.recordObservations(listOf(ObservedRow(film, null)), h.known.observationWatermark, h.known.observationEpoch)
+        settle()
+        assertEquals(0.25, card().progress)
+        assertEquals(1, h.backend.hubCalls)
+    }
 
     @Test
     fun aPushMarkedLibraryReloadsOnceWhenItsTabIsNextActivated() = runTest {
@@ -1181,6 +1204,7 @@ class LibraryBrowseStoreTest {
         h.prefs.setSort(section.globalKey, "addedAt", descending = true)
         val store = browse(h, section, plex.client)
         assertTrue(store.state.value.alphaLetters.isEmpty(), "date added has no bar")
+        assertTrue(plex.asked.isEmpty(), "nor asks for its letters")
 
         h.prefs.setSort(section.globalKey, "titleSort", descending = true)
         store.reload()
@@ -1206,11 +1230,14 @@ class LibraryBrowseStoreTest {
         val plex = PlexAlphabet()
         val section = lib("2", MediaKind.SHOW, backend = BackendKind.PLEX)
         val store = browse(h, section, plex.client)
-        store.setGrouping(BrowseGrouping.EPISODES)
+        store.setGrouping(BrowseGrouping.SHOWS)
         settle()
-        assertEquals("4", plex.asked.last().url.parameters["type"])
+        assertEquals("2", plex.asked.last().url.parameters["type"])
 
         val asked = plex.asked.size
+        store.setGrouping(BrowseGrouping.EPISODES)
+        settle()
+        assertEquals(asked, plex.asked.size, "episodes have no bar to ask letters for")
         val sharedSection = lib("shared", backend = BackendKind.PLEX, shared = true)
         val sharedStore = browse(h, sharedSection, plex.client)
         assertEquals(asked, plex.asked.size, "shared content asks for no alphabet")
@@ -1232,6 +1259,55 @@ class LibraryBrowseStoreTest {
         assertEquals(listOf("fetchItem:m2", "fetchItem:m4"), h.backend.calls.filter { it.startsWith("fetchItem") })
         val titles = (0 until 5).map { store.state.value.cards[it]?.title }
         assertEquals(listOf("m1", "m2 fresh", "m3", "m4 fresh", "m5"), titles)
+    }
+
+    @Test
+    fun aCardShowsAndKeepsTheProgressMadeSinceItsPageWasReadUntilAReloadBringsNewer() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val film = mediaItem("film").copy(durationMs = 100_000)
+        h.backend.pageItems = listOf(film)
+        val store = browse(h)
+        fun card() = store.state.value.cards.getValue(0)
+
+        h.marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        settle()
+        assertEquals(0.25, card().progress)
+        assertEquals(25_000, store.item(card().id)?.viewOffsetMs)
+
+        // Another screen reads the title: the overlay leaves its say to that answer.
+        h.known.recordObservations(listOf(ObservedRow(film, null)), h.known.observationWatermark, h.known.observationEpoch)
+        settle()
+        assertEquals(0.25, card().progress)
+
+        // Watched on from another app since.
+        h.marks.notifyProgress(film, viewOffset = 50_000, isNowWatched = false, serverAcknowledged = true)
+        h.backend.pageItems = listOf(film.copy(viewOffsetMs = 75_000))
+        settle()
+        store.reload()
+        settle()
+        assertEquals(0.75, card().progress)
+    }
+
+    @Test
+    fun aPageOnItsWayWhileATitleIsPlayedLandsWithTheProgress() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val film = mediaItem("film").copy(durationMs = 100_000)
+        h.backend.pageItems = listOf(film)
+        val gate = CompletableDeferred<Unit>()
+        h.backend.gate = gate
+        val store = browse(h)
+        h.marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        settle()
+        // Continue Watching reads the title before the older page lands.
+        h.known.recordObservations(listOf(ObservedRow(film, null)), h.known.observationWatermark, h.known.observationEpoch)
+        settle()
+
+        gate.complete(Unit)
+        settle()
+
+        val card = store.state.value.cards.getValue(0)
+        assertEquals(0.25, card.progress)
+        assertEquals(25_000, store.item(card.id)?.viewOffsetMs)
     }
 
     @Test
@@ -1322,9 +1398,51 @@ class LibraryBrowseStoreTest {
         val store = browse(h)
         store.setGrouping(BrowseGrouping.FOLDERS)
         settle()
+        store.setActive(true)
         h.marks.notifyWatched(item, true)
         settle()
         assertEquals(true, store.folders!!.state.rows.single().watched)
+    }
+
+    @Test
+    fun aMarkMakesOnlyTheFolderRowItChangedAnew() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val items = listOf(mediaItem("a"), mediaItem("b"))
+        h.backend.rootFolders = items
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        store.setActive(true)
+        val before = store.folders!!.state.rows
+
+        h.marks.notifyWatched(items[0], true)
+        settle()
+
+        val after = store.folders!!.state.rows
+        assertEquals(listOf(true, false), after.map { it.watched })
+        assertSame(before[1], after[1])
+    }
+
+    @Test
+    fun marksMadeOutOfViewReachTheFolderRowsAsTheyShowAgain() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val item = mediaItem("a")
+        h.backend.rootFolders = listOf(item)
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        store.setActive(true)
+        h.visible.value = false
+        h.marks.notifyWatched(item, true, serverAcknowledged = true)
+        settle()
+        h.known.recordObservations(listOf(ObservedRow(item, null)), h.known.observationWatermark, h.known.observationEpoch)
+        settle()
+        assertEquals(false, store.folders!!.state.rows.single().watched, "nothing is made anew under the player")
+
+        h.visible.value = true
+        store.onSurfaceVisible()
+        assertEquals(true, store.folders!!.state.rows.single().watched)
+        assertEquals(true, store.state.value.folders!!.rows.single().watched)
     }
 
     @Test
@@ -1508,6 +1626,28 @@ class LibraryBrowseStoreTest {
         settle()
         assertEquals("episodes", h.prefs.grouping(shows.globalKey))
         assertEquals(MediaKind.EPISODE, h.backend.queries.last().kind)
+    }
+
+    @Test
+    fun aRootListingThatFailsMidWaySaysSoAndALaterOneKeepsTheFoldersShown() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val (a, b) = listOf(mediaItem("a", MediaKind.FOLDER), mediaItem("b", MediaKind.FOLDER))
+        h.backend.rootPages = listOf(listOf(a), null)
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        assertEquals(LoadState.ERROR, store.folders!!.state.load, "part of the folders is not all of them")
+        assertTrue(store.folders!!.state.rows.isEmpty())
+
+        h.backend.rootPages = listOf(listOf(a), listOf(b))
+        store.reload()
+        settle()
+        val tree = store.folders!!
+        assertEquals(listOf("a", "b"), tree.state.rows.map { it.title })
+
+        h.backend.rootPages = listOf(listOf(a), null)
+        assertFalse(tree.loadRoot())
+        assertEquals(listOf("a", "b"), tree.state.rows.map { it.title }, "a refresh that failed half way")
     }
 
     @Test
@@ -2161,6 +2301,23 @@ class LibraryBrowseStoreTest {
         advanceTimeBy(2.milliseconds)
         runCurrent()
         assertEquals(464 to 46, h.backend.queries.last().let { it.offset to it.limit }, "500 less 36, up to what the prefetch holds")
+    }
+
+    @Test
+    fun aDeletionWhilePagesLoadAsksForTheVisibleOnesAgain() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.pageItems = (0 until 1000).map { mediaItem("m$it") }
+        val store = browse(h)
+        val answer = CompletableDeferred<Unit>()
+        h.backend.gate = answer
+        store.visibleRange(first = 500, count = 10)
+        settle()
+        h.backend.pageItems = h.backend.pageItems.drop(1)
+        h.deletions.emit(DeletionEvent("m0", ServerId("s1"), emptyList(), MediaKind.MOVIE))
+        settle()
+        answer.complete(Unit)
+        settle()
+        assertEquals((501..510).map { "m$it" }, (500 until 510).map { store.state.value.cards[it]?.title })
     }
 
     @Test

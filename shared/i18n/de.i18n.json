@@ -708,7 +708,6 @@
     "showMenu": "Menü anzeigen",
     "goToSeries": "Zur Serie",
     "shufflePlay": "Zufallswiedergabe",
-    "shuffleNotAvailableOffline": "Zufallswiedergabe ist offline nicht verfügbar",
     "fileInfo": "Dateiinfo",
     "deleteEpisodeFromServer": "Folge vom Server löschen",
     "deleteSeasonFromServer": "Staffel vom Server löschen",

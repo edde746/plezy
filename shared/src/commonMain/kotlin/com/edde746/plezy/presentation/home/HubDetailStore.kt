@@ -3,14 +3,19 @@ package com.edde746.plezy.presentation.home
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaSort
 import com.edde746.plezy.model.buildGlobalKey
+import com.edde746.plezy.presentation.browse.CardOptions
 import com.edde746.plezy.presentation.browse.MediaCardUi
+import com.edde746.plezy.presentation.browse.PagedCards
 import com.edde746.plezy.presentation.browse.SortMenu
+import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.detail.AppendPager
+import com.edde746.plezy.presentation.detail.followMarks
 import com.edde746.plezy.presentation.detail.onDeletion
 import com.edde746.plezy.presentation.detail.onRemoval
 import com.edde746.plezy.presentation.metadata.EditedItem
@@ -20,8 +25,11 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchLanding
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -59,8 +67,9 @@ data class HubDetailState(
 
 /**
  * A hub's every item, from its preview: a hub with more loads the rest at once, page by page. A custom [loadItems]
- * (Continue Watching's unlimited list) is one call. A Jellyfin or Emby server's Recently Added ("….recent")
- * loads one page at a time as the user reaches the end ([nearEnd]). A hub of one library drops other libraries' items.
+ * (Continue Watching's unlimited list) is one call. A Plex hub, which can hold a whole library, and a Jellyfin or Emby
+ * server's Recently Added ("….recent") load one page at a time as the user reaches the end ([nearEnd]); a Plex hub's
+ * rest too once a sort is picked. A hub of one library drops other libraries' items.
  * Sorting is client-side: a Plex library hub offers its section's sorts the items can honour, every other hub Title,
  * Release Year, Date Added and Rating. An item removed from Continue Watching leaves that list, which loads again; an
  * item marked watched or unwatched, a season or show above one (whose unwatched count it changed), or an item edited,
@@ -68,17 +77,20 @@ data class HubDetailState(
  *
  * @param client the hub's server as connected now, null while it isn't; always null for a hub across servers (Continue
  *   Watching), which needs [loadItems].
- * @param clientOf an item's own server, for refetching it.
+ * @param cardOptions how the cards show ([toCardUi]), read as they are made.
+ * @param clientOf an item's own server, for its card and for refetching it.
  */
 class HubDetailStore(
     private val hub: MediaHub,
     private val client: () -> MediaBackend?,
     private val loadItems: (suspend () -> List<MediaItem>)?,
-    private val toCard: (MediaItem) -> MediaCardUi,
+    private val cardOptions: () -> CardOptions,
     parentScope: CoroutineScope,
     watchStates: Flow<WatchStateEvent> = emptyFlow(),
     edited: Flow<EditedItem> = emptyFlow(),
     private val clientOf: (MediaItem) -> MediaBackend? = { client() },
+    /** The watch state the app knows over the server's: the cards show it. */
+    private val watchState: WatchStateStore? = null,
     /** The removals the user makes: an item being deleted, or being removed from Continue Watching (its View all). */
     removals: Flow<RemovalEvent> = emptyFlow(),
     /** The items deleted, here or by another app. */
@@ -95,12 +107,18 @@ class HubDetailStore(
 
     /** The hub loads a page at a time as the user reaches the end: known with its first page. */
     private var lazyPages = false
+
+    /** A picked sort needs every item: a page read later could belong before those shown. */
+    private val sortsWhole: Boolean
+        get() = lazyPages && mutableState.value.sortMenu.sort != null && client()?.backend == BackendKind.PLEX
+
     /** The hub's items: the preview until its first page is in. */
-    private val pages = AppendPager(MediaItem::globalKey, ::fetchPage, ::publish, removed::contains).apply { items = hub.items }
+    private val pages = AppendPager(MediaItem::globalKey, ::fetchPage, ::publish, removed::contains, ::landing).apply { items = hub.items }
     /** The first load has ended (none to make: the preview is every item). */
     private var loadEnded = !hub.more
     private var sortsLoaded = false
-    private val mutableState = MutableStateFlow(HubDetailState(hub.title, hub.items, hub.items.map(toCard), loading = hub.more, error = null))
+    private val madeCards = PagedCards<MediaItem, MediaCardUi>()
+    private val mutableState = MutableStateFlow(known(hub.items).let { HubDetailState(hub.title, it, cards(it), loading = hub.more, error = null) })
 
     val state: StateFlow<HubDetailState> = mutableState.asStateFlow()
 
@@ -131,6 +149,7 @@ class HubDetailStore(
                 pages.items.firstOrNull { it.globalKey == key }?.let { refreshItem(it) }
             }
         }
+        watchState?.let { known -> scope.launch { pages.followMarks(known, ::show) } }
         scope.launch { removals.collect { pages.onRemoval(removed, it) } }
         scope.launch { deletions.collect(::onDeletion) }
     }
@@ -150,7 +169,8 @@ class HubDetailStore(
 
     /** Fetches [source] again from its server and swaps it in; a failure keeps what shows. */
     private suspend fun refreshItem(source: MediaItem) {
-        val updated = try {
+        val land = watchState?.landing()
+        val fetched = try {
             clientOf(source)?.fetchItem(source.id)
         } catch (e: CancellationException) {
             throw e
@@ -158,18 +178,23 @@ class HubDetailStore(
             Log.w(TAG, e) { "Refreshing ${source.globalKey} failed" }
             null
         } ?: return
+        val updated = land?.one(fetched) ?: fetched
         pages.update { rows -> rows.map { if (it.globalKey == source.globalKey) updated else it } }
         publish()
     }
 
     /** The item a card shows, by its id (the item's global key). */
-    fun item(cardId: String): MediaItem? = pages.items.firstOrNull { it.globalKey == cardId }
+    fun item(cardId: String): MediaItem? = pages.items.firstOrNull { it.globalKey == cardId }?.let { watchState?.apply(it) ?: it }
+
+    /** [items] with the watch state the app knows. */
+    private fun known(items: List<MediaItem>): List<MediaItem> = watchState?.applyAll(items) ?: items
 
     /** Orders by [sort] ([descending]), or by the server's order with null. */
     fun setSort(sort: MediaSort?, descending: Boolean) {
         val menu = mutableState.value.sortMenu
         mutableState.value = mutableState.value.copy(sortMenu = menu.copy(sort = sort, descending = sort != null && descending))
         show()
+        readOn()
     }
 
     /** Applies the Sort menu's row at [index] ([HubDetailState.sortMenu], [SortMenu.pick]). */
@@ -183,7 +208,7 @@ class HubDetailStore(
 
     /** Loads the page that failed, and on. */
     fun retryPage() {
-        scope.launch { if (lazyPages) pages.loadMore() else loadRest() }
+        scope.launch { pages.loadMore() }
     }
 
     /** The user reached the grid's end: a hub that pages lazily loads its next page. */
@@ -211,20 +236,27 @@ class HubDetailStore(
                 error = if (loaded) null else T.errors.unableToLoad(hub.title),
                 settled = sortsLoaded,
             )
-            if (loaded && !lazyPages) loadRest()
         }
     }
 
-    private suspend fun loadRest() {
-        while (pages.loadMore()) Unit
+    /**
+     * Reads the next page without the user reaching the end, where the hub is wanted whole or no grid shows whose end
+     * the user could reach. Each page that lands asks again ([publish]), whoever read it.
+     */
+    private fun readOn() {
+        if (lazyPages && !sortsWhole && shown.isNotEmpty()) return
+        if (pages.hasMore && !pages.reading && !pages.loadingMore && pages.moreError == null) scope.launch { pages.loadMore() }
     }
+
+    /** The hub's own pages are its server's; Continue Watching's come from many and are recorded as Home reads them. */
+    private fun landing(): WatchLanding? = if (loadItems != null) watchState?.landing() else watchState?.observing(client()?.cacheServerId)
 
     private suspend fun fetchPage(start: Int): LibraryPage<MediaItem> {
         if (loadItems != null) return sectionFiltered(loadItems.invoke()).let { LibraryPage(it, it.size) }
         val server = requireClient()
-        lazyPages = server.backend.usesMediaBrowserApi && hub.id.endsWith(".recent")
+        lazyPages = server.backend == BackendKind.PLEX || hub.id.endsWith(".recent")
         val page = server.fetchMoreHubItemsPage(hub.id, start, AppendPager.PAGE_SIZE)
-        return if (lazyPages) page else page.copy(items = sectionFiltered(page.items))
+        return if (lazyPages && server.backend.usesMediaBrowserApi) page else page.copy(items = sectionFiltered(page.items))
     }
 
     /** A hub of one library keeps that library's items: the server's Recently Added can reach into others. */
@@ -258,15 +290,20 @@ class HubDetailStore(
     private fun publish() {
         if (pages.items !== shown) show()
         mutableState.value = mutableState.value.copy(pageLoading = pages.loadingMore, pageFailed = pages.moreError != null)
-        // No grid shows whose end the user could reach.
-        if (shown.isEmpty() && pages.hasMore && !pages.reading && !pages.loadingMore) nearEnd()
+        readOn()
     }
 
     private fun show() {
         shown = pages.items
         val current = mutableState.value
-        val items = sorted(shown, current.sortMenu.sort, current.sortMenu.descending)
-        mutableState.value = current.copy(items = items, cards = items.map(toCard))
+        val items = sorted(known(shown), current.sortMenu.sort, current.sortMenu.descending)
+        mutableState.value = current.copy(items = items, cards = cards(items))
+    }
+
+    private fun cards(items: List<MediaItem>): List<MediaCardUi> {
+        val options = cardOptions()
+        val clients = items.distinctBy { it.serverId }.associate { it.serverId to clientOf(it) }
+        return madeCards.cards(items, options to clients) { _, item -> item.toCardUi(clients[item.serverId], options) }
     }
 
     companion object {

@@ -288,7 +288,7 @@ private fun PersonRow(person: SearchResultUi.Person, modifier: Modifier, onClick
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .semantics { contentDescription = listOfNotNull(person.name, person.credit).joinToString(", ") },
+            .semantics { contentDescription = listOfNotNull(person.name, person.credit, person.source).joinToString(", ") },
         color = Color.Transparent,
         grows = false,
     ) {

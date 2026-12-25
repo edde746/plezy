@@ -706,7 +706,6 @@
     "showMenu": "메뉴 표시",
     "goToSeries": "시리즈로 이동",
     "shufflePlay": "무작위 재생",
-    "shuffleNotAvailableOffline": "오프라인에서는 무작위 재생을 사용할 수 없습니다",
     "fileInfo": "파일 정보",
     "deleteEpisodeFromServer": "서버에서 에피소드 삭제",
     "deleteSeasonFromServer": "서버에서 시즌 삭제",

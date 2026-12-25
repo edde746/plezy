@@ -226,6 +226,7 @@ data class CatalogItem(
         year = year,
         contentRating = certification,
         durationMs = runtimeMinutes?.let { it * 60_000L },
+        addedAt = addedAt?.epochSeconds,
         rating = rating,
         ratings = ratings,
         genres = genres,

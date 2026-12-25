@@ -182,7 +182,14 @@ fun CatalogDetailScreen(app: AppSession, route: Route.CatalogDetail, modifier: M
             back = if (tv) null else ({ app.navigator.back() }),
         )
     }
-    CatalogDetailContent(state, intents, modifier)
+    val menu = remember { CatalogMenuState() }
+    var message by remember { mutableStateOf<String?>(null) }
+    CatalogMenuHost(menu, actions, onMessage = { message = it }, modifier) {
+        CatalogDetailContent(state, intents, menu = menu)
+        message?.let { text ->
+            TimedToast(text, "catalogDetail.menuMessage", onShown = { message = null }, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalPlezyDimens.current.sectionSpacing))
+        }
+    }
 }
 
 /**
@@ -195,19 +202,20 @@ fun CatalogDetailScreen(app: AppSession, route: Route.CatalogDetail, modifier: M
  * Information (facts, recommenders, schedule, crew, tags with "Show spoiler tags", the outbound links). The D-pad
  * walks them in that order. Until the detail has [settled][CatalogDetailUiState.settled] only the backdrop and the title
  * show: the lines, the actions and the sections come in together, at their place, so nothing that showed moves. The
- * store's one-off message shows at the foot. Harness names: `catalogDetail.*`.
+ * store's one-off message shows at the foot. A long press on a card of More like this opens its [menu]. Harness names:
+ * `catalogDetail.*`.
  */
 @Composable
-fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailIntents, modifier: Modifier = Modifier) {
+fun CatalogDetailContent(state: CatalogDetailUiState, intents: CatalogDetailIntents, modifier: Modifier = Modifier, menu: CatalogMenuState = remember { CatalogMenuState() }) {
     val firstAction = remember { FocusRequester() }
     val memory = rememberFocusMemory()
     val tv = LocalAppearance.current.tv
     Box(modifier.fillMaxSize().layoutProbe("catalogDetail", reportsFocus = false)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             if (tv || maxWidth >= WideLayoutWidth) {
-                WidePage(state, intents, memory, firstAction, maxWidth, maxHeight)
+                WidePage(state, intents, menu, memory, firstAction, maxWidth, maxHeight)
             } else {
-                NarrowPage(state, intents, memory, firstAction, maxWidth, maxHeight)
+                NarrowPage(state, intents, menu, memory, firstAction, maxWidth, maxHeight)
             }
         }
         intents.back?.let { back ->
@@ -269,7 +277,7 @@ private val BackButtonSpace = 68.dp
  * its picture fading into the page's colour behind the title, which sits centred over its bottom.
  */
 @Composable
-private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, firstAction: FocusRequester, width: Dp, height: Dp) {
+private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntents, menu: CatalogMenuState, memory: FocusMemory, firstAction: FocusRequester, width: Dp, height: Dp) {
     val dimens = LocalPlezyDimens.current
     val heroHeight = minOf(width * 0.62f, height * 0.6f, 420.dp)
     val backdrop = state.item.backdropFor(with(LocalDensity.current) { width.roundToPx() })
@@ -282,7 +290,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
                 Headline(state, intents, memory, firstAction, centred = true, titleHeight = NarrowTitleHeight)
             }
         }
-        if (state.settled) Body(state, intents, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
+        if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
     }
     // The back button over the page: the column's top edge under it once the column has left its top.
     ScrollEdgeScrim({ scroll.canScrollBackward }, BackButtonSpace + statusBarOverlap)
@@ -296,7 +304,7 @@ private fun NarrowPage(state: CatalogDetailUiState, intents: CatalogDetailIntent
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, firstAction: FocusRequester, width: Dp, height: Dp) {
+private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents, menu: CatalogMenuState, memory: FocusMemory, firstAction: FocusRequester, width: Dp, height: Dp) {
     val dimens = LocalPlezyDimens.current
     val reach = dimens.focusReach
     val infoWidth = (width - dimens.screenPadding * 2).coerceAtMost(InfoMaxWidth)
@@ -316,7 +324,7 @@ private fun WidePage(state: CatalogDetailUiState, intents: CatalogDetailIntents,
                 Column(Modifier.padding(start = dimens.screenPadding - reach).width(infoWidth + reach * 2).padding(horizontal = reach)) {
                     Headline(state, intents, memory, firstAction, centred = false, titleHeight = WideTitleHeight)
                 }
-                if (state.settled) Body(state, intents, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
+                if (state.settled) Body(state, intents, menu, memory, firstAction, width, Modifier.padding(top = dimens.sectionSpacing))
             }
         }
         // TV has no back button over the page.
@@ -542,13 +550,13 @@ private fun requestIcon(blocked: SeerrBlock?): ImageVector = when (blocked) {
  * Information.
  */
 @Composable
-private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, memory: FocusMemory, firstAction: FocusRequester, width: Dp, modifier: Modifier) {
+private fun Body(state: CatalogDetailUiState, intents: CatalogDetailIntents, menu: CatalogMenuState, memory: FocusMemory, firstAction: FocusRequester, width: Dp, modifier: Modifier) {
     val dimens = LocalPlezyDimens.current
     val padded = Modifier.padding(horizontal = dimens.screenPadding)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(dimens.sectionSpacing)) {
         if (state.library != CatalogLibrarySection.SaidByStatus) Box(padded) { Library(state.library, memory, firstAction.takeUnless { state.actionTakesPress }, intents.openCopy) }
-        if (state.related.isNotEmpty()) Related(state, memory, intents.openItem)
-        if (state.relations.isNotEmpty()) Section(T.explore.detail.relatedTitles, padded) { Relations(state.relations, memory, width, intents.openItem) }
+        if (state.related.isNotEmpty()) Related(state, menu, memory, intents.openItem)
+        if (state.relations.isNotEmpty()) Section(T.explore.detail.relatedTitles, padded) { Relations(state.relations, memory, width - dimens.screenPadding * 2, intents.openItem) }
         if (state.cast.isNotEmpty()) Section(state.castTitle, padded) { Cast(state, memory, intents.openPerson) }
         val ratings = remember(state.ratings, state.communityRatings) { ratingChips(withCommunityRatings(state.ratings, state.communityRatings)) }
         if (ratings.isNotEmpty()) Section(T.explore.detail.ratings, padded) { RatingBadges(ratings) }
@@ -840,8 +848,8 @@ private fun Cast(state: CatalogDetailUiState, memory: FocusMemory, openPerson: (
 /** Franchise relations as tiles (small poster, how it relates, `title • year`), in columns as the facts are. */
 @Composable
 private fun Relations(relations: List<CatalogRelationEntry>, memory: FocusMemory, width: Dp, open: (CatalogItem) -> Unit) {
-    val columns = gridColumns(width - 48.dp, relations.size)
-    val tileWidth = (width - 48.dp - 12.dp * (columns - 1)) / columns
+    val columns = gridColumns(width, relations.size)
+    val tileWidth = (width - 12.dp * (columns - 1)) / columns
     val posterPx = with(LocalDensity.current) { 40.dp.roundToPx() }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         relations.forEachIndexed { index, relation ->
@@ -867,9 +875,9 @@ private fun Relations(relations: List<CatalogRelationEntry>, memory: FocusMemory
     }
 }
 
-/** More like this: the related titles as a shelf of catalog cards. */
+/** More like this: the related titles as a shelf of catalog cards, a long press opening a card's [menu]. */
 @Composable
-private fun Related(state: CatalogDetailUiState, memory: FocusMemory, open: (CatalogItem) -> Unit) {
+private fun Related(state: CatalogDetailUiState, menu: CatalogMenuState, memory: FocusMemory, open: (CatalogItem) -> Unit) {
     val posterPx = with(LocalDensity.current) { 200.dp.roundToPx() }
     val items = remember(state.related) { state.related.toMediaItems() }
     val hub = remember(items, posterPx) {
@@ -882,5 +890,11 @@ private fun Related(state: CatalogDetailUiState, memory: FocusMemory, open: (Cat
             icon = HubIcon.THUMB_UP,
         )
     }
-    HubRow(hub, LocalAppearance.current, cardModifier = { Modifier.rememberFocus(memory, "related/${it.id}") }, onCardClick = { card -> items.catalogItemOf(card.id)?.let(open) })
+    HubRow(
+        hub,
+        LocalAppearance.current,
+        cardModifier = { Modifier.rememberFocus(memory, "related/${it.id}").then(menu.cardModifier(it.id)) },
+        onCardClick = { card -> items.catalogItemOf(card.id)?.let(open) },
+        onCardLongClick = { card -> items.catalogItemOf(card.id)?.let { menu.open(it, card.id) } },
+    )
 }

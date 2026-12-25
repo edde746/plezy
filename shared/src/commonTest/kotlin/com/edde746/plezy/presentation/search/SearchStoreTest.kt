@@ -13,11 +13,14 @@ import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.DeletionNotifier
 import com.edde746.plezy.servers.DeletionOrigin
+import com.edde746.plezy.servers.ObservedRow
 import com.edde746.plezy.servers.RemovalNotifier
 import com.edde746.plezy.servers.RemovedFrom
 import com.edde746.plezy.servers.SearchAggregationResult
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
+import com.edde746.plezy.servers.WatchStateNotifier
+import com.edde746.plezy.servers.WatchStateStore
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -31,6 +34,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class SearchStoreTest {
@@ -58,7 +62,7 @@ class SearchStoreTest {
             items, people, setOf(server), emptySet(), failed,
         )
 
-    private fun TestScope.store() = SearchStore(
+    private fun TestScope.store(watchState: WatchStateStore? = null) = SearchStore(
         SearchDeps(
             search = { q, keys ->
                 queries += q
@@ -78,6 +82,7 @@ class SearchStoreTest {
             open = { opened += it },
             menu = { menus += it },
             watchStates = watchStates,
+            watchState = watchState,
             edited = edits,
             removals = removals.events,
             deletions = deletions.events,
@@ -333,6 +338,33 @@ class SearchStoreTest {
     }
 
     @Test
+    fun `music videos stand under their own name after the films`() = runTest {
+        answer = { ok(it, listOf(movie("1", "Dune", MediaKind.CLIP), movie("2", "The Dune Story"))) }
+        val store = store()
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(listOf(T.libraries.groupings.movies, T.common.mediaKind.clip), store.state.value.groups.map { it.title })
+        assertEquals(store.state.value.groups.map { it.title }, store.state.value.filters.drop(1).map { it.label })
+    }
+
+    @Test
+    fun `typing on leaves the results shown as they are`() = runTest {
+        answer = { ok(it, listOf(movie("1", "Dune"))) }
+        val store = store()
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        val groups = store.state.value.groups
+        store.setQuery("dune p")
+        assertEquals("dune p", store.state.value.query)
+        assertSame(groups, store.state.value.groups)
+        advanceTimeBy(501)
+        runCurrent()
+        assertEquals(listOf("dune", "dune p"), queries)
+    }
+
+    @Test
     fun `results of a single kind show without a heading`() = runTest {
         answer = { ok(it, listOf(movie("1", "Dune"), movie("2", "Dune Part Two"))) }
         val store = store()
@@ -506,6 +538,7 @@ class SearchStoreTest {
         val sources = { store.state.value.results.associate { (it as SearchResultUi.Media).card.id to it.source } }
         val first = store.state.value.results.first { (it as SearchResultUi.Media).backend == BackendKind.EMBY } as SearchResultUi.Media
         assertEquals("Home • Anime", first.source)
+        assertEquals(listOf("Dune", "Home", "Anime").joinToString(T.detail.listSeparator), first.label, "read out with where it is")
         assertEquals(setOf("Home • Anime", null), sources().values.toSet())
 
         serverCount = 2
@@ -532,6 +565,50 @@ class SearchStoreTest {
         store.selectFilter(SearchFilter.All)
         assertTrue(store.state.value.results.any { (it as SearchResultUi.Media).card.title == "Dune Watched" })
         assertEquals(listOf("dune"), queries)
+    }
+
+    @Test
+    fun anAnswerOnItsWayWhileATitleIsPlayedLandsWithTheProgress() = runTest {
+        val film = movie("1", "Dune").copy(durationMs = 100_000)
+        val gate = CompletableDeferred<Unit>()
+        answer = { gate.await(); ok(it, listOf(film)) }
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        gate.complete(Unit)
+        runCurrent()
+
+        store.open((store.state.value.results.single() as SearchResultUi.Media).card.id)
+        assertEquals(25_000, opened.single().viewOffsetMs)
+    }
+
+    @Test
+    fun aResultShowsAndKeepsTheProgressMadeSinceTheSearch() = runTest {
+        val film = movie("1", "Dune").copy(durationMs = 100_000)
+        answer = { ok(it, listOf(film)) }
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        store.setQuery("dune")
+        advanceTimeBy(501)
+        runCurrent()
+        fun result() = (store.state.value.results.single() as SearchResultUi.Media).card
+
+        marks.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        assertEquals(0.25, result().progress)
+
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        runCurrent()
+        assertEquals(0.25, result().progress)
+        store.open(result().id)
+        assertEquals(25_000, opened.single().viewOffsetMs)
     }
 
     @Test

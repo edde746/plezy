@@ -7,6 +7,7 @@ import com.edde746.plezy.catalog.ConfinedCatalogSource
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.libraryCopyLookup
 import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.CatalogRowId
 import com.edde746.plezy.catalog.CatalogSource
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.FribbIndexSource
@@ -114,7 +115,6 @@ import com.edde746.plezy.playback.queue.fetchAllPlaylistItems
 import com.edde746.plezy.presentation.browse.QueueLaunch
 import com.edde746.plezy.presentation.playlists.PlaylistDetailStore
 import com.edde746.plezy.presentation.browse.hubKey
-import com.edde746.plezy.presentation.browse.toCardUi
 import com.edde746.plezy.presentation.home.DiscoverStore
 import com.edde746.plezy.presentation.home.HomeStore
 import com.edde746.plezy.presentation.home.HubDetailStore
@@ -754,13 +754,16 @@ class AppSession(
     }
 
     /**
-     * The View All grid's store of an Explore shelf, kept while its route is on a stack; null while Explore is on no
-     * stack or no longer shows the shelf (its source was switched), or for a route on no stack.
+     * The View All grid's store of an Explore shelf, kept while its route is on a stack, also once Explore no longer
+     * shows the shelf; null when Explore didn't show it as it opened, or for a route on no stack.
      */
     fun exploreRow(route: Route.ExploreRow): ExploreRowStore? {
+        (navigator.retained(route) as ExploreRowStore?)?.let { return it }
         val explore = explore(Route.Explore) ?: return null
+        val source = explore.activeSource ?: return null
         val row = (explore.state.value.body as? ExploreBody.Rows)?.rows?.firstOrNull { it.hub.id == route.hubId } ?: return null
-        return navigator.retain(route, { ExploreRowStore(row, explore::loadAll, scope) }, ExploreRowStore::release)
+        val changes = if (row.row == CatalogRowId.WATCHLIST) source.watchlistMutations else emptyFlow()
+        return navigator.retain(route, { ExploreRowStore(row, { explore.loadAll(it, source) }, scope, changes) }, ExploreRowStore::release)
     }
 
     /**
@@ -1203,7 +1206,8 @@ class AppSession(
         setting(AppSettings.continueWatchingAction),
         setting(AppSettings.episodeAction),
         copiesOf = { mutableDiscover.value.continueWatchingCopiesOf(it) },
-        play = { item -> ServerId.tryParse(item.serverId)?.let { play(PlayRequest.Item(it, item.id, item = item)) } },
+        // At the position the app knows: a list holds its items as the server gave them.
+        play = { item -> ServerId.tryParse(item.serverId)?.let { play(PlayRequest.Item(it, item.id, item = servers.watchState.apply(item))) } },
         playTrack = { musicScreens.open(it) },
         openLibrary = { key ->
             libraries()?.selectLibrary(key)
@@ -1361,7 +1365,7 @@ class AppSession(
                 serverId = route.serverId,
                 playlistId = route.playlistId,
                 cardOptions = { cardOptions.value },
-                fresh = servers.watchState::freshWatchState,
+                watchState = servers.watchState,
                 play = menu::play,
                 delete = menu::delete,
                 openMenu = { menu.open(it) },
@@ -1371,6 +1375,7 @@ class AppSession(
                 removals = servers.removals.events,
                 edited = metadata.edited,
                 deletions = servers.deletions.events,
+                playlistsChanged = servers.libraryRefresh.playlistsChanged,
             )
         }, PlaylistDetailStore::close)
     }
@@ -1444,18 +1449,19 @@ class AppSession(
         if (route !is Route.HubDetail) return null
         val discover = mutableDiscover.value
         val data = discover.state.value
-        val toCard = { item: MediaItem -> item.toCardUi(ServerId.tryParse(item.serverId)?.let(servers.store::client), cardOptions.value) }
+        val clientOf = { item: MediaItem -> ServerId.tryParse(item.serverId)?.let(servers.store::client) }
         val create: () -> HubDetailStore = if (route.hubId == HomeStore.CONTINUE_WATCHING_ID) {
             {
                 HubDetailStore(
                     HomeStore.continueWatchingHub(data.onDeck, data.hasMoreContinueWatching),
                     client = { null },
                     loadItems = discover::loadAllContinueWatching,
-                    toCard = toCard,
+                    cardOptions = { cardOptions.value },
                     parentScope = scope,
                     watchStates = servers.watchStates.events,
+                    watchState = servers.watchState,
                     edited = metadata.edited,
-                    clientOf = { item -> ServerId.tryParse(item.serverId)?.let(servers.store::client) },
+                    clientOf = clientOf,
                     removals = servers.removals.events,
                     deletions = servers.deletions.events,
                 )
@@ -1469,10 +1475,12 @@ class AppSession(
                     hub,
                     { hub.serverId?.let { ServerId.tryParse(it) }?.let(servers.store::client) },
                     null,
-                    toCard,
+                    { cardOptions.value },
                     scope,
                     watchStates = servers.watchStates.events,
+                    watchState = servers.watchState,
                     edited = metadata.edited,
+                    clientOf = clientOf,
                     removals = servers.removals.events,
                     deletions = servers.deletions.events,
                 )
@@ -2018,6 +2026,7 @@ class AppSession(
             open = { mediaActions.open(it, playDirectly = false) },
             menu = { mediaActions.menu.open(it) },
             watchStates = servers.watchStates.events,
+            watchState = servers.watchState,
             edited = metadata.edited,
             removals = servers.removals.events,
             deletions = servers.deletions.events,

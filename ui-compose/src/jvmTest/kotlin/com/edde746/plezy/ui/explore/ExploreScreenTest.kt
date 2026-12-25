@@ -20,18 +20,23 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,6 +44,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -166,6 +172,32 @@ class ExploreScreenTest {
 
         state = state.copy(searchText = "", search = null)
         onNodeWithText("Trending Movies").assertExists()
+    }
+
+    @Test
+    fun aFailedSearchOffersToRunAgain() = runComposeUiTest {
+        explore(FormFactor.HANDHELD) { uiState(body = ExploreBody.Loading).copy(searchText = "found", search = CatalogSearchBody.Failed("No answer")) }
+        onNodeWithText("No answer").assertExists()
+        onNodeWithText(T.common.retry).performClick()
+        assertEquals("refresh", calls.last())
+    }
+
+    /** The shelves are where they were once a search is cleared, and another source's start at the top. */
+    @Test
+    fun aClearedSearchBringsTheShelvesBackWhereTheyWereAndAnotherSourceStartsAtTheTop() = runComposeUiTest {
+        val rows = (1..12).map { n -> shelf("Movie $n").let { it.copy(hub = it.hub.copy(id = "shelf$n", title = "Shelf $n")) } }
+        var state by mutableStateOf(uiState(body = ExploreBody.Rows(rows)))
+        explore(FormFactor.HANDHELD) { state }
+        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange) and hasScrollToIndexAction()).onFirst().performScrollToIndex(8)
+        onNodeWithText("Shelf 9").assertIsDisplayed()
+
+        state = state.copy(searchText = "found", search = CatalogSearchBody.Results(listOf(item("Found Movie").toMediaItem())))
+        waitForIdle()
+        state = state.copy(searchText = "", search = null)
+        onNodeWithText("Shelf 9").assertIsDisplayed()
+
+        state = state.copy(sources = state.sources.map { it.copy(selected = it.id == CatalogSourceId.MAL) })
+        onNodeWithText("Shelf 1").assertIsDisplayed()
     }
 
     /** On TV a source without shelves keeps the filter row: the switcher, Search and Refresh stay reachable. */

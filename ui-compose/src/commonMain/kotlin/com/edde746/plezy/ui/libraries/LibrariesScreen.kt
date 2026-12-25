@@ -258,8 +258,8 @@ fun LibrariesScreen(app: AppSession, modifier: Modifier = Modifier) {
         // The chip holds focus as the tab's items land.
         if (!touch) memory.place(chipKey(tab))
     }
-    // L1 and R1: the previous or next tab, focus on its chip (a music library shows its own browse instead of tabs).
-    val tabsShown = state.load == LibrariesLoad.CONTENT && state.selected.let { it != null && !(it.kind == MediaKind.ARTIST && it.serverId != null) }
+    // L1 and R1: the previous or next tab, focus on its chip.
+    val tabsShown = state.load == LibrariesLoad.CONTENT && state.selected != null
     TabNavigationEffect(state.tabs, state.tab, enabled = tabsShown) { tab ->
         store.selectTab(tab)
         focus.chip(tab)
@@ -1207,10 +1207,10 @@ private fun LazyGridLayoutInfo.screenGeometry(reach: Int): Pair<Int, Int>? {
 }
 
 /**
- * Alphabet jumps of one grid: each scrolls to its letter's row over [ALPHA_JUMP_MS], easing in and out; a newer one
- * cancels one still running. [pinned]: the letter jumped to, until the user scrolls.
+ * Alphabet jumps of one grid: each scrolls to its letter's row over [ALPHA_JUMP_MS], easing in and out, a far one the
+ * last screen of it alone; a newer one cancels one still running. [pinned]: the letter jumped to, until the user scrolls.
  */
-private class AlphaJumper(private val grid: LazyGridState) {
+internal class AlphaJumper(private val grid: LazyGridState) {
     var pinned: String? = null
     var animating = false
         private set
@@ -1221,6 +1221,7 @@ private class AlphaJumper(private val grid: LazyGridState) {
         val info = grid.layoutInfo
         val columns = info.maxSpan.coerceAtLeast(1)
         val rowPx = (info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0) + info.mainAxisItemSpacing
+        val screen = (info.visibleItemsInfo.size / columns).coerceAtLeast(1)
         val current = ++generation
         pinned = letter
         animating = true
@@ -1228,6 +1229,9 @@ private class AlphaJumper(private val grid: LazyGridState) {
         running = scope.launch {
             try {
                 val row = index / columns
+                // Scrolling past a row composes it: a far jump would compose every card on the way.
+                val ahead = row - grid.firstVisibleItemIndex / columns
+                if (kotlin.math.abs(ahead) > 2 * screen) grid.scrollToItem((if (ahead > 0) row - screen else row + screen) * columns)
                 val firstRow = grid.firstVisibleItemIndex / columns
                 val distance = (row - firstRow) * rowPx.toFloat() - grid.firstVisibleItemScrollOffset
                 grid.animateScrollBy(distance, tween(ALPHA_JUMP_MS, easing = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)))

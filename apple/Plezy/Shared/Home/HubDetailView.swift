@@ -95,7 +95,7 @@ struct HubDetailView: View {
             if let item = store.item(cardId: card.id) {
                 app.session.mediaActions.menu.open(
                     item: item,
-                    place: MenuPlace(continueWatching: playDirectly, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil)
+                    place: MenuPlace(continueWatching: playDirectly, collectionId: nil, seriesId: nil, albumId: nil, artistId: nil, offline: false)
                 )
             }
         }

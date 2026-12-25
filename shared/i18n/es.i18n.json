@@ -710,7 +710,6 @@
     "showMenu": "Mostrar menú",
     "goToSeries": "Ir a la serie",
     "shufflePlay": "Reproducción aleatoria",
-    "shuffleNotAvailableOffline": "La reproducción aleatoria no está disponible sin conexión",
     "fileInfo": "Información del archivo",
     "deleteEpisodeFromServer": "Eliminar el episodio del servidor",
     "deleteSeasonFromServer": "Eliminar la temporada del servidor",
