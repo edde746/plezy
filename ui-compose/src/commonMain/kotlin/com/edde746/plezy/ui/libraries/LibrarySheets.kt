@@ -376,14 +376,19 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
             }
             val shown = if (matching.size <= SHOWN_VALUES) matching else matching.take(SHOWN_VALUES) + matching.drop(SHOWN_VALUES).filter { it.second in selected }
             if (shown.isEmpty()) Text(T.libraries.advancedFilters.noValues, color = PlezyColors.TextMuted, modifier = Modifier.padding(16.dp))
-            // The page opens at the first selected value, which takes focus once the values come.
+            // The page opens at the first selected value, which takes focus once, when the values come: not again as a
+            // search hides and shows it.
             val firstSelected = shown.firstOrNull { it.second in selected }
             val bring = remember(field) { BringIntoViewRequester() }
             val chosen = remember(field) { FocusRequester() }
-            if (firstSelected != null) {
+            var opened by remember(field) { mutableStateOf(false) }
+            if (!opened) {
                 LaunchedEffect(field) {
-                    bring.bringIntoView()
-                    chosen.requestFocus()
+                    if (firstSelected != null) {
+                        bring.bringIntoView()
+                        chosen.requestFocus()
+                    }
+                    opened = true
                 }
             }
             for (entry in shown) {

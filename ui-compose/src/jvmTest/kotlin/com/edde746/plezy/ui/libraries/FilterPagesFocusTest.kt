@@ -4,7 +4,12 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -45,6 +50,7 @@ import kotlin.test.Test
 class FilterPagesFocusTest {
     private val genre = MediaFilter("genre", "Genre", key = "genre")
     private val year = MediaFilter("year", "Year", key = "year")
+    private val tag = MediaFilter("tag", "Tag", key = "tag")
 
     @Test
     fun aPageOpensOnItsValueAndBackFocusesItsRow() = runComposeUiTest {
@@ -70,6 +76,27 @@ class FilterPagesFocusTest {
         }
     }
 
+    /** On a page long enough to search, typing then erasing a search that hides the chosen value leaves focus in it. */
+    @Test
+    fun aSearchHidingThenShowingTheChosenValueKeepsFocusInIt() = runComposeUiTest {
+        sheet {
+            onNode(row(tag.title)).performClick()
+            onNode(row("Tag 3")).performClick()
+            key(Key.Escape)
+            onNode(row(tag.title)).assertIsFocused()
+            key(Key.DirectionCenter)
+            onNode(row("Tag 3")).assertIsFocused()
+            val search = onNode(hasSetTextAction())
+            search.requestFocus().assertIsFocused()
+            search.performTextInput("zz")
+            waitForIdle()
+            search.performTextClearance()
+            waitForIdle()
+            onNode(row("Tag 3")).assertExists()
+            search.assertIsFocused()
+        }
+    }
+
     private fun row(label: String) = hasText(label) and hasClickAction()
 
     /** The filters sheet of a Jellyfin film library whose genres and years come with its fields. */
@@ -82,11 +109,12 @@ class FilterPagesFocusTest {
                 val values = mapOf(
                     genre.filter to listOf(MediaFilterValue("drama", "Drama"), MediaFilterValue("comedy", "Comedy")),
                     year.filter to listOf(MediaFilterValue("2021", "2021"), MediaFilterValue("2020", "2020")),
+                    tag.filter to (1..20).map { MediaFilterValue("tag$it", "Tag $it") },
                 )
                 val server = proxy<MediaBackend> { name, _ ->
                     when (name) {
                         "fetchSortOptions" -> emptyList<Any>()
-                        "fetchLibraryFiltersWithValues" -> LibraryFilterResult(listOf(genre, year), values)
+                        "fetchLibraryFiltersWithValues" -> LibraryFilterResult(listOf(genre, year, tag), values)
                         "fetchLibraryPagedContent" -> LibraryPage(emptyList<MediaItem>(), totalCount = 0)
                         "getBackend" -> BackendKind.JELLYFIN
                         else -> null

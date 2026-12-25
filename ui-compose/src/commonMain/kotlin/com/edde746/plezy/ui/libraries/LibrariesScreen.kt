@@ -75,6 +75,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.collapse
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.expand
 import com.edde746.plezy.ui.components.LocalHeaderExtraRoom
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.LocalPlatformContext
 import com.edde746.plezy.app.AppSession
@@ -1294,9 +1296,10 @@ private fun FolderTree(browse: LibraryBrowseStore, store: LibrariesScreenStore, 
 
 /**
  * A row of the folder tree, indented by its depth. A folder that plays ([playable]) ends in Play and Shuffle, drawn over
- * the row's end (in its focused colours while it has focus) rather than inside it, so Right from the row reaches them
- * and Left from Play comes back; its long press, secondary click or Menu key opens a Play and Shuffle menu; dismissed,
- * focus goes back to the row. An item's long press or secondary click opens its menu ([onMenu]).
+ * the row's end (in its focused colours while it has focus) rather than inside it, so a move toward the end from the
+ * row reaches them and one back from Play returns; its long press, secondary click or Menu key opens a Play and
+ * Shuffle menu; dismissed, focus goes back to the row. An item's long press or secondary click opens its menu
+ * ([onMenu]).
  */
 @Composable
 internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, onClick: () -> Unit, onMenu: () -> Unit, onPlay: (shuffle: Boolean) -> Unit) {
@@ -1306,11 +1309,13 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
     val openMenu = { if (folderMenu) menuOpen = true else if (!row.folder) onMenu() }
     val play = remember { FocusRequester() }
     var rowFocused by remember { mutableStateOf(false) }
+    // The buttons' side by the app's direction, which its language sets; a search's start and end follow the window's.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box {
         PlezySurface(
             onClick = onClick,
             modifier = modifier.fillMaxWidth().focusRequester(self)
-                .focusProperties { if (folderMenu) right = play }
+                .focusProperties { if (folderMenu) { if (rtl) left = play else right = play } }
                 .onFocusChanged { rowFocused = it.isFocused }
                 .menuGestures(openMenu).layoutProbe("libraries.folder.${row.title}")
                 .semantics {
@@ -1370,7 +1375,7 @@ internal fun FolderRow(row: FolderRowUi, playable: Boolean, modifier: Modifier, 
                         PlezyIcons.PlayArrow,
                         T.common.play,
                         onClick = { onPlay(false) },
-                        modifier = Modifier.focusRequester(play).focusProperties { left = self },
+                        modifier = Modifier.focusRequester(play).focusProperties { if (rtl) right = self else left = self },
                         style = IconButtonStyle.PLAIN,
                         size = FolderButton,
                     )

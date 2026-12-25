@@ -9,6 +9,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -188,9 +190,42 @@ class PlayerSheetsTest {
         onNode(row("AC3 5.1")).assertIsFocused()
         state = state.copy(audioTracks = emptyList())
         waitForIdle()
-        state = state.copy(audioTracks = listOf(TrackItem(4, "English", "EAC3 5.1", selected = true), TrackItem(5, "German", "AAC", selected = false)))
+        state = state.copy(audioTracks = nextTracks)
         onNode(row("EAC3 5.1")).assertIsFocused()
     }
+
+    /**
+     * Back from the audio channels page focus is on its entry; moved up to a track, the next episode brings it back to
+     * the selected track as well.
+     */
+    @Test
+    fun onTvTheNextEpisodeKeepsFocusOnTheSelectedTrackAfterAPage() = runComposeUiTest {
+        var state by mutableStateOf(tracks.copy(menu = PlayerMenu.AUDIO_CHANNELS))
+        player(FormFactor.TV) { state }
+        state = state.copy(menu = PlayerMenu.AUDIO)
+        waitForIdle()
+        onNode(row("AC3 5.1")).requestFocus().assertIsFocused()
+        state = state.copy(audioTracks = emptyList())
+        waitForIdle()
+        state = state.copy(audioTracks = nextTracks)
+        onNode(row("EAC3 5.1")).assertIsFocused()
+    }
+
+    /** A key pressed while the next episode opens moves focus on for good: the tracks coming back don't take it. */
+    @Test
+    fun onTvAKeyWhileTheNextEpisodeOpensKeepsFocusWhereItMoved() = runComposeUiTest {
+        var state by mutableStateOf(tracks.copy(menu = PlayerMenu.AUDIO))
+        player(FormFactor.TV) { state }
+        onNode(row("AC3 5.1")).assertIsFocused()
+        state = state.copy(audioTracks = emptyList())
+        waitForIdle()
+        press(Key.DirectionDown)
+        state = state.copy(audioTracks = nextTracks)
+        waitForIdle()
+        onNode(row("EAC3 5.1")).assertIsNotFocused()
+    }
+
+    private val nextTracks = listOf(TrackItem(4, "English", "EAC3 5.1", selected = true), TrackItem(5, "German", "AAC", selected = false))
 
     /**
      * After the audio and its delay the audio menu holds the audio settings, each with its value: a switch flips in

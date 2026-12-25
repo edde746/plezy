@@ -849,23 +849,28 @@ private fun TrackList(
     modifier: Modifier,
     footer: @Composable () -> Unit,
 ) {
-    val selected = if (focusSelected) tracks.indexOfFirst { it.selected } else -1
+    val picked = tracks.indexOfFirst { it.selected }
+    val selected = if (focusSelected) picked else -1
     // The tracks go while the next video opens, and the focus a track had goes to the entries after them: it comes back
-    // to the selected track once they return.
+    // to the selected track once they return, unless a key has moved it on meanwhile.
     val onTrack = remember { booleanArrayOf(false) }
+    val pickedRow = remember { FocusRequester() }
     var regain by remember { mutableStateOf(false) }
     LaunchedEffect(tracks.isEmpty()) { if (tracks.isEmpty() && onTrack[0]) regain = true }
-    LaunchedEffect(regain, selected) {
-        if (!regain || selected < 0) return@LaunchedEffect
+    LaunchedEffect(regain, picked) {
+        if (!regain || picked < 0) return@LaunchedEffect
         // The rows are laid out by the next frame.
         withFrameNanos { }
-        initial.requestFocus()
+        pickedRow.requestFocus()
         regain = false
     }
     CentredList(
         tracks.size,
         selected,
-        modifier,
+        modifier.onPreviewKeyEvent {
+            if (regain && it.type == KeyEventType.KeyDown) regain = false
+            false
+        },
         footer = {
             HorizontalDivider(Modifier.padding(vertical = 6.dp), color = PlezyColors.Hairline)
             Column(Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) onTrack[0] = false }) { footer() }
@@ -879,6 +884,7 @@ private fun TrackList(
             track.label,
             onClick = { onCommand(select(track)) },
             modifier = rowModifier.menuItem(index, index == selected, initial)
+                .then(if (index == picked) Modifier.focusRequester(pickedRow) else Modifier)
                 .onFocusChanged { if (it.isFocused) onTrack[0] = true }
                 .then(if (secondAction != null) Modifier.menuGestures(toggleSecond) else Modifier),
             selected = track.selected,
