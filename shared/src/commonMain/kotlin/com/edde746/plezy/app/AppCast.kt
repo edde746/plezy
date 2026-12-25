@@ -27,7 +27,7 @@ import dev.edde746.mpv.engine.TrackKind
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import com.edde746.plezy.image.ImageKind
 import com.edde746.plezy.image.PixelSize
@@ -85,7 +85,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -127,8 +126,8 @@ internal class AppCast(
         discovery = platform.castDiscovery,
         connect = { host, port -> connectCast(selector, scope, host, port) },
         source = Source(),
-        inReach = combine(graph.foreground, graph.network) { shown, network -> shown && network.online }
-            .stateIn(scope, SharingStarted.Eagerly, graph.foreground.value && graph.network.value.online),
+        foreground = graph.foreground,
+        online = graph.network.map { it.online }.distinctUntilChanged(),
     )
 
     /** The senders this device lets cast without asking: Settings lists them. */

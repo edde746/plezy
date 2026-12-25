@@ -18,13 +18,22 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.time.TimeSource
@@ -61,6 +70,8 @@ internal data class SenderLimits(
     val steadyMs: Long = 2_000,
     /** How long after a link broke the system may take to say that the network went. */
     val networkGoneMs: Long = 3_000,
+    /** How long an app in view waits for the network to come back before it leaves the target. */
+    val offlineMs: Long = 30_000,
     val handshake: HandshakeLimits = HandshakeLimits(),
 )
 
@@ -69,7 +80,7 @@ internal data class SenderLimits(
  * state and its controls. A receiver this device paired with ([receivers]) links without asking; another pairs first,
  * both devices showing the code, and links once both users say it matches. While the picker is open, the remembered receivers are linked to read what they play,
  * so choosing one picks up control without restarting it. A target whose link breaks (a phone locked, its app suspended)
- * is linked again at once, else once the app is back in view and on a network ([inReach]). Every other failure shows a notice and leaves the
+ * is linked again at once, else once the app is back in view ([foreground]) and [online]. Every other failure shows a notice and leaves the
  * target: Play plays on this device again. One per app session ([com.edde746.plezy.app.AppSession.castSender]). Main thread.
  */
 class CastSender internal constructor(
@@ -79,7 +90,8 @@ class CastSender internal constructor(
     private val discovery: CastDiscovery?,
     private val connect: suspend (host: String, port: Int) -> FrameTransport,
     private val source: CastSource,
-    private val inReach: StateFlow<Boolean> = MutableStateFlow(true),
+    private val foreground: Flow<Boolean> = flowOf(true),
+    private val online: Flow<Boolean> = flowOf(true),
     private val limits: SenderLimits = SenderLimits(),
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
@@ -164,7 +176,8 @@ class CastSender internal constructor(
         peeks.values.forEach { it.close() }
         peeks.clear()
         playing.clear()
-        if (status == CastLinkStatus.CONNECTING || status == CastLinkStatus.PAIRING) drop(null)
+        // Not a target that is linked again: that isn't the picker's.
+        if (linkJob == null && (status == CastLinkStatus.CONNECTING || status == CastLinkStatus.PAIRING)) drop(null)
         publish()
     }
 
@@ -401,10 +414,10 @@ class CastSender internal constructor(
     }
 
     /**
-     * A new link to the target, tried at once and, where the app was out of sight or the network gone ([inReach]), again
-     * once it is back.
+     * A new link to the target, tried at once and, where the app went out of sight or the network was lost by then, again
+     * once both are back ([comesBack]).
      */
-    private suspend fun relink(service: CastService, device: CastDevice): CastLink? {
+    private suspend fun relink(service: CastService, device: CastDevice): CastLink? = coroutineScope {
         suspend fun link(): CastLink? = try {
             open(service, pair = false)
         } catch (e: CancellationException) {
@@ -413,12 +426,30 @@ class CastSender internal constructor(
             Log.w(TAG, e) { "Couldn't link to ${device.name} again" }
             null
         }
-        val before = inReach.value
-        link()?.let { return it }
+        // Watched from before the try: a short loss can be over by the time it fails.
+        val away = async(start = CoroutineStart.UNDISPATCHED) { combine(foreground, online) { shown, connected -> shown && connected }.firstOrNull { !it } }
+        val again = link()
         // The connection breaks before the system says that the network went.
-        if (before) withTimeoutOrNull(limits.networkGoneMs) { inReach.first { !it } } ?: return null
-        inReach.first { it }
-        return link()
+        val left = again == null && withTimeoutOrNull(limits.networkGoneMs) { away.await() } != null
+        away.cancel()
+        if (left && comesBack()) link() else again
+    }
+
+    /**
+     * Waits until the app is in view with a network; false when it stays in view without one for
+     * [SenderLimits.offlineMs]. Meanwhile it shows as linking, so Play plays here, and what was cast as the link broke is
+     * dropped: the receiver may play something else by then.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun comesBack(): Boolean {
+        waiting = null
+        return combine(foreground, online, ::Pair).transformLatest { (shown, connected) ->
+            status = if (shown && !connected) CastLinkStatus.CONNECTING else CastLinkStatus.CONNECTED
+            publish()
+            if (!shown) return@transformLatest
+            if (!connected) delay(limits.offlineMs)
+            emit(connected)
+        }.first()
     }
 
     /** Follows the target's link until it ends; whether the receiver was heard on it for [SenderLimits.steadyMs]. */
