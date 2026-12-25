@@ -574,6 +574,24 @@ class DownloadManagerServiceQueueTest {
     }
 
     @Test
+    fun `a download paused while its preparation fails stays paused`() = runTest {
+        fixture()
+        seedQueued(globalKey)
+        lateinit var manager: DownloadManagerService
+        val client = backend {
+            manager.pauseDownload(globalKey)
+            denied()
+        }
+        manager = harness.manager({ _, _ -> client }, FakeNativeDownloader())
+
+        manager.resumeQueuedDownloads(client)
+        harness.idle()
+
+        assertEquals(PAUSED.code, row()?.status)
+        assertNull(row()?.error_message)
+    }
+
+    @Test
     fun `a resume landing mid drain replays the pass for a server that connected during it`() = runTest {
         fixture()
         // The 'late' server is offline when the drain starts and connects mid-drain.

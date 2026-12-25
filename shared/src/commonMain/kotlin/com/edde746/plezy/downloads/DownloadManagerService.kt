@@ -970,7 +970,9 @@ class DownloadManagerService internal constructor(
 
     /** Fails, or schedules an app retry of, a download whose next task could not be prepared. */
     private suspend fun handleEnqueueFailure(globalKey: String, client: MediaBackend, e: Exception): Boolean {
-        if (isCancelledOrDeleted(globalKey)) {
+        // Paused meanwhile, it stays paused, whatever its preparation came to.
+        val paused = globalKey in pausingKeys || database.getDownloadedMedia(globalKey)?.downloadStatus == PAUSED
+        if (paused || isCancelledOrDeleted(globalKey)) {
             database.removeFromQueue(globalKey)
             pendingDownloadContext.remove(globalKey)
             return true
