@@ -123,12 +123,9 @@ internal class AppWindow(private val test: TestLaunch?) {
                 exceptionHandler = { e -> Thread.currentThread().let { it.uncaughtExceptionHandler.uncaughtException(it, e) } },
                 onCloseRequest = { reason -> onClose(reason) },
                 onReady = { scope ->
-                    val scale = state.dpiScale
                     val (minWidth, minHeight) = MinimumWindowSize
-                    state.setMinMaxSizePx(
-                        (minOf(minWidth, config.widthDp) * scale).roundToInt(),
-                        (minOf(minHeight, config.heightDp) * scale).roundToInt(),
-                    )
+                    // In dp: the window applies them at the scale of the monitor it is on, after a move too.
+                    state.setMinMaxSizeDp(minOf(minWidth, config.widthDp), minOf(minHeight, config.heightDp))
                     setIcon(scope)
                     // Shown with its first presented frame, which may be presented already.
                     if (test != null) {
