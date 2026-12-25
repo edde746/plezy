@@ -371,6 +371,15 @@ class SimklCatalogSourceTest {
     }
 
     @Test
+    fun removeLeavesAFilmSeenBeforeAlone() = runTest {
+        val (service, source) = source {
+            json("""{"movies":[{"status":"plantowatch","last_watched_at":"2026-01-02T03:04:05Z","movie":{"title":"Film","ids":{"simkl":2}}}]}""")
+        }
+        assertFailsWith<EntryInUseException> { source.removeFromWatchlist(MediaKind.MOVIE, CatalogItemIds(simkl = 2)) }
+        assertTrue(service.to("/sync/history/remove").isEmpty())
+    }
+
+    @Test
     fun aFilmWithThePlannedAnimeSeriesNumberIsAnotherTitle() = runTest {
         val (_, source) = source { json(TWO_SEASONS) }
         source.ensureWatchlistLoaded()

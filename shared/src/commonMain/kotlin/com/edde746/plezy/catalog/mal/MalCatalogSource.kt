@@ -48,6 +48,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The Explore catalog of the user's MyAnimeList account. MAL is anime-only with no movie/show split, so it serves the
@@ -179,7 +180,7 @@ internal class MalCatalogSource(
             reloadWatchlistSnapshot()
             return
         }
-        if (USE_FIELDS.any { (entry?.get(it).flexibleInt ?: 0) > 0 }) throw EntryInUseException()
+        if (USE_COUNTS.any { (entry?.get(it).flexibleInt ?: 0) > 0 } || (entry?.get("is_rewatching") as? JsonPrimitive)?.content == "true") throw EntryInUseException()
         try {
             api.delete("/anime/$malId/my_list_status")
         } catch (e: TrackerException.Api) {
@@ -226,7 +227,7 @@ internal class MalCatalogSource(
 
     /** The viewer's list entry of [malId] (its `status` `plan_to_watch`, `watching`, ...), null when it is not on their list. */
     private suspend fun listEntry(malId: Int): JsonObject? =
-        getOrNull("/anime/$malId", "fields=my_list_status%7Bstatus,${USE_FIELDS.joinToString(",")}%7D")?.bodyObject(TrackerService.MYANIMELIST)?.get("my_list_status").obj
+        getOrNull("/anime/$malId", "fields=my_list_status%7Bstatus,${USE_COUNTS.joinToString(",")},is_rewatching%7D")?.bodyObject(TrackerService.MYANIMELIST)?.get("my_list_status").obj
 
     /** `GET` that answers `null` for a 404 (an id MyAnimeList doesn't know). */
     private suspend fun getOrNull(path: String, query: String): ApiResponse? = try {
@@ -330,8 +331,8 @@ internal class MalCatalogSource(
         private const val TAG = "catalog"
         private const val PLAN_TO_WATCH = "plan_to_watch"
 
-        /** What of a list entry a removal would take with it. */
-        private val USE_FIELDS = listOf("score", "num_episodes_watched", "num_times_rewatched")
+        /** What of a list entry a removal would take with it, beside a rewatch under way. */
+        private val USE_COUNTS = listOf("score", "num_episodes_watched", "num_times_rewatched")
 
         /** Anime summary fields shared by every Explore list and nested detail node. */
         const val CATALOG_FIELDS = "id,title,main_picture,alternative_titles,start_date,synopsis,mean," +

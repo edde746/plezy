@@ -409,14 +409,14 @@ class MalCatalogSourceTest {
         h.source.removeFromWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 16498))
 
         assertEquals(listOf("GET", "DELETE"), h.requests.map { it.method })
-        assertEquals("my_list_status{status,score,num_episodes_watched,num_times_rewatched}", h.requests.first().url.parameters["fields"])
+        assertEquals("my_list_status{status,score,num_episodes_watched,num_times_rewatched,is_rewatching}", h.requests.first().url.parameters["fields"])
         assertEquals("/v2/anime/16498/my_list_status", h.requests.last().path)
         assertEquals(false, h.source.isOnWatchlist(MediaKind.SHOW, CatalogItemIds(mal = 16498)))
     }
 
     @Test
     fun removeLeavesAnEntryWithProgressOrAScoreAlone() = runTest {
-        for (use in listOf("score" to 7, "num_episodes_watched" to 3, "num_times_rewatched" to 1)) {
+        for (use in listOf("score" to 7, "num_episodes_watched" to 3, "num_times_rewatched" to 1, "is_rewatching" to true)) {
             val h = harness()
             h.source.ensureWatchlistLoaded()
             h.requests.clear()

@@ -240,7 +240,7 @@ class SimklCatalogSource internal constructor(
     override suspend fun fetchWatchlistKeyPage(page: Int, limit: Int): WatchlistKeyPage =
         WatchlistKeyPage(plannedEntries(watchlistItems()).map { it.keys }, hasMore = false)
 
-    /** A Plan to Watch entry: its ids and membership keys; [inUse]: it holds watched episodes or a rating. */
+    /** A Plan to Watch entry: its ids and membership keys; [inUse]: it holds a watch or a rating. */
     private class PlannedEntry(val ids: SimklIds, val keys: List<String>, val inUse: Boolean)
 
     /**
@@ -253,7 +253,7 @@ class SimklCatalogSource internal constructor(
             val other = if (kind == MediaKind.MOVIE) MediaKind.SHOW else MediaKind.MOVIE
             val keys = membershipKeysFor(kind, ids.toCatalogItemIds())
             val all = if (anime) keys + membershipKeysFor(other, ids.copy(tmdb = null, tvdb = null).toCatalogItemIds()) else keys
-            add(PlannedEntry(ids, all, inUse = (entry.watchedEpisodes ?: 0) > 0 || (entry.userRating ?: 0.0) > 0))
+            add(PlannedEntry(ids, all, inUse = entry.lastWatchedAt != null || (entry.watchedEpisodes ?: 0) > 0 || (entry.userRating ?: 0.0) > 0))
         }
         response.movies.forEach { add(it, MediaKind.MOVIE, anime = false) }
         response.shows.forEach { add(it, MediaKind.SHOW, anime = false) }

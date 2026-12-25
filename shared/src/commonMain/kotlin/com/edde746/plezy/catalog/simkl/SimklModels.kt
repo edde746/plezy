@@ -371,6 +371,7 @@ internal data class SimklAllItemsEntry(
     val totalEpisodes: Int? = null,
     val notAiredEpisodes: Int? = null,
     val watchedEpisodes: Int? = null,
+    val lastWatchedAt: String? = null,
 ) {
     val media: SimklAllItemsMedia? get() = movie ?: show
 
@@ -384,6 +385,7 @@ internal data class SimklAllItemsEntry(
             totalEpisodes = json["total_episodes_count"].flexibleInt,
             notAiredEpisodes = json["not_aired_episodes_count"].flexibleInt,
             watchedEpisodes = json["watched_episodes_count"].flexibleInt,
+            lastWatchedAt = json["last_watched_at"].string,
         )
     }
 }
