@@ -29,9 +29,10 @@ internal object ThirdPartyNotices {
      *   Sentry's Android SDK with its native SDK (libsentry.so), and Play Billing with the Play services libraries it
      *   brings;
      * - desktop: Skiko's native library ([skikoNatives]) with the AOSP code Skiko's NOTICE names, the SQLite JDBC driver
-     *   with its SQLite, JmDNS (finding cast receivers), and the OpenJDK runtime a distribution bundles, and on Linux
-     *   dbus-java (MPRIS), wayland-protocols (the window's) and what the Flatpak adds (build-flatpak.py): Noto Sans,
-     *   the UI font, and the Ubuntu libraries libmpv links there (Lua, MuJS, libdisplay-info, bzip2);
+     *   with its SQLite, JmDNS (finding cast receivers), and the OpenJDK runtime a distribution bundles, on Windows SDL
+     *   (the game controllers XInput doesn't read), and on Linux dbus-java (MPRIS), wayland-protocols (the window's)
+     *   and what the Flatpak adds (build-flatpak.py): Noto Sans, the UI font, and the Ubuntu libraries libmpv links
+     *   there (Lua, MuJS, libdisplay-info, bzip2);
      * - Apple: SKIE's runtime in the framework, SQLDelight's native driver SQLiter, Sentry's Cocoa SDK, Nuke (image
      *   loading) and Mozilla's root certificates (the player's trusted roots, curl's `cacert.pem`); on the Mac, Sparkle
      *   (updates).
@@ -42,7 +43,9 @@ internal object ThirdPartyNotices {
             ThirdPartyNotice("Sparkle", "MIT AND BSD-2-Clause AND Zlib", "https://github.com/sparkle-project/Sparkle"),
         )
         DevicePlatform.ANDROID, DevicePlatform.ANDROID_TV -> compose + android
-        DevicePlatform.WINDOWS -> skikoNatives(platform) + compose + desktop
+        DevicePlatform.WINDOWS -> skikoNatives(platform) + compose + desktop + listOf(
+            ThirdPartyNotice("SDL", "Zlib", "https://github.com/libsdl-org/SDL"),
+        )
         DevicePlatform.LINUX -> skikoNatives(platform) + compose + desktop + listOf(
             ThirdPartyNotice("dbus-java", "MIT", "https://github.com/hypfvieh/dbus-java"),
             // The Wayland protocols compose-dcomp's window speaks, compiled into its native library.

@@ -589,6 +589,15 @@
       "LICENSE": "https://raw.githubusercontent.com/openjdk/jdk25u/jdk-25.0.5.1-ga/LICENSE"
     }
   },
+  "windows/sdl": {
+    "notices": [
+      "SDL"
+    ],
+    "version": "3.4.22",
+    "files": {
+      "LICENSE.txt": "https://raw.githubusercontent.com/libsdl-org/SDL/release-3.4.22/LICENSE.txt"
+    }
+  },
   "windows/spirv-cross": {
     "notices": [
       "SPIRV-Cross"

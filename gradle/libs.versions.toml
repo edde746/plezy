@@ -23,6 +23,8 @@ edde746-mpvArtifacts = "0.1.0"
 # The desktop app's window (https://github.com/edde746/compose-dcomp): Compose in a Win32 DirectComposition or Wayland
 # window, without AWT. Its shims are built against compose-multiplatform's exact version.
 compose-dcomp = "0.5.0"
+# The Windows app's game controllers besides XInput's (https://github.com/libsdl-org/SDL): SDL3.dll of the release zip.
+sdl = "3.4.22"
 
 # Slices add their own versions under their marker (keeps parallel merges apart).
 # -- addons --
@@ -84,6 +86,7 @@ sentry-android-gradle = "6.29.0"
 edde746-desktop-platform = { module = "dev.edde746:desktop-platform", version.ref = "edde746-kit" }
 compose-dcomp-host = { module = "dev.edde746:compose-dcomp-host", version.ref = "compose-dcomp" }
 compose-dcomp-shims = { module = "dev.edde746:compose-dcomp-shims", version.ref = "compose-dcomp" }
+sdl = { module = "org.libsdl:SDL3", version.ref = "sdl" }
 edde746-trackers = { module = "dev.edde746:trackers", version.ref = "edde746-kit" }
 edde746-compose-focus = { module = "dev.edde746:compose-focus", version.ref = "edde746-kit" }
 edde746-mpv-engine-core = { module = "dev.edde746:mpv-engine-core", version.ref = "edde746-mpv" }
