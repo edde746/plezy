@@ -341,36 +341,34 @@ class LiveTvStore(
             val scopes = HashMap<String, FavoriteScope>()
             val entryKeys = HashMap<String, String>()
             val stores = HashMap<String, String>()
-            var tried = 0
-            var failed = 0
+            val failedEntries = HashSet<String>()
             var firstFailure: Exception? = null
 
-            // One entry per DVR: visit them all, channels dedupe by scope key.
-            servers.forEachLiveTvServer(
+            // One entry per DVR: ask them all, channels dedupe by scope key.
+            val loads = servers.loadFromEachLiveTvServer(
                 dedupeByServerId = false,
                 onError = { _, entry, e ->
-                    failed++
+                    failedEntries += entryKey(entry)
                     if (firstFailure == null) firstFailure = e
                     Log.e(TAG, e) { "Failed to load channels from server ${entry.serverId.value}" }
                 },
             ) { client, entry ->
-                tried++
                 val liveTv = client.liveTv
                 val source = liveTv.buildFavoriteChannelSource(entry.lineup)
                 val storeKey = liveTv.favoriteStoreKey
                 val entryKey = entryKey(entry)
                 scopes[entryKey] = FavoriteScope(source, storeKey, liveTv.favoritePersistenceMode)
-                stores[source] = storeKey
                 val sourceTitle = sourceTitle(entry)
-                for (channel in liveTvEntryChannels(client, entry)) {
-                    val scoped = channel.copy(liveTvSourceTitle = sourceTitle, favoriteSource = source, favoriteStoreKey = storeKey)
-                    entryKeys.getOrPut(scoped.scopeKey) { entryKey }
-                    loaded += scoped
-                }
+                entryKey to liveTvEntryChannels(client, entry)
+                    .map { it.copy(liveTvSourceTitle = sourceTitle, favoriteSource = source, favoriteStoreKey = storeKey) }
+            }
+            for ((entryKey, found) in loads) {
+                for (channel in found) entryKeys.getOrPut(channel.scopeKey) { entryKey }
+                loaded += found
             }
 
             val failure = firstFailure
-            if (failure != null && failed == tried) {
+            if (failure != null && loads.isEmpty()) {
                 if (quiet) return
                 // Nothing replaces what shows: keep the loaded channels and say so, or show the error with none.
                 val text = localizedLoadErrorText(failure, T.liveTv.title)
@@ -379,6 +377,15 @@ class LiveTvStore(
                 publish()
                 return
             }
+
+            // A server that failed keeps the channels it answered with before.
+            for (channel in channels) {
+                val entryKey = entryByChannel[channel.scopeKey]?.takeIf { it in failedEntries } ?: continue
+                entryKeys.getOrPut(channel.scopeKey) { entryKey }
+                loaded += channel
+            }
+            for (entryKey in failedEntries) scopeByEntry[entryKey]?.let { scopes[entryKey] = it }
+            for (scope in scopes.values) stores[scope.source] = scope.storeKey
 
             channels = loaded.inChannelOrder()
             scopeByEntry = scopes
@@ -699,23 +706,19 @@ class LiveTvStore(
 
     private suspend fun loadSearchPrograms(session: SearchSession, generation: Int) {
         val openedAt = now()
-        // Jellyfin and Emby read `from` as the earliest start: an hour back keeps the airing on now.
-        val from = openedAt - 1.hours
         val to = openedAt + SEARCH_WINDOW
-        val fetched = mutableListOf<LiveTvProgram>()
-        servers.forEachLiveTvServer(
-            isCurrent = { generation == searchGeneration },
-            onError = { _, entry, e -> Log.e(TAG, e) { "Guide search: failed to load programs from server ${entry.serverId.value}" } },
-        ) { client, _ ->
-            fetched += client.liveTv.fetchSchedule(from, to)
-        }
+        val loads = servers.loadFromEachLiveTvServer(
+            onError = { _, entry, e ->
+                Log.e(TAG, e) { "Guide search: failed to load programs from server ${entry.serverId.value}" }
+            },
+        ) { client, _ -> client.liveTv.fetchSchedule(openedAt, to) }
         if (generation != searchGeneration) return
         val nowSeconds = openedAt.epochSeconds
         val channelsById = HashMap<String, MutableList<LiveTvChannel>>()
         for (channel in session.channels) {
             for (id in setOfNotNull(channel.key, channel.identifier)) channelsById.getOrPut(id) { mutableListOf() } += channel
         }
-        session.programs = fetched
+        session.programs = loads.flatten()
             .filter { program -> program.endsAt.let { it == null || it > nowSeconds } }
             .mapNotNull { program ->
                 val candidates = liveTvNonEmpty(program.channelIdentifier)?.let(channelsById::get)

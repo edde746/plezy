@@ -14,6 +14,7 @@ import com.edde746.plezy.presentation.livetv.LiveTvGuideTab
 import com.edde746.plezy.presentation.livetv.LiveTvRefreshGate
 import com.edde746.plezy.presentation.livetv.LiveTvServers
 import com.edde746.plezy.presentation.livetv.forEachLiveTvServer
+import com.edde746.plezy.presentation.livetv.loadFromEachLiveTvServer
 import com.edde746.plezy.format.clockTime
 import com.edde746.plezy.presentation.livetv.liveTvLength
 import com.edde746.plezy.presentation.livetv.localDay
@@ -581,28 +582,21 @@ class GuideStore(
         }
         val from = Instant.fromEpochSeconds(windowStart)
         val to = Instant.fromEpochSeconds(windowStart + GuideLayout.WINDOW_SECONDS)
-        // Undispatched: the first server's request goes out now, so a load a later one supersedes was still asked for.
+        // Undispatched: the servers' requests go out now, so a load a later one supersedes was still asked for.
         // The job is in place before it runs, as a load answered at once may start the next one (a search jump).
         val job = SupervisorJob(scope.coroutineContext[Job])
         loadJob = job
         scope.launch(job, start = CoroutineStart.UNDISPATCHED) {
-            val loaded = mutableListOf<LiveTvProgram>()
-            var tried = 0
-            var failures = 0
             var firstFailure: Exception? = null
-            servers.forEachLiveTvServer(
+            val loads = servers.loadFromEachLiveTvServer(
                 onError = { _, entry, error ->
                     Log.e(TAG, error) { "Failed to load programs from server ${entry.serverId.value}" }
-                    failures++
                     if (firstFailure == null) firstFailure = error
                 },
-            ) { client, _ ->
-                tried++
-                loaded += client.liveTv.fetchSchedule(from, to)
-            }
+            ) { client, _ -> client.liveTv.fetchSchedule(from, to) }
             val failure = firstFailure
-            if (failure == null || failures < tried) {
-                commit(loaded, quiet)
+            if (failure == null || loads.isNotEmpty()) {
+                commit(loads.flatten(), quiet)
             } else if (!quiet) {
                 isLoading = false
                 loadError = localizedLoadErrorText(failure, T.liveTv.guide)
