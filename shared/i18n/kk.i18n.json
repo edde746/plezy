@@ -2160,6 +2160,7 @@
       "other": "${completed}/${n} бөлім"
     },
     "errorFileNotFound": "Файл табылмады (404)",
+    "errorFileGone": "Файл енді осы құрылғыда жоқ. Оны қайта жүктеп алу үшін қайталап көріңіз.",
     "errorDownloadNotAllowed": "Сервер жүктеп алуға рұқсат бермейді (403)",
     "errorDownloadFailed": "Жүктеу сәтсіз аяқталды",
     "errorDownloadFailedWithReason": "Жүктеу сәтсіз аяқталды: ${reason}",

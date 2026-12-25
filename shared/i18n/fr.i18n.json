@@ -2201,6 +2201,7 @@
       "other": "${completed}/${n} épisodes"
     },
     "errorFileNotFound": "Fichier introuvable (404)",
+    "errorFileGone": "Le fichier n’est plus sur cet appareil. Réessayez pour le télécharger à nouveau.",
     "errorDownloadNotAllowed": "Téléchargement non autorisé par le serveur (403)",
     "errorDownloadFailed": "Échec du téléchargement",
     "errorDownloadFailedWithReason": "Échec du téléchargement : ${reason}",

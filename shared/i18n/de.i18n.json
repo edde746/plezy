@@ -2163,6 +2163,7 @@
       "other": "${completed}/${n} Folgen"
     },
     "errorFileNotFound": "Datei nicht gefunden (404)",
+    "errorFileGone": "Die Datei ist nicht mehr auf diesem Gerät. Versuche es erneut, um sie noch einmal herunterzuladen.",
     "errorDownloadNotAllowed": "Download vom Server nicht erlaubt (403)",
     "errorDownloadFailed": "Download fehlgeschlagen",
     "errorDownloadFailedWithReason": "Download fehlgeschlagen: ${reason}",

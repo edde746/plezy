@@ -2161,6 +2161,7 @@
       "other": "${completed}/${n} episoder"
     },
     "errorFileNotFound": "Filen ble ikke funnet (404)",
+    "errorFileGone": "Filen er ikke lenger på denne enheten. Prøv igjen for å laste den ned på nytt.",
     "errorDownloadNotAllowed": "Serveren tillater ikke nedlasting (403)",
     "errorDownloadFailed": "Nedlastingen mislyktes",
     "errorDownloadFailedWithReason": "Nedlastingen mislyktes: ${reason}",

@@ -2209,6 +2209,7 @@
       "other": "${completed}/${n} odcinka"
     },
     "errorFileNotFound": "Nie znaleziono pliku (404)",
+    "errorFileGone": "Pliku nie ma już na tym urządzeniu. Ponów, aby pobrać go ponownie.",
     "errorDownloadNotAllowed": "Serwer nie zezwala na pobieranie (403)",
     "errorDownloadFailed": "Pobieranie nie powiodło się",
     "errorDownloadFailedWithReason": "Pobieranie nie powiodło się: ${reason}",

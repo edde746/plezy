@@ -2202,6 +2202,7 @@
       "other": "${completed}/${n} episódios"
     },
     "errorFileNotFound": "Ficheiro não encontrado (404)",
+    "errorFileGone": "O ficheiro já não está neste dispositivo. Tente novamente para o transferir outra vez.",
     "errorDownloadNotAllowed": "Transferência não permitida pelo servidor (403)",
     "errorDownloadFailed": "Falha na transferência",
     "errorDownloadFailedWithReason": "Falha na transferência: ${reason}",

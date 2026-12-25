@@ -2160,6 +2160,7 @@
       "other": "${completed}/${n} bölüm"
     },
     "errorFileNotFound": "Dosya bulunamadı (404)",
+    "errorFileGone": "Dosya artık bu cihazda yok. Yeniden indirmek için tekrar deneyin.",
     "errorDownloadNotAllowed": "Sunucu indirmeye izin vermiyor (403)",
     "errorDownloadFailed": "İndirme başarısız oldu",
     "errorDownloadFailedWithReason": "İndirme başarısız oldu: ${reason}",

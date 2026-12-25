@@ -2218,6 +2218,7 @@
       "other": "${completed}/${n} эпизода"
     },
     "errorFileNotFound": "Файл не найден (404)",
+    "errorFileGone": "Файла больше нет на этом устройстве. Повторите попытку, чтобы загрузить его снова.",
     "errorDownloadNotAllowed": "Сервер не разрешает загрузку (403)",
     "errorDownloadFailed": "Не удалось выполнить загрузку",
     "errorDownloadFailedWithReason": "Не удалось выполнить загрузку: ${reason}",

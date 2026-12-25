@@ -2182,6 +2182,7 @@
       "other": "${completed}/${n} epizod"
     },
     "errorFileNotFound": "Soubor nenalezen (404)",
+    "errorFileGone": "Soubor už v tomto zařízení není. Zkuste to znovu, soubor se stáhne znovu.",
     "errorDownloadNotAllowed": "Server stažení nepovolil (403)",
     "errorDownloadFailed": "Stahování se nezdařilo",
     "errorDownloadFailedWithReason": "Stahování se nezdařilo: ${reason}",

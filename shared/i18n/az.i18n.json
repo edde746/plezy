@@ -2160,6 +2160,7 @@
       "other": "${completed}/${n} seriya"
     },
     "errorFileNotFound": "Fayl tapılmadı (404)",
+    "errorFileGone": "Fayl artıq bu cihazda yoxdur. Yenidən yükləmək üçün təzədən cəhd edin.",
     "errorDownloadNotAllowed": "Server yükləməyə icazə vermir (403)",
     "errorDownloadFailed": "Yükləmə uğursuz oldu",
     "errorDownloadFailedWithReason": "Yükləmə uğursuz oldu: ${reason}",

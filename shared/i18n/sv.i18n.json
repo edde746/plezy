@@ -2165,6 +2165,7 @@
       "other": "${completed}/${n} avsnitt"
     },
     "errorFileNotFound": "Filen hittades inte (404)",
+    "errorFileGone": "Filen finns inte längre på den här enheten. Försök igen för att ladda ned den igen.",
     "errorDownloadNotAllowed": "Servern tillåter inte nedladdning (403)",
     "errorDownloadFailed": "Nedladdningen misslyckades",
     "errorDownloadFailedWithReason": "Nedladdningen misslyckades: ${reason}",

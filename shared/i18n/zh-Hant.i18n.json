@@ -2123,6 +2123,7 @@
       "other": "${completed}/${n} 集"
     },
     "errorFileNotFound": "找不到檔案（404）",
+    "errorFileGone": "檔案已不在此裝置上。請重試以重新下載。",
     "errorDownloadNotAllowed": "伺服器不允許下載（403）",
     "errorDownloadFailed": "下載失敗",
     "errorDownloadFailedWithReason": "下載失敗：${reason}",

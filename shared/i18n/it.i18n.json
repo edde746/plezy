@@ -2202,6 +2202,7 @@
       "other": "${completed}/${n} episodi"
     },
     "errorFileNotFound": "File non trovato (404)",
+    "errorFileGone": "Il file non è più su questo dispositivo. Riprova per scaricarlo di nuovo.",
     "errorDownloadNotAllowed": "Download non consentito dal server (403)",
     "errorDownloadFailed": "Download non riuscito",
     "errorDownloadFailedWithReason": "Download non riuscito: ${reason}",

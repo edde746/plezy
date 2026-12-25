@@ -2160,6 +2160,7 @@
       "other": "${completed}/${n} qism"
     },
     "errorFileNotFound": "Fayl topilmadi (404)",
+    "errorFileGone": "Fayl endi bu qurilmada yoʻq. Uni qayta yuklab olish uchun qaytadan urinib koʻring.",
     "errorDownloadNotAllowed": "Server yuklab olishga ruxsat bermaydi (403)",
     "errorDownloadFailed": "Yuklab boʻlmadi",
     "errorDownloadFailedWithReason": "Yuklab boʻlmadi: ${reason}",

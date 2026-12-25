@@ -2161,6 +2161,7 @@
       "other": "${completed}/${n} afleveringen"
     },
     "errorFileNotFound": "Bestand niet gevonden (404)",
+    "errorFileGone": "Het bestand staat niet meer op dit apparaat. Probeer het opnieuw om het nogmaals te downloaden.",
     "errorDownloadNotAllowed": "Downloaden niet toegestaan door de server (403)",
     "errorDownloadFailed": "Download mislukt",
     "errorDownloadFailedWithReason": "Download mislukt: ${reason}",

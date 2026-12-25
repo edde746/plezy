@@ -2177,6 +2177,7 @@
       "other": "${completed}/${n} епизода"
     },
     "errorFileNotFound": "Файлът не е намерен (404)",
+    "errorFileGone": "Файлът вече не е на това устройство. Опитайте отново, за да го изтеглите пак.",
     "errorDownloadNotAllowed": "Сървърът не разрешава изтеглянето (403)",
     "errorDownloadFailed": "Изтеглянето е неуспешно",
     "errorDownloadFailedWithReason": "Изтеглянето е неуспешно: ${reason}",

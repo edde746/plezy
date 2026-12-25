@@ -2160,6 +2160,7 @@
       "other": "${completed}/${n} epizód"
     },
     "errorFileNotFound": "A fájl nem található (404)",
+    "errorFileGone": "A fájl már nincs ezen az eszközön. Próbáld újra, és a fájl ismét letöltődik.",
     "errorDownloadNotAllowed": "A szerver nem engedélyezi a letöltést (403)",
     "errorDownloadFailed": "A letöltés nem sikerült",
     "errorDownloadFailedWithReason": "A letöltés nem sikerült: ${reason}",

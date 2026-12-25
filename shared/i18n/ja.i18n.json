@@ -2123,6 +2123,7 @@
       "other": "${completed}/${n}話"
     },
     "errorFileNotFound": "ファイルが見つかりません（404）",
+    "errorFileGone": "ファイルはこのデバイスに存在しません。再試行すると、もう一度ダウンロードします。",
     "errorDownloadNotAllowed": "サーバーがダウンロードを許可していません（403）",
     "errorDownloadFailed": "ダウンロードに失敗しました",
     "errorDownloadFailedWithReason": "ダウンロードに失敗しました: ${reason}",
