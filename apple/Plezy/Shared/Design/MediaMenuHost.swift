@@ -402,13 +402,14 @@ private struct MediaMenuHost: ViewModifier {
             .onChange(of: asking) { _, asking in dialog = asking ? .up : DialogFocus.up ? .going : .left }
             .onReceive(NotificationCenter.default.publisher(for: UIFocusSystem.didUpdateNotification)) { notification in
                 let context = notification.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
-                let inMenu = FocusRestore.inSystemMenu(context?.nextFocusedItem)
-                if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
+                // Between a menu that closes and the page, focus is on nothing for a moment: past that.
                 if let next = context?.nextFocusedItem {
+                    let inMenu = FocusRestore.inSystemMenu(next)
+                    if inMenu != systemMenuFocused { systemMenuFocused = inMenu }
                     if busySheet == .going { busySheet = .gone }
                     if picker == .going { picker = .gone }
                     let inDialog = sequence(first: next as any UIFocusEnvironment, next: \.parentFocusEnvironment).contains { $0 is UIAlertController }
-                    if dialog == .going, !inDialog { dialog = .gone }
+                    if dialog == .going, !inDialog { DialogFocus.whenClosed { if dialog == .going { dialog = .gone } } }
                 }
             }
             #endif

@@ -158,6 +158,13 @@ enum DialogFocus {
     /// A dialog is up, opening, closing or under its field's keyboard.
     static var up: Bool { stack.contains { $0 is UIAlertController } }
 
+    /// Runs `then` once the dialog that is closing has closed; at once without a dialog. One that isn't closing never
+    /// runs it.
+    static func whenClosed(_ then: @escaping @MainActor () -> Void) {
+        guard let dialog = stack.first(where: { $0 is UIAlertController }) else { return then() }
+        dialog.transitionCoordinator?.animate(alongsideTransition: nil) { _ in then() }
+    }
+
     /// The key window's root and what is presented over it, bottom first.
     private static var stack: [UIViewController] {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
