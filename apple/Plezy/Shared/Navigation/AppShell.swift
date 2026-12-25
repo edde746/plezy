@@ -242,6 +242,9 @@ struct AppShell: View {
             .environment(\.cast, app.cast)
             // Game controllers' menu key and Back (and on the Mac the window's Escape).
             .gamepadInput(app, playerShown: playerShown && cover.isEmpty)
+            #if !os(macOS)
+            .environment(\.windowScene, scene)
+            #endif
             .task { await app.observe() }
             // The start's work that waits for the app's first frame (`afterFirstFrame`): the shell is on screen.
             .onAppear { AfterFirstFrameKt.afterFirstFrame(graph: app.session.graph, platform: app.platform) }

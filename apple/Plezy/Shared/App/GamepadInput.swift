@@ -39,7 +39,7 @@ final class GamepadInput {
     /// `CardCollectionModel`), whose cards publish no focused value: kept while focus is on one of its cells.
     let cellMenus = NSMapTable<UIWindowScene, ItemMenuOpener>.weakToWeakObjects()
 
-    private var focusedMenu: ItemMenuOpener? {
+    fileprivate var focusedMenu: ItemMenuOpener? {
         guard let scene = PlayerOrientation.activeScene else { return nil }
         return menus.object(forKey: scene) ?? cellMenus.object(forKey: scene)
     }
@@ -47,7 +47,7 @@ final class GamepadInput {
     /// The focused item's menu, which X opens: the latest focused value of the app's root (`gamepadInput`).
     weak var menu: ItemMenuOpener?
 
-    private var focusedMenu: ItemMenuOpener? { menu }
+    fileprivate var focusedMenu: ItemMenuOpener? { menu }
     #endif
 
     #if os(iOS)
@@ -331,7 +331,8 @@ private final class HeldSelect {
             try? await Task.sleep(for: .milliseconds(500))
             guard let self, !Task.isCancelled else { return }
             ended = true
-            menu?.open()
+            // Not the menu of an item, or of a window, that lost the focus meanwhile.
+            if let menu, menu === GamepadInput.shared.focusedMenu { menu.open() }
         }
     }
 
@@ -424,13 +425,12 @@ private struct GamepadInputHost: ViewModifier {
 
     @FocusedValue(\.itemMenu) private var menu
     #if os(iOS)
-    @State private var scene: UIWindowScene?
+    @Environment(\.windowScene) private var scene
     #endif
 
     func body(content: Content) -> some View {
         content
             #if os(iOS)
-            .background { SceneReader(scene: $scene).accessibilityHidden(true) }
             .onChange(of: [menu.map { ObjectIdentifier($0) }, scene.map { ObjectIdentifier($0) }], initial: true) {
                 if let scene { GamepadInput.shared.menus.setObject(menu, forKey: scene) }
             }
@@ -487,6 +487,9 @@ private struct GamepadTabs<Tab: Equatable>: ViewModifier {
     let select: (Tab) -> Void
 
     @State private var screen = Screen()
+    #if os(iOS)
+    @Environment(\.windowScene) private var scene
+    #endif
 
     /// What the shared `TabScreen` reads at a press: this view's latest.
     @MainActor
@@ -496,6 +499,14 @@ private struct GamepadTabs<Tab: Equatable>: ViewModifier {
         var tabs: () -> [Tab] = { [] }
         var selected: () -> Tab? = { nil }
         var select: (Tab) -> Void = { _ in }
+        #if os(iOS)
+        weak var scene: UIWindowScene?
+
+        /// Its window is the one in use: another window's screen has the same tabs.
+        private var inUse: Bool { scene != nil && scene === PlayerOrientation.activeScene }
+        #else
+        private let inUse = true
+        #endif
 
         /// The tabs by index, as `TabNavigation` takes any screen's.
         lazy var tab = TabScreen<AnyObject>(
@@ -508,7 +519,7 @@ private struct GamepadTabs<Tab: Equatable>: ViewModifier {
                 let list = tabs()
                 if let index = (index as? KotlinInt)?.intValue, list.indices.contains(index) { select(list[index]) }
             },
-            isActive: { [unowned self] in KotlinBoolean(value: shown && enabled && !Self.presenting) }
+            isActive: { [unowned self] in KotlinBoolean(value: shown && enabled && inUse && !Self.presenting) }
         )
 
         /// A sheet, alert, menu or cover is up over the window, which the screen under it doesn't see.
@@ -527,6 +538,9 @@ private struct GamepadTabs<Tab: Equatable>: ViewModifier {
         screen.tabs = tabs
         screen.selected = selected
         screen.select = select
+        #if os(iOS)
+        screen.scene = scene
+        #endif
         return content
             .onAppear {
                 screen.shown = true

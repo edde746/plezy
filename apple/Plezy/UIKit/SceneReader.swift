@@ -2,6 +2,11 @@
 import SwiftUI
 import UIKit
 
+extension EnvironmentValues {
+    /// The window the app's shell around is in (`SceneReader`), nil until it is in one.
+    @Entry var windowScene: UIWindowScene?
+}
+
 /// Behind a view, reads the window scene it is in: SwiftUI doesn't say which of an iPad's windows a view is in.
 struct SceneReader: UIViewRepresentable {
     @Binding var scene: UIWindowScene?
