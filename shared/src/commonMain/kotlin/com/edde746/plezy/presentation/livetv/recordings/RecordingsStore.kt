@@ -279,6 +279,8 @@ class RecordingsStore(
                 loadedRules += Rule("$key\u0000$equal", client, rule)
             }
         }
+        // A refresh no server answered keeps the lists.
+        if (answered && !anyAnswered && otherError && !adminError) return
         grabs = loadedGrabs.sortedBy { it.operation.program?.beginsAt ?: 0 }
         rules = loadedRules.sortedWith(compareBy<Rule> { it.rule.type ?: 0 }.thenBy { it.rule.title.orEmpty() })
         answered = anyAnswered
