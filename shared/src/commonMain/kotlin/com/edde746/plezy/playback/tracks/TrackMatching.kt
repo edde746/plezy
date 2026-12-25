@@ -6,6 +6,7 @@ import com.edde746.plezy.model.MediaSubtitleTrack
 import com.edde746.plezy.model.audioCodecsMatch
 import com.edde746.plezy.model.effectiveForced
 import com.edde746.plezy.model.findByEvidence
+import com.edde746.plezy.model.languageMatch
 import com.edde746.plezy.model.subtitleCodecsMatch
 import com.edde746.plezy.model.titleScore
 
@@ -292,6 +293,6 @@ fun playingSourceAudioTrack(
 internal fun languagesMatch(a: String?, b: String?): Boolean =
     a != null && b != null && com.edde746.plezy.model.languagesMatch(a, b)
 
-/** Whether two codes are the same code once case and regions are stripped. */
+/** Whether two codes name the same language and region, or are the same code once case and regions are stripped. */
 private fun languageCodesExactMatch(a: String?, b: String?): Boolean =
-    a != null && b != null && a.lowercase().substringBefore('-') == b.lowercase().substringBefore('-')
+    a != null && b != null && (languageMatch(a, b) == 2 || a.lowercase().substringBefore('-') == b.lowercase().substringBefore('-'))
