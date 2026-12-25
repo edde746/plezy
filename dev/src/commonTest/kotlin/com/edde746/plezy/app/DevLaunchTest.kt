@@ -226,6 +226,7 @@ class DevLaunchTest {
         assertEquals(10, parse("--dev", "--dev-live-history", "10").liveHistory)
         assertNull(parse("--dev").liveHistory)
         refused("--dev", "--dev-live-history", "0")
+        refused("--dev", "--dev-live-history", "10", "--dev-fail-live-tv", "guide")
     }
 
     @Test
