@@ -394,7 +394,8 @@ class TrackerCoordinator internal constructor(
         for (owner in owners) {
             // Behind the stop in the service's channel, so it knows whether the stop landed.
             val b = current(owner.tracker) ?: continue
-            submitWrite(b, listOf(p.item), watched = true, recorded = { owner.stopConfirmed && percent >= STOP_RECORDS_PERCENT }) {
+            val recordsFrom = stopRecordsFrom(owner.service, p.watchedPercent)
+            submitWrite(b, listOf(p.item), watched = true, recorded = { owner.stopConfirmed && percent >= recordsFrom }) {
                 val current = current(owner.tracker)
                 if (current == null) {
                     Log.d(TAG) { "${owner.service.id}: watched reconciliation skipped, account rebound" }
@@ -1022,8 +1023,13 @@ class TrackerCoordinator internal constructor(
         /** Failed writes kept in memory while the queue can't persist them. */
         const val UNSAVED_LIMIT = 100
 
-        /** From here up Trakt, Simkl and MDBList record a watch from the stop alone. */
-        const val STOP_RECORDS_PERCENT = 80.0
+        /**
+         * The percentage from which [service] records a watch from the stop alone, for a playback reported with
+         * [watchedPercent] ([RealtimeScrobble.scrobble]): Trakt from 80, Simkl and MDBList from that percentage within
+         * 50 to 100.
+         */
+        fun stopRecordsFrom(service: TrackerService, watchedPercent: Int): Int =
+            if (service == TrackerService.TRAKT) 80 else watchedPercent.coerceIn(50, 100)
 
         /** How long a rate limit that doesn't say when to come back (no `Retry-After`) holds its service. */
         val RATE_LIMIT_HOLD = 10.seconds

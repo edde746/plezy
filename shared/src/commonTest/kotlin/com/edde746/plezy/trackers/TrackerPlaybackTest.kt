@@ -526,6 +526,21 @@ class TrackerPlaybackTest {
     }
 
     @Test
+    fun aWatchSimklRecordedFromTheServersThresholdIsNotKeptToBeWrittenAgain() = runTest {
+        val f = fixture(SIMKL)
+        f.startAtZero()
+        // Past the server's 70 %, from where Simkl records the stop itself; below Trakt's fixed 80 %.
+        f.moveTo(75)
+        f.advance(1.minutes)
+        f.tracker(SIMKL).writeSpacing = 1.hours
+
+        f.hub.shutdown()
+
+        assertEquals("scrobble STOP 75", f.calls(SIMKL).last())
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
     fun aWatchOfALibraryTurnedOffMeanwhileIsNotKept() = runTest {
         val f = fixture(TRAKT)
         f.startAtZero()
