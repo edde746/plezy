@@ -19,6 +19,8 @@ import io.sentry.Hint
 import io.sentry.ISerializer
 import io.sentry.Sentry
 import io.sentry.SentryEnvelope
+import io.sentry.SentryEvent
+import io.sentry.protocol.Device
 import io.sentry.protocol.User
 import io.sentry.transport.ITransport
 import io.sentry.transport.RateLimiter
@@ -37,6 +39,8 @@ import kotlinx.coroutines.yield
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.util.Collections
+import java.util.Date
+import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import kotlin.test.AfterTest
@@ -140,6 +144,36 @@ class SentryReportsTest {
                 assertFalse(secret in report, "'$secret' reached the report: $report")
             }
         }
+    }
+
+    /** Sentry's Android SDK describes the device in each event: what tells a user apart goes, the hardware stays. */
+    @Test
+    fun aCrashReportKeepsTheDevicesHardwareButNotItsUsersTraits() {
+        val event = SentryEvent().apply {
+            contexts.setDevice(
+                Device().apply {
+                    id = "device-42"
+                    name = "Taylor's Pixel"
+                    locale = "nb_NO"
+                    timezone = TimeZone.getTimeZone("Europe/Oslo")
+                    bootTime = Date(0)
+                    batteryLevel = 41f
+                    batteryTemperature = 30f
+                    setCharging(true)
+                    model = "Pixel 9"
+                    freeMemory = 1024L
+                },
+            )
+        }
+
+        val device = checkNotNull(CrashReportScrubber(home).event(event).contexts.device)
+
+        val traits = listOf(
+            device.id, device.name, device.locale, device.timezone, device.bootTime, device.batteryLevel, device.batteryTemperature,
+            device.isCharging,
+        )
+        assertEquals(List(traits.size) { null }, traits)
+        assertEquals("Pixel 9" to 1024L, device.model to device.freeMemory)
     }
 
     /**

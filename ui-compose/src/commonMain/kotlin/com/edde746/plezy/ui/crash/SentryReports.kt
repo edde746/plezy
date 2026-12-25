@@ -184,9 +184,9 @@ object SentryReports {
 
 /**
  * What a crash report may hold. No user (Sentry's Android SDK puts an installation id there, and an IP would go
- * there), no device id or name, app hash, host name or request. Every free text, exception messages, the message,
- * thread names (also in the trace context's data), a native crash's library paths (its frames' and debug images'),
- * tags, extras and breadcrumbs' messages and data, passes
+ * there), no device id or name, language, time zone, boot time or battery state, no app hash, host name or request.
+ * Every free text, exception messages, the message, thread names (also in the trace context's data), a native crash's
+ * library paths (its frames' and debug images'), tags, extras and breadcrumbs' messages and data, passes
  * [CrashReports.scrub]: the user's [home] directory becomes `~`, and URLs keep only their origin (media server URLs
  * carry access tokens in their paths and queries) and keys go. HTTP breadcrumbs lose their URL, query and fragment altogether.
  */
@@ -195,8 +195,16 @@ class CrashReportScrubber(private val home: String?) {
         event.user = null
         event.serverName = null
         event.request = null
-        event.contexts.device?.id = null
-        event.contexts.device?.name = null
+        event.contexts.device?.run {
+            id = null
+            name = null
+            locale = null
+            timezone = null
+            bootTime = null
+            batteryLevel = null
+            batteryTemperature = null
+            setCharging(null)
+        }
         event.contexts.app?.deviceAppHash = null
         event.message?.let { message ->
             message.formatted = message.formatted?.let(::text)
