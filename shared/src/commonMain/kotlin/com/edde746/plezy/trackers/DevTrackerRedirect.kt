@@ -28,7 +28,7 @@ private val DEV_TRACKER_HOSTS = mapOf(
 
 /**
  * Sends the tracker services' calls (and Plezy's OAuth relay's and the anime mappings' download) to the fake tracker
- * server at [baseUrl] (`tools/media/test_trackers.py`) instead of their hosts, the same path and query under each
+ * server at [baseUrl] (`tools/media/fake_trackers.py`) instead of their hosts, the same path and query under each
  * host's prefix there; other requests pass. A development session's trackers install it.
  */
 fun devTrackerRedirect(baseUrl: String): ClientPlugin<Unit> {

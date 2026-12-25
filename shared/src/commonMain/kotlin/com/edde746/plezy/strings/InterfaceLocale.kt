@@ -48,11 +48,13 @@ object InterfaceLocale {
     /**
      * The system's preferred languages as BCP 47 tags, most preferred first. With no chosen language, the interface
      * uses the first of them that has strings ([Locales.hasStrings]: English, any region, or a language of
-     * [Locales.available]); if none does, English strings under the first tag's number formats.
+     * [Locales.available]); if none does, English strings under the first tag's number formats. Nynorsk (`nn`) and
+     * plain Norwegian (`no`) count as Bokmål, the Norwegian there are strings for.
      */
     fun setSystemLanguages(tags: List<String>) {
-        if (tags == system) return
-        system = tags
+        val languages = tags.map { it.replace(OTHER_NORWEGIAN, "nb") }
+        if (languages == system) return
+        system = languages
         apply()
     }
 
@@ -132,6 +134,8 @@ object InterfaceLocale {
 
     // None of the languages this build shows is written right to left; these are for when one is added.
     private val RIGHT_TO_LEFT = setOf("ar", "fa", "he", "ur", "ps", "sd", "ug", "yi", "dv")
+
+    private val OTHER_NORWEGIAN = Regex("^(nn|no)(?=[-_]|$)", RegexOption.IGNORE_CASE)
 
     // Words an English title keeps lowercase between its first and last words.
     private val MINOR_WORDS = setOf("a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor", "of", "on", "or", "the", "to", "via", "vs", "with")
