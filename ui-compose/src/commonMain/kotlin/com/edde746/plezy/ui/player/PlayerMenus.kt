@@ -194,7 +194,9 @@ internal fun PlayerMenuSheet(
         CompositionLocalProvider(LocalMovedBarButtons provides moved, LocalPictureInPictureHost provides pip, LocalPictureInPictureFailed provides pipFailed) {
             // The sheet focuses the menu it opens with; one that follows in it takes focus here, in the sheet's composition.
             FocusOnChange(menu, initial, onOpen = false)
-            PlayerMenuContent(menu, state, initial, pages, queueTab.value, onCommand, Modifier.weight(1f, fill = false))
+            // Without chapters, or once they go with the video that had them, the page is the queue's.
+            val queueShown = queueTab.value || state.chapters.isEmpty() && state.queue.isNotEmpty()
+            PlayerMenuContent(menu, state, initial, pages, queueShown, onCommand, Modifier.weight(1f, fill = false))
         }
     }
 }
