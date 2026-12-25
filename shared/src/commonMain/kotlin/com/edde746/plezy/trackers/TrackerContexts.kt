@@ -4,6 +4,7 @@ import com.edde746.plezy.model.ExternalIds
 import dev.edde746.trackers.AnimeIds
 import dev.edde746.trackers.TrackerContext
 import dev.edde746.trackers.TrackerMediaKind
+import dev.edde746.trackers.TrackerService
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -52,6 +53,19 @@ internal fun ExternalIds.toTrackerIds(): TrackerIds = TrackerIds(imdb = imdb, tm
 
 /** A movie, or an episode with its season and number; an episode without them goes by its own ids alone. */
 internal val TrackerContext.numbered: Boolean get() = isMovie || season != null && episode != null
+
+/**
+ * Whether [service]'s live reports name the item: a numbered one by the title ids the service takes (MDBList IMDb's and
+ * TMDB's, Simkl also an anime entry's), never by an episode's own ids. Reports of an item they can't name don't go out.
+ */
+internal fun TrackerContext.reportable(service: TrackerService): Boolean {
+    if (!numbered) return false
+    val titled = when (service) {
+        TrackerService.MDBLIST -> !ids.imdb.isNullOrBlank() || ids.tmdb != null
+        else -> !ids.isEmpty
+    }
+    return titled || service == TrackerService.SIMKL && anime != null && (isMovie || (animeEpisode ?: 0) > 0)
+}
 
 /** The item as logs name it: one of its ids, and an episode's numbers, else its own ids. */
 internal val TrackerContext.logName: String

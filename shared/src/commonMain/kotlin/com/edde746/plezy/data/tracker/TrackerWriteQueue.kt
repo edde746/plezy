@@ -275,11 +275,16 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
         private fun earlierWrite(json: JsonObject): ImportedWrite {
             val serviceName = json.getValue("service").jsonPrimitive.content
             val service = requireNotNull(TrackerService.fromId(serviceName)) { "unknown service $serviceName" }
+            val watched = json.getValue("watched").jsonPrimitive.boolean
+            val item = earlierItem(json.getValue("ctx").jsonObject)
+            // An earlier release's unwatched write to a series counter reset the whole entry, whichever of its
+            // episodes it carried; now an unwatched episode keeps the ones before it, so it starts from the first.
+            val reset = !watched && !item.context.isMovie && (service == TrackerService.MYANIMELIST || service == TrackerService.ANILIST)
             return ImportedWrite(
                 service = service,
                 coalesceKey = json.getValue("coalesceKey").jsonPrimitive.content,
-                item = earlierItem(json.getValue("ctx").jsonObject),
-                watched = json.getValue("watched").jsonPrimitive.boolean,
+                item = if (reset) item.copy(context = item.context.copy(episode = 1, animeEpisode = 1, animeProgress = null)) else item,
+                watched = watched,
                 progressClaim = json.number("progressClaim")?.toLong(),
                 watchedAt = epochMillis(json.getValue("watchedAtIso").jsonPrimitive.content),
                 attempts = json.number("attempts") ?: 0,

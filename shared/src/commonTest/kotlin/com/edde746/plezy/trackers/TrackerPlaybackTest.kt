@@ -2,6 +2,7 @@ package com.edde746.plezy.trackers
 
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.model.BackendKind
+import com.edde746.plezy.model.CreditsMarker
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.WatchedRule
@@ -188,6 +189,35 @@ class TrackerPlaybackTest {
         f.stop(95)
         assertEquals(listOf("scrobble START 0", "scrobble STOP 95", "reconcile 95"), f.calls(SIMKL))
         assertEquals(listOf(91, 91, 91), f.log.filter { it.service == SIMKL }.map { it.watchedPercent })
+    }
+
+    @Test
+    fun anEpisodeNamedOnlyByItsOwnIdsIsWrittenToHistoryNotReported() = runTest {
+        for (failing in listOf(false, true)) {
+            val f = fixture(TRAKT)
+            // The show is unknown to the mapping (or its lookup fails): only the episode's own ids name it.
+            val own = episodeItem("plex-only", 1, 3)
+            if (failing) f.resolver.failing += "plex-only"
+            f.resolver.episodeIds[own.id] = com.edde746.plezy.model.ExternalIds(tvdb = 349232)
+            f.startAtZero(own)
+            f.moveTo(80)
+            f.stop(80)
+            assertTrue(f.calls(TRAKT).none { it.startsWith("scrobble") }, "failing=$failing: ${f.calls(TRAKT)}")
+            assertEquals(1, f.calls(TRAKT).count { it.startsWith("watched") }, "failing=$failing: ${f.calls(TRAKT)}")
+        }
+    }
+
+    @Test
+    fun aCreditsRuleLaterThanTheThresholdIsWhatTheServicesHear() = runTest {
+        val f = fixture(SIMKL)
+        // Plex counts a watch at the final credits, here at 98 %, whatever the 90 % threshold says.
+        f.backend.rule = WatchedRule.Plex(90, WatchedRule.Plex.PlayedAt.FINAL_CREDITS, listOf(CreditsMarker(98_000, isFinal = true)))
+        f.startAtZero()
+        f.moveTo(93)
+        f.stop(93)
+        assertEquals(listOf("scrobble START 0", "scrobble STOP 93"), f.calls(SIMKL), "not watched: nothing reconciled")
+        assertEquals(listOf(98, 98), f.log.filter { it.service == SIMKL }.map { it.watchedPercent })
+        assertEquals(100, WatchedRule.Plex(90, WatchedRule.Plex.PlayedAt.FINAL_CREDITS, listOf(CreditsMarker(98_000, isFinal = true))).watchedPercent(0), "duration unknown")
     }
 
     @Test

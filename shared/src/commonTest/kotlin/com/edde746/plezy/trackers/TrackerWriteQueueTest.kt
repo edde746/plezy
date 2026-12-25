@@ -279,6 +279,35 @@ class TrackerWriteQueueTest {
     }
 
     @Test
+    fun aWallClockMovedForwardWakesTheWaitingReplay() = runTest {
+        val f = fixture(SIMKL)
+        f.queue(SIMKL, episodeWrite(SIMKL, 1))
+        f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 600))
+        f.replay()
+        f.wallClock.now += 3_600_000
+        f.advance(60.seconds)
+        assertEquals(2, f.calls(SIMKL).size, "sent without waiting the rest out")
+        assertEquals(emptyList(), f.queued())
+    }
+
+    @Test
+    fun aWallClockSetBackNeitherExtendsNorRevivesARateLimit() = runTest {
+        val f = fixture(SIMKL)
+        f.queue(SIMKL, episodeWrite(SIMKL, 1))
+        f.tracker(SIMKL).failNext("watched", TrackerException.RateLimited(SIMKL, retryAfterSeconds = 60))
+        f.replay()
+        f.wallClock.now -= 3_600_000
+        f.advance(60.seconds)
+        assertEquals(2, f.calls(SIMKL).size, "the wait ends when it was asked to")
+        assertEquals(emptyList(), f.queued())
+
+        f.wallClock.now -= 3_600_000
+        f.queue(SIMKL, episodeWrite(SIMKL, 2))
+        f.replay()
+        assertEquals(3, f.calls(SIMKL).size, "an ended wait stays ended")
+    }
+
+    @Test
     fun aServiceThatKeepsLimitingIsAskedAgainOnceOnItsOwn() = runTest {
         for (named in listOf(null, 0L)) {
             val f = fixture(SIMKL, TRAKT)
@@ -619,6 +648,27 @@ class TrackerWriteQueueTest {
         // Once: nothing is left to move the next time.
         f.relaunch(profile)
         assertEquals(2, f.data.trackerWriteQueue.pending(profile).size)
+    }
+
+    @Test
+    fun anEarlierReleasesSeriesResetStillResetsTheWholeEntry() = runTest {
+        val f = fixture()
+        val profile = "p3"
+        f.storeEarlier(
+            profile,
+            queue = """[
+              {"service":"mal","watched":false,"ctx":{"external":{"tvdb":9},"anime":{"mal":21},"isMovie":false,"ratingKey":"r3",
+               "season":1,"episodeNumber":13},"coalesceKey":"mal|series|21","watchedAtIso":"2026-05-02T00:00:00.000Z","attempts":0},
+              {"service":"trakt","watched":false,"ctx":{"external":{"imdb":"tt1"},"isMovie":false,"ratingKey":"r1",
+               "season":2,"episodeNumber":3},"coalesceKey":"trakt|s2e3|imdb=tt1","watchedAtIso":"2026-05-03T00:00:00.000Z","attempts":0}
+            ]""",
+            legacy = null,
+        )
+        f.hub.onActiveProfileChanged(profile)
+        f.drain()
+        val (mal, trakt) = f.data.trackerWriteQueue.pending(profile)
+        assertEquals(1, mal.item.context.animeEpisode, "from the first episode on")
+        assertEquals(3, trakt.item.context.episode, "a history row names its episode")
     }
 
     @Test

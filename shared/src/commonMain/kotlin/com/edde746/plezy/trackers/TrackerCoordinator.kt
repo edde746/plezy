@@ -119,8 +119,8 @@ class TrackerCoordinator internal constructor(
     /** Whether the playback being resolved wants anime ids: a tracker that needs them may write for its library. */
     private var playbackWantsAnimeIds = false
 
-    /** Per service, when the wait its last rate limit asked for ends: on the wall clock, which a device asleep keeps. */
-    private val holds = mutableMapOf<TrackerService, Instant>()
+    /** Per service, the wait its last rate limit asked for, until it is over ([held]). */
+    private val holds = mutableMapOf<TrackerService, Hold>()
 
     /**
      * Per service, the replay waiting for its [holds] to end; once it ran it stays, so a service that keeps limiting is
@@ -353,10 +353,11 @@ class TrackerCoordinator internal constructor(
         val own = if (kind == TrackerMediaKind.EPISODE) ownIds(item, resolverFor(backend)) else null
         val tracked = tracked(item, resolverFor(backend), kind, includeCurrentEpisode = true, own = own) ?: return
         // The playback belongs to the accounts connected when it began; a reconnect mid-playback doesn't inherit it.
-        // An episode without its numbers can't be reported: its watch goes out as a history write.
+        // An episode the service's reports can't name (no numbers, or only ids it doesn't take) isn't reported: its
+        // watch goes out as a history write.
         val targets = trackers.mapNotNull { b ->
             val tracker = b.tracker as? RealtimeScrobble ?: return@mapNotNull null
-            if (canReport(b, library) && tracked.context.numbered) PlaybackTarget(b, tracker) else null
+            if (canReport(b, library) && tracked.context.reportable(b.service)) PlaybackTarget(b, tracker) else null
         }
         val further = if (kind == TrackerMediaKind.EPISODE) {
             episodesIn(item).drop(1).mapNotNull { tracked(it, resolverFor(backend), kind, includeCurrentEpisode = false, readProgress = false) }
@@ -853,7 +854,8 @@ class TrackerCoordinator internal constructor(
 
     /**
      * [item] as the trackers get it, with an episode's [own] ids, or `null` when it has no ids a tracker takes or its
-     * lookup failed (logged, never thrown): an episode without its numbers is skipped unless it has its own ids.
+     * lookup failed without own ids (logged, never thrown): an episode without its numbers is skipped unless it has its
+     * own ids.
      */
     private suspend fun tracked(
         item: MediaItem,
@@ -870,10 +872,12 @@ class TrackerCoordinator internal constructor(
         } catch (e: Exception) {
             if (e is MediaServerHttpException && e.isCancellation) {
                 Log.d(TAG) { "id resolution cancelled for ${item.id}" }
-            } else {
-                Log.w(TAG, e) { "id resolution failed for ${item.id}, not tracked" }
+                return null
             }
-            return null
+            // An episode's own ids, looked up already, still name it.
+            Log.w(TAG, e) { "id resolution failed for ${item.id}${if (own == null) ", not tracked" else ", tracked by its own ids"}" }
+            if (own == null) return null
+            null
         }
         val anime = resolved?.anime?.takeUnless { it.isEmpty }
         if ((resolved == null || resolved.ids.isEmpty && anime == null) && own == null) {
@@ -918,9 +922,10 @@ class TrackerCoordinator internal constructor(
     private fun failed(service: TrackerService, what: String, e: Exception) {
         if (e is TrackerException.RateLimited) {
             val hold = e.retryAfterSeconds?.seconds?.takeIf { it.isPositive() } ?: RATE_LIMIT_HOLD
-            holds[service] = clock.now() + hold
+            holds[service] = Hold(clock.now() + hold, timeSource.markNow() + hold)
             if (service !in resumes) resumes[service] = scope.launch {
-                delay(hold)
+                // Short naps: a wall clock moved forward (or a device asleep) ends the wait before the monotonic one.
+                while (held(service)) delay(minOf(-holds.getValue(service).monotonic.elapsedNow(), HOLD_CHECK))
                 deferred -= service
                 replayQueued(listOf(service))
             }
@@ -934,7 +939,16 @@ class TrackerCoordinator internal constructor(
     }
 
     /** Whether [service] is waiting out a rate limit. */
-    private fun held(service: TrackerService): Boolean = holds[service]?.let { clock.now() < it } == true
+    private fun held(service: TrackerService): Boolean {
+        val hold = holds[service] ?: return false
+        if (clock.now() < hold.wall && !hold.monotonic.hasPassedNow()) return true
+        // Over for good: a wall clock set back later neither revives nor extends it.
+        holds.remove(service)
+        return false
+    }
+
+    /** A rate limit's wait: over once either clock says so, the wall one keeping time while the device sleeps. */
+    private class Hold(val wall: Instant, val monotonic: ComparableTimeMark)
 
     /** A write of [items] on its way to [b]'s service. */
     private class UnsentWrite(val b: BoundTracker, val items: List<TrackedItem>, val watched: Boolean, val recorded: () -> Boolean)
@@ -958,8 +972,8 @@ class TrackerCoordinator internal constructor(
             if (at.durationMillis > 0) durationMillis = at.durationMillis
         }
 
-        /** Where the rule counts a watch, as the services take it: one number for the whole playback. */
-        val watchedPercent: Int = rule.watchedPercent
+        /** Where the rule counts a watch, as the services take it: one number for the playback's duration as known. */
+        val watchedPercent: Int get() = rule.watchedPercent(durationMillis)
 
         /** The media server's own rule counts the position as watched. */
         val reachedThreshold: Boolean get() = rule.isWatched(positionMillis, durationMillis)
@@ -1058,6 +1072,9 @@ class TrackerCoordinator internal constructor(
 
         /** How long a rate limit that doesn't say when to come back (no `Retry-After`) holds its service. */
         val RATE_LIMIT_HOLD = 10.seconds
+
+        /** How often a rate limit's wait looks at the wall clock again. */
+        val HOLD_CHECK = 30.seconds
 
         /**
          * The remote row a write changes on its service, which queued writes coalesce on: `<svc>|movie|<row>` or
