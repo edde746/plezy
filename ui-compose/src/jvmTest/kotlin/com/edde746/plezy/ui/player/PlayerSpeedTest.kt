@@ -14,6 +14,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlin.test.assertTrue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
@@ -126,5 +134,35 @@ class PlayerSpeedTest {
         runOnIdle {
             assertEquals(listOf<PlayerCommand>(PlayerCommand.SetSpeed(2.45), PlayerCommand.SetSpeed(2.35), PlayerCommand.SetSpeed(1.0)), commands)
         }
+    }
+
+    /**
+     * On TV the focused slider shows its focus from across the room: its knob grows into a halo (as the timeline's
+     * does), which changes far more of it than the knob alone, and the slider keeps its height.
+     */
+    @Test
+    fun onTvTheFocusedSliderShowsAHalo() = runComposeUiTest {
+        player(FormFactor.TV) { testPlayerState(menu = PlayerMenu.CUSTOM_SPEED).copy(customSpeed = testCustomSpeed(2.4, "2.4×")) }
+        val slider = onNodeWithContentDescription(T.player.speed.customTitle).assertIsFocused()
+        val bounds = slider.getBoundsInRoot()
+        val focused = onRoot().captureToImage().toPixelMap()
+        press(Key.DirectionUp)
+        slider.assertIsNotFocused()
+        val after = slider.getBoundsInRoot()
+        assertEquals(bounds.bottom - bounds.top, after.bottom - after.top, "the slider's height")
+        val rest = onRoot().captureToImage().toPixelMap()
+        val px = with(density) { 1.dp.toPx() }
+        // Around the knob, 2.4× along 0.5× to 8×, which lays out 12 dp wide: what focus changes there.
+        val knobX = (bounds.left.value + 6 + (2.4f - 0.5f) / 7.5f * ((bounds.right - bounds.left).value - 12)) * px
+        val knobY = (bounds.top.value + bounds.bottom.value) / 2 * px
+        val reach = 16 * px
+        var changed = 0
+        for (x in (knobX - reach).roundToInt()..(knobX + reach).roundToInt()) {
+            for (y in (knobY - reach).roundToInt()..(knobY + reach).roundToInt()) {
+                if (focused[x, y] != rest[x, y]) changed++
+            }
+        }
+        // The halo, 30 dp across, covers about 700 dp²; the knob alone growing from 12 to 18 dp about 140.
+        assertTrue(changed > 400 * px * px, "$changed pixels changed with focus")
     }
 }

@@ -13,6 +13,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import com.edde746.plezy.ui.theme.LocalAppearance
 import com.edde746.plezy.ui.components.TextSheet
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import dev.edde746.focus.FocusMemory
 import dev.edde746.focus.overlayOpener
 import dev.edde746.focus.rememberFocus
@@ -237,7 +239,14 @@ fun MusicActions(
         onInstantMix?.let { RowAction(PlezyIcons.AutoFixHigh, T.music.instantMix, "music.instantMix", Modifier.rememberFocus(memory, "instantMix"), onClick = it) },
     ) + actions
     FoldingActionRow("music.actions", fold, "music.more", more = more) {
-        PlezyButton(T.common.play, onPlay, Modifier.rememberFocus(memory, MUSIC_PLAY_KEY).layoutProbe("music.play"), style = ButtonStyle.PRIMARY, icon = PlezyIcons.PlayArrow)
+        // Nothing lies before Play: a move that way leaves the page (the TV column), never for a card further down.
+        PlezyButton(
+            T.common.play,
+            onPlay,
+            Modifier.rememberFocus(memory, MUSIC_PLAY_KEY).focusProperties { start = FocusRequester.Cancel }.layoutProbe("music.play"),
+            style = ButtonStyle.PRIMARY,
+            icon = PlezyIcons.PlayArrow,
+        )
         if (!castInTopBar) CastButton()
         leading()
     }

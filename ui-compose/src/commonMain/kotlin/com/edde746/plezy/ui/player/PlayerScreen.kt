@@ -197,6 +197,12 @@ fun PlayerScreen(
     val videoInsets = WindowInsets.safeDrawing
 
     val current by rememberUpdatedState(state)
+    val timelineFocusChanged = remember(onTimelineFocusChanged) {
+        { focused: Boolean ->
+            focus.onTimeline = focused
+            onTimelineFocusChanged(focused)
+        }
+    }
 
     // [bubbling]: the key's way back up from the focused element, which left it alone.
     fun onKey(event: KeyEvent, bubbling: Boolean): Boolean {
@@ -324,7 +330,7 @@ fun PlayerScreen(
                     LocalMovedBarButtons provides movedBarButtons,
                 ) {
                     PlayerOverlays(
-                        state, timeline, config, focus, regions, bounds, videoInsets, onCommand, onInput, onTimelineFocusChanged, onControlsHeightChanged,
+                        state, timeline, config, focus, regions, bounds, videoInsets, onCommand, onInput, timelineFocusChanged, onControlsHeightChanged,
                         playbackInfo, onPlaybackInfoFrame, castingFrom, onSheetKey = { onKey(it, bubbling = true) },
                     )
                 }
@@ -348,8 +354,8 @@ fun PlayerScreen(
     // stream that fails at once); where it can't (Android's touch mode) the player keeps it. A watch-together room's
     // Play (the player refused to start in a playing room) takes it the same way with keys. On TV the sleep timer's
     // Continue takes focus while its card shows; the prompt button (skip, up next) takes it as it comes up by itself,
-    // over the controls too unless
-    // the viewer is scrubbing, and while the controls are down (Select presses it then); otherwise the controls take
+    // over the controls too unless the viewer is on the timeline (seeking there: a scrub, taps, a held key), and while
+    // the controls are down (Select presses it then); otherwise the controls take
     // focus when they appear, starting at play/pause (the options for a guest whose playback controls are off), also
     // when the first frame brings them (the player held focus while the playback opened), when Down brings them up from
     // the prompt button and when the button, past its own seconds, comes back with them ([PlayerPrompt.withControls]);
@@ -384,8 +390,8 @@ fun PlayerScreen(
                 home()
             }
             promptShown && formFactor == FormFactor.TV && (promptAppeared || !state.controlsVisible) -> {
-                // Over the controls in the middle of a scrub, focus stays where the viewer scrubs.
-                if (state.controlsVisible && state.scrubbing) return@LaunchedEffect
+                // Over the controls, focus stays on the timeline where the viewer seeks; once they hide, the button takes it.
+                if (state.controlsVisible && (state.scrubbing || focus.onTimeline)) return@LaunchedEffect
                 // The button is laid out by the next frame.
                 withFrameNanos { }
                 if (!focus.prompt.requestFocus()) rootFocus.requestFocus()
@@ -928,6 +934,7 @@ internal class PlayerFocus {
     val menuButtons = MenuButtons()
     var inPlayer = false
     var onControl = false
+    var onTimeline = false
 }
 
 /**

@@ -1,6 +1,8 @@
 package com.edde746.plezy.ui.player
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.geometry.Rect
@@ -173,6 +175,21 @@ class PlayerSheetsTest {
         onNode(row("AC3 5.1")).assertIsFocused()
         onNode(row("Japanese")).performClick()
         runOnIdle { assertEquals(listOf<PlayerCommand>(PlayerCommand.SelectTrack(TrackKind.AUDIO, 2)), commands) }
+    }
+
+    /**
+     * On TV the next episode starting with the audio page open takes the tracks away while it opens: focus on the
+     * selected track comes back to it once the new tracks come, not to the delay after them.
+     */
+    @Test
+    fun onTvTheNextEpisodeKeepsFocusOnTheSelectedTrack() = runComposeUiTest {
+        var state by mutableStateOf(tracks.copy(menu = PlayerMenu.AUDIO))
+        player(FormFactor.TV) { state }
+        onNode(row("AC3 5.1")).assertIsFocused()
+        state = state.copy(audioTracks = emptyList())
+        waitForIdle()
+        state = state.copy(audioTracks = listOf(TrackItem(4, "English", "EAC3 5.1", selected = true), TrackItem(5, "German", "AAC", selected = false)))
+        onNode(row("EAC3 5.1")).assertIsFocused()
     }
 
     /**

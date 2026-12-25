@@ -117,9 +117,14 @@ class MusicPlaylistFocusTest {
         /**
          * The music screens over a server holding one editable audio playlist of [tracks], every item it is asked for
          * being an album of them, of an artist with [albums]; it accepts every move, telling [moved] the track and its
-         * new index.
+         * new index. [playback] stands in for the music session (else one with nothing playing).
          */
-        fun musicScreens(tracks: List<MediaItem> = TRACKS, albums: List<MediaItem> = emptyList(), moved: (MediaItem, Int) -> Unit = { _, _ -> }): MusicScreens {
+        fun musicScreens(
+            tracks: List<MediaItem> = TRACKS,
+            albums: List<MediaItem> = emptyList(),
+            playback: MusicPlayback? = null,
+            moved: (MediaItem, Int) -> Unit = { _, _ -> },
+        ): MusicScreens {
             val server = proxy<MediaBackend> { name, args ->
                 when (name) {
                     "fetchPlaylistMetadata" -> MediaPlaylist(id = PLAYLIST, backend = BackendKind.JELLYFIN, title = "Plezy Mix", playlistType = "audio")
@@ -134,7 +139,7 @@ class MusicPlaylistFocusTest {
                     else -> null
                 }
             }
-            val playback = proxy<MusicPlayback> { name, _ ->
+            val session = playback ?: proxy<MusicPlayback> { name, _ ->
                 when (name) {
                     "getState" -> MutableStateFlow(MusicState())
                     "getPosition" -> MutableStateFlow(Duration.ZERO)
@@ -151,7 +156,7 @@ class MusicPlaylistFocusTest {
                 }
             }
             return MusicScreens(
-                playback,
+                session,
                 PlezyNavigator(Route.Home),
                 clients = { if (it.value == SERVER) server else null },
                 serverChanges = emptyFlow(),
