@@ -264,8 +264,8 @@ class PlayerStore internal constructor(
     private var controlsHeight = 0.0
     private var subtitleLift = 0.0
 
-    /** The video played as the scrub under way began. */
-    private var scrubbedPlaying = false
+    /** The video played to its end under the scrub under way, where mpv paused it; no pause of the viewer's since. */
+    private var endedInScrub = false
     // The video seeks along a drag ([Scrubber]) as it would with a release there, but tells nothing: no progress report,
     // no room; the release's seek does.
     private val scrubber = Scrubber(scope, seek = { engine.seek(it, exact = true) }, commit = ::onScrubCommitted)
@@ -1845,6 +1845,7 @@ class PlayerStore internal constructor(
     private fun setPaused(paused: Boolean) = update {
         this.paused.request(paused)
         engine.setPaused(paused)
+        if (paused) endedInScrub = false
         // Paused while the sleep timer asks: that is the answer, and the timer is done.
         if (paused && sleep.asking != null) {
             sleep.cancel()
@@ -2344,7 +2345,7 @@ class PlayerStore internal constructor(
         val duration = seekDuration()
         if (!engineState.loaded || duration <= 0) return@update
         val follow = rewindWindow() == null && !info.live && watch?.routesControls != true
-        if (!scrubber.active) scrubbedPlaying = !engineState.eof && !paused.resolve(engineState.paused)
+        if (!scrubber.active) endedInScrub = false
         scrubber.dragTo(fraction.coerceIn(0.0, 1.0) * duration, duration, from = displayPosition(), follow = follow)
     }
 
@@ -2356,9 +2357,10 @@ class PlayerStore internal constructor(
         playOnFromEnd()
     }
 
-    /** A video that played as the scrub began and reached its end under the finger, where mpv pauses it, plays on. */
+    /** Released before the end, a video that had played to it under the finger ([endedInScrub]) plays on. */
     private fun playOnFromEnd() {
-        if (scrubbedPlaying && engineState.eof && endWaits() && host.playbackAllowed) setPaused(false)
+        if (endedInScrub && endWaits() && host.playbackAllowed) setPaused(false)
+        endedInScrub = false
     }
 
     /**
@@ -2979,6 +2981,7 @@ class PlayerStore internal constructor(
             nextRetries = 0
             dismissSkipBadge()
         }
+        if (!old.eof && new.eof && scrubber.active) endedInScrub = true
         if (!old.eof && new.eof && sleep.onVideoEnded()) {
             // The sleep timer was set for the end of this video: it stops here, without moving on.
             stoppedAtEnd = true

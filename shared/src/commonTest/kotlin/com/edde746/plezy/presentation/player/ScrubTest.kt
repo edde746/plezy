@@ -282,17 +282,18 @@ class ScrubTest {
 
     /**
      * Dragged back from the end, or cancelled there: the video plays on where it went, though it had ended under the
-     * finger, which pauses it, and the engine still says so.
+     * finger, which pauses it. The engine still says so, or it follows the finger back, no longer ended but still paused.
      */
     @Test
     fun aDragBackFromTheEndLeavesThePlayerOpenAndPlaying() = playerTest {
         sessionInfo { it.copy(ended = true) }
         playing(position = 100.0, duration = 600.0)
         engine.echo = false
-        for (release in listOf(PlayerCommand.CommitScrub, PlayerCommand.CancelScrub)) {
+        for (follows in listOf(false, true)) for (release in listOf(PlayerCommand.CommitScrub, PlayerCommand.CancelScrub)) {
             dispatch(PlayerCommand.ScrubTo(1.0))
             engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
             dispatch(PlayerCommand.ScrubTo(0.5))
+            if (follows) engineState { it.copy(positionSeconds = 300.0, eof = false) }
             dispatch(release)
             assertEquals(0, host.closed, "$release")
             assertEquals(listOf(false), engine.paused, "$release")
@@ -300,6 +301,25 @@ class ScrubTest {
             playing(position = if (release == PlayerCommand.CommitScrub) 300.0 else 100.0, duration = 600.0)
         }
         assertEquals(0, host.closed)
+    }
+
+    /** A video paused before the drag, or by the viewer during it, stays paused. */
+    @Test
+    fun aDragLeavesAPausedVideoPaused() = playerTest {
+        playing(position = 100.0, duration = 600.0)
+        engineState { it.copy(paused = true) }
+        dispatch(PlayerCommand.ScrubTo(1.0))
+        dispatch(PlayerCommand.ScrubTo(0.5))
+        dispatch(PlayerCommand.CommitScrub)
+        assertEquals(emptyList(), engine.paused)
+
+        playing(position = 300.0, duration = 600.0)
+        dispatch(PlayerCommand.ScrubTo(1.0))
+        engineState { it.copy(positionSeconds = 600.0, paused = true, eof = true) }
+        dispatch(PlayerCommand.Pause)
+        dispatch(PlayerCommand.ScrubTo(0.5))
+        dispatch(PlayerCommand.CommitScrub)
+        assertEquals(listOf(true), engine.paused)
     }
 
     private fun PlayerHarness.preview(): Double = assertNotNull(timeline.scrub).seconds
