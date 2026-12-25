@@ -207,7 +207,7 @@ internal suspend fun PlexClient.fetchMetadataBodyCacheFirst(
     )
 }
 
-/** [fetchMetadataBodyCacheFirst]'s body read from the server; the cached one answers after any failure. */
+/** [fetchMetadataBodyCacheFirst]'s body read from the server; the cached one answers when the server doesn't. */
 internal suspend fun PlexClient.fetchMetadataBody(ratingKey: String, context: PlexClient.RequestContext): JsonObject? {
     val endpoint = plexMetadataPath(ratingKey)
     return fetchWithCacheFallback(
@@ -346,7 +346,7 @@ private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean): I
     ItemWithOnDeck(null, null)
 }
 
-/** Every child (every page), cached as one row; the cache answers after any failure. */
+/** Every child (every page), cached as one row; the cache answers when the server doesn't. */
 internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaItem> {
     val endpoint = "${plexMetadataPath(parentId)}/children"
     val context = captureRequestContext()
@@ -382,7 +382,7 @@ private suspend fun PlexClient.fetchItemKind(ratingKey: String): MediaKind = try
     MediaKind.UNKNOWN
 }
 
-/** Trailers and other extras; the cache answers after any failure. */
+/** Trailers and other extras; the cache answers when the server doesn't. */
 internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
     val endpoint = "${plexMetadataPath(id)}/extras"
     val context = captureRequestContext()
