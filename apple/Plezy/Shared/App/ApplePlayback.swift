@@ -113,6 +113,8 @@ final class ApplePlayback: @preconcurrency PlatformPlayback {
     /// Nothing: the engine dims subtitles over HDR video on Android only (`DeviceFeatures.hdrSubtitleBrightness`).
     func setHdrSubtitleBrightness(percent: Int32) {}
 
+    func onSpeedCorrection() { mpv.onSpeedCorrection() }
+
     func attach(store: PlayerStore) {
         #if os(iOS) || os(tvOS)
         audio = PlaybackAudioSession(store: store) { [mpv] in mpv.reloadAudioOutput() }

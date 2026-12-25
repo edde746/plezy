@@ -74,6 +74,28 @@ final class PlayerWindowClicksTests: PlezyUITestCase {
         closePlayer("after the double clicks")
     }
 
+    /// The mouse held on the video plays it at 2× until the button comes up, however long after the long-press time.
+    func testAHoldOnTheVideoPlaysFasterUntilItLifts() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 60, "Home")
+        openEpisode()
+        let gestures = element("player.gestures")
+        let playhead = element("player.livePosition")
+        func position() -> Double { Double(playhead.label.dropFirst("position=".count)) ?? 0 }
+        let point = element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let before = position()
+        point.click(forDuration: 4, thenDragTo: point)
+        if !waitUntil(10, { gestures.label.contains("holds=1") && gestures.label.contains("after=1.00") }) {
+            return fail("the hold never ended: \(gestures.label)")
+        }
+        let played = position() - before
+        shot("after the hold")
+        XCTAssertTrue(gestures.label.contains("heldSpeed=2.00"), "the hold plays at 2×: \(gestures.label)")
+        XCTAssertGreaterThan(played, 6, "2× lasted as long as the button was down: \(gestures.label)")
+        pause()
+        closePlayer("after the hold")
+    }
+
     private func enterFullScreenAgain() {
         sleep(2)
         app.typeKey("f", modifierFlags: [])

@@ -52,8 +52,11 @@ enum CrashReporting {
         if let dist = gate.channel.dist { options.dist = dist }
         options.sendDefaultPii = false
         // Crashes, app hangs and the Kotlin exceptions the app survived only: no sessions, request breadcrumbs, failed
-        // requests or client reports (tracing is off without a sample rate).
+        // requests or client reports (tracing is off without a sample rate). No breadcrumbs of the SDK's own either: they
+        // name each screen by its title, which is the film, person or playlist opened; the app leaves its own
+        // (`SentryBreadcrumbs`).
         options.enableAutoSessionTracking = false
+        options.enableAutoBreadcrumbTracking = false
         options.enableNetworkBreadcrumbs = false
         options.enableCaptureFailedRequests = false
         options.sendClientReports = false

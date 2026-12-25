@@ -49,7 +49,9 @@ final class HoldSpeedTests: PlezyUITestCase {
         func position() -> Double { field("position", engine).flatMap(Double.init) ?? 0 }
         if !waitUntil(60, { position() >= 3 }) { return fail("the video never played: \(reading(engine))") }
 
-        if !element("player.playPause").isHittable { element("player.video").tap() }
+        // The controls up from the start hide any moment; raised anew they stay for the seek.
+        _ = waitUntil(10) { !self.element("player.playPause").isHittable }
+        element("player.video").tap()
         let scrub = require("player.scrub", timeout: 5, "the timeline")
         let total = (scrub.value as? String ?? "").split(separator: "/").last.map(Self.seconds) ?? 0
         if total < 120 { return fail("the timeline shows no length to seek in: \(scrub.value ?? "none")") }
