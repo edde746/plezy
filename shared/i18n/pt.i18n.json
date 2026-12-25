@@ -8,7 +8,7 @@
       "database": "Abrindo o banco de dados…",
       "migration": "Atualizando o banco de dados…"
     },
-    "localNetworkUsage": "O Plezy se conecta aos seus servidores de mídia na rede local."
+    "localNetworkUsage": "O Plezy se conecta aos seus servidores de mídia e aos dispositivos de transmissão na rede local."
   },
   "appIcon": {
     "title": "Ícone do app",
@@ -728,7 +728,7 @@
     "confirmDeleteTarget": "Excluir permanentemente ${title} do seu servidor?",
     "deleteMultipleWarning": "Isso inclui todos os episódios e seus arquivos.",
     "deleteEpisodeCountWarning": {
-      "one": "Isso exclui o ${n} episódio e o arquivo dele.",
+      "one": "Isso exclui o único episódio e o arquivo dele.",
       "other": "Isso exclui todos os ${n} episódios e os arquivos deles."
     },
     "deleteMultiPartWarning": {

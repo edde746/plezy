@@ -8,7 +8,7 @@
       "database": "Veritabanı açılıyor…",
       "migration": "Veritabanı güncelleniyor…"
     },
-    "localNetworkUsage": "Plezy, yerel ağınızdaki medya sunucularınıza bağlanır."
+    "localNetworkUsage": "Plezy, yerel ağınızdaki medya sunucularınıza ve yayın cihazlarınıza bağlanır."
   },
   "appIcon": {
     "title": "Uygulama simgesi",
@@ -726,7 +726,7 @@
     "confirmDeleteTarget": "${title} sunucunuzdan kalıcı olarak silinsin mi?",
     "deleteMultipleWarning": "Bu işlem tüm bölümleri ve dosyalarını içerir.",
     "deleteEpisodeCountWarning": {
-      "one": "Bu, içindeki ${n} bölümü ve dosyasını siler.",
+      "one": "Bu, içindeki tek bölümü ve dosyasını siler.",
       "other": "Bu, içindeki ${n} bölümü ve dosyalarını siler."
     },
     "deleteMultiPartWarning": {

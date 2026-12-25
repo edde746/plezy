@@ -8,7 +8,7 @@
       "database": "Öppnar databasen…",
       "migration": "Uppdaterar databasen…"
     },
-    "localNetworkUsage": "Plezy ansluter till dina medieservrar i ditt lokala nätverk."
+    "localNetworkUsage": "Plezy ansluter till dina medieservrar och cast-enheter i ditt lokala nätverk."
   },
   "appIcon": {
     "title": "Appikon",
@@ -726,7 +726,7 @@
     "confirmDeleteTarget": "Ta bort ${title} permanent från servern?",
     "deleteMultipleWarning": "Detta omfattar alla avsnitt och deras filer.",
     "deleteEpisodeCountWarning": {
-      "one": "Detta tar bort ${n} avsnitt i den, och dess fil.",
+      "one": "Detta tar bort det enda avsnittet i den, och dess fil.",
       "other": "Detta tar bort alla ${n} avsnitt i den, och deras filer."
     },
     "deleteMultiPartWarning": {

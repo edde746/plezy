@@ -8,7 +8,7 @@
       "database": "Database openen…",
       "migration": "Database bijwerken…"
     },
-    "localNetworkUsage": "Plezy maakt verbinding met je mediaservers op je lokale netwerk."
+    "localNetworkUsage": "Plezy maakt verbinding met je mediaservers en cast-apparaten op je lokale netwerk."
   },
   "appIcon": {
     "title": "App-icoon",

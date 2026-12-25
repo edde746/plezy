@@ -8,7 +8,7 @@
       "database": "Otevírání databáze…",
       "migration": "Aktualizace databáze…"
     },
-    "localNetworkUsage": "Plezy se připojuje k vašim mediálním serverům v místní síti."
+    "localNetworkUsage": "Plezy se připojuje k vašim mediálním serverům a zařízením pro odesílání v místní síti."
   },
   "appIcon": {
     "title": "Ikona aplikace",
@@ -724,7 +724,7 @@
     "confirmDeleteTarget": "Trvale smazat ${title} z vašeho serveru?",
     "deleteMultipleWarning": "Zahrnuje všechny epizody a jejich soubory.",
     "deleteEpisodeCountWarning": {
-      "one": "Tím se smaže ${n} epizoda a její soubor.",
+      "one": "Tím se smaže jediná epizoda a její soubor.",
       "few": "Tím se smažou všechny ${n} epizody a jejich soubory.",
       "many": "Tím se smaže všech ${n} epizod a jejich soubory.",
       "other": "Tím se smaže všech ${n} epizod a jejich soubory."

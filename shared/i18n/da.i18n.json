@@ -8,7 +8,7 @@
       "database": "Åbner databasen…",
       "migration": "Opdaterer databasen…"
     },
-    "localNetworkUsage": "Plezy opretter forbindelse til dine medieservere på dit lokale netværk."
+    "localNetworkUsage": "Plezy opretter forbindelse til dine medieservere og cast-enheder på dit lokale netværk."
   },
   "appIcon": {
     "title": "Appikon",
