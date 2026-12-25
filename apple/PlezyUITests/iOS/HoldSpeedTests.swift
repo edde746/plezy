@@ -64,6 +64,12 @@ final class HoldSpeedTests: PlezyUITestCase {
         shot("played on after the seek")
 
         element("player.video").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 3)
+        // At once: playing on would soon make up for a jump back.
+        let released = position()
+        XCTAssertGreaterThanOrEqual(
+            released, before,
+            "the hold plays on from \(before) s, not back near the seek's \(landed) s: \(reading(engine))"
+        )
         if !waitUntil(10, { field("holds", gestures) == "1" && field("heldSpeed", gestures) == "2.00" && field("after", gestures) == "1.00" }) {
             return fail("the press held no 2× speed: \(reading(gestures))")
         }
