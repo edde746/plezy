@@ -55,7 +55,7 @@
     "useBrowser": "Använd webbläsare",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Använd Quick Connect",
-    "quickConnectInstructions": "Öppna Quick Connect i Jellyfin och ange den här koden.",
+    "quickConnectInstructions": "Öppna Snabbanslutning (Quick Connect) i Jellyfin och ange den här koden.",
     "quickConnectWaiting": "Väntar på godkännande…",
     "quickConnectCancel": "Avbryt",
     "quickConnectExpired": "Quick Connect har gått ut. Försök igen.",
@@ -282,7 +282,7 @@
     "resumeMusicOnLaunchDescription": "Öppna den senaste låten pausad där den slutade när appen startar",
     "showChapterMarkersOnTimeline": "Visa kapitelmarkörer på tidslinjen",
     "showChapterMarkersOnTimelineDescription": "Dela upp tidslinjen vid kapitelgränser",
-    "specialsOrdering": "Specialavsnitt i episodordning",
+    "specialsOrdering": "Specialavsnitt i avsnittsordning",
     "specialsOrderingServer": "Serverordning",
     "specialsOrderingAirDate": "Efter sändning",
     "specialsOrderingLast": "Efter säsonger",
@@ -295,7 +295,7 @@
     "videoPlayerNavigationDescription": "Använd piltangenter för att navigera videospelarens kontroller",
     "watchTogetherRelay": "Reläserver för Titta tillsammans",
     "watchTogetherRelayPublic": "Offentlig reläserver",
-    "watchTogetherRelayHint": "https://mitt-rela.exempel.se",
+    "watchTogetherRelayHint": "https://mitt-rela.example.com",
     "watchTogetherRelayInvalid": "Ange en giltig HTTP- eller HTTPS-bas-URL för reläservern.",
     "crashReporting": "Kraschrapportering",
     "crashReportingDescription": "Skickar krascher och fel till Plezy med appversion, enhetsmodell och operativsystem. Filsökvägar, adresser och tokens tas bort.",
@@ -903,10 +903,10 @@
     "noEpisodesFoundGeneral": "Inga avsnitt hittades",
     "episodesLoadFailed": "Det gick inte att läsa in avsnitt",
     "noResultsFound": "Inga resultat hittades",
-    "sleepTimerSet": "Sovtimer inställd för ${label}",
+    "sleepTimerSet": "Insomningstimer inställd för ${label}",
     "noItemsAvailable": "Inga objekt tillgängliga",
     "failedToCreatePlayQueueNoItems": "Det gick inte att skapa en uppspelningskö – inga objekt",
-    "failedPlayback": "Det gick inte att ${action}: ${error}",
+    "failedPlayback": "Det gick inte att starta uppspelningen: ${error}",
     "serverLimitTitle": "Uppspelningen misslyckades",
     "serverLimitBody": "Serverfel (HTTP 500). En bandbredds-/transkodningsgräns avvisade troligen sessionen. Be ägaren justera den.",
     "serverLimitTranscode": "Prova transkodning",
@@ -1170,7 +1170,6 @@
     "cast": "Rollbesättning",
     "extras": "Trailrar och extramaterial",
     "studio": "Studio",
-    "rating": "Betyg",
     "director": "Regissör",
     "directors": "Regissörer",
     "movie": "Film",
@@ -1302,14 +1301,13 @@
       "dateAdded": "Tillagd",
       "releaseDate": "Releasedatum",
       "rating": "Betyg",
-      "communityRating": "Användarbetyg",
+      "communityRating": "Communitybetyg",
       "criticRating": "Kritikerbetyg",
       "userRating": "Användarbetyg",
       "datePlayed": "Speldatum",
       "playCount": "Antal spelningar",
       "productionYear": "Produktionsår",
       "runtime": "Speltid",
-      "officialRating": "Officiell klassificering",
       "premiereDate": "Premiärdatum",
       "airTime": "Sändningstid",
       "studio": "Studio",
@@ -1329,9 +1327,11 @@
       "no": "Nej",
       "not": "Inte ${value}",
       "valueCount": {
+        "one": "${n} vald",
         "other": "${n} valda"
       },
       "valueCountExcluded": {
+        "one": "${n} exkluderad",
         "other": "${n} exkluderade"
       },
       "searchValues": "Sök värden",
@@ -1620,6 +1620,7 @@
       "recommendedBy": "Rekommenderad av ${who}",
       "favoritedBy": "Favoritmarkerad av ${who}",
       "unairedEpisodes": {
+        "one": "${n} inte sänt ännu",
         "other": "${n} inte sända ännu"
       },
       "recommendedByPercent": "Rekommenderad av ${percent} av tittarna",
@@ -1703,6 +1704,7 @@
     "processRecordingRules": "Utvärdera regler igen",
     "recordingInProgress": "Spelar in nu",
     "recordingsCount": {
+      "one": "${n} schemalagd",
       "other": "${n} schemalagda"
     },
     "editRule": "Redigera regel",
@@ -2059,6 +2061,7 @@
     "keepSynced": "Håll synkroniserad",
     "downloadOnce": "Ladda ner en gång",
     "keepNUnwatched": {
+      "one": "Behåll ${n} osett",
       "other": "Behåll ${n} osedda"
     },
     "editSyncRule": "Redigera synkregel",
@@ -2478,9 +2481,11 @@
       "subtitleAllSyncing": "Synkroniserar alla bibliotek",
       "subtitleNoneSyncing": "Ingenting synkroniseras",
       "subtitleBlocked": {
+        "one": "${n} blockerat",
         "other": "${n} blockerade"
       },
       "subtitleAllowed": {
+        "one": "${n} tillåtet",
         "other": "${n} tillåtna"
       },
       "mode": "Filterläge",
@@ -2725,7 +2730,7 @@
       }
     },
     "options": {
-      "title": "Fler reglage",
+      "title": "Alternativ",
       "videoFit": "Bildformat",
       "fit": {
         "contain": "Anpassa",
