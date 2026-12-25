@@ -8,7 +8,7 @@
       "database": "A abrir a base de dados…",
       "migration": "A atualizar a base de dados…"
     },
-    "localNetworkUsage": "O Plezy liga-se aos seus servidores multimédia na rede local."
+    "localNetworkUsage": "O Plezy liga-se aos seus servidores multimédia e aos dispositivos de transmissão na rede local."
   },
   "appIcon": {
     "title": "Ícone da aplicação",
@@ -728,7 +728,7 @@
     "confirmDeleteTarget": "Eliminar permanentemente ${title} do seu servidor?",
     "deleteMultipleWarning": "Isto inclui todos os episódios e os respetivos ficheiros.",
     "deleteEpisodeCountWarning": {
-      "one": "Isto elimina ${n} episódio e o respetivo ficheiro.",
+      "one": "Isto elimina o único episódio e o respetivo ficheiro.",
       "other": "Isto elimina todos os ${n} episódios e os respetivos ficheiros."
     },
     "deleteMultiPartWarning": {

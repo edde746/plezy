@@ -8,7 +8,7 @@
       "database": "Datenbank wird geöffnet …",
       "migration": "Datenbank wird aktualisiert …"
     },
-    "localNetworkUsage": "Plezy verbindet sich mit deinen Medienservern in deinem lokalen Netzwerk."
+    "localNetworkUsage": "Plezy verbindet sich mit deinen Medienservern und Übertragungsgeräten in deinem lokalen Netzwerk."
   },
   "appIcon": {
     "title": "App-Symbol",

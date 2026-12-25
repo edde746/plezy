@@ -8,7 +8,7 @@
       "database": "Otwieranie bazy danych…",
       "migration": "Aktualizowanie bazy danych…"
     },
-    "localNetworkUsage": "Plezy łączy się z serwerami multimediów w twojej sieci lokalnej."
+    "localNetworkUsage": "Plezy łączy się z serwerami multimediów i urządzeniami do przesyłania w twojej sieci lokalnej."
   },
   "appIcon": {
     "title": "Ikona aplikacji",
@@ -730,7 +730,7 @@
     "confirmDeleteTarget": "Trwale usunąć ${title} z Twojego serwera?",
     "deleteMultipleWarning": "Obejmuje to wszystkie odcinki i ich pliki.",
     "deleteEpisodeCountWarning": {
-      "one": "Usunięty zostanie ${n} odcinek w nim oraz jego plik.",
+      "one": "Usunięty zostanie jedyny odcinek w nim oraz jego plik.",
       "few": "Usunięte zostaną ${n} odcinki w nim oraz ich pliki.",
       "many": "Usuniętych zostanie ${n} odcinków w nim oraz ich pliki.",
       "other": "Usuniętych zostanie ${n} odcinka w nim oraz ich pliki."

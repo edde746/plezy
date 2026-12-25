@@ -8,7 +8,7 @@
       "database": "Åpner databasen…",
       "migration": "Oppdaterer databasen…"
     },
-    "localNetworkUsage": "Plezy kobler til medieserverne dine på det lokale nettverket."
+    "localNetworkUsage": "Plezy kobler til medieserverne og cast-enhetene dine på det lokale nettverket."
   },
   "appIcon": {
     "title": "Appikon",
@@ -726,7 +726,7 @@
     "confirmDeleteTarget": "Slette ${title} permanent fra serveren din?",
     "deleteMultipleWarning": "Dette inkluderer alle episoder og deres filer.",
     "deleteEpisodeCountWarning": {
-      "one": "Dette sletter ${n} episode i den, og filen.",
+      "one": "Dette sletter den eneste episoden i den, og filen dens.",
       "other": "Dette sletter alle ${n} episodene i den, og filene deres."
     },
     "deleteMultiPartWarning": {

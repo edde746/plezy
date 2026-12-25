@@ -8,7 +8,7 @@
       "database": "Ouverture de la base de données…",
       "migration": "Mise à jour de la base de données…"
     },
-    "localNetworkUsage": "Plezy se connecte à vos serveurs multimédias sur votre réseau local."
+    "localNetworkUsage": "Plezy se connecte à vos serveurs multimédias et aux appareils de diffusion sur votre réseau local."
   },
   "appIcon": {
     "title": "Icône de l’application",
@@ -728,7 +728,7 @@
     "confirmDeleteTarget": "Supprimer définitivement ${title} de votre serveur ?",
     "deleteMultipleWarning": "Cela inclut tous les épisodes et leurs fichiers.",
     "deleteEpisodeCountWarning": {
-      "one": "Cela supprime ${n} épisode qu'elle contient, ainsi que son fichier.",
+      "one": "Cela supprime l'unique épisode qu'elle contient, ainsi que son fichier.",
       "other": "Cela supprime les ${n} épisodes qu'elle contient, ainsi que leurs fichiers."
     },
     "deleteMultiPartWarning": {
