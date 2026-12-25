@@ -363,6 +363,23 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aReAddsLateAnswerIsNotTheNewClients() = runTest {
+        val h = ManagerHarness(this)
+        val old = h.addJellyfin("user-a")
+        val held = CompletableDeferred<HealthStatus>()
+        old.health = { held.await() }
+        val readd = launch { h.addJellyfin("user-a") }
+        runCurrent()
+
+        h.addJellyfin("user-a", accessToken = "new-token")
+        held.complete(HealthStatus.AUTH_ERROR)
+        readd.join()
+
+        assertTrue(h.manager.isServerOnline(jf))
+        assertTrue(h.manager.isClientOnline(jf, mediaBrowserScopeId(jf, "user-a")))
+    }
+
+    @Test
     fun aServerThatStaysDownIsReCheckedLessOftenUntilTheNetworkChangesOrTheUserRetries() = runTest {
         val h = ManagerHarness(this)
         var up = false

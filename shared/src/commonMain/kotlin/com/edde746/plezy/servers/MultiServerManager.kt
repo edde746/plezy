@@ -731,11 +731,11 @@ class MultiServerManager(
             val connectionId = connection.id
             var created: MediaBrowserServerClient? = null
             val events = object : MediaBrowserClientEvents {
-                // Only the machine's active user speaks for it.
+                // Only the machine's active user speaks for it, through the client it has now.
                 private fun fromActiveUser(report: String, handle: suspend (ServerId) -> Unit) {
                     work.launch {
-                        if (!isActiveMediaBrowser(machineId, connectionId)) {
-                            Log.d(TAG) { "Ignoring $report from an inactive MediaBrowser client $connectionId" }
+                        if (!isActiveMediaBrowser(machineId, connectionId) || mediaBrowserByScope[connectionId] !== created) {
+                            Log.d(TAG) { "Ignoring $report from an inactive or replaced MediaBrowser client $connectionId" }
                             return@launch
                         }
                         handle(machineId)
@@ -804,12 +804,14 @@ class MultiServerManager(
         activeMediaBrowser[machineId] = connectionId
 
         val health = client.checkHealth()
-        if (mediaBrowserByScope[connectionId] === client) mediaBrowserHealth[connectionId] = health
+        // Replaced while the probe ran: its answer says nothing about the new client.
+        val current = mediaBrowserByScope[connectionId] === client
+        if (current) mediaBrowserHealth[connectionId] = health
         if (!isActiveMediaBrowser(machineId, connectionId)) {
             Log.d(TAG) { "Ignoring a stale reuse result for ${client.connection.serverName}" }
             return health == HealthStatus.ONLINE
         }
-        applyHealth(machineId, health)
+        if (current) applyHealth(machineId, health)
         // The machine's active user changed even when its status did not: client-map readers must see the swap.
         if (rebound) emitStatus()
         return health == HealthStatus.ONLINE
