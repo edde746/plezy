@@ -19,6 +19,7 @@ import com.edde746.plezy.profiles.ProfileConnectionRegistry
 import com.edde746.plezy.profiles.ProfileIdentity
 import com.edde746.plezy.profiles.computePinHash
 import com.edde746.plezy.profiles.get
+import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.settings.ProfileSettings
@@ -30,6 +31,7 @@ import com.edde746.plezy.trackers.FailingSecretStore
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import com.edde746.plezy.trackers.TrackerTokenStore
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -385,6 +387,42 @@ class EarlierReleaseImportTest {
         // A tracker account whose session wasn't stored isn't listed as connected.
         assertEquals(emptyList(), data.trackerAccounts.accounts("local-aaa"))
         assertEquals(emptyList(), data.trackerAccounts.accounts("plex-home-plex-acct-1-0123456789abcdef"))
+    }
+
+    @Test
+    fun credentialsTheSecretStoreRefusedAreStoredAtALaterStart() = runTest {
+        val install = desktopInstall("v25", "desktop-upgrade")
+        // The same import with a store that takes everything.
+        val whole = data()
+        EarlierReleaseImport(whole, secrets).run(install)
+        val refusing = FailingSecretStore().apply { failWrites = true }
+        val data = data()
+        EarlierReleaseImport(data, refusing).run(install)
+        // The Jellyfin account is signed in again before the next start; the Emby one is removed.
+        refusing.failWrites = false
+        val connections = ConnectionStore(data, refusing)
+        val jellyfin = assertNotNull(connections.get("jf-machine/user-1"))
+        connections.upsert(jellyfin.copy(config = JsonObject(jellyfin.config + ("accessToken" to JsonPrimitive("new-token")))))
+        connections.remove("emby-machine/user-9")
+        refusing.failWrites = true
+        val signedIn = refusing.memory.entries.keys.toSet()
+
+        // Still refused: nothing changes, and the next start asks again.
+        assertNull(EarlierReleaseImport(data, refusing).run(install))
+        assertEquals(signedIn, refusing.memory.entries.keys.toSet())
+        refusing.failWrites = false
+        assertNull(EarlierReleaseImport(data, refusing).run(install))
+
+        assertEquals("plex-account-token", connections.get("plex-acct-1")?.text("accountToken"))
+        assertEquals("new-token", connections.get("jf-machine/user-1")?.text("accessToken"))
+        assertTrue(refusing.memory.entries.keys.none { "emby-machine" in it }, "a removed account gets no token")
+        for (scope in listOf("local-aaa", "plex-home-plex-acct-1-0123456789abcdef").map(::profileUserScope)) {
+            assertEquals(
+                whole.trackerAccounts.accounts(scope).map { it.service to it.username },
+                data.trackerAccounts.accounts(scope).map { it.service to it.username },
+            )
+        }
+        assertEquals(emptyList(), data.deviceSettings.value(EarlierReleaseImport.MARKER)?.refused)
     }
 
     @Test

@@ -48,6 +48,7 @@ import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ServerSetting
 import com.edde746.plezy.settings.ServerSettings
 import com.edde746.plezy.trackers.StoredSession
+import com.edde746.plezy.trackers.TrackerTokenStore
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import kotlinx.coroutines.CancellationException
@@ -70,7 +71,9 @@ import kotlin.uuid.Uuid
 // credentials, so the import can store the secrets and then write every row in one transaction ([ImportPlan]).
 
 /** A profile scope's tracker session to keep in the secret store ([profileUserScope]: a Plex Home user's profiles share it). */
-internal class ImportedTrackerSession(val scope: String, val service: TrackerService, val stored: StoredSession)
+internal class ImportedTrackerSession(val scope: String, val service: TrackerService, val stored: StoredSession) {
+    val key: String get() = TrackerTokenStore.key(scope, service)
+}
 
 /** plex.tv's `/user` (an account's uuid, username and email) for a Plex [token], asked as this device ([clientIdentifier]). */
 typealias PlexUserLookup = suspend (token: String, clientIdentifier: String) -> JsonObject
@@ -92,11 +95,8 @@ internal class ImportPlan(
     private val liveTvFavorites: List<Live_tv_favorite>,
     val unidentifiedPlexAccount: String?,
 ) {
-    /**
-     * Inserts every row and setting in [tx], with the tracker accounts of [storedSessions], the [trackerSessions]
-     * stored; a row already there fails the transaction.
-     */
-    fun writeRows(tx: Tx, storedSessions: List<ImportedTrackerSession>) {
+    /** Inserts every row and setting in [tx], but the tracker accounts; a row already there fails the transaction. */
+    fun writeRows(tx: Tx) {
         val q = tx.q
         connections.forEach { q.connectionQueries.insertRow(it) }
         profiles.forEach { q.profileQueries.insertRow(it) }
@@ -164,11 +164,6 @@ internal class ImportPlan(
         profileSettings.forEach { q.deviceSettingQueries.upsertProfileSetting(it) }
         serverSettings.forEach { q.deviceSettingQueries.upsertServerSetting(it) }
         liveTvFavorites.forEach { q.liveTvFavoriteQueries.insertRow(it) }
-        for (session in storedSessions) {
-            q.trackerQueries.upsertAccount(
-                Tracker_account(session.scope, session.service.id, session.stored.session.username, session.stored.connectedAt),
-            )
-        }
     }
 
     /** Counts of what the import keeps, for the log. */
@@ -176,6 +171,15 @@ internal class ImportPlan(
         "${connections.size} connections, ${profiles.size} profiles, ${bindings.size} bindings, " +
             "${database.downloadedMedia.size} downloads, ${deviceSettings.size} settings, ${profileSettings.size} profile settings, " +
             "${serverSettings.size} server settings"
+}
+
+/** The tracker accounts of [sessions], which the secret store holds. */
+internal fun Tx.writeTrackerAccounts(sessions: List<ImportedTrackerSession>) {
+    for (session in sessions) {
+        q.trackerQueries.upsertAccount(
+            Tracker_account(session.scope, session.service.id, session.stored.session.username, session.stored.connectedAt),
+        )
+    }
 }
 
 /**
