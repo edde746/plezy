@@ -249,10 +249,21 @@ final class GamepadInput {
         guard let window = NSApp.keyWindow else { return true }
         return window.sheetParent != nil || window.attachedSheet != nil
         #else
-        let windows = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }
-        return windows.contains { $0.rootViewController?.presentedViewController != nil }
+        return presented != nil
         #endif
     }
+
+    #if !os(macOS)
+    /// What is presented over the app's window, on iPhone and iPad the one in use.
+    fileprivate static var presented: UIViewController? {
+        #if os(iOS)
+        let window = PlayerOrientation.activeScene?.keyWindow
+        #else
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        #endif
+        return window?.rootViewController?.presentedViewController
+    }
+    #endif
 
     #if os(macOS)
     /// The key Select typed at its press, which its release lifts: Return into a text field, else Space, which presses
@@ -439,8 +450,7 @@ private struct GamepadInputHost: ViewModifier {
     /// A controller's B: closes the sheet or cover over the app, else the shell's Back short of its root, where iPhone and
     /// iPad have no exit to arm.
     private static func back(_ app: AppModel) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        if let root = scenes.compactMap(\.keyWindow?.rootViewController).first, let presented = root.presentedViewController {
+        if let presented {
             presented.dismiss(animated: true)
             return
         }
@@ -487,8 +497,7 @@ private struct GamepadTabs<Tab: Equatable>: ViewModifier {
             guard let window = NSApp.keyWindow else { return true }
             return window.attachedSheet != nil || window.sheetParent != nil
             #else
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            return scenes.compactMap(\.keyWindow?.rootViewController).first?.presentedViewController != nil
+            return GamepadInput.presented != nil
             #endif
         }
     }
