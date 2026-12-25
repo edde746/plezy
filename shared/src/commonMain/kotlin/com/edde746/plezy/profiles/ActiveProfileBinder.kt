@@ -329,7 +329,9 @@ class ActiveProfileBinder(
                 lastBoundProfileId = attemptedProfileId
                 lastFailedProfileId = null
             } else {
-                if (lastBoundProfileId == attemptedProfileId) lastBoundProfileId = null
+                // A pass that stopped before its sweep may have connected servers of its own: none are the last bound
+                // profile's alone any more.
+                if (lastBoundProfileId == attemptedProfileId || !swept) lastBoundProfileId = null
                 lastFailedProfileId = attemptedProfileId
             }
             Log.i(TAG) { "Bind of $attemptedProfileId settled: success=$success" }
