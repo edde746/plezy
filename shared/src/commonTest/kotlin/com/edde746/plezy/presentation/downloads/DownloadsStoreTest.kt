@@ -247,6 +247,24 @@ class DownloadsStoreTest {
     }
 
     @Test
+    fun aShowGoneWhileItsDeletionIsAskedKeepsItsRule() = runTest {
+        val h = ControllerHarness.create().also { harness = it }
+        val episode = testMediaItem("e1", MediaKind.EPISODE, "srv", grandparentId = "show", grandparentTitle = "The Show", parentId = "season")
+        h.seed(downloads = mapOf(episode.globalKey to DownloadProgress(episode.globalKey, COMPLETED)), metadata = mapOf(episode.globalKey to episode))
+        val rule = h.controller.createSyncRule(ServerId("srv"), "show", SyncRuleTarget.SHOW, 5)
+        val store = store(h)
+        store.perform(store.state.value.tree.first().node, DownloadRowAction.DELETE_ALL)
+        store.dialogs.dialog.filterIsInstance<DownloadDialog.Confirm>().first()
+
+        h.controller.deleteDownload(episode.globalKey)
+        store.dialogs.confirm()
+        runCurrent()
+        h.idle()
+
+        assertNotNull(h.controller.getSyncRule(rule.globalKey))
+    }
+
+    @Test
     fun retryAndResumeOnADownloadWhoseServerIsUnreachableSaySo() = runTest {
         val h = ControllerHarness.create().also { harness = it }
         val failed = testMediaItem("f1", MediaKind.MOVIE, "srv", title = "Failed Movie")

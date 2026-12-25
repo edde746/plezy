@@ -268,11 +268,12 @@ class DetailDownload(
     }
 
     private suspend fun confirmAndDelete(item: MediaItem): DownloadFeedback? {
-        if (!confirmDeletion(controller, dialogs, item.displayTitle, controller.syncRuleKeyOf(item))) return null
+        val confirmed = confirmDeletion(controller, dialogs, item.displayTitle, controller.syncRuleKeyOf(item)) ?: return null
+        confirmed.ruleKey?.let { controller.deleteSyncRule(it) }
         return deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
     }
 
-    /** A synced item's actions: edit the rule, remove it, or delete the download (and the rule). */
+    /** A synced item's actions: edit the rule, remove it, or delete the download (and the rule, unless kept). */
     private suspend fun syncRuleActions(item: MediaItem, ruleKey: String): DownloadFeedback? {
         controller.getSyncRule(ruleKey) ?: return null
         val (index, _) = dialogs.pickOption(
@@ -288,13 +289,7 @@ class DetailDownload(
         return when (index) {
             0 -> actions.manageSyncRule(ruleKey, item.displayTitle)
             1 -> actions.confirmAndRemoveSyncRule(ruleKey, item.displayTitle)
-            else -> {
-                dialogs.confirm(
-                    DownloadDialog.Confirm(T.downloads.deleteDownload, T.downloads.deleteConfirm(title = item.displayTitle), T.common.delete, destructive = true),
-                ) ?: return null
-                controller.deleteSyncRule(ruleKey)
-                deletion.deleteWithProgress(item.globalKey) ?: DownloadFeedback(T.downloads.downloadDeleted, isError = false)
-            }
+            else -> confirmAndDelete(item)
         }
     }
 }

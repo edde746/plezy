@@ -4,6 +4,7 @@ import com.edde746.plezy.backend.DownloadArtworkSpec
 import com.edde746.plezy.backend.DownloadResolution
 import com.edde746.plezy.backend.FakeMediaBackend
 import com.edde746.plezy.data.downloads.DownloadedMediaStatus
+import com.edde746.plezy.data.downloads.SyncRuleTarget
 import com.edde746.plezy.data.settings.DeviceSettingsRepository
 import com.edde746.plezy.data.testData
 import com.edde746.plezy.downloads.ControllerHarness
@@ -21,6 +22,7 @@ import com.edde746.plezy.model.CollectionMembership
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.servers.Connectivity
 import com.edde746.plezy.servers.ConnectivityLink
 import com.edde746.plezy.settings.AppSettings
@@ -195,6 +197,25 @@ class DetailDownloadTest {
 
         assertEquals(DownloadFeedback(T.downloads.downloadDeleted, isError = false), feedback.await())
         assertEquals(emptyMap(), c.downloads)
+    }
+
+    @Test
+    fun deletingASyncedShowFromItsPageMayKeepItsRule() = runTest {
+        val h = queueingHarness()
+        val c = h.controller
+        h.seedShow(DownloadedMediaStatus.COMPLETED)
+        val rule = c.createSyncRule(ServerId("srv"), "show", SyncRuleTarget.SHOW, 5)
+        val dialogs = DownloadDialogs()
+
+        val feedback = async { detailOf(c, dialogs).press(show, FakeMediaBackend("srv")) }
+        dialogs.pick(T.downloads.deleteDownload)
+        dialogs.dialog.first { it is DownloadDialog.Confirm }
+        dialogs.setToggle(false)
+        dialogs.confirm()
+
+        assertEquals(DownloadFeedback(T.downloads.downloadDeleted, isError = false), feedback.await())
+        assertEquals(emptyMap(), c.downloads)
+        assertEquals(rule.globalKey, c.getSyncRule(rule.globalKey)?.globalKey)
     }
 
     /** Picks the row labelled [label] of the next options asked for. */

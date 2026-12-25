@@ -43,11 +43,14 @@ val SyncRule.isListRule: Boolean get() = target == SyncRuleTarget.COLLECTION || 
 /** What a show's or season's rule keeps: that many unwatched episodes, or for 0 all of them. */
 internal val SyncRule.keepLabel: String get() = if (episodeCount > 0) T.downloads.keepNUnwatched(episodeCount) else T.downloads.syncUnwatchedItems
 
+/** A deletion the user confirmed, with the rule to remove first ([ruleKey]), if any. */
+internal class ConfirmedDeletion(val ruleKey: String?)
+
 /**
- * Asks whether to delete [title]'s downloads; false when cancelled. With a rule of its own ([ruleKey]), which would
+ * Asks whether to delete [title]'s downloads; null when cancelled. With a rule of its own ([ruleKey]), which would
  * download them again, the question offers to remove it too, on unless turned off.
  */
-internal suspend fun confirmDeletion(controller: DownloadsController, dialogs: DownloadDialogs, title: String, ruleKey: String?): Boolean {
+internal suspend fun confirmDeletion(controller: DownloadsController, dialogs: DownloadDialogs, title: String, ruleKey: String?): ConfirmedDeletion? {
     val rule = ruleKey?.let(controller::getSyncRule)
     val answer = dialogs.confirm(
         DownloadDialog.Confirm(
@@ -57,9 +60,8 @@ internal suspend fun confirmDeletion(controller: DownloadsController, dialogs: D
             destructive = true,
             switch = rule?.let { DownloadDialogSwitch(T.downloads.removeSyncRule, true) },
         ),
-    ) ?: return false
-    if (rule != null && answer.switch) controller.deleteSyncRule(rule.globalKey)
-    return true
+    ) ?: return null
+    return ConfirmedDeletion(rule?.globalKey?.takeIf { answer.switch })
 }
 
 /** The answer to a download of an item or list while it is still being queued. */
