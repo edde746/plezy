@@ -182,6 +182,23 @@ class TaskDownloaderTest {
     }
 
     @Test
+    fun aTransferThatKeepsMovingNeverRunsOutOfRetries() = downloadsTest { h ->
+        val downloader = h.start()
+        downloader.enqueue(task(retries = 2))
+        h.settle()
+        val total = 10L shl 20
+
+        for (attempt in 1..4) {
+            writePart(h.fakeTransport.started.last(), attempt * (1L shl 20))
+            h.fakeTransport.progress("film", attempt * (1L shl 20), total)
+            h.settle()
+            h.fakeTransport.finish("film", TransferResult.Http(500))
+            h.advance(2.seconds)
+            assertEquals(attempt + 1, h.fakeTransport.started.size, "a run that moved a megabyte is followed by the first retry")
+        }
+    }
+
+    @Test
     fun aServerWhoseNameStopsResolvingMakesTheTaskWaitWithItsBytesThenResumeWithRange() = downloadsTest(fake = false) { h ->
         var resolves = true
         var answered = 0
