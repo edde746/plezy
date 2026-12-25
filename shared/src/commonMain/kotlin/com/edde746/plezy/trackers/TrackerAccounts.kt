@@ -123,6 +123,9 @@ class TrackerAccounts internal constructor(
     /** Bumped when a session left out as unreadable can be read again: the connection lists look again. */
     private val reread = MutableStateFlow(0)
 
+    /** The sign-ins left out of the lists because their session couldn't be read, by scope, service and sign-in. */
+    private val unreadable = mutableSetOf<Triple<String, TrackerService, Long>>()
+
     /** The services this build can connect (those with a client registration), in [TrackerService] order. */
     val services: List<TrackerService> = TrackerService.entries.filter { it in this.providers }
 
@@ -362,7 +365,6 @@ class TrackerAccounts internal constructor(
                 val previousSession = replaced?.let { it.session ?: readable(profileId, service, it.connectedAt) }
                 if (previousSession == null) {
                     // A new connection, or one whose account can't be told: its queued writes go.
-                    if (replaced != null) Log.i(TAG) { "${service.id}: the replaced session's account can't be told, dropping its queued writes" }
                     val account = signIn.account(session)
                     return commit(profileId, service, session.copy(username = account?.username), expected = replaced?.connectedAt, keepQueuedWrites = false)
                 }
@@ -372,7 +374,6 @@ class TrackerAccounts internal constructor(
                     freshLookup.await() to previousLookup.await()
                 }
                 val sameAccount = fresh?.id != null && fresh.id == previous?.id
-                if (!sameAccount) Log.i(TAG) { "${service.id}: the reconnected account differs or is unknown, dropping its queued writes" }
                 return commit(profileId, service, session.copy(username = fresh?.username), replaced!!.connectedAt, sameAccount)
             }
             is TrackerSignIn.Relay -> {
@@ -406,6 +407,7 @@ class TrackerAccounts internal constructor(
                 Log.i(TAG) { "${service.id} sign-in overtaken by another connection, not kept" }
                 return null
             }
+            if (expected != null && !keepQueuedWrites) Log.i(TAG) { "${service.id}: the replaced session's account isn't verifiably the new one, dropping its queued writes" }
             // Past this point the sign-in completes whole: its session and its connection row go together.
             withContext(NonCancellable) { keep(profileId, service, session, keepQueuedWrites) }
         }
@@ -462,8 +464,11 @@ class TrackerAccounts internal constructor(
                 tokens.load(scope, account.service)
             } catch (e: TrackerException.Credentials) {
                 Log.w(TAG) { "${account.service.id} session unreadable, not connected for now" }
+                unreadable += Triple(scope, account.service, account.connectedAt)
                 return@withLock null
             }
+            // Readable again: every list that left it out looks again.
+            if (unreadable.remove(Triple(scope, account.service, account.connectedAt))) reread.update { it + 1 }
             if (stored == null || stored.connectedAt != account.connectedAt) {
                 // Its session, if another sign-in's, goes with it ([clearUnusedTokens]).
                 if (repository.disconnect(profileId, account.service, account.connectedAt)) {
@@ -477,6 +482,10 @@ class TrackerAccounts internal constructor(
         (binding.credentials as AccountCredentials).keepUnsaved()
         return binding
     }
+
+    /** Whether [account]'s sign-in is still the profile's connection to its service (not reconnected or signed out). */
+    internal suspend fun isCurrent(profileId: String, account: TrackerAccount): Boolean =
+        repository.account(profileId, account.service)?.connectedAt == account.connectedAt
 
     private fun nowSeconds(): Long = clock.now().epochSeconds
 

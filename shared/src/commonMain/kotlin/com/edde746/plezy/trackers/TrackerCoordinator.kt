@@ -178,9 +178,15 @@ class TrackerCoordinator internal constructor(
 
     init {
         scope.launch {
-            accounts.bound(profileId).collect {
-                bound = it
+            var previous: List<BoundTracker>? = null
+            accounts.bound(profileId).collect { list ->
+                bound = list
                 loaded.complete(Unit)
+                // A sign-in new since the first look (a connection, a reconnect, a session readable again) replays its
+                // service's queued writes; the first look's are replayed as the coordinator starts.
+                val added = previous?.let { before -> list.filter { b -> before.none { it.tracker === b.tracker } }.map { it.service } }
+                previous = list
+                if (!added.isNullOrEmpty()) replayQueued(added)
             }
         }
         scope.launch {
@@ -776,7 +782,8 @@ class TrackerCoordinator internal constructor(
      */
     private suspend fun replayUnit(tracker: Tracker, rows: List<QueuedTrackerWrite>, started: Int): SendResult {
         val service = tracker.service
-        if (generation != started || service in deferred || held(service) || current(tracker) == null) return SendResult.NOT_SENT
+        val b = current(tracker)
+        if (generation != started || service in deferred || held(service) || b == null) return SendResult.NOT_SENT
         if (!gates.writesWatched(service)) return SendResult.NOT_SENT
         val watched = rows.first().watched
         check(rows.all { it.service == service && it.watched == watched }) { "a replay unit mixes services or directions" }
@@ -794,6 +801,11 @@ class TrackerCoordinator internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!accounts.isCurrent(profileId, b.account)) {
+                // The sign-in ended meanwhile (reconnected or signed out): the rows wait for the next one, or went with it.
+                Log.d(TAG) { "${service.id}: queued write not sent, account rebound" }
+                return SendResult.NOT_SENT
+            }
             if (isTransientTrackerFailure(e)) {
                 // Not an answer about the write: keep its attempts, and stop asking this service for this burst.
                 deferred += service

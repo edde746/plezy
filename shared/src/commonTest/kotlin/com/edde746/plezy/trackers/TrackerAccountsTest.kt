@@ -34,6 +34,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import com.edde746.plezy.profiles.profileUserScope
 import com.edde746.plezy.settings.ProfileSettings
+import com.edde746.plezy.data.tracker.TrackerWriteQueue
 import dev.edde746.trackers.SignedInAccount
 
 /**
@@ -446,6 +447,9 @@ class TrackerAccountsTest {
             val f = fixture()
             f.connect(SIMKL)
             f.queueWrite(SIMKL)
+            // One failure short of being given up on.
+            val ids = f.data.trackerWriteQueue.pending(f.profileId).map { it.id }
+            repeat(TrackerWriteQueue.MAX_ATTEMPTS - 1) { f.data.trackerWriteQueue.recordFailure(ids) }
             val signIn = FakeDeviceCode(this, listOf(approved), grant).also { it.accounts["a0"] = previous }
             f.providers.getValue(SIMKL).deviceCode = signIn
             f.store.uncertain = true
@@ -456,8 +460,8 @@ class TrackerAccountsTest {
             assertNotNull(account.await())
             assertEquals("granted", f.stored(SIMKL)?.accessToken)
             f.drain()
-            val keptOrSent = f.calls(SIMKL).any { it.startsWith("watched") } || f.queued().isNotEmpty()
-            assertEquals(kept, keptOrSent, "kept only for the same account id (never the name)")
+            assertEquals(if (kept) listOf("watched tt1") else emptyList(), f.undated(SIMKL), "replayed only for the same account id (never the name)")
+            assertEquals(emptyList(), f.queued())
         }
     }
 
