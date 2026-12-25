@@ -53,6 +53,12 @@ data class QueuedTrackerWrite(
 data class TrackerWriteRequest(val coalesceKey: String, val item: TrackedItem, val watched: Boolean, val progressClaim: Long?)
 
 /**
+ * A write that went through directly: the [progress] a claim brought an entry to, or the entry's episode a removal
+ * started at ([removedFrom]).
+ */
+data class AppliedTrackerWrite(val progress: Long? = null, val removedFrom: Int? = null)
+
+/**
  * The persisted retry queue for failed tracker watched and unwatched writes, per profile scope ([profileUserScope]: a
  * Plex Home user's profiles on every account share theirs); every call takes a profile id. Live scrobbles are never
  * queued. The tracker coordinator drains it ([pending]) on connect, profile bind, app resume and network restore.
@@ -128,13 +134,16 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
     /**
      * Drops the queued writes of [service] that completed direct writes cover, by key: all of a key's when its applied
      * progress is `null` (a history write or a removal), otherwise only a claim up to it or a write that claims nothing.
+     * A removal leaves a queued one that starts at an earlier episode of the entry.
      */
-    suspend fun invalidate(profileId: String, service: TrackerService, applied: Map<String, Long?>) {
+    suspend fun invalidate(profileId: String, service: TrackerService, applied: Map<String, AppliedTrackerWrite>) {
         if (applied.isEmpty()) return
         db.write {
-            for ((key, appliedProgress) in applied) {
+            for ((key, write) in applied) {
                 val queued = q.trackerQueries.selectQueuedByKey(profileUserScope(profileId), service.id, key).executeAsOneOrNull() ?: continue
-                if (covers(appliedProgress, queued.progress_claim)) q.trackerQueries.deleteQueued(queued.id)
+                val from = if (write.removedFrom == null || queued.watched) null else removedFrom(queued)
+                if (from != null && from < write.removedFrom!!) continue
+                if (covers(write.progress, queued.progress_claim)) q.trackerQueries.deleteQueued(queued.id)
             }
         }
     }

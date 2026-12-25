@@ -2,6 +2,7 @@ package com.edde746.plezy.trackers
 
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.data.tracker.AppliedTrackerWrite
 import com.edde746.plezy.data.tracker.QueuedTrackerWrite
 import com.edde746.plezy.data.tracker.TrackerWriteQueue
 import com.edde746.plezy.data.tracker.TrackerWriteRequest
@@ -561,7 +562,9 @@ class TrackerCoordinator internal constructor(
             return SendResult.SENT
         }
         val applied = items.map { it.context }.filter { it !in rejected }.mapNotNull { context ->
-            coalesceKey(tracker, context)?.let { it to if (watched) progressClaim(tracker, context) else null }
+            coalesceKey(tracker, context)?.let {
+                it to if (watched) AppliedTrackerWrite(progress = progressClaim(tracker, context)) else AppliedTrackerWrite(removedFrom = context.animeEpisode)
+            }
         }.toMap()
         try {
             queue.invalidate(profileId, b.service, applied)
