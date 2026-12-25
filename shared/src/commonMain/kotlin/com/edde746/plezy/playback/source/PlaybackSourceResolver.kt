@@ -71,9 +71,9 @@ class PlaybackSourceResolver(
 ) {
     /**
      * Resolves [options] on the client [playbackClient] finds for its item's server. A downloaded copy plays first in
-     * the offline library ([offlineLibraryMode]), at Original quality, or when [downloadOutranksQuality] (the preset is
-     * the saved default, not a pick); otherwise the server negotiates the stream. The offline library never falls back
-     * to a server.
+     * the offline library ([offlineLibraryMode]), when [downloadOutranksQuality] (the preset is the saved default, not a
+     * pick), or at Original quality unless the server transcoded the copy; otherwise the server negotiates the stream.
+     * The offline library never falls back to a server.
      *
      * Throws [PlaybackException]: `NO_PLAYABLE_SOURCE` when the offline library has no usable download or nothing can
      * play without a client; the client's classified failure otherwise.
@@ -101,6 +101,7 @@ class PlaybackSourceResolver(
             client,
             preferOffline = offlineLibraryMode || options.qualityPreset.isOriginal || downloadOutranksQuality,
             requireOffline = offlineLibraryMode,
+            originalOnly = !downloadOutranksQuality,
         )
         val sourceKind = when {
             result.isOffline -> PlaybackSourceKind.LOCAL_FILE
@@ -138,6 +139,7 @@ class PlaybackSourceResolver(
         client: MediaBackend?,
         preferOffline: Boolean,
         requireOffline: Boolean,
+        originalOnly: Boolean,
     ): PlaybackInitializationResult {
         val item = options.metadata
         val serverId = item.serverId?.let(::ServerId) ?: client?.serverId
@@ -146,7 +148,7 @@ class PlaybackSourceResolver(
         val offlineOnly = client == null || requireOffline
         if (serverId != null && (preferOffline || client == null)) {
             val video = downloaded(serverId, item.id, options.selectedMediaIndex, options.selectedMediaSourceId, allowAnyVersion = offlineOnly)
-            if (video != null) {
+            if (video != null && (offlineOnly || !originalOnly || video.transcodeQuality.isOriginal)) {
                 val offline = offlineResult(item, video, client, options, offlineOnly)
                 if (offline != null) return offline
             }
