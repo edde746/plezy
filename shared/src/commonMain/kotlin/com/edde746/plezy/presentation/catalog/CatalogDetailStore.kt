@@ -644,6 +644,8 @@ class CatalogDetailStore internal constructor(
         val unchecked = uncheckedServerIds.size
         return when {
             matches == null || (matches.isEmpty() && resolving) -> CatalogLibrarySection.Checking
+            // No id a server could be asked by: nothing is known, and the servers aren't to blame.
+            matches.isEmpty() && !CatalogLibraryMatcher.canLookUp(item) -> CatalogLibrarySection.SaidByStatus
             matches.isEmpty() && unchecked == 0 -> if (available) CatalogLibrarySection.SaidByStatus else CatalogLibrarySection.NotInLibrary
             matches.isEmpty() -> CatalogLibrarySection.Unchecked(T.explore.libraryCheckFailed(unchecked))
             else -> CatalogLibrarySection.Copies(
