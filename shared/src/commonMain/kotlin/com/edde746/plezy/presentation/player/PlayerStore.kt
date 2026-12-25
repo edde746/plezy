@@ -1314,7 +1314,7 @@ class PlayerStore(
                 if (seekDuration() > 0) seekFromControls(command.fraction.coerceIn(0.0, 1.0) * seekDuration())
             is PlayerCommand.ScrubTo -> scrubTo(command.fraction)
             PlayerCommand.CommitScrub -> commitScrub()
-            PlayerCommand.CancelScrub -> update { scrubber.cancel() }
+            PlayerCommand.CancelScrub -> cancelScrub()
             is PlayerCommand.Scan -> scanBy(command.forward)
             PlayerCommand.EndScan -> endScan(play = true)
             is PlayerCommand.HoverTimeline -> update {
@@ -1811,7 +1811,7 @@ class PlayerStore(
         val touch = config.profile == InputProfile.TOUCH
         when {
             lock != null -> host.close()
-            scrubber.active -> update { scrubber.cancel() }
+            scrubber.active -> cancelScrub()
             scan.active -> endScan(play = true)
             menu == PlayerMenu.WATCH_TOGETHER && watchFromOptions -> update { menu = PlayerMenu.OPTIONS }
             menu?.back != null -> update { menu = menu?.back }
@@ -2295,12 +2295,7 @@ class PlayerStore(
         burst.cancel()
         scan.stop()
         subtitleSeekRestarts = null
-        pendingSeek = target
-        pendingSeekJob?.cancel()
-        pendingSeekJob = scope.launch {
-            delay(SEEK_SETTLE_TIMEOUT)
-            update { pendingSeek = null }
-        }
+        awaitSeek(target)
         val window = rewindWindow()
         if (window != null) {
             val behind = duration - target
@@ -2310,6 +2305,16 @@ class PlayerStore(
         session.onSeek(target)
         if (engineSeek) engine.seek(target, exact = true)
         return target
+    }
+
+    /** The position shows [target] until the engine reports it there, or [SEEK_SETTLE_TIMEOUT] passed. */
+    private fun awaitSeek(target: Double) {
+        pendingSeek = target
+        pendingSeekJob?.cancel()
+        pendingSeekJob = scope.launch {
+            delay(SEEK_SETTLE_TIMEOUT)
+            update { pendingSeek = null }
+        }
     }
 
     /** [seconds] within what the controls seek in ([seekDuration]). */
@@ -2326,10 +2331,18 @@ class PlayerStore(
         val duration = seekDuration()
         if (!engineState.loaded || duration <= 0) return@update
         val follow = rewindWindow() == null && !info.live && watch?.routesControls != true
-        scrubber.dragTo(fraction.coerceIn(0.0, 1.0) * duration, from = displayPosition(), follow = follow)
+        scrubber.dragTo(fraction.coerceIn(0.0, 1.0) * duration, duration, from = displayPosition(), follow = follow)
     }
 
     private fun commitScrub() = update { scrubber.commitNow() }
+
+    private fun cancelScrub() = update { scrubber.cancel()?.let(::awaitSeek) }
+
+    /**
+     * The end of the video leads nowhere yet: a scrub is under way (its release says where the video goes on), or a
+     * seek away from the end is on its way.
+     */
+    private fun endWaits(): Boolean = scrubber.active || pendingSeek?.let { it < engineState.durationSeconds - SEEK_SETTLED_SECONDS } == true
 
     /** The release: the seek to [seconds], left out when the drag's last seek went [alreadyThere]. */
     private fun onScrubCommitted(seconds: Double, alreadyThere: Boolean) {
@@ -2610,8 +2623,8 @@ class PlayerStore(
         followEnd()
         // In picture in picture nobody answers a countdown: with auto-play on, the end plays the next episode at once,
         // unless the server stopped this playback. Without it, up next waits at the end for the viewer's return.
-        if (pictureInPicture && atItemEnd() && next != null && next.autoplay && upNextEligible() && !info.stoppedByServer && !stoppedAtEnd &&
-            advancedInPictureInPicture != engineState.loadId
+        if (pictureInPicture && atItemEnd() && !endWaits() && next != null && next.autoplay && upNextEligible() && !info.stoppedByServer &&
+            !stoppedAtEnd && advancedInPictureInPicture != engineState.loadId
         ) {
             advancedInPictureInPicture = engineState.loadId
             return playNextEpisode()
@@ -2628,9 +2641,10 @@ class PlayerStore(
         // A server that stopped this playback lets the video play out, but the next one waits for the viewer.
         val countdown = next?.countdownSeconds?.takeIf { next.autoplay && !info.stoppedByServer }
         // While the skip button counts down to the next episode, it is up next; while the sleep timer asks whether
-        // anyone is still watching, up next waits for the answer.
-        val held = skip.counting && skip.segment?.toEnd == true || sleep.asking != null
-        if (upNext.follow(displayPosition(), duration, atItemEnd(), start, countdown, held)) playNextEpisode()
+        // anyone is still watching, up next waits for the answer, and during a scrub for its release.
+        val waits = endWaits()
+        val held = skip.counting && skip.segment?.toEnd == true || sleep.asking != null || waits
+        if (upNext.follow(displayPosition(), duration, atItemEnd(), start, countdown, held) && !waits) playNextEpisode()
         // A retry's countdown runs at the end, the finished video standing still; in the background, or while video may
         // not play (the profile picker over the player), neither runs.
         upNext.tickWhile(playing = !scrubber.active && !backgrounded && host.playbackAllowed && (status() == PlaybackStatus.PLAYING || upNext.retrying))
@@ -2638,10 +2652,10 @@ class PlayerStore(
 
     /**
      * The end with nothing after it ([SessionInfo.ended]) leaves the player: not for a guest whom the room keeps, nor
-     * where the sleep timer stopped the video at its end.
+     * where the sleep timer stopped the video at its end, nor while [endWaits].
      */
     private fun followEnd() {
-        if (!info.ended || !atItemEnd() || leavingAtEnd || stoppedAtEnd || watchUi?.canChangeEpisode == false) return
+        if (!info.ended || !atItemEnd() || endWaits() || leavingAtEnd || stoppedAtEnd || watchUi?.canChangeEpisode == false) return
         leavingAtEnd = true
         scope.launch { host.close() }
     }

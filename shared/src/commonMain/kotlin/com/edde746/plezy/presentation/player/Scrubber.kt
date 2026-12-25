@@ -10,11 +10,12 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * The seek bar's preview while the user drags it (a pointer, a remote's touch surface).
  *
- * Where the drag may [follow] the video ([dragTo]), the video seeks along with the preview, at most every
- * [SEEK_INTERVAL]: the first move at once, the last one of each interval as it ends ([seek]). The preview commits
- * ([commitNow]: the drag released, Select) with [commit], told whether the video already went there (the last seek
- * along the drag was to that very place); [cancel] gives the video back where the scrub started when it went
- * elsewhere meanwhile, and [end] drops the preview as it is.
+ * Where the video may follow the drag ([dragTo]), it seeks along with the preview, at most every [SEEK_INTERVAL]: the
+ * first move at once, the last one of each interval as it ends ([seek]). It stops [END_MARGIN_SECONDS] before the end:
+ * a drag that only passes the end mustn't end the video. The preview commits ([commitNow]: the drag released, Select)
+ * with [commit], told whether the video already went there (the last seek along the drag was to that very place);
+ * [cancel] gives the video back where the scrub started when it went elsewhere meanwhile, and [end] drops the preview
+ * as it is.
  */
 internal class Scrubber(
     private val scope: CoroutineScope,
@@ -38,15 +39,20 @@ internal class Scrubber(
     private var interval: Job? = null
     private var trailing: Double? = null
 
-    /** Moves the preview to [seconds]; the first move starts a scrub at [from]. [follow]: the video seeks along. */
-    fun dragTo(seconds: Double, from: Double, follow: Boolean) {
+    /**
+     * Moves the preview to [seconds] of [duration]; the first move starts a scrub at [from]. [follow]: the video seeks
+     * along.
+     */
+    fun dragTo(seconds: Double, duration: Double, from: Double, follow: Boolean) {
         if (preview == null) origin = from
         preview = seconds
         if (!follow) return
-        if (interval?.isActive == true) trailing = seconds else seekAlong(seconds)
+        val along = seconds.coerceAtMost((duration - END_MARGIN_SECONDS).coerceAtLeast(0.0))
+        if (interval?.isActive == true) trailing = along else seekAlong(along)
     }
 
     private fun seekAlong(seconds: Double) {
+        if (seconds == lastSeek) return
         lastSeek = seconds
         seek(seconds)
         interval = scope.launch {
@@ -66,13 +72,15 @@ internal class Scrubber(
         commit(target, alreadyThere)
     }
 
-    /** Drops the preview; the video, if it seeked along, goes back to where the scrub started. */
-    fun cancel() {
-        val seeked = lastSeek != null
-        val from = origin
-        if (preview == null) return
+    /**
+     * Drops the preview; the video, if it seeked along, goes back to where the scrub started, which is returned (null
+     * when it stayed).
+     */
+    fun cancel(): Double? {
+        val back = origin.takeIf { preview != null && lastSeek != null }
         end()
-        if (seeked) seek(from)
+        back?.let(seek)
+        return back
     }
 
     /** Drops the preview as it is, without seeking. */
@@ -87,5 +95,8 @@ internal class Scrubber(
     companion object {
         /** The video follows a drag at most this often. */
         val SEEK_INTERVAL: Duration = 200.milliseconds
+
+        /** The video follows a drag no closer to its end than this. */
+        const val END_MARGIN_SECONDS = 5.0
     }
 }
