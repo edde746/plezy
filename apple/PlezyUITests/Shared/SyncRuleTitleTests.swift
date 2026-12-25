@@ -98,6 +98,7 @@ final class SyncRuleTitleTests: PlezyUITestCase {
         askDownload(of: show)
         press(require("downloads.dialog.option.4", "the form's Custom amount"))
         stays(count, "the number's question")
+        press(count)
         count.typeText("3")
         press(require("downloads.dialog.confirm", "the number's Download"))
         if !count.waitForNonExistence(timeout: 5) { fail("the number's question stays after its answer") }
