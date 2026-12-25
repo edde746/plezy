@@ -1140,15 +1140,15 @@ class PlayerStore internal constructor(
         update { burst.step(forward, repeat, seekSeconds, displayPosition(), seekDuration(), live = rewindWindow() != null) }
     }
 
-    /** A seek shortcut: [seconds] onto the burst, the badge showing what it moved. */
-    private fun keySeek(seconds: Double) {
+    /** A seek shortcut: [seconds] onto the burst, which seeks [wait] after the last, the badge showing what it moved. */
+    private fun keySeek(seconds: Double, wait: Duration = SeekBurst.DEBOUNCE) {
         if (!keySeekable()) return
         val step = if (rewindWindow() != null) {
             (abs(seconds).roundToLong().toDouble()).coerceIn(SeekBurst.MIN_LIVE_STEP_SECONDS, SeekBurst.MAX_LIVE_STEP_SECONDS)
         } else {
             abs(seconds)
         }
-        val moved = burst.seekBy(if (seconds < 0) -step else step, displayPosition(), seekDuration())
+        val moved = burst.seekBy(if (seconds < 0) -step else step, displayPosition(), seekDuration(), wait)
         update { registerSkipBadge(seconds >= 0, abs(moved)) }
     }
 
@@ -1327,7 +1327,7 @@ class PlayerStore internal constructor(
             PlayerCommand.SystemPause -> execute(PlayerCommand.Pause, system = true)
             PlayerCommand.SystemResume -> if (!stopsHereAlone()) execute(PlayerCommand.Play, system = true)
             is PlayerCommand.SeekBy -> seekBy(command.seconds, badge = fromInput || !controlsVisible())
-            is PlayerCommand.Skip -> keySeek(if (command.forward) seekSeconds else -seekSeconds)
+            is PlayerCommand.Skip -> keySeek(if (command.forward) seekSeconds else -seekSeconds, SeekBurst.SYSTEM_DEBOUNCE)
             is PlayerCommand.SeekTo -> seekFromControls(command.seconds)
             is PlayerCommand.SeekToFraction ->
                 if (seekDuration() > 0) seekFromControls(command.fraction.coerceIn(0.0, 1.0) * seekDuration())

@@ -13,8 +13,9 @@ import kotlin.time.Duration.Companion.milliseconds
 /**
  * A burst of relative seeks from keys (arrows with the controls down or on a focused timeline, the seek shortcuts, a
  * remote's fast forward and rewind) gathered into one seek: each step moves a pending [target], and the seek to it goes
- * once, when the key comes up ([flush]) or [DEBOUNCE] after the last step. A held direction key accelerates
- * ([steppedSeekMultiplier]), from the slowest tier again after it comes up or turns around.
+ * once, when the key comes up ([flush]) or [DEBOUNCE] after the last step, [SYSTEM_DEBOUNCE] after the last skip of the
+ * system's media controls, which send single presses. A held direction key accelerates ([steppedSeekMultiplier]), from
+ * the slowest tier again after it comes up or turns around.
  *
  * Steps measure from the pending target, or the position ([step]'s `from`) without one, kept within the duration: a
  * step the start or the end swallows whole moves nothing and pins no target, and what [step] returns is what it
@@ -47,8 +48,8 @@ internal class SeekBurst(
         return seekBy(if (forward) step else -step, from, duration)
     }
 
-    /** Moves the pending target by [delta] from it (or [from]); returns the seconds it moved. */
-    fun seekBy(delta: Double, from: Double, duration: Double): Double {
+    /** Moves the pending target by [delta] from it (or [from]), to seek [wait] from now; returns the seconds it moved. */
+    fun seekBy(delta: Double, from: Double, duration: Double, wait: Duration = DEBOUNCE): Double {
         if (duration <= 0) return 0.0
         val base = target ?: from
         val origin = base.coerceIn(0.0, duration)
@@ -57,7 +58,7 @@ internal class SeekBurst(
         target = next
         debounce?.cancel()
         debounce = scope.launch {
-            delay(DEBOUNCE)
+            delay(wait)
             debounce = null
             flush()
         }
@@ -86,6 +87,7 @@ internal class SeekBurst(
 
     companion object {
         val DEBOUNCE: Duration = 800.milliseconds
+        val SYSTEM_DEBOUNCE: Duration = 300.milliseconds
         const val MIN_STEP_SECONDS = 0.5
         const val MAX_STEP_SECONDS = 120.0
         const val MIN_LIVE_STEP_SECONDS = 1.0
