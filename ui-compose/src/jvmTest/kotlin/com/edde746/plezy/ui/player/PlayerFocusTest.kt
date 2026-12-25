@@ -8,12 +8,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.edde746.plezy.input.PlayerCommand
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.presentation.player.EpisodeButtons
+import com.edde746.plezy.presentation.player.PlayerPrompt
+import com.edde746.plezy.presentation.player.PromptKind
 import com.edde746.plezy.strings.T
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,6 +83,24 @@ class PlayerFocusTest {
         assertEquals(null, probe.focused)
         press(Key.DirectionUp)
         assertEquals("player.playPause", probe.focused)
+    }
+
+    /** On the desktop a skip button that comes or goes leaves the control the keyboard is on alone. */
+    @Test
+    fun onTheDesktopAPromptLeavesTheFocusedControlFocused() = runComposeUiTest {
+        val probe = PlayerProbe()
+        var state by mutableStateOf(testPlayerState())
+        player(FormFactor.DESKTOP, probe = probe) { state }
+        waitForIdle()
+        onNodeWithContentDescription(T.common.pause).requestFocus()
+        waitForIdle()
+        assertEquals("player.playPause", probe.focused)
+        val intro = PlayerPrompt(PromptKind.INTRO, lead = null, text = "Skip intro", progress = null, secondsLeft = null, command = PlayerCommand.SkipSegment, withControls = false)
+        for (prompt in listOf(intro, null)) {
+            state = state.copy(prompt = prompt)
+            waitForIdle()
+            assertEquals("player.playPause", probe.focused, "$prompt")
+        }
     }
 
     /** The player's own focus target: the outermost one, around the video and every control. */

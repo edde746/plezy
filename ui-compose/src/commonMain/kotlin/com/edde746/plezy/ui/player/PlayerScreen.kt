@@ -405,6 +405,8 @@ fun PlayerScreen(
             }
             // The phone and tablet sheets give focus back themselves (to the player, in touch mode).
             closed != null && formFactor == FormFactor.HANDHELD -> Unit
+            // A prompt that comes or goes beside the controls: the keyboard stays on the one it is on.
+            closed == null && state.controlsVisible && focus.onControl -> Unit
             else -> rootFocus.requestFocus()
         }
     }
