@@ -124,10 +124,10 @@ private struct PinRow: View {
     }
 }
 
-/// A profile's detail (`ProfileDetailStore`): its name (a local one's editable, saved on Return), its PIN (a Plex Home
-/// user's managed on plex.tv: the note alone), its connections with their menus (Make default, Edit, Remove; the Plex
-/// Home account's Sign out), Add, and a local profile's Delete profile. On Apple TV focus comes back to the PIN row
-/// once its pad or Remove has been used (`pinFocus`).
+/// A profile's detail (`ProfileDetailStore`): its name (a local one's editable, saved on Return or by the Save that shows
+/// under it once it is another), its PIN (a Plex Home user's managed on plex.tv: the note alone), its connections with
+/// their menus (Make default, Edit, Remove; the Plex Home account's Sign out), Add, and a local profile's Delete
+/// profile. On Apple TV focus comes back to the PIN row once its pad or Remove has been used (`pinFocus`).
 struct ProfileDetailScreen: View {
     @State private var model: StoreModel<ProfileDetailStore, ProfileDetailUiState>?
     @FocusState private var focus: ProfileFormFocus?
@@ -158,6 +158,12 @@ struct ProfileDetailScreen: View {
                                 .accessibilityIdentifier("profile.name")
                                 .focused($focus, equals: .name)
                                 .formFieldRow()
+                        }
+                        let name = state.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !name.isEmpty, name != state.title {
+                            Button(T.shared.common.save) { store.saveName() }
+                                .formRowButtonStyle()
+                                .accessibilityIdentifier("profile.name.save")
                         }
                     } else {
                         Text(state.name)
