@@ -34,6 +34,7 @@ Routes, Trakt (docs.trakt.tv) at the root:
   POST /sync/history[/remove]               watched and unwatched marks; fail while /_fail?writes=1
   POST /sync/ratings[/remove]               ratings by the items' ids; fail while /_fail?ratings=trakt
   GET  /sync/ratings/{movies,shows,seasons,episodes}  that kind's ratings, as rated items
+  GET  /sync/last_activities                {all, movies/shows/seasons/episodes: {rated_at}}: the ratings' last change
   POST /sync/watchlist[/remove]             watchlist writes; fail while /_fail?watchlist=trakt
   GET  /sync/watchlist[/{movies,shows}]     the watchlist, as listed items
   GET  /{movies,shows}/{trending,popular}   the seeded titles (trending wrapped with watchers)
@@ -54,6 +55,7 @@ Simkl under /simkl (api.simkl.com and its CDN data.simkl.in):
   POST /simkl/scrobble/{start,pause,stop}   as Trakt's
   POST /simkl/sync/history[/remove]         marks (fail while writes fail); /remove also takes items off plan to watch
   POST /simkl/sync/ratings[/remove]         ratings; GET /simkl/sync/ratings[/{movies,shows,anime}] reads them
+  GET  /simkl/sync/activities               {all, movies/tv_shows/anime: {all, rated_at}}: the ratings' last change
   POST /simkl/sync/watched                  each looked-up title's list: `plantowatch` while on the watchlist, else null
   POST /simkl/sync/add-to-list              an item `to: plantowatch` goes on the watchlist
   GET  /simkl/sync/all-items/{all,movies,shows,anime}/plantowatch  the watchlist
@@ -65,9 +67,10 @@ MDBList under /mdblist:
   POST /mdblist/oauth/token/                device_code (pending until approved) or refresh_token grant
   POST /mdblist/oauth/revoke_token/         a revoke, counted
   GET  /mdblist/user                        {user_id, username}
-  POST /mdblist/scrobble/{start,pause,stop} as Trakt's
+  POST /mdblist/v2/scrobble/{start,pause,stop}  as Trakt's
   POST /mdblist/sync/watched[/remove]       marks; fail while writes fail
   POST /mdblist/sync/ratings[/remove]; GET /mdblist/sync/ratings  ratings
+  GET  /mdblist/sync/last_activities        {rated_at, journal_at}: the ratings' last change
   GET  /mdblist/watchlist/items; POST /mdblist/watchlist/items/{add,remove}  the watchlist
   GET  /mdblist/{imdb,tmdb,tvdb,mal}/{movie,show,any}/<id>  the title's ratings array: imdb, tmdb, tomatoes, popcorn,
                                             metacritic, letterboxd, trakt, myanimelist; unknown: 404
@@ -211,6 +214,12 @@ def trakt_title(t, query):
     return out
 
 
+def now_stamp():
+    """The time now as the services write it: UTC, to the millisecond."""
+    now = time.time()
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + f".{int(now * 1000) % 1000:03d}Z"
+
+
 def ids_match(a, b):
     return any(str(a[k]) == str(b[k]) for k in a if k in b and a[k] is not None)
 
@@ -252,6 +261,8 @@ class State:
         self.requests, self.polls, self.scrobbles, self.watches, self.marks = [], [], [], [], []
         self.rating_writes, self.watchlist_writes, self.revokes, self.grants = [], [], [], []
         self.ratings = {s: [] for s in RATING_SERVICES}
+        # service -> when its ratings last changed, as its activities answer it.
+        self.rated_at = {s: "2026-01-01T00:00:00.000Z" for s in RATING_SERVICES}
         self.watchlists = {s: copy.deepcopy(INITIAL_WATCHLIST) for s in RATING_SERVICES}
         # mal id -> my_list_status; AniList media id -> entry (its score on the 10-point scale).
         self.mal = {339: {"status": "completed", "score": 8, "num_episodes_watched": 3, "is_rewatching": False,
@@ -270,6 +281,14 @@ class State:
     def next_token(self):
         self.tokens += 1
         return self.tokens
+
+    def set_rating(self, service, kind, ids, rating):
+        """[service]'s rating of the title [ids] name to [rating]; None removes it."""
+        stamp = now_stamp()
+        kept = [e for e in self.ratings[service] if not (e["kind"] == kind and ids_match(e["ids"], ids))]
+        self.ratings[service] = kept + ([{"kind": kind, "ids": ids, "rating": rating, "rated_at": stamp}]
+                                        if rating is not None else [])
+        self.rated_at[service] = stamp
 
 
 def main():
@@ -446,11 +465,7 @@ def main():
                     self.state.rating_writes.append({"service": service, "op": op, "kind": kind, "ids": ids,
                                                      "rating": rating, "status": status})
                     if not failing:
-                        kept = [e for e in self.state.ratings[service]
-                                if not (e["kind"] == kind and ids_match(e["ids"], ids))]
-                        self.state.ratings[service] = kept + ([{"kind": kind, "ids": ids, "rating": rating,
-                                                                "rated_at": time.strftime("%Y-%m-%dT%H:%M:%S.000Z")}]
-                                                              if rating is not None else [])
+                        self.state.set_rating(service, kind, ids, rating)
             if failing:
                 return self.reply(status, {"error": "failing"})
             self.reply(status, {"added" if op == "add" else "deleted": {"movies": 0, "shows": 0}, "not_found": {}})
@@ -524,6 +539,11 @@ def main():
                     out.append({"rated_at": e["rated_at"], "rating": e["rating"], "type": single,
                                 single: self.listed(e)})
                 return self.reply(200, out)
+            if path == "/sync/last_activities":
+                with self.state.lock:
+                    at = self.state.rated_at["trakt"]
+                kinds = ("movies", "shows", "seasons", "episodes")
+                return self.reply(200, {"all": at, **{k: {"rated_at": at} for k in kinds}})
             m = re.fullmatch(r"/sync/watchlist(?:/(movies|shows))?(?:/.*)?", path)
             if m:
                 with self.state.lock:
@@ -635,6 +655,11 @@ def main():
                     out.setdefault(key, []).append({"user_rating": e["rating"], "user_rated_at": e["rated_at"],
                                                     single: self.listed(e)})
                 return self.reply(200, out)
+            if path == "/sync/activities":
+                with self.state.lock:
+                    at = self.state.rated_at["simkl"]
+                kinds = ("movies", "tv_shows", "anime")
+                return self.reply(200, {"all": at, **{k: {"all": at, "rated_at": at} for k in kinds}})
             m = re.fullmatch(r"/sync/all-items/(all|movies|shows|anime)/plantowatch", path)
             if m:
                 with self.state.lock:
@@ -699,7 +724,7 @@ def main():
                     return self.reply(400, {"error": "authorization_pending" if error == "pending" else "expired_token"})
                 if path == "/oauth/revoke_token/":
                     return self.revoke("mdblist")
-                m = re.fullmatch(r"/scrobble/(start|pause|stop)", path)
+                m = re.fullmatch(r"/v2/scrobble/(start|pause|stop)", path)
                 if m:
                     return self.scrobble("mdblist", m.group(1), body)
                 m = re.fullmatch(r"/sync/(watched|ratings)(/remove)?", path)
@@ -725,6 +750,10 @@ def main():
                     single = "movie" if key == "movies" else "show"
                     out[key].append({"rating": e["rating"], "rated_at": e["rated_at"], single: self.listed(e)})
                 return self.reply(200, out)
+            if path == "/sync/last_activities":
+                with self.state.lock:
+                    at = self.state.rated_at["mdblist"]
+                return self.reply(200, {"rated_at": at, "journal_at": at})
             if path in ("/watchlist/items", "/watchlist/items/"):
                 with self.state.lock:
                     entries = list(self.state.watchlists["mdblist"])
@@ -949,11 +978,7 @@ def main():
                 rating = int(param("rating")) if param("rating") else None
                 ids = dict(title[3]) if title else {"imdb": imdb}
                 with self.state.lock:
-                    kept = [e for e in self.state.ratings[service]
-                            if not (e["kind"] == kind and ids_match(e["ids"], ids))]
-                    self.state.ratings[service] = kept + ([{"kind": kind, "ids": ids, "rating": rating,
-                                                            "rated_at": time.strftime("%Y-%m-%dT%H:%M:%S.000Z")}]
-                                                          if rating is not None else [])
+                    self.state.set_rating(service, kind, ids, rating)
                 return self.reply(204)
             return False
 
