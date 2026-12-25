@@ -194,7 +194,7 @@ class HubDetailStore(
         val menu = mutableState.value.sortMenu
         mutableState.value = mutableState.value.copy(sortMenu = menu.copy(sort = sort, descending = sort != null && descending))
         show()
-        if (sortsWhole) scope.launch { loadRest() }
+        readOn()
     }
 
     /** Applies the Sort menu's row at [index] ([HubDetailState.sortMenu], [SortMenu.pick]). */
@@ -208,7 +208,7 @@ class HubDetailStore(
 
     /** Loads the page that failed, and on. */
     fun retryPage() {
-        scope.launch { if (lazyPages && !sortsWhole) pages.loadMore() else loadRest() }
+        scope.launch { pages.loadMore() }
     }
 
     /** The user reached the grid's end: a hub that pages lazily loads its next page. */
@@ -236,12 +236,16 @@ class HubDetailStore(
                 error = if (loaded) null else T.errors.unableToLoad(hub.title),
                 settled = sortsLoaded,
             )
-            if (loaded && (!lazyPages || sortsWhole)) loadRest()
         }
     }
 
-    private suspend fun loadRest() {
-        while (pages.loadMore()) Unit
+    /**
+     * Reads the next page without the user reaching the end, where the hub is wanted whole or no grid shows whose end
+     * the user could reach. Each page that lands asks again ([publish]), whoever read it.
+     */
+    private fun readOn() {
+        if (lazyPages && !sortsWhole && shown.isNotEmpty()) return
+        if (pages.hasMore && !pages.reading && !pages.loadingMore && pages.moreError == null) scope.launch { pages.loadMore() }
     }
 
     /** The hub's own pages are its server's; Continue Watching's come from many and are recorded as Home reads them. */
@@ -286,8 +290,7 @@ class HubDetailStore(
     private fun publish() {
         if (pages.items !== shown) show()
         mutableState.value = mutableState.value.copy(pageLoading = pages.loadingMore, pageFailed = pages.moreError != null)
-        // No grid shows whose end the user could reach.
-        if (shown.isEmpty() && pages.hasMore && !pages.reading && !pages.loadingMore) nearEnd()
+        readOn()
     }
 
     private fun show() {

@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,11 +55,13 @@ private class HubServer(var all: List<MediaItem>, backend: BackendKind, private 
     var sortRequests = 0
     var failAt: Int? = null
     var onPage: (start: Int) -> Unit = {}
+    var gate: CompletableDeferred<Unit>? = null
 
     override suspend fun fetchMoreHubItemsPage(hubId: String, start: Int?, size: Int?): LibraryPage<MediaItem> {
         starts += start
         sizes += size
         val from = start ?: 0
+        gate?.await()
         check(from != failAt) { "500" }
         val rows = all.drop(from).take(size ?: all.size)
         return LibraryPage(rows - hidden, all.size, from, rowCount = rows.size).also { onPage(from) }
@@ -146,6 +149,43 @@ class HubDetailStoreTest {
 
         assertEquals(listOf<Int?>(0, 200, 400), server.starts)
         assertEquals(items.reversed(), store.state.value.items)
+    }
+
+    @Test
+    fun aSortPickedWhileAPageIsOnItsWayStillReadsTheRest() = runTest {
+        val items = List(450) { item(it, BackendKind.PLEX).copy(year = 2000 - it) }
+        val server = HubServer(items, BackendKind.PLEX)
+        val store = store(MediaHub("hub", "Hub", "movie", items.take(5), size = items.size, more = true, serverId = "server_1"), server)
+        val gate = CompletableDeferred<Unit>()
+        server.gate = gate
+        store.nearEnd()
+        store.setSort(store.state.value.sortMenu.sorts.first { it.key == "year" }, descending = false)
+
+        gate.complete(Unit)
+
+        assertEquals(listOf<Int?>(0, 200, 400), server.starts)
+        assertEquals(items.reversed(), store.state.value.items)
+    }
+
+    @Test
+    fun aDeletionWhileASortReadsTheRestLeavesItReadingOn() = runTest {
+        val items = List(450) { item(it, BackendKind.PLEX).copy(year = 2000 - it) }
+        val server = HubServer(items, BackendKind.PLEX)
+        val deletions = DeletionNotifier()
+        val store = HubDetailStore(
+            MediaHub("hub", "Hub", "movie", items.take(5), size = items.size, more = true, serverId = "server_1"),
+            { server }, null, { CardOptions() }, storeScope(), deletions = deletions.events,
+        )
+        val gate = CompletableDeferred<Unit>()
+        server.gate = gate
+        store.setSort(store.state.value.sortMenu.sorts.first { it.key == "year" }, descending = false)
+        server.all = items.drop(1)
+        deletions.notifyDeletedItem(items[0])
+        runCurrent()
+
+        gate.complete(Unit)
+
+        assertEquals(items.drop(1).reversed(), store.state.value.items)
     }
 
     @Test
