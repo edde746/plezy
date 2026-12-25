@@ -797,19 +797,25 @@ class PlaybackSession(
 
     /**
      * [reported]'s end as the session takes it: an end the recovery handles ([SpuriousEofRecovery]) isn't one, nor is a
-     * stacked part's end with a part after it (the next part opens).
+     * stacked part's end with a part after it (the next part opens). An end during a [transition] is judged once that is
+     * over ([judgeHeldEnd]): a reload may replace the file, and a subtitle pick may only take a moment.
      */
     private fun judgeEnd(file: EngineFile, reported: EngineState): EngineState {
+        file.heldEnd = null
         if (!reported.eof || !reported.loaded) {
             file.endJudged = false
             file.nextPartAt = null
             return reported
         }
         if (file.endJudged) return if (file.endIntercepted) reported.copy(eof = false, buffering = true) else reported
+        if (transition != null) {
+            file.heldEnd = reported
+            return reported
+        }
         file.endJudged = true
         val playing = file.playing
         val timeline = playing.result.mediaInfo?.partTimeline
-        val died = !playing.context.usesLocalMedia && transition == null && eofRecovery.interceptEof(
+        val died = !playing.context.usesLocalMedia && eofRecovery.interceptEof(
             EofReport(
                 positionMillis = millis(itemSeconds(reported.positionSeconds, file)),
                 playerDurationMillis = if (timeline == null) millis(reported.durationSeconds) else 0,
@@ -830,6 +836,11 @@ class PlaybackSession(
         }
         file.endIntercepted = died || nextPart != null
         return if (file.endIntercepted) reported.copy(eof = false, buffering = true) else reported
+    }
+
+    /** Takes the end the file playing reported while a transition ran, now that it is over ([judgeEnd]). */
+    private fun judgeHeldEnd() {
+        file?.heldEnd?.let(::onEngineState)
     }
 
     /**
@@ -1310,6 +1321,7 @@ class PlaybackSession(
             } finally {
                 lease.complete()
                 if (transition === lease) transition = null
+                judgeHeldEnd()
             }
             if (closed || current !== playing) return SourceSwitchOutcome.SUPERSEDED
             if (selected) return SourceSwitchOutcome.APPLIED
@@ -1700,6 +1712,7 @@ class PlaybackSession(
             reload.outcome.complete(ReloadOutcome.REJECTED)
             if (transition === reload.job) transition = null
             if (reloading === reload) reloading = null
+            if (transition == null) judgeHeldEnd()
         }
         return reload.outcome
     }
@@ -2206,6 +2219,9 @@ class PlaybackSession(
         val latchedStatuses = mutableSetOf<Int>()
         var endJudged = false
         var endIntercepted = false
+
+        /** Its end as reported during a transition, not judged yet. */
+        var heldEnd: EngineState? = null
 
         /** Where the item's next part starts, once this one ended before it: what opens next, however often it takes. */
         var nextPartAt: Duration? = null

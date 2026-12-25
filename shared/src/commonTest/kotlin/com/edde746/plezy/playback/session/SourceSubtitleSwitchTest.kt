@@ -131,6 +131,29 @@ class SourceSubtitleSwitchTest {
     }
 
     @Test
+    fun `a stream that dies while a subtitle pick is stored opens again where it was`() = runTest {
+        with(subtitleRig(transcoding = true, kind = BackendKind.JELLYFIN)) {
+            play(movie(backend = BackendKind.JELLYFIN))
+            open(600.0)
+            at(300.0)
+            val stored = CompletableDeferred<Unit>()
+            memoryGate = stored
+            session.selectSourceTrack(TrackKind.SUBTITLE, 12)
+            runCurrent()
+            engine.report { it.copy(eof = true, paused = true) }
+            idle()
+            engine.report { it.copy(buffering = false) }
+            idle()
+            assertEquals(1, engine.loads.size)
+            stored.complete(Unit)
+            idle()
+            assertEquals(2, engine.loads.size)
+            assertEquals(300.0, engine.loads.last().startSeconds)
+            assertTrue(backend.reports.none { it.positionMs == 600_000L }, "it never reached its end")
+        }
+    }
+
+    @Test
     fun theTickFollowsTheSessionsPickNotTheServersSelectedFlag() = runTest {
         with(rig(transcoding = true, burned = true)) {
             play(movie())

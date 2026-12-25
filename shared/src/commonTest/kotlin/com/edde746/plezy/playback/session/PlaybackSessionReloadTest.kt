@@ -376,6 +376,28 @@ class PlaybackSessionReloadTest {
     }
 
     @Test
+    fun `a file that reaches its end while a failed switch resolved has ended`() = runTest {
+        with(rig()) {
+            play(movie())
+            open(600.0)
+            at(599.0)
+            idle()
+            val gate = CompletableDeferred<Unit>()
+            backend.initializationGate = gate
+            session.selectVersion(1)
+            runCurrent()
+            engine.report { it.copy(positionSeconds = 600.0, eof = true, paused = true) }
+            idle()
+            assertFalse(session.info.value.ended, "the switch may still open")
+            backend.initialize = { throw MediaServerHttpException(MediaServerHttpErrorType.UNKNOWN, "busy", statusCode = 503) }
+            engine.reportsPausesLater = true
+            gate.complete(Unit)
+            idle()
+            assertTrue(session.info.value.ended)
+        }
+    }
+
+    @Test
     fun aPauseWhileTheDisplaySwitchesForAReloadIsHowItOpens() = runTest {
         with(rig()) {
             play(movie())
