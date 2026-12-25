@@ -18,7 +18,7 @@ enum class InputKey {
 
     /** Android Back, the tvOS remote's Back (Menu) button. Desktop keyboards send [ESCAPE] instead. */
     BACK,
-    ESCAPE, SPACE, BACKSPACE, TAB, HOME, END, PAGE_UP, PAGE_DOWN,
+    ESCAPE, SPACE, BACKSPACE, TAB, HOME, END, PAGE_UP, PAGE_DOWN, INSERT, FORWARD_DELETE,
     F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
 
     A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
@@ -29,7 +29,10 @@ enum class InputKey {
 
     /** The `=`/`+` key or the numeric keypad's `+`. */
     PLUS,
-    BRACKET_LEFT, BRACKET_RIGHT, COMMA, PERIOD,
+    BRACKET_LEFT, BRACKET_RIGHT, COMMA, PERIOD, SEMICOLON, APOSTROPHE, BACKSLASH, BACKQUOTE,
+
+    /** `/` on the main keyboard or the numeric keypad. */
+    SLASH,
 
     /** A remote's menu/options key (Android `KEYCODE_MENU`, `KEYCODE_SETTINGS`). */
     MENU,

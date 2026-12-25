@@ -162,6 +162,18 @@ class KeyboardShortcutsPageTest {
     }
 
     @Test
+    fun aStoredShortcutThatDoesNothingInThePlayerReadsAsUnset() = runTest(scheduler) {
+        // Escape, which the player takes as Back; a game controller's button; slash, which works.
+        val shortcuts = shortcuts(
+            stored = """{"play_pause":{"key":"00070029","modifiers":[]},"mute_toggle":{"key":"0005ff01","modifiers":[]},"volume_up":{"key":"00070038","modifiers":[]}}""",
+        )
+        assertTrue(shortcuts.row("play_pause").unset)
+        assertEquals(T.hotkeys.noShortcutSet, shortcuts.row("mute_toggle").keys)
+        assertTrue(shortcuts.store.recorder("mute_toggle").state.value.unset)
+        assertEquals("/", shortcuts.row("volume_up").keys)
+    }
+
+    @Test
     fun anActionNoShortcutHasIsRefusedAndNothingIsStored() = runTest(scheduler) {
         val shortcuts = shortcuts()
         assertFailsWith<IllegalArgumentException> { shortcuts.store.record("retired_action", HidKeys.letter('q'), emptySet()) }

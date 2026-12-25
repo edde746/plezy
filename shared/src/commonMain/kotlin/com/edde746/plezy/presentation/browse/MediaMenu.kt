@@ -715,7 +715,7 @@ class MediaMenu(
     private suspend fun addToPlaylist(item: MediaItem, client: MediaBackend) {
         val picked = pick(T.playlists.selectPlaylist, T.playlists.searchPlaylists, T.playlists.noPlaylists) { start, size ->
             val page = client.fetchPlaylistsPage(playlistType = "video", smart = false, start = start, size = size)
-            LibraryPage(page.items.map { it.pickerRow() }, page.totalCount, page.offset)
+            LibraryPage(page.items.map { it.pickerRow() }, page.totalCount, page.offset, page.rowCount)
         } ?: return
         when (picked) {
             PickerResult.CreateNew -> {
@@ -747,7 +747,7 @@ class MediaMenu(
         val listed = if (client.backend.usesMediaBrowserApi) "" else libraryId
         val picked = pick(T.collections.selectCollection, T.collections.searchCollections, T.libraries.noCollections) { start, size ->
             val page = client.fetchCollectionsPage(listed, start, size)
-            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(T.playlists::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset)
+            LibraryPage(page.items.map { PickerRow(it.id, it.title.orEmpty(), it.childCount?.let(T.playlists::itemCount), MenuIcon.COLLECTION) }, page.totalCount, page.offset, page.rowCount)
         } ?: return
         when (picked) {
             PickerResult.CreateNew -> {

@@ -122,6 +122,35 @@ class MediaGridPrefetchTest {
     }
 
     @Test
+    fun `a poster that comes on screen while it is fetched ahead is asked for once`() = runComposeUiTest {
+        val state = LazyGridState()
+        setContent {
+            TvFrame {
+                Box(Modifier.size(900.dp, 500.dp)) {
+                    MediaGrid(cards.size, cards::getOrNull, CardShape.POSTER, PaddingValues(0.dp), onClick = {}, state = state, appearance = appearance)
+                }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { state.layoutInfo.visibleItemsInfo.isNotEmpty() && asked.size == state.layoutInfo.visibleItemsInfo.last().index + 1 + 2 * state.layoutInfo.maxSpan }
+        waitForIdle()
+
+        val gate = CompletableDeferred<Unit>()
+        hold = gate
+        onNode(hasScrollToIndexAction()).performScrollToIndex(2 * state.layoutInfo.maxSpan)
+        waitUntil(timeoutMillis = 10_000) { held.get() > 0 }
+        // The row being fetched ahead comes on screen.
+        onNode(hasScrollToIndexAction()).performScrollToIndex(5 * state.layoutInfo.maxSpan)
+        waitForIdle()
+        hold = null
+        gate.complete(Unit)
+        val shown = state.layoutInfo.visibleItemsInfo.map { url(it.index) }
+        waitUntil(timeoutMillis = 10_000) { asked.keys.containsAll(shown) && held.get() == 0 }
+        waitForIdle()
+
+        assertEquals(emptyMap(), asked.filterValues { it.get() != 1 }.mapValues { it.value.get() }, "posters asked for more than once")
+    }
+
+    @Test
     fun `a grid scrolled and then left leaves no poster loading`() = runComposeUiTest {
         hold = CompletableDeferred()
         var shown by mutableStateOf(true)

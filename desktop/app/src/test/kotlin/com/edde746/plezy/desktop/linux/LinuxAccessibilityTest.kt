@@ -11,7 +11,7 @@ class LinuxAccessibilityTest {
     private val gnome = "org.gnome.desktop.interface"
     private val kde = "org.kde.kdeglobals.KDE"
 
-    private fun of(vararg settings: Pair<String, Map<String, Variant<*>>>) = LinuxAccessibility.of(mapOf(*settings))
+    private fun of(vararg settings: Pair<String, Map<String, Variant<*>>>) = LinuxAccessibility.of(mapOf(*settings), gnome = true)
 
     @Test
     fun `nothing set asks for nothing`() {
@@ -40,5 +40,13 @@ class LinuxAccessibilityTest {
     @Test
     fun `GNOME text scaling is the text scale`() {
         assertEquals(1.5f, of(gnome to mapOf("text-scaling-factor" to Variant(1.5))).textScale)
+    }
+
+    @Test
+    fun `the clock is GNOMEs in its own session alone`() {
+        val twelveHours = mapOf(gnome to mapOf("clock-format" to Variant("12h")))
+        assertEquals(false, LinuxAccessibility.of(twelveHours, gnome = true).clock24)
+        assertEquals(true, of(gnome to mapOf("clock-format" to Variant("24h"))).clock24)
+        assertEquals(null, LinuxAccessibility.of(twelveHours, gnome = false).clock24)
     }
 }

@@ -13,6 +13,7 @@ import com.edde746.plezy.plex.unmatchItem
 import com.edde746.plezy.plex.updateMetadata
 import com.edde746.plezy.plex.updateMetadataPrefs
 import com.edde746.plezy.plex.uploadArtwork
+import com.edde746.plezy.strings.T
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.network.sockets.ConnectTimeoutException
@@ -266,6 +267,22 @@ class PlexMetadataEditAdapterTest {
         assertEquals(listOf("", "tmdbAiring", "tvdbAiring", "tvdbAbsolute"), values(4))
         assertEquals("Library default", advanced[5].options.first().label)
         assertEquals("Account default", advanced[7].options.first().label)
+    }
+
+    @Test
+    fun `episode orders are the ones the server offers with our words for the known ones`() = runTest {
+        val prefs = """{"Setting":[{"id":"showOrdering","value":"tvdbDvd","enumValues":":Bibliothek|tmdbAiring:TMDB (Ausstrahlung)|tvdbDvd:TheTVDB (DVD)|tmdbGroup1:Story%20Order"}]}"""
+        val adapter = PlexMetadataEditAdapter(FakePlexEditServer(type = "show", prefs = prefs).client)
+        val draft = adapter.load(plexRow(MediaKind.SHOW))
+        assertEquals("tvdbDvd", draft.text("pref:showOrdering"))
+        val field = adapter.schema(draft).flatMap { it.fields }.single { it.id == "pref:showOrdering" }
+        assertEquals(
+            listOf(
+                MetadataOption("", T.metadataEdit.libraryDefault), MetadataOption("tmdbAiring", T.metadataEdit.tmdbAiring),
+                MetadataOption("tvdbDvd", "TheTVDB (DVD)"), MetadataOption("tmdbGroup1", "Story Order"),
+            ),
+            field.options,
+        )
     }
 
     @Test

@@ -20,11 +20,13 @@ import io.sentry.Sentry
 import io.sentry.SentryEvent
 import io.sentry.SentryOptions
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Crash reports through Sentry's Java SDK, on Android (sentry-android, whose NDK part also catches native crashes, as
@@ -55,7 +57,8 @@ object SentryReports {
                 CrashCapture.sink = null
                 CrashCapture.breadcrumbs = null
                 if (dsn == null) {
-                    Sentry.close()
+                    // Closing waits for the reports on their way out, for seconds without a network.
+                    withContext(Dispatchers.IO) { Sentry.close() }
                 } else {
                     start { options -> configure(options, dsn, reports) }
                     CrashCapture.sink = CrashCapture.Sink(::capture)

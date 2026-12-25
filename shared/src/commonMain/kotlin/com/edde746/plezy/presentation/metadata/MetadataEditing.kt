@@ -21,6 +21,7 @@ import com.edde746.plezy.settings.json.RecentTags
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -232,9 +233,10 @@ class QuickTagStore internal constructor(
     private val mutableState = MutableStateFlow(QuickTagUiState(tags))
 
     val state: StateFlow<QuickTagUiState> = mutableState.asStateFlow()
+    private val loading: Job
 
     init {
-        scope.launch {
+        loading = scope.launch {
             try {
                 val adapter = adapter ?: return@launch finish()
                 val loaded = adapter.load(item)
@@ -255,11 +257,15 @@ class QuickTagStore internal constructor(
         }
     }
 
-    /** The dialog's Save: writes the labels unless they're the same set as before; nothing before they're loaded. */
+    /**
+     * The dialog's Save: writes the labels, with the one still typed, unless they're the same set as before; nothing
+     * before they're loaded.
+     */
     fun save() {
         val adapter = adapter ?: return
         val loaded = draft ?: return
         if (mutableState.value.saving) return
+        tags.add()
         val result = tags.tags
         if (metadataStringListEquals(result, loaded.originalValues[LABEL])) return finish()
         mutableState.value = mutableState.value.copy(saving = true)
@@ -284,8 +290,11 @@ class QuickTagStore internal constructor(
         }
     }
 
-    /** The dialog's Cancel (or Back): nothing is written. */
-    fun cancel() = finish()
+    /** The dialog's Cancel (or Back): nothing is written, and a load still under way says nothing. */
+    fun cancel() {
+        loading.cancel()
+        finish()
+    }
 
     private fun finish() {
         tags.close()

@@ -18,7 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,6 @@ import com.edde746.plezy.ui.components.PosterCard
 import com.edde746.plezy.ui.components.RowSwitch
 import com.edde746.plezy.ui.components.SystemBackHandler
 import dev.edde746.focus.FocusMemory
-import dev.edde746.focus.OnTextChange
 import dev.edde746.focus.RestoreFocus
 import dev.edde746.focus.inViewAboveKeyboard
 import dev.edde746.focus.rememberFocus
@@ -243,6 +243,7 @@ internal fun CustomThemeEditorScreen(app: AppSession, route: Route) {
             T.themeEditor.discard,
             onConfirm = {
                 discard = false
+                store.reset()
                 app.navigator.back()
             },
             onCancel = { discard = false },
@@ -280,8 +281,7 @@ private fun SlotEditor(state: CustomThemeEditorUiState, store: CustomThemeEditor
     val keyboard = rememberKeyboardOnSelect()
     val field = remember { TextFieldState(state.hexText) }
     // The store's text replaces the field's when it changes on its own (another slot, a slider, a swatch).
-    LaunchedEffect(state.hexText) { if (field.text.toString() != state.hexText) field.setTextAndPlaceCursorAtEnd(state.hexText) }
-    OnTextChange(field) { if (it != state.hexText) store.editHex(it) }
+    StoreText(field, state.hexText, store::editHex)
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             state = field,
@@ -292,6 +292,7 @@ private fun SlotEditor(state: CustomThemeEditorUiState, store: CustomThemeEditor
             supportingText = { Text(T.themeEditor.hexHint) },
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            inputTransformation = HexInput,
             onKeyboardAction = { store.submitHex() },
             modifier = Modifier.fillMaxWidth().rememberFocus(memory, "hex").then(keyboard.modifier).remoteLeavesField(field, keyboard).inViewAboveKeyboard().layoutProbe("settings.custom.hex"),
         )
@@ -310,6 +311,19 @@ private fun SlotEditor(state: CustomThemeEditorUiState, store: CustomThemeEditor
             )
         }
     }
+}
+
+/** What the colour code's field takes: `#` and hex digits, upper case, at most 9, the cursor staying where it types. */
+internal val HexInput = InputTransformation {
+    for (i in length - 1 downTo 0) {
+        val typed = charAt(i)
+        val upper = typed.uppercaseChar()
+        when {
+            upper != '#' && upper !in '0'..'9' && upper !in 'A'..'F' -> delete(i, i + 1)
+            upper != typed -> replace(i, i + 1, upper.toString())
+        }
+    }
+    if (length > 9) delete(9, length)
 }
 
 /**

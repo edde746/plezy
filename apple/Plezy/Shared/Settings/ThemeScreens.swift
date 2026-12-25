@@ -349,6 +349,7 @@ struct CustomThemeEditorForm: View {
                 : nil,
             onConfirm: {
                 discarding = false
+                store.reset()
                 onClose()
             },
             onCancel: { discarding = false }

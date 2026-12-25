@@ -25,7 +25,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Settings → Video Player Controls → Keyboard Shortcuts: one row per action in default order,
- * each with its shortcut ([Hotkeys.format], a Mac's symbols on [mac]) or "No shortcut set". A shortcut another
+ * each with its shortcut ([Hotkeys.format], a Mac's symbols on [mac]) or "No shortcut set", also for a stored one that
+ * does nothing in the player (a key it doesn't know, one it acts on by itself). A shortcut another
  * action has is refused; clearing leaves the action without one, which survives restarts; Reset restores every
  * default. Edits are stored one after another, each over the one before.
  */
@@ -99,7 +100,7 @@ class KeyboardShortcutsPage internal constructor(
     /** The recorder dialog for [actionId], from its shortcut now. */
     fun recorder(actionId: String): ShortcutRecorder {
         val action = ShortcutAction.fromId(actionId) ?: throw IllegalArgumentException("No shortcut action $actionId")
-        return ShortcutRecorder(action, hotkeys[actionId], mac, this)
+        return ShortcutRecorder(action, working(action), mac, this)
     }
 
     fun resetAll() {
@@ -154,9 +155,12 @@ class KeyboardShortcutsPage internal constructor(
         mutableMessages.trySend(SettingsEvent.Message(text, error))
     }
 
+    /** [action]'s shortcut where pressing it does something. */
+    private fun working(action: ShortcutAction): Hotkey? = hotkeys[action.id]?.takeIf { it.triggers(action) }
+
     private fun buildState() = KeyboardShortcutsUiState(
         ShortcutAction.entries.map { action ->
-            val hotkey = hotkeys[action.id]
+            val hotkey = working(action)
             ShortcutRowUi(action.id, action.label(seekSmall, seekLarge), Hotkeys.format(hotkey, mac), unset = hotkey == null)
         },
     )

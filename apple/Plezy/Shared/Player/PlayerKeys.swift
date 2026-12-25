@@ -198,6 +198,9 @@ extension InputKey {
         case .escape: self = .escape
         case .space: self = .space
         case .delete: self = .backspace
+        case .deleteForward: self = .forwardDelete
+        // A PC keyboard's Insert is the Mac's Help key (`kVK_Help`), whose character it types.
+        case "\u{F727}", "\u{F746}": self = .insert
         case .tab: self = .tab
         case .home: self = .home
         case .end: self = .end
@@ -233,7 +236,8 @@ extension InputKey {
         kVK_ANSI_0: "0", kVK_ANSI_1: "1", kVK_ANSI_2: "2", kVK_ANSI_3: "3", kVK_ANSI_4: "4",
         kVK_ANSI_5: "5", kVK_ANSI_6: "6", kVK_ANSI_7: "7", kVK_ANSI_8: "8", kVK_ANSI_9: "9",
         kVK_ANSI_Minus: "-", kVK_ANSI_Equal: "=", kVK_ANSI_LeftBracket: "[", kVK_ANSI_RightBracket: "]",
-        kVK_ANSI_Comma: ",", kVK_ANSI_Period: ".",
+        kVK_ANSI_Comma: ",", kVK_ANSI_Period: ".", kVK_ANSI_Semicolon: ";", kVK_ANSI_Quote: "'", kVK_ANSI_Backslash: "\\",
+        kVK_ANSI_Grave: "`", kVK_ANSI_Slash: "/",
     ]
     #else
     /// The shared key for a hardware keyboard's key: arrows and editing keys by their key, the rest by the character
@@ -249,6 +253,8 @@ extension InputKey {
         case .keyboardEscape: self = .escape
         case .keyboardSpacebar: self = .space
         case .keyboardDeleteOrBackspace: self = .backspace
+        case .keyboardDeleteForward: self = .forwardDelete
+        case .keyboardInsert: self = .insert
         case .keyboardTab: self = .tab
         case .keyboardHome: self = .home
         case .keyboardEnd: self = .end
@@ -277,7 +283,8 @@ extension InputKey {
     private static let usCharacters: [UIKeyboardHIDUsage: Character] = {
         var characters: [UIKeyboardHIDUsage: Character] = [
             .keyboard0: "0", .keyboardHyphen: "-", .keyboardEqualSign: "=", .keyboardOpenBracket: "[",
-            .keyboardCloseBracket: "]", .keyboardComma: ",", .keyboardPeriod: ".",
+            .keyboardCloseBracket: "]", .keyboardComma: ",", .keyboardPeriod: ".", .keyboardSemicolon: ";", .keyboardQuote: "'",
+            .keyboardBackslash: "\\", .keyboardGraveAccentAndTilde: "`", .keyboardSlash: "/",
         ]
         for (offset, letter) in "abcdefghijklmnopqrstuvwxyz".enumerated() {
             if let usage = UIKeyboardHIDUsage(rawValue: UIKeyboardHIDUsage.keyboardA.rawValue + offset) { characters[usage] = letter }
@@ -318,6 +325,11 @@ extension InputKey {
         case "]", "}": self = .bracketRight
         case ",", "<": self = .comma
         case ".", ">": self = .period
+        case ";", ":": self = .semicolon
+        case "'", "\"": self = .apostrophe
+        case "\\", "|": self = .backslash
+        case "`", "~": self = .backquote
+        case "/", "?": self = .slash
         default: return nil
         }
     }

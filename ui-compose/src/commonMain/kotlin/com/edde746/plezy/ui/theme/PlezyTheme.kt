@@ -104,6 +104,9 @@ class PlezyColorSet(val palette: Palette) {
     /** Errors: Apple's dark red on a dark theme; on a light one a deeper red that keeps 4.5:1 on its background. */
     val error = if (isDark) Color(0xFFFF453A) else Color(0xFFD70015)
 
+    /** Warnings, an update waiting: amber on a dark theme, on a light one a brown that keeps 4.5:1 on its fills. */
+    val warning = if (isDark) Color(0xFFFFB300) else Color(0xFF7A4A00)
+
     override fun equals(other: Any?): Boolean = other is PlezyColorSet && other.palette == palette
 
     override fun hashCode(): Int = palette.hashCode()
@@ -174,6 +177,9 @@ object PlezyColors {
 
     /** Errors: failed states, destructive actions. */
     val Error: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.error
+
+    /** Warnings, and an update waiting. */
+    val Warning: Color @Composable @ReadOnlyComposable get() = LocalPlezyColors.current.warning
 
     /** The red of live: the player's live dot, beside LIVE in [OnVideo], and the Live TV guide's line at now. */
     val Live = Color(0xFFE5251B)

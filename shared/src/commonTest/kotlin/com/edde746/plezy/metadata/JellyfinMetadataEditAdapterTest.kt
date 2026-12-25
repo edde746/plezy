@@ -13,6 +13,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaBrowserDialect
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
+import com.edde746.plezy.presentation.metadata.imageUrl
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -73,6 +74,17 @@ class JellyfinMetadataEditAdapterTest {
 
     @AfterTest
     fun closeData() = data.close()
+
+    /** The editor's own artwork, which these servers name by an absolute address, is asked for at the tile's size. */
+    @Test
+    fun aServersOwnImageIsSizedOnBothServers() = runTest {
+        for (dialect in MediaBrowserDialect.entries) {
+            val client = mbClient(mbServer(), data, dialect)
+            val own = client.thumbnailUrl("/Items/item-1/Images/Primary", null, null, true)
+            val sized = assertNotNull(imageUrl(client, own, 200, 300))
+            assertTrue("maxWidth=200" in sized && "maxHeight=300" in sized, "$dialect: $sized")
+        }
+    }
 
     private fun posted(server: JellyfinTestServer): JsonObject =
         Json.parseToJsonElement(server.requests.single { it.method == "POST" && it.path == "/Items/item-1" }.body).jsonObject

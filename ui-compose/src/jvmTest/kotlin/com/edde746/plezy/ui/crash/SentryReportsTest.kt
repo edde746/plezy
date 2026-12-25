@@ -255,6 +255,44 @@ class SentryReportsTest {
         }
     }
 
+    /** Turned off with a report still on its way out: the thread the reports are followed on, the UI's, goes on. */
+    @Test
+    fun turningReportsOffLeavesTheThreadFreeWhileSentryCloses(): Unit = runBlocking {
+        val follower = Executors.newSingleThreadExecutor()
+        val following = follower.asCoroutineDispatcher()
+        val closing = CompletableDeferred<Unit>()
+        val sending = CountDownLatch(1)
+        try {
+            AppBootstrap.product(DatabaseFactory.inMemory(), MemorySecrets(), BuildFlavor.SIDELOADED, "1.2.3", Startup()).use { boot ->
+                val started = CompletableDeferred<Unit>()
+                val follow = SentryReports.follow(boot.crashReports(ReleaseChannel.DEVELOPMENT, "http://public@127.0.0.1:9/1"), CoroutineScope(following)) { configure ->
+                    Sentry.init { options ->
+                        configure(options)
+                        options.setTransportFactory { o, _ ->
+                            object : ITransport by RecordingTransport(o.serializer, sent) {
+                                override fun close(isRestarting: Boolean) {
+                                    closing.complete(Unit)
+                                    sending.await()
+                                }
+                            }
+                        }
+                    }
+                    started.complete(Unit)
+                }
+                withTimeout(10_000) { started.await() }
+                boot.graph.data.deviceSettings.set(AppSettings.crashReporting, false)
+                withTimeout(10_000) { closing.await() }
+                val free = CompletableDeferred<Unit>()
+                follower.execute { free.complete(Unit) }
+                withTimeout(2_000) { free.await() }
+                follow.cancel()
+            }
+        } finally {
+            sending.countDown()
+            follower.shutdown()
+        }
+    }
+
     /**
      * A failure that comes as reports turn on, heard before Sentry has started (which drops what comes before), is sent
      * once it has.

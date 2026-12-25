@@ -1,5 +1,9 @@
 package com.edde746.plezy.presentation.navigation
 
+import com.edde746.plezy.catalog.CatalogItem
+import com.edde746.plezy.catalog.CatalogItemIds
+import com.edde746.plezy.catalog.CatalogSourceId
+import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.settings.SettingsPageId
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -96,6 +100,18 @@ class PlezyNavigatorTest {
         assertTrue(navigator.back())
         assertEquals(listOf("player store"), released)
         assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
+    }
+
+    /** A related row carries less of a title than its own page does. */
+    @Test
+    fun aCatalogTitleOpenedAgainFromLessOfItIsTheSameScreen() {
+        val full = CatalogItem(CatalogSourceId.TRAKT, MediaKind.MOVIE, "Heat", CatalogItemIds(tmdb = 949), overview = "A heist.")
+        val navigator = PlezyNavigator(Route.Home)
+        navigator.navigate(Route.CatalogDetail(full))
+        navigator.navigate(Route.CatalogDetail(full.copy(title = "Heat (1995)", overview = null)))
+        assertEquals(2, navigator.backStack.value.size)
+        navigator.navigate(Route.CatalogDetail(full.copy(ids = CatalogItemIds(tmdb = 1))))
+        assertEquals(3, navigator.backStack.value.size)
     }
 
     @Test
