@@ -217,7 +217,9 @@ class ActiveProfileBinder(
                 pendingRebind = false
                 pendingSameIdRebind = false
                 success = runRebindOnce()
-            } while (pendingSameIdRebind || (pendingRebind && provider.active.value?.id != lastBoundProfileId))
+                // A change during the pass gets a pass of its own, also back to the profile bound before: the
+                // superseded pass may have touched its servers already.
+            } while (pendingSameIdRebind || pendingRebind)
         } finally {
             markBindingFinished(success)
             bindingProfileId = null

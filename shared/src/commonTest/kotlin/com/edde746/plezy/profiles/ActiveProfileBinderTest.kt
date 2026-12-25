@@ -7,6 +7,7 @@ import com.edde746.plezy.jellyfin.JellyfinConnection
 import com.edde746.plezy.servers.PlexTvUser
 import com.edde746.plezy.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -629,6 +630,40 @@ class ActiveProfileBinderTest {
         assertTrue(h.startAndSettle())
 
         assertEquals(PlexTvUser("plex.${user.uuid}", "fresh-user-token"), h.plex.clients.getValue(srv1).plexTvUser)
+    }
+
+    @Test
+    fun aSwitchBackWhileTheNextProfileStillBindsEndsWithTheFirstBoundAgain() = profileTest { h ->
+        val jfA = jellyfin("user-a", machineId = "jf-a")
+        val jfB = jellyfin("user-b", machineId = "jf-b")
+        h.activeLocalJellyfin(HealthStatus.ONLINE, jfA)
+        h.store(jfB)
+        h.data.profiles.upsert(local("local-b"))
+        h.bindings.upsert(ProfileConnection("local-b", jfB.id, jfB.accessToken, jfB.userId))
+        assertTrue(h.startAndSettle())
+        val connecting = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        h.mediaBrowser.race = {
+            if (it.id == jfB.id) {
+                connecting.complete(Unit)
+                gate.await()
+            }
+            it
+        }
+        fun profile(id: String) = h.services.profiles.value.single { it.id == id }
+
+        async { h.services.switchProfile(profile("local-b"), h.pinPrompt) }
+        connecting.await()
+        val back = async { h.services.switchProfile(profile("local-a"), h.pinPrompt) }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(ProfileSwitchResult.SWITCHED, back.await())
+        val state = h.settled()
+        assertEquals("local-a", state.profileId)
+        assertTrue(state.succeeded)
+        assertEquals(setOf(ServerId("jf-a")), h.manager.visibleServerIds)
+        assertNull(h.manager.client(ServerId("jf-b")))
     }
 
     @Test
