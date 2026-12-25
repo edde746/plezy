@@ -405,10 +405,14 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// the clock meanwhile, and a watch-together room's guest would drift off the room. A seek back to the position
     /// before the write (or to a seek's target still on its way) drops that audio, and playback goes on at the new
     /// speed from there; the seek stays where the picture is, so it shows no buffering (`MpvLifecycle.seekInPlace`).
-    /// The other outputs keep a short buffer and need no seek.
+    /// The other outputs keep a short buffer and need no seek, nor does a room's nudge, 4 % of the speed for a guest to
+    /// catch up (a viewer's smallest step is 5 % at normal speed): a seek at its start and its end would cost the guest
+    /// more time than it wins. The clock is then up to 4 % of the buffer off until the nudge ends, which the room allows,
+    /// and right after it.
     func setSpeed(speed: Double) {
         queue.async { [self] in
-            let flush = speed != audio.accepted.rate && audioOutputDriver == "avfoundation" && gate == nil && lifecycle.state.loaded
+            let step = abs(speed / audio.accepted.rate - 1)
+            let flush = step > 0.045 && audioOutputDriver == "avfoundation" && gate == nil && lifecycle.state.loaded
             reconcileAudio(audio.requestRate(rate: speed))
             guard flush else { return }
             let position = seekTarget ?? lifecycle.state.positionSeconds
