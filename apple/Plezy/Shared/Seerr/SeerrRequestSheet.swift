@@ -99,7 +99,7 @@ struct SeerrRequestSheet: View {
             Label {
                 Text(nothing.message)
             } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.primary)
+                Image(systemName: nothing.refused ? "exclamationmark.circle" : "checkmark.circle.fill").foregroundStyle(Palette.primary)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("seerrRequest.nothing")

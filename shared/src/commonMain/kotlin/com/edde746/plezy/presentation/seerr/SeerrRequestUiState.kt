@@ -23,8 +23,11 @@ sealed interface SeerrRequestBody {
     /** The load failed: [message] and a Retry button ([retryLabel]) that takes focus. */
     data class LoadFailed(val message: String, val retryLabel: String) : SeerrRequestBody
 
-    /** The movie, or every season, is already available or requested: [message] beside a check mark, and Close. */
-    data class NothingToRequest(val message: String) : SeerrRequestBody
+    /**
+     * Nothing here can be requested: [message] and Close. The check mark beside it says the movie, or every season, is
+     * available or requested; a [refused] title is neither.
+     */
+    data class NothingToRequest(val message: String, val refused: Boolean = false) : SeerrRequestBody
 
     /**
      * The request form.

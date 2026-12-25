@@ -212,7 +212,7 @@ class SeerrRequestStoreTest {
                 else -> fail("unexpected request ${request.path}")
             }
         }
-        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown), sheet.ready().body)
+        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown, refused = true), sheet.ready().body)
         sheet.store.submit()
         runCurrent()
         assertFalse("/api/v1/request" in sheet.requests)
@@ -278,7 +278,7 @@ class SeerrRequestStoreTest {
                 else -> fail("unexpected request ${request.path}")
             }
         }
-        assertEquals(SeerrRequestBody.NothingToRequest(T.explore.badge.requestFailed), sheet.ready().body)
+        assertEquals(SeerrRequestBody.NothingToRequest(T.explore.badge.requestFailed, refused = true), sheet.ready().body)
         sheet.store.release()
     }
 
@@ -350,7 +350,7 @@ class SeerrRequestStoreTest {
                 else -> fail("unexpected request ${request.path}")
             }
         }
-        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.statusBlocklisted), sheet.ready().body)
+        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.statusBlocklisted, refused = true), sheet.ready().body)
         sheet.store.release()
     }
 

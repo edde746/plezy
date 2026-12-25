@@ -493,8 +493,14 @@ class SeerrRequestStore internal constructor(
         val body = when {
             loading -> SeerrRequestBody.Loading
             loadFailed -> SeerrRequestBody.LoadFailed(T.seerr.requestsLoadFailed, T.common.retry)
-            seriesUnknown -> SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown)
-            nothingToRequest -> SeerrRequestBody.NothingToRequest((if (movie) availability().movieBlock?.label else null) ?: T.seerr.nothingToRequest)
+            seriesUnknown -> SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown, refused = true)
+            nothingToRequest -> {
+                val block = if (movie) availability().movieBlock else null
+                SeerrRequestBody.NothingToRequest(
+                    block?.label ?: T.seerr.nothingToRequest,
+                    refused = block == SeerrBlock.FAILED || block == SeerrBlock.BLOCKLISTED,
+                )
+            }
             else -> form()
         }
         val form = body as? SeerrRequestBody.Form
