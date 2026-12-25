@@ -55,8 +55,12 @@ struct PlayerScreen: View {
     @State private var panelOpener: PlayerFocus?
     /// The transport bar's menu buttons that show and can take focus, by the tab each opens (`PlayerMenuButtonFrames`).
     @State private var menuButtons: Set<PlayerPanelTab> = []
-    /// The user's moves of focus (`FocusRestore.userMoves`) as focus last moved.
+    /// The user's moves of focus (`FocusRestore.userMoves`) and the open menu as focus last moved.
     @State private var focusMoves = 0
+    @State private var focusMenu: PlayerMenu?
+    /// The audio or subtitle card's track that lost focus with no move of the user's: its row went with the last video's
+    /// tracks as the next one opens. It gets focus back as the next video's tracks come (`TrackRegain`).
+    @State private var lostTrack: LostTrack?
     #endif
     #if os(macOS)
     /// The window's buttons for the title row in full screen (`PlayerWindowChrome`).
@@ -233,24 +237,30 @@ struct PlayerScreen: View {
         }
         .onChange(of: focus) { old, new in
             store.onTimelineFocusChanged(focused: new == .scrub)
-            // A track of the open audio or subtitle menu lost focus with no move of the user's: its row went with the
-            // last video's tracks as the next one opens. It gets focus back as the next video's tracks bring the row
-            // again, within 4 s, unless the user moves focus or the menu closes meanwhile.
-            if case .menuItem(let index)? = old, FocusRestore.userMoves == focusMoves, let menu = state.menu, menu == .audio || menu == .subtitles {
-                let moves = FocusRestore.userMoves
-                Task {
-                    for _ in 0..<40 where FocusRestore.userMoves == moves {
-                        let now = playback.state.state
-                        guard now.menu == menu else { return }
-                        if PlayerMenuContent(menu, state: now, store: store).entries.count > index {
-                            await FocusRestore.restore($focus, to: old, since: moves, replacing: true)
-                            return
-                        }
-                        try? await Task.sleep(for: .milliseconds(100))
-                    }
-                }
+            // Focus left a track of the card it is still in, with no move of the user's (a page closing, a pick or Menu
+            // changes the menu first).
+            if case .menuItem(let index)? = old, FocusRestore.userMoves == focusMoves, let menu = state.menu,
+               menu == focusMenu, menu == .audio || menu == .subtitles {
+                lostTrack = LostTrack(menu: menu, index: index, moves: focusMoves)
             }
             focusMoves = FocusRestore.userMoves
+            focusMenu = state.menu
+        }
+        // Once the card lists tracks again, the lost track's row (else the selected one's) gets focus back, unless the
+        // user moved focus meanwhile; the card changing ends it.
+        .task(id: TrackRegain(state, lost: lostTrack)) {
+            guard let lost = lostTrack else { return }
+            guard lost.menu == state.menu, FocusRestore.userMoves == lost.moves else {
+                lostTrack = nil
+                return
+            }
+            let tracks = lost.menu == .audio ? state.shownAudioTracks : state.shownSubtitleTracks
+            guard !tracks.isEmpty else { return }
+            let rows = PlayerMenuContent(lost.menu, state: state, store: store).entries.count
+            let index = lost.index < rows ? lost.index : Int(state.selectedEntry)
+            await FocusRestore.restore($focus, to: .menuItem(index), since: lost.moves, replacing: true)
+            // After the restore: clearing it changes the task's id, which would cancel it.
+            if !Task.isCancelled { lostTrack = nil }
         }
         // A key brought the controls up for the remote to move through: focus goes to the timeline (live: play/pause),
         // unless a menu is open.
@@ -557,5 +567,29 @@ private struct PositionValue: ViewModifier {
 
     func body(content: Content) -> some View {
         content.accessibilityValue(timeline.state.positionLabel)
+    }
+}
+
+/// A track of the audio or subtitle card (`menu`) that lost focus at row `index` with no move of the user's, `moves`
+/// counting the user's moves then (`FocusRestore.userMoves`).
+private struct LostTrack: Equatable {
+    let menu: PlayerMenu
+    let index: Int
+    let moves: Int
+}
+
+/// What the lost track's regain follows: the card open, its track lists (gone as the next video opens, back as its
+/// tracks come) and the lost track.
+private struct TrackRegain: Equatable {
+    let menu: PlayerMenu?
+    let audio: Int
+    let subtitles: Int
+    let lost: LostTrack?
+
+    init(_ state: PlayerUiState, lost: LostTrack?) {
+        menu = state.menu
+        audio = state.shownAudioTracks.count
+        subtitles = state.shownSubtitleTracks.count
+        self.lost = lost
     }
 }
