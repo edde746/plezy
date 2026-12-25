@@ -86,7 +86,8 @@ final class CardsBrowseTests: PlezyUITestCase {
     /// Explore over the fake Seerr: the shelves' headers count their results (not on Apple TV's rail), and a catalog
     /// detail's stats line shows its rating and votes but not the availability that Request shows in its place.
     func testExploreHeadersAndCatalogStats() {
-        launch("explore", extra: ["--dev-seerr", "maestro@plezy.test:maestro@\(Self.testSeerr)"])
+        // An account that may not request in 4K, which Maestro Movie would still be open for.
+        launch("explore", extra: ["--dev-seerr", "basic@plezy.test:basic@\(Self.testSeerr)"])
         require("explore.screen", timeout: 60, "Explore")
         require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
         shot("explore headers", settled: true)
