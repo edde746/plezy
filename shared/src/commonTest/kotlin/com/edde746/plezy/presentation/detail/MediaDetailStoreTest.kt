@@ -115,6 +115,9 @@ class MediaDetailStoreTest {
     /** Waits for the last reports of the playbacks that ended ([DetailDeps.awaitPlaybackReports]). */
     private var awaitPlaybackReports: suspend () -> Unit = {}
 
+    /** The server has a client: false for a Plex server that hasn't answered since the app started. */
+    private var connected = true
+
     /** The client every server resolves to in place of [backend]. */
     private var otherClient: com.edde746.plezy.backend.MediaBackend? = null
 
@@ -139,7 +142,7 @@ class MediaDetailStoreTest {
         // An offline detail's session is offline too: its watch marks queue for the server.
         val offlineMode = ToggleOfflineMode(offline)
         val deps = DetailDeps(
-            client = { otherClient ?: if (it == serverId) backend else null },
+            client = { otherClient ?: if (connected && it == serverId) backend else null },
             watchActions = watchActions(notifier, clients, offlineMode).also { actions = it },
             watchState = WatchStateStore(notifier, backgroundScope),
             watchEvents = notifier.events,
@@ -1185,6 +1188,31 @@ class MediaDetailStoreTest {
         store.play()
         assertTrue((plays.single() as PlayRequest.Item).offline)
         assertTrue(backend.calls.none { it.startsWith("fetch") })
+    }
+
+    @Test
+    fun `Play on a downloaded title plays before its server has ever answered`() = runTest {
+        connected = false
+        val movie = item("movie", MediaKind.MOVIE)
+        val downloaded = episodes(s1, 2)
+        offlineSource = object : OfflineDetailSource {
+            override suspend fun metadata(serverId: ServerId, itemId: String) = if (itemId == "movie") movie else show
+            override fun seasons(show: MediaItem) = listOf(s1)
+            override fun episodes(show: MediaItem) = downloaded
+            override suspend fun onDeck(show: MediaItem) = downloaded[1]
+            override fun artwork(serverId: ServerId, path: String?) = null
+            override suspend fun downloadedVersion(item: MediaItem) = null
+        }
+        val films = store("movie", offline = true)
+        val shows = store("show", offline = true)
+        runCurrent()
+        films.play()
+        films.playFromStart()
+        shows.play()
+        val requests = plays.map { it as PlayRequest.Item }
+        assertEquals(listOf("movie", "movie", "s1e2"), requests.map { it.itemId })
+        assertEquals(listOf(null, Duration.ZERO, null), requests.map { it.startPosition })
+        assertTrue(requests.all { it.offline })
     }
 
     @Test

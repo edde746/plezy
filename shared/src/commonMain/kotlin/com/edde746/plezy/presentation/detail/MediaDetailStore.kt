@@ -923,7 +923,6 @@ class MediaDetailStore(
 
     private fun launchPlay(fromStart: Boolean) {
         val owner = item ?: return
-        val client = client ?: return
         val direct = playTarget()
         // Play on a show plays its next episode as the show's Play; on TV a focused episode plays on its own.
         val showPlay = owner.kind == MediaKind.SHOW && focusedEpisode() == null
@@ -931,6 +930,7 @@ class MediaDetailStore(
             deps.play(request(direct, fromStart, showPlay))
             return
         }
+        val client = client ?: return
         if (owner.kind != MediaKind.SHOW || launching != null) return
         // No episode at hand: the default season's first episode, under the loading dialog while it is fetched.
         follow(
