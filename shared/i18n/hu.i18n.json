@@ -55,7 +55,7 @@
     "useBrowser": "Böngésző használata",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect használata",
-    "quickConnectInstructions": "Nyisd meg a Quick Connect-et a Jellyfinben, és add meg ezt a kódot.",
+    "quickConnectInstructions": "Nyisd meg a „Gyors csatlakozás” (Quick Connect) menüpontot a Jellyfinben, és add meg ezt a kódot.",
     "quickConnectWaiting": "Várakozás a jóváhagyásra…",
     "quickConnectCancel": "Mégse",
     "quickConnectExpired": "A Quick Connect kód lejárt. Próbáld újra.",

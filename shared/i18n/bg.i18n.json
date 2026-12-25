@@ -55,7 +55,7 @@
     "useBrowser": "Използвай браузър",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Използвай Quick Connect",
-    "quickConnectInstructions": "Отворете Quick Connect в Jellyfin и въведете този код.",
+    "quickConnectInstructions": "Отворете „Бърза връзка“ (Quick Connect) в Jellyfin и въведете този код.",
     "quickConnectWaiting": "Изчакване на одобрение…",
     "quickConnectCancel": "Отказ",
     "quickConnectExpired": "Quick Connect изтече. Опитайте отново.",

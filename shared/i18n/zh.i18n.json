@@ -55,7 +55,7 @@
     "useBrowser": "使用浏览器",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "使用 Quick Connect",
-    "quickConnectInstructions": "在 Jellyfin 中打开 Quick Connect 并输入此代码。",
+    "quickConnectInstructions": "在 Jellyfin 中打开“快速连接”（Quick Connect）并输入此代码。",
     "quickConnectWaiting": "等待批准…",
     "quickConnectCancel": "取消",
     "quickConnectExpired": "Quick Connect 已过期。请重试。",

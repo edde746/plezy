@@ -55,7 +55,7 @@
     "useBrowser": "ブラウザを使用",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect を使う",
-    "quickConnectInstructions": "JellyfinでQuick Connectを開き、このコードを入力してください。",
+    "quickConnectInstructions": "Jellyfinで「クイックコネクト」（Quick Connect）を開き、このコードを入力してください。",
     "quickConnectWaiting": "承認を待っています…",
     "quickConnectCancel": "キャンセル",
     "quickConnectExpired": "Quick Connectの有効期限が切れました。もう一度お試しください。",

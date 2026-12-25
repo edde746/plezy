@@ -55,7 +55,7 @@
     "useBrowser": "브라우저 사용",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Quick Connect 사용",
-    "quickConnectInstructions": "Jellyfin에서 Quick Connect를 열고 이 코드를 입력하세요.",
+    "quickConnectInstructions": "Jellyfin에서 퀵 커넥트(Quick Connect)를 열고 이 코드를 입력하세요.",
     "quickConnectWaiting": "승인 대기 중…",
     "quickConnectCancel": "취소",
     "quickConnectExpired": "Quick Connect가 만료되었습니다. 다시 시도하세요.",

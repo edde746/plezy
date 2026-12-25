@@ -55,7 +55,7 @@
     "useBrowser": "Usar navegador",
     "quickConnect": "Quick Connect",
     "useQuickConnect": "Usar Quick Connect",
-    "quickConnectInstructions": "Abra o Quick Connect no Jellyfin e introduza este código.",
+    "quickConnectInstructions": "Abra a “Ligação rápida” (Quick Connect) no Jellyfin e introduza este código.",
     "quickConnectWaiting": "A aguardar aprovação…",
     "quickConnectCancel": "Cancelar",
     "quickConnectExpired": "O Quick Connect expirou. Tente novamente.",
