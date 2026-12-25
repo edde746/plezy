@@ -211,7 +211,11 @@ class SeerrAuthServiceTest {
             }
         }
         val session = authService(server).signInWithJellyfin("$BASE_URL/", "alice", "hunter2")
-        assertEquals(jsonObject("""{"username":"alice","password":"hunter2","serverType":2}"""), server.requests.first().bodyJson())
+        // Seerr takes a new user's email from the body and refuses a second one without: the username stands in.
+        assertEquals(
+            jsonObject("""{"username":"alice","password":"hunter2","email":"alice","serverType":2}"""),
+            server.requests.first().bodyJson(),
+        )
         assertEquals(SeerrAuthMethod.JELLYFIN, session.method)
         assertEquals(BASE_URL, session.baseUrl)
         assertEquals("fresh-cookie", session.cookie)

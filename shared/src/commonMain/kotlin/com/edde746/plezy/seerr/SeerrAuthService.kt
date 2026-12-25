@@ -108,7 +108,10 @@ class SeerrAuthService(http: HttpClient, private val clock: Clock = Clock.System
         secret = "",
     )
 
-    /** `POST /auth/jellyfin` with Jellyfin ([emby] false) or Emby credentials. */
+    /**
+     * `POST /auth/jellyfin` with Jellyfin ([emby] false) or Emby credentials. The username goes along as the email of a
+     * user Seerr creates, as its own sign-in page sends it: emails are unique there, and an empty one fits one user only.
+     */
     suspend fun signInWithJellyfin(baseUrl: String, username: String, password: String, emby: Boolean = false): SeerrSession = signIn(
         baseUrl,
         if (emby) SeerrAuthMethod.EMBY else SeerrAuthMethod.JELLYFIN,
@@ -116,6 +119,7 @@ class SeerrAuthService(http: HttpClient, private val clock: Clock = Clock.System
         buildJsonObject {
             put("username", username)
             put("password", password)
+            put("email", username)
             put("serverType", if (emby) SeerrMediaServerType.EMBY else SeerrMediaServerType.JELLYFIN)
         },
         identifier = username,
