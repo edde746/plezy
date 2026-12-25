@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import MpvEngine
 import PlezyKit
@@ -15,6 +16,11 @@ final class AppleMpvAudioCore: MpvAudioCore, @unchecked Sendable {
 
     // Confined to the core's queue.
     private var listener: (any MpvAudioCoreListener)?
+
+    #if !os(macOS)
+    /// The system reset its media services, and with them mpv's audio output: it is opened again.
+    private var reset: (any NSObjectProtocol)?
+    #endif
 
     /// A new music player on this platform's audio outputs (`MpvAppleOutput`, the video engine's), passing AC-3 and
     /// E-AC-3 (and from 26 TrueHD and DTS-HD) through where the music session turns passthrough on.
@@ -69,6 +75,10 @@ final class AppleMpvAudioCore: MpvAudioCore, @unchecked Sendable {
     func destroy() {
         core.queue.async { [self] in
             listener = nil
+            #if !os(macOS)
+            reset.map(NotificationCenter.default.removeObserver)
+            reset = nil
+            #endif
             core.destroy()
         }
     }
@@ -110,6 +120,11 @@ final class AppleMpvAudioCore: MpvAudioCore, @unchecked Sendable {
             log.error("audio core failed to start: \(message)")
             return message
         }
+        #if !os(macOS)
+        reset = NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: nil) { [core] _ in
+            core.queue.async { core.command(["ao-reload"]) { _ in } }
+        }
+        #endif
         return nil
     }
 
