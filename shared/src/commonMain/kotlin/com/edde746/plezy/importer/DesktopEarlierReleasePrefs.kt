@@ -41,8 +41,12 @@ fun readDesktopEarlierReleasePrefs(file: String): EarlierReleasePrefs? {
     return EarlierReleasePrefs.resolve(decodeDesktopPrefs(bytes))
 }
 
-/** Takes the credentials ([isCredentialKey]) out of the store [file]; a damaged one, which can still hold some, goes whole. */
+/**
+ * Takes the credentials ([isCredentialKey]) out of the store [file]; a damaged one, which can still hold some, goes
+ * whole, as does the `.tmp` of an unfinished write.
+ */
 internal fun forgetDesktopCredentials(file: String) {
+    SystemFileSystem.delete(Path("$file.tmp"), mustExist = false)
     val bytes = readFileOrNull(file) ?: return
     val document = try {
         parseStrictJson(bytes.decodeToString().removePrefix("\uFEFF")) as? JsonObject

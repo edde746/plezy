@@ -1,5 +1,8 @@
 package com.edde746.plezy.importer
 
+import com.edde746.plezy.log.Log
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -34,17 +37,34 @@ fun readAndroidEarlierReleasePrefs(dataStore: String, legacyXml: String): Earlie
     return EarlierReleasePrefs.resolve(stored)
 }
 
-/** Takes the credentials ([isCredentialKey]) out of the stores [readAndroidEarlierReleasePrefs] reads. */
+/**
+ * Takes the credentials ([isCredentialKey]) out of the stores [readAndroidEarlierReleasePrefs] reads, each whatever became
+ * of the other; a damaged one, which can still hold some, goes whole.
+ */
 internal fun forgetAndroidCredentials(dataStore: String, legacyXml: String) {
-    readFileOrNull(dataStore)?.let { bytes ->
-        val kept = withoutDataStoreEntries(bytes, ::isCredentialKey)
-        if (kept.size < bytes.size) replaceFile(dataStore, kept)
+    try {
+        rewriteStore(dataStore) { withoutDataStoreEntries(it, ::isCredentialKey) }
+    } finally {
+        rewriteStore(legacyXml) { bytes ->
+            // Throws for a damaged file, which the entries below can't be told from.
+            decodeLegacyAndroidPrefs(bytes)
+            XML_STRING.replace(bytes.decodeToString()) {
+                if (isCredentialKey(it.groupValues[1].removePrefix(EarlierReleasePrefs.LEGACY_PREFIX))) "" else it.value
+            }.encodeToByteArray()
+        }
     }
-    readFileOrNull(legacyXml)?.let { bytes ->
-        val text = bytes.decodeToString()
-        val kept = XML_STRING.replace(text) { if (isCredentialKey(it.groupValues[1].removePrefix(EarlierReleasePrefs.LEGACY_PREFIX))) "" else it.value }
-        if (kept != text) replaceFile(legacyXml, kept.encodeToByteArray())
+}
+
+/** Replaces the file at [path], if there is one, with what [rewrite] makes of it; deletes it when it doesn't read. */
+private fun rewriteStore(path: String, rewrite: (ByteArray) -> ByteArray) {
+    val bytes = readFileOrNull(path) ?: return
+    val kept = try {
+        rewrite(bytes)
+    } catch (e: Exception) {
+        Log.w("import", e) { "an earlier release's preference store is damaged: it goes with its credentials" }
+        return SystemFileSystem.delete(Path(path))
     }
+    if (!kept.contentEquals(bytes)) replaceFile(path, kept)
 }
 
 /** A string entry of a SharedPreferences file; its text holds no `<`, which is escaped there. */
