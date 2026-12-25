@@ -41,6 +41,8 @@ data class OfflineWatchAction(
     val watchCounted: Boolean = false,
     /** When an earlier action of the item was replayed since: the server's last play up to then can be that replay's. */
     val replayedAt: Long? = null,
+    /** The playback a progress action was last queued by, a number of its own; null when an earlier version queued it. */
+    val playback: Long? = null,
 ) {
     val globalKey: String get() = buildGlobalKey(serverId, itemId)
 }
@@ -59,9 +61,9 @@ interface OfflineWatchQueue {
     /**
      * Merges into the item's progress row that isn't watched yet, or inserts one (revision = now). A row queued with
      * [shouldMarkWatched] is one finished playback and never changes. A merge overwrites offset, duration,
-     * [shouldMarkWatched], [trackersTold], [watchCounted], profile and scope, resets the attempts, the error and
-     * [OfflineWatchAction.replayedAt], and advances the revision to `max(now, previous + 1)`; duplicate unfinished rows of
-     * the item are deleted.
+     * [shouldMarkWatched], [trackersTold], [watchCounted], [playback], profile and scope, resets the attempts, the error
+     * and [OfflineWatchAction.replayedAt], and advances the revision to `max(now, previous + 1)`; duplicate unfinished
+     * rows of the item are deleted.
      */
     suspend fun upsertProgress(
         profileId: String?,
@@ -73,6 +75,7 @@ interface OfflineWatchQueue {
         shouldMarkWatched: Boolean,
         trackersTold: Boolean = false,
         watchCounted: Boolean = false,
+        playback: Long? = null,
     ): OfflineWatchRevision
 
     /**
@@ -124,10 +127,10 @@ interface OfflineWatchQueue {
 
     /**
      * The row's action reached its server: as [deleteIfUnchanged], and the profile's other actions of the item follow a
-     * replay made now ([OfflineWatchAction.replayedAt]). With [counted] the server counted a position as a play: a merge
-     * made meanwhile counts none ([OfflineWatchAction.watchCounted]), and a finish made of it goes.
+     * replay made now ([OfflineWatchAction.replayedAt]). The server counted a position of [countedPlayback] as its play:
+     * what that playback merged into the row meanwhile counts none ([OfflineWatchAction.watchCounted]), a finish goes.
      */
-    suspend fun acknowledge(rowId: Long, revision: Long, counted: Boolean = false): Boolean
+    suspend fun acknowledge(rowId: Long, revision: Long, countedPlayback: Long? = null): Boolean
 
     /** Counts one failed attempt with [error] if the row still has [revision]; whether it did. */
     suspend fun recordFailedAttemptIfUnchanged(rowId: Long, revision: Long, error: String?): Boolean

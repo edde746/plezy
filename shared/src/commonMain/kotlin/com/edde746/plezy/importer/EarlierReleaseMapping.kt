@@ -133,7 +133,7 @@ internal class ImportPlan(
                 Offline_watch_progress(
                     row.id, row.profileId, row.serverId, row.clientScopeId, row.ratingKey, row.globalKey, row.actionType,
                     row.viewOffset, row.duration, row.shouldMarkWatched, row.createdAt, row.updatedAt, row.syncAttempts, row.lastError,
-                    trackers_told = false, watch_counted = false, replayed_at = null,
+                    trackers_told = false, watch_counted = false, replayed_at = null, playback = null,
                 ),
             )
         }

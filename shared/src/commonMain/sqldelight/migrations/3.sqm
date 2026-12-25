@@ -2,3 +2,4 @@
 ALTER TABLE offline_watch_progress ADD COLUMN trackers_told INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE offline_watch_progress ADD COLUMN watch_counted INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE offline_watch_progress ADD COLUMN replayed_at INTEGER;
+ALTER TABLE offline_watch_progress ADD COLUMN playback INTEGER;

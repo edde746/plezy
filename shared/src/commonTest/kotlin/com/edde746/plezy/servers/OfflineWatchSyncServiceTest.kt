@@ -459,6 +459,27 @@ class OfflineWatchSyncServiceTest {
         }
     }
 
+    @Test
+    fun aPlaybackBegunWhileTheLastOnesPositionIsCountedCountsToo() = runTest {
+        for (backend in everyBackend) {
+            val svc = service()
+            svc.setActiveProfileId("p1")
+            val server = ServerId("srv-${backend.id}")
+            svc.queueProgressUpdate(server, "clip", viewOffsetMs = 102_000, durationMs = 120_000)
+            val client = RecordingBackend(server.value, backend)
+            client.rule = if (backend.usesMediaBrowserApi) WatchedRule.MediaBrowser.JELLYFIN else WatchedRule.Plex(thresholdPercent = 80)
+            clients.register(client)
+            client.markWatchedHandler = {
+                client.watched += it.id
+                if (client.watched.size == 1) svc.queueProgressUpdate(server, "clip", viewOffsetMs = 118_000, durationMs = 120_000)
+            }
+            svc.syncPendingItems()
+            svc.syncPendingItems()
+
+            assertEquals(listOf("watched clip", "watched clip"), client.writes(), backend.id)
+        }
+    }
+
     /** Offline 90 % counts; a server's own rule counts any position of a short clip, or an earlier one. */
     @Test
     fun aPositionAfterItsPlaybackWasCountedCountsNothingWhateverTheServersRule() = runTest {

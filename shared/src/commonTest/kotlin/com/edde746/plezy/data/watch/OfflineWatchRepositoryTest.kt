@@ -37,7 +37,7 @@ class OfflineWatchRepositoryTest {
         clientScopeId: String? = null,
     ): Long = data.db.write {
         q.offlineWatchQueries.insertAction(
-            profileId, serverId, clientScopeId, itemId, "$serverId:$itemId", type.id, null, null, false, createdAt, updatedAt, false, false,
+            profileId, serverId, clientScopeId, itemId, "$serverId:$itemId", type.id, null, null, false, createdAt, updatedAt, false, false, null,
         )
         q.offlineWatchQueries.lastInsertId().executeAsOne()
     }
@@ -48,7 +48,8 @@ class OfflineWatchRepositoryTest {
         clientScopeId: String? = null,
         profileId: String? = p,
         itemId: String = "42",
-    ) = watch.upsertProgress(profileId, srv, clientScopeId, itemId, viewOffset, 10_000, shouldMarkWatched)
+        playback: Long? = null,
+    ) = watch.upsertProgress(profileId, srv, clientScopeId, itemId, viewOffset, 10_000, shouldMarkWatched, playback = playback)
 
     private suspend fun mark(
         type: OfflineWatchActionType,
@@ -126,15 +127,25 @@ class OfflineWatchRepositoryTest {
 
     @Test
     fun whatAPlaybackQueuedWhileItsPositionWasCountedCountsNothing() = runTest {
-        val position = progress(8500)
-        progress(3000)
-        assertFalse(watch.acknowledge(position.rowId, position.revision, counted = true))
+        val position = progress(8500, playback = 1)
+        progress(3000, playback = 1)
+        assertFalse(watch.acknowledge(position.rowId, position.revision, countedPlayback = 1))
         assertEquals(listOf(3000L to true), watch.pendingActions(p).map { it.viewOffsetMs to it.watchCounted })
 
-        val later = progress(8500)
-        progress(9500, shouldMarkWatched = true)
-        assertFalse(watch.acknowledge(later.rowId, later.revision, counted = true))
+        val later = progress(8500, playback = 1)
+        progress(9500, shouldMarkWatched = true, playback = 1)
+        assertFalse(watch.acknowledge(later.rowId, later.revision, countedPlayback = 1))
         assertEquals(emptyList(), watch.pendingActions(p))
+    }
+
+    @Test
+    fun whatAnotherPlaybackQueuedWhileAPositionWasCountedCountsItself() = runTest {
+        for (finished in listOf(false, true)) {
+            val position = progress(8500, playback = 1, itemId = "$finished")
+            progress(9000, shouldMarkWatched = finished, playback = 2, itemId = "$finished")
+            assertFalse(watch.acknowledge(position.rowId, position.revision, countedPlayback = 1))
+        }
+        assertEquals(listOf(false to false, true to false), watch.pendingActions(p).map { it.shouldMarkWatched to it.watchCounted })
     }
 
     @Test

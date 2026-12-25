@@ -13,6 +13,7 @@ import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.model.parseGlobalKey
 import com.edde746.plezy.strings.T
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -171,12 +172,12 @@ class OfflineWatchSyncService(
 
     /** One playback: its profile, its client scope as it began (null without a client) and its [profileGeneration]. */
     class ProgressOwner internal constructor(internal val profileId: String?, internal val clientScopeId: String?, internal val generation: Int) {
-        /** A replay had a position of it counted as watched while it went on. */
-        internal var counted = false
+        /** The playback's number in the queue ([OfflineWatchAction.playback]). */
+        internal val playback = Random.nextLong()
     }
 
-    /** The playback that queued each row: a replay that counts one says so to it. */
-    private val playbacks = mutableMapOf<Long, ProgressOwner>()
+    /** The playbacks a replay had a position of counted as a play: some go on still. */
+    private val countedPlaybacks = mutableSetOf<Long>()
 
     /**
      * Queues where a playback is; whether its item counts as watched there. [watchRecorded]: this playback's watch is
@@ -197,12 +198,11 @@ class OfflineWatchSyncService(
         val profileId = current.profileId
         val watched = durationMs != null && watchedRule(serverId, itemId).isWatched(viewOffsetMs, durationMs)
         val clientScopeId = clientScopeIdForItem(serverId, itemId, current)
-        val counted = watchRecorded || owner.counted
+        val counted = watchRecorded || owner.playback in countedPlaybacks
         if (watched && counted) {
             queue.deleteSuperseded(profileId, serverId, clientScopeId, itemId)
         } else {
-            val row = queue.upsertProgress(profileId, serverId, clientScopeId, itemId, viewOffsetMs, durationMs, watched, trackersTold, watchCounted = counted)
-            playbacks[row.rowId] = owner
+            queue.upsertProgress(profileId, serverId, clientScopeId, itemId, viewOffsetMs, durationMs, watched, trackersTold, counted, owner.playback)
         }
         Log.d(TAG) { "queued offline progress $serverId:$itemId at ${viewOffsetMs / 1000}s / ${durationMs?.let { "${it / 1000}s" } ?: "unknown"}" }
         // A merge resets the row's attempts.
@@ -382,11 +382,10 @@ class OfflineWatchSyncService(
                 return T.errors.reasonNotSaved
             }
             pass.replayed += item
-            if (!queue.acknowledge(action.rowId, action.updatedAt, counted = outcome == Outcome.COUNTED)) {
+            if (!queue.acknowledge(action.rowId, action.updatedAt, action.playback.takeIf { outcome == Outcome.COUNTED })) {
                 Log.d(TAG) { "synced action ${action.rowId} revision ${action.updatedAt}; a newer revision remains queued" }
                 return null
             }
-            playbacks -= action.rowId
             notifier.promote(WatchPatchId.offlineAction(action.profileId, action.rowId, action.updatedAt))
             return null
         } catch (e: CancellationException) {
@@ -443,7 +442,7 @@ class OfflineWatchSyncService(
             OfflineWatchActionType.PROGRESS -> {
                 if (!finished) return replayPosition(client, item, action, pass)
                 replayFinished(client, item, action, pass.marks)
-                if (!action.shouldMarkWatched) return Outcome.COUNTED
+                return if (action.shouldMarkWatched) Outcome.WRITTEN else Outcome.COUNTED
             }
         }
         return Outcome.WRITTEN
@@ -457,12 +456,13 @@ class OfflineWatchSyncService(
 
     /**
      * Writes a playback that finished: the server's watched mark alone, one play on each backend. A stopped report at
-     * the end beside it counts a second one on Plex when the item had a resume point. A playback still going on hears
-     * that it was counted. Then the trackers, unless they followed the playback ([OfflineWatchAction.trackersTold]).
+     * the end beside it counts a second one on Plex when the item had a resume point. One counted from a position may
+     * still go on ([countedPlaybacks]). Then the trackers, unless they followed the playback
+     * ([OfflineWatchAction.trackersTold]).
      */
     private suspend fun replayFinished(client: MediaBackend, item: MediaItem, action: OfflineWatchAction, marks: TrackerWatchMarks) {
         client.markWatched(item, playedAt = Instant.fromEpochMilliseconds(action.updatedAt))
-        playbacks[action.rowId]?.counted = true
+        if (!action.shouldMarkWatched) action.playback?.let { countedPlaybacks += it }
         if (!action.trackersTold) marks.mark(item, client, watched = true)
     }
 

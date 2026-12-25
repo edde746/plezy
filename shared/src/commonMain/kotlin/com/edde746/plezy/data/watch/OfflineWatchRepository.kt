@@ -39,6 +39,7 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
         shouldMarkWatched: Boolean,
         trackersTold: Boolean,
         watchCounted: Boolean,
+        playback: Long?,
     ): OfflineWatchRevision {
         val globalKey = buildGlobalKey(serverId, itemId)
         return db.write {
@@ -47,14 +48,14 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
             val keep = existing.firstOrNull()
             if (keep != null) {
                 val revision = maxOf(now, keep.updated_at + 1)
-                q.offlineWatchQueries.updateProgress(viewOffsetMs, durationMs, shouldMarkWatched, trackersTold, watchCounted, revision, keep.id)
+                q.offlineWatchQueries.updateProgress(viewOffsetMs, durationMs, shouldMarkWatched, trackersTold, watchCounted, playback, revision, keep.id)
                 val duplicates = existing.drop(1).map { it.id }
                 if (duplicates.isNotEmpty()) q.offlineWatchQueries.deleteByIds(duplicates)
                 return@write OfflineWatchRevision(keep.id, revision)
             }
             insert(
                 profileId, serverId, clientScopeId, itemId, globalKey, OfflineWatchActionType.PROGRESS, viewOffsetMs, durationMs, shouldMarkWatched, now,
-                trackersTold, watchCounted,
+                trackersTold, watchCounted, playback,
             )
         }
     }
@@ -157,12 +158,13 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
 
     /**
      * Settles an action its server took: deletes it if it still has [revision] (returns whether it did), and notes the
-     * replay on the profile's other actions of the item. With [counted] (a position the server counted as a play) what
-     * its playback queued meanwhile counts none: a later position is marked so, a finish goes.
+     * replay on the profile's other actions of the item. With [countedPlayback] (the server counted a position of it as
+     * its play) what that playback queued in the row meanwhile counts none: a position is marked so, a finish goes.
      */
-    override suspend fun acknowledge(rowId: Long, revision: Long, counted: Boolean): Boolean = db.write {
+    override suspend fun acknowledge(rowId: Long, revision: Long, countedPlayback: Long?): Boolean = db.write {
         val row = q.offlineWatchQueries.selectById(rowId).executeAsOneOrNull() ?: return@write false
         val unchanged = row.updated_at == revision
+        val counted = countedPlayback != null && row.playback == countedPlayback
         if (unchanged || (counted && row.should_mark_watched)) {
             q.offlineWatchQueries.deleteByIds(listOf(rowId))
         } else if (counted) {
@@ -222,10 +224,11 @@ class OfflineWatchRepository internal constructor(private val db: Db) : OfflineW
         now: Long,
         trackersTold: Boolean = false,
         watchCounted: Boolean = false,
+        playback: Long? = null,
     ): OfflineWatchRevision {
         q.offlineWatchQueries.insertAction(
             profileId, serverId.value, clientScopeId, itemId, globalKey, type.id, viewOffsetMs, durationMs, shouldMarkWatched, now, now, trackersTold,
-            watchCounted,
+            watchCounted, playback,
         )
         return OfflineWatchRevision(q.offlineWatchQueries.lastInsertId().executeAsOne(), now)
     }
@@ -251,4 +254,5 @@ private fun Offline_watch_progress.toModel() = OfflineWatchAction(
     trackersTold = trackers_told,
     watchCounted = watch_counted,
     replayedAt = replayed_at,
+    playback = playback,
 )
