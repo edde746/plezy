@@ -1647,7 +1647,7 @@
     "showAllChannels": "顯示所有頻道",
     "favoritesLoadFailed": "無法載入最愛頻道。請檢查網路連線後重試。",
     "favoritesUpdateFailed": "無法更新最愛頻道。請檢查網路連線後重試。",
-    "joinSession": "加入進行中的「一起看」",
+    "joinSession": "加入播出中的節目",
     "watchFromStart": "從頭觀看（自 ${minutes} 分鐘前開始）",
     "watchLive": "觀看直播",
     "goToLive": "跳至直播點",
