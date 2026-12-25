@@ -1186,7 +1186,8 @@ final class DetailSearchTests: PlezyUITestCase {
         shot("search \(title)", settled: true)
         beforeOpening?()
         #if os(tvOS)
-        moveFocus(label: title, with: .down, "Down moves focus from the keyboard to \(title)")
+        // The result's label says its server and library too: its identifier names it.
+        moveFocus(ids: [result.identifier], with: .down, "Down moves focus from the keyboard to \(title)")
         shot("search \(title) focused")
         press(.select)
         #else
@@ -1301,13 +1302,12 @@ final class DetailSearchTests: PlezyUITestCase {
 
     /// Presses `button` until the focused element matches, at most `limit` times.
     private func moveFocus(
-        prefix: String? = nil, label: String? = nil, ids: [String] = [], with button: XCUIRemote.Button, limit: Int = 8, _ what: String
+        prefix: String? = nil, ids: [String] = [], with button: XCUIRemote.Button, limit: Int = 8, _ what: String
     ) {
         for _ in 0..<limit {
             press(button)
             guard focusedElement.exists else { continue }
             if let prefix, focusedElement.identifier.hasPrefix(prefix) { return }
-            if let label, focusedElement.label == label { return }
             if ids.contains(where: focusIs) { return }
         }
         fail("\(what): focus is on \(focusedId)")
