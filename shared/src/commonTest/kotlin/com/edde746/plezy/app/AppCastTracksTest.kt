@@ -129,7 +129,9 @@ class AppCastTracksTest {
     private companion object {
         const val USER = """{"Id":"user-1","Name":"edde","Policy":{"IsAdministrator":false},""" +
             """"Configuration":{"SubtitleMode":"OnlyForced","SubtitleLanguagePreference":"eng","AudioLanguagePreference":"eng"}}"""
-        const val SOURCES = """[{"Id":"src-1","Container":"mkv","SupportsDirectPlay":true,"MediaStreams":[""" +
+
+        /** As the server answers this account: it applies the subtitle mode itself and names the forced English. */
+        const val SOURCES = """[{"Id":"src-1","Container":"mkv","SupportsDirectPlay":true,"DefaultSubtitleStreamIndex":3,"MediaStreams":[""" +
             """{"Index":0,"Type":"Video"},{"Index":1,"Type":"Audio","Language":"eng","IsDefault":true},""" +
             """{"Index":2,"Type":"Subtitle","Language":"fre","IsDefault":true,"Codec":"subrip"},""" +
             """{"Index":3,"Type":"Subtitle","Language":"eng","IsForced":true,"Codec":"subrip"}]}]"""
