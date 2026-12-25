@@ -80,7 +80,7 @@ internal open class FakeTracker(
     val credentials: TrackerCredentials,
 ) : Rating {
     override val needsAnimeIds: Boolean get() = false
-    override val writeSpacing: Duration get() = if (service == TrackerService.TRAKT) 1.seconds else Tracker.DEFAULT_WRITE_SPACING
+    override var writeSpacing: Duration = if (service == TrackerService.TRAKT) 1.seconds else Tracker.DEFAULT_WRITE_SPACING
 
     /**
      * What the next calls throw, by operation prefix (`scrobble`, `watched`, `unwatched`, `reconcile`, `rating`, `rate`,
@@ -177,9 +177,12 @@ internal class FakeAnimeTracker(service: TrackerService, scope: TestScope, log: 
     override suspend fun markWatched(context: TrackerContext, watchedAt: Instant?) =
         call("watched", "${seriesEntryId(context)}@${context.animeProgress}", context)
 
-    /** An entry reset (the whole entry unmarked), named by the entry. */
-    override suspend fun markUnwatched(context: TrackerContext, unwatchedAt: Instant?) =
-        call("unwatched", "${seriesEntryId(context)}${unwatchedAt?.let { " at=${it.toEpochMilliseconds()}" }.orEmpty()}", context)
+    /** An entry taken back to before an episode, named by both; a movie's by the entry. */
+    override suspend fun markUnwatched(context: TrackerContext, unwatchedAt: Instant?) = call(
+        "unwatched",
+        "${seriesEntryId(context)}${if (context.isMovie) "" else "@${context.animeEpisode}"}${unwatchedAt?.let { " at=${it.toEpochMilliseconds()}" }.orEmpty()}",
+        context,
+    )
 
     /** An anime list names a title by its entry; one without an entry here can't be rated. */
     override fun ratingId(target: RatingTarget): String {
@@ -339,6 +342,7 @@ internal class FakeResolver : TrackerIdResolver {
     /** Per episode asked for, whether its progress was to count it on top of the server's ([resolveForEpisode]). */
     val currentEpisode = mutableListOf<Boolean>()
     var animeIds: () -> Boolean = { false }
+    var progressReads = 0
 
     /** Items that fail, by their IMDb id or `kitsu:N`. */
     val failing = mutableSetOf<String>()
@@ -352,9 +356,16 @@ internal class FakeResolver : TrackerIdResolver {
 
     override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = resolve(movie, movie.id, null, null)
 
-    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean): ResolvedIds? {
+    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean): ResolvedIds? {
         currentEpisode += includeCurrentEpisode
-        return resolve(episode, episode.grandparentId!!, episode.parentIndex, episode.index)
+        val resolved = resolve(episode, episode.grandparentId!!, episode.parentIndex, episode.index)
+        return if (readProgress) resolved else resolved?.copy(animeProgress = null)
+    }
+
+    /** The entry's highest episode of [episodes], or the first of them; [progressReads] counts the asks. */
+    override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? {
+        progressReads++
+        return if (watched) episodes.maxOf { it.index!! } else episodes.minOf { it.index!! }
     }
 
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = null

@@ -42,7 +42,9 @@ private class SheetResolver(var target: suspend (MediaItem) -> RatingTarget?) : 
 
     override suspend fun resolveForMovie(movie: MediaItem): ResolvedIds? = error("not a rating")
 
-    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean): ResolvedIds? = error("not a rating")
+    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean): ResolvedIds? = error("not a rating")
+
+    override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? = error("not a rating")
 
     override fun clearCache() {
         cleared++
@@ -200,6 +202,48 @@ class RatingSheetStoreTest {
         assertEquals(listOf("rating movie imdb=tt1", "rate movie imdb=tt1 7", "unrate movie imdb=tt1"), fixture.calls(TrackerService.TRAKT))
         assertEquals(0, store.tracker(TrackerService.TRAKT).value)
         assertEquals(saved, store.tracker(TrackerService.TRAKT).status)
+        fixture.close()
+    }
+
+    @Test
+    fun aScoreThatCouldntBeReadIsReadAgainInsteadOfRemoved() = runTest {
+        val trakt = RatingRowKey.Tracker(TrackerService.TRAKT)
+        val (fixture, store) = sheet(
+            services = listOf(TrackerService.TRAKT),
+            seed = {
+                tracker(TrackerService.TRAKT).scores["movie imdb=tt1"] = 8
+                tracker(TrackerService.TRAKT).failNext("rating", IllegalStateException("down"), IllegalStateException("down"))
+            },
+        )
+        runCurrent()
+        assertEquals(failed, store.tracker(TrackerService.TRAKT).status)
+
+        store.submit(trakt)
+        assertTrue(store.tracker(TrackerService.TRAKT).loading)
+        runCurrent()
+        assertEquals(failed, store.tracker(TrackerService.TRAKT).status)
+        store.step(trakt, +1)
+        runCurrent()
+        advanceTimeBy(RatingSheetStore.AUTO_SAVE_DELAY * 2)
+
+        assertEquals(8, store.tracker(TrackerService.TRAKT).value)
+        assertNull(store.tracker(TrackerService.TRAKT).status)
+        assertEquals(List(3) { "rating movie imdb=tt1" }, fixture.calls(TrackerService.TRAKT))
+        fixture.close()
+    }
+
+    @Test
+    fun aPickedScoreIsSavedThoughTheOldOneCouldntBeRead() = runTest {
+        val (fixture, store) = sheet(
+            services = listOf(TrackerService.TRAKT),
+            seed = { tracker(TrackerService.TRAKT).failNext("rating", IllegalStateException("down")) },
+        )
+        runCurrent()
+
+        store.submit(RatingRowKey.Tracker(TrackerService.TRAKT), 7)
+        runCurrent()
+
+        assertEquals("rate movie imdb=tt1 7", fixture.calls(TrackerService.TRAKT).last())
         fixture.close()
     }
 

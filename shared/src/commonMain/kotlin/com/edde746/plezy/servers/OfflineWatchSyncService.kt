@@ -357,8 +357,10 @@ class OfflineWatchSyncService(
         if (!pass.isCurrent()) return false
         when (action.type) {
             OfflineWatchActionType.WATCHED -> {
+                val tellTrackers = pass.marks.prepare(item, client, watched = true)
+                if (!pass.isCurrent()) return false
                 client.markWatched(item)
-                if (pass.isCurrent()) pass.marks.mark(item, client, watched = true)
+                if (pass.isCurrent()) tellTrackers()
                 return true
             }
             OfflineWatchActionType.UNWATCHED -> {

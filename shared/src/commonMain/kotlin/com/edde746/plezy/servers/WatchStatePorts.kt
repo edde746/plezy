@@ -24,6 +24,13 @@ interface WatchClients {
  */
 fun interface TrackerWatchMarks {
     suspend fun mark(item: MediaItem, client: MediaBackend, watched: Boolean)
+
+    /**
+     * Gets a mark ready before the server records it, and returns what makes it once the server has: which episodes of a
+     * season or show weren't watched yet can't be told afterwards, and a service that records each play then gets none
+     * of them. Never throws.
+     */
+    suspend fun prepare(item: MediaItem, client: MediaBackend, watched: Boolean): suspend () -> Unit = { mark(item, client, watched) }
 }
 
 /**

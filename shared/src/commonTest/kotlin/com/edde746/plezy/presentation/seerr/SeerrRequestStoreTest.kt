@@ -81,6 +81,8 @@ class SeerrRequestStoreTest {
     private fun settings(extra: String = "") =
         """{"initialized":true,"localLogin":true,"mediaServerLogin":true,"movie4kEnabled":false,"series4kEnabled":false,"partialRequestsEnabled":true$extra}"""
 
+    private val settings4k = settings().replace(""""movie4kEnabled":false""", """"movie4kEnabled":true""")
+
     private fun radarrServer(id: Int, name: String, profileId: Int = 6, folder: String = "/movies") =
         """{"id":$id,"name":"$name","is4k":false,"isDefault":${id == 0},"activeProfileId":$profileId,"activeDirectory":"$folder"}"""
 
@@ -170,6 +172,79 @@ class SeerrRequestStoreTest {
     }
 
     @Test
+    fun aSeasonTakenMeanwhileSaysSoAndShowsTheTitleAsItIsNow() = runTest {
+        var seasons = "[]"
+        val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.SHOW, 1396) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/tv/1396" -> json(
+                    """{"id":1396,"name":"Breaking Bad","seasons":[
+                    {"seasonNumber":1,"episodeCount":7,"name":"Season 1"},{"seasonNumber":2,"episodeCount":13,"name":"Season 2"}],
+                    "mediaInfo":{"status":4,"status4k":1,"seasons":$seasons,"requests":[]}}""",
+                )
+                "/api/v1/request" -> json("""{"message":"No seasons available to request"}""", 202)
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        sheet.ready()
+        sheet.store.setSeasonSelected(2, true)
+        seasons = """[{"seasonNumber":2,"status":3,"status4k":1}]"""
+
+        sheet.store.submit()
+
+        val form = sheet.until { state -> (state.body as? SeerrRequestBody.Form)?.error != null }.form
+        assertEquals(T.seerr.nothingToRequest, form.error)
+        assertFalse(form.seasons!!.rows[1].checked)
+        assertFalse(form.seasons.rows[1].enabled)
+        assertTrue(form.seasons.rows[0].enabled)
+        assertEquals(0, sheet.submitted)
+        sheet.store.release()
+    }
+
+    @Test
+    fun aShowWhoseLastMissingSeasonFailedSaysSo() = runTest {
+        var seasons = """[{"seasonNumber":1,"status":5},{"seasonNumber":2,"status":3}]"""
+        val sheet = { status: Int ->
+            Sheet(this, SeerrPermission.REQUEST, MediaKind.SHOW, 1396) { request ->
+                when (request.path) {
+                    "/api/v1/settings/public" -> json(settings(""","mediaServerType":2"""))
+                    "/api/v1/tv/1396" -> json(
+                        """{"id":1396,"name":"Breaking Bad","seasons":[{"seasonNumber":1,"episodeCount":7},{"seasonNumber":2,"episodeCount":13}],
+                        "mediaInfo":{"status":4,"seasons":$seasons,"requests":[{"id":1,"status":$status,"is4k":false,"seasons":[{"seasonNumber":2}]}]}}""",
+                    )
+                    else -> fail("unexpected request ${request.path}")
+                }
+            }
+        }
+        for ((status, body) in listOf(
+            4 to SeerrRequestBody.NothingToRequest(T.explore.badge.requestFailed, refused = true),
+            2 to SeerrRequestBody.NothingToRequest(T.seerr.nothingToRequest),
+        )) {
+            sheet(status).let { assertEquals(body, it.ready().body); it.store.release() }
+        }
+        seasons = """[{"seasonNumber":1,"status":6},{"seasonNumber":2,"status":6}]"""
+        sheet(2).let { assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.statusBlocklisted, refused = true), it.ready().body); it.store.release() }
+    }
+
+    @Test
+    fun aShowSeerrCannotMatchToTvdbIsSentToItsWebsite() = runTest {
+        val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.SHOW, 1396) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/tv/1396" -> json(
+                    """{"id":1396,"name":"Obscure Show","externalIds":{"imdbId":"tt1"},"seasons":[{"seasonNumber":1,"episodeCount":7,"name":"Season 1"}]}""",
+                )
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.seriesUnknown, refused = true), sheet.ready().body)
+        sheet.store.submit()
+        runCurrent()
+        assertFalse("/api/v1/request" in sheet.requests)
+        sheet.store.release()
+    }
+
+    @Test
     fun aMovieThatIsAlreadyAvailableOffersNothingToRequest() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.MOVIE, 603) { request ->
             when (request.path) {
@@ -183,11 +258,11 @@ class SeerrRequestStoreTest {
     }
 
     @Test
-    fun failedAndCompletedRequestsDoNotBlockRequestingAMovieAgain() = runTest {
+    fun declinedAndCompletedRequestsDoNotBlockRequestingAMovieAgain() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.MOVIE, 603) { request ->
             when (request.path) {
                 "/api/v1/settings/public" -> json(settings())
-                "/api/v1/movie/603" -> json(movieWith("""{"status":1,"requests":[{"id":1,"status":4,"is4k":false},{"id":2,"status":5,"is4k":false}]}"""))
+                "/api/v1/movie/603" -> json(movieWith("""{"status":1,"requests":[{"id":1,"status":3,"is4k":false},{"id":2,"status":5,"is4k":false}]}"""))
                 else -> fail("unexpected request ${request.path}")
             }
         }
@@ -220,7 +295,7 @@ class SeerrRequestStoreTest {
     }
 
     @Test
-    fun aFailedRequestUnblocksAStaleProcessingStatusWhenNothingLiveBacksIt() = runTest {
+    fun aFailedRequestSaysSoOverAStaleProcessingStatus() = runTest {
         val sheet = Sheet(this, SeerrPermission.REQUEST, MediaKind.MOVIE, 603) { request ->
             when (request.path) {
                 "/api/v1/settings/public" -> json(settings())
@@ -228,7 +303,52 @@ class SeerrRequestStoreTest {
                 else -> fail("unexpected request ${request.path}")
             }
         }
-        assertTrue(sheet.ready().form.canSubmit)
+        assertEquals(SeerrRequestBody.NothingToRequest(T.explore.badge.requestFailed, refused = true), sheet.ready().body)
+        sheet.store.release()
+    }
+
+    @Test
+    fun aMovieAvailableInNormalQualityOpensOn4kAndSaysSoWhenSwitchedBack() = runTest {
+        var posted: JsonObject? = null
+        val sheet = Sheet(this, SeerrPermission.REQUEST or SeerrPermission.REQUEST_4K, MediaKind.MOVIE, 603) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings4k)
+                "/api/v1/movie/603" -> json(movieWith("""{"status":5,"status4k":1}"""))
+                "/api/v1/request" -> {
+                    posted = request.bodyJson()
+                    json("""{"id":11,"status":2}""", 201)
+                }
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        val form = sheet.ready().form
+        assertEquals(true, form.request4k)
+        assertTrue(form.canSubmit)
+
+        sheet.store.set4k(false)
+        val normal = sheet.store.state.value.form
+        assertFalse(normal.canSubmit)
+        assertEquals(T.seerr.statusAvailable, normal.submitLabel)
+
+        sheet.store.set4k(true)
+        sheet.submitAndClose()
+        assertEquals(jsonObject("""{"mediaType":"movie","mediaId":603,"is4k":true}"""), posted)
+        sheet.store.release()
+    }
+
+    @Test
+    fun aUserWhoMayOnlyRequest4kGetsThatWithoutASwitch() = runTest {
+        val sheet = Sheet(this, SeerrPermission.REQUEST_4K, MediaKind.MOVIE, 550) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings4k)
+                "/api/v1/movie/550" -> json(fightClub)
+                else -> fail("unexpected request ${request.path}")
+            }
+        }
+        val form = sheet.ready().form
+        assertNull(form.request4k)
+        assertTrue(form.canSubmit)
+        assertEquals(T.seerr.request4k, form.submitLabel)
         sheet.store.release()
     }
 
@@ -255,7 +375,7 @@ class SeerrRequestStoreTest {
                 else -> fail("unexpected request ${request.path}")
             }
         }
-        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.statusBlocklisted), sheet.ready().body)
+        assertEquals(SeerrRequestBody.NothingToRequest(T.seerr.statusBlocklisted, refused = true), sheet.ready().body)
         sheet.store.release()
     }
 

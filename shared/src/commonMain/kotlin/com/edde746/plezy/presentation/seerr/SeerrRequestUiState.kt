@@ -23,14 +23,19 @@ sealed interface SeerrRequestBody {
     /** The load failed: [message] and a Retry button ([retryLabel]) that takes focus. */
     data class LoadFailed(val message: String, val retryLabel: String) : SeerrRequestBody
 
-    /** The movie, or every season, is already available or requested: [message] beside a check mark, and Close. */
-    data class NothingToRequest(val message: String) : SeerrRequestBody
+    /**
+     * Nothing here can be requested: [message] and Close. The check mark beside it says the movie, or every season, is
+     * available or requested; a [refused] title is neither.
+     */
+    data class NothingToRequest(val message: String, val refused: Boolean = false) : SeerrRequestBody
 
     /**
      * The request form.
      *
      * @param seasons a show's season choice; null for a movie or when the instance takes whole shows only.
      * @param request4k the "Request in 4K" switch's value; null when the switch is hidden.
+     * @param submitLabel "Request" ("Request in 4K" where that is all the user may ask for), or why the chosen variant
+     *   of a movie can't be requested ("Available").
      * @param advanced the destination pickers; null without the advanced permission or a server for the variant.
      * @param error the inline error under the controls.
      * @param submitting a request is on its way: every control is disabled and the button shows a spinner.

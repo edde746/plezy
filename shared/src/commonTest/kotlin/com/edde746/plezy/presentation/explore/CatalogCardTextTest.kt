@@ -7,6 +7,7 @@ import com.edde746.plezy.catalog.CatalogNextEpisode
 import com.edde746.plezy.catalog.CatalogSourceId
 import com.edde746.plezy.catalog.CatalogRequestState
 import com.edde746.plezy.catalog.CatalogServerState
+import com.edde746.plezy.catalog.label
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.presentation.browse.MediaCardUi
 import com.edde746.plezy.presentation.browse.BadgeIcon
@@ -57,6 +58,14 @@ class CatalogCardTextTest {
 
         val upcoming = past.copy(nextEpisode = CatalogNextEpisode(NOW + 2.days))
         assertEquals(1, catalogBadges(upcoming, NOW).size)
+    }
+
+    @Test
+    fun `a next episode known by its day says the day until that day is over`() {
+        val day = CatalogNextEpisode(Instant.parse("2026-08-04T00:00:00Z"), dayOnly = true)
+        assertEquals(T.explore.badge.nextAiringOn("Aug 4, 2026"), day.label(Instant.parse("2026-08-04T20:00:00Z")))
+        assertNull(day.label(Instant.parse("2026-08-05T00:00:00Z")))
+        assertNull(CatalogNextEpisode(NOW - 1.days, episode = 3).label(NOW), "no countdown of an episode that aired")
     }
 
     @Test

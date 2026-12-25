@@ -21,6 +21,7 @@ class MediaTrackerIdResolverTest {
         var lookups = 0
         var lastAnidb: Int? = null
         var lastMovie: Boolean? = null
+        override var available = true
 
         override suspend fun lookup(movie: Boolean, anidb: Int?, tvdb: Int?, tmdb: Int?, imdb: String?): List<FribbRow> {
             lookups++
@@ -53,6 +54,11 @@ class MediaTrackerIdResolverTest {
             lastMatch = animeMatch
             lastIncludeCurrentEpisode = includeCurrentEpisode
             return progress
+        }
+
+        override suspend fun position(episode: MediaItem, scope: AnimeProgressScope, animeMatch: AnimeEpisodeMatch?): Int? {
+            lastEpisode = episode
+            return animeMatch?.anidbEpisode ?: episode.index
         }
 
         override fun clearCache() {
@@ -190,6 +196,30 @@ class MediaTrackerIdResolverTest {
         assertEquals(2, ids?.animeProgress)
         assertEquals(AnimeProgressScope.MAPPED, progress.lastScope)
         assertEquals(222 to 2, progress.lastMatch?.anidbId to progress.lastMatch?.anidbEpisode)
+    }
+
+    @Test
+    fun aContainersEntryIsReadOnceAndItsFirstEpisodeIsTheEntrysOwn() = runTest {
+        val progress = FakeProgress(24)
+        val matches = (1..12).associate { "2-$it" to match(anidbId = 222, serverEpisode = it, animeEpisode = 12 + it) }
+        val r = resolver(listOf(FribbRow(type = "TV", anidb = 222, tvdb = 81797, mal = 102)), progress, lists = FakeLists(matches))
+        val season = (1..12).map { episode(season = 2, number = it) }
+
+        assertEquals(null, r.resolveForEpisode(season.first(), includeCurrentEpisode = false, readProgress = false)?.animeProgress)
+        assertEquals(0, progress.resolveCalls)
+        assertEquals(24, r.animeProgress(season, watched = true))
+        assertEquals(1, progress.resolveCalls)
+        assertEquals(false, progress.lastIncludeCurrentEpisode)
+        assertEquals(13, r.animeProgress(season.reversed(), watched = false))
+    }
+
+    @Test
+    fun aSplitSeasonsProgressIsAskedByItsLastPlaceOnTheEntry() = runTest {
+        val progress = FakeProgress(3)
+        val matches = (13..15).associate { "1-$it" to match(anidbId = 222, serverEpisode = it, animeEpisode = it - 12) }
+        val r = resolver(listOf(FribbRow(type = "TV", anidb = 222, tvdb = 81797, mal = 102)), progress, lists = FakeLists(matches))
+        assertEquals(3, r.animeProgress((13..15).map { episode(season = 1, number = it) }, watched = true))
+        assertEquals(3, progress.lastMatch?.anidbEpisode)
     }
 
     @Test
@@ -384,6 +414,30 @@ class MediaTrackerIdResolverTest {
         assertEquals(81797, ids?.ids?.tvdb)
         assertNull(ids?.anime)
         assertEquals(0, fribb.lookups)
+    }
+
+    @Test
+    fun anAnimeTrackerConnectedLaterGetsTheIdsOfAnEpisodeAlreadyLookedUp() = runTest {
+        var wanted = false
+        val r = resolver(listOf(FribbRow(type = "TV", tvdb = 81797, mal = 21)), FakeProgress(null), needsAnimeIds = { wanted })
+        assertNull(r.resolveForEpisode(episode(season = 1, number = 4))?.anime)
+
+        wanted = true
+
+        assertEquals(21, r.resolveForEpisode(episode(season = 1, number = 4))?.anime?.mal)
+    }
+
+    @Test
+    fun anEpisodeLookedUpWhileTheMappingsWereMissingIsLookedUpAgain() = runTest {
+        val rows = mutableListOf<FribbRow>()
+        val fribb = FakeFribb(rows).apply { available = false }
+        val r = resolver(rows, FakeProgress(null), fribb)
+        assertNull(r.resolveForEpisode(episode(season = 1, number = 4))?.anime)
+
+        rows += FribbRow(type = "TV", tvdb = 81797, mal = 21)
+        fribb.available = true
+
+        assertEquals(21, r.resolveForEpisode(episode(season = 1, number = 4))?.anime?.mal)
     }
 
     // Id namespaces.

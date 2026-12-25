@@ -136,7 +136,10 @@ interface CatalogSource {
      */
     suspend fun addToWatchlist(kind: MediaKind, ids: CatalogItemIds)
 
-    /** Removes optimistically, dropping every id form of the entry any of [ids] names; reverts and rethrows on failure. */
+    /**
+     * Removes optimistically, dropping every id form of the entry any of [ids] names; reverts and rethrows on failure.
+     * [EntryInUseException] when the service would delete progress or a rating with the entry.
+     */
     suspend fun removeFromWatchlist(kind: MediaKind, ids: CatalogItemIds)
 
     /** Emits after any watchlist membership change (snapshot load, optimistic flip, revert, confirmed mutation). */
@@ -148,6 +151,13 @@ interface CatalogSource {
 /** An add left alone: the title is on the user's list as watching, completed or the like, which adding would overwrite. */
 class AlreadyOnListException(status: String?) : Exception("already on the list as $status")
 
+/** A removal left alone: the entry holds progress or a rating, which the service would delete with it. */
+class EntryInUseException : Exception("the entry holds progress or a rating")
+
 /** What to tell the user about a watchlist change that failed with [e]. */
 internal fun watchlistFailureText(e: Exception): String =
-    if (e is AlreadyOnListException) T.explore.alreadyOnList else T.explore.watchlistUpdateFailed
+    when (e) {
+        is AlreadyOnListException -> T.explore.alreadyOnList
+        is EntryInUseException -> T.explore.entryInUse
+        else -> T.explore.watchlistUpdateFailed
+    }

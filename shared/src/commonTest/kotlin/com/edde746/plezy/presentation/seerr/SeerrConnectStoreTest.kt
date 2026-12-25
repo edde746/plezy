@@ -98,6 +98,23 @@ class SeerrConnectStoreTest {
     }
 
     @Test
+    fun aMediaServerSeerrCannotReachIsNotARefusedSignIn() = runTest {
+        val connect = Connect(this) { request ->
+            when (request.path) {
+                "/api/v1/settings/public" -> json(settings())
+                "/api/v1/auth/jellyfin" -> json("""{"message":"INVALID_URL"}""", 404)
+                else -> throw IOException("unexpected ${request.path}")
+            }
+        }
+        connect.submitUrl("https://seerr.example")
+        connect.store.setIdentifier("sam")
+        connect.store.setPassword("secret")
+        connect.store.signIn()
+        assertEquals(T.cast.errors.serverUnreachable("Requests"), connect.until { !it.busy && it.error != null }.error)
+        connect.store.release()
+    }
+
+    @Test
     fun aSchemelessAddressReachesAPlainHttpInstanceOnTheDefaultPort() = runTest {
         val connect = plainHttpLanInstance()
         val step = connect.submitUrl("seerr.lan").signIn
@@ -207,7 +224,7 @@ class SeerrConnectStoreTest {
         connect.store.signIn()
         val invalid = connect.store.state.value.signIn.form!!
         assertEquals(T.addServer.required, invalid.identifierError)
-        assertEquals(T.addServer.required, invalid.passwordError)
+        assertNull(invalid.passwordError, "a Jellyfin account may have no password")
 
         connect.store.setIdentifier("  alice ")
         connect.store.setPassword(" pw ")
@@ -220,6 +237,24 @@ class SeerrConnectStoreTest {
         assertEquals("Requests", adopted.instanceLabel)
         assertEquals(SeerrAuthMethod.JELLYFIN, adopted.method)
         assertEquals("http://seerr.lan:5055", adopted.baseUrl)
+        connect.store.release()
+    }
+
+    @Test
+    fun aJellyfinAccountWithoutAPasswordSignsInAndALocalOneNeedsIt() = runTest {
+        val connect = plainHttpLanInstance(localLogin = true)
+        connect.submitUrl("seerr.lan")
+        connect.store.chooseForm(SeerrCredentialKind.LOCAL)
+        connect.store.setIdentifier("a@b.c")
+        connect.store.signIn()
+        assertEquals(T.addServer.required, connect.store.state.value.signIn.form?.passwordError)
+
+        connect.store.chooseForm(SeerrCredentialKind.JELLYFIN)
+        connect.store.setIdentifier("alice")
+        connect.store.signIn()
+        assertNull(connect.store.state.value.signIn.form?.passwordError)
+        assertTrue(connect.until { it.done || (!it.busy && it.error != null) }.done)
+        assertEquals(JsonPrimitive(""), connect.server.requests.single { it.path == "/api/v1/auth/jellyfin" }.bodyJson()["password"])
         connect.store.release()
     }
 

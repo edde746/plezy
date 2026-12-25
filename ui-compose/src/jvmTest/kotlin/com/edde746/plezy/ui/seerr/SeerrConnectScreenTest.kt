@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -81,6 +82,16 @@ class SeerrConnectScreenTest {
         onAllNodes(field)[0].assertIsFocused()
     }
 
+    /** With no form open the first method has the focus, and opening its form moves it into the form. */
+    @Test
+    fun aMethodChosenOnATvLeadsIntoItsForm() = runComposeUiTest {
+        var step by mutableStateOf(signIn(null))
+        screen(FormFactor.TV) { state(step) }
+        onNodeWithText("Local account").assertIsFocused()
+        step = signIn(form(SeerrCredentialKind.LOCAL, "", ""))
+        onAllNodes(field)[0].assertIsFocused()
+    }
+
     /**
      * On an Android TV a remote passing over the password raises no keyboard: the field isn't editable until Select.
      * It is a password to accessibility, and its text offers no Cut or Copy.
@@ -105,7 +116,7 @@ class SeerrConnectScreenTest {
     private fun state(step: SeerrConnectStep, busy: Boolean = false) =
         SeerrConnectUiState(title = "Connect Seerr", step = step, busy = busy, error = null, done = false)
 
-    private fun signIn(form: SeerrCredentialForm) = SeerrConnectStep.SignIn(
+    private fun signIn(form: SeerrCredentialForm?) = SeerrConnectStep.SignIn(
         instanceLabel = "Seerr",
         baseUrl = "https://seerr.local",
         changeLabel = "Change",

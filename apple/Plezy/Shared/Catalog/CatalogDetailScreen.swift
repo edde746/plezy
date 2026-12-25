@@ -274,6 +274,7 @@ private struct CatalogHeadline: View {
         case nil: "plus.circle"
         case .available, .partiallyAvailable: "checkmark.circle"
         case .processing, .requested: "clock"
+        case .failed: "exclamationmark.circle"
         case .blocklisted: "nosign"
         }
     }

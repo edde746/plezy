@@ -17,7 +17,7 @@ Each app takes the groups `apps.json` gives it:
 
 | Group | Apps | What |
 |---|---|---|
-| `common` | all | the shared core's libraries, the Unicode data its sorting is made from, the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K) |
+| `common` | all | the shared core's libraries, the Unicode data its sorting is made from, the player's video shaders (NVIDIA Image Scaling, ArtCNN, Anime4K), the databases the anime mappings are made from |
 | `compose` | Android, Windows, Linux | Compose Multiplatform, Google's Material Icons, AndroidX and the JVM libraries |
 | `android` | Android | the Android app's own libraries |
 | `desktop` | Windows, Linux | Skiko's native library with the libraries Skia builds in, the desktop app's JVM libraries and the bundled OpenJDK |
@@ -91,6 +91,11 @@ header states: its two coefficient tables are declared rgba16f rather than rgba3
 as half floats on the GPU), as mpv's OpenGL ES renderer (Android's GPU output) has no rgba32f textures. ArtCNN's and Anime4K's folders hold their repository's `LICENSE` and the
 comments whose copyright lines differ from it (ArtCNN's names a second author, Anime4K's carry later years), and for
 Anime4K's downscale step, `Anime4K_AutoDownscalePre_x2.glsl`, its Unlicense dedication.
+
+The app downloads its anime mappings (edde746/anime-mappings) instead of shipping them, but uses the databases they are
+made from. manami's and Fribb's are under the ODbL, which asks for a notice naming the database and its licence and for
+adapted versions under the same licence: each folder's `NOTICE.txt`, written here, says so and where the adapted tables
+are, beside the licence. Anime-Lists states no licence, so its folder only credits it.
 
 Skiko's native library (`skiko-windows-x64.dll` with `icudtl.dat`, `libskiko-linux-*.so`) links Skia and the libraries
 Skia builds in: Skiko 0.156.1 (Compose Multiplatform 1.13.0's) builds on JetBrains' Skia release `m156-6416302ae5`

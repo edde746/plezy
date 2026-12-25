@@ -42,6 +42,7 @@ import com.edde746.plezy.model.MediaVersion
 import com.edde746.plezy.model.ServerId
 import com.edde746.plezy.presentation.explore.CatalogSourcesState
 import com.edde746.plezy.presentation.seerr.SeerrBlock
+import com.edde746.plezy.presentation.seerr.SeerrRequestOffer
 import com.edde746.plezy.seerr.SeerrPermission
 import com.edde746.plezy.servers.FakeWatchClients
 import com.edde746.plezy.servers.LibraryLookupResult
@@ -112,6 +113,29 @@ class CatalogDetailStoreTest {
         assertEquals("Overview", harness.state.overview)
         assertTrue(harness.state.cast.isEmpty())
         assertTrue(harness.state.related.isEmpty())
+    }
+
+    @Test
+    fun aTitleWithoutAnIdToLookUpDoesNotBlameTheServers() = runTest {
+        val anime = ITEM.copy(source = CatalogSourceId.ANILIST, ids = CatalogItemIds(anilist = 5))
+        val harness = DetailHarness(
+            this,
+            FakeCatalogSource(detail = { throw IllegalStateException("detail unavailable") }),
+            item = anime,
+            match = { LibraryLookupResult(emptyList(), emptySet(), emptySet(), emptySet(), unqueriedServerIds = setOf(ServerId("s1"))) },
+        )
+        runCurrent()
+
+        assertEquals(CatalogLibrarySection.SaidByStatus, harness.state.library)
+    }
+
+    @Test
+    fun aFailedDetailKeepsTheCastTheRowBrought() = runTest {
+        val source = FakeCatalogSource(detail = { throw IllegalStateException("detail unavailable") })
+        val harness = DetailHarness(this, source, item = ITEM.copy(cast = listOf(CatalogCastMember("First Actor", "Lead"))))
+        runCurrent()
+
+        assertEquals(listOf("First Actor"), harness.state.cast.map { it.name })
     }
 
     @Test
@@ -376,6 +400,16 @@ class CatalogDetailStoreTest {
         runCurrent()
         assertTrue(harness.state.settled)
         assertEquals(CatalogRequestAction(1, "Catalog Movie"), harness.state.request)
+    }
+
+    @Test
+    fun aUserWhoMayOnlyRequest4kGetsRequestWhereTheInstanceTakesIt() = runTest {
+        val permissions = flowOf(SeerrPermission.REQUEST_4K_MOVIE)
+        val offered = DetailHarness(this, FakeCatalogSource(), seerr = true, permissions = permissions)
+        val withheld = DetailHarness(this, FakeCatalogSource(), seerr = true, permissions = permissions, offered = false)
+        runCurrent()
+        assertEquals(CatalogRequestAction(1, "Catalog Movie"), offered.state.request)
+        assertNull(withheld.state.request)
     }
 
     @Test
@@ -1139,6 +1173,7 @@ class CatalogDetailStoreTest {
         communityRatings: (CatalogItem) -> Flow<List<MediaRatingSource>> = { flowOf(emptyList()) },
         libraries: Flow<List<MediaLibrary>> = flowOf(emptyList()),
         requestBlock: suspend (MediaKind, Int) -> SeerrBlock? = { _, _ -> null },
+        offered: Boolean = true,
     ) {
         val matchCalls = mutableListOf<CatalogItem>()
         val lookups = mutableListOf<Pair<MediaKind, Int>>()
@@ -1159,9 +1194,9 @@ class CatalogDetailStoreTest {
             clients = clients,
             libraries = libraries,
             communityRatings = communityRatings,
-            seerrRequestBlock = { kind, tmdbId ->
+            seerrRequestOffer = { kind, tmdbId ->
                 lookups += kind to tmdbId
-                requestBlock(kind, tmdbId)
+                SeerrRequestOffer(offered, requestBlock(kind, tmdbId))
             },
             seerrRequested = requested,
             host = host,

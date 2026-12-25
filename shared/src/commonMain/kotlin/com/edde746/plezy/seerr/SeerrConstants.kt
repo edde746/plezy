@@ -54,9 +54,15 @@ object SeerrPermission {
     fun has(permissions: Int, vararg anyOf: Int): Boolean =
         (permissions and ADMIN) != 0 || anyOf.any { (permissions and it) != 0 }
 
-    /** Whether [permissions] may request a movie ([movie]) or a show: REQUEST, or REQUEST_MOVIE / REQUEST_TV. */
-    fun canRequest(permissions: Int, movie: Boolean): Boolean =
+    /**
+     * Whether [permissions] may request a movie ([movie]) or a show: REQUEST, or REQUEST_MOVIE / REQUEST_TV. A request
+     * in 4K ([is4k]) goes by its own bits alone.
+     */
+    fun canRequest(permissions: Int, movie: Boolean, is4k: Boolean = false): Boolean = if (is4k) {
+        has(permissions, REQUEST_4K, if (movie) REQUEST_4K_MOVIE else REQUEST_4K_TV)
+    } else {
         has(permissions, REQUEST, if (movie) REQUEST_MOVIE else REQUEST_TV)
+    }
 
     /**
      * Whether [permissions] may pick a request's destination (server, profile, folder, tags): REQUEST_ADVANCED, or

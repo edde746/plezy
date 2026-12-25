@@ -4,6 +4,7 @@ import com.edde746.plezy.trackers.ids.PackedList.column
 import com.edde746.plezy.trackers.ids.PackedList.dict
 import com.edde746.plezy.trackers.ids.PackedList.file
 import com.edde746.plezy.trackers.ids.PackedList.intDeltas
+import com.edde746.plezy.trackers.ids.PackedList.intLists
 import com.edde746.plezy.trackers.ids.PackedList.ints
 import com.edde746.plezy.trackers.ids.PackedList.strs
 import com.edde746.plezy.trackers.ids.PackedList.table
@@ -56,6 +57,56 @@ class AnimeListsIndexTest {
     }
 
     @Test
+    fun ofTwoEntriesSharingADefaultSeasonTheOneThatBeganLastHasTheEpisode() {
+        // A season split into two cours, the second from episode 13 on: Anime-Lists names no end for the first.
+        val index = AnimeListsIndex(
+            listOf(
+                AnimeListEntry(anidbId = 1, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1)),
+                AnimeListEntry(anidbId = 2, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), episodeOffset = 12),
+            ),
+        )
+
+        assertEquals(1 to 12, index.lookupEpisode(123, null, 1, 12).let { it?.anidbId to it?.anidbEpisode })
+        assertEquals(2 to 1, index.lookupEpisode(123, null, 1, 13).let { it?.anidbId to it?.anidbEpisode })
+    }
+
+    @Test
+    fun aFilmFiledInsideASeasonDoesntTakeTheEpisodesTmdbGivesTheSeries() {
+        val series = AnimeListEntry(anidbId = 135, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), tmdbTvId = 456, tmdbSeason = SeasonRef.of(1), episodes = 26)
+        val film = AnimeListEntry(anidbId = 16380, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), episodeOffset = 8, episodes = 1)
+        val index = AnimeListsIndex(listOf(series, film))
+
+        for (episode in 8..10) assertEquals(135 to episode, index.lookupEpisode(123, 456, 1, episode).let { it?.anidbId to it?.anidbEpisode })
+        assertEquals(16380 to 1, index.lookupEpisode(123, null, 1, 9).let { it?.anidbId to it?.anidbEpisode }, "nothing speaks for the series")
+    }
+
+    @Test
+    fun aSecondCoursEpisodesStayItsOwnWhenTmdbCountsOnInTheFirst() {
+        // The first cour's length isn't known, so TMDB's word for it says nothing about a library numbered as TVDB's.
+        val first = AnimeListEntry(anidbId = 1, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), tmdbTvId = 456, tmdbSeason = SeasonRef.of(1))
+        val second = AnimeListEntry(
+            anidbId = 2, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), episodeOffset = 12, tmdbTvId = 456, tmdbSeason = SeasonRef.of(2), episodes = 12,
+        )
+        assertEquals(2 to 2, AnimeListsIndex(listOf(first, second)).lookupEpisode(123, 456, 1, 14).let { it?.anidbId to it?.anidbEpisode })
+    }
+
+    @Test
+    fun anEpisodePastTheTvdbEntrysLastIsTmdbsToName() {
+        // TVDB's seasons 1 and 2 are one season of 24 on TMDB, as the library numbers them.
+        val first = AnimeListEntry(anidbId = 1, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(1), tmdbTvId = 456, tmdbSeason = SeasonRef.of(1), episodes = 12)
+        val second = AnimeListEntry(
+            anidbId = 2, tvdbId = 123, defaultTvdbSeason = SeasonRef.of(2), tmdbTvId = 456, tmdbSeason = SeasonRef.of(1), tmdbOffset = 12, episodes = 12,
+        )
+        val index = AnimeListsIndex(listOf(first, second))
+
+        assertEquals(1 to 12, index.lookupEpisode(123, 456, 1, 12).let { it?.anidbId to it?.anidbEpisode })
+        assertEquals(2 to 2, index.lookupEpisode(123, 456, 1, 14).let { it?.anidbId to it?.anidbEpisode })
+        assertEquals(2 to 3, index.lookupEpisode(123, 456, 2, 3).let { it?.anidbId to it?.anidbEpisode })
+        // Nobody else has it: the count may be behind a season still running.
+        assertEquals(1 to 14, index.lookupEpisode(123, null, 1, 14).let { it?.anidbId to it?.anidbEpisode })
+    }
+
+    @Test
     fun tmdbIsTriedOnlyWhenTvdbYieldsNothing() {
         val index = AnimeListsIndex(
             listOf(
@@ -94,6 +145,11 @@ class AnimeListsIndexTest {
                     column("offset", PackedTables.INT, ints(null, -9)),
                     column("text", PackedTables.STR, strs(";1-0;2-3+4;", null)),
                 ),
+                table(
+                    "manami", 2,
+                    column("anidb_id", PackedTables.INT_LIST, intLists(listOf(1), listOf(2))),
+                    column("episodes", PackedTables.INT, ints(12, 0)),
+                ),
             ),
         ),
     )
@@ -107,6 +163,7 @@ class AnimeListsIndexTest {
         assertEquals(AnimeListMatchKind.DEFAULT_MAPPING to 3, tables.lookupEpisode(100, null, 1, 5).let { it?.kind to it?.anidbEpisode })
         assertEquals(AnimeListMatchKind.RANGE to 10, tables.lookupEpisode(100, null, 2, 1).let { it?.kind to it?.anidbEpisode })
         assertEquals(setOf(100), tables.byTvdb.keys)
+        assertEquals(listOf(12, null), tables.byTvdb.getValue(100).map { it.episodes }, "0 is a count not known")
     }
 
     @Test

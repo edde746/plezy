@@ -53,6 +53,12 @@ data class QueuedTrackerWrite(
 data class TrackerWriteRequest(val coalesceKey: String, val item: TrackedItem, val watched: Boolean, val progressClaim: Long?)
 
 /**
+ * A write that went through directly: the [progress] a claim brought an entry to, or the entry's episode a removal
+ * started at ([removedFrom]).
+ */
+data class AppliedTrackerWrite(val progress: Long? = null, val removedFrom: Int? = null)
+
+/**
  * The persisted retry queue for failed tracker watched and unwatched writes, per profile scope ([profileUserScope]: a
  * Plex Home user's profiles on every account share theirs); every call takes a profile id. Live scrobbles are never
  * queued. The tracker coordinator drains it ([pending]) on connect, profile bind, app resume and network restore.
@@ -61,7 +67,9 @@ data class TrackerWriteRequest(val coalesceKey: String, val item: TrackedItem, v
  * - a history write ("watched" or "not watched") replaces any write queued for the same key and moves to the back, so a
  *   failed watched write never replays over a later un-watch;
  * - a progress claim ("at least episode N") is dropped when a higher claim for the key is queued, so the list never
- *   walks backwards.
+ *   walks backwards;
+ * - a removal from a list entry's episode on (its context's `animeEpisode`) takes over the earlier episode of a removal
+ *   it replaces, so both take effect.
  *
  * A write is given up on (dropped by the coordinator) once it failed [MAX_ATTEMPTS] times.
  */
@@ -126,13 +134,16 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
     /**
      * Drops the queued writes of [service] that completed direct writes cover, by key: all of a key's when its applied
      * progress is `null` (a history write or a removal), otherwise only a claim up to it or a write that claims nothing.
+     * A removal leaves a queued one that starts at an earlier episode of the entry.
      */
-    suspend fun invalidate(profileId: String, service: TrackerService, applied: Map<String, Long?>) {
+    suspend fun invalidate(profileId: String, service: TrackerService, applied: Map<String, AppliedTrackerWrite>) {
         if (applied.isEmpty()) return
         db.write {
-            for ((key, appliedProgress) in applied) {
+            for ((key, write) in applied) {
                 val queued = q.trackerQueries.selectQueuedByKey(profileUserScope(profileId), service.id, key).executeAsOneOrNull() ?: continue
-                if (covers(appliedProgress, queued.progress_claim)) q.trackerQueries.deleteQueued(queued.id)
+                val from = if (write.removedFrom == null || queued.watched) null else removedFrom(queued)
+                if (from != null && from < write.removedFrom!!) continue
+                if (covers(write.progress, queued.progress_claim)) q.trackerQueries.deleteQueued(queued.id)
             }
         }
     }
@@ -191,12 +202,15 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
         watchedAt: Long,
         attempts: Int,
     ): Boolean {
-        val queuedClaim = q.trackerQueries.selectQueuedByKey(scope, service.id, key).executeAsOneOrNull()?.progress_claim
+        val queued = q.trackerQueries.selectQueuedByKey(scope, service.id, key).executeAsOneOrNull()
+        val queuedClaim = queued?.progress_claim
         // A higher claim for the entry already waits; this one would only walk it backwards.
         if (progressClaim != null && queuedClaim != null && queuedClaim > progressClaim) return false
+        val from = queued?.takeIf { !watched && !it.watched }?.let { removedFrom(it) }
+        val kept = if (from != null && from < (item.context.animeEpisode ?: 0)) item.copy(context = item.context.copy(animeEpisode = from)) else item
         q.trackerQueries.deleteQueuedByKey(scope, service.id, key)
         q.trackerQueries.insertQueued(
-            scope, service.id, key, watched, contentJson.encodeToString(TrackedItemSerializer, item),
+            scope, service.id, key, watched, contentJson.encodeToString(TrackedItemSerializer, kept),
             progressClaim, watchedAt, attempts.toLong(),
         )
         return true
@@ -234,6 +248,13 @@ class TrackerWriteQueue internal constructor(private val db: Db) {
          * claims nothing.
          */
         fun covers(appliedProgress: Long?, claim: Long?): Boolean = appliedProgress == null || claim == null || claim <= appliedProgress
+
+        /** The list entry's episode a queued removal starts at; `null` when it names none or doesn't decode. */
+        private fun removedFrom(row: Tracker_write_queue): Int? = try {
+            contentJson.decodeFromString(TrackedItemSerializer, row.context_json).context.animeEpisode
+        } catch (e: IllegalArgumentException) {
+            null
+        }
 
         /** @throws IllegalArgumentException when the row's context doesn't decode. */
         private fun Tracker_write_queue.toModel(service: TrackerService) = QueuedTrackerWrite(

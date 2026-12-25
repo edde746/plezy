@@ -11,6 +11,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,9 +88,8 @@ class SeerrAccounts(
     }
 
     /**
-     * Binds [profileId]'s stored session (none: null), then re-reads its user in the background.
-     *
-     * @throws Exception the secret store's failure to read the session.
+     * Binds [profileId]'s stored session (none: null), then re-reads its user in the background. A session the secret
+     * store fails to read stays there, unbound until the profile is bound again.
      */
     suspend fun onActiveProfileChanged(profileId: String?) {
         withContext(serial) {
@@ -98,7 +98,14 @@ class SeerrAccounts(
             activeProfileId = profileId
             rebind(profileId, generation, null)
             if (profileId == null) return@withContext
-            val loaded = store.load(profileId)
+            val loaded = try {
+                store.load(profileId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, e) { "stored Seerr session not read" }
+                return@withContext
+            }
             rebind(profileId, generation, loaded)
             if (isCurrent(profileId, generation)) {
                 scope.launch(serial, CoroutineStart.UNDISPATCHED) { refreshUser() }
@@ -149,10 +156,11 @@ class SeerrAccounts(
 
     /**
      * Forgets the active profile's session: unbinds it, clears it from the secret store, then signs out at the
-     * instance (best effort).
+     * instance (best effort). It goes on to the end when the caller is cancelled: the screen that asks closes once the
+     * session is unbound.
      */
     suspend fun disconnect() {
-        withContext(serial) {
+        withContext(serial + NonCancellable) {
             if (closed) return@withContext
             val profileId = activeProfileId ?: return@withContext
             val session = sessionState.value

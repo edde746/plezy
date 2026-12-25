@@ -42,7 +42,8 @@ internal class MediaTrackerIdResolver(
     private val animeLists: AnimeListsLookup,
     private val animeProgress: AnimeEpisodeProgressLookup = AnimeEpisodeProgressResolver(backend),
 ) : TrackerIdResolver {
-    private val cache = MutableStateFlow<Map<String, Resolution?>>(emptyMap())
+    /** By key and whether anime ids were wanted: a tracker connected later may want them. */
+    private val cache = MutableStateFlow<Map<Pair<String, Boolean>, Resolution?>>(emptyMap())
     private val externalIdLoads = KeyedLoads<String, ExternalIds>(memoize = true)
 
     /** What the ids say about an item before its anime progress is read. */
@@ -58,8 +59,20 @@ internal class MediaTrackerIdResolver(
         return resolution?.let { ResolvedIds(it.ids, it.anime) }
     }
 
-    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean): ResolvedIds? =
-        resolveEpisode(episode, includeAnimeProgress = true, includeCurrentEpisode = includeCurrentEpisode)
+    override suspend fun resolveForEpisode(episode: MediaItem, includeCurrentEpisode: Boolean, readProgress: Boolean): ResolvedIds? =
+        resolveEpisode(episode, includeAnimeProgress = readProgress, includeCurrentEpisode = includeCurrentEpisode)
+
+    override suspend fun animeProgress(episodes: List<MediaItem>, watched: Boolean): Int? {
+        val scoped = episodes.mapNotNull { episode -> episodeResolution(episode)?.takeIf { it.scope != null }?.let { episode to it } }
+        if (!watched) {
+            return scoped.minWithOrNull(compareBy({ (episode, r) -> r.match?.anidbEpisode ?: episode.parentIndex }, { (episode, _) -> episode.index }))
+                ?.let { (episode, r) -> animeProgress.position(episode, r.scope!!, r.match) }
+        }
+        // The mapped and show scopes read the whole show, whichever episode asks; the season scope one season.
+        return scoped.sortedByDescending { (_, r) -> r.match?.anidbEpisode ?: 0 }.distinctBy { (episode, r) -> r.scope to episode.parentIndex.takeIf { r.scope == AnimeProgressScope.SEASON } }
+            .mapNotNull { (episode, r) -> progress(episode, r, includeCurrentEpisode = false) }
+            .maxOrNull()
+    }
 
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = when (item.kind) {
         MediaKind.MOVIE -> resolveForMovie(item)?.let { RatingTarget(RatingKind.MOVIE, it.ids.toTrackerIds(), it.anime) }
@@ -93,29 +106,38 @@ internal class MediaTrackerIdResolver(
     }
 
     private suspend fun resolveEpisode(episode: MediaItem, includeAnimeProgress: Boolean, includeCurrentEpisode: Boolean): ResolvedIds? {
+        val resolution = episodeResolution(episode) ?: return null
+        val progress = if (includeAnimeProgress) progress(episode, resolution, includeCurrentEpisode) else null
+        return ResolvedIds(resolution.ids, resolution.anime, season = episode.parentIndex, episode = episode.index, animeProgress = progress)
+    }
+
+    private suspend fun episodeResolution(episode: MediaItem): Resolution? {
         val showId = episode.grandparentId?.takeIf { it.isNotEmpty() } ?: return null
         val season = episode.parentIndex
         val number = episode.index
         val key = if (season != null && number != null) "$showId#s$season#e$number" else showId
-        val resolution = cached(key) { build(externalIds(showId), season, number, isMovie = false) } ?: return null
-        val progress = resolution.scope?.takeIf { includeAnimeProgress }?.let { scope ->
-            val match = resolution.match
-            animeProgress.resolve(
-                episode,
-                scope,
-                animeMatch = match,
-                episodeMatcher = match?.let { { other: MediaItem -> episodeMatch(resolution.ids, other.parentIndex, other.index) } },
-                includeCurrentEpisode = includeCurrentEpisode,
-            )
-        }
-        return ResolvedIds(resolution.ids, resolution.anime, season = season, episode = number, animeProgress = progress)
+        return cached(key) { build(externalIds(showId), season, number, isMovie = false) }
     }
 
-    /** The cached resolution of [key], else [build]'s, cached (`null` too). */
+    private suspend fun progress(episode: MediaItem, resolution: Resolution, includeCurrentEpisode: Boolean): Int? {
+        val scope = resolution.scope ?: return null
+        val match = resolution.match
+        return animeProgress.resolve(
+            episode,
+            scope,
+            animeMatch = match,
+            episodeMatcher = match?.let { { other: MediaItem -> episodeMatch(resolution.ids, other.parentIndex, other.index) } },
+            includeCurrentEpisode = includeCurrentEpisode,
+        )
+    }
+
+    /** The cached resolution of [key], else [build]'s, cached (`null` too) unless it lacked the mappings it wanted. */
     private suspend fun cached(key: String, build: suspend () -> Resolution?): Resolution? {
-        cache.value.let { if (key in it) return it[key] }
+        val anime = needsAnimeIds()
+        val slot = key to anime
+        cache.value.let { if (slot in it) return it[slot] }
         val resolution = build()
-        cache.update { it + (key to resolution) }
+        if (!anime || fribb.available) cache.update { it + (slot to resolution) }
         return resolution
     }
 
@@ -184,7 +206,8 @@ internal class MediaTrackerIdResolver(
         if (anidb != null) rows.firstOrNull { it.anidb == anidb }?.let { return it }
         var candidates = rows
         if (season != null) {
-            rows.firstOrNull { it.tvdbSeason == season || it.tmdbSeason == season }?.let { return it }
+            val mapped = rows.filter { it.tvdbSeason == season || it.tmdbSeason == season }
+            (mapped.firstOrNull { it.isRegularSeries } ?: mapped.firstOrNull())?.let { return it }
             if (season <= 0) return null
             candidates = rows.filter { !it.hasSeasonMapping }
             if (candidates.isEmpty()) return null

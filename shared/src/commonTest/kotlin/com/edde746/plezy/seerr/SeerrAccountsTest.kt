@@ -6,6 +6,7 @@ import com.edde746.plezy.profiles.ControllableSecretStore
 import com.edde746.plezy.profiles.plexHomeProfileId
 import com.edde746.plezy.secrets.MemorySecretStore
 import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.trackers.FailingSecretStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,8 +16,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -302,6 +306,22 @@ class SeerrAccountsTest {
     }
 
     @Test
+    fun disconnectSignsOutThoughTheScreenThatAskedCloses() = runTest {
+        val secrets = storedStale()
+        val server = MockServer(this) { json(user(0)) }
+        val accounts = accounts(server, secrets)
+        accounts.onActiveProfileChanged(PROFILE)
+        advanceUntilIdle()
+
+        val screen = launch { accounts.disconnect() }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { accounts.session.first { it == null }; screen.cancel() }
+        screen.join()
+
+        assertNull(stored(secrets))
+        assertEquals("/api/v1/auth/logout", server.requests.last().path)
+    }
+
+    @Test
     fun aClientChangeIsKeptAndPublishedWithoutANewClient() = runTest {
         val secrets = storedStale()
         var permissions = 0
@@ -342,6 +362,20 @@ class SeerrAccountsTest {
         assertNull(accounts.client.value)
         accounts.onActiveProfileChanged("profile-without-seerr")
         assertNull(accounts.session.value)
+    }
+
+    @Test
+    fun aFailedReadOfTheStoredSessionBindsNothingAndKeepsItForTheNextTime() = runTest {
+        val secrets = FailingSecretStore(storedStale()).apply { failReads = true }
+        val accounts = accounts(MockServer(this) { json(user()) }, secrets)
+
+        accounts.onActiveProfileChanged(PROFILE)
+        assertNull(accounts.session.value)
+        assertNull(accounts.client.value)
+
+        secrets.failReads = false
+        accounts.onActiveProfileChanged(PROFILE)
+        assertEquals("stored-cookie", accounts.session.value?.cookie)
     }
 
     @Test

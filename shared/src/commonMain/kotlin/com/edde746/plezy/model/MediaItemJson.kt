@@ -41,6 +41,7 @@ fun MediaItem.toJson(): JsonObject {
         putOpt("parentThumbPath", parentThumbPath)
         putOpt("parentIndex", parentIndex)
         putOpt("index", index)
+        putOpt("indexEnd", indexEnd)
         putOpt("grandparentId", grandparentId)
         putOpt("grandparentTitle", grandparentTitle)
         putOpt("grandparentThumbPath", grandparentThumbPath)
@@ -118,6 +119,7 @@ fun MediaItem.Companion.fromJson(json: JsonObject): MediaItem {
         parentThumbPath = json.string("parentThumbPath"),
         parentIndex = json["parentIndex"].flexibleInt(),
         index = json["index"].flexibleInt(),
+        indexEnd = json["indexEnd"].flexibleInt(),
         grandparentId = json.string("grandparentId"),
         grandparentTitle = json.string("grandparentTitle"),
         grandparentThumbPath = json.string("grandparentThumbPath"),

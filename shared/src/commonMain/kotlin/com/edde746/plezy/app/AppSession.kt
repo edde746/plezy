@@ -2,6 +2,7 @@ package com.edde746.plezy.app
 
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
 import com.edde746.plezy.model.FormFactor
+import com.edde746.plezy.catalog.ConfinedCatalogSource
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
 import com.edde746.plezy.catalog.matching.libraryCopyLookup
 import com.edde746.plezy.catalog.CatalogItem
@@ -153,7 +154,7 @@ import com.edde746.plezy.presentation.seerr.SeerrConnectStore
 import com.edde746.plezy.presentation.seerr.SeerrRequestStore
 import com.edde746.plezy.presentation.seerr.SeerrPersonStore
 import com.edde746.plezy.presentation.seerr.SeerrSettingsStore
-import com.edde746.plezy.presentation.seerr.seerrRequestBlock
+import com.edde746.plezy.presentation.seerr.seerrRequestOffer
 import com.edde746.plezy.presentation.supporter.AppIconPickerStore
 import com.edde746.plezy.presentation.supporter.SupporterSheetStore
 import com.edde746.plezy.presentation.settings.AccountPreferenceAccount
@@ -814,7 +815,7 @@ class AppSession(
                 sources = catalog.state,
                 watchlistCandidates = catalog.watchlistCandidates,
                 seerrPermissions = seerr.permissions,
-                seerrRequestBlock = { kind, tmdbId -> seerr.client.value?.let { seerrRequestBlock(it, kind, tmdbId) } },
+                seerrRequestOffer = { kind, tmdbId -> seerr.client.value?.let { seerrRequestOffer(it, kind, tmdbId) } },
                 seerrRequested = seerrRequested,
                 matchLibrary = matcher::match,
                 expectedServerIds = { matcher.expectedServerIds },
@@ -850,7 +851,7 @@ class AppSession(
     private fun trackerCatalogSource(binding: TrackerBinding): CatalogSource {
         val provider = binding.provider
         val fribb = FribbIndexSource { graph.animeMappings.indexes().fribb }
-        return when (provider) {
+        val source = when (provider) {
             is TraktProvider -> TraktCatalogSource(provider.client(binding.credentials))
             is SimklProvider -> SimklCatalogSource(provider.client(binding.credentials), provider::publicData)
             is MdblistProvider -> MdblistCatalogSource(provider.client(binding.credentials))
@@ -858,6 +859,7 @@ class AppSession(
             is AnilistProvider -> AnilistCatalogSource(provider.client(binding.credentials), fribb)
             else -> error("${binding.service.id} has no catalog source")
         }
+        return ConfinedCatalogSource(source, graph.requestDispatcher)
     }
 
     /** A catalog card's menu around [host]; an entry's work runs in the session, outliving the menu it was picked in. */
@@ -1040,6 +1042,12 @@ class AppSession(
     init {
         val hub = graph.trackers
         scope.launch { profiles.activeId.collect(hub::onActiveProfileChanged) }
+        scope.launch {
+            hub.accounts.expired.collect { expired ->
+                if (profiles.active.value?.id?.let(::profileUserScope) != expired.scope) return@collect
+                notify(T.connections.sessionExpiredOne(TrackerServicesStore.name(expired.service)), isError = true)
+            }
+        }
         // Queued tracker writes replay when the app comes back to the front and when the network returns.
         scope.launch { graph.foreground.drop(1).filter { it }.collect { hub.onForeground() } }
         scope.launch { graph.network.map { it.online }.distinctUntilChanged().drop(1).filter { it }.collect { hub.onNetworkRestored() } }
