@@ -706,7 +706,6 @@
     "showMenu": "显示菜单",
     "goToSeries": "前往剧集",
     "shufflePlay": "随机播放",
-    "shuffleNotAvailableOffline": "离线时无法随机播放",
     "fileInfo": "文件信息",
     "deleteEpisodeFromServer": "从服务器删除单集",
     "deleteSeasonFromServer": "从服务器删除此季",
