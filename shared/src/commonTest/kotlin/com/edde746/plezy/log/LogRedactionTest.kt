@@ -305,6 +305,33 @@ class LogRedactionTest {
         assertTrue("…" in result)
     }
 
+    @Test
+    fun `an IPv6 address keeps its first group only`() {
+        for ((address, masked) in mapOf(
+            "[2001:db8:12:34:56:78:9a:bc]:32400" to "[2001:…]:32400",
+            "2001:db8::12" to "2001:…",
+            "fe80::1ff:fe23:4567:890a%en0" to "fe80:…",
+            "2001:db8:1::" to "2001:…",
+        )) assertEquals("connect to $masked failed", redact("connect to $address failed"))
+    }
+
+    @Test
+    fun `what only looks like an IPv6 address stays`() {
+        for (text in listOf("at 12:34:56", "2026-12-25T07:12:34", "aa:bb:cc:dd:ee:12", "PlexClient::probe", "Cafe::add", "10:30 and ::1")) {
+            assertEquals(text, redact(text))
+        }
+    }
+
+    @Test
+    fun `a plex direct host of an IPv6 address keeps its first group only`() {
+        val hash = "0123456789abcdef0123456789abcdef"
+        assertEquals(
+            "probe https://2001-….….plex.direct:32400 failed",
+            redact("probe https://2001-db8-12-34-56-78-9a-bc.$hash.plex.direct:32400 failed"),
+        )
+        assertEquals("probe https://2001-….….plex.direct:32400 failed", redact("probe https://2001-db8--12.$hash.plex.direct:32400 failed"))
+    }
+
     // Other values.
 
     @Test

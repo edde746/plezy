@@ -14,7 +14,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  *   dropped first; the longest literal wins where two overlap. A URL whose host is an IPv4 address isn't registered:
  *   the address masking covers it.
  * - **Shapes**: IPv4 addresses (dotted, or dashed as in `*.plex.direct` hosts) keep their first and last octet
- *   (`192.x.x.42`), a `plex.direct` host's 32-hex server hash goes, as do the MediaBrowser header's `Token="…"`, the
+ *   (`192.x.x.42`), IPv6 ones their first group (`2001:…`, `2001-…` in a `*.plex.direct` host), a `plex.direct` host's 32-hex server hash goes, as do the MediaBrowser header's `Token="…"`, the
  *   value of a credential field (authorization, cookie, X-Plex-Token, X-Emby-Token, api_key, access/refresh/id tokens,
  *   client secret, password, secret, pin, token) in a query, header, JSON or map, and URL userinfo. Prose and fields
  *   that only contain such a word (`token_count`, `authorizationMode`) stay.
@@ -44,6 +44,9 @@ object LogRedaction {
     private val literals = AtomicReference(Literals(emptyList(), emptyList(), emptyList()))
 
     private val IPV4 = Regex("""\b(\d{1,3})([.-])(\d{1,3})\2(\d{1,3})\2(\d{1,3})\b""")
+    /** Every run of colon-separated hex groups; [redactIpv6] tells an address from a time or a hardware address. */
+    private val IPV6 = Regex("""(?<![\w:.])[0-9a-fA-F]{0,4}(?:::?[0-9a-fA-F]{1,4}){1,7}(?:::)?(?:%\w+)?(?![\w:])""")
+    private val DASHED_IPV6_HOST = Regex("""(?<![\w-])([0-9a-fA-F]{0,4})(?:-[0-9a-fA-F]{0,4}){2,7}(?=\.[0-9a-fA-F]{32}\.plex\.direct)""", RegexOption.IGNORE_CASE)
     private val IPV4_HOST = Regex("""^\d{1,3}([.-]\d{1,3}){3}$""")
     private val PLEX_DIRECT_HASH = Regex("""\.[0-9a-fA-F]{32}\.plex\.direct""", RegexOption.IGNORE_CASE)
     private val MEDIA_BROWSER_TOKEN = Regex("""Token="[^"]+"""", RegexOption.IGNORE_CASE)
@@ -113,14 +116,26 @@ object LogRedaction {
 
     /** [message] with the media-server shapes replaced; runs after [redactLiterals] and [Redactor]'s own shapes. */
     internal fun redactShapes(message: String): String {
-        var out = IPV4.replace(message) { m ->
+        var out = DASHED_IPV6_HOST.replace(message) { m -> if (IPV4_HOST.matches(m.value)) m.value else "${m.groupValues[1]}-$MARK" }
+        out = IPV4.replace(out) { m ->
             val separator = m.groupValues[2]
             "${m.groupValues[1]}${separator}x${separator}x$separator${m.groupValues[5]}"
         }
+        out = IPV6.replace(out) { redactIpv6(it.value) }
         out = PLEX_DIRECT_HASH.replace(out, ".$MARK.plex.direct")
         out = MEDIA_BROWSER_TOKEN.replace(out, "Token=\"$MARK\"")
         out = redactSensitiveFields(out)
         return URL_USERINFO.replace(out) { m -> "${m.groupValues[1]}$MARK@" }
+    }
+
+    /**
+     * [run] with all but its first group gone where it is an IPv6 address: eight groups, or a `::` between groups with a
+     * digit among them (`Class::member` has none, a time and a hardware address have fewer groups and no `::`).
+     */
+    private fun redactIpv6(run: String): String {
+        val groups = run.substringBefore('%').split(':').count { it.isNotEmpty() }
+        val shortened = "::" in run && groups > 1 && run.any { it.isDigit() }
+        return if (groups == 8 || shortened) "${run.substringBefore(':')}:$MARK" else run
     }
 
     private fun Literals.copy(tokens: List<String> = this.tokens, urls: List<String> = this.urls, custom: List<String> = this.custom) =
