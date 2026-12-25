@@ -457,7 +457,14 @@ class PlaybackSession(
         val partStart = timeline?.current?.start?.inWholeMilliseconds?.let { it / 1000.0 } ?: 0.0
         val sidecars = selection.sidecarsAtOpen
         val startAt = ((target.startPosition?.inWholeMilliseconds ?: 0L) / 1000.0 - partStart).coerceAtLeast(0.0)
-        val newFile = EngineFile(playing, partStart, startAt)
+        // The file before told the server where it stopped, which is where this one starts, once it showed a picture.
+        val before = file?.takeIf { sameItem }
+        val resumeAt = when {
+            before == null -> (resumeOffset(context.item) ?: 0L).milliseconds
+            before.rendered -> (partStart + startAt).seconds
+            else -> before.resumeAt
+        }
+        val newFile = EngineFile(playing, partStart, startAt, resumeAt)
         file?.cancelSidecarFetches()
         endStall()
         file = newFile
@@ -582,7 +589,7 @@ class PlaybackSession(
             item = context.item,
             player = {
                 val state = mutableEngineState.value
-                PlayerProgress(state.positionSeconds.seconds, state.durationSeconds.seconds, isActive = !state.paused && !state.eof, tracks = trackPlayer.tracks.value)
+                PlayerProgress(state.positionSeconds.seconds, itemDuration(state, file).seconds, isActive = !state.paused && !state.eof, tracks = trackPlayer.tracks.value)
             },
             scope = env.reportScope,
             notifier = env.notifier,
@@ -601,6 +608,7 @@ class PlaybackSession(
             onPausedKeepalive = (backend as? PlexClient)?.takeIf { context.result.isTranscoding }?.let { plex -> suspend { plex.pingTranscodeSession(ids.transcode) } },
             canReportPlayback = { this.file === file && file.rendered && !fatal },
             hasRenderedPlayback = { file.rendered },
+            resumeAt = file.resumeAt,
             subtitleOffIsDeliberate = { playing.subtitleOffIsDeliberate },
             burnedSubtitleStreamIndex = { playing.subtitleSourceId.takeIf { context.result.isTranscoding } },
             stopUnderWay = stopsUnderWay[context.item.globalKey],
@@ -2156,10 +2164,11 @@ class PlaybackSession(
     private class Suspended(val key: String, val positionSeconds: Double)
 
     /**
-     * One load in the engine and what the session saw of it; [partStart] is where its part starts in the item. Its
-     * sidecars' URLs are by the local file the engine got for each ([addSidecars]), which it lists as the track's.
+     * One load in the engine and what the session saw of it; [partStart] is where its part starts in the item,
+     * [resumeAt] the item's resume point on its server as it opens. Its sidecars' URLs are by the local file the engine
+     * got for each ([addSidecars]), which it lists as the track's.
      */
-    private class EngineFile(val playing: Playing, val partStart: Double, val startAt: Double) {
+    private class EngineFile(val playing: Playing, val partStart: Double, val startAt: Double, val resumeAt: Duration) {
         val sidecarUrls = mutableMapOf<String, String>()
 
         /** Each sidecar asked for, and its last fetch: true once the engine has its file, false if it never will. */

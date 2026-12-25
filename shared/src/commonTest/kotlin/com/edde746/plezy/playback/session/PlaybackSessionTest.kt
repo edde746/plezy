@@ -141,13 +141,15 @@ class PlaybackSessionTest {
     }
 
     @Test
-    fun nothingIsReportedBeforeTheFirstFrame() = runTest {
-        with(rig()) {
-            play(movie())
+    fun `before the first frame only the close is reported and only for an item of known length`() = runTest {
+        for (durationMs in listOf(600_000L, null)) with(rig()) {
+            play(movie(durationMs = durationMs))
             elapse(30.seconds)
+            assertEquals(emptyList(), backend.states)
             session.close()
             idle()
-            assertEquals(emptyList(), backend.states, "a stop without a frame ends nothing on the server")
+            // Jellyfin takes a stop of an item without a length for one played to its end.
+            assertEquals(if (durationMs == null) emptyList() else listOf("stopped"), backend.states)
             assertEquals(emptyList(), trackers.events)
         }
     }
@@ -2089,7 +2091,6 @@ class PlaybackSessionTest {
     fun closingAnOpenThatShowedNoFrameStillEndsItsServerSessionWithoutAScrobble() = runTest {
         with(rig()) {
             play(movie(viewOffsetMs = 120_000))
-            engine.report { it.copy(durationSeconds = 600.0) }
             idle()
             session.close()
             idle()
@@ -2100,10 +2101,25 @@ class PlaybackSessionTest {
     }
 
     @Test
+    fun `closing a switch that showed no frame keeps the place it was made at`() = runTest {
+        with(rig(BackendKind.JELLYFIN)) {
+            play(movie(backend = BackendKind.JELLYFIN, viewOffsetMs = 60_000))
+            open(600.0)
+            at(300.0)
+            session.selectQuality(TranscodeQualityPreset.P720_2MBPS)
+            idle()
+            session.selectVersion(1)
+            idle()
+            session.close()
+            idle()
+            assertEquals(listOf(300_000L, 300_000L, 300_000L), backend.reports.filter { it.state == "stopped" }.map { it.positionMs })
+        }
+    }
+
+    @Test
     fun switchingAwayFromAnOpenThatShowedNoFrameReportsItStoppedBeforeTheNextResolve() = runTest {
         with(rig()) {
             play(movie(viewOffsetMs = 60_000))
-            engine.report { it.copy(durationSeconds = 600.0) }
             idle()
             val gate = CompletableDeferred<Unit>()
             backend.initializationGate = gate

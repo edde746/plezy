@@ -110,9 +110,11 @@ class PlaybackProgressTracker(
     private val canReportPlayback: () -> Boolean = { true },
     /**
      * Whether this item ever showed output. False: a stop still ends the server's session, but at the last reportable
-     * position (else the item's resume offset) and without counting as watched. Defaults to [canReportPlayback].
+     * position (else [resumeAt]) and without counting as watched. Defaults to [canReportPlayback].
      */
     private val hasRenderedPlayback: (() -> Boolean)? = null,
+    /** The item's resume point as its server holds it now. */
+    private val resumeAt: Duration = (item.viewOffsetMs ?: 0L).milliseconds,
     /** False when subtitles are off only because a carried choice was declined: then off is not reported as -1. */
     private val subtitleOffIsDeliberate: () -> Boolean = { true },
     /** The source subtitle stream the server burns into the picture, reported while the engine's subtitle is off. */
@@ -259,7 +261,7 @@ class PlaybackProgressTracker(
             val playback = player()
             val duration = durationOverride ?: playback.duration
             val positionSource = if (isSuppressedStop) {
-                lastReportablePosition ?: (item.viewOffsetMs ?: 0L).milliseconds
+                lastReportablePosition ?: resumeAt
             } else {
                 positionOverride ?: playback.position
             }
