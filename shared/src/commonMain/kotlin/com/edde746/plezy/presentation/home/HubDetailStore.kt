@@ -3,6 +3,7 @@ package com.edde746.plezy.presentation.home
 import com.edde746.plezy.backend.MediaBackend
 import com.edde746.plezy.format.localeOrder
 import com.edde746.plezy.log.Log
+import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaHub
 import com.edde746.plezy.model.MediaItem
@@ -64,8 +65,9 @@ data class HubDetailState(
 
 /**
  * A hub's every item, from its preview: a hub with more loads the rest at once, page by page. A custom [loadItems]
- * (Continue Watching's unlimited list) is one call. A Jellyfin or Emby server's Recently Added ("….recent")
- * loads one page at a time as the user reaches the end ([nearEnd]). A hub of one library drops other libraries' items.
+ * (Continue Watching's unlimited list) is one call. A Plex hub, which can hold a whole library, and a Jellyfin or Emby
+ * server's Recently Added ("….recent") load one page at a time as the user reaches the end ([nearEnd]); a Plex hub's
+ * rest too once a sort is picked. A hub of one library drops other libraries' items.
  * Sorting is client-side: a Plex library hub offers its section's sorts the items can honour, every other hub Title,
  * Release Year, Date Added and Rating. An item removed from Continue Watching leaves that list, which loads again; an
  * item marked watched or unwatched, a season or show above one (whose unwatched count it changed), or an item edited,
@@ -103,6 +105,11 @@ class HubDetailStore(
 
     /** The hub loads a page at a time as the user reaches the end: known with its first page. */
     private var lazyPages = false
+
+    /** A picked sort needs every item: a page read later could belong before those shown. */
+    private val sortsWhole: Boolean
+        get() = lazyPages && mutableState.value.sortMenu.sort != null && client()?.backend == BackendKind.PLEX
+
     /** The hub's items: the preview until its first page is in. */
     private val pages = AppendPager(MediaItem::globalKey, ::fetchPage, ::publish, removed::contains).apply { items = hub.items }
     /** The first load has ended (none to make: the preview is every item). */
@@ -183,6 +190,7 @@ class HubDetailStore(
         val menu = mutableState.value.sortMenu
         mutableState.value = mutableState.value.copy(sortMenu = menu.copy(sort = sort, descending = sort != null && descending))
         show()
+        if (sortsWhole) scope.launch { loadRest() }
     }
 
     /** Applies the Sort menu's row at [index] ([HubDetailState.sortMenu], [SortMenu.pick]). */
@@ -196,7 +204,7 @@ class HubDetailStore(
 
     /** Loads the page that failed, and on. */
     fun retryPage() {
-        scope.launch { if (lazyPages) pages.loadMore() else loadRest() }
+        scope.launch { if (lazyPages && !sortsWhole) pages.loadMore() else loadRest() }
     }
 
     /** The user reached the grid's end: a hub that pages lazily loads its next page. */
@@ -224,7 +232,7 @@ class HubDetailStore(
                 error = if (loaded) null else T.errors.unableToLoad(hub.title),
                 settled = sortsLoaded,
             )
-            if (loaded && !lazyPages) loadRest()
+            if (loaded && (!lazyPages || sortsWhole)) loadRest()
         }
     }
 
@@ -235,10 +243,10 @@ class HubDetailStore(
     private suspend fun fetchPage(start: Int): LibraryPage<MediaItem> {
         if (loadItems != null) return sectionFiltered(loadItems.invoke()).let { LibraryPage(it, it.size) }
         val server = requireClient()
-        lazyPages = server.backend.usesMediaBrowserApi && hub.id.endsWith(".recent")
+        lazyPages = server.backend == BackendKind.PLEX || hub.id.endsWith(".recent")
         val request = suspend { server.fetchMoreHubItemsPage(hub.id, start, AppendPager.PAGE_SIZE) }
         val page = watchState?.observing({ server.cacheServerId }, LibraryPage<MediaItem>::items, request) ?: request()
-        return if (lazyPages) page else page.copy(items = sectionFiltered(page.items))
+        return if (lazyPages && server.backend.usesMediaBrowserApi) page else page.copy(items = sectionFiltered(page.items))
     }
 
     /** A hub of one library keeps that library's items: the server's Recently Added can reach into others. */

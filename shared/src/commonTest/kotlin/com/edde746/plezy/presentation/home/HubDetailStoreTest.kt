@@ -128,10 +128,24 @@ class HubDetailStoreTest {
         val server = HubServer(items, BackendKind.PLEX, hidden = items.slice(3..4).toSet())
 
         val store = store(MediaHub("/hubs/home/recentlyAdded", "Recently Added", "movie", items.take(5), size = items.size, more = true, serverId = "server_1"), server)
+        assertEquals(listOf<Int?>(0), server.starts, "a hub can hold a whole library: the next page waits for the user")
+        store.nearEnd()
 
         assertEquals(listOf<Int?>(0, 200), server.starts)
         assertEquals(items - items.slice(3..4).toSet(), store.state.value.items)
         assertEquals(203, store.state.value.cards.size)
+    }
+
+    @Test
+    fun aSortPickedInAPlexHubReadsTheRestAndOrdersAllOfIt() = runTest {
+        val items = List(450) { item(it, BackendKind.PLEX).copy(year = 2000 - it) }
+        val server = HubServer(items, BackendKind.PLEX)
+        val store = store(MediaHub("hub", "Hub", "movie", items.take(5), size = items.size, more = true, serverId = "server_1"), server)
+
+        store.setSort(store.state.value.sortMenu.sorts.first { it.key == "year" }, descending = false)
+
+        assertEquals(listOf<Int?>(0, 200, 400), server.starts)
+        assertEquals(items.reversed(), store.state.value.items)
     }
 
     @Test
@@ -397,11 +411,14 @@ class HubDetailStoreTest {
         val deletions = DeletionNotifier()
         val hub = MediaHub("hub", "Hub", "movie", items.take(2), size = 2, more = true, serverId = "server_1")
         val store = HubDetailStore(hub, { server }, null, { CardOptions() }, storeScope(), deletions = deletions.events)
+        store.nearEnd()
         assertTrue(store.state.value.pageFailed)
 
         server.failAt = null
         server.all = items.drop(1)
         deletions.notify(DeletionEvent("item_0", ServerId("server_1"), emptyList(), MediaKind.UNKNOWN, origin = DeletionOrigin.SERVER_PUSH))
+        store.retryPage()
+        store.nearEnd()
 
         assertEquals((1 until 450).map { "Item $it" }, store.state.value.items.map { it.title })
     }
