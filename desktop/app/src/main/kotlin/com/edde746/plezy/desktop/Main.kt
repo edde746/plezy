@@ -71,6 +71,7 @@ import dev.composedcomp.DirectCompositionCloseReason
 import dev.composedcomp.Win32PointerIcons
 import dev.composedcomp.WindowPlacementMode
 import dev.edde746.desktop.DesktopNetwork
+import dev.edde746.desktop.DialogParent
 import dev.edde746.desktop.DisplayAwake
 import dev.edde746.desktop.SingleInstance
 import dev.edde746.desktop.linux.LinuxDisplayAwake
@@ -576,7 +577,7 @@ private class DesktopApp(
     private val displayMatching = if (isWindows) WindowsDisplayMatching({ window.hwnd }) { name, detail -> test?.event(name, detail) } else null
     private val displayAwake: DisplayAwake? = when {
         isWindows -> WindowsDisplayAwake(desktopLog)
-        isLinux -> LinuxDisplayAwake("Plezy", "Playing a video", desktopLog)
+        isLinux -> LinuxDisplayAwake("Plezy", "Playing a video", window.dialogParent as DialogParent.Wayland, desktopLog)
         else -> null
     }
 
@@ -676,10 +677,10 @@ private class DesktopApp(
         if (isWindows) Signal.handle(Signal("TERM")) { closeWithSession() }
         gamepad?.start()
         cli.link?.let(::openLink)
-        instance?.receive { link ->
+        instance?.receiveStarts { start ->
             uiThread.execute {
-                window.raise()
-                link?.let(::openLink)
+                window.raise(start.activationToken)
+                start.link?.let(::openLink)
             }
         }
     }

@@ -5,6 +5,7 @@ Comment=Watch and listen to your Plex, Jellyfin, and Emby libraries
 Exec=plezy %u
 Icon=plezy
 Terminal=false
+StartupNotify=true
 Categories=AudioVideo;Video;Player;
 MimeType=x-scheme-handler/plezy;
 Keywords=plex;jellyfin;emby;media;streaming;video;
