@@ -49,6 +49,7 @@ struct SeerrConnectScreen: View {
                     errorSection(state.error)
                     Section {
                         busyButton(step.continueLabel, id: "seerrConnect.continue", busy: state.busy, action: store.probe)
+                            .focused($field, equals: "continue")
                     }
                 case .signIn(let signIn):
                     Section {
@@ -108,6 +109,15 @@ struct SeerrConnectScreen: View {
             }
             .onChange(of: credentials(state)?.password, initial: true) { _, stored in
                 if let stored, stored != password, field != "password" { password = stored }
+            }
+            .onChange(of: state.busy) {
+                guard !state.busy, let stored = stepUrl(state) else { return }
+                // The address the probe filled in: nothing was typed while it ran.
+                url = stored
+                #if os(tvOS)
+                // The form was disabled meanwhile, which took the remote's focus from Continue.
+                field = "continue"
+                #endif
             }
             .task { field = "url" }
             .onChange(of: state.done) {

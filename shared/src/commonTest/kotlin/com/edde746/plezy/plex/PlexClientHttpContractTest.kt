@@ -110,6 +110,15 @@ class PlexClientHttpContractTest {
     }
 
     @Test
+    fun `a lookup that wants the server only fails when it does not answer`() = runTest {
+        seedItem("live-only")
+        val client = testPlexClient({ throw ConnectTimeoutException("item lookup timed out") }, store)
+
+        assertFailsWith<MediaServerHttpException> { client.fetchItem("live-only", cached = false) }
+        client.close()
+    }
+
+    @Test
     fun `a transient timeout without a cache row propagates`() = forEachLookup { onDeck ->
         val client = testPlexClient({ throw ConnectTimeoutException("item lookup timed out") }, store)
 

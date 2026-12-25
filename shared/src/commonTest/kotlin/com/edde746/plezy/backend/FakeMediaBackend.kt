@@ -74,6 +74,9 @@ open class FakeMediaBackend(
     var search: suspend (query: String, limit: Int, excluded: Set<String>) -> List<MediaItem> = { _, _, _ -> throw NotScripted("searchItems") }
     var people: suspend (query: String, limit: Int, excluded: Set<String>) -> List<MediaPerson> = { _, _, _ -> throw NotScripted("searchPeople") }
     var items: suspend (id: String) -> MediaItem? = { throw NotScripted("fetchItem") }
+
+    /** The server's own answer when the cache may not stand in for it; [items]'s unless scripted. */
+    var serverItems: suspend (id: String) -> MediaItem? = { items(it) }
     var children: suspend (parentId: String) -> List<MediaItem> = { throw NotScripted("fetchChildren") }
     var childrenPage: suspend (parentId: String, start: Int?, size: Int?) -> LibraryPage<MediaItem> = { _, _, _ -> throw NotScripted("fetchChildrenPage") }
     var personMediaPage: suspend (personId: String, start: Int?, size: Int?) -> LibraryPage<MediaItem> = { _, _, _ -> throw NotScripted("fetchPersonMediaPage") }
@@ -127,7 +130,7 @@ open class FakeMediaBackend(
     override suspend fun searchPeople(query: String, limit: Int, excludedLibraryIds: Set<String>): List<MediaPerson> =
         record("searchPeople") { people(query, limit, excludedLibraryIds) }
 
-    override suspend fun fetchItem(id: String): MediaItem? = record("fetchItem:$id") { items(id) }
+    override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = record("fetchItem:$id") { if (cached) items(id) else serverItems(id) }
 
     override suspend fun fetchChildren(parentId: String): List<MediaItem> = record("fetchChildren:$parentId") { children(parentId) }
 

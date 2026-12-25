@@ -529,7 +529,7 @@ class PlexClient internal constructor(
         onPage: ((List<MediaItem>) -> Unit)?,
     ): List<MediaItem> = onRequests { fetchFolderChildrenImpl(folder, libraryId, libraryTitle) }
 
-    override suspend fun fetchItem(id: String): MediaItem? = onRequests { fetchItemImpl(id) }
+    override suspend fun fetchItem(id: String, cached: Boolean): MediaItem? = onRequests { fetchItemImpl(id, cached) }
 
     override suspend fun fetchItemWithOnDeck(id: String, onItemReady: ((MediaItem) -> Unit)?): ItemWithOnDeck = onRequests { fetchItemWithOnDeckImpl(id) }
 

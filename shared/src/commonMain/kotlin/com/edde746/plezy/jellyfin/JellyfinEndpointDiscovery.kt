@@ -25,6 +25,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.URLBuilder
 import io.ktor.http.encodedPath
 import io.ktor.http.Url
+import io.ktor.http.parseUrl
 import io.ktor.http.takeFrom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -447,6 +448,19 @@ class JellyfinEndpointDiscovery(
                 }
             }
             return JellyfinEndpointUserInputCandidates(explicit.toList(), bare)
+        }
+
+        /** Whether [address] is plain HTTP by a guess alone: no URL of [given] is plain HTTP on its host and port (a redirect can add a path). */
+        fun isGuessedPlaintext(address: String, given: List<String>): Boolean {
+            fun plaintextOrigin(url: String) = url.takeIf { it.startsWith("http://") }?.let(::parseUrl)?.let { it.host to it.port }
+            val origin = plaintextOrigin(address) ?: return false
+            return given.none { plaintextOrigin(it) == origin }
+        }
+
+        /** The [entered] URLs, one per line, with [address] in place of the bare entry it is a guess for, else after them. */
+        fun withGuessed(address: String, entered: List<String>, dialect: MediaBrowserDialect): String {
+            val index = entered.indexOfFirst { !hasUrlScheme(it) && address in expandInputToBaseUrls(it, dialect) }
+            return (if (index < 0) entered + address else entered.toMutableList().also { it[index] = address }).joinToString("\n")
         }
 
         /** Canonicalized, blanks dropped, first occurrence kept. */
