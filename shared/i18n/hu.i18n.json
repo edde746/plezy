@@ -1388,6 +1388,7 @@
   },
   "startup": {
     "failedTitle": "A Plezy nem tudott elindulni",
+    "windowFailed": "A Plezy nem tudta megnyitni az ablakát. Linuxon Wayland-munkamenetre, Windowson pedig Direct3D 12-t támogató videokártyára van szüksége.",
     "failedBody": "Valami hiba történt az indítás során. Az alábbi részletek mutatják, mi hibázott.",
     "phaseLabel": "Lépés",
     "copyDetails": "Részletek másolása",

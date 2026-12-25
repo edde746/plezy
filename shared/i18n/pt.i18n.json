@@ -1401,6 +1401,7 @@
   },
   "startup": {
     "failedTitle": "O Plezy não conseguiu iniciar",
+    "windowFailed": "O Plezy não conseguiu abrir a janela. Ele precisa de uma sessão Wayland no Linux ou de uma placa de vídeo com Direct3D 12 no Windows.",
     "failedBody": "Algo deu errado durante a inicialização. Os detalhes abaixo identificam o que falhou.",
     "phaseLabel": "Etapa",
     "copyDetails": "Copiar detalhes",

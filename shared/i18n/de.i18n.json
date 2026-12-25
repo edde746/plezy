@@ -1388,6 +1388,7 @@
   },
   "startup": {
     "failedTitle": "Plezy konnte nicht gestartet werden",
+    "windowFailed": "Plezy konnte sein Fenster nicht öffnen. Unter Linux ist eine Wayland-Sitzung nötig, unter Windows eine Grafikkarte mit Direct3D 12.",
     "failedBody": "Beim Start ist etwas schiefgelaufen. Die Details unten zeigen, was fehlgeschlagen ist.",
     "phaseLabel": "Schritt",
     "copyDetails": "Details kopieren",

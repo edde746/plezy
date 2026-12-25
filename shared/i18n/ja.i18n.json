@@ -1374,6 +1374,7 @@
   },
   "startup": {
     "failedTitle": "Plezyを起動できませんでした",
+    "windowFailed": "Plezyのウィンドウを開けませんでした。LinuxではWaylandセッション、WindowsではDirect3D 12対応のグラフィックスカードが必要です。",
     "failedBody": "起動中に問題が発生しました。以下の詳細に失敗の原因が示されています。",
     "phaseLabel": "ステップ",
     "copyDetails": "詳細をコピー",

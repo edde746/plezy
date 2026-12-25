@@ -1374,6 +1374,7 @@
   },
   "startup": {
     "failedTitle": "Plezy 无法启动",
+    "windowFailed": "Plezy 无法打开其窗口。在 Linux 上需要 Wayland 会话，在 Windows 上则需要支持 Direct3D 12 的显卡。",
     "failedBody": "启动过程中出现问题。以下详情指出了失败的原因。",
     "phaseLabel": "步骤",
     "copyDetails": "复制详情",

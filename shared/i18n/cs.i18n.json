@@ -1395,6 +1395,7 @@
   },
   "startup": {
     "failedTitle": "Plezy se nepodařilo spustit",
+    "windowFailed": "Plezy se nepodařilo otevřít okno. V systému Linux vyžaduje relaci Wayland, v systému Windows grafickou kartu s Direct3D 12.",
     "failedBody": "Při spouštění se něco pokazilo. Podrobnosti níže ukazují, co selhalo.",
     "phaseLabel": "Krok",
     "copyDetails": "Kopírovat podrobnosti",
