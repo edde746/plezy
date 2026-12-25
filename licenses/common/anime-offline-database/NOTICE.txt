@@ -1,0 +1,11 @@
+Plezy matches anime with their entries on MyAnimeList, AniList and Simkl by a database it downloads,
+https://github.com/edde746/anime-mappings.
+
+It contains information from anime-offline-database (https://github.com/manami-project/anime-offline-database, by
+manami and its contributors), which is made available under the Open Database License (ODbL) v1.0,
+https://opendatacommons.org/licenses/odbl/1-0/. The contents of that database are under the Database Contents License
+(DbCL) v1.0, https://opendatacommons.org/licenses/dbcl/1-0/.
+
+The part adapted from it, the table "manami", is likewise made available under the ODbL v1.0. Each release of
+anime-mappings holds the whole of it, and the repository the program that makes it. Whoever uses it publicly or passes
+it on keeps this notice and makes adapted versions of it available under the ODbL.

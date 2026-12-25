@@ -156,6 +156,10 @@ internal object ThirdPartyNotices {
         ThirdPartyNotice("NVIDIA Image Scaling", "MIT", "https://gist.github.com/agyild/7e8951915b2bf24526a9343d951db214"),
         ThirdPartyNotice("ArtCNN", "MIT", "https://github.com/Artoriuz/ArtCNN"),
         ThirdPartyNotice("Anime4K", "MIT AND Unlicense", "https://github.com/bloc97/Anime4K"),
+        // The databases the anime mappings are made from (AnimeMappings), which the app downloads.
+        ThirdPartyNotice("anime-offline-database", "ODbL-1.0 AND DbCL-1.0", "https://github.com/manami-project/anime-offline-database"),
+        ThirdPartyNotice("Fribb anime-lists", "ODbL-1.0", "https://github.com/Fribb/anime-lists"),
+        ThirdPartyNotice("Anime-Lists", "No licence stated", "https://github.com/Anime-Lists/anime-lists"),
     )
 
     /** The texts of compose-multiplatform-core (Material 3, Navigation 3, Lifecycle: one repository). */
