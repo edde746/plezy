@@ -364,7 +364,7 @@ class SimklCatalogSource internal constructor(
             posterVariants = simklPosterVariants(item.poster),
             backdropVariants = simklFanartVariants(item.fanart),
             ratings = ratingsFor(item.ratings),
-            ranks = rankFor(item.rank, CatalogRankScope.TRENDING, allTime = false),
+            ranks = rankFor(item.rank, CatalogRankScope.POPULAR, allTime = true),
             audience = audienceFor(item.watched, CatalogAudiencePeriod.WEEK, item.planToWatch, item.dropRate),
             releaseDate = date(item.theater ?: item.releaseDate),
             physicalReleaseDate = date(item.dvdDate),
