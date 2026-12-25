@@ -277,7 +277,7 @@ internal fun BackendKind.strip(id: String, version: String?, config: JsonObject)
 }
 
 /** The SecretStore keys this row's tokens are kept under. */
-private fun Connections.secretKeys(): Set<String> {
+internal fun Connections.secretKeys(): Set<String> {
     val keys = mutableSetOf(connectionTokenKey(id, secret_version))
     val config = try {
         Json.parseToJsonElement(config_json).jsonObject

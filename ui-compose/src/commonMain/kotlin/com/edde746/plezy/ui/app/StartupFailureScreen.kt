@@ -59,11 +59,19 @@ import kotlinx.coroutines.launch
  * ([onReset]), the screen says so and what a reset removes, and offers Reset app data: first, focused, for data it
  * can't read; after Retry for data a newer version wrote, which updating the app opens. The reset runs once the user
  * confirms; [onReset] starts the app again when it's done, and a failure says so here.
+ *
+ * When the earlier releases' data couldn't be imported for good, it offers to start without that data after Retry
+ * ([onSkipImport]), once the user confirms.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Suppress("DEPRECATION")
 @Composable
-fun StartupFailureScreen(failure: StartupFailureRecord, onRetry: () -> Unit, onReset: (suspend () -> Unit)? = null) {
+fun StartupFailureScreen(
+    failure: StartupFailureRecord,
+    onRetry: () -> Unit,
+    onReset: (suspend () -> Unit)? = null,
+    onSkipImport: (() -> Unit)? = null,
+) {
     val clipboard = LocalClipboardManager.current
     val retry = remember { FocusRequester() }
     val reset = remember { FocusRequester() }
@@ -73,6 +81,7 @@ fun StartupFailureScreen(failure: StartupFailureRecord, onRetry: () -> Unit, onR
     var upload by remember { mutableStateOf<Result<String>?>(null) }
     val fault = failure.dataFault?.takeIf { onReset != null }
     var confirming by remember { mutableStateOf(false) }
+    var confirmingSkip by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     var resetFailed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { (if (fault == DataFault.UNREADABLE) reset else retry).requestFocus() }
@@ -124,6 +133,12 @@ fun StartupFailureScreen(failure: StartupFailureRecord, onRetry: () -> Unit, onR
                         enabled = !resetting,
                     )
                     if (fault == DataFault.NEWER) resetButton()
+                    if (onSkipImport != null) {
+                        PlezyButton(
+                            T.startup.skipImport, { confirmingSkip = true }, Modifier.layoutProbe("startup.skipImport"),
+                            icon = PlezyIcons.ArrowForward,
+                        )
+                    }
                     PlezyButton(
                         T.startup.copyDetails, { clipboard.setText(AnnotatedString(failure.describe())) },
                         Modifier.layoutProbe("startup.copy"), icon = PlezyIcons.ContentCopy,
@@ -170,6 +185,16 @@ fun StartupFailureScreen(failure: StartupFailureRecord, onRetry: () -> Unit, onR
                     }
                 }
             }
+        }
+        if (confirmingSkip && onSkipImport != null) {
+            ConfirmDialog(
+                title = T.startup.skipImportConfirmTitle,
+                message = T.startup.skipImportExplanation,
+                confirmLabel = T.startup.skipImport,
+                onConfirm = onSkipImport,
+                onCancel = { confirmingSkip = false },
+                probe = "startup.skipImportConfirm",
+            )
         }
         if (confirming && onReset != null) {
             ConfirmDialog(

@@ -74,6 +74,10 @@ class Onboarding(
         navigator.back()
     }
 
+    override fun leave(from: Route) {
+        navigator.pop(from)
+    }
+
     override suspend fun connectionAdded(from: Route, pickProfile: Boolean) {
         pendingBorrow?.let { (waiting, result) ->
             if (from != waiting) return@let
@@ -164,6 +168,9 @@ interface AccountsHost {
     fun open(route: Route)
 
     fun back()
+
+    /** Closes the screen at [from], with what lies over it, if it still shows: its subject is gone. */
+    fun leave(from: Route)
 
     /**
      * A connection was added from [from]'s flow. On the sign-in the app is entered (the picker first when

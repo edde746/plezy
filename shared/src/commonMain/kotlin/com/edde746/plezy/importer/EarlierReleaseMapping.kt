@@ -48,6 +48,7 @@ import com.edde746.plezy.settings.ProfileSettings
 import com.edde746.plezy.settings.ServerSetting
 import com.edde746.plezy.settings.ServerSettings
 import com.edde746.plezy.trackers.StoredSession
+import com.edde746.plezy.trackers.TrackerTokenStore
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import kotlinx.coroutines.CancellationException
@@ -70,14 +71,17 @@ import kotlin.uuid.Uuid
 // credentials, so the import can store the secrets and then write every row in one transaction ([ImportPlan]).
 
 /** A profile scope's tracker session to keep in the secret store ([profileUserScope]: a Plex Home user's profiles share it). */
-internal class ImportedTrackerSession(val scope: String, val service: TrackerService, val stored: StoredSession)
+internal class ImportedTrackerSession(val scope: String, val service: TrackerService, val stored: StoredSession) {
+    val key: String get() = TrackerTokenStore.key(scope, service)
+}
 
 /** plex.tv's `/user` (an account's uuid, username and email) for a Plex [token], asked as this device ([clientIdentifier]). */
 typealias PlexUserLookup = suspend (token: String, clientIdentifier: String) -> JsonObject
 
 /**
  * Everything an import keeps: the [secrets] and [trackerSessions] it stores first, then the rows ([writeRows]).
- * [unidentifiedPlexAccount] is the legacy Plex account made without plex.tv's word on who it is, if one was.
+ * [legacyPlexAccount] is the id of the account made of a legacy Plex token, if one was; [unidentifiedPlexAccount] the
+ * same, where plex.tv didn't say who it is.
  */
 internal class ImportPlan(
     val secrets: Map<String, ByteArray>,
@@ -90,13 +94,11 @@ internal class ImportPlan(
     private val profileSettings: List<Profile_setting>,
     private val serverSettings: List<Server_setting>,
     private val liveTvFavorites: List<Live_tv_favorite>,
+    val legacyPlexAccount: String?,
     val unidentifiedPlexAccount: String?,
 ) {
-    /**
-     * Inserts every row and setting in [tx], with the tracker accounts of [storedSessions], the [trackerSessions]
-     * stored; a row already there fails the transaction.
-     */
-    fun writeRows(tx: Tx, storedSessions: List<ImportedTrackerSession>) {
+    /** Inserts every row and setting in [tx], but the tracker accounts; a row already there fails the transaction. */
+    fun writeRows(tx: Tx) {
         val q = tx.q
         connections.forEach { q.connectionQueries.insertRow(it) }
         profiles.forEach { q.profileQueries.insertRow(it) }
@@ -164,11 +166,6 @@ internal class ImportPlan(
         profileSettings.forEach { q.deviceSettingQueries.upsertProfileSetting(it) }
         serverSettings.forEach { q.deviceSettingQueries.upsertServerSetting(it) }
         liveTvFavorites.forEach { q.liveTvFavoriteQueries.insertRow(it) }
-        for (session in storedSessions) {
-            q.trackerQueries.upsertAccount(
-                Tracker_account(session.scope, session.service.id, session.stored.session.username, session.stored.connectedAt),
-            )
-        }
     }
 
     /** Counts of what the import keeps, for the log. */
@@ -178,13 +175,27 @@ internal class ImportPlan(
             "${serverSettings.size} server settings"
 }
 
+/** The tracker accounts of [sessions], which the secret store holds. */
+internal fun Tx.writeTrackerAccounts(sessions: List<ImportedTrackerSession>) {
+    for (session in sessions) {
+        q.trackerQueries.upsertAccount(
+            Tracker_account(session.scope, session.service.id, session.stored.session.username, session.stored.connectedAt),
+        )
+    }
+}
+
 /**
  * Maps what an earlier release left ([found]) to this app's rows, settings and secrets, at [now] (epoch milliseconds:
  * the tracker accounts' sign-in time, and a migrated legacy account's). Credentials are decrypted with the vault key
  * from the preferences: one that won't decrypt is lost, and its account signs in again. [plexUser] (null offline)
- * names a legacy Plex account.
+ * names a legacy Plex account; [legacyPlexAccountId] is the id an import gave it before.
  */
-internal suspend fun planImport(found: EarlierRelease, now: Long, plexUser: PlexUserLookup? = null): ImportPlan {
+internal suspend fun planImport(
+    found: EarlierRelease,
+    now: Long,
+    plexUser: PlexUserLookup? = null,
+    legacyPlexAccountId: String? = null,
+): ImportPlan {
     val prefs = found.prefs
     val vault = EarlierReleaseCredentialVault.from(prefs)
     val database = found.database ?: EMPTY_EARLIER_RELEASE_SNAPSHOT
@@ -203,7 +214,7 @@ internal suspend fun planImport(found: EarlierRelease, now: Long, plexUser: Plex
 
     val mapped = mapPreferences(prefs)
     val retiredPlexHomeRows = database.profiles.any { it.kind == ProfileKind.PLEX_HOME.id }
-    val unidentifiedPlexAccount = migrateLegacyProfiles(prefs, connections, retiredPlexHomeRows, mapped.device, now, plexUser)
+    val legacyPlexAccount = migrateLegacyProfiles(prefs, connections, retiredPlexHomeRows, mapped.device, now, plexUser, legacyPlexAccountId)
 
     val connectionRows = connections.map { connection ->
         // Unversioned keys and rows (a null secret version), as every earlier release's import writes them.
@@ -243,7 +254,8 @@ internal suspend fun planImport(found: EarlierRelease, now: Long, plexUser: Plex
         profileSettings = mapped.profile.map { (key, value) -> Profile_setting(key.first, key.second, value.toString()) },
         serverSettings = mapped.server.map { (key, value) -> Server_setting(key.first, key.second, value.toString()) },
         liveTvFavorites = liveTvFavorites(prefs, connections),
-        unidentifiedPlexAccount = unidentifiedPlexAccount,
+        legacyPlexAccount = legacyPlexAccount?.id,
+        unidentifiedPlexAccount = legacyPlexAccount?.takeUnless { it.identified }?.id,
     )
 }
 
@@ -416,7 +428,7 @@ private fun jsonOrNull(text: String): JsonElement? = try {
  * chosen only when legacy state exists (a token, a current user or Home users cache, retired `plex_home` rows): a fresh
  * install, or a preference store that lost only the flag, picks none. Installs already migrated whose legacy profile
  * state came back choose again. Without cached Home users no profile is chosen: the account's Home users are listed
- * once it's online. Returns the id of a new account plex.tv didn't name, if one was made.
+ * once it's online. Returns the new account, if one was made.
  */
 private suspend fun migrateLegacyProfiles(
     prefs: EarlierReleasePrefs,
@@ -425,19 +437,20 @@ private suspend fun migrateLegacyProfiles(
     device: MutableMap<String, JsonElement>,
     now: Long,
     plexUser: PlexUserLookup?,
-): String? {
+    knownId: String?,
+): LegacyPlexAccount? {
     val legacyToken = prefs.string(LEGACY_PLEX_TOKEN)?.takeIf { it.isNotEmpty() }
     val legacyProfileState = !prefs.string(AppSettings.currentUserUuid.key).isNullOrEmpty() ||
         !prefs.string(AppSettings.homeUsersCache.key).isNullOrEmpty()
     fun firstPlexAccount() = connections.firstOrNull { it.kind == BackendKind.PLEX }
-    var unidentified: String? = null
+    var made: LegacyPlexAccount? = null
     if (prefs.bool(AppSettings.profileMigrationDone.key) != true) {
         val migrated = legacyToken?.let { token ->
             connections.firstOrNull { it.kind == BackendKind.PLEX && (it.config["accountToken"] as? JsonPrimitive)?.content == token }
-                ?: legacyPlexAccount(token, prefs, device, now, plexUser).let { (account, identified) ->
+                ?: legacyPlexAccount(token, prefs, device, now, plexUser, knownId).let { (account, identified) ->
                     connections.removeAll { it.id == account.id }
                     connections += account
-                    if (!identified) unidentified = account.id
+                    made = LegacyPlexAccount(account.id, identified)
                     account
                 }
         }
@@ -447,13 +460,16 @@ private suspend fun migrateLegacyProfiles(
         firstPlexAccount()?.let { selectPlexHomeProfile(it.id, prefs, device) }
     }
     device[AppSettings.profileMigrationDone.key] = JsonPrimitive(true)
-    return unidentified
+    return made
 }
+
+/** The account made of a legacy Plex token, and whether plex.tv named it. */
+private class LegacyPlexAccount(val id: String, val identified: Boolean)
 
 /**
  * The Plex account of a legacy [token], and whether plex.tv named it: online ([plexUser]), keyed by the Plex account's
  * uuid and labelled with its username, else its email; offline, or when plex.tv doesn't answer, keyed by the device's
- * client identifier (made now if there is none) and labelled "Plex". Its servers are the legacy `servers_list`'s.
+ * client identifier (made now if there is none) and labelled "Plex"; under [knownId] where an import made it before. Its servers are the legacy `servers_list`'s.
  */
 private suspend fun legacyPlexAccount(
     token: String,
@@ -461,6 +477,7 @@ private suspend fun legacyPlexAccount(
     device: MutableMap<String, JsonElement>,
     now: Long,
     plexUser: PlexUserLookup?,
+    knownId: String?,
 ): Pair<StoredConnection, Boolean> {
     val clientId = (device[AppSettings.clientIdentifier.key] as? JsonPrimitive)?.content?.takeIf { it.isNotEmpty() }
         ?: Uuid.random().toString().also { device[AppSettings.clientIdentifier.key] = JsonPrimitive(it) }
@@ -481,7 +498,7 @@ private suspend fun legacyPlexAccount(
         put("activeProfile", JsonNull)
         put("servers", JsonArray(legacyServers(prefs.string(AppSettings.serversList.key))))
     }
-    val id = "plex.${user?.uuid?.ifEmpty { null } ?: clientId}"
+    val id = knownId ?: "plex.${user?.uuid?.ifEmpty { null } ?: clientId}"
     return StoredConnection(id, BackendKind.PLEX, config, now, now) to (user != null)
 }
 

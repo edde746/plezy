@@ -1,6 +1,7 @@
 package com.edde746.plezy.app
 
 import com.edde746.plezy.downloads.DownloadOfflineWatchItems
+import com.edde746.plezy.importer.retireRefused
 import com.edde746.plezy.model.FormFactor
 import com.edde746.plezy.catalog.ConfinedCatalogSource
 import com.edde746.plezy.catalog.matching.CatalogLibraryMatcher
@@ -391,6 +392,7 @@ class AppSession(
         language = { plexLanguageCode(T.locale) },
         dispatcher = graph.requestDispatcher,
         deletes = graph.secretDeletes,
+        onSessionChange = { key -> graph.data.db.write { retireRefused { it == key } } },
     )
 
     /** Removing profiles, connections and accounts with their downloads and integrations. */
@@ -575,8 +577,8 @@ class AppSession(
                 // stays, to enter the app ([Onboarding]).
                 availability.first { it.decided }
                 libraryRow.awaitKnown()
-                val gated = navigator.gated
-                navigator.restart { gated || it is Route.ProfilePicker || fromNone && it == Route.Player }
+                val gate = if (navigator.gated) navigator.backStack.value else emptyList()
+                navigator.restart { it in gate || it is Route.ProfilePicker || fromNone && it == Route.Player }
                 mutableProfileSession.value++
                 screensProfile.value = id
             }

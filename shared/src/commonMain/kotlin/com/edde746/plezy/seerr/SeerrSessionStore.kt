@@ -19,8 +19,14 @@ internal const val SEERR_SESSION_SECRET_PREFIX = "seerr_session."
  * can't read before, or write under, the closed one's pending save. The secret store's own failures propagate, but a
  * clear goes through [deletes] where there is one: a session the store refused to delete reads as none and goes at the
  * next start. A stored value that doesn't decode reads as no session.
+ *
+ * @param onChange called with a session's key before it is saved or cleared.
  */
-class SeerrSessionStore(private val secrets: SecretStore, private val deletes: SecretDeletes? = null) {
+class SeerrSessionStore(
+    private val secrets: SecretStore,
+    private val deletes: SecretDeletes? = null,
+    private val onChange: suspend (key: String) -> Unit = {},
+) {
     suspend fun load(profileId: String): SeerrSession? {
         lock.withLock {
             val key = key(profileUserScope(profileId))
@@ -41,14 +47,19 @@ class SeerrSessionStore(private val secrets: SecretStore, private val deletes: S
     suspend fun save(profileId: String, session: SeerrSession) = lock.withLock {
         registerSecrets(session)
         val key = key(profileUserScope(profileId))
+        onChange(key)
         secrets.put(key, session.encode().encodeToByteArray())
         deletes?.kept(key)
     }
 
-    suspend fun clear(profileId: String) = lock.withLock { delete(key(profileUserScope(profileId))) }
+    suspend fun clear(profileId: String) = clearScope(profileUserScope(profileId))
 
     /** Clears the session of the profile scope [scope] ([profileUserScope]) itself. */
-    suspend fun clearScope(scope: String) = lock.withLock { delete(key(scope)) }
+    suspend fun clearScope(scope: String) = lock.withLock {
+        val key = key(scope)
+        onChange(key)
+        delete(key)
+    }
 
     /** Deletes the sessions an earlier start removed while the store refused to, in order with every other call. */
     suspend fun retryDeletes() = lock.withLock { deletes?.retry() }

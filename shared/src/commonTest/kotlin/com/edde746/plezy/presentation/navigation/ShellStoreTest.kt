@@ -292,6 +292,33 @@ class ShellStoreTest {
         runCurrent()
         assertEquals(HOME, shell.selected)
         assertEquals(listOf<Route>(Route.ProfilePicker(required = true)), shell.stack)
+
+        // Offline when the app is entered: Downloads opens.
+        shell.availability.value = online.copy(offline = true)
+        runCurrent()
+        shell.navigator.select(HOME)
+        runCurrent()
+        assertEquals(DOWNLOADS, shell.selected)
+        assertEquals(listOf(Route.Downloads), shell.stack)
+        assertTrue(shell.store.state.value.offline)
+    }
+
+    @Test
+    fun aPreferredDestinationShowingUnderAGateOpensOnceTheAppIsEntered() = runTest {
+        for (gate in listOf(Route.SignIn, Route.ProfilePicker(required = true))) {
+            val shell = Shell(this, online, preferred = LIVE_TV)
+            shell.navigator.replaceStack(listOf(gate))
+
+            shell.availability.value = online.copy(hasLiveTv = true)
+            runCurrent()
+            assertEquals(listOf(gate), shell.stack)
+
+            shell.navigator.select(shell.navigator.stacks.value.shown)
+            runCurrent()
+            assertEquals(LIVE_TV, shell.selected)
+            assertEquals(listOf(Route.LiveTv), shell.stack)
+            assertEquals(listOf<Route>(Route.Home), shell.navigator.stacks.value.stack(HOME), "the gate is gone")
+        }
     }
 
     @Test
@@ -338,6 +365,7 @@ class ShellStoreTest {
         assertEquals(ShellBack.EXIT_PROMPT, shell.store.back())
         assertTrue(shell.store.state.value.exitPrompt)
         assertEquals(ShellBack.EXIT, shell.store.back())
+        assertFalse(shell.store.state.value.exitPrompt, "an app the system keeps shows no prompt when it is opened again")
     }
 
     @Test

@@ -1630,6 +1630,28 @@ class MusicPlaybackServiceTest {
     }
 
     @Test
+    fun switchingBackToAProfileBringsBackEverythingItsQueueWasStillWriting() = musicTest {
+        val data = restoreData()
+        val h = MusicHarness(this, data = data, sessionStore = store(data))
+        h.playTracks(listOf(t1, t2))
+        h.pump()
+        // Ten writes wait for the database as the profile goes.
+        val added = List(10) { track("a$it") }
+        added.forEach { h.service.addToEnd(listOf(it)) }
+
+        h.service.switchProfile(null)
+        h.service.switchProfile(store(data))
+        h.pump()
+        val whole = listOf("t1", "t2") + added.ids()
+        assertEquals(whole, h.state.queue.ids())
+
+        // The next change is written against what the database has.
+        h.service.addToEnd(listOf(t3))
+        h.pump()
+        assertEquals(whole + "t3", store(data).load()?.queue?.items?.ids())
+    }
+
+    @Test
     fun `a profile switch after a downloads only queue plays the other profiles saved queue online`() = musicTest {
         val data = restoreData()
         val other = MusicSessionStore(data.musicSessions, "profile-2")
@@ -1810,13 +1832,13 @@ class MusicPlaybackServiceTest {
         h.pump()
         assertEquals(MusicPlayContext("The Artist", MusicPlayContextKind.ARTIST), h.state.playContext)
         assertEquals("The Artist", playingFromTitle(t1, h.state.playContext))
-        assertEquals("artist", data.musicSessions.load("profile-1")?.contextKind)
+        assertEquals("artist", data.musicSessions.load("profile-1") { it }?.first?.contextKind)
 
         h.service.playFromList(listOf(t3), null, MusicPlayContext("Search", MusicPlayContextKind.TRACKS))
         h.pump()
         assertEquals(MusicPlayContext("Search", MusicPlayContextKind.TRACKS), h.state.playContext)
         assertEquals("Album", playingFromTitle(t3, h.state.playContext))
-        assertEquals("tracks", data.musicSessions.load("profile-1")?.contextKind)
+        assertEquals("tracks", data.musicSessions.load("profile-1") { it }?.first?.contextKind)
     }
 
     // ---- Session start and the open -----------------------------------------------------------------------------
@@ -2367,10 +2389,10 @@ class MusicPlaybackServiceTest {
         val h = MusicHarness(this, data = data, sessionStore = store(data))
         h.playTracks(listOf(t1, t2, t3))
         h.pump()
-        suspend fun row() = assertNotNull(data.musicSessions.load("profile-1"))
+        suspend fun row() = assertNotNull(data.musicSessions.load("profile-1") { it }).first
 
         // A full save rewrites the context; a progress write leaves this marker in place.
-        suspend fun mark() = data.musicSessions.save(row().copy(contextTitle = "marker"))
+        suspend fun mark() = data.musicSessions.save(row().copy(contextTitle = "marker"), trackCount = 3, changedTracks = emptyList()) { "" }
         assertEquals("Test", row().contextTitle, "the session start saves in full")
         mark()
 

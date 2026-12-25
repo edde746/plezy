@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -102,6 +103,42 @@ class AppCastReceiverTest {
         engine.open(0.0)
         runCurrent()
         assertEquals("Two" to "/logo/2", states.last().let { it.title to it.thumb })
+        app.close()
+    }
+
+    @Test
+    fun `a channel cast again while it plays opens anew and stays with its sender`() = runTest {
+        val app = AppSession(testGraph(http = server.http), platform)
+        val sender = link(app.castReceiver)
+        val answers = mutableListOf<CastMessage>()
+        backgroundScope.launch { sender.incoming.collect(answers::add) }
+        val plex = ServerAccess(BackendKind.PLEX, "machine-plex", "Plex", listOf("http://192.168.1.20:32400"), "token-plex")
+        repeat(2) {
+            sender.send(CastMessage.Load(plex, CastItem.Live("dvr-1", "ch-1")))
+            runCurrent()
+            platform.playbacks.last().scripted.open(0.0)
+            // Past the receiver's wait for the player.
+            advanceTimeBy(20_000)
+            runCurrent()
+        }
+
+        // With one tuner, the server has none for the next until it let go of the last.
+        val tunes = { server.requests.count { it.path.endsWith("/tune") } }
+        val stop = CompletableDeferred<Unit>().also { held["192.168.1.20/:/timeline"] = it }
+        sender.send(CastMessage.Load(plex, CastItem.Live("dvr-1", "ch-1")))
+        runCurrent()
+        assertEquals(2, tunes())
+        stop.complete(Unit)
+        runCurrent()
+        assertEquals(3, tunes())
+        platform.playbacks.last().scripted.open(0.0)
+        advanceTimeBy(20_000)
+        runCurrent()
+
+        assertEquals(3, platform.playbacks.size)
+        assertTrue(platform.playbacks.first().scripted.released, "the first player ends before the second opens")
+        assertEquals(emptyList(), answers.filterIsInstance<CastMessage.Failed>())
+        assertEquals("One", answers.filterIsInstance<CastMessage.State>().last().state?.title)
         app.close()
     }
 

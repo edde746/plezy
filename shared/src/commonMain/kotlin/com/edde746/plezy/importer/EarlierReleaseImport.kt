@@ -3,19 +3,24 @@ package com.edde746.plezy.importer
 import com.edde746.plezy.data.LocalData
 import com.edde746.plezy.data.Tx
 import com.edde746.plezy.data.connections.ConnectionStore
+import com.edde746.plezy.data.connections.secretKeys
+import com.edde746.plezy.data.settings.updateSetting
 import com.edde746.plezy.data.settings.writeSetting
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.net.NetworkState
 import com.edde746.plezy.plex.tv.PlexUserIdentity
 import com.edde746.plezy.profiles.plexAccount
+import com.edde746.plezy.profiles.secretKey
 import com.edde746.plezy.profiles.stored
 import com.edde746.plezy.secrets.SecretStore
+import com.edde746.plezy.seerr.SEERR_SESSION_SECRET_PREFIX
 import com.edde746.plezy.settings.AppSetting
 import com.edde746.plezy.settings.SettingsMigrations
 import com.edde746.plezy.trackers.TrackerTokenStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -56,9 +61,10 @@ enum class EarlierReleaseOutcome {
  * schemas upgraded on the copy; on Apple TV the recovery copy of a purged one), then the mapping. Tokens go to
  * [secrets] first (writing them again is harmless); then every row, every setting and the done marker land in one
  * transaction, so an import that fails leaves nothing behind and runs again on the next launch. A token the secret
- * store refuses is lost as one that won't decrypt is: its account signs in again, and everything else is imported, so
- * a store that refuses every write (Windows' Credential Manager once this user's credentials fill it) never holds up
- * the start. The earlier release's files are never changed: reinstalling it keeps working.
+ * store refuses waits, and everything else is imported, so a store that refuses every write (Windows' Credential
+ * Manager once this user's credentials fill it) never holds up the start: the mark names it, and later starts store it
+ * ([restoreRefused]) unless its account signed in again meanwhile. The earlier release's files are never changed:
+ * reinstalling it keeps working.
  *
  * After the app's data was reset ([com.edde746.plezy.data.DataReset]) the earlier release is handled for good: the
  * reset's mark ([resetMarker] in the app's files directory, outside the database the reset replaced) makes the next
@@ -74,11 +80,15 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
     /**
      * Imports what the earlier releases left at [locations] (null: nothing to look for) unless an import already ran
      * on this install or the app's data was reset, calling [onImport] first when one runs. [plexUser] (null offline)
-     * asks plex.tv who a legacy Plex account is. Returns what it did, or null when it had run before. Throws when the
-     * import fails; nothing of it is kept then, and the next call tries again.
+     * asks plex.tv who a legacy Plex account is. Returns what it did, or null when it had run before; the credentials the
+     * secret store refused then are asked of it again. Throws when the import fails; nothing of it is kept then, and the
+     * next call tries again.
      */
     suspend fun run(locations: EarlierReleaseLocations?, plexUser: PlexUserLookup? = null, onImport: () -> Unit = {}): EarlierReleaseOutcome? {
-        if (done()) return null
+        if (done()) {
+            if (locations != null) restoreRefused(locations)
+            return null
+        }
         if (filesDirectory != null && SystemFileSystem.exists(resetMarker(filesDirectory))) {
             Log.i(TAG) { "the app's data was reset: the earlier release isn't imported again" }
             return importFound(null, plexUser)
@@ -86,6 +96,12 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
         onImport()
         val found = locations?.let { withContext(Dispatchers.IO) { readEarlierRelease(it) } }
         return importFound(found, plexUser)
+    }
+
+    /** Leaves the earlier releases' data where it is, for good: this start is a first run. */
+    suspend fun skip() {
+        data.db.write { mark(EarlierReleaseOutcome.NOTHING) }
+        Log.i(TAG) { "the app starts without the earlier release's data" }
     }
 
     private suspend fun done(): Boolean = data.db.read { deviceSettingQueries.selectByKey(MARKER.key).executeAsOneOrNull() } != null
@@ -98,25 +114,82 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
             return EarlierReleaseOutcome.NOTHING
         }
         val plan = planImport(found, data.db.wallClock(), plexUser)
-        var lost = 0
-        for ((key, value) in plan.secrets) {
-            if (!stored(key) { secrets.put(key, value) }) lost++
-        }
-        val tokens = TrackerTokenStore(secrets)
-        val trackerSessions = plan.trackerSessions.filter { session ->
-            stored("the ${session.service.id} session of ${session.scope}") { tokens.save(session.scope, session.service, session.stored) }
-        }
-        lost += plan.trackerSessions.size - trackerSessions.size
-        data.db.write {
-            plan.writeRows(this, trackerSessions)
-            SettingsMigrations.applyLegacyMigrations(this)
-            SettingsMigrations.applyStartupMigrations(this)
-            mark(found.outcome, plan.unidentifiedPlexAccount)
-        }
+        val (refused, trackerSessions) = store(plan, found.outcome)
         Log.i(TAG) { "earlier release imported (${found.outcome}): ${plan.summary()}, ${trackerSessions.size} tracker accounts" }
-        if (lost > 0) Log.w(TAG) { "$lost credentials weren't stored: their accounts sign in again" }
+        if (refused.isNotEmpty()) Log.w(TAG) { "${refused.size} credentials weren't stored: the next start tries again" }
         return found.outcome
     }
+
+    /**
+     * Stores [plan]'s credentials, then its rows and the done marker, or nothing of either: a cancellation waits, since
+     * it can't tell whether the rows were committed. Returns the keys the secret store refused and the tracker sessions
+     * it took.
+     */
+    private suspend fun store(plan: ImportPlan, outcome: EarlierReleaseOutcome): Pair<List<String>, List<ImportedTrackerSession>> =
+        withContext(NonCancellable) {
+            val refused = plan.secrets.filterNot { (key, value) -> stored(key) { secrets.put(key, value) } }.keys.toMutableList()
+            val (trackerSessions, refusedSessions) = plan.trackerSessions.partition { stored(it) }
+            refusedSessions.mapTo(refused) { it.key }
+            try {
+                data.db.write {
+                    plan.writeRows(this)
+                    writeTrackerAccounts(trackerSessions)
+                    SettingsMigrations.applyLegacyMigrations(this)
+                    SettingsMigrations.applyStartupMigrations(this)
+                    writeSetting(MARKER, EarlierReleaseImportMarker(now(), outcome, plan.unidentifiedPlexAccount, refused, plan.legacyPlexAccount))
+                }
+            } catch (e: Exception) {
+                // A credential without its row could reach another sign-in: a Seerr session goes by its profile alone.
+                forget(plan)
+                throw e
+            }
+            refused to trackerSessions
+        }
+
+    /** Takes the credentials of a [plan] whose rows weren't written out of the secret store; one it won't delete is logged. */
+    private suspend fun forget(plan: ImportPlan) {
+        for (key in plan.secrets.keys) stored("the removal of $key") { secrets.delete(key) }
+        val tokens = TrackerTokenStore(secrets)
+        for (session in plan.trackerSessions) stored("the removal of ${session.key}") { tokens.clear(session.scope, session.service) }
+    }
+
+    /**
+     * Stores the credentials the import's secret store refused ([EarlierReleaseImportMarker.refused]), read again from
+     * the earlier release at [locations], where the account still has none: one that signed in again or went since is
+     * left as it is, as is one the user changed or removed otherwise ([retireRefused]). What the store refuses again stays for the next start; a failure is logged, and the start goes on.
+     */
+    private suspend fun restoreRefused(locations: EarlierReleaseLocations) {
+        try {
+            val marker = data.deviceSettings.value(MARKER) ?: return
+            if (marker.refused.isEmpty()) return
+            val plan = withContext(Dispatchers.IO) { readEarlierRelease(locations) }
+                ?.let { planImport(it, data.db.wallClock(), legacyPlexAccountId = marker.legacyPlexAccount) }
+            // A token's row that was signed in again names a new key ([ConnectionStore]).
+            val (inUse, trackers) = data.db.read {
+                val rows = connectionQueries.selectAll().executeAsList().flatMap { it.secretKeys() } +
+                    profileQueries.selectAllBindings().executeAsList().map { it.secretKey() }
+                rows.toSet() to trackerQueries.selectAllAccounts().executeAsList().map { it.profile_id to it.service }.toSet()
+            }
+            val wanted = plan?.secrets.orEmpty().filterKeys { it in marker.refused && (it in inUse || it.startsWith(SEERR_SESSION_SECRET_PREFIX)) }
+            val left = wanted.filterNot { (key, value) -> secrets.get(key) != null || stored(key) { secrets.put(key, value) } }.keys.toMutableList()
+            val (sessions, refusedSessions) = plan?.trackerSessions.orEmpty()
+                .filter { it.key in marker.refused && (it.scope to it.service.id) !in trackers }
+                .partition { stored(it) }
+            refusedSessions.mapTo(left) { it.key }
+            data.db.write {
+                writeTrackerAccounts(sessions)
+                updateSetting(MARKER) { it?.copy(refused = left) }
+            }
+            Log.i(TAG) { "${marker.refused.size} credentials were refused by the import: ${left.size} still are" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, e) { "the credentials the import couldn't store weren't restored: the next start tries again" }
+        }
+    }
+
+    private suspend fun stored(session: ImportedTrackerSession): Boolean =
+        stored(session.key) { TrackerTokenStore(secrets).save(session.scope, session.service, session.stored) }
 
     /** Runs [write], which stores the credential [what]; false (logged) when the secret store refuses it. */
     private suspend fun stored(what: String, write: suspend () -> Unit): Boolean = try {
@@ -140,8 +213,9 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
         val accountId = marker.unidentifiedPlexAccount ?: return
         network.first { it.online }
         val stored = connections.get(accountId)
-        val account = stored?.plexAccount()
-        if (stored != null && account != null) {
+        if (stored != null) {
+            // Without its token, which the secret store refused, it's named once it has one.
+            val account = stored.plexAccount()?.takeIf { it.accountToken.isNotEmpty() } ?: return
             val label = try {
                 PlexUserIdentity.of(plexUser(account.accountToken, account.clientIdentifier)).label
             } catch (e: CancellationException) {
@@ -157,12 +231,10 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
                 return
             }
         }
-        data.deviceSettings.set(MARKER, marker.copy(unidentifiedPlexAccount = null))
+        data.db.write { updateSetting(MARKER) { it?.copy(unidentifiedPlexAccount = null) } }
     }
 
-    private fun Tx.mark(outcome: EarlierReleaseOutcome, unidentifiedPlexAccount: String? = null) {
-        writeSetting(MARKER, EarlierReleaseImportMarker(now(), outcome, unidentifiedPlexAccount))
-    }
+    private fun Tx.mark(outcome: EarlierReleaseOutcome) = writeSetting(MARKER, EarlierReleaseImportMarker(now(), outcome))
 
     internal companion object {
         /** Set by the import that ran: when, and what it did. */
@@ -171,20 +243,30 @@ class EarlierReleaseImport(private val data: LocalData, private val secrets: Sec
 }
 
 /**
+ * The user signed in anew, signed out or removed the profile of the credentials [changed] tells by their key: the ones the
+ * import's secret store refused ([EarlierReleaseImportMarker.refused]) aren't stored later.
+ */
+internal fun Tx.retireRefused(changed: (key: String) -> Boolean) =
+    updateSetting(EarlierReleaseImport.MARKER) { marker -> marker?.copy(refused = marker.refused.filterNot(changed)) }
+
+/**
  * The mark a reset of the app's data leaves in its [filesDirectory]: the earlier release was handled, and isn't
  * imported again into the new database.
  */
 internal fun resetMarker(filesDirectory: String): Path = Path(filesDirectory, "earlier-release-handled")
 
 /**
- * The import's done marker: when it completed (epoch milliseconds), what it did, and the legacy Plex account it made
- * that plex.tv hasn't named yet ([EarlierReleaseImport.nameImportedPlexAccount]).
+ * The import's done marker: when it completed (epoch milliseconds), what it did, the legacy Plex account it made that
+ * plex.tv hasn't named yet ([EarlierReleaseImport.nameImportedPlexAccount]), the keys of the credentials the secret store
+ * [refused] so far, and the id it gave the legacy Plex account, by which their keys go.
  */
 @Serializable
 internal data class EarlierReleaseImportMarker(
     val completedAt: Long,
     val outcome: EarlierReleaseOutcome,
     val unidentifiedPlexAccount: String? = null,
+    val refused: List<String> = emptyList(),
+    val legacyPlexAccount: String? = null,
 )
 
 /** What an earlier release left: its preferences, its database's rows (if there was one) and what the import makes of it. */

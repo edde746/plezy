@@ -19,6 +19,7 @@ struct PlayerProbes: View {
         PlayerStateProbe(state: playback.state.state)
         #if os(macOS)
         DisplayClockProbe(reading: playback.apple.mpv.debug.displayClock)
+        GesturesProbe(store: playback.store, engine: playback.engineReading)
         if let simulated = SimulatedDisplayModes.shared { DisplayModesProbe(reading: simulated) }
         #endif
         #if !os(macOS)
@@ -612,14 +613,18 @@ private final class BackgroundWatch: NSObject {
     }
 }
 
-/// Debug builds: what the swipes and the holds did, as the value of an element the UI tests read (`player.gestures`):
+#endif
+
+#if os(iOS) || os(macOS)
+/// Debug builds: what the swipes and the holds did, as the label and value of an element the UI tests read (`player.gestures`):
 /// `brightness=<b>; volume=<v>; slider=<yes|no>; level=<label|none>; holds=<n>; held=<text|none>; heldSpeed=<x|none>;
 /// after=<x|none>; spinners=<n>`, the screen's brightness and the system's output volume now, whether the hidden volume
 /// control has its slider in a window (`TouchLevels`), the last level a swipe showed (`PlayerUiState.level`'s label),
 /// the holds so far, what showed while the last one was held (`PlayerUiState.heldSpeed`) and the engine's speed then
 /// (the highest read), the engine's speed since it ended (`player.engine`'s `speed`), and the times the loading spinner
 /// came up since the first hold began (`PlayerCentreLoading`). XCUITest does nothing while it holds a finger down
-/// (`press(forDuration:)`), so it reads the hold here afterwards. Sampled ten times a second.
+/// (`press(forDuration:)`), so it reads the hold here afterwards. Sampled ten times a second. The Mac has no swipes: its
+/// reading starts at the holds.
 private struct GesturesProbe: View {
     let store: PlayerStore
     let engine: EngineReading
@@ -629,6 +634,7 @@ private struct GesturesProbe: View {
         Color.clear
             .frame(width: 1, height: 1)
             .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: watch.summary))
             .accessibilityValue(watch.summary)
             .accessibilityIdentifier("player.gestures")
             .allowsHitTesting(false)
@@ -656,10 +662,12 @@ private final class GesturesWatch {
     @ObservationIgnored private var spinners = 0
 
     init() {
-        Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
             guard let self else { return timer.invalidate() }
             MainActor.assumeIsolated { self.sample() }
         }
+        // While the Mac tracks a mouse button held down too.
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func sample() {
@@ -683,22 +691,31 @@ private final class GesturesWatch {
         let spins = state.centre is PlayerCentreLoading
         if spins && !spinning && holds > 0 { spinners += 1 }
         spinning = spins
+        var fields: [String] = []
+        #if os(iOS)
         let levels = TouchLevels.shared
         let slider = levels.volumeView.window != nil && levels.volumeSlider != nil
-        let next = [
+        fields += [
             "brightness=\(String(format: "%.2f", ApplePlatform.windowScreen?.brightness ?? -1))",
             "volume=\(String(format: "%.2f", AVAudioSession.sharedInstance().outputVolume))",
             "slider=\(slider ? "yes" : "no")",
             "level=\(level)",
+        ]
+        #endif
+        fields += [
             "holds=\(holds)",
             "held=\(held)",
             "heldSpeed=\(heldSpeed.map { String(format: "%.2f", $0) } ?? "none")",
             "after=\(after.map { String(format: "%.2f", $0) } ?? "none")",
             "spinners=\(spinners)",
-        ].joined(separator: "; ")
+        ]
+        let next = fields.joined(separator: "; ")
         if next != summary { summary = next }
     }
 }
+#endif
+
+#if os(iOS)
 
 /// The app's first responder, found by an action sent to whichever responder is first.
 @MainActor
