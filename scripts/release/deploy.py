@@ -745,6 +745,9 @@ def preflight_problems(ctx: Context) -> list[str]:
         f"tag {ctx.tag} already exists; pick a new version, or drop the "
         "release phase for a store-only push that reuses it",
     )
+    if pending & {"bump", "farm_start"}:
+        check(not head_is_prerelease(),
+              f"{VERSION_FILE} sets VERSION_PRERELEASE, which build.yml refuses a release tag with; empty and commit it")
     if "bump" not in pending and pending & {"play", "amazon", "ios", "tvos"}:
         check(
             current_version() == (ctx.version, ctx.build_number),
@@ -910,6 +913,10 @@ def head_text(path: str) -> str:
     return run(["git", "show", f"HEAD:{path}"], capture=True, echo=False).stdout
 
 
+def head_is_prerelease() -> bool:
+    return re.search(r"^VERSION_PRERELEASE *= *\S", head_text(VERSION_FILE), re.M) is not None
+
+
 def bump_texts(ctx: Context) -> dict[str, str]:
     """The version file and the metainfo as bump writes them from HEAD's, by path."""
     github_notes = notes_path("github")
@@ -971,7 +978,9 @@ def phase_farm_start(ctx: Context) -> None:
         f"find the run titled 'Release {ctx.tag}' on the release commit and record its id",
     ):
         return
-    head = ctx.state.data.get("release_sha") or git_output(["rev-parse", "HEAD"])
+    if "release_sha" not in ctx.state.data:
+        ctx.state.data["release_sha"] = git_output(["rev-parse", "HEAD"])
+    head = ctx.state.data["release_sha"]
     dispatch = ctx.state.data.get("farm_dispatch")
     if isinstance(dispatch, dict) and dispatch.get("headSha") == head:
         previous_ids = set(dispatch.get("previousRunIds", []))
@@ -1050,12 +1059,31 @@ def phase_farm_wait(ctx: Context) -> None:
         )
         info = json.loads(result.stdout)
         if info["status"] == "completed":
-            if info["conclusion"] != "success":
+            if info["conclusion"] == "success":
+                break
+            head = git_output(["rev-parse", "HEAD"])
+            if head == ctx.state.data.get("release_sha"):
                 raise DeployError(
                     f"farm: run {run_id} concluded {info['conclusion']!r}; "
-                    f"see https://github.com/{REPO}/actions/runs/{run_id}"
+                    f"see https://github.com/{REPO}/actions/runs/{run_id}. Re-run its failed jobs there, or push a "
+                    "fix to main: the next `release` builds that commit"
                 )
-            break
+            # A fix was committed since: the failed run's commit is no longer the release's.
+            if parse_version_text(head_text(VERSION_FILE)) != (ctx.version, ctx.build_number) or head_is_prerelease():
+                raise DeployError(
+                    f"farm: run {run_id} concluded {info['conclusion']!r}, and {head} is not {ctx.version} "
+                    f"({ctx.build_number}) without VERSION_PRERELEASE in {VERSION_FILE}: the stores have that build"
+                )
+            log(f"farm: run {run_id} concluded {info['conclusion']!r}; building {head} instead")
+            # farm_start is open again until the new run is known, so a resume in between looks for it.
+            ctx.state.done.remove("farm_start")
+            del ctx.state.data["farm_run_id"]
+            ctx.state.data["release_sha"] = head
+            ctx.state.save()
+            phase_farm_start(ctx)
+            ctx.state.mark_done("farm_start")
+            run_id = ctx.state.data["farm_run_id"]
+            continue
         time.sleep(30)
     if ARTIFACTS_DIR.exists():
         shutil.rmtree(ARTIFACTS_DIR)
