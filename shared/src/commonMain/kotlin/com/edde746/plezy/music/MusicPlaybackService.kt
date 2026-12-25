@@ -1235,7 +1235,10 @@ class MusicPlaybackService(
         if (disposed || store === sessionStore) return
         persistSessionProgress()
         stopSession(forgetSaved = false)
+        val previous = sessionStore
         sessionStore = store
+        // The next switch may bring the same profile back, in a store of its own.
+        previous?.settle()
         if (store != null) restoreSession(store)
     }
 

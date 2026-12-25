@@ -17,6 +17,8 @@ import com.edde746.plezy.presentation.player.NowPlayingStatus
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -24,6 +26,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -1714,6 +1717,31 @@ class MusicPlaybackServiceTest {
         h.service.stop()
         h.pump()
         assertNull(store(data).load())
+    }
+
+    @Test
+    fun `a profile left while its queue is being saved comes back with it`() = musicTest {
+        val data = restoreData()
+        val held = ArrayDeque<Runnable>()
+        val encoding = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                held += block
+            }
+        }
+        val h = MusicHarness(this, data = data, sessionStore = MusicSessionStore(data.musicSessions, "profile-1", encoding = encoding))
+        h.playTracks(listOf(t1, t2))
+
+        val switches = launch {
+            h.service.switchProfile(null)
+            h.service.switchProfile(store(data))
+        }
+        h.pump()
+        while (switches.isActive) {
+            held.removeFirstOrNull()?.run()
+            h.pump()
+        }
+        assertEquals("t1", h.state.currentTrack?.id)
+        assertEquals(listOf("t1", "t2"), h.state.queue.ids())
     }
 
     @Test

@@ -96,6 +96,9 @@ class MusicSessionStore(
         )
     }
 
+    /** Returns once every write asked for so far has landed: another store of the profile may read and write then. */
+    suspend fun settle() = writes.withLock { }
+
     suspend fun load(): MusicSessionSnapshot? {
         val row = repository.load(profileId) ?: return null
         return try {
