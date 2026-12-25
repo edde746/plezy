@@ -133,6 +133,25 @@ class PlaybackSessionBackgroundTest {
     }
 
     @Test
+    fun `back from the background a subtitle burned into the video still is`() = runTest {
+        with(subtitleRig(transcoding = true, burned = true)) {
+            play(movie())
+            open(600.0)
+            idle()
+            assertEquals(11, shownSourceSubtitle())
+            session.suspendInBackground()
+            idle()
+
+            backgroundScope.async { session.restoreAfterBackground() }
+            runCurrent()
+            open(600.0)
+            idle()
+            assertEquals(2, engine.loads.size)
+            assertEquals(11, shownSourceSubtitle())
+        }
+    }
+
+    @Test
     fun `a restore that fails shows playback failed`() = runTest {
         with(rig()) {
             play(movie())

@@ -1523,7 +1523,7 @@ class PlaybackSession(
     /**
      * The app sat in the background on a TV: the video, paused, gives the engine's decoders back for other apps (the
      * engine unloads it) and its server session ends (the stopped report, retried while the TV's network wakes), keeping
-     * where it was and its tracks for [restoreAfterBackground]. False while a reload or the first frame is on its way:
+     * where it was for [restoreAfterBackground]. False while a reload or the first frame is on its way:
      * ask again later.
      */
     override fun suspendInBackground(): Boolean {
@@ -1532,8 +1532,7 @@ class PlaybackSession(
         if (transition != null || !file.rendered) return false
         val position = currentItemSeconds()
         val duration = itemDuration(mutableEngineState.value, file)
-        val tracks = trackPlayer.tracks.value
-        suspended = Suspended(file.playing.item.globalKey, position, tracks.selectedAudio, tracks.selectedSubtitle, tracks.selectedSecondarySubtitle)
+        suspended = Suspended(file.playing.item.globalKey, position)
         Log.i(TAG) { "suspending in the background at $position s" }
         trackStop(trackedNow(file))
         val tracker = tracker
@@ -1549,17 +1548,14 @@ class PlaybackSession(
     }
 
     /**
-     * Back from [suspendInBackground]: the same item opens again where it was, paused, with its tracks, as a fresh
-     * playback decision on the server; one that fails shows the failure.
+     * Back from [suspendInBackground]: the same item opens again where it was, paused, with the tracks the viewer
+     * chose, as a fresh playback decision on the server; one that fails shows the failure.
      */
     override suspend fun restoreAfterBackground() {
         val held = suspended ?: return
         suspended = null
         val playing = current ?: return
         if (closed || playing.item.globalKey != held.key) return
-        held.audio?.let { audioPreference = it }
-        subtitlePreference = held.subtitle?.takeIf { it != NativeSubtitleTrack.OFF }?.let { PreferredSubtitle.Native(it) } ?: PreferredSubtitle.Off
-        held.secondarySubtitle?.let { secondarySubtitlePreference = PreferredSubtitle.Native(it) }
         val target = playing.target.copy(startPosition = held.positionSeconds.seconds, autoStart = false, itemChanged = false)
         if (reload(target, "background restore", showError = false).await() == ReloadOutcome.FAILED) {
             fail(PlaybackFailure.Server(PlaybackFailureReason.UNKNOWN, T.messages.playbackFailed))
@@ -2156,14 +2152,8 @@ class PlaybackSession(
         var searchResults: Map<String, PlexSubtitleSearchResult> = emptyMap()
     }
 
-    /** What [suspendInBackground] kept: the item ([key]), where it was and its tracks. */
-    private class Suspended(
-        val key: String,
-        val positionSeconds: Double,
-        val audio: NativeAudioTrack?,
-        val subtitle: NativeSubtitleTrack?,
-        val secondarySubtitle: NativeSubtitleTrack?,
-    )
+    /** What [suspendInBackground] kept: the item ([key]) and where it was. */
+    private class Suspended(val key: String, val positionSeconds: Double)
 
     /**
      * One load in the engine and what the session saw of it; [partStart] is where its part starts in the item. Its
