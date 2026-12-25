@@ -234,6 +234,10 @@ final class ExploreTests: PlezyUITestCase {
         require("hub.explore:seerr:popularMovies", timeout: 30, "Seerr's Popular Movies shelf")
         // The tab bar (or sidebar) the card's shelf scrolls beside comes into the tree a moment after the shelves.
         _ = element("nav.explore").exists(within: 5)
+        #if os(tvOS)
+        // Lets the launch's first focus settle: the tab bar has it for a moment, and a Select then goes there.
+        sleep(3)
+        #endif
         activate(card("Maestro Movie"))
         require("catalogDetail.screen", "Maestro Movie's detail")
         let facts = ["catalogDetail.meta", "catalogDetail.genres", "catalogDetail.stats"].map { element($0) }.filter { $0.exists(within: 20) }
