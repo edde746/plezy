@@ -11,7 +11,6 @@ import com.edde746.plezy.trackers.json
 import com.edde746.plezy.trackers.parse
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -22,6 +21,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -34,8 +34,8 @@ import kotlin.time.Duration.Companion.seconds
 class OAuthRelayClientTest {
     private val service = TrackerService.MYANIMELIST
 
-    private fun TestScope.relay(scripted: ScriptedService) =
-        OAuthRelayClient(scripted.client, "https://relay.example/", testScheduler.timeSource, TrackerSetup.DEFAULT_MAX_BODY_BYTES)
+    private fun relay(scripted: ScriptedService) =
+        OAuthRelayClient(scripted.client, "https://relay.example/", TrackerSetup.DEFAULT_MAX_BODY_BYTES)
 
     private val rejected = """{"access_token":"fint-access-Q7w9","refresh_token":"fint-refresh-R8x0"}"""
 
@@ -173,7 +173,29 @@ class OAuthRelayClientTest {
         val scripted = ScriptedService(this) { throw IOException("unreachable") }
         val start = testScheduler.currentTime
         assertFailsWith<TrackerException.Network> { relay(scripted).poll(service, "secret") }
-        assertTrue(testScheduler.currentTime - start in 600_000L..603_000L)
+        assertEquals(OAuthRelayClient.SESSION_TIMEOUT.inWholeMilliseconds, testScheduler.currentTime - start)
+    }
+
+    @Test
+    fun aRelayThatNeverAnswersEndsTheSignInWithTheSession() = runTest {
+        val scripted = ScriptedService(this) {
+            delay(1.hours)
+            Answer(204)
+        }
+        val start = testScheduler.currentTime
+        val failure = assertFailsWith<TrackerException.SignIn> { relay(scripted).poll(service, "secret") }
+        assertEquals("mal: sign-in failed, OAuth relay session expired or already used", failure.message)
+        assertEquals(OAuthRelayClient.SESSION_TIMEOUT.inWholeMilliseconds, testScheduler.currentTime - start)
+    }
+
+    @Test
+    fun aProxyThatAsksForADayDoesntOutlastTheSession() = runTest {
+        val scripted = ScriptedService(this) { Answer(502, rejected, mapOf("Retry-After" to "86400")) }
+        val start = testScheduler.currentTime
+        val failure = assertFailsWith<TrackerException.SignIn> { relay(scripted).poll(service, "secret") }
+        assertTrue("HTTP 502" in failure.message.orEmpty())
+        assertEquals(1, scripted.requests.size)
+        assertEquals(OAuthRelayClient.SESSION_TIMEOUT.inWholeMilliseconds, testScheduler.currentTime - start)
     }
 
     @Test
