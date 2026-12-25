@@ -167,6 +167,7 @@ class LibraryBrowseStore(
     private var columns = 0
     private var visibleRows = 0
     private var firstVisible = 0
+    private var visibleCount = 0
     private var scrolling = false
     /** Drags and flings begun so far: a live refresh's anchor jump stands down when one began while it fetched. */
     private var scrollStarts = 0
@@ -177,7 +178,8 @@ class LibraryBrowseStore(
     /** The newest full load (a reload, not an items reload): what the filters loading meanwhile belong to. */
     private var contentLoad = 0
 
-    override val liveBlocked: Boolean get() = scrolling
+    /** A live refresh reads what is loaded again: during a page's load it would drop the page. */
+    override val liveBlocked: Boolean get() = scrolling || pages.isLoading
 
     /** The library's global key, which a filter editor commits its filters for ([applyFilters]). */
     val libraryKey: String get() = library.globalKey
@@ -508,6 +510,7 @@ class LibraryBrowseStore(
      */
     fun visibleRange(first: Int, count: Int) {
         firstVisible = first
+        visibleCount = count
         val fetch = browseFetchSize(backend)
         pages.prefetchAhead(first, count, fetch)
         if (backend == BackendKind.PLEX && alpha.letters.isNotEmpty()) mutableScrollLetter.value = alpha.letterAt(first + maxOf(columns, 1) - 1)
@@ -662,15 +665,22 @@ class LibraryBrowseStore(
             } ?: continue
             // A reload, re-sort or deletion meanwhile may have put another title in this slot.
             val held = pages.items[index]?.takeIf { it.globalKey == item.globalKey } ?: continue
-            if (fresh.leafCount == 0) pages.removeAndShift(index) else pages.replace(index, held, fresh)
+            if (fresh.leafCount == 0) remove(listOf(index)) else pages.replace(index, held, fresh)
         }
+    }
+
+    /** Takes the items at [indexes] out. The pages on their way go with them, so what shows is asked for again. */
+    private fun remove(indexes: Collection<Int>) {
+        if (indexes.isEmpty()) return
+        // From the end: each one taken out moves up those after it.
+        indexes.sortedDescending().forEach(pages::removeAndShift)
+        if (visibleCount > 0) visibleRange(firstVisible, visibleCount)
     }
 
     /** Takes [event]'s item, and what it held, out of the grid and the folders. */
     private fun drop(event: HierarchicalEvent) {
         folderTree?.onDeleted(event.itemId)
-        // From the end: each one taken out moves up those after it.
-        pages.items.filterValues(event::isOrHolds).keys.sortedDescending().forEach(pages::removeAndShift)
+        remove(pages.items.filterValues(event::isOrHolds).keys)
     }
 
     /** Takes the episodes being deleted off their parents' counts, which are read again once they are ([refetch]). */
@@ -678,7 +688,7 @@ class LibraryBrowseStore(
         for (parentId in event.parentChain) {
             val (index, parent) = pages.items.entries.firstOrNull { it.value.id == parentId }?.toPair() ?: continue
             val left = (parent.leafCount ?: continue) - event.leafCount
-            if (left <= 0) pages.removeAndShift(index) else pages.replace(index, parent, parent.copy(leafCount = left))
+            if (left <= 0) remove(listOf(index)) else pages.replace(index, parent, parent.copy(leafCount = left))
         }
     }
 

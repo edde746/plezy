@@ -2218,6 +2218,23 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aDeletionWhilePagesLoadAsksForTheVisibleOnesAgain() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        h.backend.pageItems = (0 until 1000).map { mediaItem("m$it") }
+        val store = browse(h)
+        val answer = CompletableDeferred<Unit>()
+        h.backend.gate = answer
+        store.visibleRange(first = 500, count = 10)
+        settle()
+        h.backend.pageItems = h.backend.pageItems.drop(1)
+        h.deletions.emit(DeletionEvent("m0", ServerId("s1"), emptyList(), MediaKind.MOVIE))
+        settle()
+        answer.complete(Unit)
+        settle()
+        assertEquals((501..510).map { "m$it" }, (500 until 510).map { store.state.value.cards[it]?.title })
+    }
+
+    @Test
     fun aLivePassWaitsWhileTheUserScrollsAndRunsWithinFifteenSecondsOfStopping() = runTest {
         val h = Harness(this, listOf(movies)).start()
         h.backend.pageItems = (1..10).map { mediaItem("m$it") }
