@@ -2057,6 +2057,7 @@
     "keepSynced": "Gesynchroniseerd houden",
     "downloadOnce": "Eenmalig downloaden",
     "keepNUnwatched": {
+      "one": "${n} ongekeken aflevering behouden",
       "other": "${n} ongekeken afleveringen behouden"
     },
     "editSyncRule": "Synchronisatieregel bewerken",

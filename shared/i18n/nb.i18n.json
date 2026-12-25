@@ -2057,6 +2057,7 @@
     "keepSynced": "Hold synkronisert",
     "downloadOnce": "Last ned én gang",
     "keepNUnwatched": {
+      "one": "Behold ${n} usett",
       "other": "Behold ${n} usette"
     },
     "editSyncRule": "Rediger synkroniseringsregel",

@@ -1327,9 +1327,11 @@
       "no": "Nej",
       "not": "Inte ${value}",
       "valueCount": {
+        "one": "${n} vald",
         "other": "${n} valda"
       },
       "valueCountExcluded": {
+        "one": "${n} exkluderad",
         "other": "${n} exkluderade"
       },
       "searchValues": "Sök värden",
@@ -1618,6 +1620,7 @@
       "recommendedBy": "Rekommenderad av ${who}",
       "favoritedBy": "Favoritmarkerad av ${who}",
       "unairedEpisodes": {
+        "one": "${n} inte sänt ännu",
         "other": "${n} inte sända ännu"
       },
       "recommendedByPercent": "Rekommenderad av ${percent} av tittarna",
@@ -1701,6 +1704,7 @@
     "processRecordingRules": "Utvärdera regler igen",
     "recordingInProgress": "Spelar in nu",
     "recordingsCount": {
+      "one": "${n} schemalagd",
       "other": "${n} schemalagda"
     },
     "editRule": "Redigera regel",
@@ -2057,6 +2061,7 @@
     "keepSynced": "Håll synkroniserad",
     "downloadOnce": "Ladda ner en gång",
     "keepNUnwatched": {
+      "one": "Behåll ${n} osett",
       "other": "Behåll ${n} osedda"
     },
     "editSyncRule": "Redigera synkregel",
@@ -2476,9 +2481,11 @@
       "subtitleAllSyncing": "Synkroniserar alla bibliotek",
       "subtitleNoneSyncing": "Ingenting synkroniseras",
       "subtitleBlocked": {
+        "one": "${n} blockerat",
         "other": "${n} blockerade"
       },
       "subtitleAllowed": {
+        "one": "${n} tillåtet",
         "other": "${n} tillåtna"
       },
       "mode": "Filterläge",
