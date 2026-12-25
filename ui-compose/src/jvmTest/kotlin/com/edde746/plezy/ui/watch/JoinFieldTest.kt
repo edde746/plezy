@@ -63,16 +63,18 @@ class JoinFieldTest {
     fun `a selection made in the code stays so Delete clears it and typing replaces it`() = runComposeUiTest {
         watchScreen(FormFactor.DESKTOP, actions) { lobbyState() }
         val field = onNode(hasSetTextAction())
+        // Select All: Cmd+A on a Mac, Ctrl+A elsewhere.
+        val shortcut = if (System.getProperty("os.name").startsWith("Mac")) Key.MetaLeft else Key.CtrlLeft
         field.performTextInput("k7mq2x")
         field.performKeyInput {
-            withKeyDown(Key.CtrlLeft) { pressKey(Key.A) }
+            withKeyDown(shortcut) { pressKey(Key.A) }
         }
         assertEquals(TextRange(0, 7), field.fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
         field.performKeyInput { pressKey(Key.Delete) }
         assertEquals("", fieldText(field))
         field.performTextInput("abc123")
         field.performKeyInput {
-            withKeyDown(Key.CtrlLeft) { pressKey(Key.A) }
+            withKeyDown(shortcut) { pressKey(Key.A) }
         }
         field.performTextInput("q")
         assertEquals("Q", fieldText(field))
