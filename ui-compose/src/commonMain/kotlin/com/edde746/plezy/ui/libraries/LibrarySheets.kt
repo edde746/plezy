@@ -36,6 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -253,7 +257,11 @@ internal fun FiltersMenu(browse: LibraryBrowseStore, close: () -> Unit) {
     }
 }
 
-/** The filter editor: the fields (yes/no ones as Any/Yes/No in place), each other field a page of its values. */
+/**
+ * The filter editor: the fields (yes/no ones as Any/Yes/No in place), each other field a page of its values. A page
+ * opens with focus on its first entry (a value list then on its chosen value, [ValuePage]); back from it, on its field's
+ * row.
+ */
 @Composable
 private fun ColumnScope.FiltersEditor(
     browse: LibraryBrowseStore,
@@ -264,7 +272,16 @@ private fun ColumnScope.FiltersEditor(
     onField: (MediaFilter?) -> Unit,
 ) {
     val serverId = browse.serverId
+    val rows = remember { HashMap<String, FocusRequester>() }
+    var opened by remember { mutableStateOf<String?>(null) }
     if (field == null) {
+        LaunchedEffect(Unit) {
+            val row = opened?.let(rows::get) ?: return@LaunchedEffect
+            opened = null
+            // The row is laid out by the next frame.
+            withFrameNanos { }
+            row.requestFocus()
+        }
         if (staged.isNotEmpty()) SheetOption(T.libraries.clearAll, onClick = { onStaged(emptyList()) }, icon = PlezyIcons.ClearAll, choice = false, modifier = Modifier.layoutProbe("libraries.filters.clear"))
         // Jellyfin's and Emby's fields still on their way (the chip shows from the start).
         if (state.filtersPending && state.filters.isEmpty()) Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -282,18 +299,29 @@ private fun ColumnScope.FiltersEditor(
                 FilterFieldRow(
                     filter.title,
                     filterFieldSummary(filter, staged, serverId, browse.libraryKey),
-                    onClick = { onField(filter) },
-                    modifier = Modifier.layoutProbe("libraries.filter.${filter.filter}"),
+                    onClick = {
+                        opened = filter.filter
+                        onField(filter)
+                    },
+                    modifier = Modifier.focusRequester(rows.getOrPut(filter.filter) { FocusRequester() }).layoutProbe("libraries.filter.${filter.filter}"),
                 )
             }
         }
         return
     }
-    when (field.editorKind) {
-        FilterEditorKind.VALUE_LIST -> ValuePage(browse, field, staged, onStaged)
-        FilterEditorKind.NUMBER -> NumberPage(field, staged, onStaged)
-        FilterEditorKind.DATE -> DatePage(field, staged, onStaged)
-        else -> TextPage(field, staged, onStaged)
+    val page = remember(field) { FocusRequester() }
+    LaunchedEffect(field) {
+        // The page is laid out by the next frame.
+        withFrameNanos { }
+        page.requestFocus()
+    }
+    Column(Modifier.fillMaxWidth().focusRequester(page).focusGroup()) {
+        when (field.editorKind) {
+            FilterEditorKind.VALUE_LIST -> ValuePage(browse, field, staged, onStaged)
+            FilterEditorKind.NUMBER -> NumberPage(field, staged, onStaged)
+            FilterEditorKind.DATE -> DatePage(field, staged, onStaged)
+            else -> TextPage(field, staged, onStaged)
+        }
     }
 }
 
@@ -348,10 +376,21 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
             }
             val shown = if (matching.size <= SHOWN_VALUES) matching else matching.take(SHOWN_VALUES) + matching.drop(SHOWN_VALUES).filter { it.second in selected }
             if (shown.isEmpty()) Text(T.libraries.advancedFilters.noValues, color = PlezyColors.TextMuted, modifier = Modifier.padding(16.dp))
-            // The page opens at the first selected value.
+            // The page opens at the first selected value, which takes focus once, when the values come: not again as a
+            // search hides and shows it.
             val firstSelected = shown.firstOrNull { it.second in selected }
             val bring = remember(field) { BringIntoViewRequester() }
-            if (firstSelected != null) LaunchedEffect(field) { bring.bringIntoView() }
+            val chosen = remember(field) { FocusRequester() }
+            var opened by remember(field) { mutableStateOf(false) }
+            if (!opened) {
+                LaunchedEffect(field) {
+                    if (firstSelected != null) {
+                        bring.bringIntoView()
+                        chosen.requestFocus()
+                    }
+                    opened = true
+                }
+            }
             for (entry in shown) {
                 val (value, id) = entry
                 SheetOption(
@@ -360,7 +399,7 @@ private fun ColumnScope.ValuePage(browse: LibraryBrowseStore, field: MediaFilter
                     selected = id in selected,
                     contentLabel = true,
                     modifier = Modifier
-                        .then(if (entry == firstSelected) Modifier.bringIntoViewRequester(bring) else Modifier)
+                        .then(if (entry == firstSelected) Modifier.bringIntoViewRequester(bring).focusRequester(chosen) else Modifier)
                         .layoutProbe("libraries.value.${value.title}"),
                 )
             }

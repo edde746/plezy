@@ -109,6 +109,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -987,6 +988,9 @@ private fun TimelineRow(
             },
     )
 
+    // The end time goes once nothing remains: the times keep the width they had with it, so the bar keeps its own.
+    var clockWidth by remember { mutableIntStateOf(0) }
+
     @Composable
     fun Remaining() {
         if (now.remaining.isEmpty()) return
@@ -996,7 +1000,10 @@ private fun TimelineRow(
             style = style,
             color = PlezyColors.OnVideo,
             maxLines = 1,
+            textAlign = TextAlign.End,
             modifier = Modifier
+                .then(if (endsAt && !clock) Modifier.widthIn(min = with(LocalDensity.current) { clockWidth.toDp() }) else Modifier)
+                .onSizeChanged { if (clock) clockWidth = it.width }
                 .layoutProbe("player.remaining", reportsFocus = false)
                 .then(if (clock) Modifier.semantics { contentDescription = "${now.remaining}, ${now.endsAt}" } else Modifier),
         )
