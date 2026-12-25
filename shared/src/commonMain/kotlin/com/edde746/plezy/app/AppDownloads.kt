@@ -305,7 +305,7 @@ fun AppSession.playDownloaded(item: MediaItem): Boolean {
 /**
  * Opens [item] of the Downloads screen: a movie, show, season or collection its offline screen ([downloadedScreen]), an
  * album its own, which shows its downloaded tracks while offline; an episode plays, and a downloaded track among its
- * album's.
+ * album's (alone without one).
  */
 fun AppSession.openDownloaded(item: MediaItem) {
     val screen = downloadedScreen(item)
@@ -313,8 +313,9 @@ fun AppSession.openDownloaded(item: MediaItem) {
         screen != null -> navigator.navigate(screen)
         item.kind == MediaKind.ALBUM -> musicScreens.open(item)
         item.kind == MediaKind.TRACK -> {
-            val album = ServerId.tryParse(item.serverId)?.let { buildGlobalKey(it, item.parentId ?: return) } ?: return
-            val tracks = downloads?.controller?.getDownloadedTracksForAlbum(album).orEmpty()
+            val serverId = ServerId.tryParse(item.serverId) ?: return
+            val albumId = item.parentId ?: return musicScreens.playDownloaded(listOf(item), 0, album = false)
+            val tracks = downloads?.controller?.getDownloadedTracksForAlbum(buildGlobalKey(serverId, albumId)).orEmpty()
             musicScreens.playDownloaded(tracks, tracks.indexOfFirst { it.globalKey == item.globalKey }, album = true)
         }
         else -> playDownloaded(item)
