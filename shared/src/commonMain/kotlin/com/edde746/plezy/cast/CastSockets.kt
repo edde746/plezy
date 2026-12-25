@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -66,8 +67,11 @@ internal class CastServer(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (server === bound) Log.w(TAG, e) { "Accept failed" }
-                    return@launch
+                    if (server !== bound) return@launch
+                    // Too many open files, a connection reset before it was taken: the next one may come through.
+                    Log.w(TAG, e) { "Accept failed" }
+                    delay(ACCEPT_PAUSE_MS)
+                    continue
                 }
                 launch { serve(socket) }
             }
@@ -125,6 +129,7 @@ internal class CastServer(
     companion object {
         const val PORT: Int = 48640
         private const val TAG = "CastServer"
+        private const val ACCEPT_PAUSE_MS = 500L
     }
 }
 
