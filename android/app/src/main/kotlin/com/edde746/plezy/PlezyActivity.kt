@@ -272,6 +272,14 @@ class PlezyActivity : ComponentActivity() {
         super.onStop()
     }
 
+    /**
+     * Everything the app starts itself (a browser, a picker, a player) passes here. The flag keeps Android from taking
+     * it for the user leaving ([onUserLeaveHint]), which would switch a waiting launcher icon and close the task.
+     */
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) =
+        super.startActivityForResult(intent.addFlags(Intent.FLAG_ACTIVITY_NO_USER_ACTION), requestCode, options)
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         userLeaving = true
