@@ -6,6 +6,7 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.ServerId
+import com.edde746.plezy.model.buildGlobalKey
 import com.edde746.plezy.model.WatchedRule
 import com.edde746.plezy.strings.T
 import kotlin.test.AfterTest
@@ -545,6 +546,27 @@ class OfflineWatchSyncServiceTest {
 
         assertEquals(listOf(990_000L to "jf-machine/user-a"), queue.pendingActions("p1").map { it.viewOffsetMs to it.clientScopeId })
         assertEquals(listOf(10_000L to "jf-machine/user-b"), queue.pendingActions("p2").map { it.viewOffsetMs to it.clientScopeId })
+    }
+
+    @Test
+    fun aSharedDownloadsProgressIsQueuedAndReplayedAsItsOwnersUser() = runTest {
+        val svc = service()
+        val key = buildGlobalKey(jf, "42")
+        // Made by user-a; the other profile owns it as user-b.
+        downloads.clientScopes[key] = "jf-machine/user-a"
+        downloads.ownerScopes["p2" to key] = "jf-machine/user-b"
+        // A row an earlier release queued under the maker's user.
+        queue.upsertProgress("p2", jf, "jf-machine/user-a", "42", 990_000, 1_000_000, shouldMarkWatched = true)
+        svc.setActiveProfileId("p2")
+        // Played offline, no client bound.
+        svc.queueProgressUpdate(jf, "42", viewOffsetMs = 500_000, durationMs = 1_000_000)
+
+        assertEquals("jf-machine/user-b", queue.pendingActions("p2").single { it.viewOffsetMs == 500_000L }.clientScopeId)
+        // The maker's client is still there as the server comes back.
+        val userA = jellyfinUser("user-a")
+        clients.register(userA)
+        svc.syncPendingItems()
+        assertEquals(emptyList(), userA.writes(), "the maker's account hears nothing of it")
     }
 
     /** Playbacks from before scopes reach the same Plex user as the ones after. */
