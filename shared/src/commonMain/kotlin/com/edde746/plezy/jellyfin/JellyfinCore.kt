@@ -139,9 +139,12 @@ class JellyfinCore(
     /** The account's DisplayPreferences switch; only Jellyfin understands `EnableRewatching`. */
     var rewatchingInNextUp: Boolean = false
 
-    /** Reads the switch from the server; the first Next Up request runs it once and every request waits for it. */
+    /**
+     * Reads the switch from the server; whether it could. The first Next Up request runs it and every request waits for
+     * it; one that couldn't read it leaves it to the next.
+     */
     @Volatile
-    var loadRewatchingInNextUp: (suspend () -> Unit)? = null
+    var loadRewatchingInNextUp: (suspend () -> Boolean)? = null
     private val rewatchingLoad = Mutex()
 
     suspend fun sendNextUpRewatching(): Boolean {
@@ -149,8 +152,7 @@ class JellyfinCore(
         if (loadRewatchingInNextUp != null) {
             rewatchingLoad.withLock {
                 loadRewatchingInNextUp?.let { load ->
-                    load()
-                    loadRewatchingInNextUp = null
+                    if (load()) loadRewatchingInNextUp = null
                 }
             }
         }

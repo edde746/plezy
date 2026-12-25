@@ -286,6 +286,21 @@ class JellyfinClientTest {
         assertEquals("true", server.single("/Shows/NextUp").query["EnableRewatching"])
     }
 
+    @Test fun `a failed read of the rewatching switch is tried again with the next Next Up request`() = runTest {
+        var reads = 0
+        val server = JellyfinTestServer { request ->
+            when {
+                request.path != "/DisplayPreferences/usersettings" -> FakeResponse(body = """{"Items":[]}""")
+                reads++ == 0 -> FakeResponse(status = 500)
+                else -> FakeResponse(body = """{"CustomPrefs":{"enableRewatchingInNextUp":"true"}}""")
+            }
+        }
+        val client = client(server)
+        repeat(3) { client.fetchContinueWatching(5, emptySet()) }
+        assertEquals(listOf(null, "true", "true"), server.requests.filter { it.path == "/Shows/NextUp" }.map { it.query["EnableRewatching"] })
+        assertEquals(2, reads)
+    }
+
     // External ids.
 
     @Test fun closingTheClientFailsItsExternalIdAsksWithoutCancellingTheirCallers() = runTest {
