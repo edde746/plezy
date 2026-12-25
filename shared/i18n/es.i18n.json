@@ -1510,20 +1510,20 @@
         "other": "${count} registrados"
       },
       "viewersDay": {
-        "one": "${count} visto hoy",
-        "other": "${count} vistos hoy"
+        "one": "${count} lo vio hoy",
+        "other": "${count} lo vieron hoy"
       },
       "viewersWeek": {
-        "one": "${count} visto esta semana",
-        "other": "${count} vistos esta semana"
+        "one": "${count} lo vio esta semana",
+        "other": "${count} lo vieron esta semana"
       },
       "viewersMonth": {
-        "one": "${count} visto este mes",
-        "other": "${count} vistos este mes"
+        "one": "${count} lo vio este mes",
+        "other": "${count} lo vieron este mes"
       },
       "viewersYear": {
-        "one": "${count} visto este año",
-        "other": "${count} vistos este año"
+        "one": "${count} lo vio este año",
+        "other": "${count} lo vieron este año"
       },
       "viewersAllTime": {
         "one": "${count} espectador",

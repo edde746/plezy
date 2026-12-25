@@ -1480,8 +1480,8 @@
       "requestFailed": "Сұрау сәтсіз аяқталды",
       "requested4k": "4K сұралған",
       "seasonsAvailable": "${available}/${total} маусым",
-      "nextEpisodeIn": "${episode}-бөлім ${duration} ішінде",
-      "nextAiringIn": "Келесісі ${duration} ішінде",
+      "nextEpisodeIn": "${episode}-бөлімге ${duration} қалды",
+      "nextAiringIn": "Келесісіне ${duration} қалды",
       "episodesShort": {
         "one": "${n} бөл.",
         "other": "${n} бөл."

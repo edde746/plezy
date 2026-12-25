@@ -614,7 +614,7 @@
     "transportTimestamp": "Timestamp di trasporto",
     "displayOffset": "Offset di visualizzazione",
     "previewFailureCode": "Codice errore anteprima",
-    "previewRetries": "Riprova anteprima",
+    "previewRetries": "Tentativi di anteprima",
     "aspectRatio": "Proporzioni",
     "pixelAspectRatio": "Aspect ratio pixel",
     "profile": "Profilo",
@@ -1510,20 +1510,20 @@
         "other": "${count} in elenco"
       },
       "viewersDay": {
-        "one": "${count} guardato oggi",
-        "other": "${count} guardati oggi"
+        "one": "${count} l'ha visto oggi",
+        "other": "${count} l'hanno visto oggi"
       },
       "viewersWeek": {
-        "one": "${count} guardato questa settimana",
-        "other": "${count} guardati questa settimana"
+        "one": "${count} l'ha visto questa settimana",
+        "other": "${count} l'hanno visto questa settimana"
       },
       "viewersMonth": {
-        "one": "${count} guardato questo mese",
-        "other": "${count} guardati questo mese"
+        "one": "${count} l'ha visto questo mese",
+        "other": "${count} l'hanno visto questo mese"
       },
       "viewersYear": {
-        "one": "${count} guardato quest'anno",
-        "other": "${count} guardati quest'anno"
+        "one": "${count} l'ha visto quest'anno",
+        "other": "${count} l'hanno visto quest'anno"
       },
       "viewersAllTime": {
         "one": "${count} spettatore",
