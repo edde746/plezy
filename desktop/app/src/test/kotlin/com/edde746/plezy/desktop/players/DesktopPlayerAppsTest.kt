@@ -74,8 +74,21 @@ class DesktopPlayerAppsTest {
         val system = DesktopSystem.Real(windows = true) { opened += it; true }
         assertTrue(system.open("potplayer://http://[::1]:32400/v.mkv?X-Plex-Token=t"))
         assertEquals(listOf("potplayer://http://[::1]:32400/v.mkv?X-Plex-Token=t"), opened)
-        for (path in listOf("file:///C:/setup.exe", "C:\\setup.exe", "\\\\host\\share\\setup.exe")) assertFalse(system.open(path), path)
+        val refused = listOf("file:///C:/setup.exe", "C:\\setup.exe", "\\\\host\\share\\setup.exe", "potplayer://http://srv/a\" /x \"b", "potplayer://http://srv/a\nb")
+        for (link in refused) assertFalse(system.open(link), link)
         assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun theSystemDefaultOpensOnlyAWebLinkWhateverSchemeTheStreamHas() {
+        val system = FakeSystem(ExternalPlayerPlatform.WINDOWS, schemes = setOf("ms-settings"))
+        fun play(stream: String) = runBlocking {
+            val attempts = KnownPlayers.attempts(KnownPlayers.systemDefault.choice, system.platform, stream, emptyMap())
+            DesktopPlayerApps(system).launch(ExternalPlayerLaunch(stream, attempts = attempts)) {}
+        }
+        assertEquals(ExternalLaunchStatus.NOT_INSTALLED, play("ms-settings:display"))
+        assertEquals(ExternalLaunchStatus.LAUNCHED, play(url))
+        assertEquals(listOf("open $url"), system.did)
     }
 
     @Test

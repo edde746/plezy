@@ -46,8 +46,9 @@ internal class DesktopPlayerApps(
 
     private fun attempt(attempt: ExternalPlayerAttempt): Boolean = when (attempt) {
         is ExternalPlayerAttempt.OpenUrl -> {
-            val scheme = attempt.url.substringBefore(':', "")
-            if (attempt.checkHandler && !system.handles(scheme)) false else system.open(attempt.url)
+            // Unchecked is the stream's own URL (System Default), which the server chose: a web link or nothing.
+            val opens = if (attempt.checkHandler) system.handles(attempt.url.substringBefore(':', "")) else WebUrl.isWeb(attempt.url)
+            opens && system.open(attempt.url)
         }
         is ExternalPlayerAttempt.Command -> system.start(attempt.command)
     }
@@ -127,13 +128,18 @@ internal interface DesktopSystem : PlayerInstallProbe {
 
         /**
          * A web link in the browser; a player's own (`potplayer://http://…`) as it is, with the app registered for its
-         * scheme. A file or a path (`file:`, a drive's letter) opens nothing.
+         * scheme. A file or a path (`file:`, a drive's letter) opens nothing, nor does a link with a quote or a control
+         * character, which could end its argument in the command line the scheme is registered with.
          */
         override fun open(url: String): Boolean {
             if (WebUrl.isWeb(url)) return browse(url)
             val scheme = WebUrl.scheme(url)
             if (scheme == null || scheme.length == 1 || scheme == "file") {
                 Log.w(TAG) { "Not opening a player's link with scheme $scheme" }
+                return false
+            }
+            if (url.any { it == '"' || it.isISOControl() }) {
+                Log.w(TAG) { "Not opening a player's link with a quote or a control character" }
                 return false
             }
             return handOver(url)
