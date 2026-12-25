@@ -2392,7 +2392,13 @@ class PlaybackSessionTest {
 
     @Test
     fun `the last of two quick audio picks on a Plex transcode plays`() = runTest {
+        for (slow in listOf("302", "303")) lastAudioPickPlays(slow)
+    }
+
+    /** Picks 302, then 303, the server slow to store [slow]. */
+    private suspend fun TestScope.lastAudioPickPlays(slow: String) {
         val stored = CompletableDeferred<Unit>()
+        val picks = mutableListOf<String>()
         val streams = (301..303).joinToString(",") { """{"streamType":2,"id":$it,"index":${it - 300},"codec":"aac","title":"Track $it","selected":${it == 301}}""" }
         val plex = testPlexClient({ request ->
             when {
@@ -2405,7 +2411,9 @@ class PlaybackSessionTest {
                         """"Metadata":[{"Media":[{"container":"mp4","protocol":"hls","selected":true}]}]}}""",
                 )
                 else -> {
-                    if (request.url.parameters["audioStreamID"] == "303") stored.await()
+                    val pick = request.url.parameters["audioStreamID"]
+                    if (pick == slow) stored.await()
+                    if (pick != null && "/parts/" in request.url.encodedPath) picks += pick
                     jsonResponse("{}")
                 }
             }
@@ -2437,13 +2445,12 @@ class PlaybackSessionTest {
             session.selectSourceTrack(TrackKind.AUDIO, 302)
             session.selectSourceTrack(TrackKind.AUDIO, 303)
             idle()
-            open(600.0)
-            assertEquals(302, picked())
             stored.complete(Unit)
             idle()
             open(600.0)
-            assertEquals(303, picked())
-            assertEquals(3, engine.loads.size)
+            assertEquals(303, picked(), "slow $slow")
+            assertEquals(2, engine.loads.size, "slow $slow")
+            assertEquals(listOf("302", "303"), picks, "the server keeps the last one, slow $slow")
         }
     }
 

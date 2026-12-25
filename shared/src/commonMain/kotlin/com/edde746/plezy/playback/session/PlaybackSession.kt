@@ -106,6 +106,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -289,6 +291,10 @@ class PlaybackSession(
     /** Subtitle shortcut presses not applied yet ([cycleSourceSubtitles]), and the loop applying them. */
     private var pendingSubtitleCycles = 0
     private var subtitleCycleDrain: Job? = null
+
+    /** Plex audio picks are stored in the order they were made, and only the last one ([audioPicks]) reloads. */
+    private val audioPickSaves = Mutex()
+    private var audioPicks = 0
     private var transcodeFallbackUsed = false
 
     /** The server's probe of the stream waiting for data ([followStall]); null while it doesn't wait. */
@@ -1210,8 +1216,10 @@ class PlaybackSession(
                     // As Plex's own players: the pick is stored first, the server re-picks the subtitle for the new
                     // audio, and the transcode restarts with both.
                     else -> scope.launch {
-                        val subtitle = if (manager.onSourceAudioSelectedByUser(streamId)) serverSubtitle(playing) else null
-                        // An earlier pick's reload may have opened the part again meanwhile: this pick goes from there.
+                        val pick = ++audioPicks
+                        val subtitle = audioPickSaves.withLock { if (manager.onSourceAudioSelectedByUser(streamId)) serverSubtitle(playing) else null }
+                        if (pick != audioPicks) return@launch
+                        // Another reload may have opened the part again meanwhile: this pick goes from there.
                         val now = current
                         if (closed || now == null || now.item.globalKey != playing.item.globalKey) return@launch
                         if (now.result.mediaInfo?.partId != playing.result.mediaInfo?.partId) return@launch
