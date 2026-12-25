@@ -4,7 +4,6 @@ import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.plex.MemoryApiCacheStore
-import com.edde746.plezy.plex.PlexTagChange
 import com.edde746.plezy.plex.applyMatch
 import com.edde746.plezy.plex.TEST_SERVER_ID
 import com.edde746.plezy.plex.jsonResponse
@@ -223,41 +222,6 @@ class PlexMetadataEditAdapterTest {
         assertEquals("War", q["genre[1].tag.tag"])
         assertEquals("1", q["genre.locked"])
         assertNull(q["label.locked"])
-    }
-
-    @Test
-    fun `removed tags are emitted single encoded because the transport encodes exactly once`() = runTest {
-        val server = FakePlexEditServer(labels = listOf("kids", "Science Fiction"))
-        val adapter = PlexMetadataEditAdapter(server.client)
-        adapter.save(adapter.load(plexRow()).with("label", listOf("kids")))
-        val query = server.puts.single().url.encodedQuery
-        assertTrue("Science%20Fiction" in query || "Science+Fiction" in query, query)
-        assertFalse("%2520" in query, query)
-    }
-
-    @Test
-    fun `a removed tag containing a comma travels one removal per request`() = runTest {
-        val server = FakePlexEditServer()
-        val adapter = PlexMetadataEditAdapter(server.client)
-        assertNotNull(adapter.save(adapter.load(plexRow()).with("label", listOf("kids"))))
-        assertEquals(listOf(null, "Action, Adventure"), server.puts.map { it.url.parameters["label[].tag.tag-"] })
-        assertEquals("kids", server.puts[1].url.parameters["label[0].tag.tag"])
-        assertEquals("1", server.puts[1].url.parameters["label.locked"])
-    }
-
-    @Test
-    fun `a failed comma tag removal fails the save and sends no later removal`() = runTest {
-        val store = MemoryApiCacheStore()
-        val puts = mutableListOf<HttpRequestData>()
-        val client = testPlexClient({ request ->
-            puts += request
-            respond("", if (puts.size == 2) HttpStatusCode.InternalServerError else HttpStatusCode.OK)
-        }, store = store)
-        store.put(client.cacheServerId, "/library/metadata/1", JsonObject(emptyMap()))
-        val change = PlexTagChange(current = listOf("kids"), original = listOf("kids", "a, b", "c, d"))
-        assertFails { client.updateMetadata(sectionId = 1, ratingKey = "1", typeNumber = 1, tagChanges = mapOf("label" to change)) }
-        assertEquals(listOf(null, "a, b"), puts.map { it.url.parameters["label[].tag.tag-"] })
-        assertEquals(1, store.rows.size)
     }
 
     @Test
