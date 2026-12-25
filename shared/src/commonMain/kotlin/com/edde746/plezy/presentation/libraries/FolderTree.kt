@@ -73,7 +73,10 @@ class FolderTree internal constructor(
     var state: FolderTreeUiState = FolderTreeUiState(LoadState.LOADING, emptyList(), null)
         private set
 
-    /** Loads the root listing (again); true once it landed. */
+    /**
+     * Loads the root listing (again); true once it landed. A first load shows its pages as they come, and none of them
+     * when it fails; a later one keeps the listing shown until the new one is whole.
+     */
     suspend fun loadRoot(): Boolean {
         val client = context.client()
         if (client == null) {
@@ -82,8 +85,10 @@ class FolderTree internal constructor(
             publish()
             return false
         }
+        val first = root.isEmpty()
         return try {
             val items = client.fetchLibraryFolders(library.id) { page ->
+                if (!first) return@fetchLibraryFolders
                 root = page
                 if (load == LoadState.LOADING) load = LoadState.CONTENT
                 publish()
@@ -97,7 +102,8 @@ class FolderTree internal constructor(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, e) { "Folders of ${library.globalKey} failed" }
-            if (root.isEmpty()) {
+            if (first) {
+                root = emptyList()
                 load = LoadState.ERROR
                 error = localizedLoadErrorText(e, T.libraries.content)
             }

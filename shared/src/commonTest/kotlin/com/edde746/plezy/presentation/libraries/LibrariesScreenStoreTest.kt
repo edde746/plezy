@@ -1565,6 +1565,28 @@ class LibraryBrowseStoreTest {
     }
 
     @Test
+    fun aRootListingThatFailsMidWaySaysSoAndALaterOneKeepsTheFoldersShown() = runTest {
+        val h = Harness(this, listOf(movies)).start()
+        val (a, b) = listOf(mediaItem("a", MediaKind.FOLDER), mediaItem("b", MediaKind.FOLDER))
+        h.backend.rootPages = listOf(listOf(a), null)
+        val store = browse(h)
+        store.setGrouping(BrowseGrouping.FOLDERS)
+        settle()
+        assertEquals(LoadState.ERROR, store.folders!!.state.load, "part of the folders is not all of them")
+        assertTrue(store.folders!!.state.rows.isEmpty())
+
+        h.backend.rootPages = listOf(listOf(a), listOf(b))
+        store.reload()
+        settle()
+        val tree = store.folders!!
+        assertEquals(listOf("a", "b"), tree.state.rows.map { it.title })
+
+        h.backend.rootPages = listOf(listOf(a), null)
+        assertFalse(tree.loadRoot())
+        assertEquals(listOf("a", "b"), tree.state.rows.map { it.title }, "a refresh that failed half way")
+    }
+
+    @Test
     fun aFolderThatFailsMidListingDropsItsPagesAndSaysSo() = runTest {
         val h = Harness(this, listOf(movies)).start()
         h.backend.rootFolders = listOf(mediaItem("dir", MediaKind.FOLDER))
