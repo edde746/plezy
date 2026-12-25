@@ -197,8 +197,8 @@ final class AppLaunch {
     #endif
 
     /// Follows a link the system handed the app (`plezy://`): the product's root session takes it
-    /// (`RootSession.openUrl`); while the core starts, it waits. In DEBUG builds a dev session's app follows it at once
-    /// (`AppModel.followDevLink`).
+    /// (`RootSession.openUrl`); while the core starts, or can't until the user acts on the failure screen, it waits. In
+    /// DEBUG builds a dev session's app follows it at once (`AppModel.followDevLink`).
     func openLink(_ url: String) {
         switch phase {
         case .product(let root):
@@ -206,9 +206,9 @@ final class AppLaunch {
         #if DEBUG
         case .dev(let app): app.followDevLink(url)
         #endif
-        case .starting:
+        case .starting, .startFailed:
             pendingLink = url
-        case .failed, .startFailed:
+        case .failed:
             break
         }
     }

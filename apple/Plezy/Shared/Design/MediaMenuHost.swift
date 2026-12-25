@@ -56,13 +56,13 @@ extension EnvironmentValues {
 
 extension View {
     /// The shared menus over the app: a menu opened from code (`entriesDialog` titled with what it acts on: a
-    /// controller's X on iOS, a right click or a ⋯ button at the pointer on the Mac, a Mac episode row's ⋯ under itself;
-    /// touch and Apple TV show theirs, and every platform's other Detail ⋯s, as `SystemItemMenu`s),
-    /// then its action's question or sheet (`MenuPrompt`):
-    /// a confirmation in the system alert, options as the menu is, a name in the alert's field, the playlist or
-    /// collection picker and a file's info in an `appSheet`, work in progress in a `progressSheet`. Identifiers as the
-    /// Compose host's: the menu `menu.<entry id>`, `menu.confirm.<ok|cancel>`, `menu.option.<i>`,
-    /// `menu.text.<field|ok|cancel>`, `menu.picker.<create|<row id>|retry|cancel>`, `menu.fileInfo`, `menu.busy`.
+    /// controller's X, a right click or a ⋯ button at the pointer on the Mac, a Mac episode row's ⋯ under itself; a long
+    /// press on touch and a held Select on Apple TV show theirs, and every platform's other Detail ⋯s, as
+    /// `SystemItemMenu`s), then its action's question or sheet (`MenuPrompt`): a confirmation in the system alert,
+    /// options as the menu is, a name in the alert's field, the playlist or collection picker and a file's info in an
+    /// `appSheet`, work in progress in a `progressSheet`. Identifiers as the Compose host's: the menu `menu.<entry id>`,
+    /// `menu.confirm.<ok|cancel>`, `menu.option.<i>`, `menu.text.<field|ok|cancel>`,
+    /// `menu.picker.<create|<row id>|retry|cancel>`, `menu.fileInfo`, `menu.busy`.
     /// `presenting` false: the host only mirrors the menu while a screen covering it (iPhone's and Apple TV's Now
     /// Playing) shows the menu through its own host, which a view under a full-screen cover can't present over.
     func mediaMenuHost(_ model: MediaMenuModel, presenting: Bool = true) -> some View {
@@ -111,6 +111,7 @@ private struct MediaMenuTrigger: ViewModifier {
             }
         #elseif os(tvOS)
         content.modifier(SystemItemMenu(open: open, item: item, kind: .contextMenu))
+            .itemMenuOpener(opener ? open : nil)
         #else
         Group {
             if systemMenu {

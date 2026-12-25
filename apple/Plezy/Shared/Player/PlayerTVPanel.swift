@@ -640,7 +640,8 @@ final class HeldPress {
 }
 
 /// A panel row's look, and its `hold`: Select down for half a second, as long as the system's long press takes, runs
-/// the action and marks the press held. A row that can't be picked dims.
+/// the action and marks the press held. A row that can't be picked dims, one that keeps focus meanwhile (`playerOff`)
+/// too.
 struct PanelRowStyle: ButtonStyle {
     var hold: (press: HeldPress, action: () -> Void)?
     /// The row's page is open beside its card (`PanelRow.opened`).
@@ -659,6 +660,7 @@ struct PanelRowStyle: ButtonStyle {
         let opened: Bool
         @Environment(\.isFocused) private var focused
         @Environment(\.isEnabled) private var enabled
+        @Environment(\.playerControlOff) private var off
         /// On the list a page opened from: every row is off there without being dimmed (`MenuCard`).
         @Environment(\.panelBackdrop) private var backdrop
 
@@ -666,7 +668,7 @@ struct PanelRowStyle: ButtonStyle {
             configuration.label
                 .foregroundStyle(focused ? Color.black : Palette.onVideo)
                 .background(Capsule().fill(focused ? Palette.onVideo : opened ? Palette.onVideo.opacity(0.15) : .clear))
-                .opacity(enabled || backdrop ? 1 : PanelRowStyle.dimmed)
+                .opacity(enabled && !off || backdrop ? 1 : PanelRowStyle.dimmed)
                 .effectsAnimation(.easeOut(duration: 0.15), value: focused)
                 .tvPressed(configuration.isPressed)
                 .task(id: configuration.isPressed) {
@@ -810,7 +812,8 @@ private struct SubtitleSearchRows: View {
                             ) {
                                 store.dispatch(command: result.command)
                             }
-                            .disabled(search.downloading != nil)
+                            // Off, not disabled: the picked row has focus, which goes back to it should the download fail.
+                            .playerOff(search.downloading != nil)
                             .focused(focus, equals: .menuItem(index))
                             .accessibilityIdentifier("player.menu.item.\(index)")
                         }

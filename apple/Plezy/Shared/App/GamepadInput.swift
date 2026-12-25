@@ -33,7 +33,7 @@ final class GamepadInput {
     /// The focused item's menu, which X opens: the latest focused value of the app's root (`gamepadInput`).
     weak var menu: ItemMenuOpener?
 
-    #if os(iOS)
+    #if !os(macOS)
     /// The menu of the focused cell of a collection that opens its items' menus itself (the library grid,
     /// `CardCollectionModel`), whose cards publish no focused value: kept while focus is on one of its cells.
     weak var cellMenu: ItemMenuOpener?
@@ -41,6 +41,30 @@ final class GamepadInput {
     private var focusedMenu: ItemMenuOpener? { menu ?? cellMenu }
     #else
     private var focusedMenu: ItemMenuOpener? { menu }
+    #endif
+
+    #if os(tvOS)
+    /// Until when (system uptime) a Play/Pause is the X press's that opened a menu; no end while X is down. Kept from
+    /// the press on: the menu that opens takes the item's focus, and the Play/Pause may come as X goes up.
+    private var menuPressEnds: TimeInterval?
+    /// How long after X went up its Play/Pause may still come.
+    private static let playPauseLag: TimeInterval = 0.25
+
+    /// The system makes a Play/Pause of a controller's X too: true for one that belongs to a press that opened a menu,
+    /// which takes its place.
+    var menuTakesPlayPause: Bool {
+        if let menuPressEnds, ProcessInfo.processInfo.systemUptime < menuPressEnds { return true }
+        // Ahead of the button's own handler.
+        return focusedMenu != nil && GCController.controllers().contains { $0.extendedGamepad?.buttonX.isPressed == true }
+    }
+
+    private func noteMenuPress(down: Bool) {
+        if down {
+            menuPressEnds = focusedMenu == nil ? nil : .infinity
+        } else if menuPressEnds != nil {
+            menuPressEnds = ProcessInfo.processInfo.systemUptime + Self.playPauseLag
+        }
+    }
     #endif
 
     #if os(iOS)
@@ -93,6 +117,9 @@ final class GamepadInput {
     /// A button of a controller went `down` or up: the GameController handlers' entry, and a UI test's (DEBUG builds'
     /// `plezy://dev-gamepad` link), which has no controller to press.
     func button(_ button: GamepadButton, down: Bool) {
+        #if os(tvOS)
+        if button == .x { noteMenuPress(down: down) }
+        #endif
         navigator.button(button: button, down: down)
     }
 
@@ -103,12 +130,18 @@ final class GamepadInput {
 
     /// A controller went away.
     func disconnected() {
+        #if os(tvOS)
+        menuPressEnds = nil
+        #endif
         cancelHeldSelect()
         navigator.disconnected()
     }
 
     /// The app went inactive: a held button goes up with no press.
     private func unfocused() {
+        #if os(tvOS)
+        menuPressEnds = nil
+        #endif
         cancelHeldSelect()
         navigator.windowFocused = false
     }

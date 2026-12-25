@@ -541,6 +541,8 @@ extension BackgroundTransport: URLSessionDownloadDelegate {
             // A chunk: the next one follows until the file is whole.
             if case .completed(let bytes, let validator) = outcome, transfer.record.last != nil,
                let total = transfer.record.expectedSize ?? used.total, bytes < total {
+                // Stopped as the chunk came whole, too late for the cancel: no next one.
+                if transfer.stopping { return finish(transfer, .stopped) }
                 guard bytes > transfer.record.offset else { return finish(transfer, .network("EmptyChunk")) }
                 return next(transfer, from: bytes, validator: validator)
             }

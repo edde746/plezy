@@ -86,8 +86,6 @@ class JellyfinClient(
     favorites: LiveTvFavoriteRepository,
     codecs: VideoCodecSupport = VideoCodecSupport(),
     specialsOrdering: () -> SpecialsOrdering = { SpecialsOrdering.RESPECT_SERVER },
-    /** Prefetches a trickplay sheet into the image cache; null leaves prefetching off. */
-    warmImage: ((String) -> Unit)? = null,
     onConnectionUpdated: suspend (JellyfinConnection) -> Unit = {},
     onAllEndpointsExhausted: (() -> Unit)? = null,
     onRequestRefused: (() -> Unit)? = null,
@@ -111,7 +109,6 @@ class JellyfinClient(
         fetchItem = browse::fetchItem,
         fetchItemFreshCacheFirst = browse::fetchItemFreshCacheFirst,
         cachedItem = { id -> cache.getMetadata(core.cacheServerId, id) },
-        warmImage = warmImage,
     )
     private val externalIds = ExternalIdLookup(scope, browse::cachedExternalIds) { itemIds ->
         core.onRequests { search.fetchExternalIds(itemIds) }

@@ -193,7 +193,8 @@ extension InputKey {
         case .downArrow: self = .down
         case .leftArrow: self = .left
         case .rightArrow: self = .right
-        case .return: self = .select
+        // The keypad's Enter types U+0003.
+        case .return, "\u{3}": self = .select
         case .escape: self = .escape
         case .space: self = .space
         case .delete: self = .backspace
@@ -204,9 +205,16 @@ extension InputKey {
         case .pageDown: self = .pageDown
         default:
             guard let character = characters.lowercased().first ?? key.character.lowercased().first else { return nil }
+            if let code = character.unicodeScalars.first.map({ Int($0.value) - NSF1FunctionKey }), Self.functionKeys.indices.contains(code) {
+                self = Self.functionKeys[code]
+                return
+            }
             self.init(typed: character, usCharacter: keyCode.flatMap { Self.usCharacters[Int($0)] })
         }
     }
+
+    /// F1 to F12, whose characters AppKit numbers in a row from `NSF1FunctionKey`.
+    private static let functionKeys: [InputKey] = [.f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12]
 
     /// The shared key for a key event, as the player reads its key press.
     init?(_ event: NSEvent) {
@@ -246,6 +254,18 @@ extension InputKey {
         case .keyboardEnd: self = .end
         case .keyboardPageUp: self = .pageUp
         case .keyboardPageDown: self = .pageDown
+        case .keyboardF1: self = .f1
+        case .keyboardF2: self = .f2
+        case .keyboardF3: self = .f3
+        case .keyboardF4: self = .f4
+        case .keyboardF5: self = .f5
+        case .keyboardF6: self = .f6
+        case .keyboardF7: self = .f7
+        case .keyboardF8: self = .f8
+        case .keyboardF9: self = .f9
+        case .keyboardF10: self = .f10
+        case .keyboardF11: self = .f11
+        case .keyboardF12: self = .f12
         default:
             guard let character = key.charactersIgnoringModifiers.lowercased().first else { return nil }
             self.init(typed: character, usCharacter: Self.usCharacters[key.keyCode])

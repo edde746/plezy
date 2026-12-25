@@ -227,14 +227,15 @@ struct SearchScreen: View {
                 EmptyStateView(message: T.shared.messages.noResultsFound, systemImage: "magnifyingglass")
                     .accessibilityIdentifier("search.empty")
             case .failed where state.sessionExpired != nil:
-                // Retry can't help an expired sign-in: say so, naming the server, and offer it again, focused as Retry is.
+                // Retry can't help an expired sign-in: say so, naming the server, and offer it again.
                 ErrorStateView(
                     message: state.sessionExpired ?? "", title: T.shared.search.sessionExpired, systemImage: "lock",
-                    retryLabel: T.shared.connections.signInAgain, retrySystemImage: nil, onRetry: { app.session.signInAgain() }
+                    retryLabel: T.shared.connections.signInAgain, retrySystemImage: nil, focusesRetry: false,
+                    onRetry: { app.session.signInAgain() }
                 )
                 .accessibilityIdentifier("search.sessionExpired")
             case .failed:
-                ErrorStateView(message: T.shared.explore.searchFailed, onRetry: model.store.refresh)
+                ErrorStateView(message: T.shared.explore.searchFailed, focusesRetry: false, onRetry: model.store.refresh)
                     .accessibilityIdentifier("search.failed")
             default:
                 EmptyStateView(message: T.shared.search.enterTitleActorOrKeyword, systemImage: "magnifyingglass")

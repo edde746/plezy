@@ -121,10 +121,9 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var dragging = false
     /// Holds the screen at its full refresh rate while the grid moves.
     private let fullRate = FullRateLink()
-    #if os(iOS)
     /// The focused card's menu for a controller's X (`GamepadInput.cellMenu`).
     private let cellMenu = ItemMenuOpener()
-    #else
+    #if os(tvOS)
     /// The item whose card has focus.
     var focused: String? { focusedCell?.item }
     private var focusedCell: CardCellID?
@@ -479,9 +478,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     /// The grid left the screen: no full rate held for it, no menu of its cells left for a controller.
     func stop() {
         fullRate.running = false
-        #if os(iOS)
         if GamepadInput.shared.cellMenu === cellMenu { GamepadInput.shared.cellMenu = nil }
-        #endif
     }
 
     /// `view` is gone: lets go of what holds the grid's stores and, through its closures, this model.
@@ -826,7 +823,8 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         focusTarget.flatMap { ids.indices.contains($0) ? IndexPath(item: $0, section: 0) : nil }
     }
 
-    /// Keeps which item has focus; its menu's entries are warmed (`MediaMenu.warm`), as `SystemItemMenu`'s are.
+    /// Keeps which item has focus, whose menu a controller's X opens (`focusMenu`); its menu's entries are warmed
+    /// (`MediaMenu.warm`), as `SystemItemMenu`'s are.
     func collectionView(
         _ collectionView: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
         with coordinator: UIFocusAnimationCoordinator
@@ -836,6 +834,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         focusedCell = context.nextFocusedIndexPath.flatMap { ids.indices.contains($0.item) && ids[$0.item].item != nil ? ids[$0.item] : nil }
         let card = focusedCell.flatMap { cards[$0] }
         movedOut = card == nil && !context.focusHeading.isEmpty
+        focusMenu(at: card == nil ? nil : context.nextFocusedIndexPath?.item)
         guard let card else { return }
         lastFocused = focusedCell
         focusTarget = nil
@@ -856,8 +855,10 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         if context.nextFocusedIndexPath == nil, let next = context.nextFocusedView, next.superview?.superview is PosterCell { return }
         focusMenu(at: props?.list == false ? context.nextFocusedIndexPath?.item : nil)
     }
+    #endif
 
-    /// The card at `index` has focus (a hosted card's button, a `PosterCell`'s artwork); nil: none has.
+    /// The card at `index` has focus (Apple TV: its cell; else a hosted card's button, a `PosterCell`'s artwork); nil:
+    /// none has.
     private func focusMenu(at index: Int?) {
         if let index {
             cellMenu.open = { [weak self] in
@@ -869,7 +870,6 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             GamepadInput.shared.cellMenu = nil
         }
     }
-    #endif
 }
 
 #if os(iOS)

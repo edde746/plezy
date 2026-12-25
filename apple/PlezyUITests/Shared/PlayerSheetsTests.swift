@@ -324,6 +324,60 @@ final class PlayerSheetsTests: PlezyUITestCase {
         if !waitUntil(5, { !self.element("player.stillWatching").exists }) { fail("Continue leaves the question up") }
     }
 
+    #if os(iOS)
+    /// The options menu tells the sleep timer's time as it opens, paused since the timer was set, when nothing but the
+    /// time changes: 15 minutes set, 20 s later its entry shows less than that.
+    func testAPausedPlayersMenuTellsTheTimeLeft() throws {
+        try openPlayer()
+        pickOption(label: "Sleep Timer", id: "player.option.sleepTimer", choice: "15 minutes")
+        if !waitUntil(5, { self.minutes(self.state("sleep")) > 0 }) { return fail("picking 15 minutes starts no sleep timer: \(stateReading)") }
+        raiseControls()
+        if transportLabel != "Play" { activate(transport) }
+        // The timer's own time passes; nothing else marks it.
+        sleep(20)
+        openOption(label: "Sleep Timer", id: "player.option.sleepTimer")
+        let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sleep Timer, '")).firstMatch
+        guard entry.exists(within: 5) else { return fail("the sleep timer's entry shows no time left: \(stateReading)") }
+        let told = minutes(entry.label.replacingOccurrences(of: ",", with: ""))
+        shotOfMenu("sleep timer paused")
+        XCTAssertLessThan(told, 14 * 60 + 50, "the entry's time left (\(entry.label)) is from before the menu opened")
+        dismissMenu()
+    }
+
+    /// A finger that goes up from the timeline scrubs, whichever way it leaves it; from the title over it the same drag
+    /// opens the bottom bar's list (the chapters, else the queue).
+    func testAnUpwardDragFromTheTimelineOpensNoList() throws {
+        try openPlayer()
+        func drag(from start: XCUICoordinate) {
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 6, dy: -140)), withVelocity: .fast, thenHoldForDuration: 0)
+            _ = waitUntil(3) { self.state("menu") != "none" }
+        }
+        raiseControls()
+        drag(from: require("player.scrub", timeout: 5, "the timeline").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+        if state("menu") != "none" { return fail("a drag up from the timeline opened \(state("menu"))") }
+        raiseControls()
+        let bar = require("player.bar.bottom", timeout: 5, "the bottom bar")
+        drag(from: bar.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: 12)))
+        if state("menu") == "none" { fail("a drag up from the title opened no list: \(stateReading)") }
+        shot("list by a swipe")
+    }
+    #endif
+
+    #if os(macOS)
+    /// The keypad's Enter over the video does what Return does.
+    func testTheKeypadsEnterIsReturn() throws {
+        try openPlayer()
+        for key in [XCUIKeyboardKey.return, .enter] {
+            // In the credits the first Escape takes down the next episode's offer, the second the controls.
+            app.typeKey(.escape, modifierFlags: [])
+            if !waitUntil(2, { self.state("controls") == "false" }) { app.typeKey(.escape, modifierFlags: []) }
+            if !waitUntil(5, { self.state("controls") == "false" }) { return fail("Escape left the controls up: \(stateReading)") }
+            app.typeKey(key, modifierFlags: [])
+            if !waitUntil(5, { self.state("controls") == "true" }) { return fail("\(key == .enter ? "Enter" : "Return") did nothing: \(stateReading)") }
+        }
+    }
+    #endif
+
     /// The playback info's switch shows its card over the video; with auto-hide (on by default) the card fades with the
     /// controls as they go down and the state says it is hidden, and the switch turns it off. Zoom 150 % from the
     /// options zooms; Reset goes back to 100 %. On iPhone and iPad a pinch on the video zooms too, with its message

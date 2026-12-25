@@ -151,13 +151,17 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     /// The audio options, the AudioPassthrough setting and the speed, applied in an order that never hands a bitstream
     /// to the filter, a fold or another speed (on `queue`). Passthrough names `passthroughCodecs` and leaves
     /// `audio-exclusive` alone: on the Mac it would open every CoreAudio output, PCM included, in hog mode, and on iOS
-    /// and tvOS it is on from the start (`options`). mpv answers the writes later (`completeIfRejected` logs a
-    /// refusal), so none is rolled back here.
+    /// and tvOS it is on from the start (`options`). The user's mpv.conf keeps the options it sets; the speed is the
+    /// player's own. mpv answers the writes later (`completeIfRejected` logs a refusal), so none is rolled back here.
     private lazy var audio = AudioStateReconciler(
         normalizationFilter: AudioOptionsKt.LOUDNESS_NORMALIZATION_FILTER,
-        codecs: { MpvAppleOutput.passthroughCodecs.joined(separator: ",") },
+        // None where mpv.conf lists its own, which stay: the app's passthrough is then never in effect.
+        codecs: { [unowned self] in
+            userConfig.appWrites(name: "audio-spdif") ? MpvAppleOutput.passthroughCodecs.joined(separator: ",") : ""
+        },
         warn: { [log] message, _ in log.error("mpv \(message)") },
         writer: AudioPropertyWriter { [unowned self] name, value in
+            guard name == "speed" || userConfig.appWrites(name: name) else { return }
             setProperty(name, value)
             if name == "audio-spdif" { log.notice("audio-spdif = \(value.isEmpty ? "(none)" : value)") }
         }
@@ -625,6 +629,7 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
             #if !os(tvOS)
             if let hwdec = lifecycle.state.hwdec, hwdec != "no" {
                 let answer = UncheckedBox(onResult)
+                let directory = userConfig.get(name: "screenshot-directory") ?? Self.screenshotDirectory
                 return DispatchQueue.main.async { [surface] in
                     let image = MainActor.assumeIsolated { UncheckedBox(Self.capture(surface.renderLayer)) }
                     DispatchQueue.global(qos: .userInitiated).async {
@@ -632,8 +637,8 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                             log.error("screenshot: no frame on the display layer")
                             return answer.value(false)
                         }
-                        let saved = FrameCapture.write(frame, to: Self.screenshotDirectory)
-                        if !saved { log.error("screenshot: couldn't write it to \(Self.screenshotDirectory)") }
+                        let saved = FrameCapture.write(frame, to: directory)
+                        if !saved { log.error("screenshot: couldn't write it to \(directory)") }
                         answer.value(KotlinBoolean(value: saved))
                     }
                 }
@@ -654,9 +659,10 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
     #endif
 
     #if !os(tvOS)
-    /// Where screenshots go: the user's Pictures on the Mac, as on the desktops; on iPhone and iPad the app's Documents,
-    /// which the Files app shows (`UIFileSharingEnabled`). Debug builds started with `-screenshotDirectory <path>` (the
-    /// UI tests on a Mac someone works at) write there instead.
+    /// Where screenshots go unless the user's mpv.conf says (`screenshot-directory`): the user's Pictures on the Mac, as
+    /// on the desktops; on iPhone and iPad the app's Documents, which the Files app shows (`UIFileSharingEnabled`).
+    /// Debug builds started with `-screenshotDirectory <path>` (the UI tests on a Mac someone works at) write there
+    /// instead.
     private static let screenshotDirectory: String = {
         #if DEBUG
         if let path = UserDefaults.standard.string(forKey: "screenshotDirectory") { return path }
@@ -1114,7 +1120,15 @@ final class MpvPlayerEngine: PlayerEngine, @unchecked Sendable {
                 lifecycle.unavailable(name: name)
             }
             if name == "video-params" {
-                ambientLighting.onVideoParams(displayAspect: MpvState.shared.displayAspect(videoParams: value.string))
+                let aspect = MpvState.shared.displayAspect(videoParams: value.string)
+                ambientLighting.onVideoParams(displayAspect: aspect)
+                #if os(macOS)
+                if let aspect = aspect?.doubleValue {
+                    DispatchQueue.main.async { [surface] in
+                        MainActor.assumeIsolated { surface.pictureInPicture.shape(aspect) }
+                    }
+                }
+                #endif
             }
             if name == "audio-out-params/format" {
                 log.notice("audio-out-params/format = \(value.string ?? "none")")
