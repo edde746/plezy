@@ -46,8 +46,9 @@ enum PlayerFocus: Hashable {
     /// them switches it); a watch-together room's Play as it comes up; still watching's Continue and the prompt button
     /// when they come up (the prompt button by itself, not as it comes back with the controls past its own seconds, and
     /// not in the middle of a scrub, whose left and right the timeline takes); the timeline when a scrub starts; when
-    /// the panel closes (Menu, a pick, its own close) what opened it (`opener`, from `panelOpener`; a menu button only
-    /// while it is among `menuButtons`), as AVKit's menus give focus back to their button; and the timeline (live:
+    /// the panel closes (Menu, a pick, its own close) the card that waits for an answer, as it may have come up under
+    /// the panel, else what opened the panel (`opener`, from `panelOpener`; a menu button only while it is among
+    /// `menuButtons`), as AVKit's menus give focus back to their button; and the timeline (live:
     /// play/pause in its place, `home`) when the controls come up, the prompt button with them or not, when a tab of
     /// the panel opened from it (Down) closes, when the error goes, when the first frame shows, when the playback turns
     /// live or back under the controls and when the episode button that has focus (`focused`) turns off, Previous on a
@@ -87,6 +88,7 @@ enum PlayerFocus: Hashable {
         if new.controls {
             let home: PlayerFocus = new.live ? .playPause : .scrub
             if old.panel != nil {
+                if let card = card(new) { return card }
                 if let opener, shows(opener, menuButtons: menuButtons, state: state) { return opener }
                 return home
             }
@@ -95,6 +97,12 @@ enum PlayerFocus: Hashable {
             return nil
         }
         return new.choice ? .choice(0) : new.stillWatching ? .stillWatching : new.prompt ? .prompt : new.watchPrompt ? .watchPrompt : .video
+    }
+
+    /// The card up that waits for an answer: the one that takes focus as it comes up, but for the prompt button, which
+    /// goes by itself.
+    private static func card(_ context: PlayerFocusContext) -> PlayerFocus? {
+        context.watchPrompt ? .watchPrompt : context.choice ? .choice(0) : context.stillWatching ? .stillWatching : nil
     }
 
     /// Where focus rests with the controls up: the timeline, live without a rewind window play/pause in its place.
