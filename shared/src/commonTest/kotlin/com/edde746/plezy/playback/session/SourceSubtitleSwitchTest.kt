@@ -144,6 +144,7 @@ class SourceSubtitleSwitchTest {
             idle()
             engine.report { it.copy(buffering = false) }
             idle()
+            assertFalse(session.engineState.value.eof, "nothing ended yet")
             assertEquals(1, engine.loads.size)
             stored.complete(Unit)
             idle()

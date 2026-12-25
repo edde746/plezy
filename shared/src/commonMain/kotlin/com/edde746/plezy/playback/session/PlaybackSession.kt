@@ -827,7 +827,7 @@ class PlaybackSession(
         if (file.endJudged) return if (file.endIntercepted) reported.copy(eof = false, buffering = true) else reported
         if (transition != null) {
             file.heldEnd = reported
-            return reported
+            return reported.copy(eof = false, buffering = true)
         }
         file.endJudged = true
         val playing = file.playing
@@ -1748,8 +1748,8 @@ class PlaybackSession(
      * Back to the file [back] replaced, after its reload failed: as it was when the reload began, its reports resumed
      * (trackers told it started again), playing again if it was, with a notice of [message] unless the reload was a
      * retry: then the failure it retried ([Rollback.restoreFailure]) shows again. A stacked part that ended has nothing
-     * to go back to: [failure] shows, and its retry opens the next part. A file that failed during the reload shows its
-     * own failure. What the new file opened goes.
+     * to go back to: it stays stopped, [failure] shows, and its retry opens the next part. A file that failed during the
+     * reload shows its own failure. What the new file opened goes.
      */
     private fun rollBack(back: Rollback, failure: PlaybackFailure, message: String) {
         val failed = file
@@ -1785,8 +1785,9 @@ class PlaybackSession(
             queue = now.queue,
             shuffled = now.shuffled,
         )
-        tracker?.resumeAfterStoppedReport()
         val fileBefore = back.file
+        if (fileBefore?.nextPartAt != null) return fail(failure)
+        tracker?.resumeAfterStoppedReport()
         // The open cancelled what this file was still fetching, and the reload retired the selection waiting on it.
         fileBefore?.let { addSidecars(it, it.sidecarFetches.filterValues { fetch -> fetch.isCancelled }.keys.toList()) }
         trackManager?.resumeRetiredSelection()
@@ -1794,11 +1795,10 @@ class PlaybackSession(
             if (!env.playbackAllowed()) pauseAsked = true
             val plays = pauseAsked?.not() ?: back.wasPlaying
             if (fileBefore.rendered) back.playing.backend?.let { trackStart(back.playing.item, it, trackedNow(fileBefore), playing = plays) }
-            if (!fileBefore.rendered || plays && !mutableEngineState.value.eof) fileBefore.startsPlaying = plays
+            if (!fileBefore.rendered || plays && !mutableEngineState.value.eof && fileBefore.heldEnd == null) fileBefore.startsPlaying = plays
             fileBefore.viewerPlaying = plays
             output.setPaused(!plays)
         }
-        if (fileBefore?.nextPartAt != null) return fail(failure)
         if (back.showError && back.restoreFailure == null) showNotice(T.messages.errorLoading(message))
     }
 

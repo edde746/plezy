@@ -589,10 +589,13 @@ class PlaybackSessionTest {
                 if (refused) engine.refuse("Failed to open stream")
                 idle()
                 assertNotNull(session.info.value.failure, "refused $refused")
+                val stops = backend.states.count { it == "stopped" }
 
                 backend.initialize = answers
                 session.retry()
                 idle()
+                assertEquals(stops, backend.states.count { it == "stopped" }, "the ended part is stopped once, refused $refused")
+                assertEquals(1, trackers.events.count { it.startsWith("started") }, "refused $refused")
                 assertEquals("https://srv/m1/part1", engine.loads.last().url, "refused $refused")
                 assertEquals(0.0, engine.loads.last().startSeconds)
                 open(2400.0)
