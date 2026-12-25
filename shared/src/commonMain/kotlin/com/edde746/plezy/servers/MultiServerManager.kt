@@ -313,8 +313,8 @@ class MultiServerManager(
 
     /**
      * Binds [account]'s servers to [profileId], every server in parallel, their plex.tv calls running as [user] (the
-     * profile's Home user, or the account itself). A Plex client that is online or refused moves to its profile's new
-     * token in place; another profile's makes way for one of [profileId]'s own on the same endpoint. Any other server
+     * profile's Home user, or the account itself). A Plex client that is online or refused moves to its user's new
+     * token in place; another profile's or user's makes way for one of [user]'s own on the same endpoint. Any other server
      * is connected on the first of its endpoints to answer. A connect still running after [PER_SERVER_CONNECT] no
      * longer holds the bind up: its server counts as offline and comes online by itself once it answers. One status
      * snapshot follows the bind, another each such connect. A bind superseded by a newer one for the same account, or
@@ -368,7 +368,7 @@ class MultiServerManager(
         val existing = clients[serverId]
         if (existing is PlexServerClient && (serverStatus[serverId] == true || serverId in refused)) {
             try {
-                val client = if (existing.cacheServerId == profileScope.value) {
+                val client = if (isOf(existing, serverId, account, user, profileScope)) {
                     if (existing.applyToken(server.accessToken)) existing else return
                 } else {
                     var created: PlexServerClient? = null
@@ -520,15 +520,21 @@ class MultiServerManager(
     }
 
     /**
-     * Registers [server] for the profile of [scope] before a client of its own answers. A client another profile left
-     * here still carries that profile's token: it is dropped rather than kept as the fallback while this profile
-     * connects, or a health probe could publish it as this profile's. It isn't closed: that profile's last playback
-     * reports go out through it.
+     * Registers [server] for the profile of [scope] before a client of its own answers. A client another profile or user
+     * left here still carries that one's token: it is dropped rather than kept as the fallback while this one connects,
+     * or a health probe could publish it as this one's. It isn't closed: the last playback reports of its own go out
+     * through it.
      */
     private fun registerForProfile(serverId: ServerId, server: PlexServerEntry, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId): PlexServerEntry {
         val existing = clients[serverId]
-        if (existing is PlexServerClient && existing.cacheServerId != scope.value) forgetServer(serverId)
+        if (existing is PlexServerClient && !isOf(existing, serverId, account, user, scope)) forgetServer(serverId)
         return registerPlexServer(serverId, server, account, user, scope)
+    }
+
+    /** Whether [client], [serverId]'s, acts for [scope]'s profile as [user] of [account]: a profile can use a server through two accounts. */
+    private fun isOf(client: PlexServerClient, serverId: ServerId, account: PlexAccountServers, user: PlexTvUser, scope: PlexProfileScopeId): Boolean {
+        val bound = plexAccountByServer[serverId]
+        return client.cacheServerId == scope.value && bound?.id == account.accountId && bound.user.id == user.id
     }
 
     /**

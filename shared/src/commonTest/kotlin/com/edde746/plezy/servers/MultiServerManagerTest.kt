@@ -611,6 +611,26 @@ class MultiServerManagerTest {
     }
 
     @Test
+    fun aProfilesOtherAccountOnAServerGetsAClientOfItsOwn() = runTest {
+        val h = ManagerHarness(this)
+        val m = h.manager
+        val id = ServerId("server-1")
+        m.refreshTokensForProfile(FakePlexAccount("account-a", listOf(plexServer("server-1"))), "profile")
+        val a = h.plex.clients.getValue(id)
+
+        m.refreshTokensForProfile(FakePlexAccount("account-b", listOf(plexServer("server-1", token = "token-b"))), "profile")
+
+        assertNotSame<Any?>(a, m.client(id))
+        assertEquals("token-server-1" to "account-a", a.token to a.plexTvUser?.id, "what still runs through it stays its user's")
+        val b = h.plex.clients.getValue(id)
+        assertEquals("token-b" to "account-b", b.token to b.plexTvUser?.id)
+
+        m.refreshTokensForProfile(FakePlexAccount("account-b", listOf(plexServer("server-1", token = "token-b2"))), "profile")
+        assertSame(b, m.client(id))
+        assertEquals("token-b2", b.token)
+    }
+
+    @Test
     fun whatAClientAnotherProfileReplacedReportsStartsNothing() = runTest {
         val h = ManagerHarness(this)
         val m = h.manager
