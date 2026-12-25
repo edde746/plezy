@@ -672,7 +672,7 @@ private struct KeyPagedScroll<Content: View>: View {
 
     @State private var position = ScrollPosition()
     @State private var metrics = Metrics()
-    @FocusState private var focused: Bool
+    @FocusState private var focused: Bool?
 
     private struct Metrics: Equatable {
         var offset: CGFloat = 0
@@ -689,7 +689,7 @@ private struct KeyPagedScroll<Content: View>: View {
                 metrics = now
             }
             .focusable()
-            .focused($focused)
+            .focused($focused, equals: true)
             .focusEffectDisabled()
             .onMoveCommand { direction in
                 let end = max(metrics.height - metrics.viewport, 0)
@@ -702,7 +702,11 @@ private struct KeyPagedScroll<Content: View>: View {
                 guard abs(next - metrics.offset) > 0.5 else { return }
                 withAnimation(.easeOut(duration: 0.15)) { position.scrollTo(y: next) }
             }
+            #if os(tvOS)
+            .firstFocus($focused, to: true)
+            #else
             .task { focused = true }
+            #endif
     }
 }
 #endif
