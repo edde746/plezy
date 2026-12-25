@@ -1,13 +1,7 @@
 package com.edde746.plezy.importer
 
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.toKString
-import platform.CoreFoundation.CFPreferencesAppSynchronize
-import platform.CoreFoundation.CFPreferencesSetAppValue
-import platform.CoreFoundation.CFRelease
-import platform.CoreFoundation.__CFString
-import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSBundle
 import platform.Foundation.NSCachesDirectory
@@ -60,21 +54,16 @@ actual fun readEarlierReleasePrefs(location: EarlierReleasePreferencesLocation):
     is EarlierReleasePreferencesLocation.AndroidStores -> error("Android preference stores are read on Android")
 }
 
-@OptIn(ExperimentalForeignApi::class)
-internal actual fun forgetEarlierReleaseCredentials(location: EarlierReleasePreferencesLocation) {
-    val domain = (location as? EarlierReleasePreferencesLocation.UserDefaults ?: return).domain
-    val stored = NSUserDefaults.standardUserDefaults.persistentDomainForName(domain) ?: return
-    val cfDomain = CFBridgingRetain(domain)?.reinterpret<__CFString>()
-    try {
-        for (key in stored.keys) {
-            if (key !is String || !isCredentialKey(key.removePrefix(EarlierReleasePrefs.LEGACY_PREFIX))) continue
-            val cfKey = CFBridgingRetain(key)?.reinterpret<__CFString>()
-            CFPreferencesSetAppValue(cfKey, null, cfDomain)
-            CFRelease(cfKey)
-        }
-        CFPreferencesAppSynchronize(cfDomain)
-    } finally {
-        CFRelease(cfDomain)
+internal actual fun forgetEarlierReleaseCredentials(location: EarlierReleasePreferencesLocation) = when (location) {
+    is EarlierReleasePreferencesLocation.UserDefaults -> forgetUserDefaultsCredentials(NSUserDefaults.standardUserDefaults, location.domain)
+    is EarlierReleasePreferencesLocation.JsonFile -> forgetDesktopCredentials(location.path)
+    is EarlierReleasePreferencesLocation.AndroidStores -> error("Android preference stores are changed on Android")
+}
+
+/** Takes the credentials ([isCredentialKey]) out of [domain], the domain [defaults] writes. */
+internal fun forgetUserDefaultsCredentials(defaults: NSUserDefaults, domain: String) {
+    for (key in defaults.persistentDomainForName(domain)?.keys.orEmpty()) {
+        if (key is String && isCredentialKey(key.removePrefix(EarlierReleasePrefs.LEGACY_PREFIX))) defaults.removeObjectForKey(key)
     }
 }
 
