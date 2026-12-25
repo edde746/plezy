@@ -354,12 +354,12 @@ class PlexLibraryOpsTest {
         assertEquals("Renamed", request.url.parameters["title.value"])
         assertEquals("1", request.url.parameters["title.locked"])
         assertEquals("Drama", request.url.parameters["genre[0].tag.tag"])
-        assertEquals("Science Fiction", request.url.parameters["genre[].tag.tag-"])
+        assertEquals("Science%20Fiction", request.url.parameters["genre[].tag.tag-"])
         assertEquals("1", request.url.parameters["genre.locked"])
     }
 
     @Test
-    fun metadataEditRemovesCommaTagsOneRequestAtATime() = runTest {
+    fun metadataEditRemovesTagsWithCommasInItsOneRequest() = runTest {
         val removals = mutableListOf<String?>()
         val client = testPlexClient({ request ->
             removals += request.url.parameters["genre[].tag.tag-"]
@@ -370,7 +370,7 @@ class PlexLibraryOpsTest {
             client.updateMetadata(1, "item-id", 1, tagChanges = mapOf("genre" to PlexTagChange(listOf("Drama"), listOf("Drama", "Action, Adventure", "War")))),
         )
 
-        assertEquals(listOf(null, "Action, Adventure", "War"), removals)
+        assertEquals(listOf<String?>("Action%2C%20Adventure,War"), removals)
     }
 
     @Test
