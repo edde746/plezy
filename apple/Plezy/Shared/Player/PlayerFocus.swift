@@ -88,6 +88,8 @@ enum PlayerFocus: Hashable {
         if new.choice, !old.choice { return .choice(0) }
         if new.stillWatching, !old.stillWatching { return .stillWatching }
         if new.prompt, !old.prompt, !new.stillWatching, !new.scrubbing, !(new.controls && focused == .scrub) { return .prompt }
+        // The cast picker closing gives focus back to Cast, which it kept the controls up for, but to a card waiting.
+        if old.castPicker, !new.castPicker, new.controls { return card(new) ?? .cast }
         if new.scrubbing, !old.scrubbing { return .scrub }
         if new.controls {
             let home: PlayerFocus = new.live ? .playPause : .scrub
@@ -185,8 +187,11 @@ struct PlayerFocusContext: Equatable {
     var watchPrompt: Bool
     /// The video's first frame has shown (`PlayerUiState.hasFirstFrame`): the timeline shows.
     var firstFrame: Bool
+    /// The cast picker the top bar's Cast opened shows (tvOS).
+    var castPicker: Bool
 
-    init(_ state: PlayerUiState) {
+    init(_ state: PlayerUiState, castPicker: Bool = false) {
+        self.castPicker = castPicker
         controls = state.controlsVisible
         panel = PlayerPanelTab(state)
         delay = state.menu == .subtitleDelay || state.menu == .audioDelay
@@ -219,5 +224,6 @@ struct PlayerFocusContext: Equatable {
         episodeButtons = []
         watchPrompt = false
         firstFrame = false
+        castPicker = false
     }
 }

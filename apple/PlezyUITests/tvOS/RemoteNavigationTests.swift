@@ -60,6 +60,23 @@ final class RemoteNavigationTests: PlezyUITestCase {
         if !onFirst() {
             return fail("Menu from a lower shelf leaves focus on \(focusedId) at \(String(describing: (try? focusedElement.snapshot())?.frame)), not the first card at \(first.frame)")
         }
+        // Down to a lower shelf's card, its page and back: focus comes back to that card, not the first one again.
+        for _ in 0..<2 {
+            pressAndSettle(.down)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        guard let opener = try? focusedCard.snapshot(), !onFirst() else { return fail("two presses down leave focus on \(focusedId)") }
+        XCUIRemote.shared.press(.select)
+        require("detail.screen", timeout: 30, "the card's page")
+        settle()
+        XCUIRemote.shared.press(.menu)
+        let backOnOpener = { (try? focusedCard.snapshot())?.identifier == opener.identifier }
+        _ = waitUntil(5, backOnOpener)
+        // Past any focus a stale request would still give.
+        Thread.sleep(forTimeInterval: 2)
+        if !backOnOpener() { return fail("back from the card's page, focus is on \(focusedId), not \(opener.identifier)") }
+        XCUIRemote.shared.press(.menu)
+        if !waitUntil(5, onFirst) { return fail("Menu again leaves focus on \(focusedId), not the first card") }
         settle()
         XCUIRemote.shared.press(.menu)
         expectFocus("nav.home", "Menu from the first card opens the sidebar, on Home")

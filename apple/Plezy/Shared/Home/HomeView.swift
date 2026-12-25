@@ -35,8 +35,10 @@ struct HomeView: View {
     @State private var lastFocus: String?
     /// The card focus is on, whose backgrounds the backdrop shows once focus rests.
     @State private var backdropCard: MediaCardUi?
-    /// Bumped by Menu on a lower shelf's card: Home scrolls to its top and the first card takes focus.
-    @State private var toTop = 0
+    #if os(tvOS)
+    /// Menu on a lower shelf's card asked for the top: Home scrolls there and the first card takes focus, once.
+    @State private var toTop = false
+    #endif
     @Environment(\.formFactor) private var formFactor
     @Environment(\.dimens) private var dimens
 
@@ -50,10 +52,15 @@ struct HomeView: View {
         if let model {
             let state = model.state.state
             let store = model.store
-            ScrollViewReader { proxy in
+            Group {
+                #if os(tvOS)
+                ScrollViewReader { proxy in
+                    page(state: state, store: store)
+                        .onChange(of: toTop) { _, asked in if asked { proxy.scrollTo(Self.topId, anchor: .top) } }
+                }
+                #else
                 page(state: state, store: store)
-                    // Menu on a lower shelf's card (`toTop`).
-                    .onChange(of: toTop) { proxy.scrollTo(Self.topId, anchor: .top) }
+                #endif
             }
                 .background(alignment: .top) {
                     if formFactor != .compact {
@@ -101,12 +108,15 @@ struct HomeView: View {
                 .firstFocus(firstFocus, to: firstCard(state.rows), isTop: app.isTop(route), focus: $focus, hold: 1.5)
                 // Menu on a card below the first shelf brings focus back to the first card, at the top; from there the
                 // system's own (the sidebar, else leaving).
-                .onExitCommand(perform: inLowerShelf(state.rows) ? { toTop += 1 } : nil)
+                .onExitCommand(perform: inLowerShelf(state.rows) ? { toTop = true } : nil)
                 .task(id: toTop) {
-                    // Once the first shelf is laid out again at the top.
-                    guard toTop > 0 else { return }
+                    // Once the first shelf is laid out again at the top; the request is used up either way.
+                    guard toTop else { return }
                     await FocusRestore.restore($focus, to: firstCard(model.state.state.rows), replacing: true)
+                    toTop = false
                 }
+                // Home going (a page opened over it) drops a request still running: coming back keeps the opener.
+                .onDisappear { toTop = false }
                 #endif
                 .task { await model.state.observe() }
                 // Home leaving closes the Server Tasks panel. Here, not on its chip: the shelves' lazy stack can make the
@@ -150,7 +160,9 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home.rail")
+            #if os(tvOS)
             .id(Self.topId)
+            #endif
         }
         .scrollIndicators(.hidden)
         .scrollMemory(ScrollMemory.of(store))
@@ -172,8 +184,10 @@ struct HomeView: View {
         )
     }
 
+    #if os(tvOS)
     /// The page's content, which Menu on a lower shelf's card scrolls to the top of.
     private static let topId = "home.top"
+    #endif
 
     /// The first card on the page: Continue Watching's, else the first hub's.
     private func firstCard(_ rows: [HubUi]) -> String? {

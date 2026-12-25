@@ -89,14 +89,16 @@ struct SearchScreen: View {
         .disabled(toField)
         .searchable(text: $query, prompt: Text(T.shared.search.hint))
         // Menu on a result or the filter: back to the field. Around the search's container, which hands Menu on.
-        .onExitCommand(perform: focus == nil ? nil : { toField = true })
-        .task(id: toField) {
-            guard toField else { return }
-            // Once the results and the filter are drawn disabled: else the search's focus lands back on the filter.
-            try? await Task.sleep(for: .milliseconds(100))
-            Self.focusField()
-            toField = false
-        }
+        .onExitCommand(perform: focus == nil ? nil : {
+            // Once the results and the filter are drawn disabled (else the search's focus lands back on the filter),
+            // unless the screen went meanwhile.
+            withAnimation(nil) { toField = true } completion: {
+                guard toField else { return }
+                Self.focusField()
+                toField = false
+            }
+        })
+        .onDisappear { toField = false }
         .onChange(of: query) { _, text in model.store.setQuery(value: text) }
         // The query first: the `onChange` of the last key typed can run after the submit.
         .onSubmit(of: .search) {
