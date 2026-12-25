@@ -40,10 +40,10 @@ internal interface CastSource {
     /** Closes this device's player (the video's, or stops the music) once what it played went to a receiver. */
     fun stopLocal()
 
-    /** This device casts something of [serverId]: [onCast] tells of it from now on. */
-    fun castBegins(serverId: String)
+    /** This device casts something of [serverId]: the target's states of it carry [load] ([CastState.load]). */
+    fun castBegins(serverId: String, load: String)
 
-    /** What this device's cast plays on the receiver now; null once it is over or out of sight. */
+    /** What the target plays now, whoever cast it; null while it plays nothing or is out of sight. */
     fun onCast(state: CastState?)
 
     /** The poster [thumb] of [serverId] through this device's own access; null without it. */
@@ -112,9 +112,6 @@ class CastSender internal constructor(
     /** What was cast while the target's link was down, sent once it is back. */
     private var waiting: CastMessage.Load? = null
 
-    /** The [CastMessage.Load.id] of what this device cast last, null once that is over, and whether the target plays it yet. */
-    private var cast: String? = null
-    private var castPlays = false
     private var remote: CastState? = null
 
     /** The position and the volume the controls asked for at [asked], not in the receiver's state yet. */
@@ -298,12 +295,11 @@ class CastSender internal constructor(
     fun cast(serverId: String, item: CastItem): Boolean {
         if (status != CastLinkStatus.CONNECTED) return false
         val access = source.access(serverId) ?: return false
-        val load = CastMessage.Load(access, item, Uuid.random().toHexString())
+        val id = Uuid.random().toHexString()
+        val load = CastMessage.Load(access, item, id)
         val open = link
         if (open == null) waiting = load else if (!open.send(load)) return false
-        cast = load.id
-        castPlays = false
-        source.castBegins(serverId)
+        source.castBegins(serverId, id)
         return true
     }
 
@@ -440,19 +436,11 @@ class CastSender internal constructor(
                 when (message) {
                     is CastMessage.State -> {
                         remote = message.state?.let(::withAsked)
-                        // Until the target gets to this device's cast it still tells of the one before.
-                        val told = message.state
-                        if (told != null && told.load == cast && cast != null) {
-                            castPlays = true
-                            source.onCast(told)
-                        } else if (castPlays) {
-                            // Nothing plays now, or another sender's cast took this one's place.
-                            if (told == null) source.onCast(null) else endCast()
-                        }
+                        source.onCast(message.state)
                     }
                     CastMessage.Ended -> {
                         remote = null
-                        if (castPlays) endCast()
+                        source.onCast(null)
                         controlsOpen = false
                         notice = notice(CastNoticeKind.ENDED, device.name)
                     }
@@ -475,13 +463,6 @@ class CastSender internal constructor(
         return steady
     }
 
-    private fun endCast() {
-        if (cast == null) return
-        cast = null
-        castPlays = false
-        source.onCast(null)
-    }
-
     /** Leaves the target (with [why] to show): its link closes, Play plays here again. */
     private fun drop(why: CastNotice?) {
         connectJob?.cancel()
@@ -494,7 +475,7 @@ class CastSender internal constructor(
         target = null
         status = CastLinkStatus.IDLE
         waiting = null
-        endCast()
+        source.onCast(null)
         remote = null
         soughtMs = null
         askedVolume = null
