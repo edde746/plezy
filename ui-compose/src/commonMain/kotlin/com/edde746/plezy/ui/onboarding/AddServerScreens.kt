@@ -41,6 +41,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -351,7 +352,8 @@ fun EditConnectionScreen(store: EditConnectionStore, onBack: () -> Unit, modifie
  * A text field of the account screens: [label] over it, [icon] before the text, [placeholder] while empty, [supporting]
  * or [error] under it. It keeps its own text and tells [onValueChange] each edit; a [value] the store sets otherwise
  * (an address filled in, the probe's addresses) replaces it. Enter (the keyboard's, or the soft keyboard's [imeAction])
- * runs [onSubmit], else moves on to the next control; Down leaves a one-line field. [secure] makes it a [PasswordField]. On
+ * runs [onSubmit], else moves on to the next control; Down leaves a one-line field, Tab and Shift+Tab a multi-line one too
+ * (no tab is typed in an address). [secure] makes it a [PasswordField]. On
  * TV the keyboard waits for Select ([rememberKeyboardOnSelect]) and the arrows leave the field ([remoteLeavesField]).
  */
 @Composable
@@ -404,6 +406,7 @@ internal fun AccountField(
                     true
                 }
                 Key.DirectionDown -> !multiLine && focusManager.moveFocus(FocusDirection.Down)
+                Key.Tab -> multiLine && focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                 else -> false
             }
         }
