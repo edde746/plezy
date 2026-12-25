@@ -1435,7 +1435,7 @@ class MediaDetailStore(
             extras = shownExtras().map { it.toCardUi(client, options) },
             related = related(),
             info = infoRows(shown),
-            ready = fullyLoaded && !downloadPending && episodesSettled && if (shown.kind == MediaKind.SHOW) extrasLoaded else supplementsLoaded,
+            ready = fullyLoaded && !downloadPending && (!hasEpisodes || episodesArrived) && if (shown.kind == MediaKind.SHOW) extrasLoaded else supplementsLoaded,
             relatedPending = !supplementsLoaded,
             actionsReady = actionsArrived,
             episodesPending = hasEpisodes && !episodesArrived,

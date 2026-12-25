@@ -738,6 +738,7 @@ class MediaDetailStoreTest {
         }
         assertEquals(6, store.state.value.selectedSeason)
         assertEquals(emptyList(), fetched)
+        assertTrue(store.state.value.ready, "the page stays while the season's episodes load")
         advanceTimeBy(100)
         assertEquals(setOf("s6", "s7", "s8"), fetched.toSet(), "the season it rests on and its neighbours")
         assertEquals(listOf("s7e1", "s7e2"), store.state.value.episodes!!.rows.map { it.id })
