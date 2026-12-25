@@ -13,6 +13,7 @@ import com.edde746.plezy.profiles.LocalProfile
 import com.edde746.plezy.profiles.Profile
 import com.edde746.plezy.settings.AppSettings
 import com.edde746.plezy.strings.InterfaceLocale
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -50,6 +51,13 @@ class HomeScreenSyncTest {
         data.deviceSettings.set(AppSettings.episodePosterMode, EpisodePosterMode.SEASON_POSTER)
         runCurrent()
         assertEquals("https://media.invalid/season", home.published.last().items.single().posterSource)
+
+        InterfaceLocale.setSystemLanguages(listOf("de"))
+        runCurrent()
+        assertEquals(T.discover.continueWatching, home.published.last().sectionTitle)
+        assertEquals(3, home.published.size, "the heading follows the language")
+        english()
+        runCurrent()
 
         active.value = profile("b")
         runCurrent()
