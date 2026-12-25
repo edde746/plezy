@@ -34,8 +34,15 @@ import com.edde746.plezy.trackers.FailingSecretStore
 import dev.edde746.trackers.TrackerService
 import dev.edde746.trackers.TrackerSession
 import com.edde746.plezy.trackers.TrackerTokenStore
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.assertNotNull
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -428,6 +435,26 @@ class EarlierReleaseImportTest {
             )
         }
         assertEquals(emptyList(), data.deviceSettings.value(EarlierReleaseImport.MARKER)?.refused)
+    }
+
+    @Test
+    fun anImportCancelledAsItsRowsAreCommittedKeepsItsCredentials() = runTest {
+        lateinit var running: Job
+        // Cancels the import with the first database block after the credentials: the one that commits the rows.
+        val scheduled = StandardTestDispatcher(testScheduler)
+        val database = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = scheduled.dispatch(context) {
+                block.run()
+                if (secrets.entries.isNotEmpty()) running.cancel()
+            }
+        }
+        val data = testData(clock, dispatcher = database).also { opened += it }
+        running = launch(start = CoroutineStart.LAZY) { EarlierReleaseImport(data, secrets).run(desktopInstall("v25", "desktop-upgrade")) }
+        running.join()
+
+        assertTrue(running.isCancelled)
+        assertEquals(EarlierReleaseOutcome.IMPORTED, EarlierReleaseImport(data, secrets).outcome())
+        assertEquals("plex-account-token", ConnectionStore(data, secrets).get("plex-acct-1")?.text("accountToken"))
     }
 
     @Test
