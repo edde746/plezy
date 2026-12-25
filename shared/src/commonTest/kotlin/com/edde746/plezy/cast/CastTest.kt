@@ -52,10 +52,12 @@ class CastTest {
         assertTrue(shown.code.length == 6 && shown.code.all { it.isDigit() })
         assertEquals(CastLinkStatus.PAIRING, phone.sender.state.value.status)
 
+        assertFalse(asked.approvable, "Allow can't answer the question as it comes up")
         tv.receiver.approve()
         runCurrent()
         assertNotNull(tv.receiver.state.value.prompt, "a press as the question comes up was meant for the screen under it")
         delay(1.seconds)
+        assertTrue(tv.receiver.state.value.prompt!!.approvable, "Allow answers it once it has shown a moment")
         tv.receiver.approve()
         runCurrent()
         assertEquals(CastLinkStatus.PAIRING, phone.sender.state.value.status, "nothing links before the phone's user has compared the codes")

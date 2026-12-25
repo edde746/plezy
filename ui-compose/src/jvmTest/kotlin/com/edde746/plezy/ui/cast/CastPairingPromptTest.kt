@@ -96,6 +96,18 @@ class CastPairingPromptTest {
         runOnIdle { assertEquals(listOf("allow 1234"), answers) }
     }
 
+    /** A click pressed on an answerable question and released on the one that replaced it, answerable too, allows nothing. */
+    @Test
+    fun `a click begun on a replaced question allows nothing`() = runComposeUiTest {
+        var shown by mutableStateOf(prompt)
+        setContent { CastFrame(FormFactor.DESKTOP) { CastPairingPromptDialog(shown, onAllow = { answer("allow ${shown.code}") }, onDeny = { answer("deny") }) } }
+        onNodeWithText(T.cast.pairing.allow).performTouchInput { down(center) }
+        shown = asked.copy(senderName = "iPad", code = "1234", approvable = true)
+        waitForIdle()
+        onNodeWithText(T.cast.pairing.allow).performTouchInput { up() }
+        runOnIdle { assertEquals(emptyList<String>(), answers) }
+    }
+
     @Test
     fun `Dont Allow refuses`() = runComposeUiTest {
         setContent { CastFrame(FormFactor.DESKTOP) { CastPairingPromptDialog(prompt, onAllow = { answer("allow") }, onDeny = { answer("deny") }) } }

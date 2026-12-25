@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -44,13 +45,16 @@ fun CastPairingPromptDialog(prompt: CastPairingPrompt, onAllow: () -> Unit, onDe
         PairingCode(prompt.code, Modifier.fillMaxWidth().layoutProbe("cast.prompt.code", reportsFocus = false))
         Text(prompt.message, style = MaterialTheme.typography.bodyMedium, color = PlezyColors.TextMuted, textAlign = TextAlign.Start)
         OverlayActions(primary = allow) {
-            PlezyButton(T.cast.pairing.deny, onDeny, Modifier.layoutProbe("cast.prompt.deny"))
-            PlezyButton(
-                T.cast.pairing.allow,
-                onAllow,
-                Modifier.swallowsEarlyPress(prompt).focusRequester(allow).layoutProbe("cast.prompt.allow"),
-                style = ButtonStyle.PRIMARY,
-            )
+            // Each question its own buttons: a press begun on the one it replaced ends with them.
+            key(prompt.senderName, prompt.code) {
+                PlezyButton(T.cast.pairing.deny, onDeny, Modifier.layoutProbe("cast.prompt.deny"))
+                PlezyButton(
+                    T.cast.pairing.allow,
+                    onAllow,
+                    Modifier.swallowsEarlyPress(prompt).focusRequester(allow).layoutProbe("cast.prompt.allow"),
+                    style = ButtonStyle.PRIMARY,
+                )
+            }
         }
     }
 }
