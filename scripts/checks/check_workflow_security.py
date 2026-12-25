@@ -117,11 +117,12 @@ def check_workflow(path: Path, text: str) -> list[str]:
         errors.append(f"{path}: raw GitHub downloads must use an immutable commit")
 
     if pull_request:
-        if re.search(r"\bsecrets\s*(?:\.|\[)", active):
+        # In an expression (secrets.X, secrets['X'], toJSON(secrets)) or handed to a called workflow (secrets: inherit).
+        if re.search(r"\$\{\{(?:(?!\}\}).)*\bsecrets\b|\bsecrets\s*(?:\.|\[|:)", active, re.S):
             errors.append(f"{path}: pull-request workflow must not reference repository secrets")
-        if re.search(r"(?m)^\s+[a-zA-Z0-9_-]+:\s*write\s*(?:#.*)?$", active) or re.search(
-            r"(?m)^\s*permissions:\s*\{[^}\n]*:\s*write(?:\s*[,}])", active
-        ):
+        if re.search(
+            r"""(?m)^\s*(?:permissions:\s*['"]?write-all|[a-zA-Z0-9_-]+:\s*['"]?write)['"]?\s*(?:#.*)?$""", active
+        ) or re.search(r"""(?m)^\s*permissions:\s*\{[^}\n]*:\s*['"]?write['"]?\s*[,}]""", active):
             errors.append(f"{path}: pull-request workflow must not request write permissions")
 
     errors.extend(_check_fail_open(path, active))

@@ -260,7 +260,7 @@ internal class JellyfinBrowse(
             sort("viewCount", labels.playCount, "desc"),
             sort("productionYear", labels.productionYear, "desc"),
             sort("runtime", labels.runtime, "desc"),
-            sort("officialRating", labels.officialRating, "asc"),
+            sort("officialRating", T.libraries.filterCategories.contentRating, "asc"),
             sort("originallyAvailableAt", labels.premiereDate, "desc"),
             sort("studio", labels.studio, "asc"),
             MediaSort(key = "random", title = labels.random, defaultDirection = "asc"),
