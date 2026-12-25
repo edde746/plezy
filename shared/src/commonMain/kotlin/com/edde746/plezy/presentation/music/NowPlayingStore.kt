@@ -30,8 +30,10 @@ import kotlin.time.Duration.Companion.seconds
  * Where the playhead stands in the current track, for a seek bar or a progress fill, and the seek bar's two times: the
  * time played ([positionLabel]) and the time left ([remainingLabel], "−0:23"), as the video player shows them, each
  * in whole seconds so the two add up to the duration.
+ *
+ * @param track the track's global key: a drag along the seek bar is for the track it began on, and is over with it.
  */
-data class MusicProgress(val position: Duration = Duration.ZERO, val duration: Duration = Duration.ZERO) {
+data class MusicProgress(val position: Duration = Duration.ZERO, val duration: Duration = Duration.ZERO, val track: String? = null) {
     /** 0–1; 0 while the duration is unknown. */
     val fraction: Float get() = if (duration <= Duration.ZERO) 0f else (position / duration).toFloat().coerceIn(0f, 1f)
     val positionMillis: Long get() = position.inWholeMilliseconds
@@ -363,7 +365,7 @@ class NowPlayingStore internal constructor(private val screens: MusicScreens, pa
     private fun publishProgress() {
         val duration = playback.state.value.duration ?: Duration.ZERO
         val position = (keySeek.pendingPosition ?: livePosition).coerceIn(Duration.ZERO, duration.coerceAtLeast(Duration.ZERO))
-        mutableProgress.value = MusicProgress(if (duration > Duration.ZERO) position else Duration.ZERO, duration)
+        mutableProgress.value = MusicProgress(if (duration > Duration.ZERO) position else Duration.ZERO, duration, trackKey)
         val lines = lyrics?.takeIf { it.synced }?.lines
         mutableActiveLine.value = if (lines == null) -1 else activeLyricLine(lines, livePosition.inWholeMilliseconds)
     }

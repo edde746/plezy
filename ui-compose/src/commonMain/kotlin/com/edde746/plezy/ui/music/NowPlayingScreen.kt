@@ -465,10 +465,13 @@ private fun ArtworkOrLyrics(p: Pieces, layout: NowPlayingLayout) {
 private fun SeekBar(p: Pieces, modifier: Modifier = Modifier) =
     SeekBar(p.store.progress, p.store::stepSeek, p.store::endStepSeek, p.store::seekToFraction, modifier)
 
+/** A drag along the seek bar at [fraction], begun on [track] ([MusicProgress.track]). */
+private class SeekDrag(val track: String?, val fraction: Float)
+
 /**
  * The seek bar ([MusicSlider]) at [playhead]: the played part and the timestamps; a drag seeks on release ([seekTo], a
- * fraction of the track). Focused (a remote, the keyboard), Left and Right step 10 s ([step]), faster while held, and
- * seek once let go ([endStep]); Up and Down move on.
+ * fraction of the track), unless another track began meanwhile. Focused (a remote, the keyboard), Left and Right step
+ * 10 s ([step]), faster while held, and seek once let go ([endStep]); Up and Down move on.
  *
  * The playhead's ticks (four a second) only redraw it while it shows no knob: the slider holds still and its track
  * draws the playhead ([MusicSlider]'s `drawn`), and the timestamps are drawn, not laid out, so a tick changes no layout
@@ -488,7 +491,8 @@ internal fun SeekBar(
     val progress = playhead.collectAsState()
     val duration by remember { derivedStateOf { progress.value.duration } }
     val heardSeconds by remember { derivedStateOf { progress.value.position.inWholeSeconds / HEARD_STEP_SECONDS * HEARD_STEP_SECONDS } }
-    var dragging by remember { mutableStateOf<Float?>(null) }
+    var drag by remember { mutableStateOf<SeekDrag?>(null) }
+    val dragging by remember { derivedStateOf { drag?.takeIf { it.track == progress.value.track }?.fraction } }
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val showFocus = focused && isFocusVisible()
@@ -538,10 +542,13 @@ internal fun SeekBar(
     ) {
         MusicSlider(
             value = dragging ?: if (knob) progress.value.fraction else 0f,
-            onValueChange = { dragging = it },
+            onValueChange = { fraction ->
+                val begun = drag
+                drag = SeekDrag(if (begun == null) progress.value.track else begun.track, fraction)
+            },
             onValueChangeFinished = {
                 dragging?.let(seekTo)
-                dragging = null
+                drag = null
             },
             knob = knob,
             enabled = duration.isPositive(),
@@ -554,10 +561,10 @@ internal fun SeekBar(
                 .padding(horizontal = 8.dp)
                 .height(labelHeight)
                 .drawBehind {
-                    val drag = dragging
+                    val dragged = dragging
                     val now = progress.value
-                    val played = measurer.measure(drag?.let { now.positionAt(it.toDouble()) } ?: now.positionLabel, labelStyle)
-                    val left = measurer.measure(drag?.let { now.remainingAt(it.toDouble()) } ?: now.remainingLabel, labelStyle)
+                    val played = measurer.measure(dragged?.let { now.positionAt(it.toDouble()) } ?: now.positionLabel, labelStyle)
+                    val left = measurer.measure(dragged?.let { now.remainingAt(it.toDouble()) } ?: now.remainingLabel, labelStyle)
                     val (start, end) = if (layoutDirection == LayoutDirection.Rtl) left to played else played to left
                     drawText(start)
                     drawText(end, topLeft = Offset(size.width - end.size.width, 0f))
