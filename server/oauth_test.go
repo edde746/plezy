@@ -511,6 +511,45 @@ func requestOAuthResult(rawURL string) oauthResultResponse {
 	return out
 }
 
+// requireResultAgainThenGone asks for a delivered result again, as a device
+// whose connection dropped with it does, then past the time it is kept.
+func (h *oauthHarness) requireResultAgainThenGone(t *testing.T, pollSecret, field, want string) {
+	t.Helper()
+	resultURL := h.base + "/auth/result?session=" + url.QueryEscape(pollSecret)
+	if again := requestOAuthResult(resultURL); again.err != nil || again.status != http.StatusOK || again.body[field] != want {
+		t.Fatalf("result asked for again=%+v want %s %q", again, field, want)
+	}
+	digest := digestPollSecret(pollSecret)
+	h.proxy.mu.Lock()
+	sess := h.proxy.pollDigests[digest]
+	h.proxy.mu.Unlock()
+	h.proxy.forgetResult(digest, sess)
+	if late := requestOAuthResult(resultURL); late.err != nil || late.status != http.StatusGone {
+		t.Fatalf("result past its time=%+v want 410", late)
+	}
+}
+
+func TestOAuthDeliveredResultIsForgotten(t *testing.T) {
+	h := newOAuthHarness(t)
+	h.proxy.resultKept = time.Millisecond
+	pollSecret, browserState, _ := h.startSession(t, "mal", "2.2.2.5")
+	h.redirectBack(t, "mal", "CODE", browserState).post()
+	if result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret)); result.status != http.StatusOK {
+		t.Fatalf("result=%+v", result)
+	}
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		h.proxy.mu.Lock()
+		kept := len(h.proxy.pollDigests)
+		h.proxy.mu.Unlock()
+		if kept == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the delivered result was never forgotten")
+		}
+	}
+}
+
 func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 	for _, service := range []string{"mal", "anilist"} {
 		t.Run(service, func(t *testing.T) {
@@ -544,13 +583,7 @@ func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 				t.Fatalf("unexpected result: %v", result.body)
 			}
 
-			second := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
-			if second.err != nil {
-				t.Fatalf("second result request: %v", second.err)
-			}
-			if second.status != http.StatusGone {
-				t.Fatalf("second result status=%d want 410", second.status)
-			}
+			h.requireResultAgainThenGone(t, pollSecret, "accessToken", "tok-abc")
 
 			form := h.upstream.form()
 			if form.Get("code") != "CODE123" {
@@ -566,7 +599,7 @@ func TestOAuthBrowserStateCannotClaimResult(t *testing.T) {
 	}
 }
 
-func TestOAuthConcurrentResultClaimIsOneShot(t *testing.T) {
+func TestOAuthConcurrentPollsGetTheSameResult(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		result oauthTokenResult
@@ -604,8 +637,6 @@ func TestOAuthConcurrentResultClaimIsOneShot(t *testing.T) {
 				t.Fatal("could not complete current session")
 			}
 
-			statuses := map[int]int{}
-			var winningBody map[string]any
 			for range 2 {
 				select {
 				case got := <-results:
@@ -615,39 +646,31 @@ func TestOAuthConcurrentResultClaimIsOneShot(t *testing.T) {
 					if got.cacheControl != "no-store, private" {
 						t.Errorf("result Cache-Control=%q", got.cacheControl)
 					}
-					statuses[got.status]++
-					if got.status == http.StatusOK {
-						winningBody = got.body
+					if got.status != http.StatusOK {
+						t.Fatalf("result status=%d want 200", got.status)
+					}
+					if tc.result.Error != "" && got.body["error"] != tc.result.Error {
+						t.Fatalf("error result=%v", got.body)
+					}
+					if tc.result.AccessToken != "" && got.body["accessToken"] != tc.result.AccessToken {
+						t.Fatalf("token result=%v", got.body)
 					}
 				case <-time.After(3 * time.Second):
 					t.Fatal("result request did not return")
 				}
 			}
-			if statuses[http.StatusOK] != 1 || statuses[http.StatusGone] != 1 {
-				t.Fatalf("statuses=%v want one 200 and one 410", statuses)
-			}
-			if tc.result.Error != "" && winningBody["error"] != tc.result.Error {
-				t.Fatalf("winning error result=%v", winningBody)
-			}
-			if tc.result.AccessToken != "" && winningBody["accessToken"] != tc.result.AccessToken {
-				t.Fatalf("winning token result=%v", winningBody)
-			}
 
 			h.proxy.mu.Lock()
 			_, hasBrowserState := h.proxy.browserStates[browserState]
-			_, hasPollDigest := h.proxy.pollDigests[digest]
 			h.proxy.mu.Unlock()
-			sess.mu.Lock()
-			storedResult := sess.result
-			sess.mu.Unlock()
-			if hasBrowserState || hasPollDigest || storedResult != nil {
-				t.Fatalf("claim left state: browser=%v poll=%v result=%v", hasBrowserState, hasPollDigest, storedResult)
+			if hasBrowserState {
+				t.Fatal("a delivered sign-in still takes the browser")
 			}
 		})
 	}
 }
 
-func TestOAuthCallbackErrorsAreGenericAndOneShot(t *testing.T) {
+func TestOAuthCallbackErrorsAreGeneric(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		callback    func(base, state string) string
@@ -689,15 +712,12 @@ func TestOAuthCallbackErrorsAreGenericAndOneShot(t *testing.T) {
 			if result.cacheControl != "no-store, private" {
 				t.Fatalf("result Cache-Control=%q", result.cacheControl)
 			}
-			second := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
-			if second.status != http.StatusGone {
-				t.Fatalf("second result status=%d want 410", second.status)
-			}
+			h.requireResultAgainThenGone(t, pollSecret, "error", tc.wantError)
 		})
 	}
 }
 
-func TestOAuthCallbackExchangeFailureIsOneShot(t *testing.T) {
+func TestOAuthCallbackExchangeFailureIsReported(t *testing.T) {
 	h := newOAuthHarness(t)
 	h.upstream.setReply(http.StatusBadRequest, `{"error":"invalid_grant"}`)
 	pollSecret, browserState, _ := h.startSession(t, "mal", "2.2.2.4")
@@ -712,10 +732,7 @@ func TestOAuthCallbackExchangeFailureIsOneShot(t *testing.T) {
 	if result.cacheControl != "no-store, private" {
 		t.Fatalf("result Cache-Control=%q", result.cacheControl)
 	}
-	second := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
-	if second.status != http.StatusGone {
-		t.Fatalf("second result status=%d want 410", second.status)
-	}
+	h.requireResultAgainThenGone(t, pollSecret, "error", "exchange_failed")
 }
 
 func TestOAuthCallbackUnknownSessionIgnored(t *testing.T) {

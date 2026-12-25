@@ -27,6 +27,7 @@ import (
 const (
 	oauthSessionTTL         = 10 * time.Minute
 	oauthResultWait         = 50 * time.Second
+	oauthResultKept         = time.Minute
 	oauthMaxSessions        = 5000
 	oauthMaxSessionsPerIP   = 20
 	oauthStartBurst         = 3
@@ -80,6 +81,10 @@ type oauthSession struct {
 	confirm         string
 	callbackClaimed bool
 
+	// delivered: the result went out once, and goes resultKept later.
+	// Guarded by oauthProxy.mu.
+	delivered bool
+
 	mu        sync.Mutex
 	completed bool
 	result    *oauthTokenResult
@@ -125,6 +130,9 @@ type oauthProxy struct {
 	services  map[string]oauthServiceConfig
 	client    *http.Client
 	clientIPs clientIPResolver
+	// resultKept is how long a delivered result can be asked for again: the
+	// connection may drop with it on the way.
+	resultKept time.Duration
 
 	mu            sync.Mutex
 	browserStates map[string]*oauthSession
@@ -140,6 +148,7 @@ func newOAuthProxy(baseURL string, services map[string]oauthServiceConfig, clien
 		baseURL:       strings.TrimRight(baseURL, "/"),
 		services:      services,
 		client:        &http.Client{Timeout: oauthUpstreamTimeout},
+		resultKept:    oauthResultKept,
 		clientIPs:     clientIPs,
 		browserStates: make(map[string]*oauthSession),
 		pollDigests:   make(map[[sha256.Size]byte]*oauthSession),
@@ -574,10 +583,11 @@ func (p *oauthProxy) completeSession(sess *oauthSession, result oauthTokenResult
 	return sess.completeLocked(result)
 }
 
+// claimResult ends the sign-in and returns its result, again for resultKept.
 func (p *oauthProxy) claimResult(digest [sha256.Size]byte, sess *oauthSession) (oauthTokenResult, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.pollDigests[digest] != sess || p.browserStates[sess.browserState] != sess {
+	if p.pollDigests[digest] != sess {
 		return oauthTokenResult{}, false
 	}
 	sess.mu.Lock()
@@ -585,10 +595,23 @@ func (p *oauthProxy) claimResult(digest [sha256.Size]byte, sess *oauthSession) (
 	if sess.result == nil {
 		return oauthTokenResult{}, false
 	}
-	result := *sess.result
+	if !sess.delivered {
+		sess.delivered = true
+		delete(p.browserStates, sess.browserState)
+		time.AfterFunc(p.resultKept, func() { p.forgetResult(digest, sess) })
+	}
+	return *sess.result, true
+}
+
+func (p *oauthProxy) forgetResult(digest [sha256.Size]byte, sess *oauthSession) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pollDigests[digest] == sess {
+		delete(p.pollDigests, digest)
+	}
+	sess.mu.Lock()
+	defer sess.mu.Unlock()
 	sess.result = nil
-	p.removeSessionLocked(sess)
-	return result, true
 }
 
 // cleanup drops sessions past oauthSessionTTL.
