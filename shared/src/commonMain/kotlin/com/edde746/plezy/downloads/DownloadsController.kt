@@ -115,6 +115,8 @@ class DownloadsController internal constructor(
     loadOnStart: Boolean = true,
     /** The manager's retry of one download; tests replace it to observe the retry order. */
     private val retryOnManager: suspend (globalKey: String, client: MediaBackend) -> Unit = manager::retryDownload,
+    /** The scopes the downloads' watch state is kept under, by server (the app's watch-state overlay resolves by them). */
+    onWatchScopes: (Map<ServerId, String?>) -> Unit = {},
 ) : ProfileDownloads {
     private data class QueueOwnership(val profileId: String, val generation: Int)
 
@@ -140,7 +142,7 @@ class DownloadsController internal constructor(
     )
 
     private val downloadsMap = mutableMapOf<String, DownloadProgress>()
-    private val metadataStore = DownloadMetadataStore(manager, watchQueue, caches, watchStateNotifier, scope, activeProfileId, ::notifyChanged)
+    private val metadataStore = DownloadMetadataStore(manager, watchQueue, caches, watchStateNotifier, scope, activeProfileId, ::notifyChanged, onWatchScopes)
     private val metadataMap: MutableMap<String, MediaItem> get() = metadataStore.items
     private val artworkPaths: MutableMap<String, String?> get() = metadataStore.artworkPaths
     private val queueing = mutableMapOf<String, QueueOwnership>()
@@ -982,7 +984,7 @@ class DownloadsController internal constructor(
 
     /** The cached metadata of an item, read through the active profile's own scope (never a download creator's). */
     suspend fun lookupOfflineMetadata(serverId: ServerId, itemId: String): MediaItem? =
-        manager.lookupMetadata(serverId, itemId, preferActiveScope = true, activeProfileId = activeProfileId)
+        manager.lookupMetadata(serverId, itemId, preferActiveScope = true, activeProfileId = activeProfileId)?.let(metadataStore::applyWatchState)
 
     // endregion
 

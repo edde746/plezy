@@ -151,6 +151,7 @@ class AppDownloads internal constructor(
         playingItemKey = playingItemKey,
         clock = { graph.clock.now().toEpochMilliseconds() },
         parentScope = scope,
+        onWatchScopes = servers.watchState::setActiveClientScopesByServer,
     )
 
     /** The servers downloads are running from or waiting for. */
