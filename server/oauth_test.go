@@ -877,6 +877,39 @@ func TestOAuthCallbackDuplicateWhileExchangeInFlightIsRejectedWithoutUpstream(t 
 	}
 }
 
+func TestOAuthBrowserClosedDuringTheExchangeStillSignsIn(t *testing.T) {
+	h := newOAuthHarness(t)
+	exchanging := make(chan struct{})
+	release := make(chan struct{})
+	releaseOnce := sync.OnceFunc(func() { close(release) })
+	defer releaseOnce()
+	h.upstream.setTokenBarrier(func() {
+		close(exchanging)
+		<-release
+	})
+	pollSecret, browserState, _ := h.startSession(t, "mal", "3.3.3.3")
+	page := h.redirectBack(t, "mal", "CODE123", browserState)
+
+	browser, closeBrowser := context.WithCancel(context.Background())
+	defer closeBrowser()
+	req := httptest.NewRequestWithContext(browser, http.MethodPost, page.action, strings.NewReader(page.form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	handled := make(chan struct{})
+	go func() {
+		h.proxy.handleCallback(httptest.NewRecorder(), req, "mal")
+		close(handled)
+	}()
+	<-exchanging
+	closeBrowser()
+	releaseOnce()
+	<-handled
+
+	result := requestOAuthResult(h.base + "/auth/result?session=" + url.QueryEscape(pollSecret))
+	if result.err != nil || result.body["accessToken"] != "tok-abc" {
+		t.Fatalf("result=%+v want the tokens", result)
+	}
+}
+
 func TestOAuthCallbackConcurrentDuplicatesExchangeOnce(t *testing.T) {
 	h := newOAuthHarness(t)
 	_, browserState, _ := h.startSession(t, "mal", "3.3.3.2")

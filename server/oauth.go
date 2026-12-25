@@ -407,7 +407,8 @@ func (p *oauthProxy) confirmCallback(w http.ResponseWriter, r *http.Request, cfg
 		return
 	}
 
-	tok, err := p.exchangeCode(r.Context(), cfg, service, sess, code)
+	// The code is spent once sent: a browser closed now must not lose the tokens.
+	tok, err := p.exchangeCode(context.WithoutCancel(r.Context()), cfg, service, sess, code)
 	if err != nil {
 		log.Printf("oauth: %s token exchange failed: %v", service, err)
 		if !p.completeSession(sess, oauthTokenResult{Error: "exchange_failed"}) {
