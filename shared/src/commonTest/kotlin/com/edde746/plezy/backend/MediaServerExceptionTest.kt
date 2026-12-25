@@ -2,7 +2,11 @@ package com.edde746.plezy.backend
 
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.ConnectTimeoutException as connectTimeout
+import io.ktor.client.plugins.SocketTimeoutException as socketTimeout
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.url
 import io.ktor.http.Url
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
@@ -38,7 +42,16 @@ class MediaServerExceptionTest {
             assertEquals(MediaServerHttpErrorType.CONNECTION_TIMEOUT, result.type, failure.toString())
             assertEquals(uri, result.requestUri)
         }
-        assertEquals("took too long", MediaServerHttpException.from(ConnectTimeoutException("took too long"), uri).message)
+    }
+
+    @Test
+    fun aTimeoutsTextHoldsNoPartOfTheUrl() {
+        val request = HttpRequestBuilder().apply { url("https://example.test/library?X-Plex-Token=secret") }
+        val timeouts = listOf(HttpRequestTimeoutException(request), connectTimeout(request.build()), socketTimeout(request.build()))
+        for (timeout in timeouts) {
+            assertTrue("secret" in timeout.message.orEmpty(), "Ktor's own text: $timeout")
+            assertFalse("secret" in MediaServerHttpException.from(timeout).message.orEmpty())
+        }
     }
 
     @Test
@@ -46,7 +59,6 @@ class MediaServerExceptionTest {
         val result = MediaServerHttpException.from(SocketTimeoutException("stalled body"), uri)
 
         assertEquals(MediaServerHttpErrorType.RECEIVE_TIMEOUT, result.type)
-        assertEquals("stalled body", result.message)
         assertEquals(uri, result.requestUri)
     }
 
