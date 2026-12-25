@@ -277,6 +277,24 @@ class PlaylistDetailStoreTest {
     }
 
     @Test
+    fun aPageOnItsWayWhileATitleIsWatchedLandsWithTheMark() = runTest {
+        server.entries = entries(3)
+        server.pageGate = CompletableDeferred()
+        val marks = WatchStateNotifier()
+        val known = WatchStateStore(marks, backgroundScope)
+        val store = store(known)
+        runCurrent()
+        val title = server.entries[0]
+        marks.notifyWatched(title, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(title.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
+        server.pageGate!!.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(true, false, false), store.state.value.rows.map { it.card.watched })
+    }
+
+    @Test
     fun aSuccessfulRemovalKeepsThePlaylistEditable() = runTest {
         server.entries = entries(3)
         val store = store()

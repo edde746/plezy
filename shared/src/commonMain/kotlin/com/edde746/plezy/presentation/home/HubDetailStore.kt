@@ -25,9 +25,11 @@ import com.edde746.plezy.servers.childScope
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchLanding
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -111,7 +113,7 @@ class HubDetailStore(
         get() = lazyPages && mutableState.value.sortMenu.sort != null && client()?.backend == BackendKind.PLEX
 
     /** The hub's items: the preview until its first page is in. */
-    private val pages = AppendPager(MediaItem::globalKey, ::fetchPage, ::publish, removed::contains).apply { items = hub.items }
+    private val pages = AppendPager(MediaItem::globalKey, ::fetchPage, ::publish, removed::contains, ::landing).apply { items = hub.items }
     /** The first load has ended (none to make: the preview is every item). */
     private var loadEnded = !hub.more
     private var sortsLoaded = false
@@ -167,7 +169,8 @@ class HubDetailStore(
 
     /** Fetches [source] again from its server and swaps it in; a failure keeps what shows. */
     private suspend fun refreshItem(source: MediaItem) {
-        val updated = try {
+        val land = watchState?.landing()
+        val fetched = try {
             clientOf(source)?.fetchItem(source.id)
         } catch (e: CancellationException) {
             throw e
@@ -175,6 +178,7 @@ class HubDetailStore(
             Log.w(TAG, e) { "Refreshing ${source.globalKey} failed" }
             null
         } ?: return
+        val updated = land?.one(fetched) ?: fetched
         pages.update { rows -> rows.map { if (it.globalKey == source.globalKey) updated else it } }
         publish()
     }
@@ -240,12 +244,14 @@ class HubDetailStore(
         while (pages.loadMore()) Unit
     }
 
+    /** The hub's own pages are its server's; Continue Watching's come from many and are recorded as Home reads them. */
+    private fun landing(): WatchLanding? = if (loadItems != null) watchState?.landing() else watchState?.observing(client()?.cacheServerId)
+
     private suspend fun fetchPage(start: Int): LibraryPage<MediaItem> {
         if (loadItems != null) return sectionFiltered(loadItems.invoke()).let { LibraryPage(it, it.size) }
         val server = requireClient()
         lazyPages = server.backend == BackendKind.PLEX || hub.id.endsWith(".recent")
-        val request = suspend { server.fetchMoreHubItemsPage(hub.id, start, AppendPager.PAGE_SIZE) }
-        val page = watchState?.observing({ server.cacheServerId }, LibraryPage<MediaItem>::items, request) ?: request()
+        val page = server.fetchMoreHubItemsPage(hub.id, start, AppendPager.PAGE_SIZE)
         return if (lazyPages && server.backend.usesMediaBrowserApi) page else page.copy(items = sectionFiltered(page.items))
     }
 

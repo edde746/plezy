@@ -1353,6 +1353,28 @@ class MediaDetailStoreTest {
     }
 
     @Test
+    fun `offline a menu plays the download and the cast leads nowhere while the server is down`() = runTest {
+        val movie = item("movie", MediaKind.MOVIE) { copy(roles = listOf(MediaRole("a", "Ann"))) }
+        offlineSource = object : OfflineDetailSource {
+            override suspend fun metadata(serverId: ServerId, itemId: String) = movie
+            override fun seasons(show: MediaItem) = emptyList<MediaItem>()
+            override fun episodes(show: MediaItem) = emptyList<MediaItem>()
+            override suspend fun onDeck(show: MediaItem) = null
+            override fun artwork(serverId: ServerId, path: String?) = null
+            override suspend fun downloadedVersion(item: MediaItem) = null
+        }
+        val down = store("movie", offline = true, extra = { deps ->
+            DetailDeps({ null }, deps.watchActions, deps.watchState, deps.watchEvents, deps.deletions, deps.play, deps.cardOptions, deps.tv, offline = deps.offline)
+        })
+        val up = store("movie", offline = true)
+        runCurrent()
+        assertTrue(down.menuPlace().offline)
+        assertEquals(listOf("Ann"), down.state.value.cast.map { it.name })
+        assertNull(down.castRoute(0))
+        assertEquals("a", up.castRoute(0)?.personId)
+    }
+
+    @Test
     fun `shuffle shows its loading title until the queue settles and reports an empty queue`() = runTest {
         scriptShow()
         val gate = CompletableDeferred<Unit>()
@@ -1421,6 +1443,37 @@ class MediaDetailStoreTest {
         known.recordObservations(listOf(ObservedRow(episode.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
         runCurrent()
         assertTrue(store.state.value.episodes!!.rows.first().watched)
+    }
+
+    @Test
+    fun `episodes on their way while one is watched land with its mark`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        scriptShow(hold = mapOf("s1" to gate))
+        lateinit var known: WatchStateStore
+        val store = store("show", extra = { deps -> deps.also { known = it.watchState } })
+        runCurrent()
+        val episode = episodes(s1, 3, 0).first()
+        notifier.notifyWatched(episode, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(episode.copy(viewCount = 1), null)), known.observationWatermark, known.observationEpoch)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(store.state.value.episodes!!.rows.first().watched)
+    }
+
+    @Test
+    fun `the held item keeps what was played of it when its own refresh fails and another screen read it`() = runTest {
+        backend.detail = { _, _ -> ItemWithOnDeck(item("m", MediaKind.MOVIE) { copy(durationMs = 100_000) }, null) }
+        lateinit var known: WatchStateStore
+        val store = store("m", extra = { deps -> deps.also { known = it.watchState } })
+        runCurrent()
+        val film = store.menuItem()!!
+        backend.detail = { _, _ -> error("down") }
+        notifier.notifyProgress(film, viewOffset = 25_000, isNowWatched = false, serverAcknowledged = true)
+        runCurrent()
+        known.recordObservations(listOf(ObservedRow(film, null)), known.observationWatermark, known.observationEpoch)
+        runCurrent()
+        assertEquals(25_000, store.menuItem()?.viewOffsetMs)
     }
 
     /** The ids of the episode rows shown. */

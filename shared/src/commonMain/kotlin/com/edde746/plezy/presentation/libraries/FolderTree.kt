@@ -86,14 +86,15 @@ class FolderTree internal constructor(
             return false
         }
         val first = root.isEmpty()
+        val land = context.watchState?.landing()
         return try {
             val items = client.fetchLibraryFolders(library.id) { page ->
                 if (!first) return@fetchLibraryFolders
-                root = page
+                root = land?.invoke(page) ?: page
                 if (load == LoadState.LOADING) load = LoadState.CONTENT
                 publish()
             }
-            root = items
+            root = land?.invoke(items) ?: items
             load = if (items.isEmpty()) LoadState.EMPTY else LoadState.CONTENT
             error = null
             publish()
@@ -145,11 +146,12 @@ class FolderTree internal constructor(
         loading[id] = scope.launch {
             try {
                 val client = checkNotNull(context.client()) { T.errors.noClientAvailable }
+                val land = context.watchState?.landing()
                 val list = client.fetchFolderChildren(item, library.id, library.title) { page ->
-                    children[id] = page
+                    children[id] = land?.invoke(page) ?: page
                     publish()
                 }
-                children[id] = list
+                children[id] = land?.invoke(list) ?: list
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

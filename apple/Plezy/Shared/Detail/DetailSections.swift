@@ -1068,7 +1068,7 @@ struct DetailExtrasRow: View {
             PosterCard(
                 card: card, shape: card.shape, onOpen: { store.playExtra(cardId: card.id) },
                 onMenu: store.extraItem(cardId: card.id).map { item in
-                    { menu.open(item: item, place: store.menuPlace) }
+                    { menu.open(item: item, place: store.menuPlace()) }
                 }
             )
         }
@@ -1093,7 +1093,7 @@ struct DetailSupplements: View {
             HubShelf(
                 hub: hub,
                 onOpen: { card in if let route = store.relatedRoute(cardId: card.id) { navigate(route) } },
-                onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace) } },
+                onMenu: { card in if let item = store.relatedItem(cardId: card.id) { menu.open(item: item, place: store.menuPlace()) } },
                 onViewAll: { if let route = store.relatedHubRoute(hubId: hub.id) { navigate(route) } }
             )
             #if !os(tvOS)

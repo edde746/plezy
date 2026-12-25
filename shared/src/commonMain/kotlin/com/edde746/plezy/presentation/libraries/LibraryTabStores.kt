@@ -31,6 +31,7 @@ import com.edde746.plezy.servers.LibraryRefreshType
 import com.edde746.plezy.servers.RefreshPacer
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.RemovedFrom
+import com.edde746.plezy.servers.WatchLanding
 import com.edde746.plezy.servers.WatchStateChangeType
 import com.edde746.plezy.servers.WatchStateEvent
 import com.edde746.plezy.servers.WatchStateStore
@@ -84,12 +85,8 @@ class LibraryTabContext(
     /** [item] with the watch state the app knows. */
     internal fun known(item: MediaItem): MediaItem = watchState?.apply(item) ?: item
 
-    /** What [request] reads from the library's server, whose [rows] stand over the watch state the server took before. */
-    internal suspend fun <T> read(rows: (T) -> List<MediaItem>, request: suspend (MediaBackend) -> T): T {
-        val server = client() ?: throw IllegalStateException(T.errors.noClientAvailable)
-        val known = watchState ?: return request(server)
-        return known.observing({ server.cacheServerId }, rows) { request(server) }
-    }
+    /** For a read of the library's server about to go out, whose items stand over the watch state the server took before. */
+    internal fun landing(): WatchLanding? = watchState?.observing(client()?.cacheServerId)
 }
 
 /** The live push refresh's windows: a burst is merged over [debounce], passes are [cooldown] apart, a blocked one retries. */
@@ -343,9 +340,10 @@ class LibraryRecommendedStore(context: LibraryTabContext, parentScope: Coroutine
     }
 
     override suspend fun fetch(client: MediaBackend): List<MediaHub> {
-        val hubs = context.read({ hubs: List<MediaHub> -> hubs.flatMap { it.items } }) {
-            it.fetchLibraryHubs(library.id, library.title, limit = 20, libraryKind = library.kind)
-        }.filter { it.items.isNotEmpty() }
+        val land = context.landing()
+        val hubs = client.fetchLibraryHubs(library.id, library.title, limit = 20, libraryKind = library.kind)
+            .filter { it.items.isNotEmpty() }
+            .map { if (land == null) it else it.copy(items = land(it.items)) }
         val continueWatching = hubs.indexOfFirst { it.isContinueWatchingHub }
         return if (continueWatching <= 0) hubs else listOf(hubs[continueWatching]) + hubs.filterIndexed { i, _ -> i != continueWatching }
     }

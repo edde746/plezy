@@ -11,6 +11,7 @@ import com.edde746.plezy.presentation.metadata.EditedItem
 import com.edde746.plezy.servers.DeletionEvent
 import com.edde746.plezy.servers.RemovalEvent
 import com.edde746.plezy.servers.WatchStateStore
+import com.edde746.plezy.servers.one
 import com.edde746.plezy.strings.T
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -26,14 +27,24 @@ import kotlinx.coroutines.flow.Flow
  *
  * One read at a time: once the list changed on the server, [refresh] reads the loaded span again from its start, what
  * was on its way is dropped, and a page asked for meanwhile is read after it. [onChange] comes as a load starts and as
- * it ends. Main thread.
+ * it ends. [landing] is called as a page is asked for, and that page's items go through its result as they land. Main
+ * thread.
  */
 internal class AppendPager<T>(
     private val key: (T) -> Any?,
     private val fetch: suspend (start: Int) -> LibraryPage<T>,
     private val onChange: () -> Unit,
     private val hidden: (T) -> Boolean = { false },
+    private val landing: () -> ((List<T>) -> List<T>)? = { null },
 ) {
+    /** A page read, with what goes over its items as it lands. */
+    private class Read<T>(val page: LibraryPage<T>, val land: ((List<T>) -> List<T>)?)
+
+    private suspend fun readPage(start: Int): Read<T> {
+        val land = landing()
+        return Read(fetch(start), land)
+    }
+
     /** Every row read, the hidden ones among them. */
     private var rows: List<T> = emptyList()
 
@@ -161,21 +172,21 @@ internal class AppendPager<T>(
     }
 
     /** The pages up to [position] (at least the first), null when a newer read than [started] took over. */
-    private suspend fun fetchSpan(started: Int): List<LibraryPage<T>>? {
+    private suspend fun fetchSpan(started: Int): List<Read<T>>? {
         val span = position
-        val pages = mutableListOf<LibraryPage<T>>()
-        var read = 0
+        val reads = mutableListOf<Read<T>>()
+        var covered = 0
         do {
-            val page = fetch(read)
+            val read = readPage(covered)
             if (started != generation) return null
-            pages += page
-            read += page.rowCount
-        } while (page.rowCount > 0 && read < minOf(span, page.totalCount))
-        return pages
+            reads += read
+            covered += read.page.rowCount
+        } while (read.page.rowCount > 0 && covered < minOf(span, read.page.totalCount))
+        return reads
     }
 
     /** [pages], read from the start, are the list now. */
-    private fun land(pages: List<LibraryPage<T>>) {
+    private fun land(pages: List<Read<T>>) {
         rows = emptyList()
         repeats = 0
         pages.forEach(::append)
@@ -207,9 +218,10 @@ internal class AppendPager<T>(
             }
             var repeatPages = 0
             while (true) {
-                val page = fetch(position)
+                val read = readPage(position)
                 if (started != generation) return false
-                val fresh = append(page)
+                val page = read.page
+                val fresh = append(read)
                 list()
                 if (fresh > 0 || !hasMore) break
                 // A page left out whole counts too while the list's count only guesses one more row: it may have no end.
@@ -274,10 +286,11 @@ internal class AppendPager<T>(
         if (load == SectionLoad.EMPTY && listed.isNotEmpty()) load = SectionLoad.CONTENT
     }
 
-    /** Appends [page]'s new rows; how many there were. */
-    private fun append(page: LibraryPage<T>): Int {
+    /** Appends [read]'s new rows; how many there were. */
+    private fun append(read: Read<T>): Int {
+        val page = read.page
         val seen = rows.mapNotNullTo(HashSet(), key)
-        val fresh = page.items.filter { item -> key(item)?.let(seen::add) ?: true }
+        val fresh = (read.land?.invoke(page.items) ?: page.items).filter { item -> key(item)?.let(seen::add) ?: true }
         repeats += page.rowCount - fresh.size
         rows = rows + fresh
         // An empty page ends the list whatever the count says.
@@ -319,16 +332,18 @@ internal suspend fun AppendPager<MediaItem>.followMarks(watchState: WatchStateSt
 
 /**
  * Follows the edits of [serverId]'s items: a listed one is fetched again ([fetch]) and swapped in where it stands, then
- * [onSwapped]; a failed fetch keeps what shows.
+ * [onSwapped]; a failed fetch keeps what shows. It lands over [watchState]'s marks ([WatchStateStore.landing]).
  */
 internal suspend fun AppendPager<MediaItem>.followEdits(
     edits: Flow<EditedItem>,
     serverId: ServerId,
     fetch: suspend (String) -> MediaItem?,
+    watchState: WatchStateStore?,
     onSwapped: () -> Unit,
 ) {
     edits.collect { edit ->
         if (edit.serverId != serverId || items.none { it.id == edit.itemId }) return@collect
+        val land = watchState?.landing()
         val fetched = try {
             fetch(edit.itemId)
         } catch (e: CancellationException) {
@@ -338,7 +353,11 @@ internal suspend fun AppendPager<MediaItem>.followEdits(
             null
         } ?: return@collect
         update { rows ->
-            rows.map { if (it.id == edit.itemId) mergeFetchedMediaItem(fetched, serverId, it).copy(playlistItemId = it.playlistItemId) else it }
+            rows.map { row ->
+                if (row.id != edit.itemId) return@map row
+                val merged = mergeFetchedMediaItem(fetched, serverId, row).copy(playlistItemId = row.playlistItemId)
+                land?.one(merged) ?: merged
+            }
         }
         onSwapped()
     }

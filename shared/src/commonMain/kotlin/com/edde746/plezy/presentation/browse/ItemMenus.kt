@@ -30,7 +30,8 @@ sealed interface MenuTarget {
 /**
  * Where a menu opens, which changes what it offers: [continueWatching] a Continue Watching card; [collectionId] a card
  * inside that collection; [seriesId] a card on that show's own detail screen (no Go to series to it); [albumId] /
- * [artistId] a card on that album's or artist's screen (no Go to album / artist to it).
+ * [artistId] a card on that album's or artist's screen (no Go to album / artist to it); [offline] the detail of a
+ * download, whose items play from their files.
  */
 data class MenuPlace(
     val continueWatching: Boolean = false,
@@ -38,6 +39,7 @@ data class MenuPlace(
     val seriesId: String? = null,
     val albumId: String? = null,
     val artistId: String? = null,
+    val offline: Boolean = false,
 )
 
 /** A menu entry's icon; each UI draws its own glyph for it. */
