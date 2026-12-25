@@ -213,10 +213,12 @@ class MediaTrackerIdResolverTest {
     }
 
     @Test
-    fun aSplitSeasonWhoseProgressCouldntBeReadGoesAsFarAsItsPlacesOnTheEntry() = runTest {
+    fun aSplitSeasonsProgressIsAskedByItsLastPlaceOnTheEntry() = runTest {
+        val progress = FakeProgress(3)
         val matches = (13..15).associate { "1-$it" to match(anidbId = 222, serverEpisode = it, animeEpisode = it - 12) }
-        val r = resolver(listOf(FribbRow(type = "TV", anidb = 222, tvdb = 81797, mal = 102)), FakeProgress(null), lists = FakeLists(matches))
+        val r = resolver(listOf(FribbRow(type = "TV", anidb = 222, tvdb = 81797, mal = 102)), progress, lists = FakeLists(matches))
         assertEquals(3, r.animeProgress((13..15).map { episode(season = 1, number = it) }, watched = true))
+        assertEquals(3, progress.lastMatch?.anidbEpisode)
     }
 
     @Test

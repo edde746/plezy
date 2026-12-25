@@ -68,10 +68,9 @@ internal class MediaTrackerIdResolver(
                 ?.let { (episode, r) -> animeProgress.position(episode, r.scope!!, r.match) }
         }
         // The mapped and show scopes read the whole show, whichever episode asks; the season scope one season.
-        return scoped.distinctBy { (episode, r) -> r.scope to episode.parentIndex.takeIf { r.scope == AnimeProgressScope.SEASON } }
+        return scoped.sortedByDescending { (_, r) -> r.match?.anidbEpisode ?: 0 }.distinctBy { (episode, r) -> r.scope to episode.parentIndex.takeIf { r.scope == AnimeProgressScope.SEASON } }
             .mapNotNull { (episode, r) -> progress(episode, r, includeCurrentEpisode = false) }
             .maxOrNull()
-            ?: scoped.mapNotNull { (_, r) -> r.match?.anidbEpisode }.maxOrNull()
     }
 
     override suspend fun resolveForRating(item: MediaItem): RatingTarget? = when (item.kind) {

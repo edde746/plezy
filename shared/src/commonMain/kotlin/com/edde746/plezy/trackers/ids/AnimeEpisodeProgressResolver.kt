@@ -63,7 +63,8 @@ internal class AnimeEpisodeProgressResolver(private val backend: MediaBackend) :
 
         if (scope == AnimeProgressScope.MAPPED && animeMatch != null) {
             val mapped = episodeMatcher?.let { mappedProgress(showId, episode, animeMatch, it, includeCurrentEpisode) }
-            return mapped ?: animeMatch.anidbEpisode.takeIf { includeCurrentEpisode }
+            // At least this far: its own number would be a place on another entry of a split season.
+            return mapped ?: animeMatch.anidbEpisode
         }
 
         val seasons = seasonLoads.run(showId) { loadSeasons(showId) } ?: return null

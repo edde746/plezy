@@ -199,6 +199,7 @@ class AnimeEpisodeProgressResolverTest {
         server.playableDescendants = { throw IllegalStateException("offline") }
         val target = match(anidbId = 2, serverEpisode = 14, animeEpisode = 2)
         assertEquals(2, resolver.resolve(episode(season = 1, number = 14), AnimeProgressScope.MAPPED, target, { target }))
-        assertNull(resolver.resolve(episode(season = 1, number = 14), AnimeProgressScope.MAPPED, target, { target }, includeCurrentEpisode = false))
+        // Marked by hand: the tracker would else take the 14 of its own season.
+        assertEquals(2, resolver.resolve(episode(season = 1, number = 14), AnimeProgressScope.MAPPED, target, { target }, includeCurrentEpisode = false))
     }
 }
