@@ -24,40 +24,43 @@ internal class CastMarks(
     private val profileMarks: () -> TrackerWatchMarks?,
 ) {
     /** The video playing on the receiver, by server and item, as last told; null once it is over. */
-    private class Watch(val backend: MediaBackend, val itemId: String, val marks: TrackerWatchMarks, first: CastState) {
+    private class Watch(val cast: Cast, val itemId: String, first: CastState) {
         val state = MutableStateFlow<CastState?>(first)
     }
 
-    /** The cast server's client and the trackers of the profile that cast. */
-    private var backend: MediaBackend? = null
-    private var marks: TrackerWatchMarks? = null
-    private var watch: Watch? = null
-
-    /** A cast of [serverId] begins, by the profile active now. */
-    fun castBegins(serverId: ServerId) {
-        onCast(null)
-        backend = client(serverId)
-        marks = profileMarks()
+    /** A cast of this device: its server's client, the trackers of the profile that cast it and the videos marked. */
+    private class Cast(val backend: MediaBackend, val marks: TrackerWatchMarks) {
+        val marked = HashSet<String>()
     }
 
-    /** What this device's cast plays on the receiver now; null when that isn't known any more. */
+    /** This device's casts by their load: the one playing and any after it, which may never play. */
+    private val casts = LinkedHashMap<String, Cast>()
+    private var watch: Watch? = null
+
+    /** A cast of [serverId] is on its way as [load], by the profile active now. */
+    fun castBegins(serverId: ServerId, load: String) {
+        casts[load] = Cast(client(serverId) ?: return, profileMarks() ?: return)
+    }
+
+    /** What the receiver plays now, this device's cast or another's; null when that isn't known any more. */
     fun onCast(state: CastState?) {
-        val video = state?.takeIf { it.kind == CastMediaKind.VIDEO }
+        val cast = state?.load?.let(casts::get)
+        // A cast before this one plays no more.
+        if (cast != null) while (casts.values.first() !== cast) casts.remove(casts.keys.first())
+        val video = state?.takeIf { it.kind == CastMediaKind.VIDEO && it.serverId == cast?.backend?.serverId?.value }
         val itemId = video?.itemId
         val current = watch
-        if (current != null && current.itemId == itemId) {
+        if (current != null && current.cast === cast && current.itemId == itemId) {
             current.state.value = video
             return
         }
         current?.state?.value = null
-        val backend = backend?.takeIf { it.serverId.value == video?.serverId }
-        val marks = marks
-        watch = if (backend == null || marks == null || itemId == null) null else Watch(backend, itemId, marks, video).also { scope.launch { follow(it) } }
+        watch = if (cast == null || video == null || itemId == null) null else Watch(cast, itemId, video).also { scope.launch { follow(it) } }
     }
 
     private suspend fun follow(watch: Watch) {
         try {
-            val backend = watch.backend
+            val backend = watch.cast.backend
             val before = backend.fetchItem(watch.itemId) ?: return
             val rule = backend.watchedRule(watch.itemId)
             val watched = watch.state.first { it == null || rule.isWatched(it.positionMs, it.durationMs) }
@@ -65,7 +68,7 @@ internal class CastMarks(
                 val after = backend.fetchItem(watch.itemId) ?: return
                 if (!after.isWatched || before.isWatched && after.viewCount == before.viewCount) return
             }
-            watch.marks.mark(before, backend, true)
+            if (watch.cast.marked.add(watch.itemId)) watch.cast.marks.mark(before, backend, true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

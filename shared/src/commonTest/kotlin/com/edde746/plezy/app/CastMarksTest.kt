@@ -32,12 +32,12 @@ class CastMarksTest {
             val by = profile
             TrackerWatchMarks { item, _, watched -> marked += listOfNotNull(by, item.id, watched).joinToString(" ") }
         }
-        marks.castBegins(ServerId("srv"))
+        marks.castBegins(ServerId("srv"), "load-1")
         return marks
     }
 
-    private fun state(id: String, minutes: Int, kind: CastMediaKind = CastMediaKind.VIDEO) = CastState(
-        kind, id, serverId = "srv", itemId = id, paused = false, positionMs = minutes * 60_000L, durationMs = 6_000_000, canSeek = true, from = "Phone",
+    private fun state(id: String, minutes: Int, kind: CastMediaKind = CastMediaKind.VIDEO, load: String = "load-1") = CastState(
+        kind, id, serverId = "srv", itemId = id, paused = false, positionMs = minutes * 60_000L, durationMs = 6_000_000, canSeek = true, from = "Phone", load = load,
     )
 
     @Test
@@ -81,6 +81,35 @@ class CastMarksTest {
         marks.onCast(state("e2", 95))
         runCurrent()
         assertEquals(listOf("ada e1 true", "ada e2 true"), marked)
+    }
+
+    @Test
+    fun `a next cast that never plays leaves the one playing its mark`() = runTest {
+        profile = "ada"
+        val marks = marks()
+        marks.onCast(state("e1", 10))
+        runCurrent()
+        profile = "bob"
+        marks.castBegins(ServerId("srv"), "load-2")
+        marks.onCast(state("e1", 95))
+        runCurrent()
+        assertEquals(listOf("ada e1 true"), marked)
+        marks.onCast(state("e2", 95, load = "load-2"))
+        runCurrent()
+        assertEquals(listOf("ada e1 true", "bob e2 true"), marked)
+        marks.onCast(state("e1", 95))
+        runCurrent()
+        assertEquals(2, marked.size, "the cast it took the place of is over")
+    }
+
+    @Test
+    fun `what another device casts counts for nothing and a link lost past the mark is not counted twice`() = runTest {
+        val marks = marks()
+        for (told in listOf(state("e2", 95, load = "other"), state("e1", 95), null, state("e1", 96))) {
+            marks.onCast(told)
+            runCurrent()
+        }
+        assertEquals(listOf("e1 true"), marked)
     }
 
     @Test

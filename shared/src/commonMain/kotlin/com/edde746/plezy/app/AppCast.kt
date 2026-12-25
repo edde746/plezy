@@ -585,7 +585,7 @@ internal class AppCast(
             }
         }
 
-        override fun castBegins(serverId: String) = marks.castBegins(ServerId(serverId))
+        override fun castBegins(serverId: String, load: String) = marks.castBegins(ServerId(serverId), load)
 
         override fun onCast(state: CastState?) = marks.onCast(state)
 

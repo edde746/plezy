@@ -101,7 +101,7 @@ class CastLoopbackTest {
 
                     override fun stopLocal() = Unit
 
-                    override fun castBegins(serverId: String) = Unit
+                    override fun castBegins(serverId: String, load: String) = Unit
 
                     override fun onCast(state: CastState?) = Unit
 

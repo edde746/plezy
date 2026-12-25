@@ -583,6 +583,7 @@ class CastTest {
 
         /** What the sender told of its own cast, its position left out. */
         val cast = mutableListOf<String?>()
+        private val loads = mutableSetOf<String>()
         val sender = CastSender(
             parentScope = net.test.backgroundScope,
             me = {
@@ -599,10 +600,13 @@ class CastTest {
 
                 override fun stopLocal() = Unit
 
-                override fun castBegins(serverId: String) = Unit
+                override fun castBegins(serverId: String, load: String) {
+                    loads += load
+                }
 
                 override fun onCast(state: CastState?) {
-                    if (state?.title != cast.lastOrNull()) cast += state?.title
+                    val own = state?.title?.takeIf { state.load in loads }
+                    if (own != cast.lastOrNull()) cast += own
                 }
 
                 override fun artworkUrl(serverId: String, thumb: String): String? = null
