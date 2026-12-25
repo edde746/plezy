@@ -789,6 +789,24 @@ func (c oauthConfirmPage) post() oauthCallbackResponse {
 	return oauthCallbackResponse{status: resp.StatusCode, body: string(body)}
 }
 
+// Every pending session keeps its code until the user confirms, so what a
+// redirect can make the server keep is bounded.
+func TestOAuthCallbackKeepsNoOversizedCode(t *testing.T) {
+	h := newOAuthHarness(t)
+	_, browserState, _ := h.startSession(t, "anilist", "3.3.3.0")
+	resp := httpGet(t, fmt.Sprintf("%s/auth/anilist/callback?code=%s&state=%s",
+		h.base, strings.Repeat("c", oauthMaxCodeBytes+1), url.QueryEscape(browserState)))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("oversized code status=%d want 400", resp.StatusCode)
+	}
+
+	longest := strings.Repeat("c", oauthMaxCodeBytes)
+	if got := h.redirectBack(t, "anilist", longest, browserState).post(); got.err != nil || got.status != http.StatusOK {
+		t.Fatalf("longest code=%+v want 200", got)
+	}
+}
+
 // Whoever started a sign-in receives its tokens, and a provider that knows the
 // app redirects at once: opening a link somebody sent must not be enough.
 func TestOAuthCallbackAsksTheUserBeforeTheExchange(t *testing.T) {

@@ -33,8 +33,15 @@ class FakePlexServer(
     private val races: List<() -> Flow<RacedEndpoint>> = emptyList(),
     override val accessToken: String = "token-$id",
     override val owned: Boolean = true,
+    /** What tells it from another entry of its server; null: only itself is the same. */
+    private val listed: String? = null,
 ) : PlexServerEntry {
     override val serverId = ServerId(id)
+
+    override fun equals(other: Any?) = this === other || listed != null && other is FakePlexServer && other.serverId == serverId && other.listed == listed
+
+    override fun hashCode() = serverId.hashCode()
+
     override val name = id
     var raceCalls = 0
         private set

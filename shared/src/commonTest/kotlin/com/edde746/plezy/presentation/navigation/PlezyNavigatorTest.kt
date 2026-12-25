@@ -36,7 +36,8 @@ class PlezyNavigatorTest {
 
         navigator.back()
         assertEquals(listOf(Route.Home, Route.Player, picker), navigator.backStack.value)
-        navigator.navigate(Route.AddProfile)
+        navigator.navigateOverPicker(Route.AddProfile)
+        assertEquals(listOf(picker, Route.AddProfile), cover())
         navigator.back()
         assertEquals(listOf<Route>(picker), cover())
 
@@ -51,6 +52,34 @@ class PlezyNavigatorTest {
         navigator.pop(picker)
         assertEquals(listOf<Route>(Route.Home), navigator.backStack.value)
         assertTrue(picker in gone)
+    }
+
+    @Test
+    fun aScreenOpenedUnderThePickerAReturnAskedForWaitsForThePick() {
+        val navigator = PlezyNavigator(Route.Home)
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        navigator.navigate(picker)
+
+        navigator.navigate(Route.NowPlaying)
+        navigator.navigate(Route.WatchTogether)
+        navigator.navigate(Route.NowPlaying)
+        assertEquals(listOf<Route>(picker), navigator.layout.cover)
+
+        navigator.pop(picker)
+        assertEquals(listOf(Route.Home, Route.NowPlaying), navigator.backStack.value)
+    }
+
+    @Test
+    fun aCastsPlayerGoesOverThePickerWithAnotherPlayerUnderIt() {
+        val navigator = PlezyNavigator(Route.Home)
+        val picker = Route.ProfilePicker(required = true, covers = true)
+        navigator.navigate(Route.Player)
+        navigator.navigate(picker)
+
+        navigator.navigateOverPicker(Route.Player)
+        assertEquals(listOf(Route.Home, picker, Route.Player), navigator.backStack.value)
+        navigator.back()
+        assertEquals(listOf<Route>(picker), navigator.layout.cover)
     }
 
     @Test

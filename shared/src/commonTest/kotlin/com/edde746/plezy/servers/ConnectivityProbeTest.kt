@@ -177,12 +177,14 @@ class ConnectivityProbeTest {
     }
 
     @Test
-    fun anotherNetworkIsAChangeThoughItIsJustAsOnline() = runTest {
-        val network = MutableStateFlow(NetworkState(online = true, metered = false, network = "wifi"))
+    fun anotherNetworkIsAChangeThoughItIsJustAsOnlineAndTheFirstNameIsNone() = runTest {
+        val network = MutableStateFlow(NetworkState.ONLINE)
         val received = mutableListOf<Connectivity>()
         val probe = ConnectivityProbe(NetworkStateConnectivitySource(network))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { probe.changes.collect { received += it } }
 
+        network.value = NetworkState(online = true, metered = false, network = "wifi")
+        assertEquals(emptyList(), received)
         network.value = NetworkState(online = true, metered = false, network = "vpn")
         network.value = NetworkState(online = true, metered = false, network = "vpn")
 

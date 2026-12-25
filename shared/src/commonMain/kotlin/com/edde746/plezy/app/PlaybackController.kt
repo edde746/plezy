@@ -107,6 +107,8 @@ class ActivePlayback internal constructor(
     internal val output: PlaybackOutput?,
     internal val lifecycle: PlayerLifecycle,
     internal val scope: CoroutineScope,
+    /** A cast sender's video: no profile here plays it, so the profile picker doesn't hold it. */
+    internal val cast: Boolean,
 ) {
     val engine: PlayerEngine get() = platform.engine
 
@@ -254,8 +256,8 @@ internal class PlaybackController(
 
     /**
      * Runs [pick] (the required profile picker, shown over the player) with the video held: a video that plays pauses,
-     * and nothing starts one until [pick] returns ([playbackAllowed]); the same profile chosen, it stays paused for the
-     * viewer to resume. Whoever woke the device chooses a profile, and passes its PIN, before the last one's video
+     * and nothing starts one until [pick] returns ([playbackAllowed]): the player's commands do nothing, and a play waits
+     * ([play]). The same profile chosen, it stays paused for the viewer to resume. A cast's video plays on. Whoever woke the device chooses a profile, and passes its PIN, before the last one's video
      * plays again.
      */
     suspend fun <T> holdForProfilePick(pick: suspend () -> T): T {
@@ -283,8 +285,10 @@ internal class PlaybackController(
      */
     private fun playbackAllowed(): Boolean {
         val active = mutableActive.value
-        return vehicleAllows() && !mutableHeldForProfile.value && active?.lifecycle?.holdsPlayback != true && active?.exiting?.value != true
+        return vehicleAllows() && !profileHeld() && active?.lifecycle?.holdsPlayback != true && active?.exiting?.value != true
     }
+
+    private fun profileHeld(): Boolean = mutableHeldForProfile.value && mutableActive.value?.cast != true
 
     /** The active playback's video stays in sight as the app leaves now ([ActivePlayback.videoStaysInSight]). */
     val videoStaysInSight: Boolean get() = mutableActive.value?.videoStaysInSight == true
@@ -312,6 +316,8 @@ internal class PlaybackController(
         override val levels: DeviceLevels? get() = platform.deviceLevels
 
         override val playbackAllowed: Boolean get() = this@PlaybackController.playbackAllowed()
+
+        override val profileHeld: Boolean get() = this@PlaybackController.profileHeld()
     }
 
     /**
@@ -325,11 +331,12 @@ internal class PlaybackController(
      */
     fun play(request: PlayRequest, access: MediaBackend? = null, bySender: Boolean = false) {
         if (closed) return
+        val cast = bySender || access != null
         val playsAway = bySender && !graph.foreground.value
         val identity = playIdentity(request, access)
         if (identity == openingIdentity || access == null && identity == mutableActive.value?.let(::activeIdentity)) {
             Log.i(TAG) { "Already playing ${request.globalKey ?: "this URL"}: showing the player" }
-            if (mutableActive.value != null) navigator.navigate(Route.Player)
+            if (mutableActive.value != null) showPlayer(cast)
             return
         }
         opening?.cancel()
@@ -337,6 +344,8 @@ internal class PlaybackController(
         openingRequest = request
         opening = scope.launch {
             val settings = graph.data.deviceSettings.settings()
+            // Under the profile picker a play waits for the pick; another profile's drops it ([stop]).
+            if (!cast) mutableHeldForProfile.first { !it }
             val playbackScope = scope.childScope()
             try {
                 if (handOff(request, access)) return@launch playbackScope.cancel()
@@ -358,7 +367,7 @@ internal class PlaybackController(
                 // A stop (leaving, a profile switch) while it waited cancelled this launch: it opens nothing.
                 if (closed) return@launch playbackScope.cancel()
                 ensureActive()
-                open(request, environment, settings, playbackScope, launch, ownsFullscreen, playsAway)
+                open(request, environment, settings, playbackScope, launch, ownsFullscreen, playsAway, cast)
             } catch (e: CancellationException) {
                 playbackScope.cancel()
                 throw e
@@ -444,6 +453,7 @@ internal class PlaybackController(
         launch: PlaybackSession.Launch?,
         ownsFullscreen: Boolean,
         playsAway: Boolean,
+        cast: Boolean,
     ) {
         val playback = platform.createPlayback(settings)
         val session = session(request, environment, playback, playbackScope, ::closePlayer)
@@ -499,7 +509,7 @@ internal class PlaybackController(
             clock = graph.clock,
             startedBySender = playsAway,
         )
-        val active = ActivePlayback(request, playback, session, store, config, controls, discord, output, background, playbackScope)
+        val active = ActivePlayback(request, playback, session, store, config, controls, discord, output, background, playbackScope, cast)
         mutableActive.value = active
         car()?.takeIf { automotive }?.let { vehicle ->
             playbackScope.launch {
@@ -532,8 +542,11 @@ internal class PlaybackController(
         if (session is PlaybackSession) {
             playbackScope.launch { session.playingKey.drop(1).collect { if (mutableActive.value?.session === session) mutablePlayingKey.value = it } }
         }
-        navigator.navigate(Route.Player)
+        showPlayer(cast)
     }
+
+    /** Shows the player; a [cast]'s over the profile picker too, any other under it. */
+    private fun showPlayer(cast: Boolean) = if (cast) navigator.navigateOverPicker(Route.Player) else navigator.navigate(Route.Player)
 
     /**
      * The session of [request] over [playback]'s engine, running in [scope], a server item's in [environment]; [close]

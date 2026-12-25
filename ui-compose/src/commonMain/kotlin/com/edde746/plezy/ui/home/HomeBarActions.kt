@@ -61,6 +61,7 @@ import com.edde746.plezy.presentation.home.ServerTasksLoad
 import com.edde746.plezy.presentation.home.ServerTasksUiState
 import com.edde746.plezy.strings.T
 import com.edde746.plezy.ui.adaptive.LocalWindowLayout
+import com.edde746.plezy.ui.components.ClosesUnderPicker
 import com.edde746.plezy.ui.components.EmptyState
 import com.edde746.plezy.ui.components.ErrorState
 import com.edde746.plezy.ui.components.IconButtonStyle
@@ -108,6 +109,7 @@ internal fun ServerTasksPanel(
 ) {
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     val position = remember(gap) { BelowAtEnd(gap) }
+    ClosesUnderPicker(onClose)
     Popup(popupPositionProvider = position, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
         Surface(
             Modifier
