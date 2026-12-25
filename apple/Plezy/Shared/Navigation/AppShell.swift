@@ -153,9 +153,8 @@ struct AppShell: View {
                 if TopLevelDestination.companion.selectedIn(backStack: screens) != nil { ShellNoticeLine(app: app) }
             }
             // The remote's Play/Pause that no screen takes (the player and the guide take their own) pauses the music or
-            // plays it again, on Now Playing too; without music it does nothing. A controller's X that opens a menu is no
-            // Play/Pause.
-            .onPlayPauseCommand { if !GamepadInput.shared.xOpensMenu { AppleAppPlatform.musicNowPlaying.remotePlayPause() } }
+            // plays it again, on Now Playing too; without music it does nothing.
+            .onPlayPauseCommand { AppleAppPlatform.musicNowPlaying.remotePlayPause() }
             #endif
             .environment(\.musicChrome, music)
             #if !os(macOS)

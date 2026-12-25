@@ -8,7 +8,7 @@ import XCTest
 /// - A held Select opens the focused card's menu (the system's), which the remote's Menu closes, focus back on the card.
 /// - One press of Menu on a detail goes back once: to Home, focus on the card that opened it.
 /// - A controller's X opens the focused card's menu, on Home and in a library's grid, which the remote's Menu closes,
-///   focus back on the card.
+///   focus back on the card; the Play/Pause the system makes of that press leaves the music playing.
 /// - The shoulder buttons step through Libraries' tabs, stopping at the ends.
 final class TvInputTests: PlezyUITestCase {
 
@@ -59,6 +59,33 @@ final class TvInputTests: PlezyUITestCase {
             sleep(3)
             xOpensTheMenu(of: focusCard(), screen)
         }
+    }
+
+    /// The remote's Play/Pause stands in for the one the system makes of X.
+    func testAMenuOpenedByXLeavesTheMusicPlaying() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer, "--dev-open-music", "album=Sine Album"])
+        let track = require("music.track.1", timeout: 90, "the album's track")
+        walkFocus(to: track, "the track's row")
+        press(.select)
+        require("music.np.screen", timeout: 30, "Now Playing")
+        // A press while the screen still opens goes nowhere.
+        _ = waitUntil(10) { LibrarySteps(test: self).hasFocus(element("music.playPause")) }
+        press(.menu)
+        if !element("music.np.screen").waitForNonExistence(timeout: 10) { return fail("Menu didn't close Now Playing") }
+        let probe = require("music.nowPlaying", "the music probe")
+        func waitForMusic(_ state: String) -> Bool { waitUntil(10) { probe.label.contains("state=\(state)") } }
+        if !waitForMusic("playing") { return fail("the music doesn't play under Now Playing: \(probe.label)") }
+        walkFocus(to: track, "the track's row again")
+
+        gamepad("down=x")
+        if !menu.exists(within: 10) { return fail("X opens no menu") }
+        press(.playPause)
+        // A pause would show by then.
+        sleep(2)
+        if !probe.label.contains("state=playing") { fail("X's Play/Pause paused the music: \(probe.label)") }
+        gamepad("up=x")
+        press(.playPause)
+        if !waitForMusic("paused") { fail("Play/Pause after X no longer pauses the music: \(probe.label)") }
     }
 
     func testShoulderButtonsStepThroughLibrariesTabs() throws {
