@@ -33,6 +33,7 @@ class DeepLinksTest {
         private var pendingSwitch: CompletableDeferred<ProfileSwitchResult>? = null
         override var switchCommitted = false
         override var entered = true
+        override var picking = false
 
         /** Ends the switch in flight; on success [activeProfileId] follows. */
         fun finishSwitch(result: ProfileSwitchResult) {
@@ -129,7 +130,6 @@ class DeepLinksTest {
         links.receive("plezy://play?server=s1&id=1&profile=Kids")
         runCurrent()
         assertEquals(listOf("kids"), host.switches)
-        assertTrue(links.selectsProfile)
 
         // The switch rebuilds the profile session: the new one attaches while the switch is still settling, and must
         // wait for it.
@@ -143,7 +143,6 @@ class DeepLinksTest {
         runCurrent()
         assertTrue(parentsSession.launched.isEmpty())
         assertEquals(listOf("plezy://play?server=s1&id=1&profile=Kids"), kidsSession.launched)
-        assertFalse(links.selectsProfile)
     }
 
     @Test
@@ -201,7 +200,6 @@ class DeepLinksTest {
         links.receive("plezy://play?server=s1&id=2")
         runCurrent()
         assertEquals(listOf("plezy://play?server=s1&id=2"), session.launched)
-        assertFalse(links.selectsProfile)
     }
 
     @Test
@@ -239,7 +237,78 @@ class DeepLinksTest {
         links.attach(session.session)
         runCurrent()
         assertTrue(session.launched.isEmpty())
-        assertFalse(links.selectsProfile)
+    }
+
+    @Test
+    fun `under the picker of a return a link picks its profile even the active one`() = runTest {
+        for (result in listOf(ProfileSwitchResult.SWITCHED, ProfileSwitchResult.CANCELLED, ProfileSwitchResult.FAILED)) {
+            val links = links()
+            val host = host("parents").apply { entered = false; picking = true }
+            links.host = host
+            val session = Session("parents")
+            links.attach(session.session)
+
+            links.receive("plezy://play?server=s1&id=1&profile=parents")
+            runCurrent()
+            assertEquals(listOf("parents"), host.switches)
+
+            host.entered = result == ProfileSwitchResult.SWITCHED
+            host.picking = !host.entered
+            host.finishSwitch(result)
+            runCurrent()
+            host.entered = true
+            links.pump()
+            runCurrent()
+            assertEquals(if (result == ProfileSwitchResult.SWITCHED) 1 else 0, session.launched.size, "$result")
+        }
+    }
+
+    @Test
+    fun `a choice from before the return is made again in its picker`() = runTest {
+        val links = links()
+        val host = host("parents")
+        links.host = host
+        links.attach(Session("parents").session)
+        links.receive("plezy://play?server=s1&id=1&profile=kids")
+        runCurrent()
+        host.entered = false
+
+        // It ends while the app is still away; the picker comes up after.
+        host.finishSwitch(ProfileSwitchResult.SWITCHED)
+        val kidsSession = Session("kids")
+        links.attach(kidsSession.session)
+        runCurrent()
+        assertEquals(listOf("kids"), host.switches)
+        host.picking = true
+        links.pump()
+        runCurrent()
+        assertEquals(listOf("kids", "kids"), host.switches)
+        assertTrue(kidsSession.launched.isEmpty())
+
+        host.picking = false
+        host.entered = true
+        host.finishSwitch(ProfileSwitchResult.SWITCHED)
+        runCurrent()
+        assertEquals(1, kidsSession.launched.size)
+    }
+
+    @Test
+    fun `under the picker of a return a link without a profile there waits for the pick`() = runTest {
+        for (url in listOf("plezy://play?server=s1&id=1", "plezy://play?server=s1&id=1&profile=nobody")) {
+            val links = links()
+            val host = host("parents").apply { entered = false; picking = true }
+            links.host = host
+            val session = Session("parents")
+            links.attach(session.session)
+            links.receive(url)
+            runCurrent()
+            assertTrue(host.switches.isEmpty() && session.launched.isEmpty() && reports.isEmpty(), url)
+
+            host.entered = true
+            links.pump()
+            runCurrent()
+            assertEquals(1, session.launched.size + reports.size, url)
+        }
     }
 
     @Test
@@ -372,7 +441,6 @@ class DeepLinksTest {
         links.receive("plezy://play?server=s1&id=1&profile=kids")
 
         assertEquals(kids, links.claimStartupProfile(listOf(parents, kids)))
-        assertTrue(links.selectsProfile)
 
         links.settleStartupProfile(applied = true)
         val session = Session("kids")

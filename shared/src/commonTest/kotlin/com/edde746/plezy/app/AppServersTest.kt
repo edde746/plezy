@@ -478,6 +478,8 @@ class AppServersTest {
             beforeSwitch = {},
             screensFor = {},
             entered = { true },
+            picking = { false },
+            picked = {},
             enteredChanges = emptyFlow<Unit>(),
             launch = { link, resolver -> resolved.complete(resolver.resolve(link as DeepLink.Play)) },
             externalPlayerReturn = {},
