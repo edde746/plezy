@@ -81,7 +81,7 @@ class TrackerWriteQueueTest {
     }
 
     private suspend fun TrackerFixture.mark(item: MediaItem, watched: Boolean = true) {
-        coordinator.watchMarks.mark(item, backend, watched)
+        coordinator.watchMarks.prepare(item, backend, watched)()
         drain()
     }
 

@@ -8,7 +8,7 @@ import com.edde746.plezy.model.MediaItem
  * after the media server recorded it: a movie, an episode, a season or a show of [backend]'s.
  *
  * @param episodes the episodes of a season or show the mark is about, when they were read before the server recorded it:
- *   those not watched yet. `null`: all of them.
+ *   those not watched yet. `null`: not known, so a season or show marked watched leaves history services alone.
  */
 internal data class WatchedMark(val item: MediaItem, val backend: MediaBackend, val watched: Boolean, val episodes: List<MediaItem>? = null)
 

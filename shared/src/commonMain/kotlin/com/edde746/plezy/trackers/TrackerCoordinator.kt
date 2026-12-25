@@ -422,22 +422,25 @@ class TrackerCoordinator internal constructor(
 
     // Manual marks
 
-    /** The episodes of the season or show [item] not watched yet; `null` for anything else, or when no tracker or answer is there. */
+    /**
+     * The episodes of the season or show [item] not watched yet, one being watched again left out; `null` for anything
+     * else, or when no tracker or answer is there.
+     */
     private suspend fun unwatchedEpisodes(item: MediaItem, backend: MediaBackend): List<MediaItem>? {
         if (item.kind != MediaKind.SEASON && item.kind != MediaKind.SHOW) return null
         return try {
             loaded.await()
-            if (bound.none { canWrite(it, item.libraryGlobalKey) }) null else episodes(item, backend, unwatchedOnly = true)
+            if (bound.none { canWrite(it, item.libraryGlobalKey) }) null else episodes(item, backend).filterNot { it.isWatched }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, e) { "the unwatched episodes of ${item.id} didn't load, the trackers get them all" }
+            Log.w(TAG, e) { "the unwatched episodes of ${item.id} didn't load, history services get none" }
             null
         }
     }
 
-    private suspend fun episodes(item: MediaItem, backend: MediaBackend, unwatchedOnly: Boolean): List<MediaItem> =
-        collectEpisodes(backend, item.id, unwatchedOnly, SpecialsOrdering.RESPECT_SERVER, fallback = item)
+    private suspend fun episodes(item: MediaItem, backend: MediaBackend): List<MediaItem> =
+        collectEpisodes(backend, item.id, unwatchedOnly = false, SpecialsOrdering.RESPECT_SERVER, fallback = item)
 
     private suspend fun applyMark(mark: WatchedMark) {
         val item = mark.item
@@ -451,10 +454,10 @@ class TrackerCoordinator internal constructor(
         when (item.kind) {
             MediaKind.MOVIE, MediaKind.EPISODE -> single(item, resolver, kindOf(item)!!, mark.watched)
             else -> {
-                val episodes = mark.episodes ?: episodes(item, mark.backend, unwatchedOnly = false)
+                val episodes = mark.episodes ?: episodes(item, mark.backend)
                 if (generation != started) return
                 Log.d(TAG) { "manual ${item.kind.name.lowercase()} ${item.id} expanded to ${episodes.size} episodes" }
-                container(episodes, resolver, mark.watched, started)
+                container(mark, episodes, resolver, started)
             }
         }
     }
@@ -468,11 +471,13 @@ class TrackerCoordinator internal constructor(
     }
 
     /**
-     * A season's or show's [episodes]: [HISTORY_BATCH] episodes a request for history trackers, then one write per
-     * series entry for progress ones (watched: the progress the server's watched state gives the entry, else as far as
-     * these episodes go; unwatched: back to before the first of them, else to nothing).
+     * The [episodes] of [mark]'s season or show: [HISTORY_BATCH] episodes a request for history trackers, unless it isn't
+     * known which of them were watched before, then one write per series entry for progress ones (watched: the progress
+     * the server's watched state gives the entry, else as far as these episodes go; unwatched: back to before the first
+     * of them, which for a whole show is nothing; a season whose place on the entry can't be told leaves it alone).
      */
-    private suspend fun container(episodes: List<MediaItem>, resolver: TrackerIdResolver, watched: Boolean, started: Int) {
+    private suspend fun container(mark: WatchedMark, episodes: List<MediaItem>, resolver: TrackerIdResolver, started: Int) {
+        val watched = mark.watched
         val items = mutableListOf<TrackedItem>()
         val entries = LinkedHashMap<String, SeriesGroup>()
         for (episode in episodes) {
@@ -485,7 +490,7 @@ class TrackerCoordinator internal constructor(
         }
         Log.d(TAG) { "manual container resolved ${items.size}/${episodes.size} episodes, ${entries.size} series entries" }
         for (b in bound) {
-            if (b.tracker !is EpisodeHistory) continue
+            if (b.tracker !is EpisodeHistory || (watched && mark.episodes == null)) continue
             val admitted = items.filter { canWrite(b, it.libraryGlobalKey) }
             for (batch in admitted.chunked(HISTORY_BATCH)) {
                 channel(b.service).submit(null, b.tracker.writeSpacing) {
@@ -505,7 +510,8 @@ class TrackerCoordinator internal constructor(
                 null
             }
             if (generation != started) return
-            dispatch(progress, group.item(at ?: if (watched) group.end else 1, watched), watched)
+            val known = at ?: if (watched) group.end else if (mark.item.kind == MediaKind.SHOW) 1 else continue
+            dispatch(progress, group.item(known, watched), watched)
         }
     }
 
