@@ -1,8 +1,10 @@
 package com.edde746.plezy.crash
 
 import com.edde746.plezy.data.DataFault
+import com.edde746.plezy.data.isStorageFullMessage
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.Redactor
+import com.edde746.plezy.strings.T
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.buffered
@@ -76,6 +78,9 @@ data class StartupFailureRecord(
     val dataFault: DataFault? = null,
 ) {
     val phaseId: String get() = phase?.id ?: "unknown"
+
+    /** What failed as the failure screen names it: the full disk, which the user can do something about, else the error's type. */
+    val reason: String get() = if (isStorageFullMessage(message)) T.downloads.reasonDeviceStorageFull else errorType
 
     /** One line for the log and the crash report: `[phase] Type: message`. */
     val headline: String get() = "[$phaseId] $errorType: $message"

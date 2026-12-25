@@ -5,6 +5,7 @@ import com.edde746.plezy.crash.StartupMark
 import com.edde746.plezy.crash.StartupMarks
 import com.edde746.plezy.crash.StartupPhase
 import com.edde746.plezy.crash.osDescription
+import com.edde746.plezy.data.isStorageFullError
 import com.edde746.plezy.data.recovery.DatabaseRecovery
 import com.edde746.plezy.downloads.discardDownloaderTempFiles
 import com.edde746.plezy.downloads.openLocalDataWithDownloadRecovery
@@ -225,7 +226,21 @@ class RootSession(
             try {
                 // Online, plex.tv names a legacy Plex account; offline it's named at a later start online.
                 val plexUser = if (graph.network.value.online) graph.plexUserLookup(platform.device) else null
-                if (skipImport) earlierRelease.skip() else earlierRelease.run(locations, plexUser) { startup.begin(StartupStep.MIGRATION) }
+                if (skipImport) {
+                    earlierRelease.skip()
+                } else {
+                    val import = suspend { earlierRelease.run(locations, plexUser) { startup.begin(StartupStep.MIGRATION) } }
+                    try {
+                        import()
+                    } catch (e: Exception) {
+                        // It copies the database first: the downloader's partial files make room for that.
+                        val downloads = graph.downloadTempDirectory
+                        if (downloads == null || !isStorageFullError(e)) throw e
+                        Log.w(TAG, e) { "no space for the import; discarding partial downloads" }
+                        withContext(Dispatchers.IO) { discardDownloaderTempFiles(downloads) }
+                        import()
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
