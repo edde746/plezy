@@ -279,4 +279,63 @@ class JellyfinMetadataEditAdapterTest {
         val download = server.single("/Items/item-1/RemoteImages/Download")
         assertEquals(mapOf("type" to "Primary", "imageUrl" to "https://img/a.jpg"), download.query)
     }
+
+    /**
+     * [mbServer] with the item's [backdrops], first first: a new one goes to the end, and the reorder route swaps two,
+     * unless the first is [fixed] (kept as a web address), which it leaves in place without saying so.
+     */
+    private fun backdropServer(backdrops: MutableList<String>, fixed: Boolean = false): JellyfinTestServer {
+        val base = mbServer()
+        return JellyfinTestServer { req ->
+            val swap = Regex("/Items/item-1/Images/Backdrop/(\\d+)/Index").matchEntire(req.path)
+            when {
+                req.method == "GET" && req.path.matches(Regex("(/Users/user-1)?/Items/item-1")) ->
+                    FakeResponse(body = """{"Id":"item-1","Name":"Row","Type":"Movie","BackdropImageTags":[${backdrops.joinToString { "\"$it\"" }}]}""")
+                swap != null -> {
+                    val from = swap.groupValues[1].toInt()
+                    val to = req.query.getValue("newIndex").toInt()
+                    if (!fixed) backdrops[from] = backdrops.set(to, backdrops[from])
+                    FakeResponse(204, "")
+                }
+                req.path == "/Items/item-1/RemoteImages/Download" || req.path == "/Items/item-1/Images/Backdrop" -> {
+                    backdrops += "new"
+                    FakeResponse(204, "")
+                }
+                else -> base.handler(req)
+            }
+        }
+    }
+
+    @Test
+    fun `a new backdrop becomes the first one`() = runTest {
+        for (upload in listOf(false, true)) {
+            val backdrops = mutableListOf("one", "two")
+            val adapter = JellyfinMetadataEditAdapter(mbClient(backdropServer(backdrops), data))
+            val draft = adapter.load(mbItem())
+            val field = adapter.schema(draft).last().fields.first { it.id == "artwork:Backdrop" }
+            assertTrue(if (upload) adapter.uploadArtwork(draft, field, byteArrayOf(1), "a.jpg") else adapter.applyArtworkFromUrl(draft, field, "https://img/a.jpg"))
+            assertEquals("new", backdrops.first(), "upload: $upload")
+            assertEquals(setOf("new", "one", "two"), backdrops.toSet())
+        }
+    }
+
+    @Test
+    fun `an items first backdrop asks for no reorder`() = runTest {
+        val backdrops = mutableListOf<String>()
+        val server = backdropServer(backdrops)
+        val adapter = JellyfinMetadataEditAdapter(mbClient(server, data))
+        val draft = adapter.load(mbItem())
+        val field = adapter.schema(draft).last().fields.first { it.id == "artwork:Backdrop" }
+        assertTrue(adapter.applyArtworkFromUrl(draft, field, "https://img/a.jpg"))
+        assertEquals(listOf("new"), backdrops)
+        assertTrue(server.requests.none { it.path.endsWith("/Index") })
+    }
+
+    @Test
+    fun `a backdrop the server leaves behind the first is reported as failed`() = runTest {
+        val adapter = JellyfinMetadataEditAdapter(mbClient(backdropServer(mutableListOf("one"), fixed = true), data))
+        val draft = adapter.load(mbItem())
+        val field = adapter.schema(draft).last().fields.first { it.id == "artwork:Backdrop" }
+        assertFalse(adapter.applyArtworkFromUrl(draft, field, "https://img/a.jpg"))
+    }
 }

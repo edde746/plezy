@@ -75,13 +75,11 @@ internal class JellyfinMetadataEdit(
         return response.obj ?: JsonObject(emptyMap())
     }
 
-    suspend fun downloadRemoteImage(itemId: String, imageType: String, imageUrl: String): Boolean {
+    suspend fun downloadRemoteImage(itemId: String, imageType: String, imageUrl: String): Boolean = addImage(itemId, imageType) {
         core.post(
             "/Items/${JellyfinCore.segment(itemId)}/RemoteImages/Download",
             listOf("type" to imageType, "imageUrl" to imageUrl),
         ).throwIfError()
-        invalidate(itemId)
-        return true
     }
 
     /**
@@ -89,15 +87,33 @@ internal class JellyfinMetadataEdit(
      * picks the file extension on the server.
      */
     @OptIn(ExperimentalEncodingApi::class)
-    suspend fun uploadItemImage(itemId: String, imageType: String, bytes: ByteArray, contentType: String): Boolean {
+    suspend fun uploadItemImage(itemId: String, imageType: String, bytes: ByteArray, contentType: String): Boolean = addImage(itemId, imageType) {
         core.postText(
             "/Items/${JellyfinCore.segment(itemId)}/Images/${JellyfinCore.segment(imageType)}",
             Base64.encode(bytes),
             contentType,
         ).throwIfError()
-        invalidate(itemId)
-        return true
     }
+
+    /**
+     * [add] gives the item another image. A new backdrop goes behind the ones the item has, and the first is the one
+     * shown: it is moved there. False when it didn't get there: the servers leave an image kept as a web address in its
+     * place without an error.
+     */
+    private suspend fun addImage(itemId: String, imageType: String, add: suspend () -> Unit): Boolean {
+        val before = if (imageType == BACKDROP) backdropTags(itemId) else emptyList()
+        add()
+        invalidate(itemId)
+        if (before.isEmpty()) return true
+        core.post(
+            "/Items/${JellyfinCore.segment(itemId)}/Images/$BACKDROP/${before.size}/Index",
+            listOf("newIndex" to "0"),
+        ).throwIfError()
+        invalidate(itemId)
+        return backdropTags(itemId).firstOrNull() != before.first()
+    }
+
+    private suspend fun backdropTags(itemId: String): List<String> = fetchEditableMetadataItem(itemId)?.strings("BackdropImageTags").orEmpty()
 
     /** A stale cache row only costs a refetch, so a failed invalidation never fails the accepted write. */
     private suspend fun invalidate(itemId: String) {
@@ -112,6 +128,7 @@ internal class JellyfinMetadataEdit(
 
     private companion object {
         const val TAG = "JellyfinMetadataEdit"
+        const val BACKDROP = "Backdrop"
         const val FILTERS_TIMEOUT_MS = 8_000L
     }
 }
