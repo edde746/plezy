@@ -708,8 +708,8 @@ class AppServersTest {
         server.handler = { request ->
             when {
                 request.url.host == "api.trakt.tv" -> FakeResponse(201, "{}")
-                request.path == "/Items/movie-1" ->
-                    FakeResponse(200, """{"Id":"movie-1","Type":"Movie","Name":"Heat","ProductionYear":1995,"ProviderIds":{"Imdb":"tt0113277","Tmdb":"949"}}""")
+                request.path == "/Items" && request.url.parameters["Ids"] == "movie-1" ->
+                    FakeResponse(200, """{"Items":[{"Id":"movie-1","Type":"Movie","ProviderIds":{"Imdb":"tt0113277","Tmdb":"949"}}]}""")
                 request.path == "/Sessions/Playing" -> FakeResponse(204, "")
                 request.path == "/Sessions/Playing/Stopped" -> {
                     stopping.complete(Unit)
@@ -730,7 +730,12 @@ class AppServersTest {
             }
         }
         val app = appWithJellyfin(platform = FakeAppPlatform(externalPlayers = launcher))
+        // The other profile signs into the same server.
         app.graph.data.profiles.upsert(LocalProfile(id = "profile-2", displayName = "Other", createdAt = 0))
+        ProfileConnectionRegistry(app.graph.data, app.graph.secrets).upsert(
+            ProfileConnection(profileId = "profile-2", connectionId = server.connection().id, userIdentifier = "user-1"),
+            makeDefault = true,
+        )
         val other = app.profiles.profiles.first { all -> all.any { it.id == "profile-2" } }.single { it.id == "profile-2" }
         for (profileId in listOf("profile-1", "profile-2")) {
             app.graph.trackers.accounts.connect(
@@ -754,9 +759,9 @@ class AppServersTest {
         switch.await()
         advanceTimeBy(1.minutes)
 
-        val tokens = server.requests.filter { it.url.host == "api.trakt.tv" }.map { it.headers["Authorization"].orEmpty() }
-        assertTrue(tokens.isNotEmpty(), "${server.requests.map { "${it.url.host}${it.path}" }}")
-        assertTrue(tokens.all { "trakt-profile-1" in it }, "$tokens")
+        val trakt = server.requests.filter { it.url.host == "api.trakt.tv" }
+        val history = trakt.filter { it.path == "/sync/history" }.map { it.headers["Authorization"] }
+        assertEquals(listOf("Bearer trakt-profile-1"), history, "${trakt.map { "${it.method} ${it.path} ${it.headers["Authorization"]}" }}")
         app.close()
     }
 
