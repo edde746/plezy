@@ -10,8 +10,6 @@ import com.edde746.plezy.importer.EarlierReleaseImport
 import com.edde746.plezy.importer.EarlierReleaseImportMarker
 import com.edde746.plezy.importer.EarlierReleaseOutcome
 import com.edde746.plezy.importer.EarlierReleasePrefs
-import com.edde746.plezy.importer.TVOS_RECOVERY_MANIFEST_KEY
-import com.edde746.plezy.importer.TVOS_RECOVERY_REQUIRED_KEY
 import com.edde746.plezy.log.Log
 import dev.whyoleg.cryptography.algorithms.SHA256
 import kotlinx.serialization.Serializable
@@ -276,7 +274,7 @@ internal class RecoveryImage(
      * Whether the earlier releases left data the import may still bring over: secrets a deleted install of this app left
      * behind then say nothing about it. An install of this app that had imported it has [RecoveryKeys.INSTALL].
      */
-    private fun holdsEarlierRelease() = EARLIER_RELEASE_KEYS.any(store::contains)
+    private fun holdsEarlierRelease() = store.keys().any(EarlierReleasePrefs::isStoreKey)
 
     private fun restore(snapshot: Snapshot): DatabaseRecovery {
         database.transaction { database.replaceCriticalRows(snapshot.identity, snapshot.settings, snapshot.pending) }
@@ -539,7 +537,3 @@ internal fun decodeManifest(raw: String): Manifest {
 
 /** Lowercase hex SHA-256 of [value]'s UTF-8 bytes. */
 internal fun digest(value: String): String = cryptoProvider.get(SHA256).hasher().hashBlocking(value.encodeToByteArray()).toHexString()
-
-/** What the earlier releases left in the user defaults once they were used on this install. */
-private val EARLIER_RELEASE_KEYS =
-    listOf(TVOS_RECOVERY_MANIFEST_KEY, TVOS_RECOVERY_REQUIRED_KEY, EarlierReleasePrefs.VAULT_KEY, "profile_migration_v1_done")

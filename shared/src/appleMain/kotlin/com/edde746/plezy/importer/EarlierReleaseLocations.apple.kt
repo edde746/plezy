@@ -78,7 +78,7 @@ internal fun forgetUserDefaultsCredentials(defaults: NSUserDefaults, domain: Str
  */
 fun readUserDefaultsEarlierReleasePrefs(defaults: NSUserDefaults, domain: String): EarlierReleasePrefs? {
     val stored = defaults.persistentDomainForName(domain) ?: return null
-    val written = stored.keys.any { it == EarlierReleasePrefs.MIGRATION_SENTINEL || (it is String && it.startsWith(EarlierReleasePrefs.LEGACY_PREFIX)) }
+    val written = stored.keys.any { it is String && EarlierReleasePrefs.isStoreKey(it) }
     if (!written) return null
     val values = LinkedHashMap<String, EarlierReleasePrefValue>()
     for ((key, value) in stored) {

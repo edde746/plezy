@@ -234,7 +234,8 @@ class DatabaseRecoveryTest {
     @Test
     fun secretsLeftInTheKeychainDoNotKeepAnEarlierReleasesDataFromBeingImported() = runTest {
         device.priorInstall = true
-        for (left in listOf("profile_migration_v1_done" to true, "tvos_db_recovery_manifest_v1" to "{}")) {
+        // Settings alone, without a vault key or a profile; and a store from before the bare keys.
+        for (left in listOf("plezy_legacy_prefs_migrated_v1" to true, "flutter.view_mode" to "grid")) {
             store.values.clear()
             store.values += left
 

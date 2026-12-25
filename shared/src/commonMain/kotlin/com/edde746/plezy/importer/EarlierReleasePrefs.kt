@@ -60,6 +60,12 @@ class EarlierReleasePrefs(
         const val VAULT_KEY = "credential_vault_key_v1"
 
         /**
+         * Whether [key] tells that the earlier releases wrote the user defaults it is in, which are this app's and the
+         * system's too: their store set the sentinel as it first opened, and before that prefixed every key.
+         */
+        fun isStoreKey(key: String): Boolean = key == MIGRATION_SENTINEL || key.startsWith(LEGACY_PREFIX)
+
+        /**
          * The keys as the app read them from a store's raw entries ([stored], keys as on disk, prefixed and bare
          * together): bare keys, plus the prefixed keys without their prefix when the store has no
          * [MIGRATION_SENTINEL], a bare key winning over its prefixed copy.
