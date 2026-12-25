@@ -17,6 +17,7 @@ import com.edde746.plezy.downloads.testMediaItem
 import com.edde746.plezy.format.formatByteSize
 import com.edde746.plezy.model.BackendKind
 import com.edde746.plezy.model.CollectionMembership
+import com.edde746.plezy.model.LibraryPage
 import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.MediaKind
 import com.edde746.plezy.model.MediaPart
@@ -98,6 +99,34 @@ class DownloadActionsTest {
         val result = listDownload(actions, T.downloads.allEpisodes, T.downloads.downloadOnce)
         assertEquals(false, result?.syncRuleCreated)
         assertNull(harness!!.controller.getSyncRule(harness!!.controller.syncRuleKeyFor(srv, "c1")))
+    }
+
+    @Test
+    fun aConfirmedRuleRemovalFinishesWhenItsPageIsLeft() = runTest {
+        val actions = actions()
+        val h = harness!!
+        val gate = CompletableDeferred<Unit>()
+        val asked = CompletableDeferred<Unit>()
+        h.servers.register(object : FakeMediaBackend("srv") {
+            override suspend fun fetchCollectionPage(collectionId: String, start: Int?, size: Int?, libraryId: String?, libraryTitle: String?): LibraryPage<MediaItem> {
+                asked.complete(Unit)
+                gate.await()
+                return LibraryPage(emptyList(), 0, start ?: 0)
+            }
+        })
+        val rule = h.controller.createSyncRule(srv, "c1", SyncRuleTarget.COLLECTION, 0).globalKey
+        val page = launch { actions.confirmAndRemoveSyncRule(rule, "Favourites") }
+        dialogs.dialog.first { it != null }
+        dialogs.setToggle(true)
+        dialogs.confirm()
+        asked.await()
+
+        page.cancel()
+        gate.complete(Unit)
+        page.join()
+
+        assertNull(h.controller.getSyncRule(rule))
+        assertNull(h.dms.data.syncRules.rule(rule))
     }
 
     @Test
