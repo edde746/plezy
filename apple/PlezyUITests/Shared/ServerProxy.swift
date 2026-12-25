@@ -108,6 +108,11 @@ final class ServerProxy: @unchecked Sendable {
         queue.sync { rules.append(Rule(fragment: path, action: .delay(seconds), narrows: false, exact: true)) }
     }
 
+    /// Lets every request through `seconds` after it arrives, from now until `clearRules`: a slow server.
+    func delayAll(by seconds: TimeInterval) {
+        queue.sync { rules.append(Rule(fragment: "/", action: .delay(seconds), narrows: false)) }
+    }
+
     /// Answers every request (of `method` alone, where given) whose path contains `fragment` with a 404, from now until
     /// `clearRules`.
     func respondNotFound(method: String? = nil, pathContaining fragment: String) {

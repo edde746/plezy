@@ -122,9 +122,9 @@ class PersonStore(
         render()
     }
 
-    /** A skeleton at [index] shows: its page loads, unless the last one failed (Retry asks again). */
+    /** A skeleton at [index] shows: the pages up to it load, unless the last one failed (Retry asks again). */
     fun ensureLoaded(index: Int) {
-        if (index >= pages.items.size && pages.moreError == null) scope.launch { pages.loadMore() }
+        scope.launch { pages.loadTo(index) }
     }
 
     /** The grid's Retry: the failed page again, and the person's details where they are missing. */
@@ -322,9 +322,9 @@ class CollectionStore(
         render()
     }
 
-    /** A skeleton at [index] shows: its page loads, unless the last one failed (Retry asks again). */
+    /** A skeleton at [index] shows: the pages up to it load, unless the last one failed (Retry asks again). */
     fun ensureLoaded(index: Int) {
-        if (index >= pages.items.size && pages.moreError == null) scope.launch { pages.loadMore() }
+        scope.launch { pages.loadTo(index) }
     }
 
     /** The grid's Retry: the failed page again, and the collection itself where it is missing. */

@@ -230,6 +230,9 @@ final class AppLaunch {
         #if DEBUG
         if let dev = options.dev, dev.dev { return await startDev(dev) }
         #endif
+        #if os(tvOS)
+        Task.detached(priority: .utility) { TopShelfPublisher.removeLegacyCredentials() }
+        #endif
         let version = ApplePlatform.appVersion
         let buildLabel = ApplePlatform.buildLabel
         // The product's start begins before the core, so the splash can name its steps.

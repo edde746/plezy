@@ -6,8 +6,8 @@ import XCTest
 /// Items' menus and a playlist's screen against the server `PLEZY_DEV_SERVER` names (`--dev-server`'s
 /// `<kind>=<user>:<password>@<url>`, the default seeded Jellyfin or Emby). A Home card of the alphabet catalog (a movie no
 /// other seed touches) opens its menu (a long press, Select held on Apple TV, a right click on the Mac); Mark as Watched
-/// and Mark as Unwatched each go round, the menu reopened after each offering the other, so the server ends as it
-/// started. On iPhone and iPad a Browse card's menu keeps its entries' identifiers across its groups. The playlist Binge
+/// and Mark as Unwatched each go round, the menu reopened after each offering the other, as an account of the test's
+/// own. On iPhone and iPad a Browse card's menu keeps its entries' identifiers across its groups. The playlist Binge
 /// opens (`--dev-playlist`) with its rows, and a row's menu opens. On Apple TV the closed menu gives focus back to the
 /// playlist's row that opened it.
 final class MediaMenuTests: PlezyUITestCase {
@@ -17,7 +17,7 @@ final class MediaMenuTests: PlezyUITestCase {
     private static let catalog = NSPredicate(format: "identifier BEGINSWITH 'card.' AND label MATCHES %@", titles)
 
     func testMarksAHomeCardWatchedAndBack() throws {
-        launchDev(arguments: ["--dev-server", Self.testServer])
+        try launchAsNewAccount([])
         require("home.screen", timeout: 60, "after the launch")
         let card = try catalogCard()
         let title = card.label
@@ -304,13 +304,14 @@ final class MediaMenuTests: PlezyUITestCase {
         let path = require("menu.fileInfo.path.0.0", timeout: 20, "the file's path")
         shot("file info", settled: true)
         #if os(tvOS)
-        XCTAssertTrue(path.exists)
+        let top = path.frame.minY
         for index in 0..<8 {
             XCUIRemote.shared.press(.down)
             // Paces the presses: the focus engine drops presses that come too close together.
             usleep(500_000)
             if index % 3 == 2 { shot("file info down \(index)") }
         }
+        XCTAssertTrue(!path.exists || path.frame.minY < top, "Down scrolls the file info: its path is still at \(path.frame.minY)")
         #else
         #if os(macOS)
         let pathText = [path.label, path.value as? String ?? ""].joined()
@@ -351,6 +352,34 @@ final class MediaMenuTests: PlezyUITestCase {
         require("metadata.field.title", timeout: 30, "the editor that Edit... opens")
         shot("editor from the menu")
     }
+
+    #if os(tvOS)
+    /// The editor's release date, typed on Apple TV, saves only a day the calendar has: 28 February takes Save, 30
+    /// February dims it.
+    func testAReleaseDateTheCalendarLacksCantBeSaved() throws {
+        launchDev(arguments: ["--dev-server", Self.testServer])
+        require("home.screen", timeout: 60, "after the launch")
+        let card = try catalogCard()
+        openMenu(on: card, showing: ["menu.edit_metadata"], timeout: 10, "Edit... in the menu of \(card.label)")
+        activate(element("menu.edit_metadata"))
+        require("metadata.field.title", timeout: 30, "the editor that Edit... opens")
+        XCTAssertTrue(focus("metadata.field.originallyAvailableAt"), "the release date's row focused")
+        XCUIRemote.shared.press(.select)
+        let field = require("metadata.date.field", timeout: 10, "the release date's sheet")
+        let save = require("metadata.date.save", "the sheet's Save")
+        for (day, saves) in [("2001-02-28", true), ("2001-02-30", false)] {
+            XCTAssertTrue(focus("metadata.date.field"), "the date's field focused")
+            XCUIRemote.shared.press(.select)
+            if !app.keyboards.firstMatch.exists(within: 5) { return fail("Select on the date's field opens no keyboard") }
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 12) + day)
+            XCUIRemote.shared.press(.menu)
+            _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
+            XCTAssertTrue(waitUntil(5) { field.value as? String == day }, "the field holds \(field.value ?? "nothing"), not \(day)")
+            shot("release date \(day)", settled: true)
+            XCTAssertEqual(save.isEnabled, saves, "Save with \(day)")
+        }
+    }
+    #endif
 
     /// Quick Tag... opens the tag sheet with its Add tag field focused (the keyboard up on iPhone and iPad); on Apple TV
     /// Down from the field goes to the first suggestion chip, the most recent. Cancel leaves the tags as they were.

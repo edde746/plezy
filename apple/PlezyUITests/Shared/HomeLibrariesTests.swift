@@ -1017,6 +1017,35 @@ final class HomeLibrariesTests: PlezyUITestCase {
         shot("libraries collections", settled: true)
     }
 
+    #if os(iOS)
+    /// Collections pulled down loads again.
+    func testCollectionsPulledDownLoadAgain() throws {
+        let spec = Self.testServer
+        guard let upstream = ServerProxy.upstream(of: spec), let proxy = ServerProxy(upstream: upstream) else {
+            return fail("no proxy on the loopback in front of \(spec)")
+        }
+        addTeardownBlock { proxy.stop() }
+        launchDev(arguments: ["--dev-server", proxy.server(for: spec), "--dev-open", "libraries"])
+        require("libraries.screen", timeout: 60, "Libraries")
+        steps.pickLibrary("Movies")
+        steps.showLibraryTab("collections")
+        XCTAssertTrue(anyCard.firstMatch.exists(within: 30), "the collections")
+        // Lets what the tab still loads end, so a request after the pull is the pull's.
+        sleep(5)
+        // The lists asked for, not the artwork.
+        let lists = { proxy.log.components(separatedBy: "\n").filter { $0 == "GET /Items" }.count }
+        let before = lists()
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        start.press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85)), withVelocity: .default,
+            thenHoldForDuration: 0.5
+        )
+        XCTAssertTrue(waitUntil(5) { lists() > before }, "pulled down, Collections asks the server for nothing")
+        XCTAssertTrue(anyCard.firstMatch.exists(within: 30), "the collections again")
+        shot("collections pulled down", settled: true)
+    }
+    #endif
+
     func testLibraryList() throws {
         try launch("libraries", settings: ["view_mode=list"])
         require("libraries.screen", timeout: 60, "Libraries")
@@ -1379,9 +1408,9 @@ final class HomeLibrariesTests: PlezyUITestCase {
     /// `name`, a library chip's label, is one of the server's libraries (where the server is Jellyfin, whose API lists
     /// them).
     private func requireServerLibrary(_ name: String) {
-        guard let records = try? WatchRecords(server: Self.testServer) else { return }
+        guard Self.testServer.hasPrefix("jellyfin=") else { return }
         do {
-            let names = try records.libraries()
+            let names = try WatchRecords(server: Self.testServer).libraries()
             XCTAssertTrue(names.contains(name), "the library chip's \(name) is none of the server's libraries \(names)")
         } catch {
             fail("the server's libraries: \(error)")

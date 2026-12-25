@@ -584,7 +584,16 @@ struct SettingsChoicePicker: View {
             Text(row.valueLabel).tag(Self.unchosen)
         }
         ForEach(row.options, id: \.id) { option in
-            Text(option.label).tag(option.id)
+            if let subtitle = option.subtitle {
+                // A button's second text is the menu item's subtitle, which any other view with two loses on the Mac.
+                Button {} label: {
+                    Text(option.label)
+                    Text(subtitle)
+                }
+                .tag(option.id)
+            } else {
+                Text(option.label).tag(option.id)
+            }
         }
     }
     #endif
@@ -767,7 +776,8 @@ private struct SettingChoiceList: View {
                     ForEach(row.options, id: \.id) { option in
                         Button { onPick(option.id) } label: {
                             HStack(spacing: 24) {
-                                Text(option.label).frame(maxWidth: .infinity, alignment: .leading)
+                                SettingsRowText(title: option.label, subtitle: option.subtitle)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 if option.selected { Image(systemName: "checkmark").accessibilityHidden(true) }
                             }
                         }

@@ -241,6 +241,8 @@ final class PictureInPicture: NSObject {
                 self.pendingStart = nil
                 if !self.active {
                     log.error("picture in picture: no start after \(Self.startTimeout, privacy: .public)")
+                    // Called off, so it doesn't open after its error.
+                    controller.stopPictureInPicture()
                     self.manualStart = false
                     self.starting = false
                     self.drawSubtitlesInPicture(false)
@@ -349,6 +351,8 @@ extension PictureInPicture: AVPictureInPictureControllerDelegate {
             self.restoring = false
             self.starting = false
             self.active = true
+            // Taken back by a start that timed out and came through all the same.
+            self.drawSubtitlesInPicture(true)
             self.startEnded()
             // Started from the button: the app goes to the background, leaving the window over the home screen.
             if self.manualStart {

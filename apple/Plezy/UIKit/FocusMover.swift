@@ -36,7 +36,7 @@ enum FocusMover {
     }
 
     private static var window: UIWindow? {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        PlayerOrientation.activeScene?.keyWindow
     }
 
     /// The focus items under `container` intersecting `rect` (in the window), through nested containers.

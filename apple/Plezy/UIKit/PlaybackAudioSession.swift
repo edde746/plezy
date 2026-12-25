@@ -215,7 +215,9 @@ final class PlaybackAudioSession {
 /// as the music session's `MediaCommandSystemPause` and `MediaCommandSystemResume`, which resumes only music they
 /// paused while it played:
 /// - an interruption (a call, an alarm, Siri) pauses it, and its end resumes it when the system says to;
-/// - private outputs (headphones, Bluetooth) going away pause it, and private outputs coming back resume it.
+/// - private outputs (headphones, Bluetooth) going away pause it, and private outputs coming back resume it;
+/// - the system resetting its media services pauses it, and the session goes active again as it next plays (the music's
+///   core opens its audio output again, `AppleMpvAudioCore`).
 /// Background playback is the product here, so these resume in the background too. It ends with the controls, letting
 /// other apps' audio resume.
 @MainActor
@@ -240,6 +242,14 @@ final class MusicAudioSession {
                 let reason = (info?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
                 let previous = UncheckedBox(info?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription)
                 MainActor.assumeIsolated { self?.routeChanged(reason, previous: previous.value) }
+            },
+            center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    log.notice("music: media services were reset, pausing")
+                    self.perform(MediaCommandSystemPause.shared)
+                    self.playing = false
+                }
             },
         ]
     }

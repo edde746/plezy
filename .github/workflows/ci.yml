@@ -197,9 +197,10 @@ jobs:
           set -euo pipefail
           build() {
             xcodebuild -project Plezy.xcodeproj -scheme "$1" -configuration Debug -destination "$2" \
-              -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build
+              -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO "${3:-build}"
           }
-          build Plezy-iOS "generic/platform=iOS Simulator"
+          # With its UI tests, most of which every platform shares.
+          build Plezy-iOS "generic/platform=iOS Simulator" build-for-testing
           build Plezy-tvOS "generic/platform=tvOS Simulator"
           build Plezy-macOS "platform=macOS,arch=arm64"
           sysctl vm.swapusage

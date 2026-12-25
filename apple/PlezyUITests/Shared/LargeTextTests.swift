@@ -101,11 +101,13 @@ final class LargeTextTests: PlezyUITestCase {
         let headingViewAlls = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.viewAll' AND identifier != 'hub.viewAll'"))
         _ = headingViewAlls.firstMatch.exists(within: 10)
         let window = app.windows.firstMatch.frame
+        var checked = 0
         for _ in 0..<3 {
             shot("ax3 home")
             let buttons = app.buttons.allElementsBoundByIndex.map(\.frame).filter { !$0.isEmpty && window.intersects($0) }
             let viewAlls = headingViewAlls.allElementsBoundByIndex.map(\.frame)
             for frame in viewAlls where window.intersects(frame) && frame.maxY < window.maxY - 120 {
+                checked += 1
                 XCTAssertTrue(window.contains(frame), "View all \(frame) whole in the window \(window)")
                 for other in buttons where other != frame && !other.contains(frame) && !frame.contains(other) {
                     XCTAssertFalse(other.intersects(frame.insetBy(dx: 0.5, dy: 0.5)), "View all \(frame) clear of \(other)")
@@ -115,6 +117,7 @@ final class LargeTextTests: PlezyUITestCase {
             // Lets the swipe's momentum settle before the next frames are read: nothing signals its end.
             Thread.sleep(forTimeInterval: 2)
         }
+        XCTAssertGreaterThan(checked, 0, "no heading's View all showed over three screens of Home")
     }
 
     /// The movie's Search result row's height and its detail's tracks line's, at AX3 or the default text size.

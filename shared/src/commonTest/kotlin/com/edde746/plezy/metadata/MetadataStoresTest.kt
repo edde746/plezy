@@ -40,6 +40,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 
 /**
@@ -125,6 +126,28 @@ class MetadataEditStoreTest {
         assertEquals(listOf("Failed to update metadata", "Metadata updated"), deps.notices)
         assertEquals(listOf("Failed to update metadata"), deps.errors)
         assertEquals(listOf<Route>(route), deps.closed)
+    }
+
+    @Test
+    fun `a save goes on when its editor is left and the item is refreshed once it is in`() = runTest {
+        val server = FakePlexEditServer()
+        val deps = RecordingDeps(server.client)
+        val answer = CompletableDeferred<Unit>()
+        server.putAnswer = answer
+        val store = editor(server, deps)
+        store.edit("title")
+        store.submitText("New Title")
+        store.save()
+        // Not on until idle, which would time the request out.
+        runCurrent()
+        assertEquals(1, server.puts.size)
+        store.close()
+        answer.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf("Metadata updated"), deps.notices)
+        assertEquals(2, deps.edited.size)
+        // The editor is gone: one opened for the item since stays.
+        assertTrue(deps.closed.isEmpty())
     }
 
     @Test

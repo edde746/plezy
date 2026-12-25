@@ -270,6 +270,7 @@ struct AddMediaBrowserScreen: View {
                     StoreText(value: state.username, send: { store.setUsername(text: $0) }) { text in
                         TextField(add.username, text: text, prompt: Text(add.username))
                             .labelsHidden()
+                            .textContentType(.username)
                             .autocorrectionDisabled()
                             #if !os(macOS)
                             .textInputAutocapitalization(.never)
@@ -289,6 +290,7 @@ struct AddMediaBrowserScreen: View {
                     StoreText(value: state.password, send: { store.setPassword(text: $0) }) { text in
                         SecureField(add.password, text: text, prompt: Text(add.password))
                             .labelsHidden()
+                            .textContentType(.password)
                             .submitLabel(.go)
                             .onSubmit { store.signIn() }
                             .focused($focus, equals: .password)
@@ -345,7 +347,12 @@ struct AddMediaBrowserScreen: View {
                             detail: state.addedServerIds.contains(server.id) ? add.alreadyAdded : nil,
                             enabled: !state.busy, id: "addserver.local.\(index)"
                         ) {
+                            #if os(tvOS)
+                            // The backends' marks' size: tvOS's title font drew it against the row's text.
+                            Image(systemName: "server.rack").resizable().scaledToFit().frame(width: 28, height: 28)
+                            #else
                             Image(systemName: "server.rack").font(.title3)
+                            #endif
                         } action: {
                             store.useLocalServer(server: server)
                         }

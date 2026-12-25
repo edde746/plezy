@@ -241,8 +241,8 @@ final class PlayerBrokenTests: PlezyUITestCase {
     }
 
     /// The playing picture (of `aspect`) in each orientation: a phone in either landscape (the sensor housing at either
-    /// side), an iPad in landscape, then either in portrait with the rotation lock turned off (the options menu's
-    /// Unlock Rotation). `player.surface` fills the screen in each; shots with the controls up and down, and a note of
+    /// side), an iPad in landscape, then either in portrait, a phone with the rotation lock turned off (the options
+    /// menu's Unlock Rotation; an iPad has none). `player.surface` fills the screen in each; shots with the controls up and down, and a note of
     /// the controls' frames. The iPhone Duo (two screens) only in landscape: its cover keeps the player there with the
     /// rotation lock off.
     private func checkPictureCentred(aspect: CGSize) {
@@ -253,7 +253,7 @@ final class PlayerBrokenTests: PlezyUITestCase {
             : [(.landscapeLeft, "landscape left")]
         let portrait: [(UIDeviceOrientation, String)] = XCUIScreen.screens.count > 1 ? [] : [(.portrait, "portrait")]
         for (orientation, name) in landscape + portrait {
-            if orientation == .portrait {
+            if phone, orientation == .portrait {
                 tapControl("player.more")
                 if let unlock = scrolledMenuEntry("Unlock Rotation") { unlock.tap() } else { fail("no Unlock Rotation in the options menu: \(stateReading)") }
             }
@@ -439,6 +439,11 @@ final class PlayerBrokenTests: PlezyUITestCase {
         _ = waitUntil(10) { livePosition() >= 2 }
         guard openMenu("player.more") else { return }
         guard let lock = scrolledMenuEntry("Lock Screen") else { return fail("the options menu has no Lock Screen") }
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            shotOfMenu("options menu ipad")
+            let rotation = app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ' Rotation'")).firstMatch
+            XCTAssertFalse(rotation.exists, "an iPad, whose windows turn as they like, is offered \(rotation.label)")
+        }
         lock.tap()
         let shield = element("player.lockShield")
         guard shield.exists(within: 5) else { return fail("Lock screen locks nothing: \(stateReading)") }

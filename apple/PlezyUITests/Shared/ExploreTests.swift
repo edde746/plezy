@@ -156,6 +156,32 @@ final class ExploreTests: PlezyUITestCase {
         if !waitUntil(5, { steps.hasFocus(requested) }) { fail("Requested doesn't have the focus after the request") }
         shot("focus after request")
     }
+
+    /// Apple TV: Cancel, the one button while the request sheet loads, hands the focus to Request as the form comes in.
+    func testRequestSheetFocusesRequestOnceLoaded() throws {
+        let fake = try XCTUnwrap(URLComponents(string: seerrUrl))
+        guard let proxy = ServerProxy(upstream: try XCTUnwrap(fake.url)) else { return fail("no proxy in front of the fake Seerr") }
+        addTeardownBlock { proxy.stop() }
+        // An account that may not request in 4K, so Request heads the form.
+        launchDev(arguments: ["--dev-open", "explore", "--dev-seerr", "basic@plezy.test:basic@\(proxy.url)\(fake.path)"])
+        require("explore.screen", timeout: 60, "Explore")
+        require("hub.explore:seerr:popularMovies", timeout: 30, "the Popular Movies shelf")
+        activate(card("Unrequested Utopia"))
+        require("catalogDetail.screen", "Unrequested Utopia's detail")
+        let request = require("catalogDetail.request", timeout: 15, "the Request action")
+        proxy.hold(everyPathContaining: "/api/")
+        activate(request)
+        let cancel = require("seerrRequest.cancel", timeout: 30, "the sheet's Cancel")
+        let steps = LibrarySteps(test: self)
+        if !waitUntil(10, { steps.hasFocus(cancel) }) { fail("Cancel hasn't the focus while the sheet loads: \(focusedId)") }
+        XCTAssertFalse(element("seerrRequest.submit").exists, "Request shows while the sheet loads")
+        shot("request sheet loading")
+        proxy.release()
+        let submit = require("seerrRequest.submit", timeout: 30, "the sheet's Request")
+        let moved = waitUntil(5) { steps.hasFocus(submit) }
+        shot("request sheet loaded", settled: true)
+        if !moved { fail("Request hasn't the focus once the sheet has loaded: \(focusedId)") }
+    }
     #endif
 
     /// Focus as Explore shows. iPhone, iPad and the Mac: with a search that found titles, Explore shown again
@@ -208,6 +234,10 @@ final class ExploreTests: PlezyUITestCase {
         require("hub.explore:seerr:popularMovies", timeout: 30, "Seerr's Popular Movies shelf")
         // The tab bar (or sidebar) the card's shelf scrolls beside comes into the tree a moment after the shelves.
         _ = element("nav.explore").exists(within: 5)
+        #if os(tvOS)
+        // Lets the launch's first focus settle: the tab bar has it for a moment, and a Select then goes there.
+        sleep(3)
+        #endif
         activate(card("Maestro Movie"))
         require("catalogDetail.screen", "Maestro Movie's detail")
         let facts = ["catalogDetail.meta", "catalogDetail.genres", "catalogDetail.stats"].map { element($0) }.filter { $0.exists(within: 20) }

@@ -11,7 +11,8 @@ import UIKit
 /// itself into the owner's artwork folder in the App Group's container (`TopShelfContent.artworkFolder`), then writes
 /// the shared core's JSON (`TopShelfPayload`), which names each poster's file only, and tells the system to ask the
 /// extension again (`TopShelfProvider`). A poster's source URL carries its media server's address and token: it is
-/// requested here and goes nowhere else, so the extension makes no network call and the container holds no credential.
+/// requested here and goes nowhere else, so the extension makes no network call and the App Group holds no credential
+/// (an earlier release's are deleted, `removeLegacyCredentials`).
 ///
 /// A download takes http(s) only, an ephemeral session, 2.5 s per image and 8 s for the whole shelf, at most 2 MiB per
 /// image and 8 MiB per shelf, read as it arrives and cut off at the first byte past either limit (`PosterByteCap`), and
@@ -213,6 +214,21 @@ final class TopShelfPublisher: @preconcurrency HomeScreen {
     nonisolated private static let chunkSize = 16 * 1024
 
     nonisolated private static func nowMillis() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+    /// Deletes the servers' tokens an earlier release kept in the App Group's keychain, and its shelf in the group's
+    /// defaults. At the app's start, whether or not that signs in or publishes a shelf.
+    nonisolated static func removeLegacyCredentials() {
+        let status = SecItemDelete([
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: "com.edde746.plezy.systemshelf.tokens",
+            kSecAttrAccessGroup: TopShelfContent.appGroup,
+        ] as CFDictionary)
+        if status != errSecSuccess, status != errSecItemNotFound {
+            log.error("Top Shelf: an earlier release's tokens stay in the keychain: \(status, privacy: .public)")
+        }
+        let defaults = UserDefaults(suiteName: TopShelfContent.appGroup)
+        for key in ["PlezySystemShelfCacheData", "PlezySystemShelfSources"] { defaults?.removeObject(forKey: key) }
+    }
 
     /// Deletes the posters earlier builds kept at the container's top level (`TopShelfContent.legacyArtworkRoot`).
     nonisolated private static func removeLegacyArtwork() async {

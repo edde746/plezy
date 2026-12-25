@@ -349,7 +349,8 @@ struct DetailTvPage: View {
                     }
                 }
             }
-            if let list = state.episodes {
+            // Seasons that failed to load say so above, for the episodes too.
+            if let list = state.episodes, state.seasonsLoad != .error {
                 DetailSectionLoad(list.load, error: T.shared.messages.episodesLoadFailed, empty: T.shared.messages.noEpisodesFoundGeneral, onRetry: store.retryEpisodes) {
                     ScrollViewReader { reader in
                         SideScroll {

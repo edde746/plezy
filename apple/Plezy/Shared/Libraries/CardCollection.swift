@@ -55,6 +55,9 @@ struct CardCollection: UIViewRepresentable {
     /// Each card's own menu (an Explore card's), shown by a long press on its artwork instead of the shared item menu;
     /// a controller's X still calls `onMenu`.
     var menu: ((MediaCardUi) -> [ItemMenuEntry])?
+    /// iPhone and iPad: what pulling the collection down loads again; its spinner goes at once, the page showing how the
+    /// load stands.
+    var onRefresh: (() -> Void)?
     /// Apple TV: asks for focus on an item's card: the one in the place of the item that had focus, or whose menu has it,
     /// now gone (deleted), or the grid's first, loaded late (`CardCollectionModel.backToTop`).
     var onFocus: ((String) -> Void)?
@@ -121,8 +124,10 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     private var dragging = false
     /// Holds the screen at its full refresh rate while the grid moves.
     private let fullRate = FullRateLink()
-    /// The focused card's menu for a controller's X (`GamepadInput.cellMenu`).
-    private let cellMenu = ItemMenuOpener()
+    /// The focused card's menu for a controller's X (`GamepadInput.cellMenus`, on Apple TV `GamepadInput.cellMenu`).
+    private var cellMenu: ItemMenuOpener?
+    /// The item `cellMenu` is for.
+    private var menuItem: String?
     #if os(tvOS)
     /// The item whose card has focus.
     var focused: String? { focusedCell?.item }
@@ -236,6 +241,12 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
             // The library's header row, told when the items are scrolled under it, draws the scroll edge
             // (`drawnScrollEdge`), the system's own hidden.
             view.topEdgeEffect.isHidden = props.onScrolledUnderTop != nil
+        }
+        if props.onRefresh != nil, view.refreshControl == nil {
+            view.refreshControl = UIRefreshControl(frame: .zero, primaryAction: UIAction { [weak self] action in
+                (action.sender as? UIRefreshControl)?.endRefreshing()
+                self?.props?.onRefresh?()
+            })
         }
         #else
         // A tab out of sight takes no focus.
@@ -368,7 +379,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         cell.show(card, style: style)
         cell.onOpen = { [onOpen = props.onOpen] in onOpen(card) }
         #if os(iOS)
-        cell.onFocus = { [weak self] focused in if focused { self?.focusMenu(at: index) } }
+        cell.onFocus = { [weak self] focused in if focused { self?.focusMenu(on: card.id) } }
         #endif
     }
 
@@ -478,7 +489,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     /// The grid left the screen: no full rate held for it, no menu of its cells left for a controller.
     func stop() {
         fullRate.running = false
-        if GamepadInput.shared.cellMenu === cellMenu { GamepadInput.shared.cellMenu = nil }
+        focusMenu(on: nil)
     }
 
     /// `view` is gone: lets go of what holds the grid's stores and, through its closures, this model.
@@ -834,7 +845,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         focusedCell = context.nextFocusedIndexPath.flatMap { ids.indices.contains($0.item) && ids[$0.item].item != nil ? ids[$0.item] : nil }
         let card = focusedCell.flatMap { cards[$0] }
         movedOut = card == nil && !context.focusHeading.isEmpty
-        focusMenu(at: card == nil ? nil : context.nextFocusedIndexPath?.item)
+        focusMenu(on: card == nil ? nil : focusedCell?.item)
         guard let card else { return }
         lastFocused = focusedCell
         focusTarget = nil
@@ -845,7 +856,7 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
         environment?.mediaMenu?.menu.warm(request: { props.onMenu(card) })
     }
     #else
-    /// While a grid card has focus, a controller's X opens its menu (`GamepadInput.cellMenu`): the cards publish no
+    /// While a grid card has focus, a controller's X opens its menu (`GamepadInput.cellMenus`): the cards publish no
     /// opener of their own, which made every card a focus target of SwiftUI's as the grid scrolled.
     func collectionView(
         _ collectionView: UICollectionView, didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
@@ -853,22 +864,33 @@ final class CardCollectionModel: NSObject, UICollectionViewDelegate, UICollectio
     ) {
         // A `PosterCell`'s artwork takes focus itself (no index path here): the cell tells which (`focusMenu`).
         if context.nextFocusedIndexPath == nil, let next = context.nextFocusedView, next.superview?.superview is PosterCell { return }
-        focusMenu(at: props?.list == false ? context.nextFocusedIndexPath?.item : nil)
+        // A path from before the grid shrank can lie past its end.
+        let next = props?.list == false ? context.nextFocusedIndexPath?.item : nil
+        focusMenu(on: next.flatMap { ids.indices.contains($0) ? ids[$0].item : nil })
     }
     #endif
 
-    /// The card at `index` has focus (Apple TV: its cell; else a hosted card's button, a `PosterCell`'s artwork); nil:
-    /// none has.
-    private func focusMenu(at index: Int?) {
-        if let index {
-            cellMenu.open = { [weak self] in
-                guard let props = self?.props, index < props.total, let card = props.card(index) else { return }
-                props.onMenu(card)
+    /// The card of the item `id` has focus (Apple TV: its cell; else a hosted card's button, a `PosterCell`'s artwork);
+    /// nil: none has. The menu is the item's wherever its cell has moved by the press; an item that left the grid has
+    /// none. Each item has an opener of its own, gone with its focus, so a held Select never opens the next one's
+    /// (`HeldSelect`).
+    private func focusMenu(on id: String?) {
+        guard id != menuItem else { return }
+        menuItem = id
+        cellMenu = id.map { id in
+            let opener = ItemMenuOpener()
+            opener.open = { [weak self] in
+                guard let self, let card = cards[.item(id)] else { return }
+                props?.onMenu(card)
             }
-            GamepadInput.shared.cellMenu = cellMenu
-        } else if GamepadInput.shared.cellMenu === cellMenu {
-            GamepadInput.shared.cellMenu = nil
+            return opener
         }
+        // Held weakly there: one let go of here is gone there too, and another grid's stays.
+        #if os(iOS)
+        if let cellMenu, let scene = view?.window?.windowScene { GamepadInput.shared.cellMenus.setObject(cellMenu, forKey: scene) }
+        #else
+        if let cellMenu { GamepadInput.shared.cellMenu = cellMenu }
+        #endif
     }
 }
 
