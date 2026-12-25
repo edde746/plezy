@@ -3,6 +3,7 @@ package com.edde746.plezy.jellyfin
 import com.edde746.plezy.backend.ApiCacheStore
 import com.edde746.plezy.backend.MediaServerHttpErrorType
 import com.edde746.plezy.backend.MediaServerHttpException
+import com.edde746.plezy.backend.MediaServerTimeouts
 import com.edde746.plezy.backend.net.FailoverHttpClient
 import com.edde746.plezy.log.Log
 import com.edde746.plezy.log.LogRedaction
@@ -100,7 +101,10 @@ class JellyfinCore(
         onEndpointSwitch = { url, persist -> switchEndpoint(url, persist) },
         onAllEndpointsExhausted = onAllEndpointsExhausted,
         onRequestRefused = onRequestRefused,
-        validateCandidate = { url -> JellyfinEndpointDiscovery(http, connection.dialect).probe(url).machineId == connection.serverMachineId },
+        validateCandidate = { url ->
+            JellyfinEndpointDiscovery(http, connection.dialect).probe(url, connectTimeout = MediaServerTimeouts.CONNECTION_RACE).machineId ==
+                connection.serverMachineId
+        },
     )
 
     /**
@@ -135,9 +139,12 @@ class JellyfinCore(
     /** The account's DisplayPreferences switch; only Jellyfin understands `EnableRewatching`. */
     var rewatchingInNextUp: Boolean = false
 
-    /** Reads the switch from the server; the first Next Up request runs it once and every request waits for it. */
+    /**
+     * Reads the switch from the server; whether it could. The first Next Up request runs it and every request waits for
+     * it; one that couldn't read it leaves it to the next.
+     */
     @Volatile
-    var loadRewatchingInNextUp: (suspend () -> Unit)? = null
+    var loadRewatchingInNextUp: (suspend () -> Boolean)? = null
     private val rewatchingLoad = Mutex()
 
     suspend fun sendNextUpRewatching(): Boolean {
@@ -145,8 +152,7 @@ class JellyfinCore(
         if (loadRewatchingInNextUp != null) {
             rewatchingLoad.withLock {
                 loadRewatchingInNextUp?.let { load ->
-                    load()
-                    loadRewatchingInNextUp = null
+                    if (load()) loadRewatchingInNextUp = null
                 }
             }
         }

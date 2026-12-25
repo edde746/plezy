@@ -145,15 +145,19 @@ suspend fun PlexClient.getVideoPlaybackData(
             }
         }
     }
+    var fromServer = false
     val data = fetchWithCacheFallback(
         cache = cache.store,
         cacheServerId = context.cacheServerId,
         cacheKey = endpoint,
         networkCall = { http.get(endpoint, FULL_METADATA_QUERY, context.headers) },
         parseCache = { it },
-        parseResponse = { response -> responseObject(response.data) },
+        parseResponse = { response -> responseObject(response.data).also { fromServer = true } },
     )
-    parse(validatedPlaybackMetadata(data))
+    parse(validatedPlaybackMetadata(data)).also { playback ->
+        val partId = playback.mediaInfo?.partId
+        if (fromServer && partId != null) storedSubtitlePicks -= context.cacheServerId to partId
+    }
 }
 
 private fun responseObject(data: JsonElement?): JsonObject? = when (data) {
@@ -497,11 +501,13 @@ suspend fun PlexClient.buildTranscodeStartPath(
  * Points the part's subtitle selection at [track] before a burn: the transcoder burns the part's selected stream and
  * ignores a `subtitleStreamID` beside `subtitles=burn`. A no-op unless [track] is a burnable embedded stream the server
  * doesn't select already: a stored pick, even of the stream it selects, stops the server re-picking the subtitle when
- * the audio changes. Throws when the selection can't be made, so the transcode fails over to direct play instead of
- * burning the wrong stream.
+ * the audio changes. [track] can come from a row read before another pick was stored, which then counts. Throws when
+ * the selection can't be made, so the transcode fails over to direct play instead of burning the wrong stream.
  */
 suspend fun PlexClient.selectSubtitleStreamForBurn(partId: Int?, track: MediaSubtitleTrack?): Unit = onRequests {
-    val target = burnableSubtitle(track)?.takeUnless { it.selected } ?: return@onRequests
+    val target = burnableSubtitle(track) ?: return@onRequests
+    val stored = partId?.let { storedSubtitlePicks[cacheServerId to it] }
+    if (if (stored != null) stored == target.id else target.selected) return@onRequests
     checkNotNull(partId) { "Cannot burn subtitle stream ${target.id}: no part id to select it on" }
     check(selectStreams(partId, subtitleStreamId = target.id)) {
         "Server refused to select subtitle stream ${target.id} on part $partId for burn-in"
@@ -586,9 +592,10 @@ suspend fun PlexClient.selectStreams(partId: Int, audioStreamId: Int? = null, su
         subtitleStreamId?.let { put("subtitleStreamID", it) }
         put("allParts", 1)
     }
+    val scope = cacheServerId
     val response = http.put("/library/parts/$partId", query)
     throwIfHttpError(response)
-    response.statusCode == 200
+    (response.statusCode == 200).also { stored -> if (stored && subtitleStreamId != null) storedSubtitlePicks[scope to partId] = subtitleStreamId }
 }
 
 /**

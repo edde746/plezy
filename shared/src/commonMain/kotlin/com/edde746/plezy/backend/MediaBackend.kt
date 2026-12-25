@@ -183,9 +183,9 @@ interface MediaBackend {
 
     /**
      * The item; null on an online 404 or an unparseable 200. Other statuses throw. Cached metadata only while offline or
-     * after a transient transport failure.
+     * after a transient transport failure; with [cached] false that failure throws.
      */
-    suspend fun fetchItem(id: String): MediaItem?
+    suspend fun fetchItem(id: String, cached: Boolean = true): MediaItem?
 
     /**
      * The item and its on-deck episode. [onItemReady] may paint early: called only strictly before the whole lookup

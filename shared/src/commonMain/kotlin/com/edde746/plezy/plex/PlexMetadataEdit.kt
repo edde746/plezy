@@ -8,6 +8,7 @@ import com.edde746.plezy.model.MediaItem
 import com.edde746.plezy.model.firstObject
 import com.edde746.plezy.model.flexBool
 import com.edde746.plezy.model.objectList
+import com.edde746.plezy.net.UriComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -94,9 +95,8 @@ suspend fun PlexClient.fetchEditableItem(id: String): MediaItem? = onRequests {
 
 /**
  * `PUT /library/sections/{sectionId}/all?type=&id=`: each given scalar sends `{f}.value` and `{f}.locked=1`; each tag
- * field sends every current tag as `{f}[i].tag.tag`, the removed ones as `{f}[].tag.tag-` (comma-joined) and
- * `{f}.locked=1`. Plex splits removals on commas without escape, so a field removing a tag that contains one removes
- * each tag in its own follow-up request restating the kept tags. Success invalidates the item's cache.
+ * field sends every current tag as `{f}[i].tag.tag`, the removed ones as `{f}[].tag.tag-` (each percent-encoded, then
+ * comma-joined: Plex splits at the commas, then decodes) and `{f}.locked=1`. Success invalidates the item's cache.
  */
 suspend fun PlexClient.updateMetadata(
     sectionId: Int,
@@ -112,9 +112,7 @@ suspend fun PlexClient.updateMetadata(
     summary: String? = null,
     tagChanges: Map<String, PlexTagChange>? = null,
 ): Boolean = onRequests {
-    val path = "/library/sections/$sectionId/all"
     val query = linkedMapOf<String, Any?>("type" to typeNumber, "id" to ratingKey)
-    val deferred = mutableListOf<Triple<String, List<String>, List<String>>>()
     fun field(name: String, value: String?) {
         if (value == null) return
         query["$name.value"] = value
@@ -131,28 +129,11 @@ suspend fun PlexClient.updateMetadata(
     tagChanges?.forEach { (name, change) ->
         change.current.forEachIndexed { index, tag -> query["$name[$index].tag.tag"] = tag }
         val removed = change.original.filter { it !in change.current }
-        when {
-            removed.any { ',' in it } -> deferred += Triple(name, change.current, removed)
-            removed.isNotEmpty() -> query["$name[].tag.tag-"] = removed.joinToString(",")
-        }
+        if (removed.isNotEmpty()) query["$name[].tag.tag-"] = removed.joinToString(",", transform = UriComponent::encode)
         query["$name.locked"] = "1"
     }
 
-    if (!mutationSucceeded(http.put(path, query))) return@onRequests false
-    for ((name, current, removed) in deferred) {
-        for (tag in removed) {
-            val removal = buildMap<String, Any?> {
-                put("type", typeNumber)
-                put("id", ratingKey)
-                current.forEachIndexed { index, kept -> put("$name[$index].tag.tag", kept) }
-                put("$name[].tag.tag-", tag)
-                put("$name.locked", "1")
-            }
-            if (!mutationSucceeded(http.put(path, removal))) return@onRequests false
-        }
-    }
-    invalidateEditedItem(ratingKey)
-    true
+    mutationSucceeded(http.put("/library/sections/$sectionId/all", query)).also { if (it) invalidateEditedItem(ratingKey) }
 }
 
 /** `GET /library/metadata/{id}/matches?manual=1`, sending only non-empty filters; a failed request throws. */

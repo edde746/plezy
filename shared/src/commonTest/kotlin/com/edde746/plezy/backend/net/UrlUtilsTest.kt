@@ -59,6 +59,14 @@ class UrlUtilsTest {
     }
 
     @Test
+    fun aTypedUserAndPasswordNeverGoToAPlainHttpGuess() {
+        assertEquals(
+            listOf("https://sam:secret@example.com", "http://example.com", "http://example.com:5055"),
+            expandBaseUrlCandidates("sam:secret@example.com", guesses),
+        )
+    }
+
+    @Test
     fun aSubPathStaysOnEveryCandidateWhileQueryAndFragmentDrop() {
         assertEquals(
             listOf("https://example.com/seerr", "http://example.com/seerr", "http://example.com:5055/seerr"),

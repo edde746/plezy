@@ -207,7 +207,7 @@ internal suspend fun PlexClient.fetchMetadataBodyCacheFirst(
     )
 }
 
-/** [fetchMetadataBodyCacheFirst]'s body read from the server; the cached one answers after any failure. */
+/** [fetchMetadataBodyCacheFirst]'s body read from the server; the cached one answers when the server doesn't. */
 internal suspend fun PlexClient.fetchMetadataBody(ratingKey: String, context: PlexClient.RequestContext): JsonObject? {
     val endpoint = plexMetadataPath(ratingKey)
     return fetchWithCacheFallback(
@@ -307,7 +307,7 @@ internal suspend fun PlexClient.fetchLibraryPagedContentImpl(libraryId: String, 
 /** Only a timeout or connection failure may answer from the cache: a status or a bad payload must surface. */
 private fun shouldFallbackItemLookup(error: Throwable) = error is MediaServerHttpException && error.isTransient
 
-private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean): ItemWithOnDeck {
+private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includeOnDeck: Boolean, cached: Boolean): ItemWithOnDeck {
     val endpoint = plexMetadataPath(ratingKey)
     val query = if (includeOnDeck) DETAIL_METADATA_QUERY + ("includeOnDeck" to 1) else DETAIL_METADATA_QUERY
     val context = captureRequestContext()
@@ -329,24 +329,24 @@ private suspend fun PlexClient.fetchMetadataWithImages(ratingKey: String, includ
                 onDeck?.let { mediaItemFromJson(it, item.libraryId?.toIntOrNull() ?: containerId, item.libraryTitle ?: containerTitle) },
             )
         },
-        shouldFallback = ::shouldFallbackItemLookup,
+        shouldFallback = { cached && shouldFallbackItemLookup(it) },
     ) ?: ItemWithOnDeck(null, null)
 }
 
-/** The item, with chapters, markers and streams; a 404 is no item. The cache answers after a transient failure. */
-internal suspend fun PlexClient.fetchItemImpl(id: String): MediaItem? = lookupItem(id, includeOnDeck = false).item
+/** The item, with chapters, markers and streams; a 404 is no item. With [cached] the cache answers after a transient failure. */
+internal suspend fun PlexClient.fetchItemImpl(id: String, cached: Boolean = true): MediaItem? = lookupItem(id, includeOnDeck = false, cached).item
 
 /** [fetchItemImpl] plus the show's on-deck episode, from one request; a cached answer carries no on-deck episode. */
 internal suspend fun PlexClient.fetchItemWithOnDeckImpl(id: String): ItemWithOnDeck = lookupItem(id, includeOnDeck = true)
 
-private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean): ItemWithOnDeck = try {
-    fetchMetadataWithImages(id, includeOnDeck)
+private suspend fun PlexClient.lookupItem(id: String, includeOnDeck: Boolean, cached: Boolean = true): ItemWithOnDeck = try {
+    fetchMetadataWithImages(id, includeOnDeck, cached)
 } catch (e: MediaServerHttpException) {
     if (e.statusCode != 404) throw e
     ItemWithOnDeck(null, null)
 }
 
-/** Every child (every page), cached as one row; the cache answers after any failure. */
+/** Every child (every page), cached as one row; the cache answers when the server doesn't. */
 internal suspend fun PlexClient.fetchChildrenImpl(parentId: String): List<MediaItem> {
     val endpoint = "${plexMetadataPath(parentId)}/children"
     val context = captureRequestContext()
@@ -382,7 +382,7 @@ private suspend fun PlexClient.fetchItemKind(ratingKey: String): MediaKind = try
     MediaKind.UNKNOWN
 }
 
-/** Trailers and other extras; the cache answers after any failure. */
+/** Trailers and other extras; the cache answers when the server doesn't. */
 internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
     val endpoint = "${plexMetadataPath(id)}/extras"
     val context = captureRequestContext()
@@ -397,15 +397,11 @@ internal suspend fun PlexClient.fetchExtrasImpl(id: String): List<MediaItem> {
 }
 
 /**
- * The file-info sheet's metadata: the cached row, unless it lacks the stream detail (some part without `Stream`,
- * `exists` or `accessible`), then refetched in full under the same profile (a failed refetch keeps the lean row). Any
- * failure is no info.
+ * The file-info sheet's metadata, read from the server: the cached row can be of a file replaced since. That row
+ * answers when the server doesn't, lean or not. Any other failure is no info.
  */
 internal suspend fun PlexClient.getFileInfoImpl(item: MediaItem): MediaFileInfo? = try {
-    val context = captureRequestContext()
-    var json = PlexCacheParser.extractFirstMetadata(fetchMetadataBodyCacheFirst(item.id, context))
-    if (!hasStreamDetail(json)) json = PlexCacheParser.extractFirstMetadata(fetchMetadataBody(item.id, context)) ?: json
-    parsePlexFileInfoFromJson(json)
+    parsePlexFileInfoFromJson(PlexCacheParser.extractFirstMetadata(fetchMetadataBody(item.id, captureRequestContext())))
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {

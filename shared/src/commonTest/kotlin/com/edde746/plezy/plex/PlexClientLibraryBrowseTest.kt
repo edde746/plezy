@@ -781,6 +781,7 @@ class PlexExternalIdsFetchTest {
             when (request.path) {
                 "/" -> jsonResponse("""{"MediaContainer":{"machineIdentifier":"$TEST_SERVER_ID"}}""")
                 "/media/providers" -> jsonResponse("""{"MediaContainer":{"MediaProvider":[]}}""")
+                "/:/prefs" -> jsonResponse("{}", 403)
                 else -> {
                     val token = request.headers["X-Plex-Token"]
                     val ids = request.path.removePrefix("/library/metadata/").split(",")

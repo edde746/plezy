@@ -43,16 +43,17 @@ internal class JellyfinAccountPreferences(private val core: JellyfinCore) {
         return fromConfiguration(configuration(user.data) ?: JsonObject(emptyMap()), rewatching)
     }
 
-    /** The rewatching switch alone, for Next Up before the preferences page opens; a failure leaves it off. */
-    suspend fun loadRewatchingInNextUp() {
-        try {
-            val display = core.get(displayPreferencesPath, displayPreferencesQuery).throwIfError()
-            core.rewatchingInNextUp = readRewatchingInNextUp(display.data) ?: false
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, e) { "Next Up rewatching switch unavailable" }
-        }
+    /** The rewatching switch alone, for Next Up before the preferences page opens; false when it couldn't be read. */
+    suspend fun loadRewatchingInNextUp(): Boolean = try {
+        val display = core.get(displayPreferencesPath, displayPreferencesQuery).throwIfError()
+        core.rewatchingInNextUp = readRewatchingInNextUp(display.data) ?: false
+        // Anything else is not the server's answer: a captive portal's page comes with a 200 too.
+        display.data is JsonObject
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, e) { "Next Up rewatching switch unavailable" }
+        false
     }
 
     /**

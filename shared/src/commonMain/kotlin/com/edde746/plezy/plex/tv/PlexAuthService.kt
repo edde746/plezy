@@ -138,7 +138,8 @@ class PlexAuthService(
             token = try {
                 checkPin(pinId)
             } catch (e: MediaServerHttpException) {
-                if (!e.isTransient) throw e
+                val busy = e.statusCode == 429 || e.statusCode in 500..599
+                if (!e.isTransient && !busy) throw e
                 null
             }
             if (token == null) {

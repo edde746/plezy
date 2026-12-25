@@ -621,6 +621,7 @@ class JellyfinBrowseTest {
 
         server.handler = { throw IOException("connection reset") }
         assertEquals("Cached", browse.fetchItem("item-1")?.title)
+        assertFailsWith<MediaServerHttpException> { browse.fetchItem("item-1", cached = false) }
 
         server.handler = { FakeResponse(500, "boom") }
         assertEquals(500, assertFailsWith<MediaServerHttpException> { browse.fetchItem("item-1") }.statusCode)
@@ -1060,6 +1061,7 @@ class JellyfinBrowseTest {
                 "Limit" to "10",
                 "Fields" to JellyfinCore.EPISODE_ROW_FIELDS,
                 "ExcludeLocationTypes" to "Virtual",
+                "CollapseBoxSetItems" to "false",
                 "EnableImageTypes" to "Primary,Backdrop,Logo",
                 "ImageTypeLimit" to "3",
             ),

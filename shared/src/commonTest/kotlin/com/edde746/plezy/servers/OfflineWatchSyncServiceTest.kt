@@ -359,6 +359,55 @@ class OfflineWatchSyncServiceTest {
     }
 
     @Test
+    fun anOfflinePositionOlderThanAPlayElsewhereIsDroppedACompletedWatchIsNot() = runTest {
+        for (backend in listOf(BackendKind.PLEX, BackendKind.JELLYFIN, BackendKind.EMBY)) {
+            val svc = service()
+            svc.setActiveProfileId("p1")
+            val id = "srv-${backend.id}"
+            val client = RecordingBackend(id, backend)
+            clients.register(client)
+            svc.queueProgressUpdate(ServerId(id), "older", viewOffsetMs = 500_000, durationMs = 1_000_000)
+            svc.queueProgressUpdate(ServerId(id), "newer", viewOffsetMs = 500_000, durationMs = 1_000_000)
+            svc.queueProgressUpdate(ServerId(id), "done", viewOffsetMs = 990_000, durationMs = 1_000_000)
+            val recorded = queue.latest("$id:older")!!.updatedAt / 1000
+            client.items = { item ->
+                val lastViewedAt = if (item == "newer") recorded - 60 else recorded + 60
+                MediaItem(id = item, backend = backend, kind = MediaKind.MOVIE, serverId = id, lastViewedAt = lastViewedAt)
+            }
+
+            svc.syncPendingItems()
+
+            val written = client.stopped.map { it.itemId } + client.playStates.map { it.itemId }
+            assertEquals(setOf("newer", "done"), written.toSet(), backend.id)
+            assertNull(queue.latest("$id:older"), backend.id)
+        }
+    }
+
+    /** The cached item can be older than a play on another device. */
+    @Test
+    fun anOfflinePositionWaitsWhileItsItemCannotBeReadFromTheServer() = runTest {
+        for (backend in listOf(BackendKind.PLEX, BackendKind.JELLYFIN, BackendKind.EMBY)) {
+            for (status in listOf(null, 503, 404)) {
+                val svc = service()
+                svc.setActiveProfileId("p1")
+                val id = "srv-${backend.id}-$status"
+                val client = RecordingBackend(id, backend)
+                clients.register(client)
+                client.serverItems = {
+                    if (status == 404) null else throw MediaServerHttpException(if (status == null) MediaServerHttpErrorType.CONNECTION_TIMEOUT else MediaServerHttpErrorType.UNKNOWN, "no answer", statusCode = status)
+                }
+                svc.queueProgressUpdate(ServerId(id), "42", viewOffsetMs = 500_000, durationMs = 1_000_000)
+
+                svc.syncPendingItems()
+
+                assertEquals(emptyList(), client.started + client.stopped, id)
+                assertEquals(emptyList(), client.playStates, id)
+                assertTrue(queue.latest("$id:42") != null, id)
+            }
+        }
+    }
+
+    @Test
     fun aMediaBrowserReplayWhoseWriteFailsStaysQueuedWithAnAttempt() = runTest {
         val svc = service()
         svc.setActiveProfileId("p1")

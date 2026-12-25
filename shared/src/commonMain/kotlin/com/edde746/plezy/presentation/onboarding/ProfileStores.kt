@@ -2,6 +2,7 @@ package com.edde746.plezy.presentation.onboarding
 
 import com.edde746.plezy.backend.MediaServerUrlException
 import com.edde746.plezy.backend.localizedErrorReason
+import com.edde746.plezy.backend.net.plaintextAddressIn
 import com.edde746.plezy.data.connections.ConnectionStore
 import com.edde746.plezy.data.connections.StoredConnection
 import com.edde746.plezy.jellyfin.JellyfinEndpointDiscovery
@@ -829,7 +830,11 @@ class BorrowStore(
     }
 }
 
-/** A Jellyfin/Emby connection's URLs ([Route.EditConnection]), one per line; Save races them and keeps the reachable. */
+/**
+ * A Jellyfin/Emby connection's URLs ([Route.EditConnection]), one per line; Save races them and keeps the reachable. A
+ * plain HTTP address the connection didn't have and the user didn't type goes into the field for a second Save: the
+ * connection's token goes to it from then on.
+ */
 data class EditConnectionUiState(val title: String = "", val intro: String = "", val urls: String = "", val busy: Boolean = false, val error: String? = null)
 
 class EditConnectionStore(
@@ -877,6 +882,10 @@ class EditConnectionStore(
         scope.launch {
             try {
                 val next = prepareMediaBrowserEndpoints(http, conn, urls)
+                if (JellyfinEndpointDiscovery.isGuessedPlaintext(next.baseUrl, JellyfinEndpointDiscovery.normalizeBaseUrls(urls) + conn.baseUrls)) {
+                    confirmPlaintext(next.baseUrl, urls, conn.dialect, T.addServer.onlyUnencrypted(url = next.baseUrl))
+                    return@launch
+                }
                 connections.upsert(next.stored(), expected = row)
                 profiles.active.value?.let { profiles.rebindIfActive(it.id) }
                 host.back()
@@ -885,9 +894,16 @@ class EditConnectionStore(
             } catch (e: Exception) {
                 Log.w("EditConnection", e) { "Saving ${route.connectionId}'s URLs failed" }
                 val error = (e as? MediaServerUrlException)?.display ?: T.addServer.couldNotReachServer(localizedErrorReason(e))
-                mutableState.value = mutableState.value.copy(busy = false, error = error)
+                when (val plain = plaintextAddressIn(e)) {
+                    null -> mutableState.value = mutableState.value.copy(busy = false, error = error)
+                    else -> confirmPlaintext(plain, urls, conn.dialect, error)
+                }
             }
         }
+    }
+
+    private fun confirmPlaintext(address: String, entered: List<String>, dialect: MediaBrowserDialect, message: String) {
+        mutableState.value = mutableState.value.copy(busy = false, error = message, urls = JellyfinEndpointDiscovery.withGuessed(address, entered, dialect))
     }
 
     fun close() = scope.cancel()

@@ -61,6 +61,22 @@ class SeerrConnectScreenTest {
         onAllNodes(field).onFirst().assertIsEnabled()
     }
 
+    /** A remote's Continue that fills in another address leaves the focus on Continue, for the next press. */
+    @Test
+    fun continueKeepsTheFocusWhenTheProbeFillsInAnotherAddress() = runComposeUiTest {
+        var url by mutableStateOf("seerr.lan")
+        var busy by mutableStateOf(false)
+        screen(FormFactor.TV) { state(SeerrConnectStep.Url(url, "URL", "https://", "helper", "Continue"), busy) }
+        onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        onNodeWithText("Continue").assertIsFocused()
+        busy = true
+        waitForIdle()
+        url = "http://seerr.lan:5055"
+        busy = false
+        onNodeWithText("http://seerr.lan:5055").assertExists()
+        onNodeWithText("Continue").assertIsFocused()
+    }
+
     /** While signing in neither the identifier nor the password can be edited. */
     @Test
     fun theCredentialsAreLockedWhileSigningIn() = runComposeUiTest {
