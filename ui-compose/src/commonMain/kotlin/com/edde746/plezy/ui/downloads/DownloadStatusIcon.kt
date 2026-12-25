@@ -79,5 +79,6 @@ private fun DownloadButtonIcon.vector() = when (this) {
     DownloadButtonIcon.SYNC -> PlezyIcons.Sync
     DownloadButtonIcon.SYNC_DISABLED -> PlezyIcons.SyncProblem
     DownloadButtonIcon.DOWNLOADED -> PlezyIcons.DownloadDone
-    DownloadButtonIcon.DOWNLOAD, DownloadButtonIcon.PARTIAL, DownloadButtonIcon.SPINNER, DownloadButtonIcon.PROGRESS -> PlezyIcons.Download
+    DownloadButtonIcon.PARTIAL -> PlezyIcons.HalfCircle
+    DownloadButtonIcon.DOWNLOAD, DownloadButtonIcon.SPINNER, DownloadButtonIcon.PROGRESS -> PlezyIcons.Download
 }
