@@ -594,8 +594,8 @@ fun PlezyDropdownMenu(expanded: Boolean, onDismiss: () -> Unit, modifier: Modifi
         val scope = currentRecomposeScope
         SideEffect { scope.invalidate() }
     }
-    if (expanded) ClosesUnderPicker(onDismiss)
     if (desktopApp && !expanded && !closing) return
+    if (hiddenByPicker()) return
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,

@@ -485,7 +485,7 @@ private fun ChromeContent(app: AppSession) {
         // The profile picker a return to the app asked for, over the screens and the navigation, which stay as they were
         // under it, out of reach: a player stays up, paused, its video surface kept. The player's video reaches under the
         // display cutout and system bars the app keeps clear of (Android), so the picker's background does too; its
-        // content stays inside. The dialogs, sheets and menus that were open close.
+        // content stays inside. The dialogs, sheets and menus that are open go until then.
         val overlays = LocalOverlayHost.current
         DisposableEffect(overlays, layout.cover.isEmpty()) {
             overlays?.pickerCovers = layout.cover.isNotEmpty()
